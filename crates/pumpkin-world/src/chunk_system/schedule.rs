@@ -16,7 +16,7 @@ use pumpkin_util::math::vector2::Vector2;
 use rustc_hash::FxBuildHasher;
 use slotmap::Key;
 use std::cmp::{Ordering, max};
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::mem::swap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -27,6 +27,26 @@ use tracing::{debug, error, info, trace, warn};
 /// Minimum time between the dependency garbage collections that level changes cause. Level
 /// changes arrive per ticket change, so this batches them to one tick.
 const DEPENDENCY_GC_INTERVAL: Duration = Duration::from_millis(50);
+
+type NeighborTasks = VecDeque<(ChunkPos, StagedChunkEnum, NodeKey)>;
+
+// Under wide fan-out, advancing a single thin ring across every player keeps
+// thousands of dense intermediate chunks alive at once. Allow distant tasks
+// to finish local neighborhoods, retaining center and forced ticket priority.
+const LARGE_VIEW: usize = 4096;
+const FRINGE_LEVEL: i8 = ChunkLoading::FULL_CHUNK_LEVEL - StagedChunkEnum::FULL_RADIUS as i8;
+
+// The system allocator is process-wide. Coalesce releases across dimensions
+// without making any generation or I/O thread wait for a heap trim.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+static RETIRED_CHUNKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Returns the number of chunks retired across all levels since the last sample.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[must_use]
+pub fn take_retired_chunks() -> usize {
+    RETIRED_CHUNKS.swap(0, Relaxed)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct TaskPriority {
@@ -293,7 +313,11 @@ impl GenerationSchedule {
             }
         }
         TaskPriority {
-            eff_level,
+            eff_level: if last_level.len() >= LARGE_VIEW {
+                eff_level.min(FRINGE_LEVEL)
+            } else {
+                eff_level
+            },
             rev_stage,
             x: pos.x,
             z: pos.y,
@@ -602,6 +626,19 @@ impl GenerationSchedule {
         }
     }
 
+    fn valid_target(&self, pos: ChunkPos, stage: StagedChunkEnum) -> bool {
+        let level = *self
+            .last_level
+            .get(&pos)
+            .unwrap_or(&ChunkLoading::MAX_LEVEL);
+        if level <= ChunkLoading::FULL_CHUNK_LEVEL {
+            stage == StagedChunkEnum::Full
+        } else {
+            // A direct partial ticket can be weaker than a neighboring full ticket's halo.
+            stage <= StagedChunkEnum::level_to_stage(level)
+        }
+    }
+
     #[expect(clippy::too_many_lines)]
     fn resort_work(&mut self, new_data: (Option<LevelChange>, Option<Vec<ChunkPos>>)) -> bool {
         if new_data.0.is_none() && new_data.1.is_none() {
@@ -621,20 +658,11 @@ impl GenerationSchedule {
                 self.last_level.insert(pos, level);
             }
         }
-        let mut worklist: std::collections::VecDeque<(ChunkPos, StagedChunkEnum, NodeKey)> =
-            std::collections::VecDeque::new();
+        let mut worklist = NeighborTasks::new();
 
         for (pos, (old_stage, new_stage)) in new_level.0 {
             debug_assert_ne!(old_stage, new_stage);
-            debug_assert_eq!(
-                new_stage,
-                StagedChunkEnum::level_to_stage(
-                    *self
-                        .last_level
-                        .get(&pos)
-                        .unwrap_or(&ChunkLoading::MAX_LEVEL)
-                )
-            );
+            debug_assert!(self.valid_target(pos, new_stage));
             let mut holder = self.chunk_map.remove(&pos).unwrap_or_default();
             debug_assert_eq!(holder.target_stage, old_stage);
             if new_stage < old_stage {
@@ -704,77 +732,101 @@ impl GenerationSchedule {
                         }
                     }
                 }
-                for i in (effective_old.max(holder.current_stage) as u8 + 1)..=(effective_new as u8)
+                // Read a requested chunk before constructing the generation graph
+                // for it. Most reads on an established world return Full. A live
+                // dependency already has its chain and must keep the graph edges.
+                let scheduled = if holder.current_stage == StagedChunkEnum::None
+                    && holder.dependency_stage == StagedChunkEnum::None
                 {
-                    let task = &mut holder.tasks[i as usize];
-                    if task.is_null() {
-                        *task = self.graph.nodes.insert(Node::new(pos, i.into()));
-                        if !holder.occupied.is_null() {
-                            self.graph.add_edge(holder.occupied, *task);
-                        }
-                    }
-                    let task = *task;
-                    if i > 1 {
-                        let stage = StagedChunkEnum::from(i);
-                        let dependency = stage.get_direct_dependencies();
-                        let radius = stage.get_direct_radius();
-                        self.unload_chunks.remove(&pos);
-                        let req_stage = dependency[0];
-                        let newly_created = Self::ensure_dependency_chain(
-                            &mut self.graph,
-                            &mut self.queue,
-                            &self.last_level,
-                            &self.last_high_priority,
-                            task,
-                            pos,
-                            &mut holder,
-                            req_stage,
-                        );
-                        for (stage_i, &created) in newly_created.iter().enumerate() {
-                            if created && stage_i > 1 {
-                                let stage = StagedChunkEnum::from(stage_i as u8);
-                                let dependency = stage.get_direct_dependencies();
-                                let radius = stage.get_direct_radius();
-                                let cur_task = holder.tasks[stage_i];
-                                for r in 1..=(radius as u8) {
-                                    let neighbor_req = dependency[r as usize];
-                                    for &(ndx, ndz) in
-                                        pumpkin_data::chunk_view_lut::get_chebyshev_ring(r)
-                                    {
-                                        let neighbor_pos = pos.add_raw(ndx as i32, ndz as i32);
-                                        worklist.push_back((neighbor_pos, neighbor_req, cur_task));
-                                    }
-                                }
-                            }
-                        }
-
-                        for r in 1..=(radius as u8) {
-                            let req_stage = dependency[r as usize];
-                            for &(dx, dz) in pumpkin_data::chunk_view_lut::get_chebyshev_ring(r) {
-                                let new_pos = pos.add_raw(dx as i32, dz as i32);
-                                self.unload_chunks.remove(&new_pos);
-                                worklist.push_back((new_pos, req_stage, task));
-                            }
-                        }
-                    }
-                    let node = self.graph.nodes.get_mut(task).expect("node exists");
-                    if node.in_degree == 0 && !node.in_queue {
-                        node.in_queue = true;
-                        self.queue.push(TaskHeapNode(
-                            Self::calc_priority(
-                                &self.last_level,
-                                &self.last_high_priority,
-                                pos,
-                                node.stage,
-                            ),
-                            task,
-                        ));
-                    }
-                }
+                    StagedChunkEnum::Empty
+                } else {
+                    effective_new
+                };
+                self.queue_stages(pos, &mut holder, effective_old, scheduled, &mut worklist);
             }
             self.chunk_map.insert(pos, holder);
         }
 
+        self.expand_neighbors(worklist);
+        self.queue_dirty = true;
+        true
+    }
+
+    fn queue_stages(
+        &mut self,
+        pos: ChunkPos,
+        holder: &mut ChunkHolder,
+        effective_old: StagedChunkEnum,
+        effective_new: StagedChunkEnum,
+        worklist: &mut NeighborTasks,
+    ) {
+        for i in (effective_old.max(holder.current_stage) as u8 + 1)..=(effective_new as u8) {
+            let task = &mut holder.tasks[i as usize];
+            if task.is_null() {
+                *task = self.graph.nodes.insert(Node::new(pos, i.into()));
+                if !holder.occupied.is_null() {
+                    self.graph.add_edge(holder.occupied, *task);
+                }
+            }
+            let task = *task;
+            if i > 1 {
+                let stage = StagedChunkEnum::from(i);
+                let dependency = stage.get_direct_dependencies();
+                let radius = stage.get_direct_radius();
+                self.unload_chunks.remove(&pos);
+                let req_stage = dependency[0];
+                let newly_created = Self::ensure_dependency_chain(
+                    &mut self.graph,
+                    &mut self.queue,
+                    &self.last_level,
+                    &self.last_high_priority,
+                    task,
+                    pos,
+                    holder,
+                    req_stage,
+                );
+                for (stage_i, &created) in newly_created.iter().enumerate() {
+                    if created && stage_i > 1 {
+                        let stage = StagedChunkEnum::from(stage_i as u8);
+                        let dependency = stage.get_direct_dependencies();
+                        let radius = stage.get_direct_radius();
+                        let cur_task = holder.tasks[stage_i];
+                        for r in 1..=(radius as u8) {
+                            let neighbor_req = dependency[r as usize];
+                            for &(ndx, ndz) in pumpkin_data::chunk_view_lut::get_chebyshev_ring(r) {
+                                let neighbor_pos = pos.add_raw(ndx as i32, ndz as i32);
+                                worklist.push_back((neighbor_pos, neighbor_req, cur_task));
+                            }
+                        }
+                    }
+                }
+
+                for r in 1..=(radius as u8) {
+                    let req_stage = dependency[r as usize];
+                    for &(dx, dz) in pumpkin_data::chunk_view_lut::get_chebyshev_ring(r) {
+                        let new_pos = pos.add_raw(dx as i32, dz as i32);
+                        self.unload_chunks.remove(&new_pos);
+                        worklist.push_back((new_pos, req_stage, task));
+                    }
+                }
+            }
+            let node = self.graph.nodes.get_mut(task).expect("node exists");
+            if node.in_degree == 0 && !node.in_queue {
+                node.in_queue = true;
+                self.queue.push(TaskHeapNode(
+                    Self::calc_priority(
+                        &self.last_level,
+                        &self.last_high_priority,
+                        pos,
+                        node.stage,
+                    ),
+                    task,
+                ));
+            }
+        }
+    }
+
+    fn expand_neighbors(&mut self, mut worklist: NeighborTasks) {
         while let Some((pos, req_stage, dep_task)) = worklist.pop_front() {
             self.unload_chunks.remove(&pos);
             let mut holder = self.chunk_map.remove(&pos).unwrap_or_default();
@@ -805,9 +857,6 @@ impl GenerationSchedule {
             }
             self.chunk_map.insert(pos, holder);
         }
-
-        self.queue_dirty = true;
-        true
     }
 
     fn recompute_dependency_stages(&mut self) {
@@ -824,7 +873,13 @@ impl GenerationSchedule {
             if *entry >= req {
                 continue;
             }
-            let start = *entry as u8 + 1;
+            // Completed stages no longer need their generation neighborhood.
+            // Still keep this position itself for any live consumer of it.
+            let current = self
+                .chunk_map
+                .get(&pos)
+                .map_or(StagedChunkEnum::None, |h| h.current_stage);
+            let start = (*entry).max(current) as u8 + 1;
             *entry = req;
 
             // Only expand the stages that were not already accounted for.
@@ -1037,6 +1092,8 @@ impl GenerationSchedule {
                 }
             }
         }
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        RETIRED_CHUNKS.fetch_add(chunks.len() + clean.len(), Relaxed);
         if !clean.is_empty() {
             super::worker_logic::release_chunk_writes(&self.io_lock, clean);
         }
@@ -1282,7 +1339,15 @@ impl GenerationSchedule {
                     }
                 }
                 holder.chunk = Some(chunk);
+                // A missing chunk or partial save needs only the unsatisfied stages.
+                // A neighbor may have scheduled these while the read was in flight.
+                let target = holder.target_stage;
+                let mut worklist = NeighborTasks::new();
+                if stage < target && holder.tasks[target as usize].is_null() {
+                    self.queue_stages(pos, &mut holder, stage, target, &mut worklist);
+                }
                 self.chunk_map.insert(pos, holder);
+                self.expand_neighbors(worklist);
 
                 // A new chunk arrived — unblock any waiting generation tasks
                 self.check_waiting_tasks();
@@ -1728,7 +1793,9 @@ impl GenerationSchedule {
                         for &task in &holder.tasks
                             [(holder.current_stage as usize + 1)..=(effective_target as usize)]
                         {
-                            self.graph.add_edge(occupy, task);
+                            if !task.is_null() {
+                                self.graph.add_edge(occupy, task);
+                            }
                         }
                         holder.occupied = occupy;
 
@@ -2072,12 +2139,7 @@ impl GenerationSchedule {
             for i in &holder.tasks {
                 debug_assert!(i.is_null());
             }
-            debug_assert_eq!(
-                holder.target_stage,
-                StagedChunkEnum::level_to_stage(
-                    *self.last_level.get(pos).unwrap_or(&ChunkLoading::MAX_LEVEL)
-                )
-            );
+            debug_assert!(self.valid_target(*pos, holder.target_stage));
             let effective = holder.target_stage.max(holder.dependency_stage);
             debug_assert!(holder.current_stage >= effective);
             debug_assert!(holder.occupied.is_null());

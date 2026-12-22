@@ -141,23 +141,38 @@ impl ChunkLoading {
         }
     }
 
+    /// Full views retain their whole playable area. The surrounding levels still
+    /// order generation, but the DAG owns the lifetime of those dependencies.
+    /// Keep a directly requested partial stage even inside another ticket's halo.
+    fn requested_stage(&self, pos: ChunkPos, level: i8) -> StagedChunkEnum {
+        if level <= Self::FULL_CHUNK_LEVEL {
+            StagedChunkEnum::Full
+        } else {
+            self.ticket
+                .get(&pos)
+                .and_then(|levels| levels.iter().min())
+                .map_or(StagedChunkEnum::None, |&direct| {
+                    StagedChunkEnum::level_to_stage(direct)
+                })
+        }
+    }
+
     fn record_change(
-        change: &mut HashMapType<ChunkPos, (StagedChunkEnum, StagedChunkEnum)>,
-        level_change: &mut Vec<(ChunkPos, i8)>,
+        &mut self,
         pos: ChunkPos,
         old_level: i8,
         new_level: i8,
+        previous_request: Option<StagedChunkEnum>,
     ) {
-        if old_level == new_level {
-            return;
+        if old_level != new_level {
+            self.level_change.push((pos, new_level));
         }
-        level_change.push((pos, new_level));
-        let old_stage = StagedChunkEnum::level_to_stage(old_level);
-        let new_stage = StagedChunkEnum::level_to_stage(new_level);
+        let old_stage = previous_request.unwrap_or_else(|| self.requested_stage(pos, old_level));
+        let new_stage = self.requested_stage(pos, new_level);
         if old_stage == new_stage {
             return;
         }
-        match change.entry(pos) {
+        match self.change.entry(pos) {
             Entry::Occupied(mut entry) => {
                 let i = entry.get_mut();
                 debug_assert_eq!(i.1, old_stage);
@@ -210,17 +225,11 @@ impl ChunkLoading {
     pub fn add_ticket(&mut self, pos: ChunkPos, level: i8) {
         // debug!("add ticket at {pos:?} level {level}");
         debug_assert!(level < Self::MAX_LEVEL);
-        match self.ticket.entry(pos) {
-            Entry::Occupied(mut vec) => {
-                vec.get_mut().push(level);
-            }
-            Entry::Vacant(empty) => {
-                empty.insert(vec![level]);
-            }
-        }
-
         let old = *self.pos_level.get(&pos).unwrap_or(&Self::MAX_LEVEL);
+        let before = self.requested_stage(pos, old);
+        self.ticket.entry(pos).or_default().push(level);
         if old <= level {
+            self.record_change(pos, old, old, Some(before));
             return;
         }
 
@@ -229,30 +238,10 @@ impl ChunkLoading {
             let ring_level = level + r as i8;
             for (dx, dy) in ticket_ring(r) {
                 let p = pos.add_raw(dx, dy);
-                match self.pos_level.entry(p) {
-                    Entry::Occupied(mut entry) => {
-                        let cur = *entry.get();
-                        if cur > ring_level {
-                            *entry.get_mut() = ring_level;
-                            Self::record_change(
-                                &mut self.change,
-                                &mut self.level_change,
-                                p,
-                                cur,
-                                ring_level,
-                            );
-                        }
-                    }
-                    Entry::Vacant(entry) => {
-                        entry.insert(ring_level);
-                        Self::record_change(
-                            &mut self.change,
-                            &mut self.level_change,
-                            p,
-                            Self::MAX_LEVEL,
-                            ring_level,
-                        );
-                    }
+                let current = self.pos_level.entry(p).or_insert(Self::MAX_LEVEL);
+                if *current > ring_level {
+                    let old_level = std::mem::replace(current, ring_level);
+                    self.record_change(p, old_level, ring_level, (p == pos).then_some(before));
                 }
             }
         }
@@ -262,6 +251,8 @@ impl ChunkLoading {
     pub fn remove_ticket(&mut self, pos: ChunkPos, level: i8) {
         // debug!("remove ticket at {pos:?} level {level}");
         debug_assert!(level < Self::MAX_LEVEL);
+        let old_level = *self.pos_level.get(&pos).unwrap_or(&Self::MAX_LEVEL);
+        let before = self.requested_stage(pos, old_level);
         let Some(vec) = self.ticket.get_mut(&pos) else {
             // warn!("No ticket found at {pos:?}");
             return;
@@ -276,8 +267,8 @@ impl ChunkLoading {
             self.ticket.remove(&pos);
         }
 
-        let old_level = *self.pos_level.get(&pos).unwrap_or(&Self::MAX_LEVEL);
         if level != old_level || source == level {
+            self.record_change(pos, old_level, old_level, Some(before));
             debug_assert!(self.debug_check_error());
             return;
         }
@@ -317,13 +308,9 @@ impl ChunkLoading {
                         } else {
                             self.pos_level.insert(p, new_level);
                         }
-                        Self::record_change(
-                            &mut self.change,
-                            &mut self.level_change,
-                            p,
-                            cur,
-                            new_level,
-                        );
+                    }
+                    if new_level != cur || p == pos {
+                        self.record_change(p, cur, new_level, (p == pos).then_some(before));
                     }
                 }
             }
@@ -469,5 +456,70 @@ fn large_view_tickets_restore_overlapping_levels_on_removal() {
         Some(&(ChunkLoading::MAX_LEVEL - 1))
     );
     loading.remove_ticket(second, level);
+    assert!(loading.pos_level.is_empty());
+}
+
+#[test]
+fn view_halo_orders_tasks_without_pinning_proto_chunks() {
+    let channel = Arc::new(LevelChannel::new());
+    let mut loading = ChunkLoading::new(channel.clone());
+    let center = ChunkPos::new(-40, 80);
+    let level = ChunkLoading::get_level_from_view_distance(8);
+    loading.add_ticket(center, level);
+    loading.send_change();
+    let (Some((stages, levels)), _) = channel.get() else {
+        panic!("no view");
+    };
+    assert_eq!(stages.len(), 17 * 17);
+    assert_eq!(levels.len(), 27 * 27);
+    assert!(
+        stages
+            .values()
+            .all(|&pair| pair == (StagedChunkEnum::None, StagedChunkEnum::Full))
+    );
+    loading.remove_ticket(center, level);
+    loading.send_change();
+    let (Some((stages, _)), _) = channel.get() else {
+        panic!("no unload");
+    };
+    assert_eq!(stages.len(), 17 * 17);
+    assert!(
+        stages
+            .values()
+            .all(|&pair| pair == (StagedChunkEnum::Full, StagedChunkEnum::None))
+    );
+    assert!(loading.pos_level.is_empty());
+}
+
+#[test]
+fn partial_ticket_survives_stronger_neighbor_and_direct_view() {
+    use StagedChunkEnum::{Carvers, Full, Lighting, None as Absent};
+    let channel = Arc::new(LevelChannel::new());
+    let mut loading = ChunkLoading::new(channel.clone());
+    let center = ChunkPos::new(-5, 12);
+    let neighbor = center.add_raw(1, 0);
+    loading.add_force_ticket(center);
+    loading.send_change();
+    let _ = channel.get();
+    for (add, level, old, new) in [
+        (true, 47, Absent, Carvers),
+        (true, 45, Carvers, Lighting),
+        (true, 43, Lighting, Full),
+        (false, 43, Full, Lighting),
+        (false, 45, Lighting, Carvers),
+        (false, 47, Carvers, Absent),
+    ] {
+        if add {
+            loading.add_ticket(neighbor, level);
+        } else {
+            loading.remove_ticket(neighbor, level);
+        }
+        loading.send_change();
+        let (Some((changes, _)), _) = channel.get() else {
+            panic!("lost a direct stage change");
+        };
+        assert_eq!(changes.get(&neighbor), Some(&(old, new)));
+    }
+    loading.remove_force_ticket(center);
     assert!(loading.pos_level.is_empty());
 }
