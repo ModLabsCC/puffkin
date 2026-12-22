@@ -30,7 +30,7 @@ Without `--parallel` the engines run sequentially on the same assigned CPUs. In 
 
 - Each server gets seed 42, view distance 8, simulation distance 5 and synthetic clients sending small circular movement and tick-end packets. The client reads chunks and acknowledges batches. It does not render them or exercise combat, farms or plugins.
 - Fresh RSS is measured five seconds after the server's readiness log. Each implementation defines readiness differently. This excludes pre-start downloads and does not guarantee that the spawn area has finished generating. First join measures the fastest client's login to initial position synchronization.
-- The five-player case uses fresh spawn. Extended trials copy each engine's saved five-player world independently, then assign 200 players to a compact grid or 24 to a grid with 1,024 blocks between neighbors. Every snapshot checks connections and assigned horizontal positions. The flying clients are synthetic. Counts are observed packets, not proof that each visible coordinate was sent exactly once.
+- The five-player case uses fresh spawn. Extended trials copy each engine's saved five-player world independently, then assign 200 players to a compact grid or 24 to a grid with 1,024 blocks between neighbors. The isolated grid uses Y=300 to keep the floating clients clear of seed 42 terrain. This reduces ground-level mob activity. Every snapshot checks connections and assigned horizontal positions. The flying clients are synthetic. Counts are observed packets, not proof that each visible coordinate was sent exactly once.
 - CPU is process CPU seconds divided by elapsed wall seconds. RSS uses MiB. Active memory is the median of periodic RSS samples after warmup. Peak uses process high-water RSS through the end of the active window. The empty series samples every five seconds after disconnect. Allocator behavior and file-backed pages affect RSS.
 - Compare both tick rate and client movement rate before interpreting memory or CPU. BlazeFolia reports per-region metrics and the Rust engines report server metrics. A server delivering fewer chunks or ticks may also consume less CPU.
 
@@ -45,3 +45,11 @@ python3 benchmarks/idle.py blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_
 ```
 
 By default four processes share CPUs 0–7. They start sequentially in separate directories. Ten seconds after the last ready signal the harness starts a ten-second CPU sample, then reads each process's `smaps_rollup`. Each memory row gives RSS, proportional set size (PSS) and private resident pages in MiB. PSS apportions shared pages between processes. It excludes other host costs such as the control plane, filesystem cache outside these mappings and kernel allocations.
+
+## Time to first server-list reply
+
+```sh
+taskset -c 0-1 python3 benchmarks/startup.py "$PUMPKIN/target/release/pumpkin" "$BLAZEKIN/target/release/pumpkin"
+```
+
+This launches each Rust server ten times, alternating order and using new directories. It checks a Java status request over loopback after the ready log. The timer includes writing the minimal TOML file, process startup and the request. Files in the OS cache stay warm between trials. A status response does not imply a player can already move through a fully generated world.

@@ -203,7 +203,7 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
         positions = [
             (0.5 + 2 * (i % 15), 120.0, 0.5 + 2 * (i // 15))
             if layout == "cluster"
-            else (0.5 + 1024 * (i % 6), 120.0, 0.5 + 1024 * (i // 6))
+            else (0.5 + 1024 * (i % 6), 300.0, 0.5 + 1024 * (i // 6))
             for i in range(count)
         ]
         module = load.import_bots(root)
@@ -295,7 +295,8 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
             await asyncio.sleep(5)
             data["empty"].append(load.process_sample(r.proc.pid)[0])
     if r.proc.returncode or any(
-        "ERROR" in line or "panicked" in line for line in r.lines
+        "ERROR" in line or "panicked" in line or "suffocated in a wall" in line
+        for line in r.lines
     ):
         raise RuntimeError((engine, r.proc.returncode, r.lines[-10:]))
     print(json.dumps(data), flush=True)
