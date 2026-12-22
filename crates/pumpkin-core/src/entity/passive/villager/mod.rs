@@ -1540,6 +1540,7 @@ impl Mob for VillagerEntity {
         };
 
         nbt.put_bool("VillagerDataFinalized", self.get_villager_data_finalized());
+        self.write_sleeping_pos(nbt);
         nbt.put_int("FoodLevel", self.food_level.load(Ordering::Relaxed));
         nbt.put_int("Xp", self.xp.load(Ordering::Relaxed));
         nbt.put_long(
@@ -1633,6 +1634,7 @@ impl Mob for VillagerEntity {
 
     #[allow(clippy::too_many_lines)]
     fn mob_read_nbt(&self, nbt: &NbtCompound) {
+        self.read_sleeping_pos(nbt);
         if nbt.get_bool("VillagerDataFinalized").unwrap_or(false)
             || nbt.get_compound("VillagerData").is_some()
         {

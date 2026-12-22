@@ -475,11 +475,13 @@ impl BedBlock {
         } else {
             BedPart::Head
         };
-        world.set_block_state(
-            &other_half_pos,
-            bed_props.to_state_id(block),
-            BlockFlags::NOTIFY_LISTENERS,
-        );
+        if world.get_block(&other_half_pos) == block {
+            world.set_block_state(
+                &other_half_pos,
+                bed_props.to_state_id(block),
+                BlockFlags::NOTIFY_LISTENERS,
+            );
+        }
     }
 }
 

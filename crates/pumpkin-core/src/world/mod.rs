@@ -446,6 +446,8 @@ pub struct World {
     pending_portal_teleports: crossbeam::queue::SegQueue<PendingPortalTeleport>,
     pending_mounts: crossbeam::queue::SegQueue<(i32, Uuid)>,
     poi_chunk_receiver: std::sync::Mutex<Receiver<(ChunkPos, Weak<ChunkData>)>>,
+    /// Occupied beds of newly loaded chunks, waiting for the chunk's entities.
+    unchecked_beds: std::sync::Mutex<Vec<BlockPos>>,
     /// Villager job sites and their current owners.
     pub wandering_trader_spawner: wandering_trader_spawner::WanderingTraderSpawner,
     pub patrol_spawner: patrol_spawner::PatrolSpawner,
@@ -685,6 +687,7 @@ impl World {
             pending_portal_teleports: crossbeam::queue::SegQueue::new(),
             pending_mounts: crossbeam::queue::SegQueue::new(),
             poi_chunk_receiver: std::sync::Mutex::new(poi_chunk_receiver),
+            unchecked_beds: std::sync::Mutex::new(Vec::new()),
             wandering_trader_spawner: wandering_trader_spawner::WanderingTraderSpawner::default(),
             patrol_spawner: patrol_spawner::PatrolSpawner::default(),
             phantom_spawner: phantom_spawner::PhantomSpawner::default(),
@@ -1204,8 +1207,12 @@ impl World {
             .portal_poi
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut unchecked_beds = self
+            .unchecked_beds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for chunk in chunks {
-            poi_scan::scan_chunk(&mut storage, &chunk);
+            unchecked_beds.extend(poi_scan::scan_chunk(&mut storage, &chunk));
         }
     }
 
@@ -2743,6 +2750,7 @@ impl World {
         self.flush_block_updates();
         // Scan newly loaded chunks for POIs before the packets, so `/locate poi` finds them.
         self.process_poi_chunks();
+        self.free_abandoned_beds();
         // Vanilla `processPacketsAndTick` handles every player's queued packets before the level
         // tick advances time and runs scheduled ticks, and so before any player ticks.
         phase.switch(Phase::Packets);
