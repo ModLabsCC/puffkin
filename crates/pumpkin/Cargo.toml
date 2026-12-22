@@ -18,6 +18,7 @@ pumpkin-wasm-host.workspace = true
 pumpkin-config.workspace = true
 pumpkin-data = { workspace = true, features = ["default"] }
 pumpkin-gametest.workspace = true
+pumpkin-profiler.workspace = true
 pumpkin-util.workspace = true
 pumpkin-world.workspace = true
 

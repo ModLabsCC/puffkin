@@ -10,6 +10,7 @@ use crossbeam::atomic::AtomicCell;
 use dashmap::DashMap;
 use pumpkin_data::entity::EntityType;
 use pumpkin_data::packet::CURRENT_MC_VERSION;
+use pumpkin_profiler::scope::Tag;
 use pumpkin_protocol::bedrock::client::CSetActorMotion;
 use pumpkin_protocol::bedrock::client::level_event::CVibrationSignal;
 use pumpkin_protocol::bedrock::client::move_actor_delta::{
@@ -2119,11 +2120,13 @@ impl EntityTracker {
 
         let tracked_entities = self.tracking_snapshot(|_| true);
 
+        let tag = Tag::current();
         let mut entity_moved = vec![false; tracked_entities.len()];
         let moved_player_ids: FxHashSet<i32> = tracked_entities
             .par_iter()
             .zip(entity_moved.par_iter_mut())
             .filter_map(|(tracked, moved_slot)| {
+                let _scope = tag.enter();
                 let new_pos = chunk_section_from_pos(&tracked.entity.get_entity().block_pos.load());
                 let old_pos = tracked.last_section_pos.load();
                 let section_changed = old_pos != new_pos;
@@ -2152,6 +2155,7 @@ impl EntityTracker {
                 .par_iter()
                 .zip(entity_moved.par_iter())
                 .for_each(|(tracked, &moved)| {
+                    let _scope = tag.enter();
                     if !moved {
                         tracked.update_players_from_snapshots(&moved_snapshots, false);
                     }
@@ -2159,6 +2163,7 @@ impl EntityTracker {
         }
 
         tracked_entities.par_iter().for_each(|tracked| {
+            let _scope = tag.enter();
             if tracked.entity.get_player().is_none() {
                 tracked.send_changes(world);
             } else if tracked.entity.get_entity().synched_data.is_dirty() {

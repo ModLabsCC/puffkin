@@ -40,6 +40,10 @@ mod game_test_server;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod idle_trim;
 
+#[global_allocator]
+static ALLOCATOR: pumpkin_profiler::alloc::ProfilingAllocator =
+    pumpkin_profiler::alloc::ProfilingAllocator;
+
 static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 
 #[expect(
@@ -78,6 +82,7 @@ async fn main() {
 
 fn initialize_runtime() {
     let _ = MAIN_THREAD.set(thread::current().id());
+    pumpkin_profiler::alloc::mark_installed();
 
     // reqwest uses `rustls-no-provider`, so install AWS-LC before creating clients.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();

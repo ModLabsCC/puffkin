@@ -246,6 +246,10 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
         !self.lock().queued_ticks.is_empty()
     }
 
+    pub fn scheduled_count(&self) -> usize {
+        self.lock().queued_ticks.len()
+    }
+
     /// Ticks to save, with delays from the last known level tick. Vanilla `pack`: pending
     /// ticks first, then the rest in schedule order.
     #[must_use]

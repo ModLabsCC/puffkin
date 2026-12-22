@@ -27,6 +27,7 @@ use connection_cache::{CachedBranding, CachedStatus};
 use key_store::KeyStore;
 use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
 use pumpkin_data::dimension::Dimension;
+use pumpkin_profiler::scope::{self, Phase, Tag, WorldId};
 use pumpkin_util::permission::PermissionManager;
 use pumpkin_util::text::color::NamedColor;
 use pumpkin_world::generation::generator::{GeneratorInit, WorldGenerator};
@@ -70,6 +71,7 @@ pub(crate) mod debug_profiler;
 pub mod enchantment;
 mod key_store;
 pub mod perf_profiler;
+pub mod profiler;
 pub mod recipe;
 pub mod scheduler;
 pub mod seasonal_events;
@@ -191,6 +193,8 @@ pub struct Server {
     pub(crate) debug_profiler: debug_profiler::DebugProfiler,
     /// The metrics recording session driven by `/perf`
     pub perf_profiler: perf_profiler::PerfProfiler,
+    /// Tick history, captures and live monitors behind `/profiler` and `/tps`.
+    pub profiler: profiler::Profiler,
     /// Random unique Server ID used by Bedrock Edition
     pub server_guid: u64,
     /// Player idle timeout in minutes (0 = disabled)
@@ -427,6 +431,7 @@ impl Server {
             tick_count: AtomicI32::new(0),
             debug_profiler: debug_profiler::DebugProfiler::new(),
             perf_profiler: perf_profiler::PerfProfiler::default(),
+            profiler: profiler::Profiler::default(),
             tasks: TaskTracker::new(),
             stop_token: crate::STOP_INTERRUPT.child_token(),
             admission_closed: std::sync::RwLock::new(false),
@@ -1986,14 +1991,20 @@ impl Server {
         for world in worlds.iter() {
             world.flush_block_updates();
 
+            let mut phase = scope::time(world.profiler_id, Phase::Packets);
+            let tag = Tag::current();
             let players = world.players.load();
             players.par_iter().for_each(|player| {
+                let _scope = tag.enter();
                 player.process_inbound_packets();
             });
             for player in world.players_in_credits.load().iter() {
                 player.process_inbound_packets();
             }
+            phase.switch(Phase::Players);
+            let tag = Tag::current();
             players.par_iter().for_each(|player| {
+                let _scope = tag.enter();
                 player.tick(self);
             });
         }
@@ -2001,6 +2012,7 @@ impl Server {
 
     /// Ticks the game logic for all worlds. This is the part that is affected by `/tick freeze`.
     pub fn tick_worlds(self: &Arc<Self>) {
+        let phase = scope::time(WorldId::NONE, Phase::Server);
         let source = crate::command::CommandSender::Console
             .into_source(self)
             .with_silent();
@@ -2016,10 +2028,12 @@ impl Server {
 
         self.sync_game_time();
 
+        drop(phase);
         let worlds = self.worlds.load();
         worlds.par_iter().for_each(|world| {
             world.tick(self);
         });
+        let _phase = scope::time(WorldId::NONE, Phase::Server);
 
         // Global tasks
         self.player_data_storage.tick(self);
@@ -2041,6 +2055,8 @@ impl Server {
     /// Updates the tick time statistics with the duration of the last tick.
     pub fn update_tick_times(&self, tick_duration_nanos: i64) {
         let tick_count = self.tick_count.fetch_add(1, Ordering::Relaxed);
+        self.profiler
+            .record_tick(tick_count, Duration::from_nanos(tick_duration_nanos as u64));
         let index = (tick_count % 100) as usize;
 
         let mut tick_times = self

@@ -1,9 +1,9 @@
-mod bot;
 mod bot_tests;
 mod harness;
 
 use std::{process::ExitCode, time::Instant};
 
+use pumpkin_headless_client_bot::bot;
 use tokio::net::TcpListener;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 

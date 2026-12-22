@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blazekin profile</title>
+<style>
+:root { color-scheme: light dark; --bg:#fbfaf8; --fg:#1f1d1a; --dim:#6b665e; --line:#dedad3; --card:#fff; --accent:#b8490f; --cpu:#e08a4f; --wait:#8fa9bf; --bar:#f0c9ae; }
+@media (prefers-color-scheme: dark) { :root { --bg:#171614; --fg:#ece8e1; --dim:#a39d92; --line:#35322d; --card:#1f1d1a; --accent:#f2935a; --cpu:#a65420; --wait:#48627a; --bar:#5a3118; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,sans-serif; }
+main { max-width:1400px; margin:0 auto; padding:24px 20px 60px; }
+h1 { font-size:22px; margin:0; } h2 { font-size:16px; margin:32px 0 8px; }
+p { margin:4px 0; } .dim { color:var(--dim); }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:18px 0; }
+.stat { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+.stat b { display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+table { border-collapse:collapse; width:100%; } th,td { padding:5px 10px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+tr:last-child td { border-bottom:0; } th { color:var(--dim); font-weight:500; white-space:nowrap; }
+td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+code { font:12px/1.5 ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
+.controls { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; align-items:center; }
+button, input, select { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:5px 10px; }
+button { cursor:pointer; } button:disabled { opacity:.5; cursor:default; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+#flame { position:relative; }
+.frame { position:absolute; height:19px; padding:0; text-indent:4px; border:0; border-radius:2px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:left; font:11px/19px ui-monospace,Consolas,monospace; color:var(--fg); }
+.frame.miss { opacity:.25; }
+#detail { min-height:3em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Blazekin profile</h1>
+<p id="about" class="dim"></p>
+<p id="note"></p>
+<div class="stats" id="stats"></div>
+<h2>Flame graph</h2>
+<p class="dim">Wide bars used the most time. Callers are above the functions they call. Select a bar to zoom in.</p>
+<div class="controls">
+<label>Show <select id="mode"></select></label>
+<input id="search" type="search" placeholder="Find a function" aria-label="Find a function">
+<button id="reset" type="button">Reset zoom</button>
+<span id="matched" class="dim" role="status"></span>
+</div>
+<p id="detail"><span class="dim">Point at a bar for details.</span></p>
+<div class="scroll"><div id="flame"></div></div>
+<div id="tables"></div>
+</main>
+<script id="report" type="application/json">"REPORT_JSON"</script>
+<script>
+"use strict";
+const report = JSON.parse(document.getElementById("report").textContent);
+const $ = id => document.getElementById(id);
+const make = (tag, text, className) => {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+};
+const fixed = (value, digits = 1) => value.toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const mib = bytes => bytes == null ? "n/a" : fixed(bytes / 1048576, 0) + " MiB";
+
+const { server, capture, ticks, process } = report;
+$("about").textContent = `${capture.reason[0].toUpperCase()}${capture.reason.slice(1)}. ${new Date(server.time * 1000).toLocaleString()}, ${fixed(capture.seconds)} s, ${capture.samples.toLocaleString("en")} samples. Version ${server.version} (${server.commit}, ${server.build}), Minecraft ${server.minecraft}, ${server.os} ${server.arch}, ${server.cpus} CPUs.`;
+const notes = [];
+if (capture.slow_only_ms != null) notes.push(`Samples only cover the ${capture.slow_ticks} ticks of at least ${capture.slow_only_ms} ms: functions, the flame graph and the CPU and blocked time of phases. Everything else covers all ticks.`);
+if (capture.interval_ms != null && capture.symbol_coverage < 0.8) notes.push(`Only ${fixed(capture.symbol_coverage * 100, 0)}% of code addresses have names. Keep the build's symbol file next to the server binary.`);
+$("note").textContent = notes.join(" ");
+
+for (const [label, value] of [
+  ["TPS", fixed(ticks.tps, 2)],
+  ["Median tick", fixed(ticks.median_ms, 2) + " ms"],
+  ["95th percentile tick", fixed(ticks.p95_ms, 2) + " ms"],
+  ["Longest tick", fixed(ticks.max_ms, 2) + " ms"],
+  ["CPU", fixed(process.cpu_cores, 2) + " cores"],
+  ["RAM", mib(process.memory_bytes)],
+  ["Peak RAM", mib(process.peak_memory_bytes)],
+  ["Profiler's own CPU", fixed(capture.profiler_cores, 2) + " cores"],
+]) {
+  const card = make("div", undefined, "stat");
+  card.append(make("span", label, "dim"), make("b", value));
+  $("stats").append(card);
+}
+
+const modes = [
+  ["cpu", "CPU time", report.cpu, node => node.v],
+  ["all", "CPU and blocked time", report.cpu, node => node.v + (node.w || 0)],
+];
+if (report.allocations) modes.push(["alloc", "Allocated memory", report.allocations.tree, node => node.v]);
+for (const [id, label] of modes) $("mode").append(new Option(label, id));
+
+for (const [, , tree] of modes) {
+  for (const node of tree.nodes) node.c = [];
+  tree.roots = tree.nodes.filter(node => node.p == null);
+  for (const node of tree.nodes) if (node.p != null) tree.nodes[node.p].c.push(node);
+}
+
+const ROW = 20, MIN_WIDTH = 0.0008;
+let zoomed = null;
+function draw() {
+  const [mode, , tree, size] = modes.find(([id]) => id === $("mode").value);
+  const amount = node => mode === "alloc" ? fixed(size(node) / 1048576, 2) + " MiB" : fixed(size(node) / 1000) + " ms";
+  const all = { roots: true, c: tree.roots };
+  all.v = tree.roots.reduce((sum, node) => sum + node.v, 0);
+  all.w = tree.roots.reduce((sum, node) => sum + (node.w || 0), 0);
+  const top = zoomed ? zoomed.node : all;
+  const query = $("search").value.trim().toLowerCase();
+  const total = size(all) || 1;
+  const flame = $("flame");
+  flame.replaceChildren();
+  let depth = 0, matched = 0;
+  const place = (node, x, width, row, underMatch) => {
+    if (width < MIN_WIDTH) return;
+    const name = node.roots ? "all threads" : tree.names[node.n];
+    const hit = query !== "" && !node.roots && name.toLowerCase().includes(query);
+    if (hit && !underMatch) matched += size(node);
+    const bar = make("button", name, "frame" + (query && !hit ? " miss" : ""));
+    const waits = mode === "all" ? (node.w || 0) / (size(node) || 1) : 0;
+    bar.style.cssText = `left:${x * 100}%;width:${width * 100}%;top:${row * ROW}px;background:linear-gradient(90deg,var(--cpu) ${(1 - waits) * 100}%,var(--wait) 0)`;
+    const own = size(node) - node.c.reduce((sum, child) => sum + size(child), 0);
+    const describe = () => {
+      const code = make("code", name);
+      $("detail").replaceChildren(code, make("span", ` ${amount(node)}, ${fixed(size(node) / total * 100)}% of all. ${mode === "alloc" ? "" : fixed(own / 1000) + " ms in the function itself."}`));
+    };
+    bar.addEventListener("pointerenter", describe);
+    bar.addEventListener("focus", describe);
+    bar.addEventListener("click", () => { zoomed = node.roots ? null : { node }; draw(); });
+    flame.append(bar);
+    depth = Math.max(depth, row + 1);
+    let offset = x;
+    for (const child of node.c) {
+      const share = width * size(child) / (size(node) || 1);
+      place(child, offset, share, row + 1, underMatch || hit);
+      offset += share;
+    }
+  };
+  place(top, 0, 1, 0, false);
+  flame.style.height = depth * ROW + "px";
+  $("reset").disabled = !zoomed;
+  $("matched").textContent = query ? `${fixed(matched / (size(top) || 1) * 100)}% matched` : "";
+}
+$("mode").addEventListener("change", () => { zoomed = null; draw(); });
+$("search").addEventListener("input", draw);
+$("reset").addEventListener("click", () => { zoomed = null; draw(); });
+draw();
+
+function table(title, columns, rows, limit = 25) {
+  if (!rows.length) return;
+  $("tables").append(make("h2", title));
+  const box = make("div", undefined, "scroll"), element = make("table"), head = make("tr"), body = make("tbody");
+  for (const [label, , numeric] of columns) head.append(make("th", label, numeric ? "num" : ""));
+  const show = count => body.replaceChildren(...rows.slice(0, count).map(row => {
+    const line = make("tr");
+    for (const [, value, numeric] of columns) {
+      const cell = make("td", undefined, numeric ? "num" : "");
+      const content = value(row);
+      cell.append(content instanceof Node ? content : document.createTextNode(content));
+      line.append(cell);
+    }
+    return line;
+  }));
+  const header = make("thead");
+  header.append(head);
+  element.append(header, body);
+  box.append(element);
+  $("tables").append(box);
+  show(limit);
+  if (rows.length > limit) {
+    const more = make("button", `Show all ${rows.length}`);
+    more.type = "button";
+    more.addEventListener("click", () => { show(rows.length); more.remove(); });
+    const controls = make("div", undefined, "controls");
+    controls.append(more);
+    $("tables").append(controls);
+  }
+}
+const code = (name, location) => {
+  const cell = make("span");
+  cell.append(make("code", name));
+  if (location) cell.append(make("br"), make("span", location, "dim"));
+  return cell;
+};
+table("Tick phases", [
+  ["World", row => row.world], ["Phase", row => row.phase],
+  ["Wall ms per tick", row => fixed(row.wall_ms_per_tick, 3), true],
+  ["CPU ms", row => fixed(row.cpu_ms), true], ["Blocked ms", row => fixed(row.wait_ms), true],
+], report.phases);
+const functionColumns = [
+  ["Own ms", row => fixed(row.self_cpu_ms), true], ["Total ms", row => fixed(row.total_cpu_ms), true],
+  ["Function", row => code(row.name, row.location)],
+  ["Mostly in", row => `${row.hottest_in} (${fixed(row.hottest_share * 100, 0)}%)`],
+];
+table("Functions by own CPU time", functionColumns, [...report.functions].sort((a, b) => b.self_cpu_ms - a.self_cpu_ms));
+table("Functions by CPU time with callees", functionColumns, [...report.functions].sort((a, b) => b.total_cpu_ms - a.total_cpu_ms));
+table("Threads", [
+  ["Thread", row => row.name], ["CPU ms", row => fixed(row.cpu_ms), true],
+  ["Cores", row => fixed(row.cpu_ms / 1000 / capture.seconds, 2), true],
+], report.threads, 15);
+table("Entities and blocks", [
+  ["Kind", row => row.kind], ["Type", row => row.name], ["ms", row => fixed(row.ms), true],
+  ["Ticks", row => row.count.toLocaleString("en"), true], ["µs each", row => fixed(row.mean_us), true],
+], report.costs, 15);
+table("Hottest chunks", [
+  ["World", row => row.world], ["Chunk", row => `${row.chunk_x} ${row.chunk_z}`],
+  ["Block position", row => `${row.chunk_x * 16} ${row.chunk_z * 16}`], ["ms", row => fixed(row.ms), true],
+], report.chunks, 10);
+table("Worlds", [
+  ["World", row => row.name], ["Players", row => row.players, true], ["Entities", row => row.entities, true],
+  ["Block entities", row => row.block_entities, true], ["Loaded chunks", row => row.loaded_chunks, true],
+], report.worlds);
+if (report.allocations) table(`Allocations, ${fixed(report.allocations.bytes_per_second / 1048576)} MiB per second`, [
+  ["Own MiB", row => fixed(row.own_bytes / 1048576, 2), true], ["Total MiB", row => fixed(row.total_bytes / 1048576, 2), true],
+  ["Function", row => code(row.name, row.location)],
+], report.allocations.functions);
+table("Slowest ticks", [
+  ["Tick", row => row.tick, true], ["ms", row => fixed(row.ms), true],
+  ["Longest phases", row => row.phases.slice(0, 4).map(phase => `${phase.world} ${phase.phase} ${fixed(phase.ms)} ms`).join(", ")],
+], report.slowest_ticks);
+</script>
+</body>
+</html>

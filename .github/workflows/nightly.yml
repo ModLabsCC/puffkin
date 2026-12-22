@@ -72,6 +72,9 @@ jobs:
           key: ${{ matrix.asset }}
       - name: Build release
         shell: bash
+        env:
+          # Without the symbol file, /profiler cannot name functions on Windows.
+          CARGO_PROFILE_RELEASE_STRIP: ${{ runner.os == 'Windows' && 'none' || 'debuginfo' }}
         run: cargo build --verbose --release
       - name: Prepare artifact
         shell: bash
@@ -80,11 +83,15 @@ jobs:
           EXT=""
           if [ "${{ runner.os }}" == "Windows" ]; then EXT=".exe"; fi
           cp "target/release/pumpkin$EXT" "dist/${{ matrix.asset }}"
+          if [ "${{ runner.os }}" == "Windows" ]; then
+            ASSET="${{ matrix.asset }}"
+            cp target/release/pumpkin.pdb "dist/${ASSET%.exe}.pdb"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
           compression-level: 9
-          path: dist/${{ matrix.asset }}
+          path: dist/pumpkin-*
 
   build_android:
     name: Build pumpkin-aarch64-android

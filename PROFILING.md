@@ -1,0 +1,73 @@
+# Profiling
+
+Blazekin has a built-in profiler. It says how the server is doing, what uses the time and memory, and on which thread, in which world and in which part of the tick. Reports stay on the machine.
+
+## On a running server
+
+All commands need operator level 4 or the permission `pumpkin:command.profiler`.
+
+| Command | Result |
+| --- | --- |
+| `/profiler monitor` | Shows or hides a live bar with TPS, tick time, CPU and RAM |
+| `/profiler health` | TPS and tick times over 10 seconds, 1 minute and 15 minutes, CPU, RAM and the slowest tick |
+| `/profiler threads` | The busiest threads |
+| `/profiler worlds` | Players, entities, chunks and time per tick for each world |
+| `/profiler start [seconds]` | Records a profile, 30 seconds by default and 600 at most |
+| `/profiler start <seconds> slow <ms>` | Function times only cover ticks that took at least this long |
+| `/profiler start <seconds> alloc` | Also records what allocates memory. This slows the server down |
+| `/profiler start <seconds> ticks` | Measures ticks, phases and threads without sampling |
+| `/profiler stop`, `cancel`, `status` | Ends the recording with or without a report, or shows its progress |
+
+Each recording writes three files to `profiles/`: an HTML page with a flame graph, a Markdown summary and JSON for tools.
+
+The server also records a profile by itself when ticks take longer than the tick rate allows for five seconds. These files end in `-lag`. The `[profiler]` section of `pumpkin.toml` turns this off or changes its length, the pause between two recordings and how many are kept.
+
+## Automated runs
+
+`pumpkin-perf` starts a server binary in a scratch folder with a fresh world, lets bots play a workload and writes the results. The server needs function names, so build it with the `profiling` profile. Its full link-time optimization needs over 30 GB of RAM, so turn that off. Use the same settings for every build you compare.
+
+```sh
+export CARGO_PROFILE_PROFILING_LTO=false CARGO_PROFILE_PROFILING_CODEGEN_UNITS=16
+cargo build --profile profiling -p pumpkin
+cargo run --release -p pumpkin-perf -- run \
+  --server target/profiling/pumpkin --workload mobs
+```
+
+On Windows the binary is `target/profiling/pumpkin.exe`.
+
+| Workload | Load |
+| --- | --- |
+| `idle` | 5 players who stand still |
+| `explore` | 8 players who fly apart through new terrain |
+| `crowd` | 50 players who walk close together |
+| `mobs` | 300 mobs in a closed arena |
+| `redstone` | 256 observer clocks and 512 hoppers |
+
+The summary goes to stdout. `target/pumpkin-perf/` gets `results.json`, the three report files and the server log. Use `--out` to choose another folder.
+
+To find out whether a change helped, build both versions with the same profile and compare them:
+
+```sh
+cargo run --release -p pumpkin-perf -- compare \
+  --base ../before/target/profiling/pumpkin \
+  --candidate target/profiling/pumpkin --workload mobs
+```
+
+This alternates the builds, six runs each by default, and takes about eight minutes. Keep the machine idle. Both builds must include `/profiler`.
+
+The command exits with an error and lists the reasons when a result is not valid: a bot lost its connection, sent too few movements, was moved back or missed chunks, the scene was incomplete, the server logged an error, or one build finished less work than the other. `inconclusive` means the 99% confidence interval includes no change. Use more or longer runs before drawing a conclusion.
+
+## Reading a report
+
+- **TPS** counts finished ticks. It is not derived from the tick time.
+- **CPU time** is what a thread used. **Waiting** is time a tick thread spent blocked, for example on a lock or on other threads.
+- **Wall time** of a phase is how long the tick took for it. Parallel phases can use more CPU time than wall time.
+- **Own** time was spent in the function itself, **total** also includes what it called. The same goes for allocated memory.
+- Entity, block entity and scheduled block times include everything that ran during their tick, also work the thread picked up while it waited.
+- The profiler samples each busy thread every 4 ms. Functions with only a few samples are guesses.
+- Recording has a cost: ticks took about 7% longer in the `redstone` workload. `compare` therefore measures without samples.
+- The CPU time of a thread comes from the operating system and is exact. The sampled time next to it is lower when threads run for a few microseconds at a time, like idle workers that wake up, find no work and go back to sleep.
+
+Sampling works on Windows and Linux with x86-64 and on Linux with arm64. Other systems have all commands except the sampled recordings.
+
+Windows keeps function names in a separate file. For a downloaded release, put the matching `.pdb` next to the server and name it `pumpkin.pdb`. The report says when names are missing. Loading this file for the first report takes a few seconds and keeps up to about 1 GiB of RAM in use until the server restarts.

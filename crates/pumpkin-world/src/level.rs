@@ -634,6 +634,14 @@ impl Level {
         self.loaded_chunks.len()
     }
 
+    /// Block ticks that wait in loaded chunks.
+    pub fn scheduled_block_count(&self) -> usize {
+        self.loaded_chunks
+            .iter()
+            .map(|chunk| chunk.block_ticks.scheduled_count())
+            .sum()
+    }
+
     pub fn list_cached(&self) {
         for entry in self.loaded_chunks.iter() {
             debug!("In map: {:?}", entry.key());

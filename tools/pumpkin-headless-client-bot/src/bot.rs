@@ -10,7 +10,7 @@ use pumpkin_protocol::{
         client::{
             config::{CFinishConfig, CKnownPacks},
             login::CLoginSuccess,
-            play::{CLogin, CPlayerPosition},
+            play::{CChunkBatchEnd, CLogin, CPlayerPosition},
         },
         packet_decoder::TCPNetworkDecoder,
         packet_encoder::TCPNetworkEncoder,
@@ -18,7 +18,7 @@ use pumpkin_protocol::{
             config::{SAcknowledgeFinishConfig, SClientInformationConfig, SKnownPacks},
             handshake::SHandShake,
             login::{SLoginAcknowledged, SLoginStart},
-            play::{SConfirmTeleport, SPlayerLoaded, SPlayerPosition},
+            play::{SChunkBatch, SConfirmTeleport, SPlayerLoaded, SPlayerPosition},
         },
     },
     packet::MultiVersionJavaPacket,
@@ -34,6 +34,9 @@ use uuid::Uuid;
 
 pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
 pub const MAX_POLL_TICKS: usize = 500;
+const DEFAULT_VIEW_DISTANCE: i8 = 4;
+/// The rate the vanilla client asks for before it has measured its own.
+const INITIAL_CHUNKS_PER_TICK: f32 = 9.0;
 
 pub struct HeadlessBot {
     pub name: String,
@@ -64,12 +67,27 @@ impl HeadlessBot {
     }
 
     pub async fn connect_and_join(addr: SocketAddr, name: &str) -> Result<Self, String> {
+        Self::connect_with_view_distance(addr, name, DEFAULT_VIEW_DISTANCE).await
+    }
+
+    pub async fn connect_with_view_distance(
+        addr: SocketAddr,
+        name: &str,
+        view_distance: i8,
+    ) -> Result<Self, String> {
         let stream = TcpStream::connect(addr)
             .await
             .map_err(|err| format!("Bot '{name}' failed to connect to {addr}: {err}"))?;
         let _ = stream.set_nodelay(true);
         let (read_half, write_half) = stream.into_split();
-        Self::join(Box::new(read_half), Box::new(write_half), addr.port(), name).await
+        Self::join_with_view_distance(
+            Box::new(read_half),
+            Box::new(write_half),
+            addr.port(),
+            name,
+            view_distance,
+        )
+        .await
     }
 
     pub async fn join(
@@ -77,6 +95,17 @@ impl HeadlessBot {
         write_half: JavaWriteHalf,
         port: u16,
         name: &str,
+    ) -> Result<Self, String> {
+        Self::join_with_view_distance(read_half, write_half, port, name, DEFAULT_VIEW_DISTANCE)
+            .await
+    }
+
+    async fn join_with_view_distance(
+        read_half: JavaReadHalf,
+        write_half: JavaWriteHalf,
+        port: u16,
+        name: &str,
+        view_distance: i8,
     ) -> Result<Self, String> {
         let mut bot = Self {
             name: name.to_string(),
@@ -115,7 +144,7 @@ impl HeadlessBot {
         // 2. Configuration state
         bot.send_packet(&SClientInformationConfig {
             locale: "en_us",
-            view_distance: 4,
+            view_distance,
             chat_mode: VarInt(0),
             chat_colors: true,
             skin_parts: 0x7F,
@@ -143,6 +172,7 @@ impl HeadlessBot {
         // 3. Play state: wait for CLogin and initial CPlayerPosition synchronize packet
         let play_login_id = CLogin::to_id(CURRENT_MC_VERSION);
         let player_pos_id = CPlayerPosition::to_id(CURRENT_MC_VERSION);
+        let chunk_batch_end_id = CChunkBatchEnd::to_id(CURRENT_MC_VERSION);
         let mut saw_play_login = false;
         let mut saw_initial_pos = false;
 
@@ -150,6 +180,12 @@ impl HeadlessBot {
             let pkt = bot.next_packet().await?;
             if pkt.id == play_login_id {
                 saw_play_login = true;
+            } else if pkt.id == chunk_batch_end_id {
+                // The server sends no more chunks until its first batch is acknowledged.
+                bot.send_packet(&SChunkBatch {
+                    chunks_per_tick: INITIAL_CHUNKS_PER_TICK,
+                })
+                .await?;
             } else if pkt.id == player_pos_id {
                 let mut slice = &pkt.payload[..];
                 let pos_pkt = CPlayerPosition::read(&mut slice, &CURRENT_MC_VERSION)

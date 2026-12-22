@@ -59,6 +59,9 @@ jobs:
 
       - name: Build Release
         shell: bash
+        env:
+          # Without the symbol file, /profiler cannot name functions on Windows.
+          CARGO_PROFILE_RELEASE_STRIP: ${{ runner.os == 'Windows' && 'none' || 'debuginfo' }}
         run: cargo build --verbose --release
 
       - name: Prepare artifacts
@@ -68,6 +71,18 @@ jobs:
           EXT=""
           if [ "${{ runner.os }}" == "Windows" ]; then EXT=".exe"; fi
           cp "target/release/pumpkin$EXT" "dist/pumpkin-${{ matrix.arch }}-${{ runner.os }}$EXT"
+          if [ "${{ runner.os }}" == "Windows" ]; then
+            mkdir -p symbols
+            cp target/release/pumpkin.pdb "symbols/pumpkin-${{ matrix.arch }}-${{ runner.os }}.pdb"
+          fi
+
+      - name: Export Windows symbols
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pumpkin-${{ matrix.arch }}-${{ runner.os }}-symbols
+          compression-level: 9
+          path: symbols/pumpkin-*
 
       - name: Upload unsigned Windows executable
         if: runner.os == 'Windows'

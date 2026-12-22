@@ -8,6 +8,7 @@ use std::sync::{Arc, Weak};
 use tracing::warn;
 
 use crate::net::java::chunk_data::CChunkData;
+use pumpkin_profiler::scope::Tag;
 use pumpkin_protocol::java::client::play::CUnloadChunk;
 use pumpkin_util::math::vector2::Vector2;
 use pumpkin_util::version::JavaMinecraftVersion;
@@ -512,11 +513,13 @@ impl ChunkSender {
         cache: &mut FxHashMap<Vector2<i32>, EncodedChunk>,
     ) -> Vec<EncodedChunk> {
         let cached_map = &*cache;
+        let tag = Tag::current();
 
         let encoded_results: Vec<Option<EncodedChunk>> = batch
             .chunks
             .par_iter()
             .map(|candidate| {
+                let _scope = tag.enter();
                 let pos = candidate.position;
                 if let Some(cached) = cached_map.get(&pos)
                     && cached.is_fresh_for(candidate)
@@ -557,10 +560,12 @@ impl ChunkSender {
         batch: &PreparedBatch,
         cache: &dashmap::DashMap<Vector2<i32>, EncodedChunk>,
     ) -> Vec<EncodedChunk> {
+        let tag = Tag::current();
         batch
             .chunks
             .par_iter()
             .filter_map(|candidate| {
+                let _scope = tag.enter();
                 let pos = candidate.position;
                 if let Some(cached) = cache.get(&pos)
                     && cached.is_fresh_for(candidate)

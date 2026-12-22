@@ -55,6 +55,7 @@ mod playsound;
 mod plugin;
 mod plugins;
 mod posteffect;
+mod profiler;
 mod pumpkin;
 mod raid;
 mod random;
@@ -127,6 +128,7 @@ pub fn default_dispatcher(
     op::register(&mut dispatcher, registry);
     perf::register(&mut dispatcher, registry);
     place::register(&mut dispatcher, registry);
+    profiler::register(&mut dispatcher, registry);
     random::register(&mut dispatcher, registry);
     list::register(&mut dispatcher, registry);
     locate::register(&mut dispatcher, registry);

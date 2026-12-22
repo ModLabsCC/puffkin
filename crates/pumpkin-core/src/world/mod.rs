@@ -11,6 +11,8 @@ use pumpkin_data::chunk::Biome;
 use pumpkin_data::item::{BedrockItem, BedrockItemVersion};
 use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_data::poi_type::PoiType;
+use pumpkin_profiler::cost::{self, CostKind};
+use pumpkin_profiler::scope::{self, Phase, Tag, WorldId};
 use pumpkin_protocol::bedrock::client::item_registry::{CItemRegistry, ItemData};
 use pumpkin_protocol::bedrock::client::level_event::{CLevelEvent, LevelEvent};
 use pumpkin_protocol::bedrock::client::{
@@ -248,7 +250,16 @@ fn tick_entity(entity: &dyn EntityBase, server: &Server) {
     if base.has_vehicle() {
         base.velocity.store(Vector3::default());
     }
-    entity.tick(entity, server);
+    cost::measure(
+        CostKind::Entity,
+        base.entity_type.resource_name,
+        || profiled_chunk(base.chunk_pos.load()),
+        || entity.tick(entity, server),
+    );
+}
+
+const fn profiled_chunk(chunk: Vector2<i32>) -> (i32, i32) {
+    (chunk.x, chunk.y)
 }
 
 fn tick_passengers(vehicle: &dyn EntityBase, ticking: &FxHashSet<i32>, server: &Server) {
@@ -388,6 +399,7 @@ pub struct World {
     pub uuid: Uuid,
     /// The underlying level, responsible for chunk management and terrain generation.
     pub level: Arc<Level>,
+    pub(crate) profiler_id: WorldId,
     pub level_info: Arc<ArcSwap<LevelData>>,
     pub(crate) metadata_save: Arc<std::sync::Mutex<()>>,
     /// A map of active players within the world, keyed by their unique UUID.
@@ -615,6 +627,12 @@ impl World {
         });
 
         let dimension_folder = &folder.dim_folder;
+        // Several worlds can have the same dimension.
+        let profiler_id = WorldId::register(&format!(
+            "{} {}",
+            Self::folder_name(&level),
+            dimension.minecraft_name
+        ));
         let dragon_fight = dragon_fight::DragonFight::for_dimension(&level, &dimension);
         let forced_chunks: FxHashSet<_> =
             read_forced_chunks(dimension_folder).into_iter().collect();
@@ -632,6 +650,7 @@ impl World {
         Self {
             uuid: Uuid::new_v4(),
             level,
+            profiler_id,
             level_info,
             metadata_save: Arc::default(),
             players: ArcSwap::new(Arc::new(Vec::new())),
@@ -1207,7 +1226,11 @@ impl World {
     /// Get the world folder name (e.g., `world`, `world_nether`, `world_the_end`).
     /// Falls back to "world" if the name cannot be determined.
     pub fn get_world_name(&self) -> &str {
-        self.level
+        Self::folder_name(&self.level)
+    }
+
+    fn folder_name(level: &Level) -> &str {
+        level
             .level_folder
             .root_folder
             .file_name()
@@ -2656,9 +2679,11 @@ impl World {
         entities: &'a [Arc<dyn EntityBase>],
         active_chunks: &FxHashSet<Vector2<i32>>,
     ) -> Vec<&'a Arc<dyn EntityBase>> {
+        let tag = Tag::current();
         entities
             .par_iter()
             .filter(|entity| {
+                let _scope = tag.enter();
                 let base = entity.get_entity();
                 let chunk = base.chunk_pos.load();
                 if active_chunks.contains(&chunk) && self.level.is_chunk_loaded(&chunk) {
@@ -2713,20 +2738,25 @@ impl World {
     #[expect(clippy::too_many_lines)]
     pub fn tick(self: &Arc<Self>, server: &Arc<Server>) {
         let start = std::time::Instant::now();
+        let mut phase = scope::time(self.profiler_id, Phase::Environment);
 
         self.flush_block_updates();
         // Scan newly loaded chunks for POIs before the packets, so `/locate poi` finds them.
         self.process_poi_chunks();
         // Vanilla `processPacketsAndTick` handles every player's queued packets before the level
         // tick advances time and runs scheduled ticks, and so before any player ticks.
+        phase.switch(Phase::Packets);
+        let tag = Tag::current();
         let t_packets = std::time::Instant::now();
         self.players.load().par_iter().for_each(|player| {
+            let _scope = tag.enter();
             player.process_inbound_packets();
         });
         for player in self.players_in_credits.load().iter() {
             player.process_inbound_packets();
         }
         let packet_elapsed = t_packets.elapsed();
+        phase.switch(Phase::Environment);
         // Vanilla `ServerLevel.tick` is handling the tick from its start through `runBlockEvents`.
         self.handling_tick.store(true, Ordering::Relaxed);
         self.update_active_chunks();
@@ -2760,10 +2790,13 @@ impl World {
         // Vanilla `ThreadedLevelLightEngine` drains on the light thread between ticks, so
         // random ticks and precipitation read light from the last tick's changes. One
         // tick-thread slice here; leftover lighting can lag a few ticks behind the blocks.
+        phase.switch(Phase::Lighting);
         self.level.light_engine.drain_queued(&self.level);
+        drop(phase);
         let t_chunks = std::time::Instant::now();
         self.tick_chunks();
         let chunk_elapsed = t_chunks.elapsed();
+        let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
         // After player packets and scheduled ticks, before entities, like vanilla: a block
         // placed by a packet is already there when an event queued last tick runs.
         self.flush_block_updates();
@@ -2773,8 +2806,11 @@ impl World {
         let players = self.players.load();
         let player_count = players.len();
 
+        phase.switch(Phase::Players);
+        let tag = Tag::current();
         let t_players = std::time::Instant::now();
         players.par_iter().for_each(|player| {
+            let _scope = tag.enter();
             player.tick(server);
         });
         self.encoded_chunk_cache.clear();
@@ -2793,6 +2829,8 @@ impl World {
 
         self.drain_pending_portal_teleports();
 
+        phase.switch(Phase::Entities);
+        let tag = Tag::current();
         let entities_to_tick = self.entities.load();
         let entity_count = entities_to_tick.len();
         let active_chunks = self
@@ -2866,6 +2904,7 @@ impl World {
                 .par_iter()
                 .with_max_len(1)
                 .flat_map_iter(|island| {
+                    let _scope = tag.enter();
                     let mut deferred = Vec::new();
                     for &index in island {
                         if tickable[index].get_entity().is_removed() {
@@ -2894,6 +2933,7 @@ impl World {
             // Position riders outside the parallel workers, including links established
             // externally after the tick was planned.
             tickable.par_iter().for_each(|entity| {
+                let _scope = tag.enter();
                 if !entity.is_passenger() && entity.get_entity().has_passengers() {
                     crate::entity::ride_tick_riders(entity.as_ref());
                 }
@@ -2940,12 +2980,15 @@ impl World {
         self.order_tick_spawns();
         let entity_elapsed = t_entities.elapsed();
 
+        phase.switch(Phase::EntityTracking);
         // Like vanilla `sendChanges`: before the next tick's packets
         for player in players.iter() {
             player.send_velocity_changes();
         }
         self.entity_tracker.update_all(self);
 
+        phase.switch(Phase::BlockEntities);
+        let tag = Tag::current();
         let ticking_block_entities = self.block_entities_to_tick(&active_chunks);
         let block_entity_count = ticking_block_entities.len();
 
@@ -2959,9 +3002,10 @@ impl World {
             ticking_block_entities
                 .par_chunk_by(same_chunk)
                 .for_each(|batch| {
+                    let _scope = tag.enter();
                     for be in batch {
                         if be.game_event_listener().is_none() {
-                            be.tick(self);
+                            self.tick_block_entity(be);
                         }
                     }
                 });
@@ -2972,9 +3016,10 @@ impl World {
             other_block_entities
                 .par_chunk_by(|a, b| same_chunk(a, b))
                 .for_each(|batch| {
+                    let _scope = tag.enter();
                     for be in batch {
                         if be.game_event_listener().is_none() {
-                            be.tick(self);
+                            self.tick_block_entity(be);
                         }
                     }
                 });
@@ -2983,7 +3028,7 @@ impl World {
         }
         for be in &ticking_block_entities {
             if be.game_event_listener().is_some() {
-                be.tick(self);
+                self.tick_block_entity(be);
             }
         }
         // Drained after all ticks, so changes (hopper -> chest) land in the same tick.
@@ -2995,6 +3040,7 @@ impl World {
             self.attach_level_hooks();
         }
         let block_entity_elapsed = t_be.elapsed();
+        phase.switch(Phase::ChunkSending);
 
         self.level
             .chunk_loading
@@ -3003,8 +3049,10 @@ impl World {
             .send_change();
 
         if let Some(ref fight_mutex) = self.dragon_fight {
+            phase.switch(Phase::Entities);
             dragon_fight::DragonFight::tick(fight_mutex, self);
         }
+        drop(phase);
 
         let total_elapsed = start.elapsed();
         if total_elapsed.as_millis() > 50 {
@@ -3021,6 +3069,15 @@ impl World {
                 block_entity_elapsed,
             );
         }
+    }
+
+    fn tick_block_entity(self: &Arc<Self>, block_entity: &Arc<dyn BlockEntity>) {
+        cost::measure(
+            CostKind::BlockEntity,
+            block_entity.resource_location(),
+            || profiled_chunk(block_entity.get_position().chunk_position()),
+            || block_entity.tick(self),
+        );
     }
 
     fn plan_entity_islands(
@@ -3057,9 +3114,13 @@ impl World {
                         passive_writes.push((entity.get_entity().entity_id, reach));
                     }
                 }
+                let tag = Tag::current();
                 let reports: Vec<_> = tickable
                     .par_iter()
-                    .map(|entity| entity_islands::EntityReach::of(entity.as_ref(), islands_config))
+                    .map(|entity| {
+                        let _scope = tag.enter();
+                        entity_islands::EntityReach::of(entity.as_ref(), islands_config)
+                    })
                     .collect();
                 let block_write_checks: Vec<_> = reports
                     .iter()
@@ -3390,6 +3451,7 @@ impl World {
     #[expect(clippy::too_many_lines)]
     pub fn tick_chunks(self: &Arc<Self>) {
         const BATCH_SIZE: usize = 32;
+        let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
         let random_tick_speed = self.level_info.load().game_rules.random_tick_speed;
 
         let active_chunks = self
@@ -3424,12 +3486,19 @@ impl World {
                 continue;
             }
             if let Some(pumpkin_block) = self.block_registry.get_pumpkin_block(block.id) {
-                pumpkin_block.on_scheduled_tick(OnScheduledTickArgs {
-                    world: self,
-                    block,
-                    state_id,
-                    position: &pos,
-                });
+                cost::measure(
+                    CostKind::ScheduledBlock,
+                    block.name,
+                    || profiled_chunk(pos.chunk_position()),
+                    || {
+                        pumpkin_block.on_scheduled_tick(OnScheduledTickArgs {
+                            world: self,
+                            block,
+                            state_id,
+                            position: &pos,
+                        });
+                    },
+                );
             }
         }
         self.lock_block_ticks_this_tick()
@@ -3457,11 +3526,14 @@ impl World {
 
         // 3. Parallel Random Ticks via Rayon
         // TODO: vanilla runs these in order too; observers on crops get their tick order from it.
+        phase.switch(Phase::RandomTicks);
+        let tag = Tag::current();
         let world = self.clone();
         tick_data
             .random_ticks
             .par_chunks(BATCH_SIZE)
             .for_each(|batch| {
+                let _scope = tag.enter();
                 let world = world.clone();
                 for scheduled_tick in batch {
                     let pos = scheduled_tick.position;
@@ -3505,6 +3577,7 @@ impl World {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = tick_data;
 
         // 4. Calculate Spawn List (Sequential setup)
+        phase.switch(Phase::Spawning);
         let spawn_state = self.spawn_state.load();
         let (spawn_mobs, spawn_monsters, peaceful) = {
             let lock = self.level_info.load();
@@ -3518,11 +3591,13 @@ impl World {
         let spawn_list = spawn_list_for_tick(self, &spawn_state, spawn_mobs, spawn_enemies);
 
         // 5. Chunk Weather (thunder, ice, snow, cauldron precipitation)
+        phase.switch(Phase::Environment);
         for &chunk_pos in active_chunks.iter() {
             self.tick_chunk_weather(chunk_pos, random_tick_speed);
         }
 
         // 6. Vanilla `tickSpawningChunk`: inhabited time, then spawning, in shuffled order.
+        phase.switch(Phase::Spawning);
         let mut spawning_chunks = std::mem::take(
             &mut *self
                 .spawning_chunks

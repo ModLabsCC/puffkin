@@ -212,6 +212,8 @@ Size new tests like the ones next to them: usually one focused test per behaviou
 
 Use the same machine and build profile for both measurements. Separate prototype results from the exact build under review.
 
+Find the cause and prove the gain with `pumpkin-perf`. [PROFILING.md](PROFILING.md) explains the commands, the report and how to compare two builds. A result marked as not valid or inconclusive proves nothing.
+
 
 ## GitHub workflow
 

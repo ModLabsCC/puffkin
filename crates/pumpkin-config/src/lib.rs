@@ -41,11 +41,14 @@ pub use networking::lan_broadcast::LANBroadcastConfig;
 pub use networking::management::ManagementServerConfig;
 pub use networking::packet_limiter::PacketLimiterConfig;
 pub use plugins::{PluginOverride, PluginsConfig};
+pub use profiler::ProfilerConfig;
 pub use pvp::PVPConfig;
 pub use server_links::ServerLinksConfig;
 pub use telemetry::TelemetryConfig;
 pub use update_checker::UpdateCheckerConfig;
 
+/// Profiler configuration options.
+pub mod profiler;
 /// Telemetry configuration options.
 pub mod telemetry;
 /// Update checker configuration options.
@@ -232,6 +235,9 @@ pub struct AdvancedConfiguration {
     /// Update checker configuration.
     #[toml(default = Self::default().update_checker)]
     pub update_checker: UpdateCheckerConfig,
+    /// Profiler and automatic lag captures.
+    #[toml(default = Self::default().profiler)]
+    pub profiler: ProfilerConfig,
 }
 
 /// Basic configuration for core server settings.
