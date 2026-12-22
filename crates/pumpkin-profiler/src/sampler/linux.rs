@@ -151,7 +151,7 @@ extern "C" fn handle_signal(_: c_int, _: *mut libc::siginfo_t, context: *mut c_v
     {
         // SAFETY: The kernel passes a valid context, and the `COPYING` state gives this handler
         // the other fields. A stack is mapped between its stack pointer and its end.
-        unsafe {
+        let in_syscall = unsafe {
             let registers = read_registers(&*context.cast::<libc::ucontext_t>());
             *EXCHANGE.registers.get() = registers;
             let sp = stack_pointer(&registers);
@@ -169,11 +169,11 @@ extern "C" fn handle_signal(_: c_int, _: *mut libc::siginfo_t, context: *mut c_v
                 length,
             );
             EXCHANGE.copied.store(length, Ordering::Relaxed);
-            let ip = registers[REGISTERS - 1];
-            EXCHANGE
-                .in_syscall
-                .store(usize::from(is_in_syscall(ip)), Ordering::Relaxed);
-        }
+            is_in_syscall(registers[REGISTERS - 1])
+        };
+        EXCHANGE
+            .in_syscall
+            .store(usize::from(in_syscall), Ordering::Relaxed);
         EXCHANGE.state.store(DONE, Ordering::Release);
     }
     // SAFETY: As above.
@@ -303,8 +303,8 @@ unsafe extern "C" fn add_module(
         // The executable is always reported first.
         let is_executable = modules.is_empty();
         modules.extend(read_module(&*info, is_executable));
+        0
     }
-    0
 }
 
 /// # Safety
