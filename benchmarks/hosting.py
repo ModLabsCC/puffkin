@@ -74,7 +74,10 @@ class ObservedView(isolation.View):
                 f"{bot.name} received view {self.advertised} and simulation {self.simulation}"
             )
         x, z = math.floor(bot.x / 16), math.floor(bot.z / 16)
-        actual = {(cx - x, cz - z) for cx, cz in self.received}
+        actual = {
+            (cx + self.center[0] - x, cz + self.center[1] - z)
+            for cx, cz in self.received
+        }
         return len(self.expected - actual), len(actual - self.expected), self.moves
 
 
@@ -145,7 +148,7 @@ def factory(module, view_distance=None):
 
 clients.client_type = factory
 
-CONFIG = """seed = "42"
+CONFIG = """seed = "{world_seed}"
 allow_flight = true
 spawn_protection = 0
 [networking.java]
@@ -172,8 +175,10 @@ color=false
 
 
 @asynccontextmanager
-async def rust_server(folder, binary, port, cpus):
-    (folder / "pumpkin.toml").write_text(CONFIG.format(port=port))
+async def rust_server(folder, binary, port, cpus, world_seed=42):
+    (folder / "pumpkin.toml").write_text(
+        CONFIG.format(port=port, world_seed=world_seed)
+    )
     start = time.monotonic()
     p = await asyncio.create_subprocess_exec(
         "taskset", "-c", cpus, str(binary), cwd=folder, stdin=-1, stdout=-1, stderr=-2
@@ -236,14 +241,14 @@ async def tick(r):
     raise RuntimeError("No TPS")
 
 
-async def trial(opts, root, engine, binary, count, layout, seed=None):
-    bf = engine == "blazefolia"
-    slug = "base" if engine == "pumpkin" else engine
-    folder = root / f"{slug}-{count}-{layout}"
+def configure_server(
+    opts, folder, engine, binary, count, template=None, *, world_seed=42, restart=False
+):
+    """Prepare a fresh disposable world, copy a template or reboot an existing save."""
     cfg = SimpleNamespace(
         view_distance=8,
         simulation_distance=5,
-        tick_threads=2 if count == 5 else 6,
+        tick_threads=2 if count <= 5 else 6,
         java=opts.java,
         bots=count,
         port=opts.port,
@@ -257,14 +262,56 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
         server_cpus=opts.server_cpus,
         mojang_jar=opts.mojang,
     )
-    if bf:
-        load.configure(folder, cfg, seed)
-        ctx = load.Server(folder, binary, cfg)
-    else:
-        folder.mkdir()
-        if seed:
-            shutil.copytree(seed / "world", folder / "world")
-        ctx = rust_server(folder, binary, opts.port, opts.server_cpus)
+    if engine != "blazefolia":
+        if not restart:
+            folder.mkdir()
+            if template:
+                shutil.copytree(template / "world", folder / "world")
+        return rust_server(folder, binary, opts.port, opts.server_cpus, world_seed)
+
+    if not restart:
+        load.configure(folder, cfg, template)
+        props = folder / "server.properties"
+        props.write_text(
+            props.read_text().replace("level-seed=42", f"level-seed={world_seed}")
+        )
+        # load.configure copies the template's paper-global.yml, including its
+        # small-server thread count. Apply the requested count even on copies.
+        path = folder / "config/paper-global.yml"
+        config, changes = re.subn(
+            r"(?m)^(threaded-regions:\n(?:  [^\n]*\n)*?  threads: )\d+$",
+            lambda m: m[1] + str(cfg.tick_threads),
+            path.read_text(),
+        )
+        if changes != 1:
+            raise RuntimeError("expected one threaded-regions.threads setting")
+        path.write_text(config)
+    return load.Server(folder, binary, cfg)
+
+
+def check_threads(server):
+    if hasattr(server, "args"):
+        expected = f"initial {server.args.tick_threads} target thread(s)"
+        if not any(expected in line for line in server.lines):
+            raise RuntimeError(f"Folia did not confirm {expected}")
+
+
+def place_players(root, folder, positions):
+    count = len(positions)
+    module = load.import_bots(root)
+    module.REGIONS_8 = positions
+    # The template library uses an obsolete UUID convention in directories
+    # containing "pumpkin". 779 uses the same offline UUIDs as 777.
+    module.prepare_playerdata_positions(folder.relative_to(root), count, True)
+    if len(list((folder / "world/players/data").glob("*.dat"))) != count:
+        raise RuntimeError("missing player data")
+
+
+async def trial(opts, root, engine, binary, count, layout, seed=None):
+    bf = engine == "blazefolia"
+    slug = "base" if engine == "pumpkin" else engine
+    folder = root / f"{slug}-{count}-{layout}"
+    ctx = configure_server(opts, folder, engine, binary, count, seed)
     if seed:
         positions = [
             (0.5 + 2 * (i % 15), 120.0, 0.5 + 2 * (i // 15))
@@ -272,13 +319,7 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
             else (0.5 + 1024 * (i % 6), 300.0, 0.5 + 1024 * (i // 6))
             for i in range(count)
         ]
-        module = load.import_bots(root)
-        module.REGIONS_8 = positions
-        # The template library uses an obsolete UUID convention in directories
-        # containing "pumpkin". 779 uses the same offline UUIDs as 777.
-        module.prepare_playerdata_positions(folder.relative_to(root), count, True)
-        if len(list((folder / "world/players/data").glob("*.dat"))) != count:
-            raise RuntimeError("missing player data")
+        place_players(root, folder, positions)
 
     def verify(snapshot):
         if len(snapshot) != count or not all(b.connected for b in snapshot.values()):
@@ -290,9 +331,11 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
             raise RuntimeError("position mismatch")
 
     async with ctx as r:
+        check_threads(r)
         data = dict(
             engine=engine,
             players=count,
+            folia_tick_threads=r.args.tick_threads if bf else None,
             layout=layout,
             server_cpus=opts.server_cpus,
             bot_cpus=opts.bot_cpus,
@@ -388,7 +431,6 @@ async def main():
     for name in ["blazekin", "pumpkin", "blazefolia", "mojang"]:
         p.add_argument(
             "--" + name,
-            required=True,
             type=lambda path: Path(path).resolve(strict=True),
         )
     p.add_argument("--java", default="java")
@@ -398,12 +440,24 @@ async def main():
     p.add_argument("--accept-eula", required=True, action="store_true")
     p.add_argument("--extended", action="store_true")
     p.add_argument(
+        "--engines",
+        nargs="+",
+        choices=("blazekin", "pumpkin", "blazefolia"),
+        default=["pumpkin", "blazekin", "blazefolia"],
+        help="select engines and run order",
+    )
+    p.add_argument(
         "--parallel",
         action="store_true",
-        help="split the CPU lists equally between three servers, on three consecutive ports",
+        help="split the CPU lists equally between selected servers on consecutive ports",
     )
     opts = p.parse_args()
-    engines = ["pumpkin", "blazekin", "blazefolia"]
+    engines = opts.engines
+    if len(set(engines)) != len(engines):
+        p.error("duplicate engine")
+    for name in [*engines, *(["mojang"] if "blazefolia" in engines else [])]:
+        if not getattr(opts, name):
+            p.error(f"provide --{name} for this selection")
     lanes = len(engines) if opts.parallel else 1
     server = sorted(set(load.cpu_list(opts.server_cpus)))
     bots = sorted(set(load.cpu_list(opts.bot_cpus)))
