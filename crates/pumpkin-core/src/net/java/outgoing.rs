@@ -149,7 +149,50 @@ impl ChunkBatchPacket {
 #[derive(Clone, Copy)]
 pub(super) enum PacketGroup {
     Single,
+    Tick { longest: u8 },
     Bundle { observed: bool },
+}
+
+#[derive(Default)]
+/// Internal length-delimited packet bodies. The writer still frames each
+/// message independently at the connection's negotiated compression threshold.
+pub(super) struct TickPackets {
+    data: Vec<u8>,
+    reserved: usize,
+    longest: u8,
+}
+
+impl TickPackets {
+    pub(super) fn push(&mut self, data: &[u8], len: u8) -> bool {
+        debug_assert_eq!(usize::from(len), data.len());
+        self.data.push(len);
+        self.data.extend_from_slice(data);
+        self.longest = self.longest.max(len);
+        self.reserved += data.len();
+        self.data.len() >= 8192
+    }
+
+    pub(super) fn take(&mut self) -> Option<(OutgoingPacket, usize)> {
+        if self.data.is_empty() {
+            return None;
+        }
+        let Self {
+            data,
+            reserved,
+            longest,
+        } = std::mem::take(self);
+        Some((
+            OutgoingPacket::Data {
+                data: data.into(),
+                reserved,
+                group: PacketGroup::Tick { longest },
+                transform: None,
+                completion: None,
+                chunk_batch: None,
+            },
+            reserved,
+        ))
+    }
 }
 
 pub(super) enum OutgoingPacket {
@@ -443,9 +486,20 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
     mut writer: TCPNetworkEncoder<W>,
     batch: &[FramePacket],
 ) -> (TCPNetworkEncoder<W>, Vec<u8>, Option<PacketEncodeError>) {
-    let mut frame = Vec::new();
+    let mut frame = Vec::with_capacity(batch.iter().map(|p| p.data.len() + 2).sum());
     let mut frame_err = None;
     for packet in batch {
+        if let PacketGroup::Tick { .. } = packet.group {
+            let mut remaining = &packet.data[..];
+            while let Some((&len, rest)) = remaining.split_first() {
+                let (data, tail) = rest.split_at(usize::from(len));
+                if let Err(err) = writer.frame_packet(data, &mut frame) {
+                    return (writer, frame, Some(err));
+                }
+                remaining = tail;
+            }
+            continue;
+        }
         if let Err(err) = writer.frame_packet(&packet.data, &mut frame) {
             frame_err = Some(err);
             break;
@@ -467,9 +521,12 @@ async fn frame_batch_maybe_offload<W: AsyncWrite + Unpin + Send + 'static>(
     ),
     tokio::task::JoinError,
 > {
-    let needs_offload = packet_batch
-        .iter()
-        .any(|packet| writer.is_compressing_packet(&packet.data));
+    let needs_offload = packet_batch.iter().any(|packet| match packet.group {
+        PacketGroup::Tick { longest } => {
+            writer.is_compressing_packet(&packet.data[..usize::from(longest)])
+        }
+        _ => writer.is_compressing_packet(&packet.data),
+    });
 
     if needs_offload {
         tokio::task::spawn_blocking(move || {
@@ -977,6 +1034,61 @@ mod tests {
 
         fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
             Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn tick_packets_match_individual_frames_and_release_reservations() {
+        for threshold in [0, 3, 256] {
+            let packets = [
+                Bytes::from_static(&[1]),
+                Bytes::from_static(&[2, 3, 4]),
+                Bytes::from(vec![5; 255]),
+            ];
+            let mut held = TickPackets::default();
+            let mut expected = TCPNetworkEncoder::new(Vec::new());
+            expected.set_compression((threshold, 6));
+            let mut frames = Vec::new();
+            for data in &packets {
+                assert!(!held.push(data, u8::try_from(data.len()).unwrap()));
+                expected.frame_packet(data, &mut frames).unwrap();
+            }
+            let (batch, n) = held.take().unwrap();
+            assert!(held.take().is_none());
+            assert_eq!(n, 259);
+            let pending = Arc::new(AtomicUsize::new(n + 2));
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            assert!(tx.send(packet(10)).is_ok());
+            assert!(tx.send(batch).is_ok());
+            assert!(tx.send(OutgoingPacket::Flush).is_ok());
+            assert!(tx.send(packet(11)).is_ok());
+            drop(tx);
+            let writes = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let mut writer = TCPNetworkEncoder::new(RecordingWriter {
+                writes: writes.clone(),
+                flushes: Arc::default(),
+            });
+            writer.set_compression((threshold, 6));
+            run_outgoing_packet_writer(
+                rx,
+                writer,
+                CancellationToken::new(),
+                Arc::new(AtomicBool::new(false)),
+                pending.clone(),
+                0,
+                Arc::new(AtomicBool::new(false)),
+            )
+            .await;
+            let mut all = Vec::new();
+            expected
+                .frame_packet(&Bytes::from_static(&[10]), &mut all)
+                .unwrap();
+            all.extend_from_slice(&frames);
+            expected
+                .frame_packet(&Bytes::from_static(&[11]), &mut all)
+                .unwrap();
+            assert_eq!(*writes.lock().unwrap(), all);
+            assert_eq!(pending.load(Ordering::Relaxed), 0);
         }
     }
 

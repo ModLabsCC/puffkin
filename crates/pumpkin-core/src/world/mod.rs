@@ -1901,7 +1901,7 @@ impl World {
             if observe {
                 recipient.try_enqueue_packet(data.clone());
             } else {
-                recipient.try_enqueue_packet_data_unobserved(data.clone());
+                recipient.enqueue_tracked_broadcast(data);
             }
         }
     }

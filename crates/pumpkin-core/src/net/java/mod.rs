@@ -188,6 +188,7 @@ pub struct JavaClient {
     /// Per-connection FIFO of serialized packets (vanilla Netty eventLoop).
     /// Unbounded like vanilla; `MAX_PENDING_BYTES` is the limit.
     outgoing_packet_queue_send: UnboundedSender<OutgoingPacket>,
+    tick_packets: std::sync::Mutex<outgoing::TickPackets>,
     outgoing_packet_queue_recv: Option<UnboundedReceiver<OutgoingPacket>>,
     /// Tracks total buffered payload bytes in the outgoing queue.
     pub pending_bytes: Arc<AtomicUsize>,
@@ -258,6 +259,7 @@ impl JavaClient {
             tasks: TaskTracker::new(),
             rt_handle: tokio::runtime::Handle::current(),
             outgoing_packet_queue_send: send,
+            tick_packets: std::sync::Mutex::default(),
             outgoing_packet_queue_recv: Some(recv),
             pending_bytes: Arc::new(AtomicUsize::new(0)),
             version: pending.version,
@@ -302,18 +304,31 @@ impl JavaClient {
 
     /// Vanilla `resumeFlushing`: queue `flushChannel` then lift the hold.
     pub fn resume_flushing(&self) {
-        self.flush_channel();
-        self.suspend_flushing.store(false, Ordering::Release);
+        self.enqueue_flush(true);
     }
 
     /// Flushes Channel even while suspended.
     pub fn flush_channel(&self) {
-        if self
-            .outgoing_packet_queue_send
-            .send(OutgoingPacket::Flush)
-            .is_err()
-            && !self.close_token.is_cancelled()
-        {
+        self.enqueue_flush(false);
+    }
+
+    fn enqueue_flush(&self, resume: bool) {
+        let sent = {
+            let mut held = self
+                .tick_packets
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let sent = self.drain_tick(&mut held)
+                && self
+                    .outgoing_packet_queue_send
+                    .send(OutgoingPacket::Flush)
+                    .is_ok();
+            if resume {
+                self.suspend_flushing.store(false, Ordering::Release);
+            }
+            sent
+        };
+        if !sent && !self.close_token.is_cancelled() {
             warn!(
                 "Failed to queue flush for client {}: channel closed",
                 self.id
@@ -867,6 +882,32 @@ impl JavaClient {
         self.queue_outgoing(OutgoingPacket::normal(data).with_transform(transform), len)
     }
 
+    /// Only the tracker's no-listener path can batch. Legacy versions still
+    /// take the translation path and packets outside a tick go straight out.
+    pub(crate) fn enqueue_tracked_broadcast(&self, data: &Bytes) {
+        if let Ok(len) = u8::try_from(data.len())
+            && self.suspend_flushing.load(Ordering::Acquire)
+            && self.version.load() == CURRENT_MC_VERSION
+        {
+            if self.close_token.is_cancelled() {
+                return;
+            }
+            let mut held = self
+                .tick_packets
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if self.suspend_flushing.load(Ordering::Acquire)
+                && !self.outgoing_packet_queue_send.is_closed()
+            {
+                if self.reserve_bytes(data.len()).is_some() && held.push(data, len) {
+                    self.drain_tick(&mut held);
+                }
+                return;
+            }
+        }
+        self.try_enqueue_packet_data_unobserved(data.clone());
+    }
+
     /// Like [`Self::try_enqueue_packet_data`] but does not fire `PacketSentEvent` for
     /// current-version clients. For packets that a plugin already observed itself.
     pub fn try_enqueue_packet_data_unobserved(&self, packet_data: Bytes) -> bool {
@@ -897,9 +938,29 @@ impl JavaClient {
         self.queue_outgoing(OutgoingPacket::normal(packet_data), packet_len)
     }
 
-    /// `false` once the writer is gone. Then the connection is closed.
+    // Caller holds the tick lock across the drain and any following packet.
+    fn drain_tick(&self, held: &mut outgoing::TickPackets) -> bool {
+        let Some((packet, reserved)) = held.take() else {
+            return true;
+        };
+        if self.outgoing_packet_queue_send.send(packet).is_err() {
+            decrement_pending_bytes(&self.pending_bytes, reserved);
+            return false;
+        }
+        true
+    }
+
+    // Commands, transformed packets and completion requests must not overtake held data.
+    fn send_ordered(&self, packet: OutgoingPacket) -> bool {
+        let mut held = self
+            .tick_packets
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.drain_tick(&mut held) && self.outgoing_packet_queue_send.send(packet).is_ok()
+    }
+
     fn queue_outgoing(&self, packet: OutgoingPacket, packet_len: usize) -> bool {
-        if self.outgoing_packet_queue_send.send(packet).is_ok() {
+        if self.send_ordered(packet) {
             return true;
         }
         decrement_pending_bytes(&self.pending_bytes, packet_len);
@@ -973,11 +1034,7 @@ impl JavaClient {
             let packet_len = data.len();
             let _ = self.pending_bytes.fetch_add(packet_len, Ordering::AcqRel);
             // The writer drains and flushes it after `close()`
-            if self
-                .outgoing_packet_queue_send
-                .send(OutgoingPacket::normal(data).with_transform(transform))
-                .is_err()
-            {
+            if !self.send_ordered(OutgoingPacket::normal(data).with_transform(transform)) {
                 decrement_pending_bytes(&self.pending_bytes, packet_len);
                 // Expected: the writer task is already gone.
                 debug!(
@@ -1163,6 +1220,12 @@ impl JavaClient {
     /// This function does not attempt to send any disconnect packets to the client.
     /// Packets already queued are still written and flushed, bounded by `DISCONNECT_FLUSH_TIMEOUT`.
     pub fn close(&self) {
+        let mut held = self
+            .tick_packets
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.drain_tick(&mut held);
+        drop(held);
         self.close_token.cancel();
     }
 
