@@ -4,14 +4,18 @@ use std::sync::{
     atomic::{AtomicI8, AtomicI32, AtomicU8, Ordering},
 };
 
-use pumpkin_data::{damage::DamageType, item_stack::ItemStack};
+use pumpkin_data::{Block, BlockStateId, damage::DamageType, item_stack::ItemStack};
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_protocol::{
     codec::{item_stack_seralizer::ItemStackSerializer, var_int::VarInt},
     java::client::play::MetadataSerializer,
     ser::{NetworkWriteExt, WritingError},
 };
-use pumpkin_util::{math::vector3::Vector3, text::TextComponent};
+use pumpkin_util::{
+    math::vector3::Vector3, resource_location::ToResourceLocation, text::TextComponent,
+    version::JavaMinecraftVersion,
+};
+use pumpkin_world::generation::structure::template::{BlockStateResolver, PaletteEntry};
 
 use crate::{
     entity::{Entity, EntityBase, living::LivingEntity},
@@ -442,10 +446,6 @@ impl DisplayEntity {
             "interpolation_duration",
             self.interpolation_duration.load(Ordering::Relaxed),
         );
-        nbt.put_int(
-            "start_interpolation",
-            self.interpolation_start_delta_ticks.load(Ordering::Relaxed),
-        );
         nbt.put_float(
             "view_range",
             *self
@@ -496,18 +496,15 @@ impl DisplayEntity {
 
         let brightness = self.brightness.load(Ordering::Relaxed);
         if brightness != -1 {
-            let block = brightness & 0xF;
-            let sky = (brightness >> 4) & 0xF;
+            let block = (brightness >> 4) & 0xF;
+            let sky = (brightness >> 20) & 0xF;
             let mut b_compound = NbtCompound::new();
             b_compound.put_int("block", block);
             b_compound.put_int("sky", sky);
             nbt.put("brightness", NbtTag::Compound(b_compound));
         }
 
-        let glow_color_override = self.glow_color_override.load(Ordering::Relaxed);
-        if glow_color_override != -1 {
-            nbt.put_int("glow_color_override", glow_color_override);
-        }
+        nbt.put_int("glow_color_override", self.get_glow_color_override());
 
         let mut transform = NbtCompound::new();
         let trans = *self
@@ -560,6 +557,12 @@ impl DisplayEntity {
         if let Some(dur) = nbt.get_int("interpolation_duration") {
             self.interpolation_duration.store(dur, Ordering::Relaxed);
         }
+        self.teleport_duration.store(
+            nbt.get_numeric_int("teleport_duration")
+                .unwrap_or(0)
+                .clamp(0, 59),
+            Ordering::Relaxed,
+        );
         if let Some(start) = nbt.get_int("start_interpolation") {
             self.interpolation_start_delta_ticks
                 .store(start, Ordering::Relaxed);
@@ -610,8 +613,10 @@ impl DisplayEntity {
         if let Some(b) = nbt.get_compound("brightness") {
             let block = b.get_int("block").unwrap_or(0);
             let sky = b.get_int("sky").unwrap_or(0);
-            self.brightness
-                .store((sky << 4) | (block & 0xF), Ordering::Relaxed);
+            self.brightness.store(
+                ((sky & 0xF) << 20) | ((block & 0xF) << 4),
+                Ordering::Relaxed,
+            );
         }
 
         if let Some(transform) = nbt.get_compound("transformation") {
@@ -691,6 +696,10 @@ impl BlockDisplayEntity {
     }
 }
 
+fn display_state_id(raw: i32) -> Option<BlockStateId> {
+    u16::try_from(raw).ok().and_then(BlockStateId::new)
+}
+
 impl EntityBase for BlockDisplayEntity {
     fn piston_push_reaction(&self) -> PistonBehavior {
         PistonBehavior::Ignore
@@ -698,14 +707,37 @@ impl EntityBase for BlockDisplayEntity {
 
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
         self.display.write_display_nbt(nbt);
-        nbt.put_int("block_state", self.block_state.load(Ordering::Relaxed));
+        let id = display_state_id(self.get_block_state()).unwrap_or(BlockStateId::AIR);
+        let block = Block::from_state_id(id);
+        if id == block.default_state.id {
+            nbt.put_string("block_state", block.to_resource_location());
+        } else {
+            let properties = block
+                .properties(id)
+                .map(|props| props.to_props())
+                .unwrap_or_default();
+            let entry = PaletteEntry::with_properties(block.to_resource_location(), properties);
+            nbt.put_compound("block_state", entry.to_nbt_compound());
+        }
     }
 
     fn read_custom_nbt(&self, nbt: &NbtCompound) {
         self.display.read_display_nbt(nbt);
-        if let Some(state) = nbt.get_int("block_state") {
-            self.block_state.store(state, Ordering::Relaxed);
+        let state = match nbt.get("block_state") {
+            Some(NbtTag::String(name)) => {
+                Block::from_name(name).map(|block| block.default_state.id)
+            }
+            Some(NbtTag::Compound(tag)) => PaletteEntry::from_nbt_compound(tag)
+                .ok()
+                .and_then(|entry| BlockStateResolver::resolve_simple(&entry))
+                .map(|state| state.id),
+            // Earlier Blazekin worlds stored the raw registry id.
+            Some(NbtTag::Int(raw)) => display_state_id(*raw),
+            _ => None,
         }
+        .unwrap_or(BlockStateId::AIR);
+        self.block_state
+            .store(i32::from(state.as_u16()), Ordering::Relaxed);
     }
 
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}
@@ -815,6 +847,15 @@ impl EntityBase for ItemDisplayEntity {
 
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
         self.display.write_display_nbt(nbt);
+        if let Some(mut item) = self.get_item().to_nbt() {
+            if item
+                .get_compound("components")
+                .is_some_and(NbtCompound::is_empty)
+            {
+                item.child_tags.remove("components");
+            }
+            nbt.put_compound("item", item);
+        }
         let display_mode_str = match self.item_display.load(Ordering::Relaxed) {
             1 => "thirdperson_lefthand",
             2 => "thirdperson_righthand",
@@ -831,6 +872,14 @@ impl EntityBase for ItemDisplayEntity {
 
     fn read_custom_nbt(&self, nbt: &NbtCompound) {
         self.display.read_display_nbt(nbt);
+        let item = nbt
+            .get_compound("item")
+            .and_then(ItemStack::read_item_stack)
+            .unwrap_or_else(|| ItemStack::new(0, &pumpkin_data::item::Item::AIR));
+        *self
+            .item_stack
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = item;
         if let Some(mode_str) = nbt.get_string("item_display") {
             let mode = match mode_str {
                 "thirdperson_lefthand" => 1,
@@ -1072,15 +1121,11 @@ impl EntityBase for TextDisplayEntity {
 
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
         self.display.write_display_nbt(nbt);
-        let text_json_res = pumpkin_util::serde_json::to_string(
-            &*self
-                .text
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        nbt.put(
+            "text",
+            self.get_text()
+                .to_nbt_tag_for_version(&JavaMinecraftVersion::V_26_4),
         );
-        if let Ok(text_json) = text_json_res {
-            nbt.put_string("text", text_json);
-        }
         nbt.put_int("line_width", self.line_width.load(Ordering::Relaxed));
         nbt.put_int("background", self.background.load(Ordering::Relaxed));
         nbt.put_byte("text_opacity", self.text_opacity.load(Ordering::Relaxed));
@@ -1101,13 +1146,18 @@ impl EntityBase for TextDisplayEntity {
 
     fn read_custom_nbt(&self, nbt: &NbtCompound) {
         self.display.read_display_nbt(nbt);
-        if let Some(text_json) = nbt.get_string("text")
-            && let Ok(component) = pumpkin_util::serde_json::from_str(text_json)
-        {
+        if let Some(tag) = nbt.get("text") {
+            // Previous saves stored JSON and always persisted this transient field.
+            let legacy = nbt
+                .get_int("start_interpolation")
+                .and_then(|_| tag.extract_string())
+                .filter(|text| text.starts_with('{'))
+                .and_then(|text| pumpkin_util::serde_json::from_str(text).ok());
             *self
                 .text
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = component;
+                .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                legacy.unwrap_or_else(|| TextComponent::from_nbt(tag));
         }
         if let Some(lw) = nbt.get_int("line_width") {
             self.line_width.store(lw, Ordering::Relaxed);
@@ -1211,5 +1261,48 @@ impl EntityBase for TextDisplayEntity {
         _cause: Option<&dyn EntityBase>,
     ) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_data::entity::EntityType;
+
+    #[tokio::test]
+    async fn legacy_displays_migrate_and_preserve_light_channels()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = crate::entity::ai::test_support::world(&folder);
+        let at = |kind| Entity::new(world.clone(), Vector3::new(0.0, 64.0, 0.0), kind);
+        let block = BlockDisplayEntity::new(at(&EntityType::BLOCK_DISPLAY));
+        let mut old = NbtCompound::new();
+        old.put_int(
+            "block_state",
+            i32::from(Block::STONE.default_state.id.as_u16()),
+        );
+        let mut brightness = NbtCompound::new();
+        brightness.put_int("block", 12);
+        brightness.put_int("sky", 3);
+        old.put_compound("brightness", brightness);
+        block.read_custom_nbt(&old);
+        assert_eq!(block.display.get_brightness(), (12 << 4) | (3 << 20));
+        let mut saved = NbtCompound::new();
+        block.write_custom_nbt(&mut saved);
+        assert_eq!(saved.get_string("block_state"), Some("minecraft:stone"));
+
+        let text = TextDisplayEntity::new(at(&EntityType::TEXT_DISPLAY));
+        let mut input = NbtCompound::new();
+        let literal = r#"{"text":"Hello"}"#;
+        input.put_string("text", literal.to_owned());
+        text.read_custom_nbt(&input);
+        text.write_custom_nbt(&mut saved);
+        assert_eq!(saved.get_string("text"), Some(literal));
+        input.put_int("start_interpolation", 0);
+        text.read_custom_nbt(&input);
+        text.write_custom_nbt(&mut saved);
+        assert_eq!(saved.get_string("text"), Some("Hello"));
+        world.level.shutdown().await;
+        Ok(())
     }
 }

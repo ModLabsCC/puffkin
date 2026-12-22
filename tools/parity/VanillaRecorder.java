@@ -83,7 +83,6 @@ public final class VanillaRecorder {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         var gson = new Gson();
-        var scenarios = gson.fromJson(Files.readString(Path.of(args[0])), Scenario[].class);
         var storage = LevelStorageSource.createDefault(Files.createTempDirectory(Path.of("."), "world-"));
         var access = storage.createAccess("parity");
         try (var server = GameTestServer.create(Thread.currentThread(), access,
@@ -91,6 +90,11 @@ public final class VanillaRecorder {
             var lookup = MethodHandles.privateLookupIn(GameTestServer.class, MethodHandles.lookup());
             var init = lookup.findVirtual(GameTestServer.class, "initServer", MethodType.methodType(boolean.class));
             if (!(boolean) init.invokeExact(server)) throw new IllegalStateException("GameTest startup failed");
+            if (args.length == 3 && args[2].equals("entities")) {
+                EntityRecorder.run(server, Path.of(args[0]), Path.of(args[1]));
+                return;
+            }
+            var scenarios = gson.fromJson(Files.readString(Path.of(args[0])), Scenario[].class);
             // Run MinecraftServer's normal tick without starting the built-in test batches.
             var tick = lookup
                     .findSpecial(MinecraftServer.class, "tickServer",

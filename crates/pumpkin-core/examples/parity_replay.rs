@@ -1,5 +1,8 @@
 //! Offline replay driver for tools/parity. Uses the same server tick as `GameTests`.
-use std::{env, error::Error, fs, sync::Arc};
+#[path = "parity_replay/entities.rs"]
+mod entities;
+
+use std::{env, error::Error, fs, path::Path, sync::Arc};
 
 use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
 use pumpkin_core::{block::entities::BlockEntity, data::VanillaData, server::Server, world::World};
@@ -148,8 +151,7 @@ async fn replay(
 #[tokio::main]
 async fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
-    let scenarios: Vec<Scenario> =
-        serde_json::from_slice(&fs::read(args.next().ok_or("missing input")?)?)?;
+    let input = fs::read(args.next().ok_or("missing input")?)?;
     let output = args.next().ok_or("missing output")?;
     let root = tempfile::tempdir()?;
     let basic = BasicConfiguration {
@@ -173,8 +175,17 @@ async fn main() -> Result<()> {
         Vec::new(),
     )
     .await?;
-    let traces = replay(&server, &scenarios).await;
+    let result = async {
+        if args.next().is_some_and(|mode| mode == "entities") {
+            entities::replay(&server, &input, Path::new(&output)).await
+        } else {
+            let scenarios: Vec<Scenario> = serde_json::from_slice(&input)?;
+            let traces = replay(&server, &scenarios).await?;
+            fs::write(output, serde_json::to_vec(&traces)?)?;
+            Ok(())
+        }
+    }
+    .await;
     server.shutdown().await;
-    fs::write(output, serde_json::to_vec(&traces?)?)?;
-    Ok(())
+    result
 }

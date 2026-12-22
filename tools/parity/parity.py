@@ -11,15 +11,17 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import entities
 from scenarios import quick, randomized
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-RECORDER = HERE / "VanillaRecorder.java"
+RECORDERS = [HERE / "VanillaRecorder.java", HERE / "EntityRecorder.java"]
+SUITES = ("blocks", "entities")
 GOLDEN = HERE / "quick.json"
 VERSION = "26.4.1"
 JAR_SHA256 = "ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96"
-FORMAT = 1
+FORMAT = 2
 MAX_CASES = 64
 BLOCKS = {
     "stone",
@@ -63,9 +65,7 @@ def header():
         "format": FORMAT,
         "minecraft": VERSION,
         "server_sha256": JAR_SHA256,
-        "recorder_sha256": hashlib.sha256(
-            RECORDER.read_text(encoding="utf-8").encode()
-        ).hexdigest(),
+        "recorder_sha256": digest([p.read_text(encoding="utf-8") for p in RECORDERS]),
     }
 
 
@@ -172,14 +172,24 @@ def check_frames(cases, traces):
                 )
 
 
-def bundle(cases, traces):
-    validate(cases)
-    check_frames(cases, traces)
+def validate_suite(suite, cases, traces):
+    require(suite in SUITES, "unknown suite")
+    if suite == "entities":
+        entities.validate_cases(cases)
+        entities.validate_traces(cases, traces)
+    else:
+        validate(cases)
+        check_frames(cases, traces)
+
+
+def bundle(cases, traces, suite="blocks"):
+    validate_suite(suite, cases, traces)
     return {
         **header(),
+        "suite": suite,
         "cases": cases,
         "expected": traces,
-        "sha256": digest([cases, traces]),
+        "sha256": digest([suite, cases, traces]),
     }
 
 
@@ -191,10 +201,10 @@ def unpack(record):
     )
     cases = record.get("cases")
     traces = record.get("expected")
-    validate(cases)
-    check_frames(cases, traces)
+    suite = record.get("suite")
+    validate_suite(suite, cases, traces)
     require(
-        record.get("sha256") == digest([cases, traces]),
+        record.get("sha256") == digest([suite, cases, traces]),
         "changed scenario or reference data",
     )
     return cases, traces
@@ -220,8 +230,7 @@ def run(cmd, root):
         raise ValueError(f"{cmd[0]} {reason}\n{log}") from exc
 
 
-def driver(cases, *, jar=None, binary=None):
-    validate(cases)
+def driver(cases, *, jar=None, binary=None, suite="blocks"):
     with tempfile.TemporaryDirectory(prefix="blazekin-parity-") as directory:
         root = Path(directory)
         (root / "in.json").write_text(json.dumps(cases), encoding="utf-8")
@@ -243,7 +252,15 @@ def driver(cases, *, jar=None, binary=None):
                             cp.append(str(dest))
             path = os.pathsep.join(cp)
             run(
-                ["javac", "-proc:none", "-cp", path, "-d", str(root), str(RECORDER)],
+                [
+                    "javac",
+                    "-proc:none",
+                    "-cp",
+                    path,
+                    "-d",
+                    str(root),
+                    *map(str, RECORDERS),
+                ],
                 root,
             )
             cmd = [
@@ -256,9 +273,16 @@ def driver(cases, *, jar=None, binary=None):
             ]
         else:
             cmd = [str(binary.resolve(strict=True))]
-        run([*cmd, "in.json", "out.json"], root)
+        run(
+            [
+                *cmd,
+                "in.json",
+                "out.json",
+                *(["entities"] if suite == "entities" else []),
+            ],
+            root,
+        )
         traces = json.loads((root / "out.json").read_text(encoding="utf-8"))
-        check_frames(cases, traces)
         return traces
 
 
@@ -310,7 +334,9 @@ def main():
     replay = modes.add_parser("replay", help="replay an exact saved recording")
     replay.add_argument("recording", type=Path)
     smoke = modes.add_parser("quick", help="check freshness and replay committed cases")
-    modes.add_parser("check", help="check committed recordings without either server")
+    check = modes.add_parser(
+        "check", help="check committed recordings without either server"
+    )
     fuzz = modes.add_parser(
         "fuzz", help="compare a seeded randomized batch on both servers"
     )
@@ -333,45 +359,94 @@ def main():
             / "debug/examples"
             / ("parity_replay.exe" if os.name == "nt" else "parity_replay"),
         )
+    record.add_argument("--suite", choices=SUITES, default="blocks")
+    for mode in (smoke, check, fuzz):
+        mode.add_argument("--suite", choices=(*SUITES, "all"), default="all")
     args = parser.parse_args()
-    if args.mode == "record":
-        cases = (
-            json.loads(args.input.read_text(encoding="utf-8"))
-            if args.input
-            else quick()
+    if args.mode == "replay":
+        saved = json.loads(args.recording.read_text(encoding="utf-8"))
+        cases, ref = unpack(saved)
+        return replay_batch(args, saved["suite"], cases, ref)
+    suites = SUITES if args.suite == "all" else (args.suite,)
+    return max(run_suite(args, suite) for suite in suites)
+
+
+def run_suite(args, suite):
+    entity = suite == "entities"
+    fixtures = entities.fixtures if entity else quick
+    if args.mode in ("quick", "check"):
+        path = HERE / "entities.json" if entity else GOLDEN
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        cases, ref = unpack(saved)
+        require(
+            saved["suite"] == suite and cases == fixtures(),
+            "quick scenarios changed: re-record from vanilla",
         )
-        ref = driver(cases, jar=args.jar)
-        write_record(args.output, bundle(cases, ref))
-        print(f"Recorded {len(cases)} vanilla {VERSION} cases in {args.output}")
-        return 0
-    if args.mode == "fuzz":
-        require(1 <= args.count <= MAX_CASES, "count must be 1..64")
-        require(0 <= args.seed < 2**64, "expected an unsigned 64-bit seed")
-        cases = randomized(args.seed, args.count)
-        print(f"seed={args.seed} cases={len(cases)}", flush=True)
-        ref = driver(cases, jar=args.jar)
-    else:
-        path = args.recording if args.mode == "replay" else GOLDEN
-        cases, ref = unpack(json.loads(path.read_text(encoding="utf-8")))
-        if args.mode != "replay":
-            require(cases == quick(), "quick scenarios changed: re-record from vanilla")
         if args.mode == "check":
-            print(f"Fresh: {len(cases)} cases for {VERSION}")
+            print(f"{suite}: fresh, {len(cases)} cases for {VERSION}")
             return 0
-    actual = driver(cases, binary=args.binary)
-    failures = compare(cases, ref, actual)
+    else:
+        if args.mode == "fuzz":
+            require(1 <= args.count <= MAX_CASES, "count must be 1..64")
+            require(0 <= args.seed < 2**64, "expected an unsigned 64-bit seed")
+            generate = entities.randomized_entities if entity else randomized
+            cases = generate(args.seed, args.count)
+            print(f"{suite}: seed={args.seed} cases={len(cases)}", flush=True)
+        else:
+            cases = (
+                json.loads(args.input.read_text(encoding="utf-8"))
+                if args.input
+                else fixtures()
+            )
+        (entities.validate_cases if entity else validate)(cases)
+        ref = driver(cases, jar=args.jar, suite=suite)
+        saved = bundle(cases, ref, suite)
+        if args.mode == "record":
+            write_record(args.output, saved)
+            print(
+                f"Recorded {len(cases)} vanilla {VERSION} {suite} cases in {args.output}"
+            )
+            return 0
+    return replay_batch(args, suite, cases, ref)
+
+
+def replay_batch(args, suite, cases, ref):
+    failed = True
+    try:
+        if suite == "entities":
+            actual = driver(ref, binary=args.binary, suite=suite)
+            require(
+                isinstance(actual, list)
+                and len(actual) == len(cases)
+                and all(
+                    isinstance(row, list) and all(isinstance(msg, str) for msg in row)
+                    for row in actual
+                ),
+                "invalid entity replay results",
+            )
+            failures = [row for row in actual if row]
+            samples = len(cases) * 3
+        else:
+            actual = driver(cases, binary=args.binary)
+            failures = compare(cases, ref, actual)
+            samples = sum(len(c["watch"]) * (c["ticks"] + 1) for c in cases)
+        failed = bool(failures)
+    finally:
+        if failed and args.mode == "fuzz":
+            saved = bundle(cases, ref, suite)
+            args.failures.mkdir(parents=True, exist_ok=True)
+            path = (
+                args.failures
+                / f"{suite}-{args.seed}-{args.count}-{saved['sha256'][:12]}.json"
+            )
+            write_record(path, saved)
+            print(f"Replay with: {sys.executable} {Path(__file__)} replay {path}")
     for failure in failures:
         print(json.dumps(failure), file=sys.stderr)
-    if failures and args.mode == "fuzz":
-        args.failures.mkdir(parents=True, exist_ok=True)
-        path = args.failures / f"seed-{args.seed}-{args.count}.json"
-        write_record(path, bundle(cases, ref))
-        print(f"Replay with: {sys.executable} {Path(__file__)} replay {path}")
-    samples = sum(len(c["watch"]) * (c["ticks"] + 1) for c in cases)
     print(
-        f"{len(cases) - len(failures)}/{len(cases)} matched, {samples} observations, {len(failures)} differences"
+        f"{suite}: {len(cases) - len(failures)}/{len(cases)} matched, {samples} observations, {len(failures)} differences"
     )
-    return int(bool(failures))
+    return int(failed)
 
 
 if __name__ == "__main__":

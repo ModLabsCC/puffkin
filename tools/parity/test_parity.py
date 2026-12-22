@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import entities
 import parity
 from scenarios import quick, randomized
 
@@ -88,6 +89,38 @@ class ParityTests(unittest.TestCase):
                 parity.unpack(json.loads(path.read_text(encoding="utf-8"))),
                 (self.cases, self.frames),
             )
+
+    def test_interaction_history_survives_reload(self):
+        record = json.loads((parity.HERE / "entities.json").read_text(encoding="utf-8"))
+        cases, traces = parity.unpack(record)
+        self.assertEqual(cases, entities.fixtures())
+        for case, trace in zip(cases, traces, strict=True):
+            if case["kind"] == "interaction":
+                frames = trace["frames"]
+                for key in ("attacked", "interacted"):
+                    self.assertEqual(
+                        [frame[key] for frame in frames], [False, True, True]
+                    )
+                self.assertEqual(frames[0]["bounds"], frames[2]["bounds"])
+
+    def test_incomplete_entity_recordings(self):
+        record = json.loads((parity.HERE / "entities.json").read_text(encoding="utf-8"))
+        cases, traces = parity.unpack(record)
+        for patch in ({"bounds": [0, 0]}, {"attacked": 1}, {"data": "invalid"}):
+            broken = copy.deepcopy(traces)
+            broken[0]["frames"][2].update(patch)
+            with self.assertRaises(ValueError):
+                parity.bundle(cases, broken, "entities")
+        traces[-1]["frames"].pop()
+        with self.assertRaises(ValueError):
+            parity.bundle(cases, traces, "entities")
+
+    def test_entity_seed_covers_all_types(self):
+        batch = entities.randomized_entities(42, 64)
+        entities.validate_cases(batch)
+        self.assertEqual({c["kind"] for c in batch}, set(entities.KEYS))
+        self.assertEqual(batch[:8], entities.randomized_entities(42, 8))
+        self.assertNotEqual(batch, entities.randomized_entities(41, 64))
 
     def test_wrong_jar_is_rejected_before_launch(self):
         with self.assertRaisesRegex(ValueError, "official"):
