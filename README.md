@@ -4,6 +4,8 @@ Blazekin is ModLabsCC's private Rust Minecraft server for small SMPs and multi-t
 
 **Experimental.** Test on disposable copies of worlds. Blazekin uses Pumpkin's native and Wasm plugin APIs. Bukkit, Paper and Folia plugins require a separate Java server such as BlazeFolia.
 
+[Release and hosting checklist](RELEASE_CHECKLIST.md) · [Latest hosting measurements](benchmarks/2026-12-22-hosting.md)
+
 ## Build and run
 
 Use stable Rust with Cargo and a C toolchain. The build downloads Minecraft data on first use.

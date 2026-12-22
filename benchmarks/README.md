@@ -1,5 +1,7 @@
 # Blazekin hosting benchmarks
 
+[Hosting scenarios and memory limits](2026-12-22-hosting.md) · [Release and hosting checklist](../RELEASE_CHECKLIST.md)
+
 [Results from 22 December 2026](2026-12-22.md) cover startup, active RSS, CPU time, tick rate and RSS after disconnects. These synthetic tests use disposable worlds with no third-party plugins. They cannot establish production capacity or Java plugin compatibility.
 
 ## Run locally
@@ -73,4 +75,4 @@ By default the servers share CPUs 0–5, bots use CPUs 6–11 and a fleet uses f
 - **Explore** starts 24 clients on a 1,024-block grid at Y=300. They move east by 0.225 blocks per movement frame. The test counts distinct chunk coordinates per client outside its initial view, includes catch-up time in the delivery rate and requires every final view to be complete. Half leave, the rest leave, then all reconnect to their saved positions after restart.
 - **Fleet** starts independent servers with seeds 42–45 for an empty tenant, five spawn clients, four travelers and a 24-client spawn event. The event empties and fills again while the other servers continue. Memory and CPU lists follow that order. Tick and traffic lists cover only the three occupied servers. The combined PSS sample apportions shared pages between processes.
 
-A client frame supplies movement and a tick-end packet. Synthetic clients cannot establish real player capacity, survival parity or plugin compatibility. Compare different engines only after reviewing player activity, world coverage, catch-up time and reported tick rates. Raw process measurements exclude the load driver and the hosting control plane.
+Synthetic clients cannot establish real player capacity, survival parity or plugin compatibility. Compare different engines only after reviewing player activity, world coverage, catch-up time and reported tick rates. Raw process measurements exclude the load driver and the hosting control plane.
