@@ -197,6 +197,40 @@ impl SuggestionsBuilder {
         self
     }
 
+    /// Suggests each resource name with its namespace and `prefix`, filtered like
+    /// vanilla's `SharedSuggestionProvider.suggestResource(values, builder, prefix)`.
+    #[must_use]
+    pub fn filter_and_suggest_resources<'a>(
+        mut self,
+        prefix: &str,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> Self {
+        let remaining = self.remaining_lowercase().to_owned();
+        let common = remaining
+            .bytes()
+            .zip(prefix.bytes())
+            .take_while(|(typed, expected)| typed == expected)
+            .count();
+        if common == 0 && !remaining.is_empty() && !prefix.is_empty() {
+            return self;
+        }
+        let pattern = &remaining[common..];
+        for name in names {
+            let (namespace, path) = name.split_once(':').unwrap_or(("minecraft", name));
+            let id = format!("{namespace}:{path}");
+            let matches = if pattern.contains(':') {
+                Self::matches_substr(pattern, &id)
+            } else {
+                Self::matches_substr(pattern, namespace)
+                    || namespace == "minecraft" && Self::matches_substr(pattern, path)
+            };
+            if matches {
+                self = self.suggest(format!("{prefix}{id}"));
+            }
+        }
+        self
+    }
+
     fn matches_substr(pattern: &str, input: &str) -> bool {
         let mut current_str = input;
         while !current_str.starts_with(pattern) {

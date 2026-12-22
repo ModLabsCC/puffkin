@@ -1,8 +1,13 @@
 use crate::command::argument_types::FromStringReader;
+use crate::command::argument_types::argument_type::ArgumentType;
 use crate::command::argument_types::entity_selector::parser::{
     EntitySelectorParser, EntitySelectorParserSuggestions, Flags,
 };
-use crate::command::argument_types::entity_selector::{EntitySelectorPredicate, Order};
+use crate::command::argument_types::entity_selector::{
+    EntitySelectorPredicate, ExpectedProgress, Order,
+};
+use crate::command::argument_types::nbt::NbtCompoundArgumentType;
+use crate::command::context::command_source::CommandSource;
 use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::errors::error_types::CommandErrorType;
 use crate::command::string_reader::StringReader;
@@ -13,6 +18,8 @@ use pumpkin_util::GameMode;
 use pumpkin_util::identifier::{Identifier, VANILLA_NAMESPACE};
 use pumpkin_util::math::bounds::{DoubleBounds, FloatDegreeBounds, IntBounds};
 use pumpkin_util::text::TextComponent;
+use std::collections::HashMap;
+use std::hash::Hash;
 use std::str::FromStr;
 
 pub const UNKNOWN_OPTION_ERROR_TYPE: CommandErrorType<1> = CommandErrorType::new(
@@ -77,7 +84,8 @@ pub enum EntitySelectorOption {
 }
 
 impl EntitySelectorOption {
-    pub const VALUES: [Self; 20] = [
+    pub const VALUES: [Self; 21] = [
+        Self::Name,
         Self::Distance,
         Self::Level,
         Self::X,
@@ -116,6 +124,31 @@ macro_rules! rotation_option_impl {
         $parser.rotation.$axis = Some(FloatDegreeBounds::from_reader($parser.reader)?);
         Ok(())
     }};
+}
+
+/// Reads `{key=value,...}`, the syntax of the `scores` and `advancements` options.
+fn read_map<'a, K: Eq + Hash, V>(
+    reader: &mut StringReader<'a>,
+    read_key: impl Fn(&mut StringReader<'a>) -> Result<K, CommandSyntaxError>,
+    read_value: impl Fn(&mut StringReader<'a>) -> Result<V, CommandSyntaxError>,
+) -> Result<HashMap<K, V>, CommandSyntaxError> {
+    let mut map = HashMap::new();
+    reader.expect('{')?;
+    reader.skip_whitespace();
+    while reader.peek().is_some_and(|next| next != '}') {
+        reader.skip_whitespace();
+        let key = read_key(reader)?;
+        reader.skip_whitespace();
+        reader.expect('=')?;
+        reader.skip_whitespace();
+        map.insert(key, read_value(reader)?);
+        reader.skip_whitespace();
+        if reader.peek() == Some(',') {
+            reader.skip();
+        }
+    }
+    reader.expect('}')?;
+    Ok(map)
 }
 
 pub struct InvalidEntitySelectorOptionError;
@@ -202,7 +235,7 @@ impl EntitySelectorOption {
         match self {
             Self::Distance => {
                 let bounds = DoubleBounds::from_reader(parser.reader)?;
-                if bounds.min().is_none_or(|n| n < 0.0) && bounds.max().is_none_or(|n| n < 0.0) {
+                if bounds.min().is_some_and(|n| n < 0.0) || bounds.max().is_some_and(|n| n < 0.0) {
                     parser.reader.set_cursor(i);
                     Err(DISTANCE_NEGATIVE_ERROR_TYPE.create(parser.reader))
                 } else {
@@ -213,7 +246,7 @@ impl EntitySelectorOption {
             }
             Self::Level => {
                 let bounds = IntBounds::from_reader(parser.reader)?;
-                if bounds.min().is_none_or(|n| n < 0) && bounds.max().is_none_or(|n| n < 0) {
+                if bounds.min().is_some_and(|n| n < 0) || bounds.max().is_some_and(|n| n < 0) {
                     parser.reader.set_cursor(i);
                     Err(LEVEL_NEGATIVE_ERROR_TYPE.create(parser.reader))
                 } else {
@@ -262,7 +295,7 @@ impl EntitySelectorOption {
                 parser.suggestions = EntitySelectorParserSuggestions::Gamemode;
                 let start = parser.reader.cursor();
                 let invert = parser.consume_inverted_start();
-                if parser.has_flag(Flags::GAMEMODE_NOT_EQUALS_SET) && !invert {
+                if !parser.gamemode_option.can_parse_element(invert) {
                     parser.reader.set_cursor(start);
                     return Err(self.inapplicable_error(parser.reader));
                 }
@@ -270,14 +303,7 @@ impl EntitySelectorOption {
                 if let Ok(gamemode) = GameMode::from_str(&string) {
                     parser.set_includes_entities(false);
                     parser.add_predicate(EntitySelectorPredicate::GameMode(gamemode, invert));
-                    parser.set_flag(
-                        if invert {
-                            Flags::GAMEMODE_NOT_EQUALS_SET
-                        } else {
-                            Flags::GAMEMODE_EQUALS_SET
-                        },
-                        true,
-                    );
+                    parser.gamemode_option.mark_parsed_element(invert);
                     Ok(())
                 } else {
                     parser.reader.set_cursor(start);
@@ -286,62 +312,61 @@ impl EntitySelectorOption {
                 }
             }
             Self::Type => {
+                parser.suggestions = EntitySelectorParserSuggestions::Type;
                 let start = parser.reader.cursor();
                 let invert = parser.consume_inverted_start();
-                if parser.has_flag(Flags::ENTITY_TYPE_INVERTED) && !invert {
+                if parser.consume_tag_start() {
+                    if !parser.type_option.can_parse_any() {
+                        parser.reader.set_cursor(start);
+                        return Err(self.inapplicable_error(parser.reader));
+                    }
+                    let tag = Identifier::from_reader(parser.reader)?;
+                    if parser.type_tags.contains(&tag) {
+                        parser.reader.set_cursor(start);
+                        return Err(self.inapplicable_error(parser.reader));
+                    }
+                    parser.add_predicate(EntitySelectorPredicate::EntityTypeTag(
+                        tag.to_string(),
+                        invert,
+                    ));
+                    // A tag limits the option as an inverted type does.
+                    parser.type_option.mark_parsed_element(true);
+                    parser.type_tags.push(tag);
+                    return Ok(());
+                }
+                if !parser.type_option.can_parse_element(invert) {
                     parser.reader.set_cursor(start);
                     return Err(self.inapplicable_error(parser.reader));
                 }
-                let type_start = parser.reader.cursor();
-                while let Some(c) = parser.reader.peek()
-                    && Identifier::is_valid_char(c)
-                {
-                    parser.reader.skip();
-                }
-                let string = parser.reader.string()[type_start..parser.reader.cursor()].to_string();
-
-                let entity_type = Identifier::parse(&string)
-                    .ok()
-                    .filter(|identifier| identifier.namespace() == VANILLA_NAMESPACE)
-                    .and_then(|identifier| EntityType::from_name(identifier.path()));
-
-                if let Some(entity_type) = entity_type {
-                    if entity_type.id == EntityType::PLAYER.id && !invert {
-                        parser.limit_to_players();
-                    }
-                    parser.add_predicate(EntitySelectorPredicate::EntityType(entity_type, invert));
-                    if invert {
-                        parser.set_flag(Flags::ENTITY_TYPE_INVERTED, true);
-                    } else {
-                        parser.entity_type = Some(entity_type);
-                    }
-                    Ok(())
-                } else {
+                let id = Identifier::from_reader(parser.reader)?;
+                let Some(entity_type) = Some(&id)
+                    .filter(|id| id.namespace() == VANILLA_NAMESPACE)
+                    .and_then(|id| EntityType::from_name(id.path()))
+                else {
                     parser.reader.set_cursor(start);
-                    Err(TYPE_INVALID_ERROR_TYPE.create(parser.reader, TextComponent::text(string)))
+                    return Err(TYPE_INVALID_ERROR_TYPE
+                        .create(parser.reader, TextComponent::text(id.to_string())));
+                };
+                if entity_type.id == EntityType::PLAYER.id && !invert {
+                    parser.set_includes_entities(false);
                 }
+                parser.add_predicate(EntitySelectorPredicate::EntityType(entity_type, invert));
+                if !invert {
+                    parser.entity_type = Some(entity_type);
+                }
+                parser.type_option.mark_parsed_element(invert);
+                Ok(())
             }
             Self::Name => {
                 let start = parser.reader.cursor();
                 let invert = parser.consume_inverted_start();
-                if parser.has_flag(if invert {
-                    Flags::NAME_NOT_EQUALS_SET
-                } else {
-                    Flags::NAME_EQUALS_SET
-                }) {
+                let string = parser.reader.read_string()?;
+                if !parser.name_option.can_parse_element(invert) {
                     parser.reader.set_cursor(start);
                     return Err(self.inapplicable_error(parser.reader));
                 }
-                let string = parser.reader.read_unquoted_string();
+                parser.name_option.mark_parsed_element(invert);
                 parser.add_predicate(EntitySelectorPredicate::Name(string, invert));
-                parser.set_flag(
-                    if invert {
-                        Flags::NAME_NOT_EQUALS_SET
-                    } else {
-                        Flags::NAME_EQUALS_SET
-                    },
-                    true,
-                );
                 Ok(())
             }
             Self::Tag => {
@@ -353,95 +378,58 @@ impl EntitySelectorOption {
             Self::Team => {
                 let start = parser.reader.cursor();
                 let invert = parser.consume_inverted_start();
-                if parser.has_flag(if invert {
-                    Flags::TEAM_NOT_EQUALS_SET
-                } else {
-                    Flags::TEAM_EQUALS_SET
-                }) {
+                let string = parser.reader.read_unquoted_string();
+                if !parser.team_option.can_parse_element(invert) {
                     parser.reader.set_cursor(start);
                     return Err(self.inapplicable_error(parser.reader));
                 }
-                let string = parser.reader.read_unquoted_string();
                 parser.add_predicate(EntitySelectorPredicate::Team(string, invert));
-                parser.set_flag(
-                    if invert {
-                        Flags::TEAM_NOT_EQUALS_SET
-                    } else {
-                        Flags::TEAM_EQUALS_SET
-                    },
-                    true,
-                );
+                parser.team_option.mark_parsed_element(invert);
                 Ok(())
             }
             Self::Scores => {
-                parser.reader.expect('{')?;
-                parser.reader.skip_whitespace();
-                let mut scores = std::collections::HashMap::new();
-                while parser.reader.can_read_char() && parser.reader.peek() != Some('}') {
-                    parser.reader.skip_whitespace();
-                    let objective = parser.reader.read_unquoted_string();
-                    parser.reader.skip_whitespace();
-                    parser.reader.expect('=')?;
-                    parser.reader.skip_whitespace();
-                    let bounds = IntBounds::from_reader(parser.reader)?;
-                    scores.insert(objective, bounds);
-                    parser.reader.skip_whitespace();
-                    if parser.reader.can_read_char() && parser.reader.peek() == Some(',') {
-                        parser.reader.skip(); // Consume ','
-                    }
+                let scores = read_map(
+                    parser.reader,
+                    |reader| Ok(reader.read_unquoted_string()),
+                    IntBounds::from_reader,
+                )?;
+                if !scores.is_empty() {
+                    parser.add_predicate(EntitySelectorPredicate::Scores(scores));
                 }
-                parser.reader.expect('}')?;
-                parser.add_predicate(EntitySelectorPredicate::Scores(scores));
                 parser.set_flag(Flags::SCORES_SET, true);
                 Ok(())
             }
             Self::Advancements => {
-                parser.reader.expect('{')?;
-                parser.reader.skip_whitespace();
-                let mut advancements = std::collections::HashMap::new();
-                while parser.reader.can_read_char() && parser.reader.peek() != Some('}') {
-                    parser.reader.skip_whitespace();
-                    let advancement_id = parser.reader.read_unquoted_string();
-                    parser.reader.skip_whitespace();
-                    parser.reader.expect('=')?;
-                    parser.reader.skip_whitespace();
-                    let val = parser.reader.read_bool()?;
-                    advancements.insert(advancement_id, val);
-                    parser.reader.skip_whitespace();
-                    if parser.reader.can_read_char() && parser.reader.peek() == Some(',') {
-                        parser.reader.skip(); // Consume ','
+                let advancements = read_map(parser.reader, Identifier::from_reader, |reader| {
+                    if reader.peek() == Some('{') {
+                        read_map(
+                            reader,
+                            |reader| Ok(reader.read_unquoted_string()),
+                            StringReader::read_bool,
+                        )
+                        .map(ExpectedProgress::Criteria)
+                    } else {
+                        reader.read_bool().map(ExpectedProgress::Done)
                     }
+                })?;
+                if !advancements.is_empty() {
+                    parser.add_predicate(EntitySelectorPredicate::Advancements(advancements));
+                    parser.set_includes_entities(false);
                 }
-                parser.reader.expect('}')?;
-                parser.add_predicate(EntitySelectorPredicate::Advancements(advancements));
                 parser.set_flag(Flags::ADVANCEMENTS_SET, true);
                 Ok(())
             }
             Self::Nbt => {
-                let start = parser.reader.cursor();
                 let invert = parser.consume_inverted_start();
-                let tag = crate::command::snbt::SnbtParser::parse_for_commands(parser.reader)?;
-                if let pumpkin_nbt::tag::NbtTag::Compound(compound) = tag {
-                    parser.add_predicate(EntitySelectorPredicate::Nbt(compound, invert));
-                    Ok(())
-                } else {
-                    parser.reader.set_cursor(start);
-                    Err(
-                        crate::command::errors::error_types::DISPATCHER_UNKNOWN_ARGUMENT
-                            .create(parser.reader),
-                    )
-                }
+                let compound =
+                    ArgumentType::<CommandSource>::parse(&NbtCompoundArgumentType, parser.reader)?;
+                parser.add_predicate(EntitySelectorPredicate::Nbt(compound, invert));
+                Ok(())
             }
             Self::Predicate => {
                 let invert = parser.consume_inverted_start();
-                let start = parser.reader.cursor();
-                while let Some(c) = parser.reader.peek()
-                    && Identifier::is_valid_char(c)
-                {
-                    parser.reader.skip();
-                }
-                let string = parser.reader.string()[start..parser.reader.cursor()].to_string();
-                parser.add_predicate(EntitySelectorPredicate::Predicate(string, invert));
+                let id = Identifier::from_reader(parser.reader)?;
+                parser.add_predicate(EntitySelectorPredicate::Predicate(id.to_string(), invert));
                 Ok(())
             }
         }
@@ -450,7 +438,7 @@ impl EntitySelectorOption {
     /// Returns whether this option can be used by the provided [`EntitySelectorParser`].
     pub const fn can_use(self, parser: &EntitySelectorParser) -> bool {
         match self {
-            Self::Name => !parser.has_flag(Flags::NAME_EQUALS_SET),
+            Self::Name => parser.name_option.can_parse_any(),
             Self::Distance => parser.distance.is_none(),
             Self::Level => parser.experience_level.is_none(),
             Self::X => parser.pos.x.is_none(),
@@ -463,9 +451,9 @@ impl EntitySelectorOption {
             Self::YRotation => parser.rotation.y.is_none(),
             Self::Limit => !parser.is_current_entity && !parser.has_flag(Flags::LIMIT_SET),
             Self::Sort => !parser.is_current_entity && !parser.has_flag(Flags::SORT_SET),
-            Self::Gamemode => !parser.has_flag(Flags::GAMEMODE_EQUALS_SET),
-            Self::Team => !parser.has_flag(Flags::TEAM_EQUALS_SET),
-            Self::Type => parser.entity_type.is_none(),
+            Self::Gamemode => parser.gamemode_option.can_parse_any(),
+            Self::Team => parser.team_option.can_parse_any(),
+            Self::Type => parser.type_option.can_parse_any(),
             Self::Scores => !parser.has_flag(Flags::SCORES_SET),
             Self::Advancements => !parser.has_flag(Flags::ADVANCEMENTS_SET),
             Self::Tag | Self::Nbt | Self::Predicate => true,

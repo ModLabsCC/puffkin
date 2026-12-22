@@ -9198,6 +9198,28 @@ impl Player {
         })
     }
 
+    /// Whether a criterion of an advancement is done, or `None` if the advancement has no such one.
+    pub fn has_advancement_criterion(
+        &self,
+        advancement: &'static pumpkin_data::advancement::Advancement,
+        criterion: &str,
+    ) -> Option<bool> {
+        if !advancement
+            .requirements
+            .iter()
+            .any(|names| names.contains(&criterion))
+        {
+            return None;
+        }
+        Some(self.advancements.try_lock().is_ok_and(|advancements| {
+            advancements
+                .progress
+                .map
+                .get(advancement)
+                .is_some_and(|progress| progress.is_criterion_done(criterion))
+        }))
+    }
+
     pub fn has_item_in_inventory(&self, item: &pumpkin_data::item::Item) -> bool {
         let main_inv = self
             .inventory

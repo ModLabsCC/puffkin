@@ -13,8 +13,11 @@ use crate::command::suggestion::SuggestionText;
 use crate::command::suggestion::suggestions::{Suggestions, SuggestionsBuilder};
 use bitflags::bitflags;
 use pumpkin_data::entity::EntityType;
+use pumpkin_data::packet::CURRENT_MC_VERSION;
+use pumpkin_data::tag::{RegistryKey, get_registry_key_tags};
 use pumpkin_data::translation;
 use pumpkin_util::GameMode;
+use pumpkin_util::identifier::Identifier;
 use pumpkin_util::math::boundingbox::BoundingBox;
 use pumpkin_util::math::bounds::{DoubleBounds, FloatDegreeBounds, IntBounds};
 use pumpkin_util::math::vector2::Vector2;
@@ -59,28 +62,45 @@ bitflags! {
     pub struct Flags: u32 {
         /// Whether the execution of the selector is limited to the current world (dimension).
         const WORLD_LIMITED = 1 << 0;
-        /// Whether the `name` option has been set.
-        const NAME_EQUALS_SET = 1 << 1;
-        /// Whether the `!name` option has been set.
-        const NAME_NOT_EQUALS_SET = 1 << 2;
-        /// Whether the `gamemode` option has been set.
-        const GAMEMODE_EQUALS_SET = 1 << 3;
-        /// Whether the `!gamemode` option has been set.
-        const GAMEMODE_NOT_EQUALS_SET = 1 << 4;
-        /// Whether the `team` option has been set.
-        const TEAM_EQUALS_SET = 1 << 5;
-        /// Whether the `!team` option has been set.
-        const TEAM_NOT_EQUALS_SET = 1 << 6;
         /// Whether the `limit` option has been set.
-        const LIMIT_SET = 1 << 7;
+        const LIMIT_SET = 1 << 1;
         /// Whether the `sort` option has been set.
-        const SORT_SET = 1 << 8;
-        /// Whether the `type` (entity type) option is inverted.
-        const ENTITY_TYPE_INVERTED = 1 << 9;
+        const SORT_SET = 1 << 2;
         /// Whether the `scores` option has been set.
-        const SCORES_SET = 1 << 10;
+        const SCORES_SET = 1 << 3;
         /// Whether the `advancements` option has been set.
-        const ADVANCEMENTS_SET = 1 << 11;
+        const ADVANCEMENTS_SET = 1 << 4;
+    }
+}
+
+/// Which further values an option accepts that takes one value or several inverted ones.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum InvertableSetOptionState {
+    #[default]
+    None,
+    Single,
+    Multiple,
+}
+
+impl InvertableSetOptionState {
+    pub const fn can_parse_any(self) -> bool {
+        !matches!(self, Self::Single)
+    }
+
+    pub const fn can_parse_element(self, inverted: bool) -> bool {
+        if inverted {
+            self.can_parse_any()
+        } else {
+            matches!(self, Self::None)
+        }
+    }
+
+    pub const fn mark_parsed_element(&mut self, inverted: bool) {
+        *self = if inverted {
+            Self::Multiple
+        } else {
+            Self::Single
+        };
     }
 }
 
@@ -109,6 +129,12 @@ pub struct EntitySelectorParser<'b, 'a> {
     includes_entities: bool,
     pub(crate) is_current_entity: bool,
     pub(crate) suggestions: EntitySelectorParserSuggestions,
+
+    pub(crate) name_option: InvertableSetOptionState,
+    pub(crate) gamemode_option: InvertableSetOptionState,
+    pub(crate) team_option: InvertableSetOptionState,
+    pub(crate) type_option: InvertableSetOptionState,
+    pub(crate) type_tags: Vec<Identifier>,
 
     flags: Flags,
 }
@@ -139,6 +165,11 @@ impl<'b, 'a> EntitySelectorParser<'b, 'a> {
             uses_selector_variable: false,
             includes_entities: false,
             is_current_entity: false,
+            name_option: InvertableSetOptionState::None,
+            gamemode_option: InvertableSetOptionState::None,
+            team_option: InvertableSetOptionState::None,
+            type_option: InvertableSetOptionState::None,
+            type_tags: Vec::new(),
             flags: Flags::empty(),
             suggestions: EntitySelectorParserSuggestions::Nothing,
         }
@@ -148,11 +179,11 @@ impl<'b, 'a> EntitySelectorParser<'b, 'a> {
         // We finalize our predicates.
         if let Some(x) = self.rotation.x {
             self.predicates
-                .push(EntitySelectorPredicate::Rotation(x, RotationType::Yaw));
+                .push(EntitySelectorPredicate::Rotation(x, RotationType::Pitch));
         }
         if let Some(y) = self.rotation.y {
             self.predicates
-                .push(EntitySelectorPredicate::Rotation(y, RotationType::Pitch));
+                .push(EntitySelectorPredicate::Rotation(y, RotationType::Yaw));
         }
         if let Some(level) = self.experience_level {
             self.predicates
@@ -343,6 +374,7 @@ impl<'b, 'a> EntitySelectorParser<'b, 'a> {
             let option = string.parse::<EntitySelectorOption>();
             if let Ok(option) = option {
                 if !option.can_use(self) {
+                    self.reader.set_cursor(i);
                     return Err(INAPPLICABLE_OPTION_ERROR_TYPE
                         .create(self.reader, TextComponent::text(string)));
                 }
@@ -461,6 +493,7 @@ pub(crate) enum EntitySelectorParserSuggestions {
     NameOrSelector,
     Sort,
     Gamemode,
+    Type,
 }
 
 impl EntitySelectorParserSuggestions {
@@ -506,8 +539,8 @@ impl EntitySelectorParserSuggestions {
             }
             Self::Gamemode => {
                 let mut prefix = builder.remaining_lowercase();
-                let mut add_normal = !parser.has_flag(Flags::GAMEMODE_NOT_EQUALS_SET);
-                let mut add_inverted = true;
+                let mut add_normal = parser.gamemode_option.can_parse_element(false);
+                let mut add_inverted = parser.gamemode_option.can_parse_element(true);
 
                 if !prefix.is_empty() {
                     // ! is an ASCII character, so this is fine.
@@ -533,6 +566,31 @@ impl EntitySelectorParserSuggestions {
                 }
                 for suggestion in suggestions {
                     builder = builder.suggest(suggestion);
+                }
+            }
+            Self::Type => {
+                let types = || EntityType::ALL.iter().map(|entity| entity.resource_name);
+                if parser.type_option.can_parse_element(true) {
+                    builder = builder.filter_and_suggest_resources("!", types());
+                }
+                if parser.type_option.can_parse_element(false) {
+                    builder = builder.filter_and_suggest_resources("", types());
+                }
+                if parser.type_option.can_parse_any() {
+                    let mut tags: Vec<&str> =
+                        get_registry_key_tags(CURRENT_MC_VERSION, RegistryKey::EntityType)
+                            .into_iter()
+                            .flat_map(|tags| tags.keys().copied())
+                            .filter(|tag| {
+                                Identifier::parse(tag)
+                                    .is_ok_and(|tag| !parser.type_tags.contains(&tag))
+                            })
+                            .collect();
+                    tags.sort_unstable();
+                    for prefix in ["#", "!#"] {
+                        builder =
+                            builder.filter_and_suggest_resources(prefix, tags.iter().copied());
+                    }
                 }
             }
         }
@@ -618,6 +676,7 @@ impl EntitySelectorParserSuggestions {
 #[cfg(test)]
 mod tests {
     use super::EntitySelectorParser;
+    use crate::command::argument_types::entity_selector::{EntitySelectorPredicate, RotationType};
     use crate::command::string_reader::StringReader;
 
     fn parse(selector: &str) -> bool {
@@ -634,6 +693,89 @@ mod tests {
         assert!(parse("@e[type=!minecraft:iron_golem]"));
         assert!(!parse("@e[type=pumpkin:iron_golem]"));
         assert!(!parse("@e[type=minecraft:not_an_entity]"));
+    }
+
+    #[test]
+    fn options_that_can_be_inverted_repeat_only_when_inverted() {
+        for (option, value, other) in [
+            ("name", "Steve", "\"Alex Smith\""),
+            ("gamemode", "creative", "survival"),
+            ("team", "red", "blue"),
+            ("type", "cow", "pig"),
+        ] {
+            assert!(parse(&format!("@e[{option}={value}]")));
+            assert!(parse(&format!("@e[{option}=!{value},{option}=!{other}]")));
+            assert!(!parse(&format!("@e[{option}={value},{option}={other}]")));
+            assert!(!parse(&format!("@e[{option}={value},{option}=!{other}]")));
+            assert!(!parse(&format!("@e[{option}=!{value},{option}={other}]")));
+        }
+    }
+
+    #[test]
+    fn entity_type_tags() {
+        assert!(parse("@e[type=#minecraft:skeletons]"));
+        assert!(parse("@e[type=#skeletons,type=!#raiders,type=!cow]"));
+        assert!(!parse("@e[type=#skeletons,type=!#minecraft:skeletons]"));
+        assert!(!parse("@e[type=#skeletons,type=cow]"));
+        assert!(!parse("@e[type=cow,type=#skeletons]"));
+    }
+
+    #[test]
+    fn negative_ranges_are_rejected() {
+        assert!(parse("@e[distance=..5]"));
+        assert!(!parse("@e[distance=-1..5]"));
+        assert!(parse("@a[level=3..]"));
+        assert!(!parse("@a[level=-1..5]"));
+    }
+
+    #[test]
+    fn nested_advancement_criteria() {
+        assert!(parse("@a[advancements={story/root=true}]"));
+        assert!(parse(
+            "@a[advancements={minecraft:story/enter_the_nether={entered_nether=true, other=false},story/root=false}]"
+        ));
+        assert!(!parse("@a[advancements={story/root}]"));
+    }
+
+    #[test]
+    fn nbt_option_takes_a_compound() {
+        assert!(parse("@e[nbt={OnGround:1b}]"));
+        assert!(!parse("@e[nbt=[1,2]]"));
+    }
+
+    #[test]
+    fn player_options_select_players_only() {
+        let includes_entities = |selector: &str| {
+            EntitySelectorParser::new(&mut StringReader::new(selector), true)
+                .parse_and_consume()
+                .unwrap()
+                .includes_entities
+        };
+        assert!(!includes_entities("@e[type=player]"));
+        assert!(includes_entities("@e[type=!player]"));
+        assert!(!includes_entities("@e[advancements={story/root=true}]"));
+        assert!(includes_entities("@e[advancements={}]"));
+    }
+
+    #[test]
+    fn rotation_options_read_their_own_axis() {
+        let selector = EntitySelectorParser::new(
+            &mut StringReader::new("@e[x_rotation=1,y_rotation=2]"),
+            true,
+        )
+        .parse_and_consume()
+        .unwrap();
+        let min = |wanted: fn(&RotationType) -> bool| {
+            selector
+                .predicates
+                .iter()
+                .find_map(|predicate| match predicate {
+                    EntitySelectorPredicate::Rotation(bounds, axis) if wanted(axis) => bounds.min(),
+                    _ => None,
+                })
+        };
+        assert_eq!(min(|axis| matches!(axis, RotationType::Pitch)), Some(1.0));
+        assert_eq!(min(|axis| matches!(axis, RotationType::Yaw)), Some(2.0));
     }
 
     #[test]
