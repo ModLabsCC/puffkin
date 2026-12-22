@@ -38,5 +38,14 @@ pipeline {
                 }
             }
         }
+        stage('Update test server') {
+            when {
+                expression { env.BRANCH_NAME == 'main' }
+            }
+            steps {
+                // Only queues the build. The updater on this node installs it and undoes a failed start.
+                sh '/srv/blazekin-parity/update/deliver "$(git rev-parse HEAD)" target/jenkins/pumpkin-X64-Linux'
+            }
+        }
     }
 }
