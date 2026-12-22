@@ -108,7 +108,8 @@ public final class VanillaRecorder {
                 traces.add(new ArrayList<>());
                 last = Math.max(last, s.ticks);
             }
-            for (int i = 0; ; i++) {
+            long deadline = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
+            while (true) {
                 tick.invokeExact(always);
                 drain.invokeExact();
                 // A loaded chunk can still be waiting for its transition to ticking.
@@ -118,7 +119,13 @@ public final class VanillaRecorder {
                 boolean ready = true;
                 for (var s : scenarios) ready &= world.isPositionTickingWithEntitiesLoaded(s.chunk().pack());
                 if (ready) break;
-                if (i >= 500) throw new IllegalStateException("Test chunks failed to start ticking");
+                if (System.nanoTime() - deadline >= 0) {
+                    var missing = new ArrayList<Integer>();
+                    for (var s : scenarios) {
+                        if (!world.isPositionTickingWithEntitiesLoaded(s.chunk().pack())) missing.add(s.lane);
+                    }
+                    throw new IllegalStateException("Inactive lanes after 30 seconds: " + missing);
+                }
                 Thread.sleep(2);
             }
             for (int t = 0; t <= last; t++) {

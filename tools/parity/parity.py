@@ -206,7 +206,12 @@ def run(cmd, root):
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         log = (exc.stdout or b"").decode(errors="replace")[-3000:]
-        raise ValueError(f"{cmd[0]} failed: {exc}\n{log}") from exc
+        reason = (
+            "timed out"
+            if isinstance(exc, subprocess.TimeoutExpired)
+            else f"exited {exc.returncode}"
+        )
+        raise ValueError(f"{cmd[0]} {reason}\n{log}") from exc
 
 
 def driver(cases, *, jar=None, binary=None):
