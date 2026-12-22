@@ -1,0 +1,35 @@
+# Blazekin hosting benchmarks
+
+[Results from 22 December 2026](2026-12-22.md) cover startup, active RSS, CPU time, tick rate and RSS after disconnects. These synthetic tests use disposable worlds with no third-party plugins. They cannot establish production capacity or Java plugin compatibility.
+
+## Run locally
+
+Use Linux, Python 3.11+, JDK 25, taskset and the BlazeFolia verification modules from commit `dce12849a2a26c4bbd140e5d8ccd860e290b650c`. Both Rust servers use protocol 779. BlazeFolia uses 777. The harness imports the SHA-256 checked bot library through BlazeFolia and adapts the 779 login compression boundary and play packet IDs in each client worker.
+
+1. Build Pumpkin at `c0763a5a3c7e804148ee133fef6ce48b6b2dc11c` and Blazekin in separate checkouts. For comparability with this report, use the same release settings for both.
+2. Build BlazeFolia using its CI build script and locate its matching vanilla 26.3 server JAR. Put the JDK on PATH.
+3. Set the paths in the example below. Pass `--accept-eula` only if you accept the Minecraft EULA. The harness uses offline authentication on loopback. Keep the ports private during the test.
+
+```sh
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+  cargo build --release --locked -p pumpkin
+
+export PYTHONPATH="$BLAZEFOLIA/rust/verification"
+export MALLOC_ARENA_MAX=4
+python3 benchmarks/hosting.py \
+  --blazekin "$BLAZEKIN/target/release/pumpkin" \
+  --pumpkin "$PUMPKIN/target/release/pumpkin" \
+  --blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" \
+  --server-cpus 0-17 --bot-cpus 18-29 --parallel --extended \
+  --port 26933 --accept-eula > hosting.jsonl
+```
+
+Without `--parallel` the engines run sequentially on the same assigned CPUs. In parallel mode each CPU list is divided equally between the three engines in Pumpkin, Blazekin and BlazeFolia order. Ports start at the supplied port and increase by one. Omit `--extended` for the five-player check. Each completed workload writes a JSON line. Temporary worlds are removed at the end of the run.
+
+## Reading the numbers
+
+- Each server gets seed 42, view distance 8, simulation distance 5 and synthetic clients sending small circular movement and tick-end packets. The client reads chunks and acknowledges batches. It does not render them or exercise combat, farms or plugins.
+- Fresh RSS is measured five seconds after the server's readiness log. Each implementation defines readiness differently. This excludes pre-start downloads and does not guarantee that the spawn area has finished generating. First join measures the fastest client's login to initial position synchronization.
+- The five-player case uses fresh spawn. Extended trials copy each engine's saved five-player world independently, then assign 200 players to a compact grid or 24 to a grid with 1,024 blocks between neighbors. Every snapshot checks connections and assigned horizontal positions. The flying clients are synthetic. Counts are observed packets, not proof that each visible coordinate was sent exactly once.
+- CPU is process CPU seconds divided by elapsed wall seconds. RSS uses MiB. Active memory is the median of periodic RSS samples after warmup. Peak uses process high-water RSS through the end of the active window. The empty series samples every five seconds after disconnect. Allocator behavior and file-backed pages affect RSS.
+- Compare both tick rate and client movement rate before interpreting memory or CPU. BlazeFolia reports per-region metrics and the Rust engines report server metrics. A server delivering fewer chunks or ticks may also consume less CPU.
