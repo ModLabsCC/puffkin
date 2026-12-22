@@ -13,7 +13,7 @@ use pumpkin_util::permission::{Permission, PermissionDefault, PermissionRegistry
 
 use crate::command::CommandSource;
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
-use crate::command::argument_types::client_parsed::MessageArgumentType;
+use crate::command::argument_types::core::string::StringArgumentType;
 use crate::command::context::command_context::CommandContext;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
@@ -793,7 +793,8 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                     .requires(is_console_only)
                     .executes(LinkExecutor)
                     .then(
-                        argument(ARG_SERVER_NAME, MessageArgumentType).executes(LinkNamedExecutor),
+                        argument(ARG_SERVER_NAME, StringArgumentType::GreedyPhrase)
+                            .executes(LinkNamedExecutor),
                     ),
             )
             .executes(Executor),
