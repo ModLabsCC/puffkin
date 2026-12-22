@@ -31,6 +31,12 @@ BLOCKS = {
     "activator_rail",
     "hopper",
     "barrel",
+    "comparator",
+    "piston",
+    "sticky_piston",
+    "copper_bulb",
+    "oak_trapdoor",
+    "oak_fence_gate",
 }
 
 

@@ -20,22 +20,35 @@ def circuit(name, lane, kind, switches, *, length=10, stones=4, reverse=False):
             actions.append(place(0, [7, 1, z], kind))
             watch.append([7, 1, z])
         power[2] = 1 + length if reverse else 2
+    elif kind == "hopper_chain":
+        top = min(length, 12)
+        watch = [[7, y, 7] for y in range(top, -1, -1)]
+        for pos in reversed(watch) if reverse else watch:
+            actions.append(place(0, pos, "barrel" if pos[1] in (0, top) else "hopper"))
+        actions.append({"tick": 0, "pos": watch[0], "stones": stones})
+        duration = 32
     elif kind == "hopper":
         watch = [[7, 2, 7], [7, 1, 7], [7, 0, 7]]
         for pos, block in zip(watch, ("barrel", "hopper", "barrel"), strict=True):
             actions.append(place(0, pos, block))
         actions.append({"tick": 0, "pos": watch[0], "stones": stones})
         duration = 24
-    elif kind == "repeater":
+    elif kind in ("repeater", "comparator"):
         power = [7, 1, 6]
         watch = [[7, 1, 7], [7, 1, 8]]
         actions.extend(
             [
                 place(0, [7, 0, 7], "stone"),
-                place(0, watch[0], "repeater"),
+                place(0, watch[0], kind),
                 place(0, watch[1], "redstone_lamp"),
             ]
         )
+    elif kind in ("piston", "sticky_piston"):
+        watch = [[7, 1, 7], [7, 1, 6], [7, 1, 5]]
+        actions.append(place(0, watch[0], kind))
+    elif kind in ("copper_bulb", "oak_trapdoor", "oak_fence_gate"):
+        watch = [[7, 1, 7]]
+        actions.append(place(0, watch[0], kind))
     elif kind == "lamp":
         watch = [[7, 1, 7]]
         actions.append(place(0, watch[0], "redstone_lamp"))
@@ -60,12 +73,34 @@ def quick():
         circuit("hopper_lock", 3, "hopper", [3, 10]),
         circuit("repeater_pulse", 4, "repeater", [1, 6]),
         circuit("lamp_repower", 5, "lamp", [1, 3, 5, 9]),
+        circuit(
+            "hopper_registration", 6, "hopper_chain", [1, 2, 3, 7], length=4, stones=5
+        ),
+        circuit(
+            "hopper_reverse", 7, "hopper_chain", [2, 10, 14, 19], length=5, reverse=True
+        ),
+        circuit("sticky_piston", 8, "sticky_piston", [2, 10, 14, 19]),
+        circuit("comparator", 9, "comparator", [2, 10]),
+        circuit("bulb_toggle", 10, "copper_bulb", [1, 2, 3, 7]),
     ]
 
 
 def randomized(seed, count):
     rng = Random(seed)
-    kinds = ["lamp", "hopper", "repeater", "powered_rail", "activator_rail"]
+    kinds = [
+        "hopper_chain",
+        "comparator",
+        "piston",
+        "sticky_piston",
+        "copper_bulb",
+        "oak_trapdoor",
+        "oak_fence_gate",
+        "lamp",
+        "hopper",
+        "repeater",
+        "powered_rail",
+        "activator_rail",
+    ]
     cases = []
     for lane in range(count):
         if lane % len(kinds) == 0:

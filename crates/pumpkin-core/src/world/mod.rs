@@ -6,6 +6,7 @@ use crate::block::entities::{BlockEntity, block_entity_from_nbt};
 use crate::world::redstone::moving_blocks::MovingBlocks;
 use crossbeam::channel::Receiver;
 use dashmap::DashMap;
+use indexmap::IndexMap;
 use pumpkin_data::chunk::Biome;
 use pumpkin_data::item::{BedrockItem, BedrockItemVersion};
 use pumpkin_data::packet::CURRENT_MC_VERSION;
@@ -379,6 +380,8 @@ impl BlockTicksThisTick {
     }
 }
 
+type ChunkTickers = IndexMap<BlockPos, Arc<dyn BlockEntity>, FxBuildHasher>;
+
 #[repr(C)]
 pub struct World {
     /// Represents the World's Unique Identifier
@@ -465,9 +468,8 @@ pub struct World {
     /// active chunks instead of scanning every loaded block entity each tick.
     pub block_entities:
         DashMap<Vector2<i32>, FxHashMap<BlockPos, Arc<dyn BlockEntity>>, FxBuildHasher>,
-    /// Subset of `block_entities` where `BlockEntity::is_ticking()` is true.
-    ticking_block_entities:
-        DashMap<Vector2<i32>, FxHashMap<BlockPos, Arc<dyn BlockEntity>>, FxBuildHasher>,
+    /// Vanilla ticks in registration order. Adjacent hoppers depend on that order.
+    ticking_block_entities: DashMap<Vector2<i32>, ChunkTickers, FxBuildHasher>,
     /// Moving blocks, for their tick order and collisions.
     pub(crate) moving_blocks: redstone::moving_blocks::MovingBlocks,
     pending_block_entity_migrations: crossbeam::queue::SegQueue<Vector2<i32>>,
@@ -2948,25 +2950,34 @@ impl World {
         let block_entity_count = ticking_block_entities.len();
 
         let t_be = std::time::Instant::now();
+        // Snapshots keep chunk entries contiguous. Splitting a chunk across workers
+        // would race inventory transfers even when iteration order is stable.
+        let same_chunk = |a: &Arc<dyn BlockEntity>, b: &Arc<dyn BlockEntity>| {
+            a.get_position().chunk_position() == b.get_position().chunk_position()
+        };
         if self.moving_blocks.is_empty() {
-            ticking_block_entities.par_chunks(16).for_each(|batch| {
-                for be in batch {
-                    if be.game_event_listener().is_none() {
-                        be.tick(self);
+            ticking_block_entities
+                .par_chunk_by(same_chunk)
+                .for_each(|batch| {
+                    for be in batch {
+                        if be.game_event_listener().is_none() {
+                            be.tick(self);
+                        }
                     }
-                }
-            });
+                });
         } else {
             let (moving_blocks, other_block_entities): (Vec<_>, Vec<_>) = ticking_block_entities
                 .iter()
                 .partition(|be| MovingBlocks::is_moving_block(be.as_ref()));
-            other_block_entities.par_chunks(16).for_each(|batch| {
-                for be in batch {
-                    if be.game_event_listener().is_none() {
-                        be.tick(self);
+            other_block_entities
+                .par_chunk_by(|a, b| same_chunk(a, b))
+                .for_each(|batch| {
+                    for be in batch {
+                        if be.game_event_listener().is_none() {
+                            be.tick(self);
+                        }
                     }
-                }
-            });
+                });
             // Moving blocks push entities, so they tick one at a time like vanilla.
             self.moving_blocks.tick(self, moving_blocks);
         }
@@ -8963,21 +8974,24 @@ impl World {
         (!event.cancelled() && self.get_block_state_id(position) == state_id).then_some(event)
     }
 
-    fn active_block_entities(
-        entities: &DashMap<Vector2<i32>, FxHashMap<BlockPos, Arc<dyn BlockEntity>>, FxBuildHasher>,
+    fn active_block_entities<M>(
+        entities: &DashMap<Vector2<i32>, M, FxBuildHasher>,
         active_chunks: &FxHashSet<Vector2<i32>>,
-    ) -> Vec<Arc<dyn BlockEntity>> {
+    ) -> Vec<Arc<dyn BlockEntity>>
+    where
+        for<'a> &'a M: IntoIterator<Item = (&'a BlockPos, &'a Arc<dyn BlockEntity>)>,
+    {
         let mut snapshot = Vec::new();
         if entities.len() < active_chunks.len() {
             for chunk in entities {
                 if active_chunks.contains(chunk.key()) {
-                    snapshot.extend(chunk.values().cloned());
+                    snapshot.extend(chunk.value().into_iter().map(|(_, entity)| entity.clone()));
                 }
             }
         } else {
             for pos in active_chunks {
                 if let Some(chunk) = entities.get(pos) {
-                    snapshot.extend(chunk.values().cloned());
+                    snapshot.extend(chunk.value().into_iter().map(|(_, entity)| entity.clone()));
                 }
             }
         }
@@ -9408,7 +9422,7 @@ impl World {
         let removed = self
             .ticking_block_entities
             .get_mut(&chunk_pos)
-            .is_some_and(|mut live| live.remove(block_pos).is_some());
+            .is_some_and(|mut live| live.shift_remove(block_pos).is_some());
         if removed {
             self.ticking_block_entities
                 .remove_if(&chunk_pos, |_, entities| entities.is_empty());
