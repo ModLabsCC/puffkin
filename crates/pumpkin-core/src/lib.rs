@@ -51,6 +51,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 pub mod block;
+pub mod build_info;
 pub mod command;
 pub mod crash;
 pub mod data;
