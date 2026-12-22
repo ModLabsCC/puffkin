@@ -52,7 +52,8 @@ pub struct HeterogeneousPaletteData<V: Hash + Eq + Copy, const DIM: usize> {
 #[derive(Clone)]
 enum PaletteStorage<V, const DIM: usize> {
     Dense(Box<AbstractCube<V, DIM>>),
-    Indexed(Box<AbstractCube<u8, DIM>>),
+    /// Stored inline, so a block read does not have to follow another pointer.
+    Indexed(AbstractCube<u8, DIM>),
 }
 
 impl<V: Hash + Eq + Copy + Default, const DIM: usize> HeterogeneousPaletteData<V, DIM> {
@@ -189,7 +190,7 @@ impl<V: Hash + Eq + Copy + Default, const DIM: usize> PalettedContainer<V, DIM> 
         } else {
             // Heterogeneous cube, store the full data
             if palette.len() <= 256 && std::mem::size_of::<V>() > 1 {
-                let mut indices = Box::new([[[0u8; DIM]; DIM]; DIM]);
+                let mut indices = [[[0u8; DIM]; DIM]; DIM];
                 for (i, v) in cube.as_flattened().as_flattened().iter().enumerate() {
                     let idx = palette.iter().position(|p| p == v).unwrap_or(0);
                     indices.as_flattened_mut().as_flattened_mut()[i] = idx as u8;
@@ -284,7 +285,7 @@ impl<V: Hash + Eq + Copy + Default, const DIM: usize> PalettedContainer<V, DIM> 
             }));
         }
 
-        let mut indices = Box::new([[[0u8; DIM]; DIM]; DIM]);
+        let mut indices = [[[0u8; DIM]; DIM]; DIM];
         indices[diff_y][diff_z][diff_x] = 1;
         let mut dense_cube: Option<Box<[[[V; DIM]; DIM]; DIM]>> = None;
         let mut last_val = second;
@@ -429,7 +430,7 @@ impl<V: Hash + Eq + Copy + Default, const DIM: usize> PalettedContainer<V, DIM> 
 
         // Optimized path for indexed storage if palette is small enough
         if palette.len() <= 256 && std::mem::size_of::<V>() > 1 {
-            let mut indices = Box::new([[[0u8; DIM]; DIM]; DIM]);
+            let mut indices = [[[0u8; DIM]; DIM]; DIM];
             let mut counts = vec![0u16; palette.len()];
             let indices_flat = indices.as_flattened_mut().as_flattened_mut();
 
@@ -775,6 +776,30 @@ impl BiomePalette {
 }
 
 impl BlockPalette {
+    /// Builds a section from blocks in `ProtoChunk` order (x, then y, then z).
+    pub(crate) fn from_proto_section(blocks: &[BlockStateId; Self::VOLUME]) -> Self {
+        if blocks.iter().all(|&block| block == blocks[0]) {
+            return Self::Homogeneous(blocks[0]);
+        }
+        Self::from_fn(|x, y, z| blocks[(x & 15) << 8 | (y & 15) << 4 | (z & 15)])
+    }
+
+    /// Writes the section into `blocks` in `ProtoChunk` order (x, then y, then z).
+    pub(crate) fn write_proto_section(&self, blocks: &mut [BlockStateId; Self::VOLUME]) {
+        match self {
+            Self::Homogeneous(id) => blocks.fill(*id),
+            Self::Heterogeneous(data) => {
+                for (x, plane) in blocks.as_chunks_mut::<256>().0.iter_mut().enumerate() {
+                    for (y, row) in plane.as_chunks_mut::<16>().0.iter_mut().enumerate() {
+                        for (z, block) in row.iter_mut().enumerate() {
+                            *block = data.get(x, y, z);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Builds Bedrock's secondary water storage for blocks whose Java state also contains water.
     ///
     /// Bedrock expects mixed secondary storages to use a one-bit, air-first palette. The first
@@ -1217,7 +1242,7 @@ impl BlockPalette {
                     buf.advance(Self::VOLUME);
                     return Ok(Self::Homogeneous(palette[0]));
                 }
-                let mut indices = Box::new([[[0u8; Self::SIZE]; Self::SIZE]; Self::SIZE]);
+                let mut indices = [[[0u8; Self::SIZE]; Self::SIZE]; Self::SIZE];
                 let flat = indices.as_flattened_mut().as_flattened_mut();
                 flat.copy_from_slice(&buf[..Self::VOLUME]);
                 buf.advance(Self::VOLUME);
@@ -1297,7 +1322,7 @@ impl BlockPalette {
                     buf.advance(Self::VOLUME);
                     return Ok(Self::Homogeneous(palette[0]));
                 }
-                let mut indices = Box::new([[[0u8; Self::SIZE]; Self::SIZE]; Self::SIZE]);
+                let mut indices = [[[0u8; Self::SIZE]; Self::SIZE]; Self::SIZE];
                 let flat = indices.as_flattened_mut().as_flattened_mut();
                 flat.copy_from_slice(&buf[..Self::VOLUME]);
                 buf.advance(Self::VOLUME);

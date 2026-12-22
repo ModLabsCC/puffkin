@@ -241,14 +241,9 @@ impl LocalMobCapCalculator {
         }
     }
 
-    pub fn can_spawn(
-        &self,
-        category: &'static MobCategory,
-        world: &World,
-        chunk_pos: Vector2<i32>,
-    ) -> bool {
-        let players = self.get_players_near(world, chunk_pos);
-        for &player in players.iter() {
+    /// `players` are the ones near the chunk, from `get_players_near`.
+    fn can_spawn(&self, category: &'static MobCategory, players: &[i32]) -> bool {
+        for &player in players {
             if let Some(count) = self.player_mob_counts.get(&player) {
                 if count.can_spawn(category) {
                     return true;
@@ -483,16 +478,6 @@ impl SpawnState {
             < category.max * self.spawnable_chunk_count / MAGIC_NUMBER
     }
 
-    pub fn can_spawn_for_category_local(
-        &self,
-        world: &Arc<World>,
-        category: &'static MobCategory,
-        chunk_pos: Vector2<i32>,
-    ) -> bool {
-        self.local_mob_cap_calculator
-            .can_spawn(category, world, chunk_pos)
-    }
-
     pub fn can_spawn(
         &self,
         entity_type: &'static EntityType,
@@ -548,13 +533,16 @@ pub fn spawn_for_chunk(
     spawn_list: &Vec<&'static MobCategory>,
     is_thundering: bool,
 ) {
+    let local_mob_cap = &spawn_state.local_mob_cap_calculator;
+    let players = local_mob_cap.get_players_near(world, chunk_pos);
     for category in spawn_list {
-        if spawn_state.can_spawn_for_category_local(world, category, chunk_pos) {
+        if local_mob_cap.can_spawn(category, &players) {
             let random_pos = get_random_pos_within(world.min_y, &chunk_pos, chunk);
             if random_pos.0.y > world.min_y {
                 spawn_category_for_position(
                     category,
                     world,
+                    chunk,
                     random_pos,
                     &chunk_pos,
                     spawn_state,
@@ -824,13 +812,18 @@ pub fn adjust_spawn_position(
 pub fn spawn_category_for_position(
     category: &'static MobCategory,
     world: &Arc<World>,
+    chunk: &ChunkData,
     pos: BlockPos,
     chunk_pos: &Vector2<i32>,
     spawn_state: &SpawnState,
     is_thundering: bool,
 ) {
     let y_start = pos.0.y;
-    let state = world.get_block_state(&pos);
+    let (_, relative) = pos.chunk_and_chunk_relative_position();
+    let state = chunk
+        .section
+        .get_block_absolute_y(relative.x as usize, y_start, relative.z as usize)
+        .map_or(Block::AIR.default_state, BlockState::from_id);
     if state.is_solid_block() {
         return;
     }

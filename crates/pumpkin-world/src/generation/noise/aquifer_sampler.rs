@@ -320,22 +320,18 @@ impl WorldAquiferSampler {
     }
 
     fn skip_sampling_above_y(
-        cache: &mut Option<i32>,
-        surface_level_sample_min_x: i32,
-        surface_level_sample_min_z: i32,
-        surface_level_sample_max_x: i32,
-        surface_level_sample_max_z: i32,
+        &mut self,
         height_estimator: &mut SurfaceHeightEstimateSampler,
     ) -> i32 {
-        if let Some(y) = *cache {
+        if let Some(y) = self.skip_sampling_above_y {
             return y;
         }
 
         let mut max_surface_level = i32::MIN;
-        let mut z = surface_level_sample_min_z;
-        while z <= surface_level_sample_max_z {
-            let mut x = surface_level_sample_min_x;
-            while x <= surface_level_sample_max_x {
+        let mut z = self.surface_level_sample_min_z;
+        while z <= self.surface_level_sample_max_z {
+            let mut x = self.surface_level_sample_min_x;
+            while x <= self.surface_level_sample_max_x {
                 let level = height_estimator.estimate_height(x, z);
                 if level > max_surface_level {
                     max_surface_level = level;
@@ -349,7 +345,7 @@ impl WorldAquiferSampler {
         let skip_sampling_above_grid_y = local_y!(adjusted_surface_level + 12) + 1;
         let y = from_grid_y!(skip_sampling_above_grid_y, 11) - 1;
 
-        *cache = Some(y);
+        self.skip_sampling_above_y = Some(y);
         y
     }
 
@@ -643,17 +639,10 @@ impl WorldAquiferSampler {
         let sample_y = pos.y;
         let sample_z = pos.z;
 
+        let skip_sampling_above_y = self.skip_sampling_above_y(height_estimator);
         let fluid_level = self
             .fluid_level_sampler
             .get_fluid_level(sample_x, sample_y, sample_z);
-        let skip_sampling_above_y = Self::skip_sampling_above_y(
-            &mut self.skip_sampling_above_y,
-            self.surface_level_sample_min_x,
-            self.surface_level_sample_min_z,
-            self.surface_level_sample_max_x,
-            self.surface_level_sample_max_z,
-            height_estimator,
-        );
 
         if sample_y > skip_sampling_above_y {
             return (Some(fluid_level.get_block(sample_y).default_state), false);
@@ -857,6 +846,21 @@ pub trait AquiferSamplerImpl {
         density: f32,
         height_estimator: &mut SurfaceHeightEstimateSampler,
     ) -> (Option<&'static BlockState>, bool);
+}
+
+impl AquiferSampler {
+    pub(super) fn air_above_y(
+        &mut self,
+        height_estimator: &mut SurfaceHeightEstimateSampler,
+    ) -> i32 {
+        match self {
+            Self::SeaLevel(s) => s.level_sampler.max_fluid_y(),
+            Self::Aquifer(a) => a
+                .fluid_level_sampler
+                .max_fluid_y()
+                .max(a.skip_sampling_above_y(height_estimator)),
+        }
+    }
 }
 
 impl AquiferSamplerImpl for AquiferSampler {

@@ -1,5 +1,5 @@
 use crate::{
-    math::{floor_to_i32, lerp3},
+    math::{floor_to_i32, lerp, lerp3},
     random::{RandomDeriverImpl, RandomImpl},
 };
 
@@ -34,6 +34,8 @@ const TARGET_DEVIATION: f64 = 0.333_333_333_333_333_3;
 const INPUT_FACTOR: f64 = 1.018_126_888_217_522_7;
 const PERSISTENCE: f64 = 0.5;
 const LACUNARITY: f64 = 2.0;
+/// Heights sampled at once. Covers a whole overworld column of noise cells.
+const HEIGHT_BATCH: usize = 64;
 
 pub trait Noise {
     fn get(&self, x: f64, y: f64, z: f64) -> f32;
@@ -77,63 +79,48 @@ pub struct PerlinNoise {
     pub offset_z: f64,
 }
 
+/// Gradients of a lattice cell, split by x side. Lanes are `[y0 z0, y1 z0, y0 z1, y1 z1]`.
 struct Corners {
-    d000_xz: f32,
-    d100_xz: f32,
-    d010_xz: f32,
-    d110_xz: f32,
-    d001_xz: f32,
-    d101_xz: f32,
-    d011_xz: f32,
-    d111_xz: f32,
-    g000_y: f32,
-    g100_y: f32,
-    g010_y: f32,
-    g110_y: f32,
-    g001_y: f32,
-    g101_y: f32,
-    g011_y: f32,
-    g111_y: f32,
+    x0_xz: [f32; 4],
+    x1_xz: [f32; 4],
+    x0_y: [f32; 4],
+    x1_y: [f32; 4],
 }
 
 impl Corners {
     const fn zero() -> Self {
         Self {
-            d000_xz: 0.0,
-            d100_xz: 0.0,
-            d010_xz: 0.0,
-            d110_xz: 0.0,
-            d001_xz: 0.0,
-            d101_xz: 0.0,
-            d011_xz: 0.0,
-            d111_xz: 0.0,
-            g000_y: 0.0,
-            g100_y: 0.0,
-            g010_y: 0.0,
-            g110_y: 0.0,
-            g001_y: 0.0,
-            g101_y: 0.0,
-            g011_y: 0.0,
-            g111_y: 0.0,
+            x0_xz: [0.0; 4],
+            x1_xz: [0.0; 4],
+            x0_y: [0.0; 4],
+            x1_y: [0.0; 4],
         }
     }
 
     #[inline]
     fn lerp(&self, alpha_x: f32, alpha_y: f32, alpha_z: f32, relative_y: f32) -> f32 {
-        lerp3(
-            alpha_x,
-            alpha_y,
+        let y = [relative_y, relative_y - 1.0, relative_y, relative_y - 1.0];
+        let [y0z0, y1z0, y0z1, y1z1]: [f32; 4] = std::array::from_fn(|i| {
+            lerp(
+                alpha_x,
+                self.x0_xz[i] + self.x0_y[i] * y[i],
+                self.x1_xz[i] + self.x1_y[i] * y[i],
+            )
+        });
+        lerp(
             alpha_z,
-            self.d000_xz + self.g000_y * relative_y,
-            self.d100_xz + self.g100_y * relative_y,
-            self.d010_xz + self.g010_y * (relative_y - 1.0),
-            self.d110_xz + self.g110_y * (relative_y - 1.0),
-            self.d001_xz + self.g001_y * relative_y,
-            self.d101_xz + self.g101_y * relative_y,
-            self.d011_xz + self.g011_y * (relative_y - 1.0),
-            self.d111_xz + self.g111_y * (relative_y - 1.0),
+            lerp(alpha_y, y0z0, y1z0),
+            lerp(alpha_y, y0z1, y1z1),
         )
     }
+}
+
+/// The part of a sample that depends only on its height, shared by all columns of a volume.
+#[derive(Clone, Copy, Default)]
+struct HeightSample {
+    floor: i32,
+    relative: f32,
+    alpha: f32,
 }
 
 impl PerlinNoise {
@@ -250,30 +237,72 @@ impl PerlinNoise {
         let xy01 = self.permute(x0 + floor_y + 1);
         let xy10 = self.permute(x1 + floor_y);
         let xy11 = self.permute(x1 + floor_y + 1);
-        let g000 = self.permute_to_grad(xy00 + floor_z);
-        corners.d000_xz = grad_dot_xz(g000, relative_x, relative_z);
-        corners.g000_y = g000[1];
-        let g100 = self.permute_to_grad(xy10 + floor_z);
-        corners.d100_xz = grad_dot_xz(g100, relative_x - 1.0, relative_z);
-        corners.g100_y = g100[1];
-        let g010 = self.permute_to_grad(xy01 + floor_z);
-        corners.d010_xz = grad_dot_xz(g010, relative_x, relative_z);
-        corners.g010_y = g010[1];
-        let g110 = self.permute_to_grad(xy11 + floor_z);
-        corners.d110_xz = grad_dot_xz(g110, relative_x - 1.0, relative_z);
-        corners.g110_y = g110[1];
-        let g001 = self.permute_to_grad(xy00 + floor_z + 1);
-        corners.d001_xz = grad_dot_xz(g001, relative_x, relative_z - 1.0);
-        corners.g001_y = g001[1];
-        let g101 = self.permute_to_grad(xy10 + floor_z + 1);
-        corners.d101_xz = grad_dot_xz(g101, relative_x - 1.0, relative_z - 1.0);
-        corners.g101_y = g101[1];
-        let g011 = self.permute_to_grad(xy01 + floor_z + 1);
-        corners.d011_xz = grad_dot_xz(g011, relative_x, relative_z - 1.0);
-        corners.g011_y = g011[1];
-        let g111 = self.permute_to_grad(xy11 + floor_z + 1);
-        corners.d111_xz = grad_dot_xz(g111, relative_x - 1.0, relative_z - 1.0);
-        corners.g111_y = g111[1];
+        let hashes = [
+            (xy00 + floor_z, xy10 + floor_z, relative_z),
+            (xy01 + floor_z, xy11 + floor_z, relative_z),
+            (xy00 + floor_z + 1, xy10 + floor_z + 1, relative_z - 1.0),
+            (xy01 + floor_z + 1, xy11 + floor_z + 1, relative_z - 1.0),
+        ];
+        for (i, (x0_hash, x1_hash, z)) in hashes.into_iter().enumerate() {
+            let x0_grad = self.permute_to_grad(x0_hash);
+            let x1_grad = self.permute_to_grad(x1_hash);
+            corners.x0_xz[i] = grad_dot_xz(x0_grad, relative_x, z);
+            corners.x1_xz[i] = grad_dot_xz(x1_grad, relative_x - 1.0, z);
+            corners.x0_y[i] = x0_grad[1];
+            corners.x1_y[i] = x1_grad[1];
+        }
+    }
+
+    /// Adds the noise to every column of `volume`. `height_sample` maps a block y to its sample.
+    fn add_columns(
+        &self,
+        buffer: &mut [f32],
+        volume: &DensityVolume,
+        xz_scale: f64,
+        amplitude: f32,
+        height_sample: impl Fn(i32) -> HeightSample,
+    ) {
+        let mut corners = Corners::zero();
+        let mut heights = [HeightSample::default(); HEIGHT_BATCH];
+        for first_y in (0..volume.size_y).step_by(HEIGHT_BATCH) {
+            let count = HEIGHT_BATCH.min(volume.size_y - first_y);
+            let heights = &mut heights[..count];
+            for (i, height) in heights.iter_mut().enumerate() {
+                *height = height_sample(volume.block_y(first_y + i));
+            }
+            for index_z in 0..volume.size_z {
+                let z = wrap(f64::from(volume.block_z(index_z)) * xz_scale) + self.offset_z;
+                let floor_z = floor_to_i32(z);
+                let relative_z = (z - f64::from(floor_z)) as f32;
+                let alpha_z = smoothstep(relative_z);
+                for index_x in 0..volume.size_x {
+                    let x = wrap(f64::from(volume.block_x(index_x)) * xz_scale) + self.offset_x;
+                    let floor_x = floor_to_i32(x);
+                    let relative_x = (x - f64::from(floor_x)) as f32;
+                    let x0 = self.permute(floor_x);
+                    let x1 = self.permute(floor_x + 1);
+                    let alpha_x = smoothstep(relative_x);
+                    let mut last_floor_y = i32::MIN;
+                    let start = volume.index_unchecked(index_x, first_y, index_z);
+                    for (out, height) in buffer[start..start + count].iter_mut().zip(&*heights) {
+                        if last_floor_y != height.floor {
+                            self.corners(
+                                x0,
+                                x1,
+                                height.floor,
+                                floor_z,
+                                relative_x,
+                                relative_z,
+                                &mut corners,
+                            );
+                            last_floor_y = height.floor;
+                        }
+                        *out += amplitude
+                            * corners.lerp(alpha_x, height.alpha, alpha_z, height.relative);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -301,8 +330,8 @@ impl Noise for PerlinNoise {
         y_scale: f64,
         amplitude: f32,
     ) {
-        let mut corners = Corners::zero();
-        if y_scale == 0.0 && volume.size_y > 1 {
+        if y_scale == 0.0 {
+            let mut corners = Corners::zero();
             let y = self.offset_y;
             let floor_y = floor_to_i32(y);
             let relative_y = (y - f64::from(floor_y)) as f32;
@@ -338,43 +367,16 @@ impl Noise for PerlinNoise {
             }
             return;
         }
-        let mut index = 0;
-        for index_z in 0..volume.size_z {
-            let z = wrap(f64::from(volume.block_z(index_z)) * xz_scale) + self.offset_z;
-            let floor_z = floor_to_i32(z);
-            let relative_z = (z - f64::from(floor_z)) as f32;
-            let alpha_z = smoothstep(relative_z);
-            for index_x in 0..volume.size_x {
-                let x = wrap(f64::from(volume.block_x(index_x)) * xz_scale) + self.offset_x;
-                let floor_x = floor_to_i32(x);
-                let relative_x = (x - f64::from(floor_x)) as f32;
-                let x0 = self.permute(floor_x);
-                let x1 = self.permute(floor_x + 1);
-                let alpha_x = smoothstep(relative_x);
-                let mut last_floor_y = i32::MIN;
-                for index_y in 0..volume.size_y {
-                    let y = wrap(f64::from(volume.block_y(index_y)) * y_scale) + self.offset_y;
-                    let floor_y = floor_to_i32(y);
-                    let relative_y = (y - f64::from(floor_y)) as f32;
-                    let alpha_y = smoothstep(relative_y);
-                    if last_floor_y != floor_y {
-                        self.corners(
-                            x0,
-                            x1,
-                            floor_y,
-                            floor_z,
-                            relative_x,
-                            relative_z,
-                            &mut corners,
-                        );
-                        last_floor_y = floor_y;
-                    }
-                    buffer[index] +=
-                        amplitude * corners.lerp(alpha_x, alpha_y, alpha_z, relative_y);
-                    index += 1;
-                }
+        self.add_columns(buffer, volume, xz_scale, amplitude, |block_y| {
+            let y = wrap(f64::from(block_y) * y_scale) + self.offset_y;
+            let floor_y = floor_to_i32(y);
+            let relative_y = (y - f64::from(floor_y)) as f32;
+            HeightSample {
+                floor: floor_y,
+                relative: relative_y,
+                alpha: smoothstep(relative_y),
             }
-        }
+        });
     }
 }
 
@@ -436,47 +438,18 @@ impl Noise for SmearedPerlinNoise {
         y_scale: f64,
         amplitude: f32,
     ) {
-        let mut corners = Corners::zero();
-        let mut index = 0;
-        for index_z in 0..volume.size_z {
-            let z = wrap(f64::from(volume.block_z(index_z)) * xz_scale) + self.noise.offset_z;
-            let floor_z = floor_to_i32(z);
-            let relative_z = (z - f64::from(floor_z)) as f32;
-            let alpha_z = smoothstep(relative_z);
-            for index_x in 0..volume.size_x {
-                let x = wrap(f64::from(volume.block_x(index_x)) * xz_scale) + self.noise.offset_x;
-                let floor_x = floor_to_i32(x);
-                let relative_x = (x - f64::from(floor_x)) as f32;
-                let x0 = self.noise.permute(floor_x);
-                let x1 = self.noise.permute(floor_x + 1);
-                let alpha_x = smoothstep(relative_x);
-                let mut last_floor_y = i32::MIN;
-                for index_y in 0..volume.size_y {
-                    let original_y = f64::from(volume.block_y(index_y)) * y_scale;
-                    let y = wrap(original_y) + self.noise.offset_y;
-                    let floor_y = floor_to_i32(y);
-                    let relative_y = y - f64::from(floor_y);
-                    let alpha_y = smoothstep(relative_y as f32);
-                    if last_floor_y != floor_y {
-                        self.noise.corners(
-                            x0,
-                            x1,
-                            floor_y,
-                            floor_z,
-                            relative_x,
-                            relative_z,
-                            &mut corners,
-                        );
-                        last_floor_y = floor_y;
-                    }
-                    let fudged_relative_y =
-                        (relative_y - self.compute_fudge_y(original_y, relative_y)) as f32;
-                    buffer[index] +=
-                        amplitude * corners.lerp(alpha_x, alpha_y, alpha_z, fudged_relative_y);
-                    index += 1;
+        self.noise
+            .add_columns(buffer, volume, xz_scale, amplitude, |block_y| {
+                let original_y = f64::from(block_y) * y_scale;
+                let y = wrap(original_y) + self.noise.offset_y;
+                let floor_y = floor_to_i32(y);
+                let relative_y = y - f64::from(floor_y);
+                HeightSample {
+                    floor: floor_y,
+                    relative: (relative_y - self.compute_fudge_y(original_y, relative_y)) as f32,
+                    alpha: smoothstep(relative_y as f32),
                 }
-            }
-        }
+            });
     }
 }
 

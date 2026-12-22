@@ -96,20 +96,27 @@ impl MutableChunkNoiseFunctionComponentImpl for Cache {
         buffer: &mut [f32],
         volume: &DensityVolume,
     ) {
-        if self.volume.as_ref() != Some(volume) || self.buffer.is_none() {
-            self.buffer = None;
-            let mut cached = DensityBuffer::acquire(volume);
-            ChunkNoiseFunctionComponent::sample_volume_from_stack(
-                &mut component_stack[..=self.input_index],
-                &mut cached,
-                volume,
-            );
-            self.volume = Some(*volume);
-            self.buffer = Some(cached);
+        if let (Some(cached_volume), Some(cached)) = (&self.volume, &self.buffer)
+            && cached_volume.starts_with(volume)
+        {
+            for (column, cached) in buffer
+                .chunks_exact_mut(volume.size_y)
+                .zip(cached.chunks_exact(cached_volume.size_y))
+            {
+                column.copy_from_slice(&cached[..volume.size_y]);
+            }
+            return;
         }
-        if let Some(cached) = &self.buffer {
-            buffer.copy_from_slice(cached);
-        }
+        self.buffer = None;
+        let mut cached = DensityBuffer::acquire(volume);
+        ChunkNoiseFunctionComponent::sample_volume_from_stack(
+            &mut component_stack[..=self.input_index],
+            &mut cached,
+            volume,
+        );
+        buffer.copy_from_slice(&cached);
+        self.volume = Some(*volume);
+        self.buffer = Some(cached);
     }
 }
 
@@ -152,12 +159,8 @@ impl Interpolated {
             && volume.min_block_z.rem_euclid(self.cell_size_xz) == 0
     }
 
-    fn sample_with_block_step(
-        &self,
-        component_stack: &mut [ChunkNoiseFunctionComponent],
-        buffer: &mut [f32],
-        volume: &DensityVolume,
-    ) {
+    /// The cell corners that the blocks of `volume` are interpolated from.
+    pub(crate) fn corner_volume(&self, volume: &DensityVolume) -> DensityVolume {
         let min_cell_x = volume.min_block_x.div_euclid(self.cell_size_xz);
         let min_cell_y = volume.min_block_y.div_euclid(self.cell_size_y);
         let min_cell_z = volume.min_block_z.div_euclid(self.cell_size_xz);
@@ -174,7 +177,7 @@ impl Interpolated {
                 count + 1
             }
         };
-        let cell_volume = DensityVolume::new(
+        DensityVolume::new(
             corner_count(cell_count_x, max_block_x, self.cell_size_xz),
             corner_count(cell_count_y, max_block_y, self.cell_size_y),
             corner_count(cell_count_z, max_block_z, self.cell_size_xz),
@@ -184,7 +187,22 @@ impl Interpolated {
             self.cell_size_xz,
             self.cell_size_y,
             self.cell_size_xz,
-        );
+        )
+    }
+
+    fn sample_with_block_step(
+        &self,
+        component_stack: &mut [ChunkNoiseFunctionComponent],
+        buffer: &mut [f32],
+        volume: &DensityVolume,
+    ) {
+        let cell_volume = self.corner_volume(volume);
+        let cell_count = |min_block: i32, max_block: i32, cell_size: i32| {
+            (max_block.div_euclid(cell_size) - min_block.div_euclid(cell_size) + 1) as usize
+        };
+        let cell_count_x = cell_count(volume.min_block_x, volume.max_block_x(), self.cell_size_xz);
+        let cell_count_y = cell_count(volume.min_block_y, volume.max_block_y(), self.cell_size_y);
+        let cell_count_z = cell_count(volume.min_block_z, volume.max_block_z(), self.cell_size_xz);
         let mut corners = DensityBuffer::acquire(&cell_volume);
         ChunkNoiseFunctionComponent::sample_volume_from_stack(
             &mut component_stack[..=self.input_index],

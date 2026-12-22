@@ -160,6 +160,30 @@ impl DensityVolume {
         None
     }
 
+    /// The part of this volume up to the highest layer where `buffer` matches, or `None` if
+    /// nothing does.
+    #[must_use]
+    pub fn up_to_highest(&self, buffer: &[f32], matches: impl Fn(f32) -> bool) -> Option<Self> {
+        let mut size_y = 0;
+        for column in buffer.chunks_exact(self.size_y) {
+            if let Some(above) = column[size_y..].iter().rposition(|&value| matches(value)) {
+                size_y += above + 1;
+            }
+        }
+        (size_y > 0).then_some(Self { size_y, ..*self })
+    }
+
+    /// Whether `other` is this volume or its lower layers.
+    #[must_use]
+    pub fn starts_with(&self, other: &Self) -> bool {
+        other.size_y <= self.size_y
+            && *self
+                == Self {
+                    size_y: self.size_y,
+                    ..*other
+                }
+    }
+
     pub fn fill_with(&self, buffer: &mut [f32], mut sample: impl FnMut(&Vector3<i32>) -> f32) {
         debug_assert_eq!(buffer.len(), self.size());
         let mut index = 0;

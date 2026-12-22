@@ -228,15 +228,15 @@ impl Chunk {
     fn build_level_sections(proto_chunk: &ProtoChunk, dimension: &Dimension) -> ChunkSections {
         let total_sections = dimension.height as usize / BlockPalette::SIZE;
         let biome_min_y = biome_coords::from_block(dimension.min_y);
+        let (proto_sections, _) = proto_chunk
+            .flat_block_map
+            .as_chunks::<{ BlockPalette::VOLUME }>();
         let block_sections = (0..total_sections)
             .map(|section_index| {
-                if section_index * BlockPalette::VOLUME >= proto_chunk.flat_block_map.len() {
-                    return BlockPalette::Homogeneous(BlockStateId::AIR);
-                }
-                BlockPalette::from_fn(|x, y, z| {
-                    let y = section_index * BlockPalette::SIZE + y;
-                    proto_chunk.get_block_state_raw(x as i32, y as i32, z as i32)
-                })
+                proto_sections.get(section_index).map_or(
+                    BlockPalette::Homogeneous(BlockStateId::AIR),
+                    BlockPalette::from_proto_section,
+                )
             })
             .collect::<Vec<_>>()
             .into_boxed_slice();

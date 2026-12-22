@@ -224,6 +224,7 @@ impl StaticChunkNoiseFunctionComponentImpl for Binary {
             buffer,
             volume,
         );
+        let mut input2_volume = *volume;
         match self.data.operation {
             BinaryOperation::Mul => {
                 if buffer.iter().all(|&v| v == 0.0) {
@@ -233,9 +234,10 @@ impl StaticChunkNoiseFunctionComponentImpl for Binary {
             }
             BinaryOperation::Min => {
                 let input2_min = component_stack[self.input2_index].min();
-                if buffer.iter().all(|&v| v < input2_min) {
+                let Some(needed) = volume.up_to_highest(buffer, |value| value >= input2_min) else {
                     return;
-                }
+                };
+                input2_volume = needed;
             }
             BinaryOperation::Max => {
                 let input2_max = component_stack[self.input2_index].max();
@@ -245,11 +247,11 @@ impl StaticChunkNoiseFunctionComponentImpl for Binary {
             }
             _ => {}
         }
-        let mut input2 = DensityBuffer::acquire(volume);
+        let mut input2 = DensityBuffer::acquire(&input2_volume);
         ChunkNoiseFunctionComponent::sample_volume_from_stack(
             &mut component_stack[..=self.input2_index],
             &mut input2,
-            volume,
+            &input2_volume,
         );
         match self.data.operation {
             BinaryOperation::Add => {
@@ -273,8 +275,14 @@ impl StaticChunkNoiseFunctionComponentImpl for Binary {
                 }
             }
             BinaryOperation::Min => {
-                for (value, &input2) in buffer.iter_mut().zip(input2.iter()) {
-                    *value = value.min(input2);
+                // The layers above are below anything the second input can be.
+                for (column, input2) in buffer
+                    .chunks_exact_mut(volume.size_y)
+                    .zip(input2.chunks_exact(input2_volume.size_y))
+                {
+                    for (value, &input2) in column.iter_mut().zip(input2) {
+                        *value = value.min(input2);
+                    }
                 }
             }
             BinaryOperation::Max => {

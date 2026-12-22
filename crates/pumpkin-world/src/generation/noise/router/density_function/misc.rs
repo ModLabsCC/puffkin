@@ -238,7 +238,7 @@ impl StaticIndependentChunkNoiseFunctionComponentImpl for ClampedYGradient {
 }
 
 pub struct Gradient {
-    data: &'static GradientData,
+    pub(crate) data: &'static GradientData,
 }
 
 impl Gradient {
@@ -260,7 +260,7 @@ impl NoiseFunctionComponentRange for Gradient {
 }
 
 impl Gradient {
-    fn compute(&self, coordinate: i32) -> f32 {
+    pub(crate) fn compute(&self, coordinate: i32) -> f32 {
         let coordinate_range = self.data.to_coordinate - self.data.from_coordinate;
         let coordinate_factor =
             (self.data.to_value - self.data.from_value) / (coordinate_range as f32);
@@ -394,6 +394,45 @@ impl Slice {
             max_value,
         }
     }
+
+    /// The volume this reads its input over.
+    pub(crate) const fn input_volume(&self, volume: &DensityVolume) -> DensityVolume {
+        match self.axis {
+            Axis::X => DensityVolume::new(
+                1,
+                volume.size_y,
+                volume.size_z,
+                self.coordinate,
+                volume.min_block_y,
+                volume.min_block_z,
+                1,
+                volume.step_block_y,
+                volume.step_block_z,
+            ),
+            Axis::Y => DensityVolume::new(
+                volume.size_x,
+                1,
+                volume.size_z,
+                volume.min_block_x,
+                self.coordinate,
+                volume.min_block_z,
+                volume.step_block_x,
+                1,
+                volume.step_block_z,
+            ),
+            Axis::Z => DensityVolume::new(
+                volume.size_x,
+                volume.size_y,
+                1,
+                volume.min_block_x,
+                volume.min_block_y,
+                self.coordinate,
+                volume.step_block_x,
+                volume.step_block_y,
+                1,
+            ),
+        }
+    }
 }
 
 impl NoiseFunctionComponentRange for Slice {
@@ -431,49 +470,11 @@ impl StaticChunkNoiseFunctionComponentImpl for Slice {
         buffer: &mut [f32],
         volume: &DensityVolume,
     ) {
-        let (input_volume, is_single_slice) = match self.axis {
-            Axis::X => (
-                DensityVolume::new(
-                    1,
-                    volume.size_y,
-                    volume.size_z,
-                    self.coordinate,
-                    volume.min_block_y,
-                    volume.min_block_z,
-                    1,
-                    volume.step_block_y,
-                    volume.step_block_z,
-                ),
-                volume.size_x == 1,
-            ),
-            Axis::Y => (
-                DensityVolume::new(
-                    volume.size_x,
-                    1,
-                    volume.size_z,
-                    volume.min_block_x,
-                    self.coordinate,
-                    volume.min_block_z,
-                    volume.step_block_x,
-                    1,
-                    volume.step_block_z,
-                ),
-                volume.size_y == 1,
-            ),
-            Axis::Z => (
-                DensityVolume::new(
-                    volume.size_x,
-                    volume.size_y,
-                    1,
-                    volume.min_block_x,
-                    volume.min_block_y,
-                    self.coordinate,
-                    volume.step_block_x,
-                    volume.step_block_y,
-                    1,
-                ),
-                volume.size_z == 1,
-            ),
+        let input_volume = self.input_volume(volume);
+        let is_single_slice = match self.axis {
+            Axis::X => volume.size_x == 1,
+            Axis::Y => volume.size_y == 1,
+            Axis::Z => volume.size_z == 1,
         };
         if is_single_slice {
             ChunkNoiseFunctionComponent::sample_volume_from_stack(
@@ -633,21 +634,29 @@ impl StaticChunkNoiseFunctionComponentImpl for RangeChoice {
             &mut when_in,
             volume,
         );
-        let mut when_out = DensityBuffer::acquire(volume);
+        // The branch for caves is unused in the sky, so stop at the last layer that needs it.
+        let is_out = |input: f32| !(min_inc <= input && input < max_exc);
+        let Some(out_volume) = volume.up_to_highest(buffer, is_out) else {
+            return;
+        };
+        let mut when_out = DensityBuffer::acquire(&out_volume);
         ChunkNoiseFunctionComponent::sample_volume_from_stack(
             &mut component_stack[..=self.when_out_index],
             &mut when_out,
-            volume,
+            &out_volume,
         );
-        for ((value, &when_in), &when_out) in
-            buffer.iter_mut().zip(when_in.iter()).zip(when_out.iter())
+        for ((column, when_in), when_out) in buffer
+            .chunks_exact_mut(volume.size_y)
+            .zip(when_in.chunks_exact(volume.size_y))
+            .zip(when_out.chunks_exact(out_volume.size_y))
         {
-            let input = *value;
-            *value = if min_inc <= input && input < max_exc {
-                when_in
-            } else {
-                when_out
-            };
+            for (y, value) in column.iter_mut().enumerate() {
+                *value = if is_out(*value) {
+                    when_out[y]
+                } else {
+                    when_in[y]
+                };
+            }
         }
     }
 }

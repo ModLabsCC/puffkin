@@ -125,6 +125,19 @@ impl Beardifier {
         Self::EMPTY
     }
 
+    /// Whether any block of `volume` can get a contribution.
+    #[must_use]
+    pub fn affects(&self, volume: &DensityVolume) -> bool {
+        self.affected_box.is_some_and(|affected_box| {
+            affected_box.min.x <= volume.max_block_x()
+                && affected_box.max.x >= volume.min_block_x
+                && affected_box.min.y <= volume.max_block_y()
+                && affected_box.max.y >= volume.min_block_y
+                && affected_box.min.z <= volume.max_block_z()
+                && affected_box.max.z >= volume.min_block_z
+        })
+    }
+
     #[must_use]
     pub fn sample_value_unchecked(&self, block_x: i32, block_y: i32, block_z: i32) -> f32 {
         let mut noise_value = 0.0;
@@ -214,18 +227,9 @@ impl MutableChunkNoiseFunctionComponentImpl for Beardifier {
         volume: &DensityVolume,
     ) {
         buffer.fill(0.0);
-        let Some(affected_box) = self.affected_box else {
+        let Some(affected_box) = self.affected_box.filter(|_| self.affects(volume)) else {
             return;
         };
-        if affected_box.min.x > volume.max_block_x()
-            || affected_box.max.x < volume.min_block_x
-            || affected_box.min.y > volume.max_block_y()
-            || affected_box.max.y < volume.min_block_y
-            || affected_box.min.z > volume.max_block_z()
-            || affected_box.max.z < volume.min_block_z
-        {
-            return;
-        }
         let min_x = 0
             .max(affected_box.min.x - volume.min_block_x)
             .div_euclid(volume.step_block_x);

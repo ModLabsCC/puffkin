@@ -9,6 +9,7 @@ use super::{
         NoiseFunctionComponentRange, PassThrough, StaticIndependentChunkNoiseFunctionComponentImpl,
         beardifier::Beardifier,
     },
+    density_range::{ROUNDING_MARGIN, density_range},
     density_volume::DensityVolume,
     proto_noise_router::{
         DependentProtoNoiseFunctionComponent, IndependentProtoNoiseFunctionComponent,
@@ -296,6 +297,14 @@ impl<'a> ChunkVeinRouter<'a> {
             vein_gap: base.vein_gap,
             component_stack: generate_chunk_stack(&base.full_component_stack, None),
         }
+    }
+}
+
+impl ChunkNoiseRouter<'_> {
+    /// Whether bounds alone show that no block of `volume` has a positive final density.
+    pub fn is_never_solid(&mut self, volume: &DensityVolume) -> bool {
+        density_range(&mut self.component_stack[..=self.final_density], volume).max
+            < -ROUNDING_MARGIN
     }
 }
 

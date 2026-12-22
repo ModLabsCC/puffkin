@@ -57,7 +57,7 @@ use crate::generation::structure::structures::{
     HeightSampler, StructureGeneratorContext, StructureInstance, StructurePiecesCollector,
     create_chunk_random,
 };
-use crate::generation::surface::rule::try_apply_material_rule;
+use crate::generation::surface::rule::ChunkMaterialRules;
 use crate::lighting::engine::{BlockLightProvider, SkyLightProvider, proto_light};
 use crate::lighting::section_flags::SectionMask;
 use crate::{
@@ -136,6 +136,14 @@ impl StandardChunkFluidLevelSampler {
             bottom_fluid,
             bottom_y,
         }
+    }
+
+    /// No fluid reaches above this y.
+    pub(crate) fn max_fluid_y(&self) -> i32 {
+        self.top_fluid
+            .max_y_exclusive()
+            .max(self.bottom_fluid.max_y_exclusive())
+            - 1
     }
 }
 
@@ -655,43 +663,44 @@ impl ProtoChunk {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let height = i32::from(self.height());
-        let y_offset = section_data.min_y - i32::from(self.bottom_y());
-        for (section_idx, block_palette) in block_sections_guard.iter().enumerate() {
-            let section_base_y = section_idx as i32 * 16;
+        // Dimension bounds are whole sections in vanilla, so sections map one to one.
+        let section_count = usize::from(self.height()) / BlockPalette::SIZE;
+        let section_offset = (section_data.min_y - i32::from(self.bottom_y())) >> 4;
+        let target_section = |section_idx: usize| {
+            usize::try_from(section_idx as i32 + section_offset)
+                .ok()
+                .filter(|&section| section < section_count)
+        };
+        let is_air_section = |palette: &BlockPalette| matches!(palette, BlockPalette::Homogeneous(id) if *id == BlockStateId::AIR);
+        // A new proto chunk is all air, so only other blocks need copying. Size the map once.
+        let top_section = block_sections_guard
+            .iter()
+            .enumerate()
+            .take(section_count)
+            .filter(|(_, palette)| !is_air_section(palette))
+            .filter_map(|(section_idx, _)| target_section(section_idx))
+            .max();
+        if let Some(top_section) = top_section {
+            self.reserve_block_section((top_section * BlockPalette::SIZE) as i32);
+        }
 
-            if section_base_y >= height {
-                continue;
-            }
-
-            // A new proto chunk is all air, so only other blocks need copying. The heightmaps
-            // are restored from the saved ones instead of being updated block by block.
-            if !matches!(block_palette, BlockPalette::Homogeneous(id) if *id == BlockStateId::AIR) {
+        for (section_idx, block_palette) in
+            block_sections_guard.iter().enumerate().take(section_count)
+        {
+            // The heightmaps are restored from the saved ones instead of being updated block
+            // by block.
+            if !is_air_section(block_palette)
+                && let Some(target) = target_section(section_idx)
+            {
                 // Writes bypass set_block_state, so mark emitters here. Over-marking only costs
                 // the light pass a scan.
-                let emits = block_palette.max_luminance() > 0;
-                for x in 0..16 {
-                    for y in 0..16 {
-                        let local_y = section_base_y + y as i32 + y_offset;
-                        if !(0..height).contains(&local_y) {
-                            continue;
-                        }
-                        if emits {
-                            self.emitter_sections.set((local_y >> 4) as usize);
-                        }
-                        for z in 0..16 {
-                            let block_state_id = block_palette.get(x, y, z);
-                            if block_state_id != BlockStateId::AIR {
-                                let index =
-                                    Self::local_pos_to_block_index(x as i32, local_y, z as i32);
-                                if index >= self.flat_block_map.len() {
-                                    self.reserve_block_section(local_y);
-                                }
-                                self.flat_block_map[index] = block_state_id;
-                            }
-                        }
-                    }
+                if block_palette.max_luminance() > 0 {
+                    self.emitter_sections.set(target);
                 }
+                let (blocks, _) = self
+                    .flat_block_map
+                    .as_chunks_mut::<{ BlockPalette::VOLUME }>();
+                block_palette.write_proto_section(&mut blocks[target]);
             }
 
             if let Some(biome_palette) = biome_sections_guard.get(section_idx) {
@@ -1571,8 +1580,9 @@ impl ProtoChunk {
         ore_random_deriver: &XoroshiroSplitter,
         surface_height_estimate_sampler: &mut SurfaceHeightEstimateSampler,
     ) {
-        let volume = *noise_sampler.volume();
-        let densities = noise_sampler.sample_density();
+        let air_above_y = noise_sampler.air_above_y(surface_height_estimate_sampler);
+        let volume = noise_sampler.volume_below_open_sky(air_above_y);
+        let densities = noise_sampler.sample_density_in(&volume);
 
         for z in 0..volume.size_z {
             let block_z = volume.block_z(z);
@@ -1581,6 +1591,11 @@ impl ProtoChunk {
                 for y in (0..volume.size_y).rev() {
                     let block_y = volume.block_y(y);
                     let index = volume.index_unchecked(x, y, z);
+                    // Open sky is most of a chunk. Noise is the first stage to place blocks, so
+                    // the air is already there.
+                    if block_y > air_above_y && densities.density[index] <= 0.0 {
+                        continue;
+                    }
                     let block_state = noise_sampler
                         .sample_block_state(
                             ore_random_deriver,
@@ -1590,7 +1605,6 @@ impl ProtoChunk {
                             surface_height_estimate_sampler,
                         )
                         .unwrap_or(generator.default_block);
-                    // Noise is the first stage to place blocks, so air is already there.
                     if block_state.id != BlockStateId::AIR {
                         self.set_block_state(block_x, block_y, block_z, block_state);
                     }
@@ -1731,6 +1745,7 @@ impl ProtoChunk {
         let has_frozen_ocean = surface_biomes.contains_biome(Biome::FROZEN_OCEAN.id)
             || surface_biomes.contains_biome(Biome::DEEP_FROZEN_OCEAN.id);
         let check_column_biome = has_eroded_badlands || has_frozen_ocean;
+        let surface_rules = ChunkMaterialRules::new(generator.surface_rule, surface_biomes);
 
         for local_x in 0..16 {
             for local_z in 0..16 {
@@ -1811,14 +1826,15 @@ impl ProtoChunk {
                     let stone_depth_below = y - min + 1;
                     context.init_vertical(stone_depth_above, stone_depth_below, y, fluid_height);
 
-                    let new_state = try_apply_material_rule(
-                        generator.surface_rule,
+                    let new_state = surface_rules.try_apply(
                         self,
                         &mut context,
                         surface_height_estimate_sampler,
                     );
 
-                    if let Some(state) = new_state {
+                    if let Some(state) = new_state
+                        && state.id != state_id
+                    {
                         self.set_block_state(x, y, z, state);
                     }
                 }
