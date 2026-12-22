@@ -1529,33 +1529,19 @@ pub trait EntityBase: Send + Sync + std::any::Any {
 
     /// Should return the name of the entity without click or hover events.
     fn get_name(&self) -> TextComponent {
-        let entity = self.get_entity();
-        entity
-            .custom_name
-            .load()
-            .as_ref()
-            .clone()
-            .unwrap_or(TextComponent::translate_cross(
-                format!("entity.minecraft.{}", entity.entity_type.resource_name),
-                format!("entity.minecraft.{}", entity.entity_type.resource_name),
-                [],
-            ))
+        let custom_name = (**self.get_entity().custom_name.load()).clone();
+        custom_name.unwrap_or_else(|| self.get_type_name())
+    }
+
+    /// What the entity is called without a custom name.
+    fn get_type_name(&self) -> TextComponent {
+        self.get_entity().type_name()
     }
 
     fn get_display_name(&self) -> TextComponent {
         // TODO: team color
         let entity = self.get_entity();
-        let mut name =
-            entity
-                .custom_name
-                .load()
-                .as_ref()
-                .clone()
-                .unwrap_or(TextComponent::translate_cross(
-                    format!("entity.minecraft.{}", entity.entity_type.resource_name),
-                    format!("entity.minecraft.{}", entity.entity_type.resource_name),
-                    [],
-                ));
+        let mut name = self.get_name();
         let name_clone = name.clone();
         name = name.hover_event(HoverEvent::show_entity(
             entity.entity_uuid.to_string(),
@@ -2172,6 +2158,13 @@ impl Collision {
 }
 
 impl Entity {
+    /// The translated name of the entity's type.
+    #[must_use]
+    pub fn type_name(&self) -> TextComponent {
+        let key = format!("entity.minecraft.{}", self.entity_type.resource_name);
+        TextComponent::translate_cross(key.clone(), key, [])
+    }
+
     #[must_use]
     pub fn get_server(&self) -> Option<std::sync::Arc<Server>> {
         self.world.load().server.upgrade()

@@ -2217,6 +2217,11 @@ pub trait Mob: EntityBase + Send + Sync {
         None
     }
 
+    /// What the mob is called without a custom name.
+    fn mob_type_name(&self) -> pumpkin_util::text::TextComponent {
+        self.get_entity().type_name()
+    }
+
     /// Unified mob metadata abstraction. When implemented, both Java and Bedrock
     /// spawn metadata are generated automatically.
     fn mob_metadata(&self) -> Option<MobMetadata> {
@@ -3704,6 +3709,10 @@ impl<T: Mob + Send + 'static> EntityBase for T {
 
     fn sound_source(&self) -> SoundCategory {
         self.mob_sound_source()
+    }
+
+    fn get_type_name(&self) -> pumpkin_util::text::TextComponent {
+        self.mob_type_name()
     }
 
     fn next_step(&self) -> f32 {
