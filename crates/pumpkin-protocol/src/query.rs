@@ -14,7 +14,7 @@ const PADDING_END: [u8; 11] = [
 ];
 
 /// The magic number that all Query protocol packets start with.
-const MAGIC: u16 = 0xFEFD;
+pub const MAGIC: u16 = 0xFEFD;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DecodeError {

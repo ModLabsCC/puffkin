@@ -22,61 +22,82 @@ pub async fn start_query_handler(server: Arc<Server>, query_addr: SocketAddr) {
         error!("Unable to bind query UDP socket");
         return;
     };
-    let socket = Arc::new(socket);
+    QueryHandler::new(server, Arc::new(socket), query_addr)
+        .run()
+        .await;
+}
 
-    // Challenge tokens are bound to the IP address and port
-    let valid_challenge_tokens = Arc::new(RwLock::new(HashMap::new()));
-    let valid_challenge_tokens_clone = valid_challenge_tokens.clone();
-    // All challenge tokens ever created are expired every 30 seconds
-    let expiry_stop = server.stop_token.clone();
-    tokio::spawn(async move {
-        let mut interval = time::interval(Duration::from_secs(30));
+/// Answers query datagrams on a socket that another service may share.
+pub struct QueryHandler {
+    server: Arc<Server>,
+    socket: Arc<UdpSocket>,
+    /// The configured address, which full status responses report.
+    address: SocketAddr,
+    /// Challenge tokens are bound to the IP address and port
+    valid_challenge_tokens: Arc<RwLock<HashMap<i32, SocketAddr>>>,
+}
 
-        loop {
-            tokio::select! {
-                _ = interval.tick() => {}
-                () = expiry_stop.cancelled() => break,
+impl QueryHandler {
+    pub fn new(server: Arc<Server>, socket: Arc<UdpSocket>, address: SocketAddr) -> Self {
+        let valid_challenge_tokens = Arc::new(RwLock::new(HashMap::new()));
+        let valid_challenge_tokens_clone = valid_challenge_tokens.clone();
+        // All challenge tokens ever created are expired every 30 seconds
+        let expiry_stop = server.stop_token.clone();
+        tokio::spawn(async move {
+            let mut interval = time::interval(Duration::from_secs(30));
+
+            loop {
+                tokio::select! {
+                    _ = interval.tick() => {}
+                    () = expiry_stop.cancelled() => break,
+                }
+                valid_challenge_tokens_clone.write().await.clear();
             }
-            valid_challenge_tokens_clone.write().await.clear();
-        }
-    });
+        });
 
-    if let Ok(local_addr) = socket.local_addr() {
-        info!(
-            "Server query running on port {}",
-            TextComponent::text(format!("{}", local_addr.port()))
-                .color_named(NamedColor::DarkBlue)
-                .to_pretty_console()
-        );
+        if let Ok(local_addr) = socket.local_addr() {
+            info!(
+                "Server query running on port {}",
+                TextComponent::text(format!("{}", local_addr.port()))
+                    .color_named(NamedColor::DarkBlue)
+                    .to_pretty_console()
+            );
+        }
+
+        Self {
+            server,
+            socket,
+            address,
+            valid_challenge_tokens,
+        }
     }
 
-    loop {
-        let socket = socket.clone();
-        let valid_challenge_tokens = valid_challenge_tokens.clone();
-        let server = server.clone();
-        let mut buf = vec![0; 1024];
+    async fn run(self) {
+        loop {
+            let mut buf = vec![0; 1024];
 
-        let recv_result = tokio::select! {
-            result = socket.recv_from(&mut buf) => Some(result),
-            () = server.stop_token.cancelled() => None,
-        };
+            let recv_result = tokio::select! {
+                result = self.socket.recv_from(&mut buf) => Some(result),
+                () = self.server.stop_token.cancelled() => None,
+            };
 
-        let Some(Ok((length, addr))) = recv_result else {
-            break;
-        };
+            let Some(Ok((length, addr))) = recv_result else {
+                break;
+            };
 
-        buf.truncate(length);
+            buf.truncate(length);
+            self.handle(buf, addr);
+        }
+    }
 
+    /// Answers one datagram in the background.
+    pub fn handle(&self, datagram: Vec<u8>, from: SocketAddr) {
+        let clients = self.valid_challenge_tokens.clone();
+        let server = self.server.clone();
+        let socket = self.socket.clone();
+        let address = self.address;
         tokio::spawn(async move {
-            if let Err(err) = handle_packet(
-                buf,
-                valid_challenge_tokens,
-                server,
-                socket,
-                addr,
-                query_addr,
-            )
-            .await
+            if let Err(err) = handle_packet(datagram, clients, server, socket, from, address).await
             {
                 error!("Interior 0 bytes found! Cannot encode query response! {err}");
             }
