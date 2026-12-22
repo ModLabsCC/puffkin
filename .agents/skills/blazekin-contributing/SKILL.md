@@ -1,20 +1,20 @@
 ---
-name: pumpkin-contributing
-description: Mandatory baseline rules, common pitfalls, and review checklist for AI agents working in the Pumpkin Minecraft server repo (Pumpkin-MC/Pumpkin). Always load this skill for every Pumpkin task without exception: coding, porting vanilla behaviour, bug fixes, refactors, performance work, merge conflicts, PR reviews, or drafting commit messages and PR descriptions.
+name: blazekin-contributing
+description: "Develop and review changes in ModLabsCC/blazekin. Use for code, documentation, performance work, testing, merges and GitHub tasks in the private Blazekin repository."
 ---
 
-# Working on Pumpkin
+# Working on Blazekin
 
-Read `AGENTS.md` at the repo root first, plus the `AGENTS.md` of any directory you work in. This skill extends `AGENTS.md` with the problems maintainers find most often in agent-assisted PRs, the concrete pitfalls where agents get stuck in Pumpkin, and the checks that catch them before a human has to.
+Read the root `AGENTS.md` and applicable directory guides. Blazekin uses AI throughout development. Apply the same review and verification standards to all work.
 
-If the person you work for tells you something different, do what they say. The exception is in `AGENTS.md`: agents never open pull requests and never post on GitHub.
+Keep changes in private `ModLabsCC/blazekin`. Follow the task authorization for commits, pushes, PRs, reviews and issue updates. Respect branch protections and never publish private code to upstream repositories.
 
 ## Before you start
 
-- Search open PRs and issues for the same area. If another PR already covers part of your change, report the overlap and ask the operator whether to leave that part out or include it anyway.
-- Base the branch on current upstream `master`. Leave changes you did not make alone.
+- Check the working tree and relevant Blazekin issues or branches for conflicting changes. Preserve unrelated work.
+- Use the requested base or `origin/main`. Record the starting revision for comparisons.
 - Find the closest existing code that does something similar and follow its structure.
-- Get the decompiled vanilla source for the target version and work from it, not from memory or the wiki.
+- For gameplay parity, verify behaviour against the matching vanilla source.
 
 ## Fix the cause
 
@@ -24,6 +24,13 @@ If the fix adds extra syncing, retries, a special case or a lock to make a sympt
 
 ## Vanilla parity
 
+For gameplay, world generation or protocol changes, use the [parity workflow](../../../INTEGRATION_TESTING.md#vanilla-parity-checks). Select the smallest reproducible case and an independent reference before editing. Include at least one boundary case when a threshold, ordering or timing matters.
+
+1. Pin the Minecraft version, seed, setup, inputs and observation ticks. Capture expected behaviour from vanilla or identify the source of the existing reference.
+2. Run the same case against the baseline and candidate. For timing-sensitive behaviour, compare each observable tick and isolate the first difference. Keep the smallest reproducer.
+3. Check reference freshness when changing a scenario or Minecraft version. Never replace expected data with candidate output to make a test pass.
+4. Report the scenario, evidence, coverage and first mismatch or remaining gap. Use "regression checked" when a test lacks an independent vanilla reference. Document intentional differences and their rationale.
+
 Parity means the same observable outcome: results, side effects, events, packets, saved data, and ordering where it is visible. A different internal structure is fine, and often better.
 
 - **Read the full vanilla method, never a narrow grep slice.** When inspecting bytecode (`javap`) or decompiled code, trace every local variable slot (`iload`/`dload`/`aload`) back to where it is assigned. A value that looks like a raw packet field in a short snippet is often a post-`move()` residual or a server-computed collision flag.
@@ -32,13 +39,13 @@ Parity means the same observable outcome: results, side effects, events, packets
 - **Keep the order.** For every early return, list what already happened before it and compare with where vanilla does each step. Fire events after the checks that can still fail.
 - **Do not add behaviour vanilla does not have.** Extra guards, extra state resets on secondary paths, time budgets, wider searches or "safety" checks are all observable. Leave them out unless the PR explains the bug they fix. Review bot suggestions get the same check: a suggested fix that departs from vanilla is wrong even when it looks safer.
 - **Copy the exact math and geometric bounds.** Same clamping or lack of it, same random distribution, same bit layout, same float width. For collision or support approximations, match the exact axes and margins vanilla tests instead of inflating every axis.
-- **Translate constants.** Flags, enums and levels have Pumpkin equivalents with different values. Look them up instead of pasting Java literals.
+- **Translate constants.** Flags, enums and levels have Blazekin equivalents with different values. Look them up instead of pasting Java literals.
 - **Know what the client does.** Check client-side branches in vanilla. Do not send what the client already produces from synced data (in vanilla `Level.addParticle` is a no-op on `ServerLevel` while `ServerLevel.sendParticles` broadcasts; sending client-only particles from the server duplicates them), and remember that missing server logic often shows up as a client correction.
-- **Do implicit work explicitly.** Vanilla calls can have side effects Pumpkin's equivalents do not (loading chunks, firing updates). Code that depends on them must do them itself.
+- **Do implicit work explicitly.** Vanilla calls can have side effects Blazekin's equivalents do not (loading chunks, firing updates). Code that depends on them must do them itself.
 
-## Verify Pumpkin API semantics before calling
+## Verify Blazekin API semantics before calling
 
-Pumpkin helpers do not always match the assumptions their names suggest. Check the implementation before relying on one:
+Blazekin helpers do not always match the assumptions their names suggest. Check the implementation before relying on one:
 
 - **Trait defaults can be silent no-ops.** Before calling a trait method that has a default implementation (for example `EntityBase::get_gravity`), grep all implementations to confirm the concrete types in scope actually override it instead of silently returning `0.0` or `false`.
 - **Unloaded chunks read as air.** `World::get_block_state` returns air for unloaded chunks instead of loading them. Guard with `has_chunks_at` whenever an air result triggers breaking, falling, floating kicks, or spawning.
@@ -50,7 +57,7 @@ Pumpkin helpers do not always match the assumptions their names suggest. Check t
 
 ## Shared behaviour belongs in shared code
 
-Before writing behaviour inside one mob, block or item, find where vanilla defines it. If vanilla puts it on a base class, a shared goal, the navigator or the packet handler, put it there in Pumpkin, and check what that changes for everything else that uses it. If that is too big for the PR, leave it out and note the gap. Do not add another copy.
+Before writing behaviour inside one mob, block or item, find where vanilla defines it. If vanilla puts it on a base class, a shared goal, the navigator or the packet handler, put it there in Blazekin, and check what that changes for everything else that uses it. If that is too big for the PR, leave it out and note the gap. Do not add another copy.
 
 When two or more types from the same vanilla base class repeat the same overrides, move them into a shared base struct, helper, or trait default instead of copying per type.
 
@@ -75,10 +82,10 @@ Search `pumpkin-core` and `pumpkin-data` before writing any enum, helper, math r
 ## Data, tags and properties
 
 - Gameplay values come from `pumpkin-data`, generated from the extracted vanilla data in `assets/`. If a value is there but not generated, extend the codegen.
-- If it is not in `assets/`, the fix belongs in the [Extractor](https://github.com/Pumpkin-MC/Extractor), not a hardcoded copy or a hand-written mapping table. Values that vanilla keeps in private fields or registries can still be extracted: use an access widener, or reflection when an access widener does not fit. Prepare the Extractor change and hand it over so the human can open the Extractor PR alongside the Pumpkin one.
+- For missing data, check the [Extractor](https://github.com/Pumpkin-MC/Extractor) and document the extraction needed. Keep changes private.
 - The one exception is a value that has not changed across many years of versions, belongs to a small closed set, and that vanilla writes as a literal (not something datapacks can change). That can stay a named constant. Say in the PR why it was not extracted.
 - Use the tag or property vanilla checks, never a hand-written list. Hand lists miss members and go stale on the next update.
-- A list built from which Java classes override a method (shapes, sounds per block set, which entities ignore an effect) is per-type data too. Extract it, or put the override on the matching Pumpkin type. Never match on ids or name suffixes.
+- A list built from which Java classes override a method (shapes, sounds per block set, which entities ignore an effect) is per-type data too. Extract it, or put the override on the matching Blazekin type. Never match on ids or name suffixes.
 - If you are about to write a comment saying the generated data lacks something, fix the generator or the Extractor instead of hardcoding the missing part.
 - Java `static final` behaviour constants (not data-driven properties that belong in `assets/` or the Extractor, or values meeting the exception above) stay as named Rust constants with the Java name. Name every literal that repeats or has a vanilla name.
 - No fallbacks that invent data when a lookup fails. Codegen should fail loudly on missing required data.
@@ -133,7 +140,7 @@ Read the Mob AI section of `CONTRIBUTING.md` first.
 
 ## Merges
 
-- Merge upstream `master` into the branch. Do not rebase or force push someone else's branch.
+- When integrating branches, verify the intended base. Avoid rewriting published or shared history.
 - Compare the result with a clean merge of both sides. Taking one side of a conflict can silently revert a fix that landed on the other.
 - If both sides reworked the same feature, keep the branch's design and carry the other side's additions into it.
 - Fix conflicts and failing CI before asking for review.
@@ -145,11 +152,11 @@ Read the Mob AI section of `CONTRIBUTING.md` first.
 - Keep hot paths free of global locks.
 - Check `Send`/`Sync` bounds and soundness on anything `unsafe`.
 - Imports at the top instead of long inline paths.
-- Comments only for what the code cannot say: a real quirk, or why an order matters. One short line. No pointer comment naming the vanilla method on every function, no docs on forwarding methods, no narration. Heavy commenting is the clearest sign of an unreviewed AI PR. Comments must also be true; reviewers check them against vanilla.
+- Explain non-obvious invariants, ordering and compatibility constraints. Keep comments accurate as the code changes.
 
 ## Tests
 
-Do not write tests by default, and keep the test count as small as possible. Most changes need zero new tests: the compiler, clippy, the existing suite, a boot test and a play test cover them. Agent-written test suites are what maintainers trim most often, and a pile of weak tests makes a PR harder to review, not safer. Write a test only when you can name the exact, non-obvious regression it would catch that nothing else would.
+Add focused tests for meaningful regressions. Use the existing suite when it already covers the change.
 
 Never write tests for:
 
@@ -167,27 +174,27 @@ A test earns its place only when it passes every check below:
 - **Uses real code paths.** The real tick, real NBT, real data. No mocking until nothing real is left, no real sleeps, no setup that makes the code under test behave differently.
 - **Is minimal and focused.** Usually one small test per real regression, next to the module's existing tests and sized like them.
 
-If a test fails any of these, delete it. Scratch checks written while working are for you, not for the PR.
+Keep reusable regression coverage. Remove disposable probes and their outputs when finished.
 
 ## Review your own diff before handover
 
 One job per pass:
 
 1. **Additions:** for gameplay and protocol changes, check every added line against decompiled vanilla, naming the Java class and method behind each claim (mark changes with no vanilla counterpart, such as docs, tooling or internal refactors, as N/A).
-2. **Deletions:** every removed line (`git diff upstream/master -- <paths> | grep -E '^-' | grep -vE '^---'`). Where did that behaviour go: kept elsewhere, dropped on purpose, or lost?
+2. **Deletions:** compare with the starting commit and account for every removed behaviour.
 3. **Blast radius:** for every shared function, field or trait method you touched, find the other callers and say what changes for them. Test those too and mention the change in the description.
 4. **Maintainer read:** duplicates, hand lists, special cases, dead code, comments, test size.
 
-For the four-pass review, prefer spawning a fresh, independent review subagent if your harness supports it instead of reviewing your own diff; the author context tends to confirm the assumptions it just wrote. If your harness does not support subagents, run the four passes yourself.
+Check the final diff against the task and look for assumptions that the tests did not exercise.
 
 Fix every finding or list it as left on purpose. Do not say something matches vanilla until it has been checked against the Java.
 
 ## Testing and claims
 
-- `cargo fmt --check`, clippy with no new warnings, the test suite, and `typos` on the touched crates and their dependents. Boot test with a debug build.
+- For Rust changes run formatting, Clippy and relevant tests for affected crates and dependents. Boot a disposable server for runtime changes. For documentation or metadata edits, check references and parse structured files.
 - Use the game test and bot harnesses for behaviour that needs a world or players.
-- Measure performance on the same machine and scenario for master and branch, more than once. Treat small moves in untouched code as noise.
-- Report only checks that actually happened. "Tested in game" means a human did it with a real client.
+- Compare matching workloads on the same host and build profile. Use `benchmarks/README.md` for hosting tests. Record memory peaks, CPU, delivered chunks and tick health. Repeat close results.
+- Distinguish bot sessions, real-client checks and unverified behaviour. Only report observations you can substantiate.
 - Re-verify every claim, condition, sound name and caller in your handover report and PR draft directly against `git diff` and the codebase. Never summarise from memory.
 
 ## PR text
@@ -198,32 +205,21 @@ Fix every finding or list it as left on purpose. Do not say something matches va
 - Keep unrelated changes out. One change per PR; split when it grows. A real vanilla gap you found along the way is still unrelated: list it, do not fix it in the same diff.
 - Name every deliberate divergence from vanilla in the description, with the reason.
 - Plain, concise prose that stands on its own. No em dashes, no filler, no "like vanilla", no references to other PRs or to the session.
-- Follow `AGENTS.md` for the disclosure line, heading markers, play-test checklist and capture.
+- Use `.github/PULL_REQUEST_TEMPLATE.md` and include evidence relevant to the change.
 
 ## Reviewing a PR
 
-When reviewing a PR (never posting directly to GitHub; hand the draft to the human):
+When reviewing a PR, verify findings against its current head.
 
 - Check every finding against the decompiled vanilla source and the PR head commit, not memory or the base commit. Do not flag vanilla quirks as bugs.
 - Anchor inline comments (`file:line`) only on lines actually changed by the PR. If a PR exposes a bug in untouched code, anchor the comment on the PR line that introduces the interaction and explain the untouched code there.
-- Check whether a failing CI check or GameTest already fails or flakes on `master` before blaming the PR.
+- Check whether a failing CI check or GameTest already fails or flakes on `main` before blaming the PR.
 - Verify the PR description matches the final diff (no leftover claims from dropped commits, no `Closes` on partial trackers) and flag out-of-scope shared changes that belong in their own PR.
 
-## When the human answers reviews
+## Responding to review
 
-Maintainers accept AI-assisted PRs, but they need a person who understands the change and can explain it. Relaying review comments to an AI and pasting the output back gets PRs refused. Tell the person you work for:
+Check each suggestion against the implementation, tests and relevant vanilla behaviour. Correct valid findings and explain disagreements with evidence. Recheck the affected paths after revisions.
 
-- Answer review comments in your own words.
-- Check every suggestion against vanilla before applying it. Reviewers and bots are sometimes wrong.
-- When a point is wrong, disagree briefly with the vanilla reason. Address bot findings that are right before asking a maintainer to look.
+## Completion
 
-## Handover
-
-In your final message, tell the person:
-
-1. What changed, per commit.
-2. What was verified against vanilla and what was taken on trust.
-3. Deliberate divergences and known gaps.
-4. What ran, and what could not be verified.
-5. A play-test checklist ("do X, expect Y") and exactly what to capture.
-6. That they play test, attach the capture and open the PR themselves.
+Summarize changes, verification results and remaining risks. Include reproduction steps for unverified gameplay and flag changes to saved worlds, plugin behaviour or hosting requirements.

@@ -1,11 +1,13 @@
-<!-- Follow the Conventional Commits spec: <https://www.conventionalcommits.org/en/v1.0.0/> -->
-<!-- Empty or bad descriptions are not welcome. Don't waste my time -->
-
 ## Description
+
+<!-- What changed, why, and which issue does this address? -->
 
 ## Testing
 
-<!-- Changes a player can see or feel in-game need a screenshot or recording from a real client. PRs without one get closed. -->
+<!-- List checks and results. Distinguish automated tests, bots and real clients. Identify any gaps. -->
 
+<!-- For mechanics, identify the scenario and vanilla reference. Report the first differing tick or state what remains unverified. -->
 
-Please follow our [Coding Guidelines](https://github.com/Pumpkin-MC/Pumpkin/blob/master/CONTRIBUTING.md#coding-guidelines) and read [When a PR May Be Closed](https://github.com/Pumpkin-MC/Pumpkin/blob/master/CONTRIBUTING.md#when-a-pr-may-be-closed)
+## Impact
+
+<!-- Note relevant world, plugin or protocol changes and rollback risks. For performance claims, include the baseline, workload and results. -->

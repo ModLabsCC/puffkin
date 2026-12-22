@@ -1,8 +1,8 @@
 # Mob parity tracker format
 
-Trackers are GitHub issues on Pumpkin-MC/Pumpkin titled `[TRACKER] Mob Vanilla Parity: <Mob>`, labelled `enhancement`, `mobai` and `entity`, and linked from the umbrella mob parity tracker. Look at an existing complete tracker for the expected level of detail.
+Use `[TRACKER] Mob Vanilla Parity: <Mob>` for private Blazekin tracker issues.
 
-Agents never edit or comment on the issue. They hand the text to a human.
+Follow the task authorization for issue updates. A local checklist is sufficient when no issue is requested.
 
 ## Layout
 
@@ -53,17 +53,17 @@ Vanilla class: `net.minecraft.world.entity.<package>.<Class>`
 
 - One checkbox per observable behaviour, in vanilla terms, with Java names in backticks.
 - Put the exact numbers vanilla uses (priorities, speeds, ranges, chances, tick counts, dimensions) in the item, so it can be checked without reopening the Java.
-- Name inherited behaviour by the class that owns it, because the fix usually belongs on the shared Pumpkin type.
+- Name inherited behaviour by the class that owns it, because the fix usually belongs on the shared Blazekin type.
 - Goals: one item per goal registration with priority, class and arguments. Brain mobs: one item per activity and behaviour, with priorities and memories.
 - Synced data: one item per accessor with type and default. NBT: one item per key with type and read default.
-- Tick an item only after checking it in current `master`. Everything else stays open, including things that "probably work".
+- Tick an item only after checking it in current `main`. Everything else stays open, including things that "probably work".
 - Write vanilla quirks into the item when a port could "fix" them by mistake.
 - List client-only behaviour (animations, rendering) but mark it as client side so nobody ports it to the server.
 - Behaviour that belongs to an item rather than the entity stays out of the tracker.
 
-## After a PR merges
+## After integration
 
-Items are ticked after merge, not when the PR opens. When asked what to tick, re-read the tracker and current `master` and give the human:
+Once changes land on `main`, compare the tracker with the merged code and report:
 
 1. Items to tick, grouped by section.
 2. Items to leave open, each with one line why.

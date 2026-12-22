@@ -47,6 +47,7 @@ Formatting and Clippy passed for the affected code. Cargo flagged a future Rust 
 - [ ] Test real Java clients in survival near the ground, with authentication, encryption, compression, slow connections, packet loss and disconnects mid-batch. Verify no packet reordering, missed observations, leaked pending bytes or stale player tracking.
 - [ ] Exercise native and Wasm plugins that observe, cancel and transform outgoing packets, rewrite legacy versions, change worlds and persist data. Publish a tested version and plugin compatibility matrix.
 - [ ] Review upstream fixes, dependency risks, third-party notices and distribution requirements. Keep private changes inside the private repository.
+- [ ] Automate [vanilla parity checks](INTEGRATION_TESTING.md#vanilla-parity-checks) with versioned reference recordings. Start with rail propagation and hopper timing, detect stale inputs, and report the first divergent tick. Replay failures before expanding into randomized and long-running scenarios.
 
 ### P0 · Performance and reliability
 

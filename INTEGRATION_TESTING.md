@@ -1,4 +1,34 @@
-# Creating a GameTest
+# Testing Blazekin
+
+## Vanilla parity checks
+
+For changes to mechanics, start with a small deterministic scenario. This workflow draws on [Soulshale's parity tests](https://github.com/hthoene/soulshale/blob/f904556d085647f86f3bb1dbb3856ea5908ca675/docs/development.md#parity-tests). Blazekin uses its own Rust tests, vanilla chunk dumps and GameTests. It does not yet include a general vanilla tick recorder.
+
+### Pick the check that matches the change
+
+Run commands from the repository root in a disposable checkout. Check the output for the named test and a nonzero test count. A successful command with no matching tests provides no coverage.
+
+**Terrain.** This test compares the overworld surface at seed 13579 and chunk (-2, 15) with a [saved reference](assets/tests/no_blend_no_beard_surface_13579_-2_15.chunk). Its scope is the surface stage with blending and structure adaptation disabled. For broader coverage, use the filter `proto_chunk_test::dumps`.
+
+```sh
+cargo test --locked -p pumpkin-world --lib no_blend_no_beard_surface_13579_minus2_15
+```
+
+**Gameplay.** The [activator rail test](crates/pumpkin-core/src/server/builtin_test_functions/rails_and_fluids_extended.rs) places ten rails and powers the first. After one idle tick it expects the ninth rail to be powered and the tenth to be off. This tests the distance boundary. A change to propagation timing also needs observations before and after that check.
+
+```sh
+cargo run --locked --bin pumpkin -- --tests pumpkin:activator_rail_deenergizes_beyond_8_blocks --verify
+```
+
+### Compare a new scenario
+
+1. Record the vanilla version, dimension, seed, starting state and input schedule. Match difficulty, gamerules and loaded chunks. Use a disposable world. Keep the reference independent of Blazekin.
+2. Apply the same inputs to the reference, starting revision and candidate. For timing changes, align tick zero with the first input and compare ordered events and state after each tick. For persistence, repeat after saving and reopening.
+3. At the first difference, retain the input, tick, expected value and actual value. Reduce the case to a focused regression test. Repeat nondeterministic cases before attributing a difference to the change.
+4. Record the source version and scenario alongside new reference data. Recapture from vanilla when inputs or the target version change. Review differences before updating expectations.
+5. Report the exact scope verified. A GameTest can establish a regression check without proving vanilla equivalence. Track deliberate differences separately from unresolved mismatches. Measure performance only after verifying comparable work.
+
+## Creating a GameTest
 
 Minecraft has a built-in GameTest system. It places a test structure in the world, runs the test, and reports a pass or failure. A test instance JSON file names the structure and sets the test type and time limit. See the [Test Instance Definition](https://minecraft.wiki/w/Test_instance_definition) for the JSON format.
 
