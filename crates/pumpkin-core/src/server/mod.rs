@@ -213,6 +213,8 @@ pub struct Server {
     admission_closed: std::sync::RwLock<bool>,
     /// Stores the latest available Pumpkin release if the startup update checker found a newer version.
     pub available_update: std::sync::OnceLock<crate::update_checker::GitHubRelease>,
+    /// Set while voice chat is running.
+    pub voice_chat: std::sync::OnceLock<Arc<crate::net::voice_chat::VoiceChat>>,
 
     // world stuff which maybe should be put into a struct
     pub level_info: Arc<ArcSwap<LevelData>>,
@@ -439,6 +441,7 @@ impl Server {
             level_info,
             management_hub,
             available_update: std::sync::OnceLock::new(),
+            voice_chat: std::sync::OnceLock::new(),
         };
         let server = Arc::new(server);
 
@@ -1394,6 +1397,9 @@ impl Server {
             Some(player.gameprofile.name.clone()),
         );
         self.management_hub.broadcast_player_left(&player_dto);
+        if let Some(voice_chat) = self.voice_chat.get() {
+            voice_chat.player_left(self, player);
+        }
 
         player.increment_stat(
             pumpkin_data::statistic::StatisticCategory::Custom,

@@ -19,7 +19,9 @@ use crate::net::bedrock::{
 use crate::net::java::JavaClient;
 use crate::net::java::pending::PendingConnection;
 use crate::net::{ClientPlatform, DisconnectReason, PacketHandlerResult, PacketRateLimiter};
-use crate::net::{lan_broadcast::LANBroadcast, management::ManagementServer, query};
+use crate::net::{
+    lan_broadcast::LANBroadcast, management::ManagementServer, query, voice_chat::VoiceChat,
+};
 use crate::plugin::loader::PluginLoader;
 use crate::plugin::server::server_command::ServerCommandEvent;
 use crate::server::{Server, ticker::Ticker};
@@ -371,7 +373,9 @@ impl PumpkinServer {
                 std::net::SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0)
             });
 
-            if server.advanced_config.networking.query.enabled {
+            let voice_answers_queries = VoiceChat::start(&server, addr);
+
+            if server.advanced_config.networking.query.enabled && !voice_answers_queries {
                 info!("Query protocol is enabled. Starting...");
                 server.spawn_task(query::start_query_handler(
                     server.clone(),

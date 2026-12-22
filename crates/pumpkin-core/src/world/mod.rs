@@ -69,7 +69,7 @@ use crate::{
         r#type::{load_entity_from_nbt, load_static_entity_from_nbt, self_and_passengers},
     },
     error::PumpkinError,
-    net::{ClientPlatform, bedrock::BedrockClient, java::JavaClient},
+    net::{ClientPlatform, bedrock::BedrockClient, java::JavaClient, voice_chat},
     plugin::{
         block::block_break::BlockBreakEvent,
         player::{
@@ -149,9 +149,9 @@ use pumpkin_protocol::{
     java::{
         self,
         client::play::{
-            CBlockEntityData, CDamageEvent, CEntityStatus, CGameEvent, CLogin, CMultiBlockUpdate,
-            CPlayerInfoUpdate, CRemoveEntities, CRemovePlayerInfo, CSetSelectedSlot, CSoundEffect,
-            GameEvent, InitChat, PlayerAction, PlayerInfoFlags,
+            CBlockEntityData, CCustomPayload, CDamageEvent, CEntityStatus, CGameEvent, CLogin,
+            CMultiBlockUpdate, CPlayerInfoUpdate, CRemoveEntities, CRemovePlayerInfo,
+            CSetSelectedSlot, CSoundEffect, GameEvent, InitChat, PlayerAction, PlayerInfoFlags,
         },
         server::play::SChatMessage,
     },
@@ -5002,6 +5002,9 @@ impl World {
 
     /// Fires the join event after a player has entered this world.
     pub async fn announce_player_join(&self, player: &Arc<Player>, server: &Arc<Server>) {
+        if let Some(voice_chat) = server.voice_chat.get() {
+            voice_chat.player_joined(server, player);
+        }
         let msg_comp = TextComponent::translate_cross(
             translation::java::MULTIPLAYER_PLAYER_JOINED,
             translation::bedrock::MULTIPLAYER_PLAYER_JOINED,
@@ -5104,6 +5107,14 @@ impl World {
                 true,
             ))
             .await;
+        if server.voice_chat.get().is_some() {
+            client
+                .send_packet(&CCustomPayload::new(
+                    "minecraft:register",
+                    voice_chat::channel_registration().as_bytes(),
+                ))
+                .await;
+        }
 
         // tab list before `level.addNewPlayer`.
         // Java drops a player spawn whose info entry is missing and never retries,

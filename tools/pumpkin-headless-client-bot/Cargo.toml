@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+aws-lc-rs.workspace = true
 bytes.workspace = true
 pumpkin-config.workspace = true
 pumpkin-core.workspace = true

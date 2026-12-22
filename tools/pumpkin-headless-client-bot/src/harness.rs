@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
 
 use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
 use pumpkin_core::{
@@ -37,8 +37,14 @@ pub fn test_configs(temp_dir: &tempfile::TempDir) -> (BasicConfiguration, Advanc
     (basic_config, advanced_config)
 }
 
-pub async fn create_test_server(temp_dir: &tempfile::TempDir) -> Result<Arc<Server>, String> {
-    let (basic_config, advanced_config) = test_configs(temp_dir);
+/// Creates a server that answers queries on the UDP port of `addr`, like voice chat.
+pub async fn create_test_server(
+    temp_dir: &tempfile::TempDir,
+    addr: SocketAddr,
+) -> Result<Arc<Server>, String> {
+    let (basic_config, mut advanced_config) = test_configs(temp_dir);
+    advanced_config.networking.query.enabled = true;
+    advanced_config.networking.query.address = addr;
     Server::new(
         basic_config,
         advanced_config,

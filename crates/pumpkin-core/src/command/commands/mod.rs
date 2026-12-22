@@ -1,4 +1,5 @@
 use crate::command::node::dispatcher::CommandDispatcher;
+use crate::net::voice_chat::{GROUPS_PERMISSION, LISTEN_PERMISSION, SPEAK_PERMISSION};
 use pumpkin_config::CommandsConfig;
 use pumpkin_util::{
     PermissionLvl,
@@ -316,6 +317,18 @@ fn register_permissions(registry: &PermissionRegistry) {
             PermissionDefault::Op(PermissionLvl::One),
         ))
         .unwrap_or_else(|e| tracing::warn!("{e}"));
+    for (node, description) in [
+        (SPEAK_PERMISSION, "Allows a player to speak in voice chat"),
+        (LISTEN_PERMISSION, "Allows a player to hear voice chat"),
+        (
+            GROUPS_PERMISSION,
+            "Allows a player to create and join voice chat groups",
+        ),
+    ] {
+        registry
+            .register_permission(Permission::new(node, description, PermissionDefault::Allow))
+            .unwrap_or_else(|e| tracing::warn!("{e}"));
+    }
 }
 
 #[cfg(test)]

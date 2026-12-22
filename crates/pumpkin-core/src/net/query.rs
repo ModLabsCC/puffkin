@@ -32,7 +32,7 @@ pub struct QueryHandler {
     server: Arc<Server>,
     socket: Arc<UdpSocket>,
     /// The configured address, which full status responses report.
-    address: SocketAddr,
+    pub address: SocketAddr,
     /// Challenge tokens are bound to the IP address and port
     valid_challenge_tokens: Arc<RwLock<HashMap<i32, SocketAddr>>>,
 }

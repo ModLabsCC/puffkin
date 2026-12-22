@@ -30,16 +30,6 @@ async fn main() -> ExitCode {
         }
     };
 
-    let server = match harness::create_test_server(&temp_dir).await {
-        Ok(s) => s,
-        Err(err) => {
-            eprintln!("{err}");
-            return ExitCode::FAILURE;
-        }
-    };
-
-    harness::prepare_spawn_chunk(&server).await;
-
     let listener = match TcpListener::bind("127.0.0.1:0").await {
         Ok(l) => l,
         Err(err) => {
@@ -54,6 +44,16 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    let server = match harness::create_test_server(&temp_dir, local_addr).await {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("{err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    harness::prepare_spawn_chunk(&server).await;
 
     let cancel = CancellationToken::new();
     let tasks = TaskTracker::new();

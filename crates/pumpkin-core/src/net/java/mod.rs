@@ -172,6 +172,8 @@ pub struct JavaClient {
     pub config: ArcSwap<PlayerConfig>,
     /// The Address used to connect to the Server, Sent in the Handshake. Direct field.
     pub server_address: String,
+    /// The port used to connect to the server, sent in the handshake.
+    pub server_port: u16,
     /// The current connection state of the client (e.g., Handshaking, Status, Play).
     pub connection_state: AtomicCell<ConnectionState>,
     /// The client's IP address. Direct field (lock-free).
@@ -253,6 +255,7 @@ impl JavaClient {
             gameprofile,
             config: ArcSwap::from_pointee(config),
             server_address: pending.server_address,
+            server_port: pending.server_port,
             address: pending.address,
             connection_state: pending.connection_state,
             close_token: pending.close_token,
@@ -1634,6 +1637,8 @@ impl JavaClient {
                     if let Ok(brand) = brand_slice.get_str_bounded_borrowed(256) {
                         self.brand.store(Arc::new(Some(brand.to_string())));
                     }
+                } else if let Some(voice_chat) = server.voice_chat.get() {
+                    voice_chat.handle_message(server, player, &channel_str, payload.data);
                 }
             }
             id if id == SRecipeBookChangeSettings::to_id(version) => {

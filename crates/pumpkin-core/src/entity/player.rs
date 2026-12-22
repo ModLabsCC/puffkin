@@ -5492,6 +5492,7 @@ impl Player {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(other_id);
+        self.update_voice_visibility(other_id);
     }
 
     pub fn show_player(&self, other_id: uuid::Uuid) {
@@ -5499,6 +5500,15 @@ impl Player {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&other_id);
+        self.update_voice_visibility(other_id);
+    }
+
+    fn update_voice_visibility(&self, other_id: uuid::Uuid) {
+        if let Some(server) = self.world().server.upgrade()
+            && let Some(voice_chat) = server.voice_chat.get()
+        {
+            voice_chat.visibility_changed(self, other_id);
+        }
     }
 
     pub fn can_see(&self, other_id: &uuid::Uuid) -> bool {

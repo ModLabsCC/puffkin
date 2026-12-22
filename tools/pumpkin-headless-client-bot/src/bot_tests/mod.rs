@@ -3,6 +3,7 @@ mod embedded_stop;
 mod login_and_movement;
 mod peaceful_despawn;
 mod status_ping;
+mod voice_chat;
 mod world_border;
 
 use std::{net::SocketAddr, sync::Arc};
@@ -35,6 +36,8 @@ pub async fn run_bot_tests(
 
     drop(bot1);
     drop(bot2);
+
+    voice_chat::run_voice_chat_test(server, addr, summary_lines).await?;
 
     embedded_stop::run_embedded_stop_test(summary_lines).await?;
 
