@@ -75,6 +75,7 @@ use crate::{
             player_change_world::PlayerChangeWorldEvent, player_join::PlayerJoinEvent,
             player_leave::PlayerLeaveEvent, player_respawn::PlayerRespawnEvent,
         },
+        server::packet::PacketSentEvent,
     },
     server::Server,
 };
@@ -1855,6 +1856,31 @@ impl World {
         packet: &P,
         recipients: impl Iterator<Item = &'a JavaClient>,
     ) {
+        Self::broadcast_java(packet, recipients, true);
+    }
+
+    fn broadcast_tracked<'a, P: ClientPacket>(
+        &self,
+        packet: &P,
+        players: impl Iterator<Item = &'a Arc<Player>>,
+    ) {
+        // All viewers belong to the same server. Check the live registry once per broadcast.
+        let observe = self
+            .server
+            .upgrade()
+            .is_none_or(|server| server.plugin_manager.has_handlers::<PacketSentEvent>());
+        Self::broadcast_java(
+            packet,
+            players.filter_map(|player| player.client.java()),
+            observe,
+        );
+    }
+
+    fn broadcast_java<'a, P: ClientPacket>(
+        packet: &P,
+        recipients: impl Iterator<Item = &'a JavaClient>,
+        observe: bool,
+    ) {
         let mut packet_data = None;
         for recipient in recipients {
             let data = match &packet_data {
@@ -1872,7 +1898,11 @@ impl World {
                     }
                 },
             };
-            recipient.try_enqueue_packet(data.clone());
+            if observe {
+                recipient.try_enqueue_packet(data.clone());
+            } else {
+                recipient.try_enqueue_packet_data_unobserved(data.clone());
+            }
         }
     }
 

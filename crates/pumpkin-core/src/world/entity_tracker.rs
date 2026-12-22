@@ -1716,7 +1716,7 @@ impl TrackedEntity {
         .then_some(seen_by)
     }
 
-    pub fn send_to_tracking_players<P: ClientPacket + Sync>(&self, packet: &P, _world: &World) {
+    pub fn send_to_tracking_players<P: ClientPacket + Sync>(&self, packet: &P, world: &World) {
         let seen_by = self
             .seen_by
             .read()
@@ -1724,7 +1724,7 @@ impl TrackedEntity {
         if seen_by.is_empty() {
             return;
         }
-        World::broadcast_java_players(packet, seen_by.values().map(|viewer| &viewer.player));
+        world.broadcast_tracked(packet, seen_by.values().map(|viewer| &viewer.player));
     }
 
     pub fn send_to_tracking_players_bedrock<P: BClientPacket + Sync>(
@@ -1845,7 +1845,7 @@ impl TrackedEntity {
         if seen_by.is_empty() {
             return;
         }
-        World::broadcast_java_players(je_packet, seen_by.values().map(|viewer| &viewer.player));
+        world.broadcast_tracked(je_packet, seen_by.values().map(|viewer| &viewer.player));
         if self.has_bedrock_watchers() {
             World::broadcast_bedrock_grouped(
                 be_packet,
@@ -1885,7 +1885,7 @@ impl TrackedEntity {
     pub fn send_to_tracking_players_filtered<P: ClientPacket + Sync, F: Fn(&Player) -> bool>(
         &self,
         packet: &P,
-        _world: &World,
+        world: &World,
         filter: F,
     ) {
         let seen_by = self
@@ -1895,7 +1895,7 @@ impl TrackedEntity {
         if seen_by.is_empty() {
             return;
         }
-        World::broadcast_java_players(
+        world.broadcast_tracked(
             packet,
             seen_by
                 .values()
@@ -1912,7 +1912,7 @@ impl TrackedEntity {
         &self,
         je_packet: &J,
         be_packet: &B,
-        _world: &World,
+        world: &World,
         filter: F,
     ) {
         let seen_by = self
@@ -1927,7 +1927,7 @@ impl TrackedEntity {
             .map(|viewer| &viewer.player)
             .filter(|p| filter(p));
         if !self.has_bedrock_watchers() {
-            World::broadcast_java_players(je_packet, recipients);
+            world.broadcast_tracked(je_packet, recipients);
             return;
         }
         let mut java_recipients = Vec::new();
