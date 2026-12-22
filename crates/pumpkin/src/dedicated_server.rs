@@ -236,6 +236,12 @@ pub async fn run(options: DedicatedServerOptions) {
         }
     );
 
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    tokio::select! {
+        () = pumpkin_server.start() => {}
+        () = crate::idle_trim::run(&pumpkin_server) => unreachable!(),
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
     pumpkin_server.start().await;
 
     info!(

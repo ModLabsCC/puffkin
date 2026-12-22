@@ -36,6 +36,8 @@ use tracing::warn;
 
 mod dedicated_server;
 mod game_test_server;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod idle_trim;
 
 static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 
