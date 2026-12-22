@@ -56,3 +56,21 @@ taskset -c 0-1 python3 benchmarks/startup.py "$PUMPKIN/target/release/pumpkin" "
 ```
 
 This launches each Rust server ten times, alternating order and using new directories. It checks a Java status request over loopback after the ready log. The timer includes writing the minimal TOML file, process startup and the request. Files in the OS cache stay warm between trials. A status response does not imply a player can already move through a fully generated world.
+
+## Hosting scenarios
+
+Use the same environment and pinned client modules as above. Run one engine at a time for a controlled comparison. Use the same CPU allocation on each pass. The example runs the default 30-second samples. Use `--seconds 12` to reproduce the shorter smoke test and `--scenario towns`, `--scenario explore` or `--scenario fleet` to select one workload.
+
+```sh
+python3 benchmarks/scenarios.py blazekin "$BLAZEKIN/target/release/pumpkin" --accept-eula
+python3 benchmarks/scenarios.py pumpkin "$PUMPKIN/target/release/pumpkin" --accept-eula
+python3 benchmarks/scenarios.py blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" --accept-eula
+```
+
+By default the servers share CPUs 0–5, bots use CPUs 6–11 and a fleet uses four consecutive loopback ports starting at 26930. Override these with `--server-cpus`, `--bot-cpus` and `--port`. The output is one JSON object per successful scenario. All worlds are temporary. Tests check the full client view, input progress, reported ticks, process memory and CPU time.
+
+- **Towns** starts eight groups of 25, each 1,024 blocks from its nearest neighbor. The first eight clients load terrain. The server builds a 13×13 stone platform in each town. The other 192 clients verify the center surface in their heightmap. Forty players reconnect. After a clean server restart the original eight clients check the saved positions and platform heights again.
+- **Explore** starts 24 clients on a 1,024-block grid at Y=300. They move east by 0.225 blocks per movement frame. The test counts distinct chunk coordinates per client outside its initial view, includes catch-up time in the delivery rate and requires every final view to be complete. Half leave, the rest leave, then all reconnect to their saved positions after restart.
+- **Fleet** starts independent servers with seeds 42–45 for an empty tenant, five spawn clients, four travelers and a 24-client spawn event. The event empties and fills again while the other servers continue. Memory and CPU lists follow that order. Tick and traffic lists cover only the three occupied servers. The combined PSS sample apportions shared pages between processes.
+
+A client frame supplies movement and a tick-end packet. Synthetic clients cannot establish real player capacity, survival parity or plugin compatibility. Compare different engines only after reviewing player activity, world coverage, catch-up time and reported tick rates. Raw process measurements exclude the load driver and the hosting control plane.
