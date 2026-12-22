@@ -48,6 +48,8 @@ enabled = false
 enabled = false
 [networking.bedrock.nethernet]
 enabled = false
+[networking.voice_chat]
+enabled = false
 [telemetry]
 enabled = false
 [update_checker]
