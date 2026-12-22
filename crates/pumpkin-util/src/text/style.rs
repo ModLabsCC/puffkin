@@ -85,6 +85,24 @@ impl Style {
             && self.shadow_color.is_none()
     }
 
+    /// Fills what this style leaves unset from `parent`, like vanilla's `Style.applyTo`.
+    #[must_use]
+    pub fn apply_to(self, parent: &Self) -> Self {
+        Self {
+            color: self.color.or(parent.color),
+            bold: self.bold.or(parent.bold),
+            italic: self.italic.or(parent.italic),
+            underlined: self.underlined.or(parent.underlined),
+            strikethrough: self.strikethrough.or(parent.strikethrough),
+            obfuscated: self.obfuscated.or(parent.obfuscated),
+            insertion: self.insertion.or_else(|| parent.insertion.clone()),
+            click_event: self.click_event.or_else(|| parent.click_event.clone()),
+            hover_event: self.hover_event.or_else(|| parent.hover_event.clone()),
+            font: self.font.or_else(|| parent.font.clone()),
+            shadow_color: self.shadow_color.or(parent.shadow_color),
+        }
+    }
+
     /// Sets the text color using a `Color` enum value.
     ///
     /// # Arguments

@@ -13,6 +13,7 @@ use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::errors::error_types::CommandErrorType;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
+use crate::command::resolve_component::get_resolved_component;
 use crate::command::string_reader::StringReader;
 use crate::command::suggestion::suggestions::{Suggestions, SuggestionsBuilder};
 use crate::world::scoreboard::{
@@ -198,7 +199,7 @@ impl CommandExecutor for ObjectivesAddExecutor {
         let criterion = StringArgumentType::get(context, ARG_CRITERION)?;
 
         let display_name = if self.has_display_name {
-            ComponentArgumentType::get(context, ARG_DISPLAY_NAME)?
+            get_resolved_component(context, ARG_DISPLAY_NAME)?
         } else {
             TextComponent::text(objective_name.to_string())
         };

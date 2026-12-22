@@ -17,7 +17,7 @@ mod clear;
 mod clone;
 mod compute;
 mod damage;
-mod data;
+pub mod data;
 mod datapack;
 mod debug;
 pub mod defaultgamemode;

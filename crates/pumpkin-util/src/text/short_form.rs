@@ -88,7 +88,19 @@ impl<'de> Visitor<'de> for ComponentVisitor {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-        TextComponentBase::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+        let component =
+            TextComponentBase::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+        if let TextContent::Nbt {
+            interpret: true,
+            plain: true,
+            ..
+        } = *component.content
+        {
+            return Err(A::Error::custom(
+                "'interpret' and 'plain' flags can't be both on",
+            ));
+        }
+        Ok(component)
     }
 }
 
@@ -124,6 +136,13 @@ pub(super) fn components<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<TextComponentBase>, D::Error> {
     let list = Vec::<Component>::deserialize(deserializer)?;
     Ok(list.into_iter().map(|c| c.0).collect())
+}
+
+/// What stands between several names or values (`separator`).
+pub(super) fn separator<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Box<TextComponentBase>>, D::Error> {
+    Ok(Option::<Component>::deserialize(deserializer)?.map(|c| Box::new(c.0)))
 }
 
 /// A list of translation arguments (`with`).

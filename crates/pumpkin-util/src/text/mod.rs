@@ -99,9 +99,35 @@ impl TextComponentBase {
                 separator,
             } => {
                 compound.put_string("selector", selector.to_string());
-                if let Some(sep) = separator {
-                    compound.put_string("separator", sep.to_string());
+                if let Some(separator) = separator {
+                    compound.put("separator", separator.to_nbt_tag_for_version(version));
                 }
+            }
+            TextContent::Score { score } => {
+                let mut reference = pumpkin_nbt::NbtCompound::new();
+                reference.put_string("name", score.name.to_string());
+                reference.put_string("objective", score.objective.to_string());
+                compound.put_compound("score", reference);
+            }
+            TextContent::Nbt {
+                nbt,
+                interpret,
+                plain,
+                separator,
+                source,
+            } => {
+                compound.put_string("nbt", nbt.to_string());
+                if *interpret {
+                    compound.put_bool("interpret", true);
+                }
+                if *plain {
+                    compound.put_bool("plain", true);
+                }
+                if let Some(separator) = separator {
+                    compound.put("separator", separator.to_nbt_tag_for_version(version));
+                }
+                let (key, value) = source.entry();
+                compound.put_string(key, value.to_string());
             }
             TextContent::Keybind { keybind } => {
                 compound.put_string("keybind", keybind.to_string());
@@ -458,12 +484,47 @@ impl TextComponentBase {
                     "selector".to_string(),
                     serde_json::Value::String(selector.to_string()),
                 );
-                if let Some(sep) = separator {
+                if let Some(separator) = separator {
                     map.insert(
                         "separator".to_string(),
-                        serde_json::Value::String(sep.to_string()),
+                        separator.to_json_value_for_version(version),
                     );
                 }
+            }
+            TextContent::Score { score } => {
+                map.insert(
+                    "score".to_string(),
+                    serde_json::json!({"name": score.name, "objective": score.objective}),
+                );
+            }
+            TextContent::Nbt {
+                nbt,
+                interpret,
+                plain,
+                separator,
+                source,
+            } => {
+                map.insert(
+                    "nbt".to_string(),
+                    serde_json::Value::String(nbt.to_string()),
+                );
+                if *interpret {
+                    map.insert("interpret".to_string(), serde_json::Value::Bool(true));
+                }
+                if *plain {
+                    map.insert("plain".to_string(), serde_json::Value::Bool(true));
+                }
+                if let Some(separator) = separator {
+                    map.insert(
+                        "separator".to_string(),
+                        separator.to_json_value_for_version(version),
+                    );
+                }
+                let (key, value) = source.entry();
+                map.insert(
+                    key.to_string(),
+                    serde_json::Value::String(value.to_string()),
+                );
             }
             TextContent::Keybind { keybind } => {
                 map.insert(
@@ -957,42 +1018,6 @@ impl TextComponentBase {
         fn osc8_link(url: &str, text: &str) -> String {
             format!("\x1b]8;;{url}\x1b\\{text}\x1b]8;;\x1b\\")
         }
-        /// Prioritizes `a`.
-        fn combine_styles(a: Style, b: &Style) -> Style {
-            let mut style = Style::default();
-            if let Some(color) = a.color {
-                style.color = Some(color);
-            } else {
-                style.color = b.color;
-            }
-            if let Some(bold) = a.bold {
-                style.bold = Some(bold);
-            } else {
-                style.bold = b.bold;
-            }
-            if let Some(italic) = a.italic {
-                style.italic = Some(italic);
-            } else {
-                style.italic = b.italic;
-            }
-            if let Some(underlined) = a.underlined {
-                style.underlined = Some(underlined);
-            } else {
-                style.underlined = b.underlined;
-            }
-            if let Some(strikethrough) = a.strikethrough {
-                style.strikethrough = Some(strikethrough);
-            } else {
-                style.strikethrough = b.strikethrough;
-            }
-            if let Some(click_event) = a.click_event {
-                style.click_event = Some(click_event);
-            } else {
-                style.click_event.clone_from(&b.click_event);
-            }
-            style
-        }
-
         let mut text = match *self.content {
             TextContent::Text { text } => text.into_owned(),
             TextContent::Translate {
@@ -1002,6 +1027,7 @@ impl TextComponentBase {
                 selector,
                 separator: _,
             } => selector.into_owned(),
+            TextContent::Score { .. } | TextContent::Nbt { .. } => String::new(),
             TextContent::Keybind { keybind } => keybind.into_owned(),
             TextContent::Custom { key, with, .. } => translation_to_pretty(key, Locale::EnUs, with),
             TextContent::PlayerSprite { ref profile, .. } => profile
@@ -1009,7 +1035,7 @@ impl TextComponentBase {
                 .get_string("name")
                 .map_or_else(|| "player_sprite".to_string(), ToString::to_string),
         };
-        let style = combine_styles(*self.style, current_styles);
+        let style = self.style.apply_to(current_styles);
         let color = style.color;
         if let Some(color) = color {
             text = color.console_color(&text).to_string();
@@ -1067,6 +1093,7 @@ impl TextComponentBase {
                 }
             }
             TextContent::EntityNames { selector, .. } => text.push_str(selector),
+            TextContent::Score { .. } | TextContent::Nbt { .. } => {}
             TextContent::Keybind { keybind } => text.push_str(keybind),
             TextContent::Custom { key, .. } => {
                 let _ = write!(text, "%{key}");
@@ -1163,6 +1190,7 @@ impl TextComponentBase {
                 }));
             }
             TextContent::EntityNames { selector, .. } => text.push_str(selector),
+            TextContent::Score { .. } | TextContent::Nbt { .. } => {}
             TextContent::Keybind { keybind } => text.push_str(keybind),
             TextContent::Custom { key, with, .. } => {
                 text.push_str(&get_translation_text(key.clone(), locale, with.clone()));
@@ -1208,6 +1236,7 @@ impl TextComponentBase {
                 selector,
                 separator: _,
             } => selector.into_owned(),
+            TextContent::Score { .. } | TextContent::Nbt { .. } => String::new(),
             TextContent::Keybind { keybind } => keybind.into_owned(),
             TextContent::Custom { key, with, .. } => get_translation_text(key, locale, with),
             TextContent::PlayerSprite { profile, .. } => profile
@@ -1379,7 +1408,12 @@ impl TextComponent {
     /// Parses a text component from its NBT representation
     #[must_use]
     pub fn from_nbt(tag: &pumpkin_nbt::tag::NbtTag) -> Self {
-        Self::deserialize(nbt_de::TagDeserializer(tag)).unwrap_or_else(|_| Self::empty())
+        Self::try_from_nbt(tag).unwrap_or_else(|_| Self::empty())
+    }
+
+    /// Parses a text component from its NBT representation, or says why it is none.
+    pub fn try_from_nbt(tag: &pumpkin_nbt::tag::NbtTag) -> Result<Self, serde::de::value::Error> {
+        Self::deserialize(nbt_de::TagDeserializer(tag))
     }
 
     /// Creates a new text component with plain text content.
@@ -1503,7 +1537,7 @@ impl TextComponent {
         Self(TextComponentBase {
             content: Box::new(TextContent::EntityNames {
                 selector: selector.into(),
-                separator: separator.map(Into::into),
+                separator: separator.map(|separator| Box::new(Self::text(separator).0)),
             }),
             style: Box::new(Style::default()),
             extra: vec![],
@@ -2183,20 +2217,54 @@ pub enum TextContent {
         )]
         with: Vec<TextComponentBase>,
     },
-    /// Displays the name of one or more entities found by a selector.
-    EntityNames {
-        /// The entity selector string (e.g., "@e[type=pig]").
-        selector: Cow<'static, str>,
-        /// Optional separator between multiple entity names.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        separator: Option<Cow<'static, str>>,
-    },
     /// A keybind identifier for a configurable control.
     ///
     /// See <https://minecraft.wiki/w/Controls#Configurable_controls> for available keybinds.
     Keybind {
         /// The keybind identifier (e.g., "key.forward").
         keybind: Cow<'static, str>,
+    },
+    /// Displays a score from the scoreboard.
+    Score { score: ScoreReference },
+    /// Displays the name of one or more entities found by a selector.
+    EntityNames {
+        /// The entity selector string (e.g., "@e[type=pig]").
+        selector: Cow<'static, str>,
+        /// Optional separator between multiple entity names.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "short_form::separator"
+        )]
+        separator: Option<Box<TextComponentBase>>,
+    },
+    /// Displays NBT values of entities, a block entity or a command storage.
+    Nbt {
+        /// The NBT path to the values.
+        nbt: Cow<'static, str>,
+        /// Whether the values are text components themselves.
+        #[serde(
+            default,
+            skip_serializing_if = "std::ops::Not::not",
+            deserialize_with = "bool_or_byte"
+        )]
+        interpret: bool,
+        /// Whether the values are shown without syntax colors.
+        #[serde(
+            default,
+            skip_serializing_if = "std::ops::Not::not",
+            deserialize_with = "bool_or_byte"
+        )]
+        plain: bool,
+        /// Optional separator between multiple values.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "short_form::separator"
+        )]
+        separator: Option<Box<TextComponentBase>>,
+        #[serde(flatten)]
+        source: NbtSource,
     },
     /// A custom translation key for modded content.
     ///
@@ -2220,6 +2288,38 @@ pub enum TextContent {
         #[serde(default = "default_hat", deserialize_with = "bool_or_byte")]
         hat: bool,
     },
+}
+
+/// The score a [`TextContent::Score`] displays.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub struct ScoreReference {
+    /// A score holder's name, a selector for a single entity, or `*` for the reader.
+    pub name: Cow<'static, str>,
+    /// The name of the objective.
+    pub objective: Cow<'static, str>,
+}
+
+/// Where a [`TextContent::Nbt`] reads its values from.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum NbtSource {
+    /// A selector for entities.
+    Entity(Cow<'static, str>),
+    /// The coordinates of a block entity.
+    Block(Cow<'static, str>),
+    /// The identifier of a command storage.
+    Storage(Cow<'static, str>),
+}
+
+impl NbtSource {
+    /// The key and value this source has in a component.
+    fn entry(&self) -> (&'static str, &str) {
+        match self {
+            Self::Entity(selector) => ("entity", selector),
+            Self::Block(position) => ("block", position),
+            Self::Storage(identifier) => ("storage", identifier),
+        }
+    }
 }
 
 /// Vanilla draws the hat layer unless `hat` turns it off.
@@ -2774,5 +2874,38 @@ mod custom_name_nbt_tests {
             .0
             .to_nbt_tag_for_version(&crate::version::JavaMinecraftVersion::V_26_4);
         assert!(matches!(tag, NbtTag::String(ref s) if &**s == "Bob"));
+    }
+
+    #[test]
+    fn resolvable_contents_survive_json_and_nbt() {
+        for json in [
+            r#"{"score":{"name":"@s","objective":"kills"}}"#,
+            r#"{"selector":"@a","separator":{"text":" & ","color":"red"}}"#,
+            r#"{"nbt":"Pos[0]","entity":"@s"}"#,
+            r#"{"nbt":"a","interpret":true,"separator":"|","storage":"my:store"}"#,
+            r#"{"nbt":"Items[].id","plain":true,"block":"~ ~-1 ~"}"#,
+        ] {
+            let component: TextComponent = serde_json::from_str(json).unwrap();
+            let expected: serde_json::Value = serde_json::from_str(json).unwrap();
+            let version = crate::version::JavaMinecraftVersion::V_26_4;
+            assert_eq!(component.0.to_json_value_for_version(&version), expected);
+            let tag = component.0.to_nbt_tag_for_version(&version);
+            assert_eq!(TextComponent::try_from_nbt(&tag).unwrap(), component);
+        }
+    }
+
+    #[test]
+    fn broken_contents_are_errors() {
+        for json in [
+            r#"{"nbt":"a","interpret":true,"plain":true,"entity":"@s"}"#,
+            r#"{"nbt":"a"}"#,
+            r#"{"score":{"name":"@s"}}"#,
+            r#"{"color":"red"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<TextComponent>(json).is_err(),
+                "{json}"
+            );
+        }
     }
 }

@@ -15,6 +15,7 @@ use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::errors::error_types::CommandErrorType;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
+use crate::command::resolve_component::get_resolved_component;
 use crate::command::suggestion::provider::{SuggestionProvider, SuggestionProviderResult};
 use crate::command::suggestion::suggestions::SuggestionsBuilder;
 use crate::server::Server;
@@ -467,7 +468,7 @@ struct DatapackCreateExecutor;
 impl CommandExecutor for DatapackCreateExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let name_str = StringArgumentType::get(context, "id")?;
-        let description = serde_json::to_value(ComponentArgumentType::get(context, "description")?)
+        let description = serde_json::to_value(get_resolved_component(context, "description")?)
             .unwrap_or_else(|_| serde_json::Value::String(name_str.to_owned()));
 
         if !is_valid_pack_name(name_str) {
