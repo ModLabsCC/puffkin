@@ -112,6 +112,9 @@ impl<'de> FromToml<'de> for PumpkinConfig {
 /// Largest chunk view accepted for Java and Bedrock players.
 pub const MAX_VIEW_DISTANCE: u8 = 64;
 
+/// Largest voice chat distance in blocks.
+const MAX_VOICE_DISTANCE: f64 = 1_000_000.0;
+
 impl LoadConfiguration for PumpkinConfig {
     fn get_path() -> &'static Path {
         Path::new("pumpkin.toml")
@@ -158,6 +161,16 @@ impl LoadConfiguration for PumpkinConfig {
             self.advanced.networking.bedrock.view_distance <= max_vd,
             "Bedrock View distance must be at most {MAX_VIEW_DISTANCE}"
         );
+
+        // Validate voice chat
+        let voice_chat = &self.advanced.networking.voice_chat;
+        for distance in [voice_chat.max_distance, voice_chat.whisper_distance] {
+            assert!(
+                (1.0..=MAX_VOICE_DISTANCE).contains(&distance),
+                "Voice chat distances must be between 1 and {MAX_VOICE_DISTANCE}"
+            );
+        }
+
         if self.basic.allow_chat_reports {
             assert!(
                 self.advanced.networking.java.online_mode,
@@ -746,6 +759,9 @@ fallback_urls = ["https://example.com/auth"]
 allowed_actions = ["USING_BANNED_SKIN"]
 [networking.bedrock.nethernet]
 external_ip = ""
+[networking.voice_chat]
+address = "127.0.0.1:24454"
+max_distance = 32
 [world.chunk]
 type = "anvil"
 [world.chunk.compression]

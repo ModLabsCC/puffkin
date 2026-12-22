@@ -1,3 +1,4 @@
+use super::optional_string;
 use crate::{CompressionConfig, PacketLimiterConfig};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
@@ -35,8 +36,8 @@ pub struct NetherNetConfig {
     #[toml(default = Self::default().address, with = toml_spanner::helper::parse_string)]
     pub address: SocketAddr,
     /// Optional public IP advertised when the ICE address is behind NAT.
-    #[serde(with = "optional_ip")]
-    #[toml(default = Self::default().external_ip, with = optional_ip)]
+    #[serde(with = "optional_string")]
+    #[toml(default = Self::default().external_ip, with = optional_string)]
     pub external_ip: Option<IpAddr>,
     /// PKCS#8 P-384 identity key retained across restarts for Trust On First Use.
     #[toml(default = Self::default().identity_key)]
@@ -44,49 +45,6 @@ pub struct NetherNetConfig {
     /// Optional ICE server URLs. Use `external_ip` for NAT with the single-port UDP mux.
     #[toml(default = Self::default().stun_servers)]
     pub stun_servers: Vec<String>,
-}
-
-mod optional_ip {
-    pub fn from_toml<'de>(
-        ctx: &mut toml_spanner::Context<'de>,
-        item: &toml_spanner::Item<'de>,
-    ) -> Result<Option<std::net::IpAddr>, toml_spanner::Failed> {
-        let value = item.require_string(ctx)?.trim();
-        if value.is_empty() {
-            Ok(None)
-        } else {
-            value
-                .parse()
-                .map(Some)
-                .map_err(|error| ctx.report_custom_error(error, item))
-        }
-    }
-
-    use serde::{Deserialize, Deserializer, Serializer, de};
-    use std::net::IpAddr;
-
-    #[expect(
-        clippy::ref_option,
-        reason = "serde passes the configured field by reference"
-    )]
-    pub fn serialize<S: Serializer>(ip: &Option<IpAddr>, serializer: S) -> Result<S::Ok, S::Error> {
-        match ip {
-            Some(ip) => serializer.collect_str(ip),
-            None => serializer.serialize_str(""),
-        }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<IpAddr>, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        let value = value.trim();
-        if value.is_empty() {
-            Ok(None)
-        } else {
-            value.parse().map(Some).map_err(de::Error::custom)
-        }
-    }
 }
 
 impl Default for NetherNetConfig {
