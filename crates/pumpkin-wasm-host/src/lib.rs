@@ -785,7 +785,7 @@ impl<T: ?Sized> RwLockIgnorePoison<T> for std::sync::RwLock<T> {
 mod resource_with {
     use super::pumpkin::plugin;
     use crate::{
-        args::OwnedArg,
+        args::ConsumedArgsResource,
         state::{
             ChunkBuffer, FromResource, InventoryProvider, ScoreboardProvider, WasmCommand,
             WasmCommandNode,
@@ -799,7 +799,6 @@ mod resource_with {
         world::World,
     };
     use pumpkin_util::text::TextComponent;
-    use std::collections::HashMap;
     use std::sync::{Arc, Weak};
     use tokio::sync::Mutex;
 
@@ -853,7 +852,7 @@ mod resource_with {
         type Internal = CommandSender;
     }
     impl FromResource for plugin::command::ConsumedArgs {
-        type Internal = HashMap<String, OwnedArg>;
+        type Internal = ConsumedArgsResource;
     }
     impl FromResource for plugin::command::CommandNode {
         type Internal = WasmCommandNode;

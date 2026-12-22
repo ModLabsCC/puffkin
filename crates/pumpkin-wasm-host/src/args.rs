@@ -11,7 +11,7 @@ use pumpkin_core::{
         context::command_context::CommandContext,
         node::attached::AttachedNode,
     },
-    entity::player::Player,
+    entity::{EntityBase, player::Player},
 };
 use pumpkin_util::math::{
     position::BlockPos,
@@ -35,7 +35,6 @@ pub enum NotInBounds {
 
 #[derive(Clone)]
 pub enum OwnedArg {
-    Entities(Vec<Arc<dyn pumpkin_core::entity::EntityBase>>),
     Entity(Arc<dyn pumpkin_core::entity::EntityBase>),
     Players(Vec<Arc<Player>>),
     GameProfiles(Vec<pumpkin_core::net::GameProfile>),
@@ -68,8 +67,9 @@ pub enum OwnedArg {
 }
 
 #[must_use]
-pub fn build_consumed_args_from_context(context: &CommandContext) -> HashMap<String, OwnedArg> {
+pub fn build_consumed_args_from_context(context: &CommandContext) -> ConsumedArgsResource {
     let mut map = HashMap::new();
+    let mut entities = HashMap::new();
     for (name, parsed) in &context.arguments {
         let res = &parsed.result;
         if let Some(&b) = res.downcast_ref::<bool>() {
@@ -108,9 +108,17 @@ pub fn build_consumed_args_from_context(context: &CommandContext) -> HashMap<Str
             res.downcast_ref::<pumpkin_core::command::argument_types::entity_selector::EntitySelector>()
         {
             if let Ok(players) = selector.find_players(&context.source) {
+                let selected = if selector.includes_entities {
+                    selector.find_entities(&context.source).unwrap_or_default()
+                } else {
+                    // `@r` would pick another player if it was looked up again.
+                    players
+                        .iter()
+                        .map(|player| Arc::clone(player) as Arc<dyn EntityBase>)
+                        .collect()
+                };
+                entities.insert(name.clone(), selected);
                 map.insert(name.clone(), OwnedArg::Players(players));
-            } else if let Ok(entities) = selector.find_entities(&context.source) {
-                map.insert(name.clone(), OwnedArg::Entities(entities));
             }
         } else if let Some(profile) = res.downcast_ref::<GameProfileResult>()
             && let Some(arg) = game_profile_to_owned_arg(context, profile)
@@ -118,7 +126,10 @@ pub fn build_consumed_args_from_context(context: &CommandContext) -> HashMap<Str
             map.insert(name.clone(), arg);
         }
     }
-    map
+    ConsumedArgsResource {
+        values: map,
+        entities,
+    }
 }
 
 /// The Java client-side parser declared for argument `name`
@@ -189,8 +200,11 @@ fn game_profile_to_owned_arg(
     }
 }
 
+/// The arguments of one command run, as plugins read them.
 pub struct ConsumedArgsResource {
-    pub provider: HashMap<String, OwnedArg>,
+    pub values: HashMap<String, OwnedArg>,
+    /// What the entity arguments selected, players included.
+    pub entities: HashMap<String, Vec<Arc<dyn EntityBase>>>,
 }
 
 #[cfg(test)]
@@ -225,7 +239,9 @@ mod tests {
         dispatcher
             .register(command("profile", "").then(argument("target", GameProfileArgumentType)));
         let parsed = dispatcher.parse_input(input, &source());
-        build_consumed_args_from_context(&parsed.context.build(input)).remove("target")
+        build_consumed_args_from_context(&parsed.context.build(input))
+            .values
+            .remove("target")
     }
 
     #[test]

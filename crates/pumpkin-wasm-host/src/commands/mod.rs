@@ -14,7 +14,7 @@ use crate::{
             common::{BlockPos as WitBlockPos, Locale, Position},
             player::Player,
             text::TextComponent,
-            world::World,
+            world::{Entity, World},
         },
     },
 };
@@ -58,7 +58,7 @@ impl pumpkin::plugin::command::HostConsumedArgs for PluginHostState {
 
         let resource = self.get(&consumed_args)?;
 
-        let Some(owned_arg) = resource.get(&key).cloned() else {
+        let Some(owned_arg) = resource.values.get(&key).cloned() else {
             return Ok(Arg::Simple(String::new()));
         };
 
@@ -212,10 +212,24 @@ impl pumpkin::plugin::command::HostConsumedArgs for PluginHostState {
                 }
             }),
             // These types don't have direct WIT resource mappings yet
-            OwnedArg::Entities(_) | OwnedArg::Entity(_) | OwnedArg::GameProfiles(_) => {
-                Arg::Simple(String::new())
-            }
+            OwnedArg::Entity(_) | OwnedArg::GameProfiles(_) => Arg::Simple(String::new()),
         })
+    }
+
+    fn get_entities(
+        &mut self,
+        consumed_args: Resource<ConsumedArgs>,
+        key: String,
+    ) -> wasmtime::Result<Vec<Resource<Entity>>> {
+        let selected = self.get(&consumed_args)?.entities.get(&key).cloned();
+        selected
+            .unwrap_or_default()
+            .into_iter()
+            .map(|entity| {
+                self.add(entity)
+                    .map_err(|_| wasmtime::Error::msg("failed to add entity resource"))
+            })
+            .collect()
     }
 
     fn drop(&mut self, rep: Resource<ConsumedArgs>) -> wasmtime::Result<()> {

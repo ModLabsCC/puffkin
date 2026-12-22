@@ -235,6 +235,10 @@ interface command {
 
     resource consumed-args {
         get-value: func(key: string) -> arg;
+        /// Every entity the entity argument selected, players included.
+        ///
+        /// `get-value` only returns the players among them.
+        get-entities: func(key: string) -> list<entity>;
     }
 
     resource command {
