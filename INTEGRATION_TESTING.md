@@ -2,7 +2,14 @@
 
 ## Vanilla parity checks
 
-For changes to mechanics, start with a small deterministic scenario. This workflow draws on [Soulshale's parity tests](https://github.com/hthoene/soulshale/blob/f904556d085647f86f3bb1dbb3856ea5908ca675/docs/development.md#parity-tests). Blazekin uses its own Rust tests, vanilla chunk dumps and GameTests. It does not yet include a general vanilla tick recorder.
+For changes to mechanics, start with a small deterministic scenario. This workflow draws on [Soulshale's parity tests](https://github.com/hthoene/soulshale/blob/f904556d085647f86f3bb1dbb3856ea5908ca675/docs/development.md#parity-tests). Blazekin's [recorder and replay runner](tools/parity/README.md) compares block ticks, inventory transfers, text displays, item displays, block displays and interaction entities with vanilla. The fixed cases run without Java after building the Rust example.
+
+```sh
+cargo build --locked -p pumpkin-core --example parity_replay
+python3 tools/parity/parity.py quick
+```
+
+Use [seeded comparisons](tools/parity/README.md#record-and-randomize) to explore more inputs. Save and replay any mismatch before changing the implementation.
 
 ### Pick the check that matches the change
 
