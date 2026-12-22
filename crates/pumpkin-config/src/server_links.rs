@@ -5,7 +5,7 @@ use std::collections::HashMap;
 ///
 /// Controls default URLs for bug reports, support, community, and other resources,
 /// as well as allowing custom links.
-#[derive(Deserialize, Serialize, toml_spanner::Toml)]
+#[derive(Default, Deserialize, Serialize, toml_spanner::Toml)]
 #[serde(default)]
 #[toml(ignore_unknown_fields, recoverable)]
 pub struct ServerLinksConfig {
@@ -42,22 +42,4 @@ pub struct ServerLinksConfig {
     /// Custom key-value links.
     #[toml(default = Self::default().custom)]
     pub custom: HashMap<String, String>,
-}
-
-impl Default for ServerLinksConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            bug_report: "https://github.com/Pumpkin-MC/Pumpkin/issues".to_string(),
-            support: String::new(),
-            status: String::new(),
-            feedback: String::new(),
-            community: String::new(),
-            website: String::new(),
-            forums: String::new(),
-            news: String::new(),
-            announcements: String::new(),
-            custom: HashMap::default(),
-        }
-    }
 }
