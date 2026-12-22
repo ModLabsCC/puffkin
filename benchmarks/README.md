@@ -33,3 +33,15 @@ Without `--parallel` the engines run sequentially on the same assigned CPUs. In 
 - The five-player case uses fresh spawn. Extended trials copy each engine's saved five-player world independently, then assign 200 players to a compact grid or 24 to a grid with 1,024 blocks between neighbors. Every snapshot checks connections and assigned horizontal positions. The flying clients are synthetic. Counts are observed packets, not proof that each visible coordinate was sent exactly once.
 - CPU is process CPU seconds divided by elapsed wall seconds. RSS uses MiB. Active memory is the median of periodic RSS samples after warmup. Peak uses process high-water RSS through the end of the active window. The empty series samples every five seconds after disconnect. Allocator behavior and file-backed pages affect RSS.
 - Compare both tick rate and client movement rate before interpreting memory or CPU. BlazeFolia reports per-region metrics and the Rust engines report server metrics. A server delivering fewer chunks or ticks may also consume less CPU.
+
+## Several idle servers on one host
+
+Run one family at a time with no other processes using the same server image. Use the same environment and CPU set for each run.
+
+```sh
+python3 benchmarks/idle.py blazekin "$BLAZEKIN/target/release/pumpkin"
+python3 benchmarks/idle.py pumpkin "$PUMPKIN/target/release/pumpkin"
+python3 benchmarks/idle.py blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" --accept-eula
+```
+
+By default four processes share CPUs 0–7. They start sequentially in separate directories. Ten seconds after the last ready signal the harness starts a ten-second CPU sample, then reads each process's `smaps_rollup`. Each memory row gives RSS, proportional set size (PSS) and private resident pages in MiB. PSS apportions shared pages between processes. It excludes other host costs such as the control plane, filesystem cache outside these mappings and kernel allocations.
