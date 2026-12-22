@@ -227,14 +227,13 @@ mod tests {
     use crate::entity::ai::test_support::world;
     use crate::entity::passive::pig::PigEntity;
 
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Mutex, mpsc};
-    use std::time::Duration;
 
     use pumpkin_data::{dimension::Dimension, environment_attribute::Activity};
 
     use crate::entity::ai::brain::{Brain, activity::ActivityData, behavior::OneShot};
-    use crate::entity::ai::test_support::server;
+    use crate::entity::ai::test_support::{read_on_other_thread, server};
     use crate::entity::passive::frog::FrogEntity;
     use crate::plugin::{
         BoxFuture, EventRwHandler,
@@ -263,16 +262,11 @@ mod tests {
             event: &'a mut EntityBreedEvent,
         ) -> BoxFuture<'a, ()> {
             Box::pin(async move {
-                let (send, receive) = mpsc::channel();
                 let frog = self.frog.clone();
-                std::thread::spawn(move || {
-                    let target = frog.mob_entity.get_target();
-                    let _ = send.send(target.is_none());
-                });
-                self.read_completed.store(
-                    receive.recv_timeout(Duration::from_secs(2)) == Ok(true),
-                    Ordering::Relaxed,
-                );
+                let no_target =
+                    read_on_other_thread(move || frog.mob_entity.get_target().is_none());
+                self.read_completed
+                    .store(no_target == Some(true), Ordering::Relaxed);
                 match &*self
                     .edit
                     .lock()

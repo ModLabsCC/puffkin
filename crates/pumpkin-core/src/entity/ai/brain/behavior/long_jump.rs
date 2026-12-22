@@ -505,14 +505,15 @@ fn is_clear_transition(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Mutex, mpsc};
-    use std::time::Duration;
+    use std::sync::Mutex;
 
     use pumpkin_data::packet::clientbound::play::{SET_ENTITY_MOTION, SOUND};
     use pumpkin_data::{dimension::Dimension, entity::EntityType, environment_attribute::Activity};
 
     use super::*;
-    use crate::entity::ai::test_support::{java_sound_recipient, server, wait_for_java_packets};
+    use crate::entity::ai::test_support::{
+        java_sound_recipient, read_on_other_thread, server, wait_for_java_packets,
+    };
     use crate::entity::passive::cow::CowEntity;
     use crate::entity::{
         Entity, EntityBase,
@@ -538,14 +539,10 @@ mod tests {
                 if event.packet_id != SET_ENTITY_MOTION.0 && event.packet_id != SOUND.0 {
                     return;
                 }
-                let (send, receive) = mpsc::channel();
                 let mob = self.mob.clone();
-                std::thread::spawn(move || {
-                    mob.mob_entity.with_brain(mob.as_ref(), |_| {
-                        let _ = send.send(());
-                    });
-                });
-                let readable = receive.recv_timeout(Duration::from_secs(3)).is_ok();
+                let readable =
+                    read_on_other_thread(move || mob.mob_entity.with_brain(mob.as_ref(), |_| ()))
+                        .is_some();
                 self.observations
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)

@@ -26,6 +26,9 @@ pub(crate) mod test_support {
         block::registry::default_registry, data::VanillaData, server::Server, world::World,
     };
 
+    /// Only ends a hung test. Starting a thread can take seconds while many tests run.
+    pub const HANG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
     pub async fn server(
         folder: &tempfile::TempDir,
     ) -> Result<Arc<Server>, pumpkin_world::world_info::WorldInfoError> {
@@ -129,6 +132,21 @@ pub(crate) mod test_support {
         .await?
     }
 
+    /// Runs `read` on another thread. Returns `None` if it stays blocked, for example on a held lock.
+    pub fn read_on_other_thread<T: Send + 'static>(
+        read: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
+        let (started, wait_for_start) = std::sync::mpsc::channel();
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = started.send(());
+            let _ = send.send(read());
+        });
+        // Starting the thread must not count as blocked.
+        wait_for_start.recv().ok()?;
+        receive.recv_timeout(std::time::Duration::from_secs(3)).ok()
+    }
+
     pub async fn wait_for_java_packets(
         player: &crate::entity::player::Player,
         peer: &mut tokio::io::DuplexStream,
@@ -144,7 +162,7 @@ pub(crate) mod test_support {
             return Err("Could not queue the packet marker".into());
         }
         let mut decoder = TCPNetworkDecoder::new(peer);
-        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        tokio::time::timeout(HANG_TIMEOUT, async {
             loop {
                 let packet = decoder.get_raw_packet().await?;
                 if packet.id == KEEP_ALIVE.0 && packet.payload.as_ref() == MARKER_ID.to_be_bytes() {

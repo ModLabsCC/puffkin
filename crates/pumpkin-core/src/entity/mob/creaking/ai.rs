@@ -174,16 +174,18 @@ mod tests {
     use std::sync::{
         Mutex,
         atomic::{AtomicBool, Ordering::Relaxed},
-        mpsc,
     };
-    use std::time::Duration;
 
     use pumpkin_data::{dimension::Dimension, entity::EntityType};
     use pumpkin_util::math::vector3::Vector3;
 
     use super::*;
     use crate::{
-        entity::{Entity, ai::test_support::server, passive::cow::CowEntity},
+        entity::{
+            Entity,
+            ai::test_support::{read_on_other_thread, server},
+            passive::cow::CowEntity,
+        },
         plugin::{
             BoxFuture, EventRwHandler,
             api::events::{EventPriority, entity::entity_target::EntityTargetEvent},
@@ -209,16 +211,13 @@ mod tests {
                 let Some(creaking) = world.get_entity_by_id(event.entity_id) else {
                     return;
                 };
-                let (tx, rx) = mpsc::channel();
                 // Bound the read so a callback under the Brain mutex fails this test cleanly.
-                let _reader = std::thread::spawn(move || {
-                    let from_brain = creaking
+                let Some(target) = read_on_other_thread(move || {
+                    creaking
                         .get_mob()
                         .and_then(|mob| mob.get_mob_entity().get_target())
-                        .map(|target| target.get_entity().entity_id);
-                    let _ = tx.send(from_brain);
-                });
-                let Ok(target) = rx.recv_timeout(Duration::from_secs(2)) else {
+                        .map(|target| target.get_entity().entity_id)
+                }) else {
                     return;
                 };
                 self.read_completed.store(true, Relaxed);

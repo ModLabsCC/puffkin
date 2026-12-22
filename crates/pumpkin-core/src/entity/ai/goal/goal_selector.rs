@@ -444,7 +444,11 @@ mod tests {
     use pumpkin_util::math::vector3::Vector3;
 
     use super::*;
-    use crate::entity::{Entity, ai::test_support::world, mob::MobEntity};
+    use crate::entity::{
+        Entity,
+        ai::test_support::{HANG_TIMEOUT, world},
+        mob::MobEntity,
+    };
     use crate::world::World;
 
     struct ProbeMob(MobEntity);
@@ -830,7 +834,7 @@ mod tests {
             self.resume
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .recv_timeout(std::time::Duration::from_secs(5))
+                .recv_timeout(HANG_TIMEOUT)
                 .ok()?;
             Some(GoalReach::default())
         }
@@ -864,10 +868,10 @@ mod tests {
             let report = scope.spawn(|| {
                 GoalSelector::tick_reach(&mob.0.goals_selector, &mob, &mut GoalReach::default())
             });
-            entered_rx.recv_timeout(std::time::Duration::from_secs(5))?;
+            entered_rx.recv_timeout(HANG_TIMEOUT)?;
             let clear = scope.spawn(|| mob.0.clear_ai_goals(&mob));
             let clear_thread = clear.thread().id();
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let deadline = std::time::Instant::now() + HANG_TIMEOUT;
             while !GoalSelector::lock(&mob.0.goals_selector).goals.is_empty() {
                 assert!(std::time::Instant::now() < deadline, "goal was not retired");
                 std::thread::yield_now();
@@ -897,7 +901,7 @@ mod tests {
                 self.resume
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .recv_timeout(HANG_TIMEOUT)
                     .is_ok()
             );
         }
@@ -925,7 +929,7 @@ mod tests {
         );
         std::thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
             let step = scope.spawn(|| mob.0.server_ai_step(&mob, &mob));
-            entered_rx.recv_timeout(std::time::Duration::from_secs(5))?;
+            entered_rx.recv_timeout(HANG_TIMEOUT)?;
             mob.0.clear_ai_goals(&mob);
             mob.0.add_goal(0, count_goal(replacement.clone()));
             let stops_before_return = counts.stops.load(Ordering::Relaxed);

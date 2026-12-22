@@ -85,8 +85,6 @@ fn is_holding_usable_non_melee_weapon(mob: &dyn Mob) -> bool {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::mpsc;
-    use std::time::Duration;
 
     use pumpkin_data::dimension::Dimension;
     use pumpkin_data::entity::EntityType;
@@ -99,7 +97,7 @@ mod tests {
     use crate::entity::ai::brain::Brain;
     use crate::entity::ai::brain::activity::ActivityData;
     use crate::entity::ai::brain::memory::NearestVisibleLivingEntities;
-    use crate::entity::ai::test_support::{server, world};
+    use crate::entity::ai::test_support::{read_on_other_thread, server, world};
     use crate::entity::mob::{Mob, MobEntity};
     use crate::entity::passive::axolotl::AxolotlEntity;
     use crate::entity::passive::cow::CowEntity;
@@ -223,10 +221,9 @@ mod tests {
                 let Some(attacker) = world.get_entity_by_id(event.damager_id) else {
                     return;
                 };
-                let (sent, read) = mpsc::channel();
                 // If the tick is still holding the brain lock, let the handler time out
                 // and return so the test can fail without leaving the tick blocked.
-                let _reader = std::thread::spawn(move || {
+                let read = read_on_other_thread(move || {
                     let mut nbt = NbtCompound::new();
                     attacker.write_nbt(&mut nbt);
                     let before_cooldown = attacker.get_mob().is_some_and(|mob| {
@@ -234,13 +231,9 @@ mod tests {
                             !brain.has_memory_value(types::ATTACK_COOLING_DOWN.id())
                         })
                     });
-                    let _ = sent.send(nbt.get_compound("Brain").is_some() && before_cooldown);
+                    nbt.get_compound("Brain").is_some() && before_cooldown
                 });
-                self.0.store(
-                    read.recv_timeout(Duration::from_secs(2))
-                        .is_ok_and(|result| result),
-                    Ordering::Relaxed,
-                );
+                self.0.store(read == Some(true), Ordering::Relaxed);
             })
         }
     }

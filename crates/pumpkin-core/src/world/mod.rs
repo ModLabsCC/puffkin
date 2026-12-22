@@ -12253,9 +12253,12 @@ mod tests {
                 paused.recv_timeout(Duration::from_secs(10)).unwrap();
             });
         });
-        tokio::time::timeout(Duration::from_secs(5), barrier.recv())
-            .await?
-            .ok_or("missing water update")?;
+        tokio::time::timeout(
+            crate::entity::ai::test_support::HANG_TIMEOUT,
+            barrier.recv(),
+        )
+        .await?
+        .ok_or("missing water update")?;
         set_test_ticket(&world, owner, false);
         set_test_ticket(&world, other, false);
         world.level.should_unload.store(true, Ordering::Relaxed);
@@ -13768,11 +13771,11 @@ mod tests {
     async fn stale_block_entity_snapshot_cannot_undo_a_save_or_removal()
     -> Result<(), Box<dyn std::error::Error>> {
         use crate::block::entities::{BlockEntity, chest::ChestBlockEntity};
+        use crate::entity::ai::test_support::HANG_TIMEOUT;
         use pumpkin_world::chunk::ChunkData;
         use std::{
             any::Any,
             sync::{Arc, Mutex, atomic::AtomicI32, atomic::Ordering::Relaxed, mpsc},
-            time::Duration,
         };
 
         struct PausedSnapshot {
@@ -13787,7 +13790,7 @@ mod tests {
                 let resume = self.resume.lock().unwrap().take();
                 if let Some(resume) = resume {
                     self.captured.send(()).unwrap();
-                    resume.recv_timeout(Duration::from_secs(5)).unwrap();
+                    resume.recv_timeout(HANG_TIMEOUT).unwrap();
                 }
                 nbt.put_int("value", value);
             }
@@ -13827,7 +13830,7 @@ mod tests {
         world.add_block_entity(entity.clone());
         std::thread::scope(|scope| {
             scope.spawn(|| world.write_block_entities_to_chunk(&chunk, &entities));
-            captured_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            captured_rx.recv_timeout(HANG_TIMEOUT).unwrap();
             entity.value.store(2, Relaxed);
             world.write_block_entities_to_chunk(&chunk, &entities);
             resume_tx.send(()).unwrap();
@@ -13847,7 +13850,7 @@ mod tests {
         let pos = entity.get_position();
         std::thread::scope(|scope| {
             scope.spawn(|| world.write_block_entities_to_chunk(&chunk, &entities));
-            captured_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            captured_rx.recv_timeout(HANG_TIMEOUT).unwrap();
             world.remove_block_entity(&pos);
             resume_tx.send(()).unwrap();
         });

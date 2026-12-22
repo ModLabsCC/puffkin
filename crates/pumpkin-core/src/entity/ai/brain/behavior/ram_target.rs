@@ -337,9 +337,8 @@ impl Behavior for RamTarget {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, mpsc};
-    use std::time::Duration;
 
     use pumpkin_data::dimension::Dimension;
     use pumpkin_data::entity::EntityType;
@@ -356,7 +355,7 @@ mod tests {
     use crate::entity::ai::brain::Brain;
     use crate::entity::ai::brain::activity::ActivityData;
     use crate::entity::ai::brain::behavior::Timed;
-    use crate::entity::ai::test_support::{java_sound_recipient, server};
+    use crate::entity::ai::test_support::{java_sound_recipient, read_on_other_thread, server};
     use crate::entity::passive::cow::CowEntity;
     use crate::entity::passive::goat::GoatEntity;
     use crate::plugin::{
@@ -399,19 +398,14 @@ mod tests {
     }
 
     fn read_brain_before_ram_finish(goat: &Arc<GoatEntity>, output: &AtomicBool) {
-        let (send, receive) = mpsc::channel();
         let goat = goat.clone();
-        std::thread::spawn(move || {
-            let before_cleanup = goat.mob_entity.with_brain(goat.as_ref(), |brain| {
+        let before_cleanup = read_on_other_thread(move || {
+            goat.mob_entity.with_brain(goat.as_ref(), |brain| {
                 brain.has_memory_value(types::RAM_TARGET.id())
                     && !brain.has_memory_value(types::RAM_COOLDOWN_TICKS.id())
-            });
-            let _ = send.send(before_cleanup);
+            })
         });
-        output.store(
-            receive.recv_timeout(Duration::from_secs(2)) == Ok(true),
-            Ordering::Relaxed,
-        );
+        output.store(before_cleanup == Some(true), Ordering::Relaxed);
     }
 
     struct RamDamageObserver {

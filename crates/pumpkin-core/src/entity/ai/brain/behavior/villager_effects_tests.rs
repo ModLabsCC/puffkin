@@ -1,6 +1,5 @@
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
 
 use pumpkin_data::{
     Block,
@@ -36,7 +35,9 @@ use crate::{
                 activity::ActivityData,
                 memory::{GlobalPos, nearest_visible::NearestVisibleLivingEntities, types},
             },
-            test_support::{java_sound_recipient, server, wait_for_java_packets},
+            test_support::{
+                java_sound_recipient, read_on_other_thread, server, wait_for_java_packets,
+            },
         },
         mob::Mob,
         passive::villager::{VillagerData, VillagerEntity, VillagerType},
@@ -86,13 +87,8 @@ fn read_brain<T: Send + 'static>(
     body: &Arc<VillagerEntity>,
     read: impl FnOnce(&mut Brain) -> T + Send + 'static,
 ) -> Option<T> {
-    let (send, receive) = mpsc::channel();
     let body = body.clone();
-    std::thread::spawn(move || {
-        let observed = body.get_mob_entity().with_brain(body.as_ref(), read);
-        let _ = send.send(observed);
-    });
-    receive.recv_timeout(Duration::from_secs(3)).ok()
+    read_on_other_thread(move || body.get_mob_entity().with_brain(body.as_ref(), read))
 }
 
 fn prepare_world(world: &Arc<World>) {
