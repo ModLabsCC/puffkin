@@ -215,7 +215,7 @@ impl CachedStatus {
                 online: 0,
                 sample: vec![],
             }),
-            description: TextComponent::text(motd.to_string()),
+            description: TextComponent::from_mini_message(motd),
             favicon,
             // This should stay true even when reports are disabled.
             // It prevents the annoying popup when joining the server.

@@ -42,6 +42,7 @@ pub struct JavaConfig {
     #[toml(default = Self::default().compression)]
     pub compression: CompressionConfig,
     /// Message of the Day; the server's description displayed on the status screen.
+    /// Supports `MiniMessage` tags, for example `<gradient:red:gold>My <bold>server`.
     #[toml(default = Self::default().motd)]
     pub motd: String,
     /// Authentication settings for client connections.

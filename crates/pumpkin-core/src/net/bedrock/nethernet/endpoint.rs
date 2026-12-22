@@ -12,6 +12,7 @@ use axum::{
     routing::{get, post},
 };
 use pumpkin_auth::{jwt::Jwks, p384::ecdsa::SigningKey};
+use pumpkin_util::{text::TextComponent, translation::Locale};
 use pumpkin_world::{CURRENT_BEDROCK_MC_PROTOCOL, CURRENT_BEDROCK_MC_VERSION};
 use serde::Serialize;
 use tokio::{
@@ -168,7 +169,9 @@ async fn status(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .gamemode as u8;
     let status = NetherNetStatus {
-        name: &server.advanced_config.networking.bedrock.motd,
+        name: &TextComponent::from_mini_message(&server.advanced_config.networking.bedrock.motd)
+            .0
+            .to_bedrock_legacy(Locale::EnUs),
         protocol: CURRENT_BEDROCK_MC_PROTOCOL,
         version: CURRENT_BEDROCK_MC_VERSION,
         level: &server.basic_config.default_level_name,

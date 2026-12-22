@@ -1,4 +1,5 @@
 use pumpkin_config::LANBroadcastConfig;
+use pumpkin_util::text::TextComponent;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,7 +38,10 @@ impl LANBroadcast {
             advanced_motd
         };
 
-        Self { port, motd }
+        Self {
+            port,
+            motd: TextComponent::from_mini_message(&motd).get_text(),
+        }
     }
 
     /// Starts the UDP broadcast loop. This should be spawned in a separate task

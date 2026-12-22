@@ -18,6 +18,7 @@ use pumpkin_protocol::{
     codec::{var_int::VarInt, var_uint::VarUInt},
     serial::PacketWrite,
 };
+use pumpkin_util::{text::TextComponent, translation::Locale};
 use pumpkin_world::{CURRENT_BEDROCK_MC_PROTOCOL, CURRENT_BEDROCK_MC_VERSION};
 use sha2::{Digest, Sha256};
 use tokio::{
@@ -566,7 +567,9 @@ pub(super) fn encode_discovery_response(
     encode_response(
         network_id,
         advertisement_id,
-        &server.advanced_config.networking.bedrock.motd,
+        &TextComponent::from_mini_message(&server.advanced_config.networking.bedrock.motd)
+            .0
+            .to_bedrock_legacy(Locale::EnUs),
         &server.basic_config.default_level_name,
         game_mode,
         players,

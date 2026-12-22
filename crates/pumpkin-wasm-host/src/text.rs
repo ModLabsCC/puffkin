@@ -105,6 +105,15 @@ impl pumpkin::plugin::text::HostTextComponent for PluginHostState {
             .map_err(|_| wasmtime::Error::msg("Failed to add text component"))
     }
 
+    fn from_mini_message(&mut self, input: String) -> wasmtime::Result<Resource<TextComponent>> {
+        self.add(InternalTextComponent::from_mini_message(&input))
+            .map_err(|_| wasmtime::Error::msg("Failed to add text component"))
+    }
+
+    fn escape_mini_message(&mut self, input: String) -> wasmtime::Result<String> {
+        Ok(InternalTextComponent::escape_mini_message(&input))
+    }
+
     fn from_json(
         &mut self,
         json: String,

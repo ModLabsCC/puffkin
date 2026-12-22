@@ -20,6 +20,7 @@ pub mod click;
 pub mod color;
 pub mod hover;
 pub mod legacy;
+pub mod minimessage;
 mod nbt_de;
 mod short_form;
 pub mod style;

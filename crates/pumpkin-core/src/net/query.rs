@@ -178,7 +178,10 @@ async fn handle_packet(
                         let response = CFullStatus {
                             session_id: packet.session_id,
                             hostname: CString::new(
-                                server.advanced_config.networking.java.motd.as_str(),
+                                TextComponent::from_mini_message(
+                                    &server.advanced_config.networking.java.motd,
+                                )
+                                .get_text(),
                             )?,
                             version: CString::new(CURRENT_MC_VERSION)?,
                             plugins: CString::new(plugins)?,
@@ -204,7 +207,10 @@ async fn handle_packet(
                         let response = CBasicStatus {
                             session_id: packet.session_id,
                             motd: CString::new(
-                                server.advanced_config.networking.java.motd.as_str(),
+                                TextComponent::from_mini_message(
+                                    &server.advanced_config.networking.java.motd,
+                                )
+                                .get_text(),
                             )?,
                             map: CString::new(
                                 server

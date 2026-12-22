@@ -21,6 +21,14 @@ interface text {
         /// Parses a legacy formatted string using a custom color code symbol (e.g. '&' or '§').
         from-legacy-string-with-code: static func(input: string, code-symbol: char) -> text-component;
 
+        /// Parses MiniMessage markup such as `<gradient:red:blue>Hello <bold>world`.
+        ///
+        /// Unknown or invalid tags stay in the text. Use `escape-mini-message` on text from players
+        /// first, as tags can also run commands on click.
+        from-mini-message: static func(input: string) -> text-component;
+        /// Escapes text so that `from-mini-message` shows it as written.
+        escape-mini-message: static func(input: string) -> string;
+
         /// Parses a standard Minecraft JSON text component.
         from-json: static func(json: string) -> result<text-component, string>;
         /// Serializes the text component to JSON format.

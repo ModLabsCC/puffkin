@@ -708,8 +708,10 @@ fn execute_link(context: &CommandContext, custom_name: Option<&str>) -> i32 {
 
     let server_ref = context.source.server.as_ref();
     let configured_name = server_ref.and_then(|s| s.telemetry_config.server_name.as_deref());
-    let motd = server_ref.map(|s| s.advanced_config.networking.java.motd.as_str());
-    let server_name = resolve_link_server_name(custom_name, configured_name, motd);
+    let motd = server_ref
+        .map(|s| TextComponent::from_mini_message(&s.advanced_config.networking.java.motd))
+        .map(TextComponent::get_text);
+    let server_name = resolve_link_server_name(custom_name, configured_name, motd.as_deref());
 
     let telemetry_enabled = server_ref.is_some_and(|s| s.telemetry_config.enabled);
     let immediate_heartbeat = server_ref.filter(|s| s.telemetry_config.enabled).map(|s| {
