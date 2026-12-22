@@ -4,6 +4,7 @@
 import argparse
 import asyncio
 import json
+import math
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import clients
+import isolation
 import load
 
 # Each spawned client worker handles exactly one protocol. Keep the upstream
@@ -33,7 +35,71 @@ def versioned(path):
 clients.import_bots = versioned
 
 
+class ObservedView(isolation.View):
+    """Keep absolute chunk coordinates while the client moves between centers."""
+
+    def __init__(self, index, radius, module):
+        super().__init__(index, radius)
+        self.center = (0, 0)
+        self.surface = 0  # Skip the reference driver's grid-specific heightmap probe.
+        self.moves = 0
+        self.simulation = None
+        self.read_varint = module.unpack_varint_from_bytes
+        self.shift = 1 if module.PROTOCOL_26_3 == 779 else 0
+
+    def observe(self, packet, payload, offset):
+        # The play packets inspected here shifted by one in 26.4.
+        packet -= self.shift
+        if packet == 0x32:
+            # Login starts with entity id, hardcore, dimension names and max players.
+            count, offset = self.read_varint(payload, offset + 5)
+            for _ in range(count):
+                size, offset = self.read_varint(payload, offset)
+                offset += size
+            _, offset = self.read_varint(payload, offset)
+            self.advertised, offset = self.read_varint(payload, offset)
+            self.simulation, _ = self.read_varint(payload, offset)
+        elif packet == 0x71:
+            self.simulation, _ = self.read_varint(payload, offset)
+        elif packet in (0x23, 0x36, 0x37, 0x39):
+            self.moves += 1
+        else:
+            super().observe(packet, payload, offset)
+
+    def status(self, bot):
+        if self.died or bot.closed or not bot.spawned.is_set() or not self.requested:
+            raise RuntimeError(f"{bot.name} lost its spawn, health or requested view")
+        if (self.advertised, self.simulation) != (self.radius, 5):
+            raise RuntimeError(
+                f"{bot.name} received view {self.advertised} and simulation {self.simulation}"
+            )
+        x, z = math.floor(bot.x / 16), math.floor(bot.z / 16)
+        actual = {(cx - x, cz - z) for cx, cz in self.received}
+        return len(self.expected - actual), len(actual - self.expected), self.moves
+
+
+async def complete_views(pool, count, timeout=180):
+    start = time.monotonic()
+    while True:
+        states = await pool.views()
+        if len(states) != count:
+            raise RuntimeError(f"expected {count} clients, got {len(states)}")
+        incomplete = {
+            index: (missing, extra)
+            for index, (missing, extra, _) in states.items()
+            if missing or extra
+        }
+        if not incomplete:
+            return sum(moves for _, _, moves in states.values())
+        if time.monotonic() - start >= timeout:
+            raise RuntimeError(
+                f"incomplete views (missing, extra): {list(incomplete.items())[:5]}"
+            )
+        await asyncio.sleep(0.5)
+
+
 def factory(module, view_distance=None):
+    clients.View = lambda index, radius: ObservedView(index, radius, module)
     base = orig_type(module, view_distance)
     if module.PROTOCOL_26_3 == 777:
         return base
@@ -241,16 +307,24 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
             opts.port,
             set(load.cpu_list(opts.bot_cpus)),
             1 if count == 5 else 6,
+            view_distance=8,
         ) as pool:
+            load_cpu = load.process_sample(r.proc.pid)[1]
             start = time.monotonic()
             times = await pool.join(range(count))
             data.update(join_sec=time.monotonic() - start, first_ms=min(times))
-            data["warmup_s"] = (
-                20 if count == 5 else (60 if layout == "isolated" else 25)
+            await complete_views(pool, count)
+            data["full_view_s"] = time.monotonic() - start
+            data["full_view_cpu_s"] = load.process_sample(r.proc.pid)[1] - load_cpu
+            data["verified_chunks_per_client"] = len(isolation.offsets(8))
+            minimum = 20 if count == 5 else (60 if layout == "isolated" else 25)
+            await asyncio.sleep(
+                max(5, minimum + data["join_sec"] - data["full_view_s"])
             )
-            await asyncio.sleep(data["warmup_s"])
+            data["warmup_s"] = time.monotonic() - start - data["join_sec"]
             before = await pool.snapshot()
             verify(before)
+            moves = await complete_views(pool, count, 0)
             data["chunks"] = [b.chunk_packets for b in before.values()]
             cpu = load.process_sample(r.proc.pid)[1]
             start = time.monotonic()
@@ -272,9 +346,15 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
             sec = time.monotonic() - start
             after = await pool.snapshot()
             verify(after)
+            if any(
+                bot.movement_frames <= before[index].movement_frames
+                for index, bot in after.items()
+            ):
+                raise RuntimeError("client stopped sending movement frames")
+            data["entity_updates_per_s"] = (
+                await complete_views(pool, count, 0) - moves
+            ) / sec
             data["chunks_end"] = [b.chunk_packets for b in after.values()]
-            if min(data["chunks_end"]) == 0:
-                raise RuntimeError("no chunks received by at least one client")
             data.update(
                 cores=(load.process_sample(r.proc.pid)[1] - cpu) / sec,
                 peak=load.peak_rss(r.proc.pid),
