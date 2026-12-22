@@ -154,7 +154,9 @@ impl GenerationSchedule {
         ));
 
         let cpus = thread::available_parallelism().map_or(1, std::num::NonZero::get);
-        let gen_threads = (cpus / 2).clamp(2, 16);
+        // Each dimension owns a pool. Keep large hosts from multiplying worker
+        // scratch and in-flight requests across worlds and concurrent servers.
+        let gen_threads = (cpus / 2).clamp(2, 8);
         let generation_pool = Arc::new(
             rayon::ThreadPoolBuilder::new()
                 .num_threads(gen_threads)
@@ -1535,6 +1537,8 @@ impl GenerationSchedule {
             thread::current().id(),
             thread::current().name().unwrap_or("unknown")
         );
+        let mut density_dirty = false;
+        let mut idle_since = None;
         loop {
             if level.should_unload.swap(false, Relaxed) {
                 self.garbage_collect_dependencies();
@@ -1569,6 +1573,7 @@ impl GenerationSchedule {
                     self.queue.shrink_to_fit();
                     self.waiting_for_chunks.shrink_to_fit();
                     self.unload_chunks.shrink_to_fit();
+                    density_dirty = false;
                     self.generation_pool.spawn_broadcast(|_| {
                         crate::generation::noise::router::density_volume::clear_density_buffers();
                     });
@@ -1620,7 +1625,7 @@ impl GenerationSchedule {
             }
 
             // 4. Process ready tasks in the queue (up to max_in_flight)
-            let mut io_batch = Vec::with_capacity(16);
+            let mut io_batch = Vec::new();
             'out2: loop {
                 // Drain completed tasks before popping so newly unlocked higher-stage tasks
                 // for closer chunks enter the priority queue immediately.
@@ -1855,6 +1860,8 @@ impl GenerationSchedule {
 
                         self.running_task_count += 1;
                         self.running_gen_count += 1;
+                        density_dirty = true;
+                        idle_since = None;
                         let pos = node.pos;
                         let stage = node.stage;
                         let send_chunk = self.send_chunk.clone();
@@ -1934,6 +1941,17 @@ impl GenerationSchedule {
                         debug_assert!(self.debug_check());
                     }
                     debug_assert_eq!(self.running_task_count, 0);
+                    // The last player may stay online with a fully loaded view. Once per
+                    // burst, use the existing idle wait to retire scratch on its owning workers.
+                    if density_dirty
+                        && idle_since.get_or_insert_with(Instant::now).elapsed()
+                            >= Duration::from_secs(1)
+                    {
+                        density_dirty = false;
+                        self.generation_pool.spawn_broadcast(|_| {
+                            crate::generation::noise::router::density_volume::clear_density_buffers();
+                        });
+                    }
                     let changes = self.send_level.wait_and_get(level);
                     if matches!(changes, (None, None)) {
                         level.world_gen().trim_idle_workers();
