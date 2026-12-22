@@ -29,6 +29,18 @@ Review `pumpkin.toml` before starting `./blazekin`. Keep authentication enabled 
 - Once generation goes idle, the scheduler uses its existing wakeups to discard cached buffers on their owning threads. This works even with players still connected.
 - After the last player leaves, the Linux glibc dedicated server asks the allocator to return unused pages after three and fifteen empty samples, about one second apart. Rejoins reset the sequence. World saving, simulation and plugin timers keep running.
 - See [measurements and limitations](benchmarks/README.md) before choosing a hosting quota. Keep issue reports and changes inside ModLabsCC. Upstream documentation and workflows refer to Pumpkin.
+
+## Voice chat
+
+Java players with [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) 2.6.x can talk to each other without a server plugin or any setup. Voice uses UDP on the same port number as Java, so firewalls and hosts have to forward that port for UDP as well as TCP.
+
+- `[networking.voice_chat]` in `pumpkin.toml` turns voice chat off, sets how far voices carry, and controls groups and recording.
+- Set `address` to use a separate UDP port. Set `public_address` if clients reach voice through another host or port, which is needed behind a proxy such as Velocity.
+- The permissions `voicechat:speak`, `voicechat:listen` and `voicechat:groups` are allowed by default. A change applies within about a second.
+- Tunnels that only carry TCP cannot carry voice.
+- In offline mode the voice key is sent unencrypted, so others on the network path can listen in. The 2.6 protocol also does not verify a client's address before it connects.
+- Version 2.7 of the mod uses a different protocol and is not supported yet. Neither are plugins and addons that use the mod's server API.
+
 ## License & Attribution
 
 Blazekin builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the upstream server.
