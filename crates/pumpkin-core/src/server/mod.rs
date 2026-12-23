@@ -163,6 +163,8 @@ pub struct Server {
     pub datapack_manager: Arc<crate::data::datapack::DatapackManager>,
     /// Held while the enabled packs are loaded and sent out, or read for a joining client.
     datapack_reload: std::sync::RwLock<()>,
+    /// `ServerFunctionManager.postReload`: the next tick runs `#minecraft:load` first.
+    datapack_load_pending: AtomicBool,
     game_test_state: server_test_manager::GameTestServerState,
     game_test_driver: server_test_manager::GameTestDriver,
     pub enchantment_manager: Arc<enchantment::EnchantmentManager>,
@@ -417,6 +419,7 @@ impl Server {
             recipe_manager: Arc::new(recipe::RecipeManager::new()),
             datapack_manager: Arc::new(crate::data::datapack::DatapackManager::new()),
             datapack_reload: std::sync::RwLock::new(()),
+            datapack_load_pending: AtomicBool::new(true),
             game_test_state: server_test_manager::GameTestServerState::default(),
             game_test_driver: server_test_manager::GameTestDriver::default(),
             enchantment_manager: Arc::new(enchantment::EnchantmentManager::new()),
@@ -603,11 +606,6 @@ impl Server {
         server.worlds.store(Arc::new(worlds_vec));
 
         info!("All worlds loaded successfully.");
-
-        let source = crate::command::CommandSender::Console.into_source(&server);
-        let _ = server
-            .datapack_manager
-            .execute_function(&server, &source, "#minecraft:load");
 
         Ok(server)
     }
@@ -1094,13 +1092,9 @@ impl Server {
 
     // TODO: load off this thread into new state and swap it in at once, like vanilla
     // `MinecraftServer.reloadResources`; meanwhile readers can see a half reloaded state.
-    pub fn reload_datapacks(&self, server: &Arc<Self>) {
+    pub fn reload_datapacks(&self) {
         self.load_datapacks();
-
-        let source = crate::command::CommandSender::Console.into_source(server);
-        let _ = self
-            .datapack_manager
-            .execute_function(server, &source, "#minecraft:load");
+        self.datapack_load_pending.store(true, Ordering::Release);
     }
 
     /// Loads the packs enabled now and sends them out. One reload at a time, so the last one
@@ -2292,6 +2286,11 @@ impl Server {
         let source = crate::command::CommandSender::Console
             .into_source(self)
             .with_silent();
+        if self.datapack_load_pending.swap(false, Ordering::AcqRel) {
+            let _ = self
+                .datapack_manager
+                .execute_function(self, &source, "#minecraft:load");
+        }
         let _ = self
             .datapack_manager
             .execute_function(self, &source, "#minecraft:tick");
