@@ -11,48 +11,15 @@ impl JavaClient {
             return;
         }
 
-        let world = player.world();
-        let (block, state_id) = world.get_block_and_state_id(&pick_item.pos);
-
-        // Blocks such as tall seagrass have no item
-        let Some(mut stack) = world.block_registry.get_clone_item_stack(block, state_id) else {
+        let Some(stack) = player.get_block_pick_result(&pick_item.pos, pick_item.include_data)
+        else {
             return;
         };
-        if player.gamemode.load() == GameMode::Creative && pick_item.include_data {
-            if let Some(pumpkin_block) = world.block_registry.get_pumpkin_block(block.id) {
-                pumpkin_block.collect_pick_item_components(state_id, &mut stack);
-            }
-            if let Some(block_entity) = world.get_block_entity(&pick_item.pos) {
-                let mut nbt = pumpkin_nbt::compound::NbtCompound::new();
-                block_entity.write_nbt(&mut nbt);
-                block_entity.remove_components_from_tag(&mut nbt);
-                if !nbt.is_empty() {
-                    nbt.put_string("id", block_entity.resource_location().to_string());
-                    stack.set_data_component(
-                        pumpkin_data::data_component_impl::BlockEntityDataImpl { nbt },
-                    );
-                }
-                block_entity.collect_pick_item_components(&mut stack);
-            }
-        } else if block.has_block_entity()
-            && let Some(entity) = world.get_block_entity(&pick_item.pos)
-        {
-            entity.collect_clone_item_components(&mut stack);
-        }
-
-        let slot_with_stack = player.inventory().get_slot_with_stack(&stack);
-
-        if slot_with_stack != -1 {
-            if PlayerInventory::is_valid_hotbar_index(slot_with_stack as usize) {
-                player.inventory.set_selected_slot(slot_with_stack as u8);
-            } else {
-                player
-                    .inventory
-                    .swap_slot_with_hotbar(slot_with_stack as usize);
-            }
-        } else if player.gamemode.load() == GameMode::Creative {
-            player.inventory.swap_stack_with_hotbar(stack);
-        }
+        player.inventory.pick_item(
+            stack,
+            player.gamemode.load() == GameMode::Creative,
+            PlayerInventory::HOTBAR_SIZE,
+        );
 
         player.try_send_client_packet(&CSetSelectedSlot::new(
             player.inventory.get_selected_slot() as i8
@@ -79,19 +46,11 @@ impl JavaClient {
         }
 
         if let Some(stack) = target.get_pick_result() {
-            let slot_with_stack = player.inventory().get_slot_with_stack(&stack);
-
-            if slot_with_stack != -1 {
-                if PlayerInventory::is_valid_hotbar_index(slot_with_stack as usize) {
-                    player.inventory.set_selected_slot(slot_with_stack as u8);
-                } else {
-                    player
-                        .inventory
-                        .swap_slot_with_hotbar(slot_with_stack as usize);
-                }
-            } else if player.gamemode.load() == GameMode::Creative {
-                player.inventory.swap_stack_with_hotbar(stack);
-            }
+            player.inventory.pick_item(
+                stack,
+                player.gamemode.load() == GameMode::Creative,
+                PlayerInventory::HOTBAR_SIZE,
+            );
 
             player.try_send_client_packet(&CSetSelectedSlot::new(
                 player.inventory.get_selected_slot() as i8,

@@ -300,7 +300,7 @@ use pumpkin_data::damage::DamageScaling;
 use pumpkin_data::damage::DamageType;
 use pumpkin_data::data_component_impl::{AttributeModifiersImpl, EnchantmentsImpl, Operation};
 use pumpkin_data::data_component_impl::{
-    EquipmentSlot, EquippableImpl, GliderImpl, ToolImpl, WeaponImpl,
+    BlockEntityDataImpl, EquipmentSlot, EquippableImpl, GliderImpl, ToolImpl, WeaponImpl,
 };
 use pumpkin_data::effect::StatusEffect;
 use pumpkin_data::entity::{EntityPose, EntityStatus, EntityType, MovementEmission};
@@ -6627,6 +6627,38 @@ impl Player {
                 .any(|tag| opened.has_tag(tag) && block.has_tag(tag))
         });
         is_same_block && self.can_interact_with_block_at(&pos, CONTAINER_DISTANCE_BUFFER)
+    }
+
+    /// The item a player gets for picking the block, with its data in creative mode if asked for.
+    pub(crate) fn get_block_pick_result(
+        &self,
+        pos: &BlockPos,
+        include_data: bool,
+    ) -> Option<ItemStack> {
+        let world = self.world();
+        let (block, state_id) = world.get_block_and_state_id(pos);
+        // Blocks such as tall seagrass have no item
+        let mut stack = world.block_registry.get_clone_item_stack(block, state_id)?;
+        if self.gamemode.load() == GameMode::Creative && include_data {
+            if let Some(pumpkin_block) = world.block_registry.get_pumpkin_block(block.id) {
+                pumpkin_block.collect_pick_item_components(state_id, &mut stack);
+            }
+            if let Some(block_entity) = world.get_block_entity(pos) {
+                let mut nbt = NbtCompound::new();
+                block_entity.write_nbt(&mut nbt);
+                block_entity.remove_components_from_tag(&mut nbt);
+                if !nbt.is_empty() {
+                    nbt.put_string("id", block_entity.resource_location().to_string());
+                    stack.set_data_component(BlockEntityDataImpl { nbt });
+                }
+                block_entity.collect_pick_item_components(&mut stack);
+            }
+        } else if block.has_block_entity()
+            && let Some(block_entity) = world.get_block_entity(pos)
+        {
+            block_entity.collect_clone_item_components(&mut stack);
+        }
+        Some(stack)
     }
 
     #[must_use]
