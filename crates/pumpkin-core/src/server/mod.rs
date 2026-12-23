@@ -1235,7 +1235,7 @@ impl Server {
     /// 3. **(TODO: Select default from config)** Selects the world for the player (currently uses the first world).
     /// 4. Creates a new `Player` instance using the provided information.
     /// 5. Adds the player to the chosen world.
-    /// 6. **(TODO: Config if we want increase online)** Optionally updates server listing information based on the player's configuration.
+    /// 6. Counts the player in the server listing.
     ///
     /// # Arguments
     ///
@@ -1461,15 +1461,12 @@ impl Server {
                         user_cache.upsert(player.gameprofile.id, player.gameprofile.name.clone());
                     }
 
-                    // TODO: Config if we want increase online
-                    if let Some(config) = config {
-                        // TODO: Config so we can also just ignore this hehe
-                        if config.server_listing {
-                            self.listing
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .add_player(&player);
-                        }
+                    if !matches!(player.client.as_ref(), ClientPlatform::SimulatedPlayer(_)) {
+                        let listed = config.is_some_and(|config| config.server_listing);
+                        self.listing
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .add_player(&player, listed);
                     }
 
                     let player_dto = crate::net::management::dto::PlayerDto::new(
