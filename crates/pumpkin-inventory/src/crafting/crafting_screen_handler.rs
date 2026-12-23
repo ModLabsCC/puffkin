@@ -46,7 +46,7 @@ use pumpkin_data::screen::WindowType;
 use pumpkin_data::statistic::StatisticCategory;
 use pumpkin_data::tag;
 use pumpkin_data::tag::Taggable;
-use pumpkin_protocol::codec::recipe::{DynamicRecipe, OwnedCraftingRecipe};
+use pumpkin_protocol::codec::recipe::{DynamicRecipe, OwnedCraftingRecipe, OwnedRecipeResult};
 
 /// The result slot in a crafting screen.
 pub struct ResultSlot {
@@ -96,6 +96,14 @@ impl RecipeResult {
             assembled_stack: Some(stack),
             remaining_items,
         }
+    }
+
+    fn from_owned(result: &OwnedRecipeResult) -> Self {
+        result.stack.as_ref().map_or_else(
+            || Self::simple(result.item_id.clone(), result.count, &[]),
+            // Copied for a fresh uid, a plain clone would share the one of the recipe.
+            |stack| Self::from_stack(stack.copy_with_count(stack.item_count), None),
+        )
     }
 
     #[must_use]
@@ -965,11 +973,7 @@ fn recipe_matches(
                     }
                 }
             }
-            matched.then_some(RecipeResult::simple(
-                result.item_id.clone(),
-                result.count,
-                &[],
-            ))
+            matched.then(|| RecipeResult::from_owned(result))
         }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shapeless {
             ingredients,
@@ -993,11 +997,7 @@ fn recipe_matches(
                 }
                 return None;
             }
-            Some(RecipeResult::simple(
-                result.item_id.clone(),
-                result.count,
-                &[],
-            ))
+            Some(RecipeResult::from_owned(result))
         }
     }
 }

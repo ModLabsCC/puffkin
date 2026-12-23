@@ -102,6 +102,7 @@ fn parse_result(value: &Value) -> Option<OwnedRecipeResult> {
         Value::String(s) => Some(OwnedRecipeResult {
             item_id: normalize_id(s),
             count: 1,
+            stack: None,
         }),
         Value::Object(map) => {
             let id = map
@@ -116,6 +117,10 @@ fn parse_result(value: &Value) -> Option<OwnedRecipeResult> {
             Some(OwnedRecipeResult {
                 item_id: normalize_id(id),
                 count,
+                stack: map
+                    .contains_key("components")
+                    .then(|| parse_result_stack(value))
+                    .flatten(),
             })
         }
         _ => None,
@@ -305,6 +310,7 @@ fn parse_transmute(recipe_id: String, value: &Value) -> Option<OwnedCraftingReci
     let result = parse_result(value.get("result")?).unwrap_or(OwnedRecipeResult {
         item_id: "minecraft:filled_map".to_string(),
         count: 1,
+        stack: None,
     });
     Some(OwnedCraftingRecipe::Shapeless {
         recipe_id: Some(recipe_id),
@@ -560,7 +566,7 @@ pub(super) fn resolve_smithing_tags(
     });
 }
 
-fn parse_smithing_result(value: &Value) -> Option<ItemStack> {
+fn parse_result_stack(value: &Value) -> Option<ItemStack> {
     if let Some(count) = value.get("count") {
         let count = u8::try_from(count.as_u64()?).ok()?;
         if !(1..=MAX_NBT_COUNT).contains(&count) {
@@ -659,7 +665,7 @@ fn parse_smithing_transform(
         Some(value) => Some(parse_smithing_ingredient(value)?),
         None => None,
     };
-    let result = parse_smithing_result(value.get("result")?)?;
+    let result = parse_result_stack(value.get("result")?)?;
     Some(OwnedSmithingTransformRecipe {
         recipe_id,
         template,
@@ -706,7 +712,7 @@ mod tests {
             "id": "oak_planks",
             "components": {"minecraft:custom_model_data": {"floats": [1.5, 2]}}
         });
-        let stack = parse_smithing_result(&result).expect("valid smithing output");
+        let stack = parse_result_stack(&result).expect("valid smithing output");
         let model = stack
             .get_data_component::<CustomModelDataImpl>()
             .expect("custom model data");
@@ -948,6 +954,27 @@ mod tests {
         } else {
             panic!("Expected shaped recipe");
         }
+    }
+
+    #[test]
+    fn crafting_result_keeps_components() {
+        let json = r#"{
+            "type": "minecraft:crafting_shapeless",
+            "ingredients": ["minecraft:stick"],
+            "result": {
+                "id": "minecraft:diamond",
+                "count": 2,
+                "components": {"minecraft:max_stack_size": 16}
+            }
+        }"#;
+        let Some(DynamicRecipe::Crafting(OwnedCraftingRecipe::Shapeless { result, .. })) =
+            parse_recipe("test", "small_stack", json)
+        else {
+            panic!("Expected shapeless recipe");
+        };
+        let stack = result.stack.expect("result with components");
+        assert_eq!(stack.item_count, 2);
+        assert_eq!(stack.get_max_stack_size(), 16);
     }
 
     #[test]

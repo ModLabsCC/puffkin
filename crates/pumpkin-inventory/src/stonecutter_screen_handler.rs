@@ -27,11 +27,16 @@ pub struct StonecutterRecipeChoice {
     pub result_id: String,
     pub count: u8,
     pub components: &'static [(DataComponent, &'static dyn DataComponentImpl)],
+    /// The whole result of a datapack recipe with data components.
+    pub stack: Option<ItemStack>,
 }
 
 impl StonecutterRecipeChoice {
     #[must_use]
     pub fn assemble(&self) -> ItemStack {
+        if let Some(stack) = &self.stack {
+            return stack.copy_with_count(stack.item_count);
+        }
         let key = self
             .result_id
             .strip_prefix("minecraft:")
@@ -63,6 +68,7 @@ pub fn get_stonecutter_recipes(
                 result_id: r.result.id.to_string(),
                 count: r.result.count,
                 components: r.result.components,
+                stack: None,
             });
         }
     }
@@ -75,6 +81,7 @@ pub fn get_stonecutter_recipes(
                     result_id: r.result.item_id,
                     count: r.result.count,
                     components: &[],
+                    stack: r.result.stack,
                 });
             }
         }

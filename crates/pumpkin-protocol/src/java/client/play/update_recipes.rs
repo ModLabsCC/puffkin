@@ -77,6 +77,7 @@ mod tests {
             result: OwnedRecipeResult {
                 item_id: result.to_string(),
                 count,
+                stack: None,
             },
         })
     }
