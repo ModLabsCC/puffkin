@@ -981,6 +981,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "pumpkin:water_flow_breaks_redstone_torch" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/water_flow_breaks_redstone_torch.json"
         )),
+        "pumpkin:water_flow_keeps_structure_void" => Some(include_str!(
+            "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/water_flow_keeps_structure_void.json"
+        )),
         "pumpkin:water_flows_downward_into_hole" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/water_flows_downward_into_hole.json"
         )),
@@ -1349,6 +1352,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "pumpkin:wall_under_honey_block_turns_tall",
         "pumpkin:wandering_trader_stays_when_player_is_far",
         "pumpkin:water_flow_breaks_redstone_torch",
+        "pumpkin:water_flow_keeps_structure_void",
         "pumpkin:water_flows_downward_into_hole",
         "pumpkin:water_flows_horizontally_to_neighbors",
         "pumpkin:water_lava_interactions",

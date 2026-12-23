@@ -406,6 +406,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("pumpkin:water_flows_downward_into_hole", rails_and_fluids_extended::test_water_falls_downward_into_basin);
         register_test_function("pumpkin:lava_source_turned_to_obsidian_by_water", rails_and_fluids_extended::test_lava_meets_flowing_water_forms_cobblestone);
         register_test_function("pumpkin:water_flow_breaks_redstone_torch", rails_and_fluids_extended::test_water_breaks_torch_and_carpet_in_path);
+        register_test_function("pumpkin:water_flow_keeps_structure_void", rails_and_fluids_extended::test_water_flow_keeps_structure_void);
         register_test_function("pumpkin:sponge_absorbs_multi_block_water_pool", rails_and_fluids_extended::test_water_meets_lava_source_forms_obsidian);
         register_test_function("pumpkin:sponge_does_not_absorb_lava", rails_and_fluids_extended::test_sponge_ignores_lava_and_stays_dry);
 
