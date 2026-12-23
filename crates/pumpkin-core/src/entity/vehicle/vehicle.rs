@@ -1,12 +1,58 @@
 use crossbeam::atomic::AtomicCell;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
+use crate::entity::living::is_allowed_by_team_rules;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
+use crate::world::World;
 use crate::world::game_event::GameEventContext;
+use crate::world::scoreboard::Team;
+use pumpkin_data::entity::EntityPose;
 use pumpkin_data::game_event::GameEvent;
 use pumpkin_data::tracked_data;
 use pumpkin_protocol::codec::var_int::VarInt;
+
+/// Vanilla `EntitySelector.pushableBy`.
+pub(super) fn pushable_by(own_id: i32, own_team: Option<&Team>, other: &dyn EntityBase) -> bool {
+    other.get_entity().entity_id != own_id
+        && !other.is_spectator()
+        && other.is_pushable()
+        && is_allowed_by_team_rules(own_team, other.get_team().as_ref())
+}
+
+/// Vanilla `Entity.startRiding` (and `Mob.startRiding`), `true` when the passenger boarded.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "callers pass the owned Arc from their entity query"
+)]
+pub(super) fn start_riding(entity: &Entity, world: &World, passenger: Arc<dyn EntityBase>) -> bool {
+    let rider = passenger.get_entity();
+    if rider.is_sneaking() || rider.riding_cooldown.load(Ordering::Relaxed) > 0 {
+        return false;
+    }
+    // Vanilla refuses a mount that would make a riding loop.
+    if entity.rides_through(rider.entity_id) {
+        return false;
+    }
+    let Some(vehicle) = world.get_entity_by_id(entity.entity_id) else {
+        return false;
+    };
+    // Plugins may cancel the mount, so the rest only follows a boarding.
+    if !entity.add_passenger(vehicle, passenger.clone()) {
+        return false;
+    }
+    rider.set_pose(EntityPose::Standing);
+    world.emit_game_event_with_context(
+        GameEvent::EntityMount.name(),
+        entity.pos.load(),
+        &GameEventContext::new(Some(passenger.as_ref()), None),
+    );
+    if passenger.get_mob().is_some() {
+        rider.drop_leash();
+    }
+    true
+}
 
 pub struct VehicleEntity {
     pub entity: Entity,

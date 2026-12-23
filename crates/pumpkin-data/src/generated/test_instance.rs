@@ -57,6 +57,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "pumpkin:block_tuning_and_invert" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/block_tuning_and_invert.json"
         )),
+        "pumpkin:boat_takes_in_mobs" => Some(include_str!(
+            "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/boat_takes_in_mobs.json"
+        )),
         "pumpkin:brewing_returns_glass_bottle_from_dragon_breath" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/brewing_returns_glass_bottle_from_dragon_breath.json"
         )),
@@ -1035,6 +1038,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "pumpkin:block_entity_replacement",
         "pumpkin:block_entity_replacement_side_effects",
         "pumpkin:block_tuning_and_invert",
+        "pumpkin:boat_takes_in_mobs",
         "pumpkin:brewing_returns_glass_bottle_from_dragon_breath",
         "pumpkin:bubble_column_forms_under_existing_water",
         "pumpkin:bubble_column_upward_and_downward",

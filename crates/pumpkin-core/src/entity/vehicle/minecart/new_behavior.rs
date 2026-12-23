@@ -10,10 +10,9 @@ use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::rot_lerp;
 use pumpkin_util::math::vector3::Vector3;
 
-use super::behavior::{
-    EPSILON, RIDEABLE_THRESHOLD, Rail, can_be_picked_up, exits, normalize, pushable_by,
-};
+use super::behavior::{EPSILON, RIDEABLE_THRESHOLD, Rail, can_be_picked_up, exits, normalize};
 use super::{AbstractMinecart, MinecartType, is_minecart};
+use crate::entity::vehicle::vehicle::{pushable_by, start_riding};
 use crate::entity::{EntityBase, MoverType};
 use crate::world::World;
 
@@ -572,7 +571,7 @@ impl AbstractMinecart {
             if pushable_by(entity.entity_id, own_team.as_ref(), other.as_ref())
                 && !entity.has_passengers()
                 && can_be_picked_up(other.as_ref())
-                && Self::start_riding(entity, &world, other)
+                && start_riding(entity, &world, other)
             {
                 return true;
             }

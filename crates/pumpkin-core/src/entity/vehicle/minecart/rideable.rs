@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::entity::{Entity, EntityBase, player::Player, vehicle::minecart::AbstractMinecart};
+use crate::entity::{Entity, EntityBase, player::Player, vehicle::vehicle::start_riding};
 
 pub(super) struct RideableMinecart;
 
@@ -29,7 +29,7 @@ impl RideableMinecart {
             return false;
         };
 
-        AbstractMinecart::start_riding(entity, &world, passenger as Arc<dyn EntityBase>);
+        start_riding(entity, &world, passenger as Arc<dyn EntityBase>);
         true
     }
 }

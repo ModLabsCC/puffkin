@@ -6,9 +6,11 @@ use pumpkin_gametest::{GameTestContext, GameTestResult};
 use pumpkin_nbt::NbtCompound;
 use pumpkin_util::{
     GameMode,
-    math::{position::BlockPos, vector3::Vector3},
+    math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
 };
 use uuid::Uuid;
+
+use crate::server::server_test_manager::server_world;
 
 pub(super) async fn test_item_entities_merge(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;
@@ -34,6 +36,40 @@ pub(super) async fn test_item_entities_merge(test: GameTestContext) -> GameTestR
         test.assert_item_entity_count("minecraft:diamond", &center, 2.0, 25)
             .await
     })?;
+    Ok(())
+}
+
+/// A boat takes in mobs beside it until it is full, but not mobs wider than itself.
+pub(super) async fn test_boat_takes_in_mobs(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(9, 5, 5).await?;
+    test.build_floor(9, 5, &Block::STONE).await?;
+    let boats = [(2.5, "minecraft:pig"), (6.5, "minecraft:ravager")];
+    for (x, mob) in boats {
+        test.spawn_entity("minecraft:oak_boat", Vector3::new(x, 1.0, 2.5))
+            .await?;
+        test.spawn_entity(mob, Vector3::new(x, 1.0, 3.5))
+            .await?
+            .set_no_ai(true)?;
+    }
+    test.run_after_delay(10, move |test| async move {
+        let world = server_world(&test)?;
+        for (x, mob) in boats {
+            let position = test.absolute_pos(&BlockPos::new(x as i32, 1, 2));
+            let rider = world
+                .get_entities_of_type_at_box(
+                    &BoundingBox::from_block(&position).expand(2.0, 1.0, 2.0),
+                    |kind| mob.ends_with(kind.resource_name),
+                )
+                .iter()
+                .any(|entity| entity.is_passenger());
+            test.assert_true(
+                rider == (mob == "minecraft:pig"),
+                format!("Wrong riding state for {mob} beside a boat"),
+            )?;
+        }
+        test.succeed();
+        Ok(())
+    });
     Ok(())
 }
 
