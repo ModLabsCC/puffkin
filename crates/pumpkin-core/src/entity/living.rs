@@ -31,7 +31,9 @@ use crate::entity::attributes::Modifier;
 use crate::entity::attributes::ModifierOperation;
 use crate::entity::attributes::{AttributeInstance, apply_attributes, pack_attributes};
 use crate::entity::breath::DROWNING_INTERVAL;
-use crate::entity::combat::{CombatRules, CombatTracker, FallLocation, knockback_after_resistance};
+use crate::entity::combat::{
+    CombatRules, CombatTracker, FallLocation, knockback_after_resistance, sync_hit_player_velocity,
+};
 use crate::entity::mob::neutral::find_by_uuid;
 use crate::entity::mob::{Mob, equipment::DEFAULT_EQUIPMENT_DROP_CHANCE};
 use crate::entity::player::statistics::{CustomStatistic, StatisticCategory};
@@ -2379,6 +2381,10 @@ impl LivingEntity {
         let effective_ai = caller.is_effective_ai() && !client_controlled;
 
         if client_controlled {
+            // Vanilla's tracker runs before the entities, so the rider gets a hit before this reset
+            if self.entity.velocity.load() != Vector3::default() {
+                sync_hit_player_velocity(caller, Vector3::default());
+            }
             self.entity.velocity.store(Vector3::default());
         } else if effective_ai && !caller.get_mob().is_some_and(|mob| mob.travel(caller)) {
             // A mob with its own travel, e.g. the allay, replaces the default one
