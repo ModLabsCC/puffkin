@@ -9,16 +9,11 @@ impl BedrockClient {
         }
 
         let world = player.world();
-        let block = world.get_block(&packet.position);
+        let (block, state_id) = world.get_block_and_state_id(&packet.position);
 
-        if block.item_id == 0 {
-            return;
-        }
-
-        let Some(item) = pumpkin_data::item::Item::from_id(block.item_id) else {
+        let Some(stack) = world.block_registry.get_clone_item_stack(block, state_id) else {
             return;
         };
-        let stack = ItemStack::new(1, item);
 
         let target_hotbar_slot = packet.max_slots as usize;
         if target_hotbar_slot >= 9 {

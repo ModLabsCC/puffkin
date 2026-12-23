@@ -14,15 +14,10 @@ impl JavaClient {
         let world = player.world();
         let (block, state_id) = world.get_block_and_state_id(&pick_item.pos);
 
-        if block.item_id == 0 {
-            // Invalid block id (blocks such as tall seagrass)
-            return;
-        }
-
-        let Some(item) = Item::from_id(block.item_id) else {
+        // Blocks such as tall seagrass have no item
+        let Some(mut stack) = world.block_registry.get_clone_item_stack(block, state_id) else {
             return;
         };
-        let mut stack = ItemStack::new(1, item);
         if player.gamemode.load() == GameMode::Creative && pick_item.include_data {
             if let Some(pumpkin_block) = world.block_registry.get_pumpkin_block(block.id) {
                 pumpkin_block.collect_pick_item_components(state_id, &mut stack);
