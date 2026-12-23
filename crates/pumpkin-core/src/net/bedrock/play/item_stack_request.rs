@@ -115,20 +115,15 @@ impl BedrockClient {
                             let index = (creative_item_id.0.saturating_sub(1)) as usize;
                             if index < pumpkin_data::bedrock_creative::CREATIVE_ENTRIES.len() {
                                 let entry = pumpkin_data::bedrock_creative::CREATIVE_ENTRIES[index];
-                                if let Some(mapping) =
-                                    pumpkin_data::item::JavaToBedrockItemMapping::from_bedrock(
-                                        entry.item_id,
-                                        entry.item_aux_value,
-                                    )
+                                if let Some(mut stack) =
+                                    stack_from_bedrock(entry.item_id, entry.item_aux_value)
                                 {
                                     // Bedrock `repetitions` represents how many stacks to create; use the item's max stack size
-                                    let max_stack =
-                                        ItemStack::static_new_java(1, mapping.java_item)
-                                            .get_max_stack_size();
-                                    let count = ((max_stack as u16) * (repetitions as u16))
+                                    let max_stack = stack.get_max_stack_size();
+                                    stack.item_count = ((max_stack as u16) * (repetitions as u16))
                                         .min(u8::MAX as u16)
                                         as u8;
-                                    created_item = Some(ItemStack::new(count, mapping.java_item));
+                                    created_item = Some(stack);
                                 } else {
                                     tracing::warn!(
                                         "Failed to map bedrock item id {} and data {} to Java item",

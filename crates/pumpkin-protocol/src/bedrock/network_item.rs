@@ -1,9 +1,15 @@
 use std::io::{Error, ErrorKind, Read, Write};
 use std::num::NonZero;
 
-use pumpkin_data::item::{BedrockItem, JavaToBedrockItemMapping};
+use pumpkin_data::data_component_impl::{
+    CustomNameImpl, EnchantmentsImpl, LoreImpl, PotionContentsImpl, StoredEnchantmentsImpl,
+};
+use pumpkin_data::item::{BedrockItem, Item, JavaToBedrockItemMapping};
 use pumpkin_data::item_stack::ItemStack;
-use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperBedrock};
+use pumpkin_data::potion::Potion;
+use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperBedrockLe, tag::NbtTag};
+use pumpkin_util::text::TextComponent;
+use pumpkin_util::translation::Locale;
 
 use crate::{
     codec::{var_int::VarInt, var_uint::VarUInt},
@@ -115,22 +121,228 @@ impl NetworkItemDescriptor {
             return VarUInt(0).write(writer);
         }
 
+        let buf = self.user_data()?;
+        VarUInt(buf.len() as u32).write(writer)?;
+        writer.write_all(&buf)
+    }
+
+    fn user_data(&self) -> Result<Vec<u8>, Error> {
         let mut buf = Vec::new();
         if self.nbt_data.is_empty() {
             (0i16).write(&mut buf)?;
         } else {
             (-1i16).write(&mut buf)?;
             (1i8).write(&mut buf)?;
-            self.nbt_data.clone().write_to_writer_bedrock(&mut buf)?;
+            buf.write_all(&self.nbt_data.clone().write_bedrock_le())?;
         }
         write_user_data_strings(&mut buf, &self.place_on_blocks)?;
         write_user_data_strings(&mut buf, &self.destroy_blocks)?;
         if self.id.0 == i32::from(BedrockItem::SHIELD.id) {
             self.shield_blocking_tick.write(&mut buf)?;
         }
-        VarUInt(buf.len() as u32).write(writer)?;
-        writer.write_all(&buf)
+        Ok(buf)
     }
+}
+
+/// Potion names by their Bedrock aux value. Tipped arrows use the next higher value.
+const BEDROCK_POTIONS: [&str; 49] = [
+    "water",
+    "mundane",
+    "long_mundane",
+    "thick",
+    "awkward",
+    "night_vision",
+    "long_night_vision",
+    "invisibility",
+    "long_invisibility",
+    "leaping",
+    "long_leaping",
+    "strong_leaping",
+    "fire_resistance",
+    "long_fire_resistance",
+    "swiftness",
+    "long_swiftness",
+    "strong_swiftness",
+    "slowness",
+    "long_slowness",
+    "water_breathing",
+    "long_water_breathing",
+    "healing",
+    "strong_healing",
+    "harming",
+    "strong_harming",
+    "poison",
+    "long_poison",
+    "strong_poison",
+    "regeneration",
+    "long_regeneration",
+    "strong_regeneration",
+    "strength",
+    "long_strength",
+    "strong_strength",
+    "weakness",
+    "long_weakness",
+    "wither",
+    "turtle_master",
+    "long_turtle_master",
+    "strong_turtle_master",
+    "slow_falling",
+    "long_slow_falling",
+    "strong_slowness",
+    "wind_charged",
+    "weaving",
+    "oozing",
+    "infested",
+    "freezing",
+    "long_freezing",
+];
+
+/// Enchantment names by their Bedrock id.
+const BEDROCK_ENCHANTMENTS: [&str; 42] = [
+    "protection",
+    "fire_protection",
+    "feather_falling",
+    "blast_protection",
+    "projectile_protection",
+    "thorns",
+    "respiration",
+    "depth_strider",
+    "aqua_affinity",
+    "sharpness",
+    "smite",
+    "bane_of_arthropods",
+    "knockback",
+    "fire_aspect",
+    "looting",
+    "efficiency",
+    "silk_touch",
+    "unbreaking",
+    "fortune",
+    "power",
+    "punch",
+    "flame",
+    "infinity",
+    "luck_of_the_sea",
+    "lure",
+    "frost_walker",
+    "mending",
+    "binding_curse",
+    "vanishing_curse",
+    "impaling",
+    "riptide",
+    "loyalty",
+    "channeling",
+    "multishot",
+    "piercing",
+    "quick_charge",
+    "soul_speed",
+    "swift_sneak",
+    "wind_burst",
+    "density",
+    "breach",
+    "lunge",
+];
+
+/// Whether the item stores its potion in the Bedrock aux value.
+const fn is_potion_item(item: &Item) -> bool {
+    item.id == Item::POTION.id
+        || item.id == Item::SPLASH_POTION.id
+        || item.id == Item::LINGERING_POTION.id
+}
+
+fn bedrock_aux_value(stack: &ItemStack, mapping: &JavaToBedrockItemMapping) -> VarUInt {
+    let is_tipped_arrow = stack.item.id == Item::TIPPED_ARROW.id;
+    let potion = (is_tipped_arrow || is_potion_item(stack.item))
+        .then(|| stack.get_data_component::<PotionContentsImpl>()?.potion_id)
+        .flatten()
+        .and_then(|id| Potion::from_id(u8::try_from(id).ok()?));
+    let aux_value =
+        potion.and_then(|potion| BEDROCK_POTIONS.iter().position(|name| *name == potion.name));
+    VarUInt(aux_value.map_or(mapping.bedrock_data, |aux_value| {
+        aux_value as u32 + u32::from(is_tipped_arrow)
+    }))
+}
+
+/// Creates one Java item for a Bedrock item, with the potion its aux value stands for.
+#[must_use]
+pub fn stack_from_bedrock(item_id: i16, aux_value: u32) -> Option<ItemStack> {
+    let item = JavaToBedrockItemMapping::from_bedrock(item_id, aux_value)?.java_item;
+    let (item, potion_aux) = if is_potion_item(item) {
+        (item, aux_value)
+    } else if item.id == Item::ARROW.id && aux_value > 0 {
+        (&Item::TIPPED_ARROW, aux_value - 1)
+    } else {
+        return Some(ItemStack::new(1, item));
+    };
+    let mut stack = ItemStack::new(1, item);
+    if let Some(potion) = BEDROCK_POTIONS
+        .get(potion_aux as usize)
+        .and_then(|name| Potion::from_name(name))
+    {
+        stack.set_data_component(PotionContentsImpl {
+            potion_id: Some(i32::from(potion.id)),
+            custom_color: None,
+            custom_effects: Vec::new(),
+            custom_name: None,
+        });
+    }
+    Some(stack)
+}
+
+/// Returns the Bedrock id of an enchantment, if Bedrock has it.
+#[must_use]
+pub fn bedrock_enchantment_id(name: &str) -> Option<i16> {
+    let name = name.strip_prefix("minecraft:").unwrap_or(name);
+    BEDROCK_ENCHANTMENTS
+        .iter()
+        .position(|enchantment| *enchantment == name)
+        .map(|id| id as i16)
+}
+
+/// Converts the item's name, lore and enchantments to Bedrock item NBT.
+fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
+    let legacy_text = |text: &TextComponent| text.0.to_bedrock_legacy(Locale::EnUs);
+    let mut root = NbtCompound::new();
+
+    let mut display = NbtCompound::new();
+    if let Some(custom_name) = stack.get_data_component::<CustomNameImpl>() {
+        display.put_string("Name", legacy_text(&custom_name.name));
+    }
+    if let Some(lore) = stack.get_data_component::<LoreImpl>()
+        && !lore.lines.is_empty()
+    {
+        let lines = lore
+            .lines
+            .iter()
+            .map(|line| NbtTag::String(legacy_text(line).into()));
+        display.put_list("Lore", lines.collect());
+    }
+    if !display.is_empty() {
+        root.put_compound("display", display);
+    }
+
+    let enchantments = stack
+        .get_data_component::<EnchantmentsImpl>()
+        .map(|component| &component.enchantment);
+    let stored_enchantments = stack
+        .get_data_component::<StoredEnchantmentsImpl>()
+        .map(|component| &component.enchantment);
+    let enchantments: Vec<_> = enchantments
+        .into_iter()
+        .chain(stored_enchantments)
+        .flat_map(|enchantments| enchantments.iter())
+        .filter_map(|(enchantment, level)| {
+            let mut entry = NbtCompound::new();
+            entry.put_short("id", bedrock_enchantment_id(enchantment.name)?);
+            entry.put_short("lvl", i16::try_from(*level).unwrap_or(i16::MAX));
+            Some(NbtTag::Compound(entry))
+        })
+        .collect();
+    if !enchantments.is_empty() {
+        root.put_list("ench", enchantments);
+    }
+
+    Nbt::from(root)
 }
 
 impl From<&ItemStack> for NetworkItemDescriptor {
@@ -143,9 +355,9 @@ impl From<&ItemStack> for NetworkItemDescriptor {
                 |mapping| Self {
                     id: VarInt::from(mapping.bedrock_item.id),
                     stack_size: stack.item_count as u16,
-                    aux_value: VarUInt(mapping.bedrock_data),
+                    aux_value: bedrock_aux_value(stack, mapping),
                     block_runtime_id: VarInt::from(mapping.bedrock_block_state),
-                    nbt_data: Nbt::default(),
+                    nbt_data: bedrock_item_nbt(stack),
                     place_on_blocks: Vec::default(),
                     destroy_blocks: Vec::default(),
                     shield_blocking_tick: 0,
@@ -256,9 +468,9 @@ impl From<&ItemStack> for ItemStackWrapper {
                 |mapping| Self {
                     id: mapping.bedrock_item.id,
                     stack_size: stack.item_count as u16,
-                    aux_value: VarUInt(mapping.bedrock_data),
+                    aux_value: bedrock_aux_value(stack, mapping),
                     block_runtime_id: VarInt::from(mapping.bedrock_block_state),
-                    nbt_data: Nbt::default(),
+                    nbt_data: bedrock_item_nbt(stack),
                     place_on_blocks: Vec::default(),
                     destroy_blocks: Vec::default(),
                     shield_blocking_tick: 0,
@@ -347,25 +559,17 @@ impl PacketRead for NetworkItemStackDescriptor {
 
 impl From<&ItemStack> for NetworkItemStackDescriptor {
     fn from(stack: &ItemStack) -> Self {
-        if stack.is_empty() {
-            Self::default()
-        } else {
-            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().id).map_or(
-                Self::default(),
-                |mapping| {
-                    // Empty NBT followed by empty can-place and can-destroy lists.
-                    let extra_data = vec![0; 10];
-
-                    Self {
-                        id: mapping.bedrock_item.id,
-                        stack_size: stack.item_count as u16,
-                        aux_value: VarUInt(mapping.bedrock_data),
-                        block_runtime_id: VarUInt(mapping.bedrock_block_state as u32),
-                        extra_data,
-                        net_id: Some(stack.uid),
-                    }
-                },
-            )
+        let descriptor = NetworkItemDescriptor::from(stack);
+        if descriptor.id.0 == 0 {
+            return Self::default();
+        }
+        Self {
+            id: descriptor.id.0 as i16,
+            stack_size: descriptor.stack_size,
+            aux_value: descriptor.aux_value,
+            block_runtime_id: VarUInt(descriptor.block_runtime_id.0 as u32),
+            extra_data: descriptor.user_data().unwrap_or_default(),
+            net_id: Some(stack.uid),
         }
     }
 }
@@ -651,7 +855,7 @@ fn read_user_data(
     let nbt_version = i16::read(&mut cursor)?;
     let nbt_data = if nbt_version == -1 {
         let _version = i8::read(&mut cursor)?;
-        let mut nbt_reader = NbtReadHelperBedrock::new(&mut cursor);
+        let mut nbt_reader = NbtReadHelperBedrockLe::new(&mut cursor);
         Nbt::read(&mut nbt_reader)
             .map_err(|error| Error::new(std::io::ErrorKind::InvalidData, error))?
     } else {
@@ -674,6 +878,8 @@ fn read_user_data(
 
 #[cfg(test)]
 mod tests {
+    use pumpkin_data::Enchantment;
+
     use super::*;
 
     #[test]
@@ -698,5 +904,41 @@ mod tests {
             ContainerName::try_from(71).unwrap(),
             ContainerName::VirtualContainer
         );
+    }
+
+    #[test]
+    fn item_names_and_enchantments_use_fixed_width_nbt() {
+        let mut stack = ItemStack::new(1, &Item::GOLDEN_APPLE);
+        stack.set_data_component(LoreImpl {
+            lines: vec![TextComponent::text("a")],
+        });
+        stack.set_data_component(EnchantmentsImpl {
+            enchantment: vec![(&Enchantment::SWEEPING_EDGE, 3), (&Enchantment::MENDING, 1)].into(),
+        });
+        let extra_data = NetworkItemStackDescriptor::from(&stack).extra_data;
+
+        assert_eq!(&extra_data[..6], b"\xff\xff\x01\x0a\0\0");
+        for tag in [
+            &b"\x09\x04\0Lore\x08\x01\0\0\0\x01\0a"[..],
+            &b"\x09\x04\0ench\x0a\x01\0\0\0"[..],
+            &b"\x02\x02\0id\x1a\0"[..],
+        ] {
+            assert!(extra_data.windows(tag.len()).any(|bytes| bytes == tag));
+        }
+        assert!(read_user_data(extra_data, false).is_ok());
+    }
+
+    #[test]
+    fn potions_keep_their_bedrock_aux_value() {
+        for (item, aux_value) in [
+            (BedrockItem::SPLASH_POTION, 21),
+            (BedrockItem::POTION, 48),
+            (BedrockItem::ARROW, 22),
+        ] {
+            let stack = stack_from_bedrock(item.id, aux_value).unwrap();
+            let descriptor = NetworkItemDescriptor::from(&stack);
+            assert_eq!(descriptor.id.0, i32::from(item.id));
+            assert_eq!(descriptor.aux_value.0, aux_value);
+        }
     }
 }
