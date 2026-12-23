@@ -477,6 +477,11 @@ impl AbstractMinecart {
 }
 
 impl EntityBase for AbstractMinecart {
+    fn get_pick_result(&self) -> Option<ItemStack> {
+        let item = self.minecart_type().item().unwrap_or(&Item::MINECART);
+        Some(ItemStack::new(1, item))
+    }
+
     /// Vanilla `AbstractMinecart.getDefaultGravity`.
     fn get_gravity(&self) -> f64 {
         if self.vehicle.entity.is_in_water() {

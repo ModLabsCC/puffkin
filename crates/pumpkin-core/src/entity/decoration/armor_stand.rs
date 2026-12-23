@@ -250,6 +250,10 @@ impl ArmorStandEntity {
 }
 
 impl EntityBase for ArmorStandEntity {
+    fn get_pick_result(&self) -> Option<ItemStack> {
+        Some(ItemStack::new(1, &Item::ARMOR_STAND))
+    }
+
     fn ignore_explosion(
         &self,
         explosion: &crate::world::Explosion<'_>,

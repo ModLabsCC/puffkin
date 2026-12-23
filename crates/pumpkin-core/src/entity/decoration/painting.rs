@@ -213,6 +213,10 @@ impl PaintingEntity {
 }
 
 impl EntityBase for PaintingEntity {
+    fn get_pick_result(&self) -> Option<ItemStack> {
+        Some(ItemStack::new(1, &Item::PAINTING))
+    }
+
     fn ignore_explosion(
         &self,
         explosion: &crate::world::Explosion<'_>,

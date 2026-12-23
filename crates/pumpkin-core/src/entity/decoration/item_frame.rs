@@ -250,15 +250,6 @@ impl ItemFrameEntity {
         stack
     }
 
-    pub fn get_pick_result(&self) -> ItemStack {
-        let framed_stack = self.get_item();
-        if framed_stack.is_empty() {
-            self.get_frame_item_stack_with_data()
-        } else {
-            framed_stack
-        }
-    }
-
     /// The comparator signal this frame produces.
     ///
     /// Vanilla: `getItem().isEmpty() ? 0 : getRotation() % 8 + 1`.
@@ -397,6 +388,15 @@ impl ItemFrameEntity {
 }
 
 impl EntityBase for ItemFrameEntity {
+    fn get_pick_result(&self) -> Option<ItemStack> {
+        let framed_stack = self.get_item();
+        Some(if framed_stack.is_empty() {
+            self.get_frame_item_stack_with_data()
+        } else {
+            framed_stack
+        })
+    }
+
     fn on_remove(&self, reason: crate::entity::RemovalReason) {
         if reason.should_destroy() {
             self.remove_framed_map(&mut self.displayed_item());

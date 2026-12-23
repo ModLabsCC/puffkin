@@ -172,6 +172,10 @@ impl CushionEntity {
 }
 
 impl EntityBase for CushionEntity {
+    fn get_pick_result(&self) -> Option<ItemStack> {
+        Some(ItemStack::new(1, Self::item_for_color(self.color())))
+    }
+
     fn ignore_explosion(
         &self,
         explosion: &crate::world::Explosion<'_>,
