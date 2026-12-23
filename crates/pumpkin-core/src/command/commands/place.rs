@@ -18,6 +18,7 @@ use crate::command::argument_types::coordinates::block_pos::BlockPosArgumentType
 use crate::command::argument_types::core::integer::IntegerArgumentType;
 use crate::command::argument_types::identifier::IdentifierArgumentType;
 use crate::command::argument_types::registry_id::RegistryIdArgumentType;
+use crate::command::argument_types::resource_or_tag::{ERROR_UNKNOWN_RESOURCE, STRUCTURE_REGISTRY};
 use crate::command::argument_types::template::TemplateNameArgumentType;
 use crate::command::context::command_context::CommandContext;
 use crate::command::errors::error_types::CommandErrorType;
@@ -51,14 +52,17 @@ static JIGSAW_FAILED: CommandErrorType<1> = CommandErrorType::new(
     translation::java::COMMANDS_PLACE_JIGSAW_FAILED,
     "commands.place.jigsaw.failed",
 );
-static STRUCTURE_INVALID: CommandErrorType<1> = CommandErrorType::new(
-    translation::java::COMMANDS_PLACE_STRUCTURE_INVALID,
-    "commands.place.structure.invalid",
+static STRUCTURE_FAILED: CommandErrorType<0> = CommandErrorType::new(
+    translation::java::COMMANDS_PLACE_STRUCTURE_FAILED,
+    translation::java::COMMANDS_PLACE_STRUCTURE_FAILED,
 );
-static FEATURE_INVALID: CommandErrorType<1> = CommandErrorType::new(
-    translation::java::COMMANDS_PLACE_FEATURE_INVALID,
-    "commands.place.feature.invalid",
+/// `ResourceOrIdArgument.ERROR_NO_SUCH_ELEMENT`
+static FEATURE_INVALID: CommandErrorType<2> = CommandErrorType::new(
+    translation::java::ARGUMENT_RESOURCE_OR_ID_NO_SUCH_ELEMENT,
+    translation::java::ARGUMENT_RESOURCE_OR_ID_NO_SUCH_ELEMENT,
 );
+
+const FEATURE_REGISTRY: &str = "minecraft:worldgen/feature";
 
 const CHUNK_DIM: i32 = 16;
 
@@ -279,7 +283,10 @@ impl CommandExecutor for PlaceStructureExecutor {
         let structure_name = structure_id.to_string();
 
         let key = StructureKeys::from_name(&structure_name).ok_or_else(|| {
-            STRUCTURE_INVALID.create_without_context(TextComponent::text(structure_name.clone()))
+            ERROR_UNKNOWN_RESOURCE.create_without_context(
+                TextComponent::text(structure_name.clone()),
+                TextComponent::text(STRUCTURE_REGISTRY.to_string()),
+            )
         })?;
 
         let structure = Structure::get(&key);
@@ -296,14 +303,12 @@ impl CommandExecutor for PlaceStructureExecutor {
             let settings = NoiseSettings::from_dimension(world_gen.dimension());
 
             if structure.structure_type == StructureType::Jigsaw {
-                let pool = structure.start_pool.ok_or_else(|| {
-                    STRUCTURE_INVALID
-                        .create_without_context(TextComponent::text(structure_name.clone()))
-                })?;
-                let size = structure.size.ok_or_else(|| {
-                    STRUCTURE_INVALID
-                        .create_without_context(TextComponent::text(structure_name.clone()))
-                })?;
+                let pool = structure
+                    .start_pool
+                    .ok_or_else(|| STRUCTURE_FAILED.create_without_context())?;
+                let size = structure
+                    .size
+                    .ok_or_else(|| STRUCTURE_FAILED.create_without_context())?;
 
                 let mut random = RandomGenerator::Legacy(LegacyRand::from_seed(seed));
                 let pool_alias_lookup =
@@ -377,10 +382,7 @@ impl CommandExecutor for PlaceStructureExecutor {
                         structure_key: Some(key),
                     },
                 )
-                .ok_or_else(|| {
-                    STRUCTURE_INVALID
-                        .create_without_context(TextComponent::text(structure_name.clone()))
-                })?;
+                .ok_or_else(|| STRUCTURE_FAILED.create_without_context())?;
 
                 let mut collector = position
                     .collector
@@ -551,18 +553,18 @@ impl CommandExecutor for PlaceFeatureExecutor {
         let feature_id = context.get_argument::<Identifier>("feature")?;
         let feature_name = feature_id.to_string();
 
-        let key = PlacedFeatureKey::from_name(&feature_name).ok_or_else(|| {
-            FEATURE_INVALID.create_without_context(TextComponent::text(feature_name.clone()))
-        })?;
+        let unknown_feature = || {
+            FEATURE_INVALID.create_without_context(
+                TextComponent::text(feature_name.clone()),
+                TextComponent::text(FEATURE_REGISTRY),
+            )
+        };
 
-        let placed = PLACED_FEATURES.get(&key).ok_or_else(|| {
-            FEATURE_INVALID.create_without_context(TextComponent::text(feature_name.clone()))
-        })?;
+        let key = PlacedFeatureKey::from_name(&feature_name).ok_or_else(unknown_feature)?;
+        let placed = PLACED_FEATURES.get(&key).ok_or_else(unknown_feature)?;
 
         let configured = match &placed.feature {
-            Feature::Named(name) => CONFIGURED_FEATURES.get(name).ok_or_else(|| {
-                FEATURE_INVALID.create_without_context(TextComponent::text(feature_name.clone()))
-            })?,
+            Feature::Named(name) => CONFIGURED_FEATURES.get(name).ok_or_else(unknown_feature)?,
             Feature::Inlined(f) => f.as_ref(),
         };
 
