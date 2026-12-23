@@ -30,6 +30,7 @@ use crate::plugin::server::server_command::ServerCommandEvent;
 use crate::server::{Server, ticker::Ticker};
 use plugin::server::server_load::{LoadType, ServerLoadEvent};
 use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_data::dimension::Dimension;
 use pumpkin_util::text::TextComponent;
 use pumpkin_util::text::color::{Color, NamedColor};
 use pumpkin_world::world_info::WorldInfoError;
@@ -529,6 +530,12 @@ impl PumpkinServer {
     }
 
     pub async fn start(&self) {
+        // The plugins have replaced the world generators by now, so the first chunks are theirs.
+        self.server
+            .get_world_from_dimension(&Dimension::OVERWORLD)
+            .set_initial_spawn()
+            .await;
+
         // Console input belongs to the process, so an embedded server leaves it to the host
         if self.standalone
             && self.server.advanced_config.commands.use_console

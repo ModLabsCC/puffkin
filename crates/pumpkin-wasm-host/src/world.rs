@@ -734,6 +734,7 @@ impl pumpkin::plugin::world::HostWorld for PluginHostState {
         new_info.spawn_z = location.pos.z;
         new_info.spawn_yaw = location.yaw;
         new_info.spawn_pitch = location.pitch;
+        new_info.initialized = true;
         world_ref.level_info.store(Arc::new(new_info));
         Ok(())
     }

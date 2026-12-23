@@ -77,6 +77,7 @@ impl CommandExecutor for SetWorldSpawnExecutor {
         new_info.spawn_z = new_position.0.z;
         new_info.spawn_yaw = new_yaw;
         new_info.spawn_pitch = new_pitch;
+        new_info.initialized = true;
 
         world.level_info.store(Arc::new(new_info));
         // Without this the new spawn point only lives in memory - it looks like it "worked" (the

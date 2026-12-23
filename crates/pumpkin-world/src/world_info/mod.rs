@@ -61,6 +61,9 @@ pub struct LevelData {
     pub difficulty: Difficulty,
     #[serde(default)]
     pub difficulty_locked: bool,
+    /// Vanilla `PrimaryLevelData.initialized`: false until a new world has its spawn.
+    #[serde(rename = "initialized", default = "default_initialized")]
+    pub initialized: bool,
     #[serde(default)]
     pub last_played: i64,
     #[serde(default = "default_level_name")]
@@ -180,6 +183,9 @@ fn default_data_packs() -> DataPacks {
 }
 const fn default_difficulty() -> Difficulty {
     DEFAULT_DIFFICULTY
+}
+const fn default_initialized() -> bool {
+    true
 }
 fn default_level_name() -> String {
     DEFAULT_LEVEL_NAME.to_string()
@@ -590,6 +596,7 @@ impl LevelData {
             data_version: MAXIMUM_SUPPORTED_WORLD_DATA_VERSION,
             difficulty: DEFAULT_DIFFICULTY,
             difficulty_locked: false,
+            initialized: true,
             last_played: -1,
             level_name: DEFAULT_LEVEL_NAME.to_string(),
             spawn_dimension: DEFAULT_SPAWN_DIMENSION.to_string(),
@@ -630,6 +637,7 @@ impl LevelData {
         let spawn_pos = generator.find_spawn_position();
         data.spawn_x = spawn_pos.0.x;
         data.spawn_z = spawn_pos.0.z;
+        data.initialized = false;
         data
     }
 

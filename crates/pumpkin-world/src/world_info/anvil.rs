@@ -272,6 +272,9 @@ fn level_data_from_nbt(data: &NbtCompound, seed: i64) -> LevelData {
             level_data.difficulty_locked = difficulty_locked;
         }
     }
+    if let Some(initialized) = data.get_bool("initialized") {
+        level_data.initialized = initialized;
+    }
     if let Some(last_played) = data.get_long("LastPlayed") {
         level_data.last_played = last_played;
     }
@@ -352,6 +355,8 @@ fn level_data_to_nbt(info: &LevelData, data: &mut NbtCompound) {
 }
 
 fn put_spawn(info: &LevelData, data: &mut NbtCompound) {
+    data.put_bool("initialized", info.initialized);
+
     // 26.2 spawn
     let mut spawn_comp = data.get_compound("spawn").cloned().unwrap_or_default();
     spawn_comp.put_string("dimension", info.spawn_dimension.clone());
@@ -1089,6 +1094,7 @@ mod test {
         original.level_name = "Round Trip".to_string();
         original.difficulty = Difficulty::Easy;
         original.difficulty_locked = true;
+        original.initialized = false;
         original.set_pos(16, -32);
         original.spawn_dimension = "minecraft:the_end".to_string();
         original.spawn_y = 64;
@@ -1187,6 +1193,7 @@ mod test {
             day_time: 1727,
             difficulty: Difficulty::Normal,
             difficulty_locked: false,
+            initialized: true,
             game_rules: GameRuleRegistry {
                 block_explosion_drop_decay: true,
                 command_block_output: true,
@@ -1337,6 +1344,20 @@ mod test {
         } else {
             panic!("Expected Compound generator settings");
         }
+    }
+
+    #[test]
+    fn a_saved_spawn_is_not_searched_again() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = TempDir::new()?;
+        let mut level_data = LEVEL_DAT.data.clone();
+        level_data.initialized = false;
+        AnvilLevelInfo.write_world_info(&level_data, directory.path())?;
+
+        level_data.initialized = true;
+        AnvilLevelInfo::write_spawn(&level_data, directory.path())?;
+        let loaded = AnvilLevelInfo.read_world_info(directory.path())?;
+        assert!(loaded.initialized);
+        Ok(())
     }
 
     #[test]
