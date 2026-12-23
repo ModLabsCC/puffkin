@@ -382,6 +382,7 @@ impl Server {
             rayon::ThreadPoolBuilder::new()
                 .num_threads(compute_threads)
                 .thread_name(|i| format!("Compute-{i}"))
+                .panic_handler(|payload| crate::crash::log_worker_panic(&*payload))
                 .build()
                 .map_err(|e| WorldInfoError::IoError(std::io::Error::other(e)))?,
         );
