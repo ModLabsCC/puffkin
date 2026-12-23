@@ -20,6 +20,8 @@ use crate::server::profiler::{
     world_infos,
 };
 
+mod menu;
+
 const DESCRIPTION: &str = "Measures and profiles the server.";
 const DEFAULT_SECONDS: i32 = 30;
 const ARG_SECONDS: &str = "seconds";
@@ -27,6 +29,11 @@ const ARG_MILLISECONDS: &str = "milliseconds";
 const LISTED_THREADS: usize = 10;
 const LISTED_FUNCTIONS: usize = 3;
 const LISTED_PHASES: usize = 4;
+const HEALTH_WINDOWS: [(&str, Duration); 3] = [
+    ("10 s", Duration::from_secs(10)),
+    ("1 min", Duration::from_mins(1)),
+    ("15 min", Duration::from_mins(15)),
+];
 
 const ALREADY_RUNNING_ERROR: LiteralCommandErrorType =
     LiteralCommandErrorType::new("A profile is already being recorded");
@@ -54,6 +61,7 @@ struct StartExecutor {
 
 impl CommandExecutor for StartExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
+        menu::close(&context.source);
         let seconds = if self.has_seconds {
             IntegerArgumentType::get(context, ARG_SECONDS)?
         } else {
@@ -155,6 +163,7 @@ struct StopExecutor {
 
 impl CommandExecutor for StopExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
+        menu::close(&context.source);
         if !context.server().profiler.stop_capture(self.discard) {
             return Err(NOT_RUNNING_ERROR.create_without_context());
         }
@@ -193,8 +202,15 @@ impl CommandExecutor for HealthExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let server = context.server();
         let profiler = &server.profiler;
-        for (name, seconds) in [("10 s", 10), ("1 min", 60), ("15 min", 900)] {
-            let ticks = profiler.ticks(Duration::from_secs(seconds));
+        let tps = profiler.tps(&server.tick_rate_manager) as i32;
+        if let Some(player) = context.source.as_player()
+            && player.as_java().is_some()
+        {
+            menu::show(server, &player);
+            return Ok(tps);
+        }
+        for (name, window) in HEALTH_WINDOWS {
+            let ticks = profiler.ticks(window);
             send_line(
                 &context.source,
                 format!("Last {name}: {}", tick_line(&ticks)),
@@ -229,7 +245,7 @@ impl CommandExecutor for HealthExecutor {
                 ),
             );
         }
-        Ok(profiler.tps(&server.tick_rate_manager) as i32)
+        Ok(tps)
     }
 }
 
@@ -237,6 +253,7 @@ struct ThreadsExecutor;
 
 impl CommandExecutor for ThreadsExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
+        menu::close(&context.source);
         let source = context.source.clone();
         context.server().runtime.spawn(async move {
             let mut meter = UsageMeter::default();
@@ -287,6 +304,7 @@ impl WorldsExecutor {
 
 impl CommandExecutor for WorldsExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
+        menu::close(&context.source);
         let server = context.server();
         let worlds = world_infos(server);
         for world in &worlds {
@@ -315,6 +333,7 @@ struct MonitorExecutor;
 
 impl CommandExecutor for MonitorExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
+        menu::close(&context.source);
         context.source.player_or_err()?;
         let server = context.server();
         let shown = context

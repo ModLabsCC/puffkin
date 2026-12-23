@@ -264,7 +264,7 @@ impl Profiler {
     fn monitor_bossbar(&self, server: &Server, uuid: Uuid) -> Bossbar {
         let ticks = self.ticks(RECENT);
         let usage = self.usage();
-        let load = ticks.mean_ms / tick_budget_ms(server);
+        let budget = tick_budget_ms(server);
         let mut bossbar = Bossbar::new(TextComponent::text(format!(
             "TPS {:.1}  |  {:.1} ms (max {:.0})  |  CPU {:.1} cores  |  RAM {}",
             self.tps(&server.tick_rate_manager),
@@ -276,13 +276,11 @@ impl Profiler {
                 .map_or_else(|| "?".to_owned(), format_bytes),
         )));
         bossbar.uuid = uuid;
-        bossbar.health = load.clamp(0.0, 1.0) as f32;
-        bossbar.color = if load >= 1.0 {
-            BossbarColor::Red
-        } else if load >= 0.75 {
-            BossbarColor::Yellow
-        } else {
-            BossbarColor::Green
+        bossbar.health = (ticks.mean_ms / budget).clamp(0.0, 1.0) as f32;
+        bossbar.color = match TickLoad::new(ticks.mean_ms, budget) {
+            TickLoad::Fine => BossbarColor::Green,
+            TickLoad::Busy => BossbarColor::Yellow,
+            TickLoad::Overloaded => BossbarColor::Red,
         };
         bossbar.division = BossbarDivisions::Notches10;
         bossbar
@@ -313,6 +311,28 @@ impl Profiler {
             monitor.bossbar = bossbar;
             true
         });
+    }
+}
+
+/// How much of the time limit a tick takes.
+#[derive(Clone, Copy)]
+pub enum TickLoad {
+    Fine,
+    Busy,
+    Overloaded,
+}
+
+impl TickLoad {
+    #[must_use]
+    pub fn new(ms: f64, budget_ms: f64) -> Self {
+        let load = ms / budget_ms;
+        if load >= 1.0 {
+            Self::Overloaded
+        } else if load >= 0.75 {
+            Self::Busy
+        } else {
+            Self::Fine
+        }
     }
 }
 

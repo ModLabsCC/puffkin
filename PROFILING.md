@@ -9,7 +9,7 @@ All commands need operator level 4 or the permission `pumpkin:command.profiler`.
 | Command | Result |
 | --- | --- |
 | `/profiler monitor` | Shows or hides a live bar with TPS, tick time, CPU and RAM |
-| `/profiler health` | TPS and tick times over 10 seconds, 1 minute and 15 minutes, CPU, RAM and the slowest tick |
+| `/profiler health` | TPS and tick times over 10 seconds, 1 minute and 15 minutes, CPU, RAM and the slowest tick. Opens a menu for Java players and prints text anywhere else |
 | `/profiler threads` | The busiest threads |
 | `/profiler worlds` | Players, entities, chunks and time per tick for each world |
 | `/profiler start [seconds]` | Records a profile, 30 seconds by default and 600 at most |

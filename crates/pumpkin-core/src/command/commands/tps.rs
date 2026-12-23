@@ -10,6 +10,16 @@ use crate::command::node::{CommandExecutor, CommandExecutorResult};
 const DESCRIPTION: &str = "Displays the server TPS and MSPT.";
 const PERMISSION: &str = "pumpkin:command.tps";
 
+pub(super) fn tps_color(tps: f64, max_tps: f64) -> NamedColor {
+    if tps >= max_tps * 0.9 {
+        NamedColor::Green
+    } else if tps >= max_tps * 0.75 {
+        NamedColor::Yellow
+    } else {
+        NamedColor::Red
+    }
+}
+
 struct TpsExecutor;
 
 impl CommandExecutor for TpsExecutor {
@@ -18,13 +28,7 @@ impl CommandExecutor for TpsExecutor {
         let mspt = server.get_mspt();
         let max_tps = f64::from(server.tick_rate_manager.tickrate());
         let tps = server.profiler.tps(&server.tick_rate_manager);
-        let tps_color = if tps >= max_tps * 0.9 {
-            NamedColor::Green
-        } else if tps >= max_tps * 0.75 {
-            NamedColor::Yellow
-        } else {
-            NamedColor::Red
-        };
+        let tps_color = tps_color(tps, max_tps);
 
         let message = TextComponent::text("TPS: ")
             .add_child(TextComponent::text(format!("{tps:.1}")).color_named(tps_color))
