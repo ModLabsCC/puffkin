@@ -106,10 +106,13 @@ impl LevelTime {
 
     #[must_use]
     pub fn for_dimension(dimension: &Dimension, level_data: &LevelData) -> Self {
+        let time_of_day = if *dimension == Dimension::OVERWORLD {
+            level_data.day_time
+        } else {
+            0
+        };
         let mut level_time = Self::new();
-        if *dimension == Dimension::OVERWORLD {
-            level_time.load_from(level_data.day_time, 0);
-        }
+        level_time.load_from(time_of_day, level_data.time);
         level_time
     }
 
