@@ -126,6 +126,9 @@ impl fmt::Debug for LocalMobCapCalculator {
     }
 }
 
+/// Players further away from a chunk's center don't keep mobs spawning in it.
+const MAX_SPAWN_DISTANCE_SQ: f64 = 16384.0;
+
 impl LocalMobCapCalculator {
     fn for_world(world: &World) -> Self {
         let players = world.players.load();
@@ -197,7 +200,7 @@ impl LocalMobCapCalculator {
             for p in active_players.iter() {
                 if (chunk_pos.x - p.chunk_pos.x).abs() <= 9
                     && (chunk_pos.y - p.chunk_pos.y).abs() <= 9
-                    && Self::calc_distance(chunk_pos, &p.pos) < 16384.0
+                    && Self::calc_distance(chunk_pos, &p.pos) < MAX_SPAWN_DISTANCE_SQ
                 {
                     players.push(p.entity_id);
                 }
@@ -207,7 +210,7 @@ impl LocalMobCapCalculator {
                 if player.gamemode.load() == GameMode::Spectator {
                     continue;
                 }
-                if Self::calc_distance(chunk_pos, &player.position()) < 16384.0 {
+                if Self::calc_distance(chunk_pos, &player.position()) < MAX_SPAWN_DISTANCE_SQ {
                     players.push(player.entity_id());
                 }
             }
@@ -1273,6 +1276,17 @@ pub fn is_valid_empty_spawn_block(
         return false;
     }
     !is_block_dangerous(entity_type, state)
+}
+
+/// Vanilla `ChunkMap.anyPlayerCloseEnoughForSpawning`.
+#[must_use]
+pub(crate) fn any_player_close_enough_for_spawning(world: &World, pos: &BlockPos) -> bool {
+    let chunk_pos = pos.chunk_position();
+    world.players.load().iter().any(|player| {
+        !player.is_spectator()
+            && LocalMobCapCalculator::calc_distance(chunk_pos, &player.position())
+                < MAX_SPAWN_DISTANCE_SQ
+    })
 }
 
 #[must_use]

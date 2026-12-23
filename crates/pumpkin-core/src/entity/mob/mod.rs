@@ -3842,6 +3842,10 @@ impl<T: Mob + Send + 'static> EntityBase for T {
 
     fn init_data_tracker(&self) {
         self.mob_init_data_tracker();
+        // Vanilla picks up the spawn equipment in the first tick's `detectEquipmentUpdates`.
+        self.get_mob_entity()
+            .living_entity
+            .apply_current_equipment_attribute_modifiers();
     }
 
     fn set_variant_name(&self, name: &str) {
