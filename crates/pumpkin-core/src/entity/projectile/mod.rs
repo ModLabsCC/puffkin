@@ -1,6 +1,7 @@
 use super::{Entity, EntityBase, living::LivingEntity};
 use crate::block::blocks::bubble_column;
 use crate::entity::projectile_deflection::{ProjectileDeflection, deflect};
+use crate::plugin::api::events::entity::projectile_hit::ProjectileHitEvent;
 use crate::server::Server;
 use crate::world::World;
 use crate::world::game_event::GameEventContext;
@@ -250,8 +251,23 @@ pub enum HitOutcome {
     Hit,
     /// The target turned the projectile away instead.
     Deflected,
-    /// The block was gone by the time the projectile got there.
+    /// The block was gone by the time the projectile got there, or a plugin let it pass the entity.
     Ignored,
+}
+
+/// Fires [`ProjectileHitEvent`] and returns whether a plugin cancelled it.
+fn is_hit_cancelled(projectile: &Entity, world: &World, hit: &ProjectileHit) -> bool {
+    let hit_entity_id = match hit {
+        ProjectileHit::Entity { entity, .. } => Some(entity.get_entity().entity_id),
+        ProjectileHit::Block { .. } => None,
+    };
+    let event = ProjectileHitEvent::new(projectile.entity_id, hit.hit_pos(), hit_entity_id);
+    world.server.upgrade().is_some_and(|server| {
+        server
+            .plugin_manager
+            .fire_blocking(&server, event)
+            .cancelled
+    })
 }
 
 /// Deflects the projectile off an entity that deflects projectiles, otherwise hits the target.
@@ -261,8 +277,21 @@ pub fn hit_target_or_deflect_self(
     server: &Server,
 ) -> HitOutcome {
     let world = projectile.get_entity().world.load();
+    if let ProjectileHit::Block {
+        pos,
+        world_border: false,
+        ..
+    } = &hit
+        && world.get_block_state(pos).is_air()
+    {
+        return HitOutcome::Ignored;
+    }
+    let cancelled = is_hit_cancelled(projectile.get_entity(), &world, &hit);
     match &hit {
         ProjectileHit::Entity { entity, .. } => {
+            if cancelled {
+                return HitOutcome::Ignored;
+            }
             let deflection = entity.deflection(projectile);
             if deflection != ProjectileDeflection::None {
                 if let Some(owner) = projectile.get_projectile_owner()
@@ -281,14 +310,9 @@ pub fn hit_target_or_deflect_self(
                 return HitOutcome::Deflected;
             }
         }
-        ProjectileHit::Block {
-            pos, world_border, ..
-        } => {
-            if !world_border {
-                if world.get_block_state(pos).is_air() {
-                    return HitOutcome::Ignored;
-                }
-            } else if projectile.should_bounce_on_world_border()
+        ProjectileHit::Block { world_border, .. } => {
+            if *world_border
+                && projectile.should_bounce_on_world_border()
                 && deflect(
                     projectile,
                     ProjectileDeflection::Reverse,
@@ -304,11 +328,17 @@ pub fn hit_target_or_deflect_self(
             }
         }
     }
-    on_hit(projectile, hit, server);
+    on_hit(projectile, hit, server, cancelled);
     HitOutcome::Hit
 }
 
-fn on_hit(projectile: &dyn EntityBase, hit: ProjectileHit, server: &Server) {
+/// `block_reaction_cancelled` keeps the hit block from reacting to the projectile.
+fn on_hit(
+    projectile: &dyn EntityBase,
+    hit: ProjectileHit,
+    server: &Server,
+    block_reaction_cancelled: bool,
+) {
     let world = projectile.get_entity().world.load();
     // Hit callbacks can discard the projectile before its landing event is delivered.
     let mut context = GameEventContext::new(Some(projectile), None);
@@ -322,10 +352,12 @@ fn on_hit(projectile: &dyn EntityBase, hit: ProjectileHit, server: &Server) {
             (*hit_pos, None)
         }
         ProjectileHit::Block { pos, hit_pos, .. } => {
-            let (block, state) = world.get_block_and_state(pos);
-            world
-                .block_registry
-                .on_projectile_hit(block, &world, projectile, pos, state, hit_pos, server);
+            if !block_reaction_cancelled {
+                let (block, state) = world.get_block_and_state(pos);
+                world
+                    .block_registry
+                    .on_projectile_hit(block, &world, projectile, pos, state, hit_pos, server);
+            }
             (pos.to_centered_f64(), Some(*pos))
         }
     };
