@@ -1,9 +1,15 @@
 use pumpkin_data::{
-    Block, Enchantment,
-    block_properties::{OakTrapdoorLikeProperties, RespawnAnchorLikeProperties},
+    Block, BlockDirection, Enchantment,
+    block_properties::{
+        CampfireLikeProperties, CandleCakeProperties, CandleLikeProperties,
+        OakTrapdoorLikeProperties, RespawnAnchorLikeProperties,
+    },
+    data_component::DataComponent,
+    data_component_impl::PotionContentsImpl,
     entity::EntityType,
     item::Item,
     item_stack::ItemStack,
+    potion::Potion,
 };
 use pumpkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use pumpkin_util::{
@@ -11,7 +17,8 @@ use pumpkin_util::{
     math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
 };
 
-use crate::entity::EntityBase;
+use crate::entity::projectile::{ProjectileHit, splash_potion::SplashPotionEntity};
+use crate::entity::{Entity, EntityBase};
 use crate::server::server_test_manager::server_world;
 
 pub(super) async fn test_world_block_use_and_break(test: GameTestContext) -> GameTestResult<()> {
@@ -124,6 +131,63 @@ pub(super) async fn test_shulker_box_open_blocked(test: GameTestContext) -> Game
             Ok(())
         }
     })?;
+    Ok(())
+}
+
+/// A thrown water bottle puts out the block it hits and what is around the hit face.
+pub(super) async fn test_water_potion_douses_fires(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(5, 4, 5).await?;
+    test.build_floor(5, 5, &Block::NETHERRACK).await?;
+    let campfire = BlockPos::new(2, 1, 2);
+    let [candle, cake, fire] = [(1, 2), (2, 1), (3, 2)].map(|(x, z)| BlockPos::new(x, 2, z));
+    for position in [candle, cake, fire] {
+        test.set_block_default(&position.down(), &Block::NETHERRACK)
+            .await?;
+    }
+    let mut candle_props = CandleLikeProperties::default(&Block::CANDLE);
+    candle_props.lit = true;
+    let mut cake_props = CandleCakeProperties::default(&Block::CANDLE_CAKE);
+    cake_props.lit = true;
+    test.set_block(&candle, candle_props.to_state_id(&Block::CANDLE))
+        .await?;
+    test.set_block(&cake, cake_props.to_state_id(&Block::CANDLE_CAKE))
+        .await?;
+    test.set_block_default(&fire, &Block::FIRE).await?;
+    test.set_block_default(&campfire, &Block::CAMPFIRE).await?;
+
+    let world = server_world(&test)?;
+    let hit = test.absolute_pos(&campfire);
+    let hit_pos = hit.to_centered_f64();
+    let potion = SplashPotionEntity::new(Entity::new(world, hit_pos, &EntityType::SPLASH_POTION));
+    potion.set_item_stack(ItemStack::new_with_component(
+        1,
+        &Item::SPLASH_POTION,
+        vec![(
+            DataComponent::PotionContents,
+            Some(Box::new(PotionContentsImpl {
+                potion_id: Some(i32::from(Potion::WATER.id)),
+                custom_color: None,
+                custom_effects: Vec::new(),
+                custom_name: None,
+            })),
+        )],
+    ));
+    potion.on_hit(ProjectileHit::Block {
+        pos: hit,
+        face: BlockDirection::Up,
+        hit_pos,
+        normal: Vector3::new(0.0, 1.0, 0.0),
+        world_border: false,
+    });
+
+    let lit = [
+        CampfireLikeProperties::from_state_id(test.block_state_id(&campfire).await).lit,
+        CandleLikeProperties::from_state_id(test.block_state_id(&candle).await).lit,
+        CandleCakeProperties::from_state_id(test.block_state_id(&cake).await).lit,
+    ];
+    test.assert_true(lit == [false; 3], format!("Still lit: {lit:?}"))?;
+    test.assert_block_present(&fire, &Block::AIR).await?;
+    test.succeed();
     Ok(())
 }
 
