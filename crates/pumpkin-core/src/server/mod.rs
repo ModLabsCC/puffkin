@@ -26,7 +26,9 @@ use crate::{
 use arc_swap::ArcSwap;
 use connection_cache::{CachedBranding, CachedStatus};
 use key_store::KeyStore;
-use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_config::{
+    AdvancedConfiguration, BasicConfiguration, LoadConfiguration, PumpkinConfig, TelemetryConfig,
+};
 use pumpkin_data::{dimension::Dimension, translation};
 use pumpkin_profiler::scope::{self, Phase, Tag, WorldId};
 use pumpkin_util::permission::PermissionManager;
@@ -1072,6 +1074,21 @@ impl Server {
         }
         self.world_info_writer
             .write_world_info(&level_data, &self.basic_config.get_world_path())
+    }
+
+    /// Turns the whitelist on or off and saves the setting. Returns whether it was on before.
+    pub fn set_white_list(&self, enabled: bool) -> bool {
+        let previous = self.white_list.swap(enabled, Ordering::Relaxed);
+        if previous != enabled {
+            let config_dir =
+                std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            if let Err(err) =
+                PumpkinConfig::update(&config_dir, |config| config.basic.white_list = enabled)
+            {
+                warn!("Couldn't save white_list to the configuration file: {err}");
+            }
+        }
+        previous
     }
 
     // TODO: load off this thread into new state and swap it in at once, like vanilla

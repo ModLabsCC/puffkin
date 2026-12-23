@@ -67,8 +67,7 @@ struct OnExecutor;
 impl CommandExecutor for OnExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let server = context.source.server();
-        let previous = server.white_list.swap(true, Ordering::Relaxed);
-        if previous {
+        if server.set_white_list(true) {
             Err(ERROR_ALREADY_ON.create_without_context())
         } else {
             context.source.send_feedback(
@@ -89,8 +88,7 @@ struct OffExecutor;
 impl CommandExecutor for OffExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let server = context.source.server();
-        let previous = server.white_list.swap(false, Ordering::Relaxed);
-        if previous {
+        if server.set_white_list(false) {
             context.source.send_feedback(
                 pumpkin_macros::translate_cross!(
                     translation::java::COMMANDS_WHITELIST_DISABLED,

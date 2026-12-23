@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use toml_spanner::{Context, Failed, FromToml, Item};
 
 use std::path::PathBuf;
-use std::{fs, num::NonZero, path::Path};
+use std::{fs, io, num::NonZero, path::Path};
 use tracing::{debug, warn};
 
 /// Fun and experimental configuration options.
@@ -422,13 +422,7 @@ pub trait LoadConfiguration {
             let _ = fs::create_dir(config_dir);
         }
 
-        let mut path = config_dir.join(Self::get_path());
-        // Kept in place, because hosting tools may edit the file under its old name.
-        let legacy_path = config_dir.join(Self::get_legacy_path());
-        if !path.exists() && legacy_path.exists() {
-            path = legacy_path;
-        }
-
+        let path = Self::resolve_path(config_dir);
         let config = if path.exists() {
             let file_content = match fs::read_to_string(&path) {
                 Ok(content) => content,
@@ -502,6 +496,43 @@ pub trait LoadConfiguration {
 
         config.validate();
         config
+    }
+
+    /// Applies `change` to the configuration file and saves it, like vanilla's
+    /// `DedicatedServerSettings.update`. A file with invalid values is left as it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file can't be read or written, or has invalid values.
+    fn update(config_dir: &Path, change: impl FnOnce(&mut Self)) -> io::Result<()>
+    where
+        Self: Sized + Default + Serialize + for<'de> FromToml<'de>,
+    {
+        let path = Self::resolve_path(config_dir);
+        let (mut config, _, diagnostics) =
+            parse_configuration::<Self>(&fs::read_to_string(&path)?, &path);
+        // The last line only says what `load` falls back to.
+        if let Some((_, errors)) = diagnostics.split_last() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                errors.join("\n"),
+            ));
+        }
+        change(&mut config);
+        fs::write(&path, toml::to_string(&config).map_err(io::Error::other)?)
+    }
+
+    /// Returns the configuration file that is in use in the config directory.
+    #[must_use]
+    fn resolve_path(config_dir: &Path) -> PathBuf {
+        let path = config_dir.join(Self::get_path());
+        // Kept in place, because hosting tools may edit the file under its old name.
+        let legacy_path = config_dir.join(Self::get_legacy_path());
+        if !path.exists() && legacy_path.exists() {
+            legacy_path
+        } else {
+            path
+        }
     }
 
     /// Returns the path to the configuration file relative to the config directory.
