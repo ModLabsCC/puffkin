@@ -116,6 +116,18 @@ pub fn hanging_block(
     BlockPos::floored_v(position - hanging_offset(facing, width, height))
 }
 
+/// Moves a summoned or loaded hanging entity to its place in the block containing it, unless it
+/// is in its place already (vanilla `HangingEntity.recalculateBoundingBox`).
+fn settle_hanging_entity(entity: &super::Entity, facing: BlockDirection, width: u32, height: u32) {
+    let position = entity.pos.load();
+    let block = hanging_block(position, facing, width, height);
+    let settled = hanging_position(block, facing, width, height);
+    if settled.squared_distance_to_vec(&position) > 1.0e-6 {
+        let block = BlockPos::floored_v(position);
+        entity.set_pos(hanging_position(block, facing, width, height));
+    }
+}
+
 /// Vanilla `BlockAttachedEntity`: support is checked once `ticksSinceLastCheck` passes this.
 const CHECK_INTERVAL: u8 = 100;
 
@@ -204,6 +216,7 @@ mod tests {
     use crate::entity::{Entity, EntityBase};
     use pumpkin_data::dimension::Dimension;
     use pumpkin_data::entity::EntityType;
+    use pumpkin_data::painting_variant::PaintingVariant;
     use pumpkin_data::{Block, BlockDirection};
     use pumpkin_util::math::position::BlockPos;
     use pumpkin_util::math::vector3::Vector3;
@@ -249,6 +262,41 @@ mod tests {
         // The client's `BlockPos.containing` of that position would be a different block,
         // which is why the block itself is sent.
         assert_ne!(BlockPos::floored_v(position), block);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn summoned_hanging_entities_settle_in_their_block()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let block = BlockPos::new(3, 64, 5);
+        let summoned_at = Vector3::new(3.5, 64.0, 5.5);
+
+        let frame = ItemFrameEntity::new(Entity::new(
+            world.clone(),
+            summoned_at,
+            &EntityType::ITEM_FRAME,
+        ));
+        frame.set_facing(BlockDirection::East);
+        frame.init_data_tracker();
+        let expected = hanging_position(block, BlockDirection::East, 1, 1);
+        assert_eq!(frame.get_entity().pos.load(), expected);
+
+        let painting = PaintingEntity::new_with_variant(
+            Entity::new(world.clone(), summoned_at, &EntityType::PAINTING),
+            PaintingVariant::Bust,
+            (2, 2),
+        );
+        let expected = hanging_position(block, painting.facing(), 2, 2);
+        // The second call is a later chunk load, which must not move it again.
+        for _ in 0..2 {
+            painting.init_data_tracker();
+            assert_eq!(painting.entity.pos.load(), expected);
+        }
+
+        server.shutdown().await;
+        Ok(())
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

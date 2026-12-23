@@ -497,6 +497,7 @@ impl EntityBase for ItemFrameEntity {
         );
         self.fixed
             .store(nbt.get_bool("Fixed").unwrap_or(false), Ordering::Relaxed);
+        super::settle_hanging_entity(&self.entity, self.get_facing(), 1, 1);
     }
 
     fn get_entity(&self) -> &Entity {
@@ -547,6 +548,7 @@ impl EntityBase for ItemFrameEntity {
     }
 
     fn init_data_tracker(&self) {
+        super::settle_hanging_entity(&self.entity, self.get_facing(), 1, 1);
         let item_serializer = ItemStackSerializer::from(self.get_item());
         let rotation = self.get_rotation() as i32;
 

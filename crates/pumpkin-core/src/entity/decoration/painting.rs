@@ -160,6 +160,11 @@ impl PaintingEntity {
             .unwrap_or(BlockDirection::South)
     }
 
+    fn settle(&self) {
+        let (width, height) = self.dimensions();
+        super::settle_hanging_entity(&self.entity, self.facing(), width, height);
+    }
+
     /// The block the painting hangs in (vanilla `HangingEntity.pos`).
     fn hanging_block(&self, position: Vector3<f64>) -> BlockPos {
         let (width, height) = self.dimensions();
@@ -372,6 +377,7 @@ impl EntityBase for PaintingEntity {
                 .unwrap_or_else(|| self.dimensions());
             self.store_variant(raw_id, size);
         }
+        self.settle();
     }
 
     fn get_entity(&self) -> &Entity {
@@ -407,6 +413,7 @@ impl EntityBase for PaintingEntity {
     }
 
     fn init_data_tracker(&self) {
+        self.settle();
         self.sync_variant();
     }
 
