@@ -828,6 +828,10 @@ impl ItemBehaviour for FilledBucketItem {
         }
 
         let pos = hit.block_pos;
+        if world.is_in_spawn_protection(player, &pos) {
+            resync_bucket_hand(player, hand);
+            return;
+        }
         let direction = hit.direction;
         let is_sneaking = player.get_entity().is_sneaking();
 
