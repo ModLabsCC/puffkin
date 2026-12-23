@@ -379,7 +379,7 @@ jobs:
           mkdir -p dist
           EXT=""
           if [ "${{ runner.os }}" == "Windows" ]; then EXT=".exe"; fi
-          cp "target/release/pumpkin$EXT" "dist/${{ matrix.asset }}"
+          cp "target/release/blazekin$EXT" "dist/${{ matrix.asset }}"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
@@ -412,7 +412,7 @@ jobs:
       - name: Prepare artifact
         run: |
           mkdir -p dist
-          cp target/aarch64-linux-android/release/pumpkin dist/pumpkin-aarch64-android
+          cp target/aarch64-linux-android/release/blazekin dist/pumpkin-aarch64-android
       - uses: actions/upload-artifact@v7
         with:
           name: pumpkin-aarch64-android

@@ -112,6 +112,7 @@ data/*
 /assets/datapack/
 
 # project's configurations
+blazekin.toml
 pumpkin.toml
 nethernet-key.der
 .pumpkin-server-id

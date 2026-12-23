@@ -120,6 +120,10 @@ const MAX_VOICE_DISTANCE: f64 = 1_000_000.0;
 
 impl LoadConfiguration for PumpkinConfig {
     fn get_path() -> &'static Path {
+        Path::new("blazekin.toml")
+    }
+
+    fn get_legacy_path() -> &'static Path {
         Path::new("pumpkin.toml")
     }
 
@@ -392,7 +396,12 @@ pub trait LoadConfiguration {
             let _ = fs::create_dir(config_dir);
         }
 
-        let path = config_dir.join(Self::get_path());
+        let mut path = config_dir.join(Self::get_path());
+        // Kept in place, because hosting tools may edit the file under its old name.
+        let legacy_path = config_dir.join(Self::get_legacy_path());
+        if !path.exists() && legacy_path.exists() {
+            path = legacy_path;
+        }
 
         let config = if path.exists() {
             let file_content = match fs::read_to_string(&path) {
@@ -471,6 +480,9 @@ pub trait LoadConfiguration {
 
     /// Returns the path to the configuration file relative to the config directory.
     fn get_path() -> &'static Path;
+
+    /// Returns the former path, which is still used when only that file exists.
+    fn get_legacy_path() -> &'static Path;
 
     /// Validates the configuration after loading or merging.
     fn validate(&self);

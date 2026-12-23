@@ -16,12 +16,12 @@ Use stable Rust with Cargo and a C toolchain. The build downloads Minecraft data
 
 ```sh
 cargo build --locked --release -p pumpkin
-install -Dm755 target/release/pumpkin "$HOME/blazekin-test/blazekin"
+install -Dm755 target/release/blazekin "$HOME/blazekin-test/blazekin"
 cd "$HOME/blazekin-test"
 ./blazekin --init-settings
 ```
 
-Review `pumpkin.toml` before starting `./blazekin`. Keep authentication enabled for shared servers. The Cargo package, executable output name, plugin interfaces and configuration filename retain upstream names. Existing configuration values take precedence. New configs disable upstream telemetry, release checks and server links. Java-only servers skip Bedrock key discovery.
+Review `blazekin.toml` before starting `./blazekin`. Keep authentication enabled for shared servers. An existing `pumpkin.toml` stays in use as long as there is no `blazekin.toml`. The Cargo packages, plugin interfaces and permission names retain upstream names. Existing configuration values take precedence. New configs disable upstream telemetry, release checks and server links. Java-only servers skip Bedrock key discovery.
 
 ## Hosting behavior
 
@@ -34,7 +34,7 @@ Review `pumpkin.toml` before starting `./blazekin`. Keep authentication enabled 
 
 Java players with [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) 2.6.x can talk to each other without a server plugin or any setup. Voice uses UDP on the same port number as Java, so firewalls and hosts have to forward that port for UDP as well as TCP.
 
-- `[networking.voice_chat]` in `pumpkin.toml` turns voice chat off, sets how far voices carry, and controls groups and recording.
+- `[networking.voice_chat]` in `blazekin.toml` turns voice chat off, sets how far voices carry, and controls groups and recording.
 - Set `address` to use a separate UDP port. Set `public_address` if clients reach voice through another host or port, which is needed behind a proxy such as Velocity.
 - The permissions `voicechat:speak`, `voicechat:listen` and `voicechat:groups` are allowed by default. A change applies within about a second.
 - Tunnels that only carry TCP cannot carry voice.

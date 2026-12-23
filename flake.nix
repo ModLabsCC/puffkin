@@ -28,7 +28,6 @@
           ...
         }:
         let
-          manifest = (lib.importTOML ./crates/pumpkin/Cargo.toml).package;
           workspace-manifest = (lib.importTOML ./Cargo.toml).workspace.package;
 
           # The vanilla datapack is not in the repository. The pumpkin-data build script
@@ -42,7 +41,7 @@
         in
         {
           packages.default = pkgs.rustPlatform.buildRustPackage {
-            pname = manifest.name;
+            pname = "blazekin";
             inherit (workspace-manifest) version;
 
             src = lib.cleanSource ./.;

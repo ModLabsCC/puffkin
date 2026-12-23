@@ -48,7 +48,7 @@ cp target/nextest/ci/junit.xml /out/
 [ "$tests" = passed ]
 cargo test --locked --workspace --doc
 
-cargo build --locked --release -p pumpkin --bin pumpkin
-install -m 755 "$CARGO_TARGET_DIR/release/pumpkin" /out/pumpkin-X64-Linux
+cargo build --locked --release -p pumpkin --bin blazekin
+install -m 755 "$CARGO_TARGET_DIR/release/blazekin" /out/blazekin-X64-Linux
 cd /out
-sha256sum pumpkin-X64-Linux > pumpkin-X64-Linux.sha256
+sha256sum blazekin-X64-Linux > blazekin-X64-Linux.sha256

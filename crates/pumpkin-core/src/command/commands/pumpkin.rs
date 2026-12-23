@@ -22,8 +22,8 @@ use crate::telemetry::{
     build_heartbeat_payload, resolve_identity_key, sign_telemetry_payload,
 };
 
-const DESCRIPTION: &str = "Display information about Pumpkin.";
-const PERMISSION: &str = "pumpkin:command.pumpkin";
+const DESCRIPTION: &str = "Display information about Blazekin.";
+const PERMISSION: &str = "pumpkin:command.blazekin";
 const ARG_SERVER_NAME: &str = "name";
 const DEFAULT_ACCOUNTS_URL: &str = "https://accounts.pumpkinmc.org";
 
@@ -289,7 +289,6 @@ fn fetch_sponsors_cached() -> TextComponent {
     TextComponent::text("Unable to load sponsors").color_named(NamedColor::Red)
 }
 
-#[expect(clippy::too_many_lines)]
 impl CommandExecutor for Executor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let locale = context.source.output.get_locale();
@@ -309,7 +308,7 @@ impl CommandExecutor for Executor {
         msg = msg.add_child(
             TextComponent::text(version_translation.clone())
                 .hover_event(HoverEvent::show_text(TextComponent::text(format!(
-                    "Commit: {GIT_HASH_FULL}\n\nClick to copy version\nRun /pumpkin contributors to see all contributors"
+                    "Commit: {GIT_HASH_FULL}\n\nClick to copy version\nRun /blazekin contributors to see all contributors"
                 ))))
                 .click_event(ClickEvent::CopyToClipboard {
                     value: Cow::from(version_translation.replace('\n', "")),
@@ -356,66 +355,13 @@ impl CommandExecutor for Executor {
                 .color_named(NamedColor::Gold),
         );
 
-        let github_translation =
-            get_translation_text("pumpkin:commands.pumpkin.github", locale, vec![]);
-        let github_hover_translation =
-            get_translation_text("pumpkin:commands.pumpkin.github.hover", locale, vec![]);
-        msg = msg.add_child(
-            TextComponent::text(github_translation)
-                .click_event(ClickEvent::OpenUrl {
-                    url: Cow::from("https://github.com/Pumpkin-MC/Pumpkin"),
-                })
-                .hover_event(HoverEvent::show_text(TextComponent::text(
-                    github_hover_translation,
-                )))
-                .color_named(NamedColor::Blue)
-                .bold()
-                .underlined(),
-        );
-
-        msg = msg.add_child(TextComponent::text("  "));
-
-        let website_translation =
-            get_translation_text("pumpkin:commands.pumpkin.website", locale, vec![]);
-        let website_hover_translation =
-            get_translation_text("pumpkin:commands.pumpkin.website.hover", locale, vec![]);
-        msg = msg.add_child(
-            TextComponent::text(website_translation)
-                .click_event(ClickEvent::OpenUrl {
-                    url: Cow::from("https://pumpkinmc.org/"),
-                })
-                .hover_event(HoverEvent::show_text(TextComponent::text(
-                    website_hover_translation,
-                )))
-                .color_named(NamedColor::Blue)
-                .bold()
-                .underlined(),
-        );
-
-        msg = msg.add_child(TextComponent::text("  "));
-
-        msg = msg.add_child(
-            TextComponent::text("[Sponsor]")
-                .click_event(ClickEvent::OpenUrl {
-                    url: Cow::from(SPONSOR_URL),
-                })
-                .hover_event(HoverEvent::show_text(TextComponent::text(format!(
-                    "Click to open {SPONSOR_URL}\nRun /pumpkin contributors to see active sponsors"
-                ))))
-                .rainbow()
-                .bold()
-                .underlined(),
-        );
-
-        msg = msg.add_child(TextComponent::text("  "));
-
         msg = msg.add_child(
             TextComponent::text("[Contributors]")
                 .click_event(ClickEvent::RunCommand {
-                    command: Cow::from("/pumpkin contributors"),
+                    command: Cow::from("/blazekin contributors"),
                 })
                 .hover_event(HoverEvent::show_text(TextComponent::text(
-                    "Click to run /pumpkin contributors",
+                    "Click to run /blazekin contributors",
                 )))
                 .color_named(NamedColor::Yellow)
                 .bold()
@@ -574,7 +520,7 @@ fn resolve_link_server_name(
         .filter(|s| !s.is_empty())
         .or_else(|| configured_name.map(str::trim).filter(|s| !s.is_empty()))
         .or_else(|| motd.map(str::trim).filter(|s| !s.is_empty()))
-        .unwrap_or("Pumpkin Server")
+        .unwrap_or("Blazekin Server")
         .to_string()
 }
 
@@ -628,7 +574,7 @@ fn format_link_success_message(
     if !telemetry_enabled {
         msg = msg.add_child(
             TextComponent::text(
-                "\n  Note: Telemetry is disabled in pumpkin.toml ([telemetry] enabled = false). Enable it to see live stats and crash reports.",
+                "\n  Note: Telemetry is disabled in the server configuration ([telemetry] enabled = false). Enable it to see live stats and crash reports.",
             )
             .color_named(NamedColor::Yellow),
         );
@@ -699,7 +645,7 @@ fn execute_link(context: &CommandContext, custom_name: Option<&str>) -> i32 {
     if !is_console_only(&context.source) {
         context.source.send_message(
             TextComponent::text(
-                "For security, `pumpkin link` can only be executed from the server console.",
+                "For security, `blazekin link` can only be executed from the server console.",
             )
             .color_named(NamedColor::Red),
         );
@@ -727,7 +673,7 @@ fn execute_link(context: &CommandContext, custom_name: Option<&str>) -> i32 {
 
     let Some(handle) = rt_handle else {
         context.source.send_message(
-            TextComponent::text("Unable to start async runtime for /pumpkin link.")
+            TextComponent::text("Unable to start async runtime for /blazekin link.")
                 .color_named(NamedColor::Red),
         );
         return 0;
@@ -787,7 +733,7 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
     ));
 
     dispatcher.register_with_aliases(
-        command("pumpkin", DESCRIPTION)
+        command("blazekin", DESCRIPTION)
             .requires(PERMISSION)
             .then(literal("contributors").executes(ContributorsExecutor))
             .then(
@@ -867,7 +813,7 @@ mod test {
         );
         assert_eq!(
             resolve_link_server_name(None, Some(""), Some("")),
-            "Pumpkin Server"
+            "Blazekin Server"
         );
     }
 

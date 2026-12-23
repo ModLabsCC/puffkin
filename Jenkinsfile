@@ -34,7 +34,7 @@ pipeline {
                     junit testResults: 'target/jenkins/junit.xml', allowEmptyResults: false
                 }
                 success {
-                    archiveArtifacts artifacts: 'target/jenkins/pumpkin-X64-Linux,target/jenkins/pumpkin-X64-Linux.sha256', fingerprint: true
+                    archiveArtifacts artifacts: 'target/jenkins/blazekin-X64-Linux,target/jenkins/blazekin-X64-Linux.sha256', fingerprint: true
                 }
             }
         }
@@ -44,7 +44,7 @@ pipeline {
             }
             steps {
                 // Only queues the build. The updater on this node installs it and undoes a failed start.
-                sh '/srv/blazekin-parity/update/deliver "$(git rev-parse HEAD)" target/jenkins/pumpkin-X64-Linux'
+                sh '/srv/blazekin-parity/update/deliver "$(git rev-parse HEAD)" target/jenkins/blazekin-X64-Linux'
             }
         }
     }

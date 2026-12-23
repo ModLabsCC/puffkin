@@ -146,11 +146,12 @@ pub async fn check_for_updates_from_url(
 /// Builds the chat message sent to operators when a new Pumpkin update is available.
 #[must_use]
 pub fn build_update_notification_message(release: &GitHubRelease) -> TextComponent {
-    TextComponent::text("[Pumpkin] ")
+    TextComponent::text("[Blazekin] ")
         .color_named(NamedColor::Gold)
         .bold()
         .add_child(
-            TextComponent::text("A new update is available: ").color_named(NamedColor::Yellow),
+            TextComponent::text("A new upstream release is available: ")
+                .color_named(NamedColor::Yellow),
         )
         .add_child(
             TextComponent::text(release.tag_name.clone())
@@ -217,7 +218,7 @@ pub fn start_update_checker(server: &Arc<Server>) {
         match result {
             Ok(Some(release)) => {
                 warn!(
-                    "A new version of Pumpkin is available: {} (current: {}). Download it at {}",
+                    "A new upstream release is available: {} (current: {}). Download it at {}",
                     TextComponent::text(release.tag_name.clone())
                         .color_named(NamedColor::Green)
                         .to_pretty_console(),
@@ -241,10 +242,10 @@ pub fn start_update_checker(server: &Arc<Server>) {
                 let _ = server_task.available_update.set(release);
             }
             Ok(None) => {
-                debug!("Pumpkin is up to date ({CARGO_PKG_VERSION}).");
+                debug!("Up to date with the latest upstream release ({CARGO_PKG_VERSION}).");
             }
             Err(err) => {
-                debug!("Failed to check for Pumpkin updates: {err}");
+                debug!("Failed to check for upstream releases: {err}");
             }
         }
     });

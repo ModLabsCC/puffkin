@@ -339,7 +339,7 @@ pub fn verify_pumpkin_wasm(wasm_bytes: &[u8], public_key_hex: &str) -> Verificat
             is_valid: false,
             is_signed: false,
             error: Some(
-                "WASM does not contain Pumpkin Market metadata or standard wasm_signature custom sections."
+                "WASM does not contain marketplace metadata or standard wasm_signature custom sections."
                     .into(),
             ),
             metadata: None,

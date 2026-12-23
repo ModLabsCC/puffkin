@@ -19,7 +19,7 @@ CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
 export PYTHONPATH="$BLAZEFOLIA/rust/verification"
 export MALLOC_ARENA_MAX=4
 python3 benchmarks/hosting.py \
-  --blazekin "$BLAZEKIN/target/release/pumpkin" \
+  --blazekin "$BLAZEKIN/target/release/blazekin" \
   --pumpkin "$PUMPKIN/target/release/pumpkin" \
   --blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" \
   --server-cpus 0-17 --bot-cpus 18-29 --parallel --extended \
@@ -44,7 +44,7 @@ Without `--parallel` the engines run sequentially on the same assigned CPUs. Use
 Run one family at a time with no other processes using the same server image. Use the same environment and CPU set for each run.
 
 ```sh
-python3 benchmarks/idle.py blazekin "$BLAZEKIN/target/release/pumpkin"
+python3 benchmarks/idle.py blazekin "$BLAZEKIN/target/release/blazekin"
 python3 benchmarks/idle.py pumpkin "$PUMPKIN/target/release/pumpkin"
 python3 benchmarks/idle.py blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" --accept-eula
 ```
@@ -54,7 +54,7 @@ By default four processes share CPUs 0–7. They start sequentially in separate 
 ## Time to first server-list reply
 
 ```sh
-taskset -c 0-1 python3 benchmarks/startup.py "$PUMPKIN/target/release/pumpkin" "$BLAZEKIN/target/release/pumpkin"
+taskset -c 0-1 python3 benchmarks/startup.py "$PUMPKIN/target/release/pumpkin" "$BLAZEKIN/target/release/blazekin"
 ```
 
 This launches each Rust server ten times, alternating order and using new directories. It checks a Java status request over loopback after the ready log. The timer includes writing the minimal TOML file, process startup and the request. Files in the OS cache stay warm between trials. A status response does not imply a player can already move through a fully generated world.
@@ -64,7 +64,7 @@ This launches each Rust server ten times, alternating order and using new direct
 Use the same environment and pinned client modules as above. Run one engine at a time for a controlled comparison. Use the same CPU allocation on each pass. The example runs the default 30-second samples. Use `--seconds 12` to reproduce the shorter smoke test and `--scenario towns`, `--scenario explore` or `--scenario fleet` to select one workload.
 
 ```sh
-python3 benchmarks/scenarios.py blazekin "$BLAZEKIN/target/release/pumpkin" --accept-eula
+python3 benchmarks/scenarios.py blazekin "$BLAZEKIN/target/release/blazekin" --accept-eula
 python3 benchmarks/scenarios.py pumpkin "$PUMPKIN/target/release/pumpkin" --accept-eula
 python3 benchmarks/scenarios.py blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" --accept-eula
 ```

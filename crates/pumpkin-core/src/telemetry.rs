@@ -205,7 +205,7 @@ impl TelemetrySessionTracker {
         (raw, wire)
     }
 
-    /// Non-destructively clones buffered completed sessions (used by `/pumpkin link`).
+    /// Non-destructively clones buffered completed sessions (used by `/blazekin link`).
     pub fn peek_completed(&self, player_salt: &[u8; 32]) -> Vec<PlayerTelemetryInfo> {
         let guard = self
             .completed
