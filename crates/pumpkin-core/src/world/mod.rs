@@ -4085,7 +4085,17 @@ impl World {
                 return false;
             }
         }
-        true
+        !self.collides_with_moving_block(&bounding_box)
+    }
+
+    /// Whether a block a piston is moving reaches into `bounding_box`. Its shape comes from the
+    /// block entity and can leave its cell.
+    fn collides_with_moving_block(&self, bounding_box: &BoundingBox) -> bool {
+        self.moving_blocks.near(bounding_box).iter().any(|pos| {
+            self.moving_piston_collision_shapes(pos)
+                .iter()
+                .any(|shape| shape.at_pos(*pos).intersects(bounding_box))
+        })
     }
 
     /// Vanilla `CollisionGetter.noBlockCollision` for `bounding_box`.
@@ -4099,7 +4109,7 @@ impl World {
             self.get_block_state(&position)
                 .get_block_collision_shapes_at(&position)
                 .all(|shape| !shape.at_pos(position).intersects(&bounding_box))
-        })
+        }) && !self.collides_with_moving_block(&bounding_box)
     }
 
     /// No other entity that blocks building overlaps `entity`, ignoring its own vehicle group.

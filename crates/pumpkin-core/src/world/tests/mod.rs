@@ -1887,6 +1887,39 @@ async fn moving_block_lands_dry_or_breaks_without_support() -> Result<(), Box<dy
     Ok(())
 }
 
+/// Vanilla `PistonMovingBlockEntity.getCollisionShape`: space is taken where the moving block is
+/// drawn, not in the cell it moves to.
+#[tokio::test]
+async fn moving_block_takes_space_where_it_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::world::PistonBlockEntity;
+    use pumpkin_data::BlockDirection;
+    use pumpkin_util::math::{boundingbox::BoundingBox, vector3::Vector3};
+    use pumpkin_world::chunk::ChunkData;
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::entity::ai::test_support::world(&folder);
+    let pos = BlockPos::new(8, 64, 8);
+    let chunk_pos = pos.chunk_position();
+    let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
+    world.level.insert_loaded_chunk(chunk_pos, chunk);
+    world
+        .level
+        .set_block_state(&pos, Block::MOVING_PISTON.default_state.id);
+    let stone = Block::STONE.default_state;
+    // Pulled down into `pos`: halfway there it spans 64.5 to 65.5.
+    let moving = PistonBlockEntity::new(pos, stone, BlockDirection::Up, false, false);
+    moving.current_progress.store(0.5);
+    world.add_block_entity(Arc::new(moving));
+
+    for (y, free) in [(64.1, true), (64.6, false), (65.1, false), (65.6, true)] {
+        let space = BoundingBox::new(Vector3::new(8.4, y, 8.4), Vector3::new(8.6, y + 0.2, 8.6));
+        assert_eq!(world.is_space_empty(space), free, "at {y}");
+        assert_eq!(world.no_block_collision(space), free, "at {y}");
+    }
+    world.level.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn scheduled_ticks_load_entities_outside_player_view()
 -> Result<(), Box<dyn std::error::Error>> {
