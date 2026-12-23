@@ -80,6 +80,7 @@ use crate::{
         player::{
             player_change_world::PlayerChangeWorldEvent, player_join::PlayerJoinEvent,
             player_leave::PlayerLeaveEvent, player_respawn::PlayerRespawnEvent,
+            player_spawn_location::PlayerSpawnLocationEvent,
         },
         server::packet::PacketSentEvent,
     },
@@ -4771,6 +4772,33 @@ impl World {
         }
     }
 
+    /// Lets plugins choose where the player spawns. Keeps `position` when they cancel the event
+    /// or choose a position outside the world.
+    async fn fire_spawn_location_event(
+        server: &Arc<Server>,
+        player: &Arc<Player>,
+        position: Vector3<f64>,
+    ) -> Vector3<f64> {
+        let event = PlayerSpawnLocationEvent::new(player.clone(), position);
+        let event = server.plugin_manager.fire(server, event).await;
+        if event.cancelled {
+            return position;
+        }
+        let chosen = event.spawn_pos;
+        if chosen.x.is_finite()
+            && chosen.y.is_finite()
+            && chosen.z.is_finite()
+            && Self::is_valid(BlockPos::floored_v(chosen))
+        {
+            return chosen;
+        }
+        warn!(
+            "Ignoring invalid spawn position {chosen:?} from a plugin for {}",
+            player.gameprofile.name
+        );
+        position
+    }
+
     /// Gets the y position of the first non air block from the top down
     pub fn get_top_block(&self, position: Vector2<i32>) -> i32 {
         let chunk_pos = Vector2::new(position.x >> 4, position.y >> 4);
@@ -4854,6 +4882,7 @@ impl World {
         } else {
             self.find_world_spawn().await
         };
+        let position = Self::fire_spawn_location_event(server, &player, position).await;
 
         // Keep the server-side transform aligned with the StartGame position. In
         // particular, this ensures an early disconnect persists the real spawn.
@@ -5438,6 +5467,11 @@ impl World {
         } else {
             self.find_world_spawn().await
         };
+        let position = if session.is_none() {
+            Self::fire_spawn_location_event(server, player, position).await
+        } else {
+            position
+        };
 
         // Load chunks around the real spawn position before teleporting the client there.
         player.living_entity.entity.set_pos(position);
@@ -5974,14 +6008,10 @@ impl World {
             (position, yaw, pitch, default_world.dimension.clone())
         };
 
-        let mut spawn_loc_event = crate::plugin::api::events::player::player_spawn_location::PlayerSpawnLocationEvent::new(
-            player.clone(),
-            position,
-        );
-        if let Some(ref s) = server {
-            spawn_loc_event = s.plugin_manager.fire(s, spawn_loc_event).await;
-        }
-        let position = spawn_loc_event.spawn_pos;
+        let position = match &server {
+            Some(server) => Self::fire_spawn_location_event(server, player, position).await,
+            None => position,
+        };
 
         // Candidate destination world for a cross-dimension respawn.
         let candidate_world = if respawn_dimension == self.dimension {
