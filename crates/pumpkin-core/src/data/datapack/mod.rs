@@ -36,7 +36,9 @@ use pumpkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag};
 use pumpkin_protocol::codec::recipe::DynamicRecipe;
 use pumpkin_util::loot_table::DynamicLootTable;
 
+use crate::command::context::command_chain::CommandChain;
 use crate::command::context::command_source::CommandSource;
+use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::server::Server;
 use crate::server::recipe::RecipeManager;
 use crate::world::loot::LootTableHandle;
@@ -118,19 +120,11 @@ fn share_function_bodies(
 /// (65536): each level costs stack frames and a Rust stack overflow aborts the process.
 pub const MAX_FUNCTION_CHAIN_DEPTH: usize = 256;
 
-/// Maximum dispatched commands per chain (vanilla `maxCommandChainLength` default).
-/// Depth alone cannot bound a fanning chain, which grows exponentially without nesting deep.
-pub const MAX_FUNCTION_CHAIN_COMMANDS: usize = 65536;
-
 thread_local! {
     /// How many functions the current thread is currently executing, nested.
     static FUNCTION_CHAIN_DEPTH: Cell<usize> = const { Cell::new(0) };
-    /// How many command lines the current chain has dispatched so far.
-    static FUNCTION_CHAIN_COMMANDS: Cell<usize> = const { Cell::new(0) };
     /// Depth limit tripped somewhere in the chain; tells every level to stop.
     static FUNCTION_CHAIN_HIT_DEPTH_LIMIT: Cell<bool> = const { Cell::new(false) };
-    /// Command budget tripped somewhere in the chain; tells every level to stop.
-    static FUNCTION_CHAIN_HIT_COMMAND_LIMIT: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Why a function could not be executed.
@@ -140,8 +134,8 @@ pub enum FunctionRunError {
     Unknown(String),
     /// The command chain already nested [`MAX_FUNCTION_CHAIN_DEPTH`] functions.
     ChainLimitExceeded,
-    /// The command chain dispatched [`MAX_FUNCTION_CHAIN_COMMANDS`] commands.
-    CommandChainLimitExceeded,
+    /// The command chain this function belongs to reached one of its limits.
+    ChainStopped(Box<CommandSyntaxError>),
 }
 
 impl fmt::Display for FunctionRunError {
@@ -152,10 +146,7 @@ impl fmt::Display for FunctionRunError {
                 f,
                 "Maximum number of nested function calls reached ({MAX_FUNCTION_CHAIN_DEPTH})"
             ),
-            Self::CommandChainLimitExceeded => write!(
-                f,
-                "Maximum number of commands in a function chain reached ({MAX_FUNCTION_CHAIN_COMMANDS})"
-            ),
+            Self::ChainStopped(error) => f.write_str(&error.message.clone().get_text()),
         }
     }
 }
@@ -174,19 +165,6 @@ impl FunctionChainGuard {
             Ok(Self)
         })
     }
-
-    /// Records one dispatched line against the chain budget; false means stop the chain.
-    fn count_command() -> bool {
-        FUNCTION_CHAIN_COMMANDS.with(|commands| {
-            let count = commands.get() + 1;
-            commands.set(count);
-            if count > MAX_FUNCTION_CHAIN_COMMANDS {
-                FUNCTION_CHAIN_HIT_COMMAND_LIMIT.with(|hit| hit.set(true));
-                return false;
-            }
-            true
-        })
-    }
 }
 
 impl Drop for FunctionChainGuard {
@@ -198,10 +176,8 @@ impl Drop for FunctionChainGuard {
             outer
         });
         if outermost == 0 {
-            // Outermost chain ended; reset the budget and fail flags for the next chain.
-            FUNCTION_CHAIN_COMMANDS.with(|commands| commands.set(0));
+            // Outermost chain ended; reset the fail flag for the next chain.
             FUNCTION_CHAIN_HIT_DEPTH_LIMIT.with(|hit| hit.set(false));
-            FUNCTION_CHAIN_HIT_COMMAND_LIMIT.with(|hit| hit.set(false));
         }
     }
 }
@@ -1378,6 +1354,7 @@ impl DatapackManager {
         source: &CommandSource,
         name: &str,
     ) -> Result<usize, FunctionRunError> {
+        let _chain = CommandChain::enter(source);
         let Ok(_guard) = FunctionChainGuard::enter() else {
             return Err(FunctionRunError::ChainLimitExceeded);
         };
@@ -1395,6 +1372,29 @@ impl DatapackManager {
         name: &str,
         mut visit: impl FnMut(&str),
     ) -> Result<usize, FunctionRunError> {
+        let mut total_executed = 0;
+        for lines in self.find_functions(name)? {
+            if let Some(error) = Self::boundary_limit() {
+                return Err(error);
+            }
+            for line in lines.iter() {
+                if let Some(error) = Self::boundary_limit() {
+                    return Err(error);
+                }
+                visit(line);
+                total_executed += 1;
+                if let Some(error) = Self::boundary_limit() {
+                    return Err(error);
+                }
+            }
+        }
+
+        Ok(total_executed)
+    }
+
+    /// Finds the function `name`, or every function of the tag. Separate from the recursion in
+    /// [`Self::visit_function_lines`], where each local costs stack on every nested call.
+    fn find_functions(&self, name: &str) -> Result<Vec<Arc<[String]>>, FunctionRunError> {
         let (functions_to_run, is_tag) = if let Some(tag_name) = name.strip_prefix('#') {
             let tags = self
                 .function_tags
@@ -1410,52 +1410,28 @@ impl DatapackManager {
             (vec![name.to_string()], false)
         };
 
-        let functions = {
-            let all_fns = self
-                .functions
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let mut functions = Vec::with_capacity(functions_to_run.len());
-            for fn_id in functions_to_run {
-                let Some(lines) = all_fns.get(&fn_id) else {
-                    if !is_tag {
-                        return Err(FunctionRunError::Unknown(format!(
-                            "Unknown function: {fn_id}"
-                        )));
-                    }
-                    continue;
-                };
-                functions.push(Arc::clone(lines));
-            }
-            functions
-        };
-
-        let mut total_executed = 0;
-        for lines in functions {
-            if let Some(error) = Self::boundary_limit() {
-                return Err(error);
-            }
-            for line in lines.iter() {
-                if let Some(error) = Self::boundary_limit() {
-                    return Err(error);
+        let all_fns = self
+            .functions
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut functions = Vec::with_capacity(functions_to_run.len());
+        for fn_id in functions_to_run {
+            let Some(lines) = all_fns.get(&fn_id) else {
+                if !is_tag {
+                    return Err(FunctionRunError::Unknown(format!(
+                        "Unknown function: {fn_id}"
+                    )));
                 }
-                if !FunctionChainGuard::count_command() {
-                    return Err(FunctionRunError::CommandChainLimitExceeded);
-                }
-                visit(line);
-                total_executed += 1;
-                if let Some(error) = Self::boundary_limit() {
-                    return Err(error);
-                }
-            }
+                continue;
+            };
+            functions.push(Arc::clone(lines));
         }
-
-        Ok(total_executed)
+        Ok(functions)
     }
 
     fn boundary_limit() -> Option<FunctionRunError> {
-        if FUNCTION_CHAIN_HIT_COMMAND_LIMIT.with(Cell::get) {
-            return Some(FunctionRunError::CommandChainLimitExceeded);
+        if let Some(error) = CommandChain::stopped() {
+            return Some(FunctionRunError::ChainStopped(Box::new(error)));
         }
         if FUNCTION_CHAIN_HIT_DEPTH_LIMIT.with(Cell::get) {
             return Some(FunctionRunError::ChainLimitExceeded);
@@ -2820,9 +2796,10 @@ fn load_recipes_from_dir(
 #[cfg(test)]
 mod tests {
     use super::{
-        DatapackManager, FunctionChainGuard, FunctionRunError, MAX_FUNCTION_CHAIN_COMMANDS,
-        MAX_FUNCTION_CHAIN_DEPTH, enable_legacy_pack_features,
+        DatapackManager, FunctionChainGuard, FunctionRunError, MAX_FUNCTION_CHAIN_DEPTH,
+        enable_legacy_pack_features,
     };
+    use crate::command::context::command_chain::ERROR_COMMAND_LIMIT_REACHED;
 
     #[test]
     fn function_chain_depth_is_bounded_instead_of_recursing_forever() {
@@ -2853,40 +2830,6 @@ mod tests {
         recurse(100).expect("bounded recursion must succeed");
         // The depth has to be released again, or later chains would inherit it.
         assert!(FunctionChainGuard::enter().is_ok());
-    }
-
-    #[test]
-    fn function_chain_commands_are_budgeted_per_chain() {
-        // An exhausted budget stops the chain; the next chain starts fresh.
-        let manager = DatapackManager::new();
-        manager
-            .functions
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(
-                "test:wide".to_string(),
-                vec!["say hi".to_string(); MAX_FUNCTION_CHAIN_COMMANDS + 10].into(),
-            );
-
-        {
-            let _guard = FunctionChainGuard::enter().expect("chain must start");
-            let mut visited = 0;
-            let error = manager
-                .visit_function_lines("test:wide", |_| visited += 1)
-                .expect_err("the budget must stop the chain with an error, not ok");
-            assert_eq!(error, FunctionRunError::CommandChainLimitExceeded);
-            assert_eq!(visited, MAX_FUNCTION_CHAIN_COMMANDS);
-        };
-        // Guard dropped above, so the budget was reset.
-        {
-            let _guard = FunctionChainGuard::enter().expect("next chain must start");
-            let mut visited = 0;
-            let error = manager
-                .visit_function_lines("test:wide", |_| visited += 1)
-                .expect_err("the budget must stop the chain with an error, not ok");
-            assert_eq!(error, FunctionRunError::CommandChainLimitExceeded);
-            assert_eq!(visited, MAX_FUNCTION_CHAIN_COMMANDS);
-        };
     }
 
     #[test]
@@ -3130,7 +3073,12 @@ mod tests {
             .datapack_manager
             .execute_function(&server, &source, "test:fanout")
             .expect_err("a chain this wide must be stopped by the command budget");
-        assert_eq!(error, FunctionRunError::CommandChainLimitExceeded);
+        assert_eq!(
+            error,
+            FunctionRunError::ChainStopped(Box::new(
+                ERROR_COMMAND_LIMIT_REACHED.create_without_context()
+            ))
+        );
     }
 
     #[tokio::test]
