@@ -4507,7 +4507,7 @@ impl World {
         }
         let bolt = crate::entity::r#type::from_type(
             &EntityType::LIGHTNING_BOLT,
-            pos.to_f64().add_raw(0.5, 0.0, 0.5),
+            pos.to_f64(),
             self,
             uuid::Uuid::new_v4(),
         );
