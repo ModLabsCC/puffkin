@@ -2217,6 +2217,12 @@ impl Entity {
         CURRENT_ID.fetch_add(count, Relaxed)
     }
 
+    /// Leaves out the IDs that clients know from before a hot restart.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn continue_ids(next: i32) {
+        CURRENT_ID.store(next, Relaxed);
+    }
+
     pub fn from_uuid(
         entity_uuid: uuid::Uuid,
         world: Arc<World>,

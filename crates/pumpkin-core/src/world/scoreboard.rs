@@ -1,3 +1,4 @@
+use bytes::Bytes;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -22,6 +23,7 @@ use super::World;
 use crate::{
     entity::player::Player,
     net::bedrock::{BedrockClient, nethernet::MAX_FRAME_SIZE},
+    net::java::JavaClient,
 };
 
 #[cfg(test)]
@@ -682,23 +684,33 @@ impl Scoreboard {
     }
 
     pub(crate) fn remove_from_java_player(&self, player: &Player) {
-        for name in self.objectives.keys() {
-            player.try_send_client_packet(&CUpdateObjectives::new(
+        if let Some(client) = player.client.java() {
+            for packet in self.java_removal() {
+                client.try_enqueue_packet(packet);
+            }
+        }
+    }
+
+    /// Encoded packets that remove this scoreboard from a Java client.
+    pub(crate) fn java_removal(&self) -> Vec<Bytes> {
+        let objectives = self.objectives.keys().map(|name| {
+            JavaClient::encode_packet(&CUpdateObjectives::new(
                 name.clone(),
                 Mode::Remove,
                 TextComponent::empty(),
                 RenderType::Integer,
                 None,
-            ));
-        }
-        for name in self.teams.keys() {
-            player.try_send_client_packet(&CSetPlayerTeam {
+            ))
+        });
+        let teams = self.teams.keys().map(|name| {
+            JavaClient::encode_packet(&CSetPlayerTeam {
                 team_name: name.clone(),
                 method: TeamMethod::Remove,
                 parameters: None,
                 players: Box::new([]),
-            });
-        }
+            })
+        });
+        objectives.chain(teams).flatten().collect()
     }
 
     pub(crate) fn remove_from_bedrock_client(&self, client: &BedrockClient) {

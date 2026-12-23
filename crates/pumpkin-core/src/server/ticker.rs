@@ -49,6 +49,8 @@ impl Ticker {
             .name("Server-Ticker".into())
             .spawn(move || {
                 let _token = token;
+                // Also cancelled if the ticker panics.
+                let _stopped = server.ticker_stopped.clone().drop_guard();
                 Self::run(&server);
             })?;
         Ok(())

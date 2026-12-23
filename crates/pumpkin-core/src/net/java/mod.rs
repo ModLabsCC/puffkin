@@ -58,6 +58,7 @@ pub type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
 pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
 pub mod chunk_data;
+pub mod hand_over;
 pub mod handshake;
 pub mod login;
 mod outgoing;
@@ -85,6 +86,7 @@ pub enum Enqueued {
 }
 
 use arc_swap::ArcSwap;
+use hand_over::PlaySession;
 use pending::PendingConnection;
 
 use crate::entity::player::Player;
@@ -195,7 +197,7 @@ pub struct JavaClient {
     /// Tracks total buffered payload bytes in the outgoing queue.
     pub pending_bytes: Arc<AtomicUsize>,
     /// The packet encoder for outgoing packets.
-    network_writer: std::sync::Mutex<Option<TCPNetworkEncoder<BufWriter<JavaWriteHalf>>>>,
+    network_writer: Arc<std::sync::Mutex<Option<TCPNetworkEncoder<BufWriter<JavaWriteHalf>>>>>,
     /// The packet decoder for incoming packets.
     network_reader: std::sync::Mutex<Option<TCPNetworkDecoder<BufReader<JavaReadHalf>>>>,
     /// Keep Alive:
@@ -239,6 +241,14 @@ pub struct JavaClient {
     suspend_flushing: Arc<AtomicBool>,
     /// Set by the outgoing writer while it runs a `PacketSentEvent` transform.
     writer_in_transform: Arc<AtomicBool>,
+    /// The descriptor of the TCP socket. `None` for an in-memory connection.
+    pub socket: Option<i32>,
+    /// Set when the connection leaves this process instead of ending, for a hot restart.
+    detached: Arc<AtomicBool>,
+    /// Whether a plugin sent packets the server does not know the effect of.
+    pub sent_raw_packets: AtomicBool,
+    /// What this client still shows from before a hot restart, until its player has joined.
+    pub resumed: std::sync::Mutex<Option<Box<PlaySession>>>,
 }
 
 impl JavaClient {
@@ -266,7 +276,7 @@ impl JavaClient {
             outgoing_packet_queue_recv: Some(recv),
             pending_bytes: Arc::new(AtomicUsize::new(0)),
             version: pending.version,
-            network_writer: std::sync::Mutex::new(Some(pending.network_writer)),
+            network_writer: Arc::new(std::sync::Mutex::new(Some(pending.network_writer))),
             network_reader: std::sync::Mutex::new(Some(pending.network_reader)),
             brand: ArcSwap::from_pointee(pending.brand),
             player: ArcSwap::from_pointee(None),
@@ -288,7 +298,16 @@ impl JavaClient {
             above_ground_vehicle_tick_count: AtomicI32::new(0),
             suspend_flushing: Arc::new(AtomicBool::new(false)),
             writer_in_transform: Arc::new(AtomicBool::new(false)),
+            socket: pending.socket,
+            detached: Arc::new(AtomicBool::new(false)),
+            sent_raw_packets: AtomicBool::new(false),
+            resumed: std::sync::Mutex::new(pending.resumed),
         }
+    }
+
+    /// Whether the connection leaves this process instead of ending.
+    pub fn is_detached(&self) -> bool {
+        self.detached.load(Ordering::Acquire)
     }
 
     /// Vanilla `ServerCommonPacketListenerImpl.suspendFlushing`.
@@ -445,6 +464,13 @@ impl JavaClient {
                     player.inbound_packets.push(packet);
                 }
             }
+        }
+
+        if self.is_detached() {
+            *self
+                .network_reader
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(network_reader);
         }
     }
 
@@ -938,11 +964,16 @@ impl JavaClient {
         let Some(packet_len) = self.reserve_bytes(packet_data.len()) else {
             return false;
         };
+        self.sent_raw_packets.store(true, Ordering::Relaxed);
         self.queue_outgoing(OutgoingPacket::normal(packet_data), packet_len)
     }
 
     // Caller holds the tick lock across the drain and any following packet.
     fn drain_tick(&self, held: &mut outgoing::TickPackets) -> bool {
+        // The next process continues the stream, so nothing may follow what `detach` sent.
+        if self.is_detached() {
+            return false;
+        }
         let Some((packet, reserved)) = held.take() else {
             return true;
         };
@@ -1198,8 +1229,10 @@ impl JavaClient {
         let id = self.id;
         let suspend_flushing = self.suspend_flushing.clone();
         let in_transform = self.writer_in_transform.clone();
+        let detached = self.detached.clone();
+        let returned_writer = self.network_writer.clone();
         self.spawn_task(async move {
-            run_outgoing_packet_writer(
+            let writer = run_outgoing_packet_writer(
                 packet_receiver,
                 writer,
                 close_token,
@@ -1209,6 +1242,11 @@ impl JavaClient {
                 in_transform,
             )
             .await;
+            if detached.load(Ordering::Acquire) {
+                *returned_writer
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = writer;
+            }
         });
     }
 

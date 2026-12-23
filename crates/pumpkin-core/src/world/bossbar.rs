@@ -107,6 +107,10 @@ pub const fn bossbar_bedrock_id(uuid: &Uuid) -> VarLong {
 /// Extra methods for [`Player`] to send and manage the bossbar.
 impl Player {
     pub fn send_bossbar(&self, bossbar: &Bossbar) {
+        self.shown_bossbars
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(bossbar.uuid);
         let boss_action = BosseventAction::Add {
             title: bossbar.title.clone(),
             health: bossbar.health,
@@ -135,6 +139,10 @@ impl Player {
     }
 
     pub fn remove_bossbar(&self, uuid: Uuid) {
+        self.shown_bossbars
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&uuid);
         let boss_action = BosseventAction::Remove;
         let je_packet = CBossEvent::new(&uuid, boss_action);
         let boss_id = bossbar_bedrock_id(&uuid);

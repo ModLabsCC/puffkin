@@ -60,6 +60,11 @@ fn warn_unknown_startup_arg(arg: &str) {
 // runtime with a channel! See `Level::fetch_chunks` as an example!
 #[tokio::main]
 async fn main() {
+    #[cfg(target_os = "linux")]
+    if !pumpkin_core::hot_restart::init() {
+        return;
+    }
+
     let command = match parse_startup_command(std::env::args().skip(1), warn_unknown_startup_arg) {
         Ok(command) => command,
         Err(error) => error.exit(),
@@ -134,6 +139,8 @@ fn handle_signal(action: SignalAction) {
         #[cfg(any(unix, windows))]
         SignalAction::Shutdown => {
             if already_stopping {
+                #[cfg(target_os = "linux")]
+                pumpkin_core::hot_restart::cancel();
                 return;
             }
             warn!(
@@ -296,6 +303,14 @@ fn setup_sighandler() -> io::Result<()> {
     let mut power = Some(signal(SignalKind::from_raw(libc::SIGPWR))?);
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
     let mut power: Option<Signal> = None;
+    #[cfg(target_os = "linux")]
+    let mut restart = signal(SignalKind::user_defined2())?;
+    #[cfg(target_os = "linux")]
+    tokio::spawn(async move {
+        while restart.recv().await.is_some() {
+            pumpkin_core::hot_restart::signal();
+        }
+    });
 
     tokio::spawn(async move {
         loop {

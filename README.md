@@ -30,6 +30,18 @@ Review `blazekin.toml` before starting `./blazekin`. Keep authentication enabled
 - After the last player leaves, the Linux glibc dedicated server asks the allocator to return unused pages after three and fifteen empty samples, about one second apart. Rejoins reset the sequence. World saving, simulation and plugin timers keep running.
 - See [measurements and limitations](benchmarks/README.md) before choosing a hosting quota. Keep issue reports and changes inside ModLabsCC. Upstream documentation and workflows refer to Pumpkin.
 
+## Restarts without disconnects
+
+On Linux, `/restart` or `SIGUSR2` replaces the running server with the executable installed at its path, for example after an update. Java players stay connected: their game pauses while the server saves and starts, and they do not see a loading screen.
+
+- The process ID stays the same, so containers and service managers do not notice. With Docker, replace the executable and run `docker kill --signal USR2 <container>` instead of restarting the container.
+- `/stop`, `SIGTERM` and stopping the container still disconnect everyone.
+- Vanilla clients give up after 30 seconds without data, so the save and the start together have to be faster than that. The log shows how long players were paused.
+- Players go through a loading screen if registries, tags, worlds or the resource pack changed, if they are dead, or if a plugin sent them raw packets.
+- As with every restart, scoreboards, teams, custom boss bars and the weather start over because Blazekin does not save them yet. Open containers close, and the item on the cursor returns to the inventory.
+- Bedrock players, players on an older Java version and players who are still logging in have to join again. Voice chat reconnects by itself, but its groups are gone.
+- The server refuses and keeps running if the new executable is missing or cannot take over from this one.
+
 ## Voice chat
 
 Java players with [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) 2.6.x can talk to each other without a server plugin or any setup. Voice uses UDP on the same port number as Java, so firewalls and hosts have to forward that port for UDP as well as TCP.

@@ -170,7 +170,14 @@ impl SynchedEntityData {
         if !self.is_dirty.load(Ordering::Acquire) {
             return None;
         }
+        self.pack(*version, |item| item.dirty)
+    }
 
+    fn pack(
+        &self,
+        version: JavaMinecraftVersion,
+        filter: impl Fn(&DataItem) -> bool,
+    ) -> Option<Box<[u8]>> {
         let items = self
             .items
             .lock()
@@ -179,11 +186,11 @@ impl SynchedEntityData {
         let mut has_any = false;
 
         for item in items.values() {
-            if item.dirty {
+            if filter(item) {
                 let before_len = buf.len();
                 if item
                     .serializer
-                    .write(item.tracked.id, item.tracked.r#type, &mut buf, version)
+                    .write(item.tracked.id, item.tracked.r#type, &mut buf, &version)
                     .is_ok()
                     && buf.len() > before_len
                 {
@@ -218,33 +225,12 @@ impl SynchedEntityData {
         &self,
         version: &JavaMinecraftVersion,
     ) -> Option<Box<[u8]>> {
-        let items = self
-            .items
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut buf = Vec::new();
-        let mut has_any = false;
+        self.pack(*version, |item| !item.is_default)
+    }
 
-        for item in items.values() {
-            if !item.is_default {
-                let before_len = buf.len();
-                if item
-                    .serializer
-                    .write(item.tracked.id, item.tracked.r#type, &mut buf, version)
-                    .is_ok()
-                    && buf.len() > before_len
-                {
-                    has_any = true;
-                }
-            }
-        }
-
-        if !has_any {
-            return None;
-        }
-
-        buf.put_u8(255);
-        Some(buf.into_boxed_slice())
+    /// Every value, for a client that may hold others from before a hot restart.
+    pub fn get_all_values_for_version(&self, version: &JavaMinecraftVersion) -> Option<Box<[u8]>> {
+        self.pack(*version, |_| true)
     }
 }
 

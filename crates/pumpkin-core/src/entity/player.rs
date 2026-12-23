@@ -2,6 +2,7 @@ use crate::world::portal::TeleportTransition;
 pub mod advancement;
 pub mod client_move;
 pub mod client_push;
+mod hand_over;
 mod shoulders;
 pub mod simulated_player;
 pub mod statistics;
@@ -53,6 +54,7 @@ use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use pumpkin_util::translation::Locale;
 use pumpkin_util::version::JavaMinecraftVersion;
 use pumpkin_world::chunk::ChunkData;
+use rustc_hash::FxHashSet;
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
 use uuid::Uuid;
@@ -289,7 +291,7 @@ impl BedrockPlayer<'_> {
 use crate::net::bedrock::play::{
     bedrock_inventory_slot, bedrock_player_inventory_slot, send_bedrock_inventory_slot,
 };
-use crate::net::java::Enqueued;
+use crate::net::java::{Enqueued, JavaClient};
 use pumpkin_data::attributes::Attributes;
 use pumpkin_data::block_properties::HorizontalFacing;
 use pumpkin_data::damage::DamageScaling;
@@ -340,7 +342,7 @@ use pumpkin_protocol::java::client::play::{
     CPlayerSpawnPosition, CRespawn, CSetCamera, CSetContainerContent, CSetContainerProperty,
     CSetContainerSlot, CSetCursorItem, CSetExperience, CSetHealth, CSetPlayerInventory,
     CSetSelectedSlot, CSoundEffect, CStopSound, CSubtitle, CSystemChatMessage, CTabList,
-    CTitleAnimation, CTitleText, CUnloadChunk, CUpdateTime, GameEvent, MapIcon, MapPatch,
+    CTitleAnimation, CTitleText, CUnloadChunk, CUpdateTime, GameEvent, InitChat, MapIcon, MapPatch,
     PlayerAction, PlayerInfoFlags, PlayerSpawnData, PreviousMessage, Statistic,
 };
 use pumpkin_protocol::java::server::play::{
@@ -850,6 +852,7 @@ pub struct Player {
     pub score: AtomicI32,
     pub spawn_extra_particles_on_fall: AtomicBool,
     pub post_effects: std::sync::Mutex<Vec<String>>,
+    pub shown_bossbars: std::sync::Mutex<FxHashSet<Uuid>>,
     /// Inbound packets waiting to be processed during player tick.
     pub inbound_packets: SegQueue<RawPacket>,
     shoulders: Mutex<shoulders::Shoulders>,
@@ -857,7 +860,7 @@ pub struct Player {
 
 use base64::prelude::*;
 use pumpkin_protocol::Property;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 // Bit masks for the Java skin pixels that Bedrock requires to be opaque.
 // Adapted from Geyser's SkinProvider under the MIT License.
@@ -1012,7 +1015,20 @@ impl Player {
 
         let player_uuid = gameprofile.id;
 
-        let living_entity = LivingEntity::new(Entity::from_uuid(
+        // Messages can already arrive before the player has entered the world.
+        let (entity_id, chat_session, message_cache) = client
+            .java()
+            .and_then(JavaClient::take_resumed_identity)
+            .unwrap_or_else(|| {
+                (
+                    Entity::reserve_ids(1),
+                    ChatSession::default(),
+                    MessageCache::default(),
+                )
+            });
+
+        let living_entity = LivingEntity::new(Entity::from_uuid_with_id(
+            entity_id,
             player_uuid,
             world.clone(),
             Vector3::new(0.0, 100.0, 0.0),
@@ -1170,8 +1186,8 @@ impl Player {
             subscribed_debug_sample: AtomicBool::new(false),
             has_played_before: AtomicBool::new(false),
             root_vehicle_uuid: AtomicCell::new(None),
-            chat_session: Arc::new(Mutex::new(ChatSession::default())), // Placeholder value until the player actually sets their session id
-            signature_cache: Mutex::new(MessageCache::default()),
+            chat_session: Arc::new(Mutex::new(chat_session)), // Placeholder value until the player actually sets their session id
+            signature_cache: Mutex::new(message_cache),
             pending_beacon_refunds: Mutex::default(),
             player_screen_handler: player_screen_handler.clone(),
             current_screen_handler: std::sync::Mutex::new(player_screen_handler),
@@ -1201,6 +1217,7 @@ impl Player {
             score: AtomicI32::new(0),
             spawn_extra_particles_on_fall: AtomicBool::new(false),
             post_effects: std::sync::Mutex::new(Vec::new()),
+            shown_bossbars: std::sync::Mutex::default(),
             inbound_packets: SegQueue::new(),
         }
     }
@@ -1673,9 +1690,8 @@ impl Player {
         data.and(advancements)
     }
 
-    /// Removes the [`Player`] out of the current [`World`].
-    pub async fn remove(self: &Arc<Self>) {
-        if !self
+    fn has_open_container(&self) -> bool {
+        !self
             .current_screen_handler
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -1683,7 +1699,11 @@ impl Player {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_any()
             .is::<PlayerScreenHandler>()
-        {
+    }
+
+    /// Removes the [`Player`] out of the current [`World`].
+    pub async fn remove(self: &Arc<Self>) {
+        if self.has_open_container() {
             self.on_handled_screen_closed();
         }
 
@@ -3575,7 +3595,7 @@ impl Player {
     /// Sends the pending block-change ACK, then re-sends block entity data queued by a rejected
     /// break. The data must follow the ACK: before it the client still predicts the position as
     /// air and drops the block entity packet.
-    fn send_block_change_ack(&self, client: &crate::net::java::JavaClient) {
+    fn send_block_change_ack(&self, client: &JavaClient) {
         let seq = client.packet_sequence.swap(-1, Ordering::Relaxed);
         if seq != -1 {
             client.try_send_packet(&CAcknowledgeBlockChange::new(seq.into()));
@@ -8383,15 +8403,7 @@ impl Player {
             return None;
         }
 
-        if !self
-            .current_screen_handler
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_any()
-            .is::<PlayerScreenHandler>()
-        {
+        if self.has_open_container() {
             self.close_handled_screen();
         }
 
@@ -8526,15 +8538,7 @@ impl Player {
         bedrock_slots: NbtCompound,
         create_handler: impl FnOnce(u8, &Arc<PlayerInventory>) -> SharedScreenHandler,
     ) -> bool {
-        if !self
-            .current_screen_handler
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_any()
-            .is::<PlayerScreenHandler>()
-        {
+        if self.has_open_container() {
             self.close_handled_screen();
         }
 
@@ -8592,15 +8596,7 @@ impl Player {
         screen_handler: Arc<std::sync::Mutex<dyn ScreenHandler>>,
         title: &TextComponent,
     ) {
-        if !self
-            .current_screen_handler
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_any()
-            .is::<PlayerScreenHandler>()
-        {
+        if self.has_open_container() {
             self.close_handled_screen();
         }
 
@@ -10235,7 +10231,7 @@ pub struct CalculatedRespawnPoint {
 }
 
 /// Represents the player's chat mode settings.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ChatMode {
     /// Chat is enabled for the player.
     Enabled,
@@ -10261,6 +10257,7 @@ impl TryFrom<i32> for ChatMode {
 }
 
 /// Player's current chat session
+#[derive(Serialize, Deserialize)]
 pub struct ChatSession {
     pub session_id: uuid::Uuid,
     pub expires_at: i64,
@@ -10295,9 +10292,23 @@ impl ChatSession {
             signature_cache: Vec::new(),
         }
     }
+
+    /// `None` until the client has sent its key.
+    #[must_use]
+    pub fn init_chat(&self) -> Option<InitChat> {
+        (self.session_id != Uuid::nil()
+            && !self.public_key.is_empty()
+            && !self.signature.is_empty())
+        .then(|| InitChat {
+            session_id: self.session_id,
+            expires_at: self.expires_at,
+            public_key: self.public_key.clone(),
+            signature: self.signature.clone(),
+        })
+    }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct LastSeen(Vec<Box<[u8]>>);
 
 impl From<LastSeen> for Vec<Box<[u8]>> {
@@ -10324,7 +10335,7 @@ impl LastSeen {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastSeenTrackedEntry {
     pub signature: Box<[u8]>,
     pub pending: bool,
@@ -10340,7 +10351,7 @@ impl LastSeenTrackedEntry {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LastSeenMessagesValidator {
     pub last_seen_count: usize,
     pub tracked_messages: VecDeque<Option<LastSeenTrackedEntry>>,
@@ -10434,6 +10445,7 @@ impl LastSeenMessagesValidator {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct MessageCache {
     /// max 128 cached message signatures. Most recent FIRST.
     /// Server should (when possible) reference indexes in this (recipient's) cache instead of sending full signatures in last seen.

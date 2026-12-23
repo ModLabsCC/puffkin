@@ -18,7 +18,10 @@ use crate::net::bedrock::{
 };
 use crate::net::java::JavaClient;
 use crate::net::java::pending::PendingConnection;
-use crate::net::{ClientPlatform, DisconnectReason, PacketHandlerResult, PacketRateLimiter};
+use crate::net::{
+    ClientPlatform, DisconnectReason, GameProfile, PacketHandlerResult, PacketRateLimiter,
+    PlayerConfig,
+};
 use crate::net::{
     lan_broadcast::LANBroadcast, management::ManagementServer, query, voice_chat::VoiceChat,
 };
@@ -60,6 +63,8 @@ pub mod data;
 pub mod enchantment;
 pub mod entity;
 pub mod error;
+#[cfg(target_os = "linux")]
+pub mod hot_restart;
 pub mod item;
 pub mod logging;
 pub mod net;
@@ -243,36 +248,45 @@ pub async fn serve_java_connection(server: Arc<Server>, mut pending: PendingConn
             pending.close();
         }
         PacketHandlerResult::ReadyToPlay(profile, config) => {
-            let mut java_client =
-                JavaClient::from_pending(pending, profile.clone(), config.clone());
-            java_client.start_outgoing_packet_task();
-
-            if let Some((player, world)) = server.add_player(
-                Arc::new(ClientPlatform::Java(java_client)),
-                profile,
-                Some(config),
-            ) {
-                if let ClientPlatform::Java(client) = player.client.as_ref() {
-                    client.set_player(player.clone());
-                }
-                world
-                    .spawn_java_player(&server.basic_config, &player, &server)
-                    .await;
-
-                if let ClientPlatform::Java(client) = player.client.as_ref() {
-                    client.progress_player_packets(&player, &server).await;
-
-                    // Close when done
-                    client.close();
-                    client.await_tasks().await;
-                }
-                player.remove().await;
-                player.save_on_disconnect(&server).await;
-                // Unregister last: a login that waits for this player to disappear (see
-                // `receive_velocity_plugin_response`) must then read the final saved data.
-                server.remove_player(&player);
-            }
+            play_java_connection(server, pending, profile, config).await;
         }
+    }
+}
+
+/// The part of [`serve_java_connection`] after the configuration phase.
+async fn play_java_connection(
+    server: Arc<Server>,
+    pending: PendingConnection,
+    profile: GameProfile,
+    config: PlayerConfig,
+) {
+    let mut java_client = JavaClient::from_pending(pending, profile.clone(), config.clone());
+    java_client.start_outgoing_packet_task();
+
+    if let Some((player, world)) = server.add_player(
+        Arc::new(ClientPlatform::Java(java_client)),
+        profile,
+        Some(config),
+    ) {
+        if let ClientPlatform::Java(client) = player.client.as_ref() {
+            client.set_player(player.clone());
+        }
+        world
+            .spawn_java_player(&server.basic_config, &player, &server)
+            .await;
+
+        if let ClientPlatform::Java(client) = player.client.as_ref() {
+            client.progress_player_packets(&player, &server).await;
+
+            // Close when done
+            client.close();
+            client.await_tasks().await;
+        }
+        player.remove().await;
+        player.save_on_disconnect(&server).await;
+        // Unregister last: a login that waits for this player to disappear (see
+        // `receive_velocity_plugin_response`) must then read the final saved data.
+        server.remove_player(&player);
     }
 }
 
@@ -407,6 +421,10 @@ impl PumpkinServer {
     }
 
     async fn bind_java(address: SocketAddr) -> Result<TcpListener, ServerSetupError> {
+        #[cfg(target_os = "linux")]
+        if let Some(listener) = hot_restart::take_listener(address) {
+            return Ok(listener);
+        }
         TcpListener::bind(address).await.map_err(|e| {
             match e.kind() {
                 ErrorKind::AddrInUse => {
@@ -542,6 +560,13 @@ impl PumpkinServer {
         self.server.start_update_checker();
         self.server.management_hub.broadcast_server_started();
 
+        #[cfg(target_os = "linux")]
+        if self.standalone {
+            hot_restart::resume_players(&self.server, &tasks, &mut master_client_id);
+            self.server
+                .spawn_task(hot_restart::handle_signals(self.server.clone()));
+        }
+
         while !SHOULD_STOP.load(Ordering::Relaxed) {
             if !self
                 .unified_listener_task(&mut master_client_id, &tasks, &bedrock_clients)
@@ -577,6 +602,13 @@ impl PumpkinServer {
             stop_server();
         }
 
+        #[cfg(target_os = "linux")]
+        let departure = if hot_restart::is_accepted() && CRASH_REPORT.get().is_none() {
+            Some(hot_restart::Departure::begin(&self.server).await)
+        } else {
+            None
+        };
+
         self.shutdown(&tasks).await;
 
         // An embedding host may never set the logger, so don't wait for it
@@ -584,6 +616,16 @@ impl PumpkinServer {
             && let Some(rl) = wrapper.take_readline()
         {
             let _ = rl;
+        }
+
+        #[cfg(target_os = "linux")]
+        if let Some(departure) = departure {
+            let address = self.server.advanced_config.networking.java.address;
+            departure.finish(
+                self.tcp_listener
+                    .as_ref()
+                    .map(|listener| (listener, address)),
+            );
         }
     }
 
@@ -611,7 +653,9 @@ impl PumpkinServer {
 
         let kick_message = TextComponent::text("Server stopped");
         for player in self.server.get_all_players() {
-            player.kick(DisconnectReason::Shutdown, &kick_message);
+            if !player.client.java().is_some_and(JavaClient::is_detached) {
+                player.kick(DisconnectReason::Shutdown, &kick_message);
+            }
         }
 
         info!("Ending player tasks");

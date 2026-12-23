@@ -47,7 +47,7 @@ use crate::{
     },
 };
 
-use super::{JavaClient, JavaReadHalf, JavaWriteHalf};
+use super::{JavaClient, JavaReadHalf, JavaWriteHalf, hand_over::PlaySession};
 
 const BRAND_CHANNEL_PREFIX: &str = "minecraft:brand";
 
@@ -95,6 +95,10 @@ pub struct PendingConnection {
     pub awaiting_known_packs: bool,
     /// Whether `CFinishConfig` was sent. `SAcknowledgeFinishConfig` is only valid after it.
     pub finish_config_sent: bool,
+    /// The descriptor of the TCP socket. `None` for an in-memory connection.
+    pub socket: Option<i32>,
+    /// Set for a player who stays in the world across a hot restart.
+    pub resumed: Option<Box<PlaySession>>,
     /// For the connection packet events.
     server: Weak<Server>,
 }
@@ -108,15 +112,22 @@ impl PendingConnection {
         packet_limiter: PacketRateLimiter,
         server: Weak<Server>,
     ) -> Self {
+        #[cfg(target_os = "linux")]
+        let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&tcp_stream));
+        #[cfg(not(target_os = "linux"))]
+        let socket = None;
         let (read, write) = tcp_stream.into_split();
-        Self::from_transport(
-            Box::new(read),
-            Box::new(write),
-            address,
-            id,
-            packet_limiter,
-            server,
-        )
+        Self {
+            socket,
+            ..Self::from_transport(
+                Box::new(read),
+                Box::new(write),
+                address,
+                id,
+                packet_limiter,
+                server,
+            )
+        }
     }
 
     /// A connection over any byte stream, such as the in-memory pipe of an integrated server.
@@ -154,6 +165,8 @@ impl PendingConnection {
             session_key_exchange: None,
             vine_challenge: None,
             velocity_message_id: None,
+            socket: None,
+            resumed: None,
             server,
         }
     }
@@ -429,7 +442,8 @@ impl PendingConnection {
     }
 
     pub async fn handle_login_sequence(&mut self, server: &Arc<Server>) -> PacketHandlerResult {
-        if server.advanced_config.networking.proxy.enabled
+        if self.connection_state.load() == ConnectionState::HandShake
+            && server.advanced_config.networking.proxy.enabled
             && server.advanced_config.networking.proxy.haproxy.enabled
             && !self.read_haproxy_header().await
         {

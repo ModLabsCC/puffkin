@@ -25,7 +25,7 @@ use pumpkin_util::{
     text::TextComponent,
     version::{BedrockMinecraftVersion, JavaMinecraftVersion},
 };
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use tokio::task::JoinHandle;
 
 use thiserror::Error;
@@ -86,7 +86,7 @@ pub fn offline_uuid(username: &str) -> Uuid {
 /// **Usage:**
 ///
 /// This struct is typically used to store and manage a player's preferences. It can be sent to the server when a player joins or when they change their settings.
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct PlayerConfig {
     /// The player's preferred language.
     pub locale: String, // 16

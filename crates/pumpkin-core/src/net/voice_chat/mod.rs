@@ -204,6 +204,11 @@ impl VoiceChat {
         broadcast_removed_group(server, &registry, removed);
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn is_compatible(&self, id: Uuid) -> bool {
+        self.registry().is_compatible(id)
+    }
+
     pub fn player_left(&self, server: &Server, player: &Player) {
         let id = player.gameprofile.id;
         let mut registry = self.registry();
@@ -313,7 +318,7 @@ impl VoiceChat {
         }
     }
 
-    fn connect(&self, server: &Server, player: &Arc<Player>) {
+    pub(crate) fn connect(&self, server: &Server, player: &Arc<Player>) {
         let id = player.gameprofile.id;
         let permissions = check_permissions(server, player);
         let mut registry = self.registry();

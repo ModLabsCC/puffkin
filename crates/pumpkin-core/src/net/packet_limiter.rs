@@ -1,5 +1,5 @@
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use pumpkin_config::PacketLimiterConfig;
 
@@ -58,7 +58,9 @@ impl PacketRateLimiter {
         let elapsed = now.duration_since(state.last_update).as_secs_f64();
         state.last_update = now;
 
-        state.tokens = (state.tokens + elapsed * self.max_rate).min(self.burst_capacity);
+        // A backlog allowance above the capacity stays until it is used up.
+        let capacity = self.burst_capacity.max(state.tokens);
+        state.tokens = (state.tokens + elapsed * self.max_rate).min(capacity);
 
         if state.tokens >= 1.0 {
             state.tokens -= 1.0;
@@ -66,6 +68,16 @@ impl PacketRateLimiter {
         } else {
             false
         }
+    }
+
+    /// Allows the packets that queued up while nobody read them for `pause`.
+    #[must_use]
+    pub fn with_backlog(self, pause: Duration) -> Self {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .tokens += pause.as_secs_f64() * self.max_rate;
+        self
     }
 
     #[must_use]
@@ -90,6 +102,16 @@ mod tests {
             assert!(limiter.check_packet());
         }
         // Burst exhausted
+        assert!(!limiter.check_packet());
+    }
+
+    /// Clients keep sending while a hot restart pauses the server.
+    #[test]
+    fn backlog_of_a_pause_is_allowed_once() {
+        let limiter = PacketRateLimiter::new(true, 1.0, 5.0).with_backlog(Duration::from_secs(10));
+        for _ in 0..15 {
+            assert!(limiter.check_packet());
+        }
         assert!(!limiter.check_packet());
     }
 

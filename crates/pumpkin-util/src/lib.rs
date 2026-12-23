@@ -253,7 +253,7 @@ impl<T> IndexMut<usize> for MutableSplitSlice<'_, T> {
 }
 
 /// Represents the player's dominant hand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Hand {
     /// Usually the player's off-hand.
     Left,

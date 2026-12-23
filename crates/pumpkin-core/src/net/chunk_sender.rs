@@ -353,6 +353,11 @@ impl ChunkSender {
             .saturating_sub(self.awaiting_delivery.len())
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn sent_chunks(&self) -> impl Iterator<Item = &Vector2<i32>> {
+        self.sent_chunks.iter()
+    }
+
     /// Records a chunk sent outside the batch path as held.
     pub fn mark_sent_out_of_band(&mut self, pos: Vector2<i32>) {
         self.pending_chunks.remove(&pos);

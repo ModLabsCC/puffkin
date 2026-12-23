@@ -71,7 +71,12 @@ use crate::{
         r#type::{load_entity_from_nbt, load_static_entity_from_nbt, self_and_passengers},
     },
     error::PumpkinError,
-    net::{ClientPlatform, bedrock::BedrockClient, java::JavaClient, voice_chat},
+    net::{
+        ClientPlatform,
+        bedrock::BedrockClient,
+        java::{JavaClient, login::known_packs::synced_tags},
+        voice_chat,
+    },
     plugin::{
         block::block_break::BlockBreakEvent,
         player::{
@@ -153,7 +158,7 @@ use pumpkin_protocol::{
         client::play::{
             CBlockEntityData, CCustomPayload, CDamageEvent, CEntityStatus, CGameEvent, CLogin,
             CMultiBlockUpdate, CPlayerInfoUpdate, CRemoveEntities, CRemovePlayerInfo,
-            CSetSelectedSlot, CSoundEffect, GameEvent, InitChat, PlayerAction, PlayerInfoFlags,
+            CSetSelectedSlot, CSoundEffect, GameEvent, PlayerAction, PlayerInfoFlags,
         },
         server::play::SChatMessage,
     },
@@ -5080,11 +5085,17 @@ impl World {
         self.pair_new_player_with_tracked_entities(&player);
         player.has_played_before.store(true, Ordering::Relaxed);
 
-        self.announce_player_join(&player, server).await;
+        self.announce_player_join(&player, server, true).await;
     }
 
-    /// Fires the join event after a player has entered this world.
-    pub async fn announce_player_join(&self, player: &Arc<Player>, server: &Arc<Server>) {
+    /// Fires the join event after a player has entered this world. Without `show_message` nobody
+    /// is told, because the player never left for them.
+    pub async fn announce_player_join(
+        &self,
+        player: &Arc<Player>,
+        server: &Arc<Server>,
+        show_message: bool,
+    ) {
         if let Some(voice_chat) = server.voice_chat.get() {
             voice_chat.player_joined(server, player);
         }
@@ -5098,7 +5109,7 @@ impl World {
         let mut event = PlayerJoinEvent::new(player.clone(), msg_comp);
         event = server.plugin_manager.fire(server, event).await;
 
-        if !event.cancelled {
+        if show_message && !event.cancelled {
             server.broadcast_editioned(
                 &CSystemChatMessage::new(&event.join_message, false),
                 &Self::component_to_bedrock_text(
@@ -5140,56 +5151,65 @@ impl World {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        // Send the login packet for our new player
-        client
-            .send_packet(&CLogin::new(
-                entity_id,
-                base_config.hardcore,
-                &dimensions,
-                server
-                    .advanced_config
-                    .networking
-                    .java
-                    .max_players
-                    .try_into()
-                    .unwrap_or(u16::MAX.into()),
-                server
-                    .advanced_config
-                    .networking
-                    .java
-                    .view_distance
-                    .get()
-                    .into(), //  TODO: view distance
-                server
-                    .advanced_config
-                    .networking
-                    .java
-                    .simulation_distance
-                    .get()
-                    .into(), // TODO: sim view dinstance
-                false,
-                true,
-                false,
-                PlayerSpawnData::new(
-                    self.dimension.clone(),
-                    biome::hash_seed(self.level.seed.0), // seed
-                    gamemode as u8,
-                    player
-                        .previous_gamemode
-                        .load()
-                        .map_or(-1, |gamemode| gamemode as i8),
+        let session = client
+            .resumed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(session) = &session {
+            player.continue_play_session(client, server, session);
+        } else {
+            // Send the login packet for our new player
+            client
+                .send_packet(&CLogin::new(
+                    entity_id,
+                    base_config.hardcore,
+                    &dimensions,
+                    server
+                        .advanced_config
+                        .networking
+                        .java
+                        .max_players
+                        .try_into()
+                        .unwrap_or(u16::MAX.into()),
+                    server
+                        .advanced_config
+                        .networking
+                        .java
+                        .view_distance
+                        .get()
+                        .into(), //  TODO: view distance
+                    server
+                        .advanced_config
+                        .networking
+                        .java
+                        .simulation_distance
+                        .get()
+                        .into(), // TODO: sim view dinstance
                     false,
-                    self.is_flat(),
-                    last_death_location,
-                    VarInt(player.get_entity().portal_cooldown.load(Ordering::Relaxed) as i32),
-                    self.sea_level.into(),
-                ),
-                server.advanced_config.networking.java.online_mode,
-                // This should stay true even when reports are disabled.
-                // It prevents the annoying popup when joining the server.
-                true,
-            ))
-            .await;
+                    true,
+                    false,
+                    PlayerSpawnData::new(
+                        self.dimension.clone(),
+                        biome::hash_seed(self.level.seed.0), // seed
+                        gamemode as u8,
+                        player
+                            .previous_gamemode
+                            .load()
+                            .map_or(-1, |gamemode| gamemode as i8),
+                        false,
+                        self.is_flat(),
+                        last_death_location,
+                        VarInt(player.get_entity().portal_cooldown.load(Ordering::Relaxed) as i32),
+                        self.sea_level.into(),
+                    ),
+                    server.advanced_config.networking.java.online_mode,
+                    // This should stay true even when reports are disabled.
+                    // It prevents the annoying popup when joining the server.
+                    true,
+                ))
+                .await;
+        }
         if server.voice_chat.get().is_some() {
             client
                 .send_packet(&CCustomPayload::new(
@@ -5230,14 +5250,7 @@ impl World {
             && client.version.load() >= JavaMinecraftVersion::V_1_13
         {
             let version = client.version.load();
-            let mut tags = Vec::new();
-            for &key in pumpkin_data::tag::RegistryKey::NETWORK_KEYS {
-                if pumpkin_data::tag::get_registry_key_tags(version, key)
-                    .is_some_and(|map| !map.is_empty())
-                {
-                    tags.push(key);
-                }
-            }
+            let tags = synced_tags(version);
             let packet = pumpkin_protocol::java::client::play::CUpdateTagsPlay::new(&tags);
             client.send_packet(&packet).await;
         }
@@ -5272,8 +5285,10 @@ impl World {
             return;
         }
 
-        debug!("Sending player teleport to {}", player.gameprofile.name);
-        player.request_teleport(position, yaw, pitch);
+        if session.is_none() {
+            debug!("Sending player teleport to {}", player.gameprofile.name);
+            player.request_teleport(position, yaw, pitch);
+        }
 
         // Vanilla pairs after the teleport; range, watched section and chunk readiness need the spawn position.
         self.pair_new_player_with_tracked_entities(player);
@@ -5374,19 +5389,22 @@ impl World {
         }
         player.send_client_information();
 
-        player.send_abilities_update();
+        // A resumed client may have changed these meanwhile and already sees its chunks.
+        if session.is_none() {
+            player.send_abilities_update();
 
-        // Sync selected slot
-        player.enqueue_set_held_item_packet(&CSetSelectedSlot::new(
-            player.get_inventory().get_selected_slot() as i8,
-        ));
+            // Sync selected slot
+            player.enqueue_set_held_item_packet(&CSetSelectedSlot::new(
+                player.get_inventory().get_selected_slot() as i8,
+            ));
 
-        if client.version.load() >= JavaMinecraftVersion::V_1_20_2 {
-            // Start waiting for level chunks. Sets the "Loading Terrain" screen (Added in 1.20.2)
-            debug!("Sending waiting chunks to {}", player.gameprofile.name);
-            client
-                .send_packet(&CGameEvent::new(GameEvent::StartWaitingChunks, 0.0))
-                .await;
+            if client.version.load() >= JavaMinecraftVersion::V_1_20_2 {
+                // Start waiting for level chunks. Sets the "Loading Terrain" screen (Added in 1.20.2)
+                debug!("Sending waiting chunks to {}", player.gameprofile.name);
+                client
+                    .send_packet(&CGameEvent::new(GameEvent::StartWaitingChunks, 0.0))
+                    .await;
+            }
         }
 
         self.worldborder
@@ -5435,11 +5453,18 @@ impl World {
                 weather.thunder_level.clamp(0.0, 1.0),
             )
         };
-        if is_raining {
+        // A resumed client still shows the weather of the previous process.
+        if is_raining || session.is_some() {
+            let event = if is_raining {
+                GameEvent::BeginRaining
+            } else {
+                GameEvent::EndRaining
+            };
             client
-                .enqueue_client_packet(&CGameEvent::new(GameEvent::BeginRaining, 0.0))
+                .enqueue_client_packet(&CGameEvent::new(event, 0.0))
                 .await;
 
+            // After the event, which sets the level to the start of a transition.
             client
                 .enqueue_client_packet(&CGameEvent::new(GameEvent::RainLevelChange, rain_level))
                 .await;
@@ -5477,8 +5502,10 @@ impl World {
             && server.advanced_config.recipe.send_recipes
             && java_client.version.load() >= JavaMinecraftVersion::V_1_21_2
         {
-            let settings_packet = CRecipeBookSettings::default_closed();
-            if let Ok(data) = java_client.serialize_packet(&settings_packet) {
+            if session.is_none()
+                && let Ok(data) =
+                    java_client.serialize_packet(&CRecipeBookSettings::default_closed())
+            {
                 java_client.send_packet_now(data).await;
             }
             let dynamic_recipes = server.recipe_manager.get_dynamic_recipes();
@@ -5487,7 +5514,15 @@ impl World {
                 java_client.send_packet_now(data).await;
             }
         }
-        self.announce_player_join(player, server).await;
+        let voice_chat = session.as_ref().is_some_and(|session| session.voice_chat);
+        self.announce_player_join(player, server, session.is_none())
+            .await;
+        if let Some(session) = session {
+            player.finish_resuming(client, server, *session);
+        }
+        if voice_chat && let Some(voice) = server.voice_chat.get() {
+            voice.connect(server, player);
+        }
     }
 
     fn send_player_equipment(&self, from: &Player) {
@@ -6833,7 +6868,8 @@ impl World {
                 if let Some(server) = self.server.upgrade() {
                     event = server.plugin_manager.fire(&server, event).await;
 
-                    if !event.cancelled {
+                    let continues = player.client.java().is_some_and(JavaClient::is_detached);
+                    if !continues && !event.cancelled {
                         for recipient in server
                             .player_list()
                             .iter()
@@ -6861,19 +6897,11 @@ impl World {
             let properties = player.gameprofile.properties.load();
             let display_name = player.get_tab_list_name();
             let chat = allow_chat_reports.then(|| {
-                let session = player
+                player
                     .chat_session
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                (session.session_id != Uuid::nil()
-                    && !session.public_key.is_empty()
-                    && !session.signature.is_empty())
-                .then(|| InitChat {
-                    session_id: session.session_id,
-                    expires_at: session.expires_at,
-                    public_key: session.public_key.clone(),
-                    signature: session.signature.clone(),
-                })
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .init_chat()
             });
             data.push((player, properties, display_name, chat));
         }

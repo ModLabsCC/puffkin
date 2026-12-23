@@ -567,7 +567,7 @@ macro_rules! flush_or_exit {
             Err(FlushExit::Closing) => break,
             Err(FlushExit::Failed) => {
                 $ctx.close_token.cancel();
-                return;
+                return None;
             }
         }
     };
@@ -807,6 +807,8 @@ async fn write_or_close<W: AsyncWrite + Unpin + Send + 'static>(
     }
 }
 
+/// Returns the encoder if the connection is still intact after `close()`, with everything
+/// admitted before it written and flushed.
 pub(super) async fn run_outgoing_packet_writer<W: AsyncWrite + Unpin + Send + 'static>(
     mut packet_receiver: UnboundedReceiver<OutgoingPacket>,
     mut writer: TCPNetworkEncoder<W>,
@@ -815,7 +817,7 @@ pub(super) async fn run_outgoing_packet_writer<W: AsyncWrite + Unpin + Send + 's
     pending_bytes: Arc<AtomicUsize>,
     id: u64,
     in_transform: Arc<AtomicBool>,
-) {
+) -> Option<TCPNetworkEncoder<W>> {
     let ctx = WriterCtx {
         close_token,
         suspend_flushing,
@@ -851,12 +853,11 @@ pub(super) async fn run_outgoing_packet_writer<W: AsyncWrite + Unpin + Send + 's
             match write_or_close(writer, packets_to_frame, &mut state, &ctx).await {
                 WriteOutcome::Open(returned) => writer = returned,
                 WriteOutcome::Closing(returned, deadline) => {
-                    drain_on_close(packet_receiver, returned, state, &ctx, deadline).await;
-                    return;
+                    return drain_on_close(packet_receiver, returned, state, &ctx, deadline).await;
                 }
                 WriteOutcome::Failed => {
                     ctx.close_token.cancel();
-                    return;
+                    return None;
                 }
             }
         }
@@ -867,12 +868,12 @@ pub(super) async fn run_outgoing_packet_writer<W: AsyncWrite + Unpin + Send + 's
 
         // Flushed above already, so skip the final flush.
         if disconnected {
-            return;
+            return None;
         }
     }
 
     let deadline = Instant::now() + DISCONNECT_FLUSH_TIMEOUT;
-    drain_on_close(packet_receiver, writer, state, &ctx, deadline).await;
+    drain_on_close(packet_receiver, writer, state, &ctx, deadline).await
 }
 
 /// close only after the disconnect is sent. `try_kick` enqueues it and
@@ -884,7 +885,7 @@ async fn drain_on_close<W: AsyncWrite + Unpin + Send + 'static>(
     mut state: FlushState,
     ctx: &WriterCtx,
     deadline: Instant,
-) {
+) -> Option<TCPNetworkEncoder<W>> {
     packet_receiver.close();
     let mut packets = VecDeque::new();
     // Closing: flushes once below, suspended or not.
@@ -894,13 +895,16 @@ async fn drain_on_close<W: AsyncWrite + Unpin + Send + 'static>(
     }
 
     // Stalled peer give up like `kick_explicit`.
-    let _ = tokio::time::timeout_at(deadline, async move {
+    tokio::time::timeout_at(deadline, async move {
         if !packets.is_empty() {
             writer = write_queued_frames(writer, packets, &mut state, ctx).await?;
         }
-        state.flush_pending(&mut writer, ctx).await.ok()
+        state.flush_pending(&mut writer, ctx).await.ok()?;
+        Some(writer)
     })
-    .await;
+    .await
+    .ok()
+    .flatten()
 }
 
 #[cfg(test)]
@@ -1120,7 +1124,7 @@ mod tests {
         writes: Arc<std::sync::Mutex<Vec<u8>>>,
         gate: Arc<SocketGate>,
         close: CancellationToken,
-    ) -> tokio::task::JoinHandle<()> {
+    ) -> tokio::task::JoinHandle<Option<TCPNetworkEncoder<GatedWriter>>> {
         tokio::spawn(run_outgoing_packet_writer(
             rx,
             TCPNetworkEncoder::new(GatedWriter { writes, gate }),

@@ -213,6 +213,8 @@ pub struct Server {
     /// process-wide stop reaches it, while an integrated server can stop without ending the
     /// process.
     pub stop_token: CancellationToken,
+    /// Cancelled after the last tick.
+    pub(crate) ticker_stopped: CancellationToken,
     /// Set once shutdown closes admission, so the shutdown kick pass sees every admitted player.
     admission_closed: std::sync::RwLock<bool>,
     /// Stores the latest available Pumpkin release if the startup update checker found a newer version.
@@ -434,6 +436,7 @@ impl Server {
             profiler: profiler::Profiler::default(),
             tasks: TaskTracker::new(),
             stop_token: crate::STOP_INTERRUPT.child_token(),
+            ticker_stopped: CancellationToken::new(),
             admission_closed: std::sync::RwLock::new(false),
             runtime: tokio::runtime::Handle::current(),
             simulation_pool,
@@ -1389,7 +1392,7 @@ impl Server {
         else {
             return Err("Simulated player login was cancelled".to_string());
         };
-        world.announce_player_join(&player, self).await;
+        world.announce_player_join(&player, self, true).await;
         Ok(Arc::new(SimulatedPlayer::new(player, Arc::downgrade(self))))
     }
 
