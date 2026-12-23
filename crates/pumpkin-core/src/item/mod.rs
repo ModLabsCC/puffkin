@@ -16,13 +16,14 @@ use pumpkin_data::Block;
 use pumpkin_data::BlockDirection;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
+use pumpkin_data::tag::{self, Taggable};
 use pumpkin_util::Hand;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
 
 pub(crate) fn record_item_use(player: &Player, item: &Item) {
     // Rods and filled maps award the statistic only after a successful cast or banner use.
-    if item.id != Item::FISHING_ROD.id && item.id != Item::FILLED_MAP.id {
+    if item.id != Item::FISHING_ROD.id && !item.has_tag(&tag::Item::MINECRAFT_CLONABLE_MAPS) {
         player.increment_stat(
             pumpkin_data::statistic::StatisticCategory::Used,
             i32::from(item.id),

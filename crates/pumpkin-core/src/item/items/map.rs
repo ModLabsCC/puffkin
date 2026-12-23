@@ -104,7 +104,7 @@ pub struct FilledMapItem;
 
 impl ItemMetadata for FilledMapItem {
     fn ids() -> Box<[u16]> {
-        [Item::FILLED_MAP.id].into()
+        tag::Item::MINECRAFT_CLONABLE_MAPS.1.into()
     }
 }
 

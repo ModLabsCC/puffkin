@@ -6,11 +6,11 @@ use pumpkin_data::data_component_impl::{CustomNameImpl, DataComponentImpl, MapId
 use pumpkin_data::map_decoration::MapDecorationType;
 use pumpkin_data::{
     dimension::Dimension,
+    item_stack::ItemStack,
     map_color::MapColor,
     structures::{StructureKeys, StructurePlacementType, StructureSet},
-    tag::{self, RegistryKey, WorldgenBiome},
+    tag::{self, RegistryKey, Taggable, WorldgenBiome},
 };
-use pumpkin_data::{item::Item, item_stack::ItemStack};
 use pumpkin_protocol::{codec::var_int::VarInt, java::client::play::MapIcon};
 use pumpkin_util::Hand;
 use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
@@ -510,7 +510,7 @@ impl MapData {
         }
         if self.tracking_position && self.dimension == world.dimension {
             let matches = |stack: &ItemStack| {
-                stack.item == &Item::FILLED_MAP
+                stack.item.has_tag(&tag::Item::MINECRAFT_CLONABLE_MAPS)
                     && stack
                         .get_data_component::<MapIdImpl>()
                         .is_some_and(|id| id.id == map_id)
@@ -883,7 +883,7 @@ pub fn resolve_map_post_processing(
 mod tests {
     use super::*;
     use crate::{block::registry::BlockActionResult, entity::ai::test_support};
-    use pumpkin_data::{Block, BlockDirection};
+    use pumpkin_data::{Block, BlockDirection, item::Item};
     use pumpkin_util::math::vector3::Vector3;
     use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
 
