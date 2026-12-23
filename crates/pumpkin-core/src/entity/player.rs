@@ -3523,7 +3523,7 @@ impl Player {
         let world = self.world();
         for pos in resync {
             if let Some(block_entity) = world.get_block_entity(&pos)
-                && let Some(nbt) = block_entity.chunk_data_nbt()
+                && let Some(nbt) = block_entity.update_packet_nbt()
             {
                 let bytes = pumpkin_nbt::Nbt::from(nbt).write_unnamed();
                 client.try_send_packet(&CBlockEntityData::new(

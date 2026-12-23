@@ -83,6 +83,10 @@ impl BlockEntity for ChiseledBookshelfBlockEntity {
         Some(self as Arc<dyn Inventory>)
     }
 
+    fn sends_saved_update_tag() -> bool {
+        false
+    }
+
     fn changes(&self) -> Option<&BlockEntityChanges> {
         Some(&self.changes)
     }

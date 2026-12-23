@@ -252,6 +252,10 @@ impl BlockEntity for CommandBlockEntity {
         ))
     }
 
+    fn sends_saved_update_tag() -> bool {
+        false
+    }
+
     fn changes(&self) -> Option<&BlockEntityChanges> {
         Some(&self.changes)
     }

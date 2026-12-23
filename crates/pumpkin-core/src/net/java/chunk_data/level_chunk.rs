@@ -2,6 +2,7 @@
 
 use super::light;
 use super::util::write_compound_nbt;
+use crate::block::entities::block_entity_sends_saved_update_tag;
 use pumpkin_data::block_properties::{TrialSpawnerLikeProperties, TrialSpawnerState};
 use pumpkin_data::packet::clientbound::play::LEVEL_CHUNK_WITH_LIGHT;
 use pumpkin_nbt::compound::NbtCompound;
@@ -168,14 +169,7 @@ impl CChunkData<'_> {
                     });
                     continue;
                 }
-                // Command text and output are sent only when a game master opens the editor.
-                if matches!(
-                    nbt.get_string("id"),
-                    Some(
-                        "command_block"
-                            | crate::block::entities::command_block::CommandBlockEntity::ID
-                    )
-                ) {
+                if u16::try_from(id).is_ok_and(|id| !block_entity_sends_saved_update_tag(id)) {
                     write_entry(&mut write, version, pos, id, &NbtCompound::new())?;
                     continue;
                 }

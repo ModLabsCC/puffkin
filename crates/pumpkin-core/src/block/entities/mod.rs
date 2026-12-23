@@ -123,9 +123,19 @@ pub trait BlockEntity: Any + Send + Sync {
         block_entity_type_ids().get(name).copied().unwrap_or(0)
     }
 
-    /// Obtain NBT data for sending to the client in `ChunkData`
+    /// Obtain the block entity's own NBT for persistence.
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         None
+    }
+
+    /// Whether chunk packets carry the saved tag. `false` matches a vanilla block entity
+    /// without `getUpdateTag`: container contents only reach the client through a window.
+    #[must_use]
+    fn sends_saved_update_tag() -> bool
+    where
+        Self: Sized,
+    {
+        true
     }
 
     /// NBT for the block entity update packet. `None` sends no packet, like a vanilla block
@@ -537,6 +547,7 @@ struct BlockEntityFactory {
     from_nbt: BlockEntityFromNbtFn,
     create: Option<BlockEntityCreateFn>,
     create_for_state: Option<BlockEntityCreateForStateFn>,
+    sends_saved_update_tag: fn() -> bool,
 }
 
 macro_rules! block_entity_entry {
@@ -547,6 +558,7 @@ macro_rules! block_entity_entry {
             from_nbt: |nbt, pos| Arc::new(<$ty>::from_nbt(nbt, pos)),
             create: Some(|pos| Arc::new(<$ty>::new(pos))),
             create_for_state: None,
+            sends_saved_update_tag: <$ty as BlockEntity>::sends_saved_update_tag,
         }
     };
     ($name:literal, $ty:ty, create: $create:expr) => {
@@ -556,6 +568,7 @@ macro_rules! block_entity_entry {
             from_nbt: |nbt, pos| Arc::new(<$ty>::from_nbt(nbt, pos)),
             create: Some($create),
             create_for_state: None,
+            sends_saved_update_tag: <$ty as BlockEntity>::sends_saved_update_tag,
         }
     };
     ($name:literal, $ty:ty, create: $create:expr, for_state: $for_state:expr) => {
@@ -565,6 +578,7 @@ macro_rules! block_entity_entry {
             from_nbt: |nbt, pos| Arc::new(<$ty>::from_nbt(nbt, pos)),
             create: Some($create),
             create_for_state: Some($for_state),
+            sends_saved_update_tag: <$ty as BlockEntity>::sends_saved_update_tag,
         }
     };
     ($name:literal, $ty:ty, for_state: $for_state:expr) => {
@@ -574,6 +588,7 @@ macro_rules! block_entity_entry {
             from_nbt: |nbt, pos| Arc::new(<$ty>::from_nbt(nbt, pos)),
             create: Some(|pos| Arc::new(<$ty>::new(pos))),
             create_for_state: Some($for_state),
+            sends_saved_update_tag: <$ty as BlockEntity>::sends_saved_update_tag,
         }
     };
 }
@@ -708,6 +723,7 @@ const BLOCK_ENTITY_FACTORIES: &[BlockEntityFactory] = &[
         from_nbt: |nbt, pos| Arc::new(bed::BedBlockEntity::from_nbt(nbt, pos)),
         create: None,
         create_for_state: None,
+        sends_saved_update_tag: <bed::BedBlockEntity as BlockEntity>::sends_saved_update_tag,
     },
     BlockEntityFactory {
         id: map::MAP_BLOCK_ENTITY_ID,
@@ -715,6 +731,7 @@ const BLOCK_ENTITY_FACTORIES: &[BlockEntityFactory] = &[
         from_nbt: |nbt, pos| Arc::new(map::MapBlockEntity::from_nbt(nbt, pos)),
         create: Some(|pos| Arc::new(map::MapBlockEntity::new(pos, 0))),
         create_for_state: None,
+        sends_saved_update_tag: <map::MapBlockEntity as BlockEntity>::sends_saved_update_tag,
     },
 ];
 
@@ -753,6 +770,17 @@ pub fn block_entity_from_nbt(nbt: &NbtCompound) -> Option<Arc<dyn BlockEntity>> 
     Some((factory.from_nbt)(nbt, BlockPos::new(x, y, z)))
 }
 
+/// Looks up [`BlockEntity::sends_saved_update_tag`] without creating a block entity.
+#[must_use]
+pub fn block_entity_sends_saved_update_tag(block_entity_type_id: u16) -> bool {
+    let Some(name) = BLOCK_ENTITY_TYPES.get(usize::from(block_entity_type_id)) else {
+        return true;
+    };
+    factories_by_name()
+        .get(*name)
+        .is_none_or(|factory| (factory.sends_saved_update_tag)())
+}
+
 #[must_use]
 pub fn create_block_entity_for_state(
     state_id: BlockStateId,
@@ -786,13 +814,49 @@ pub fn create_block_entity(
 #[cfg(test)]
 mod test {
     use super::{
-        BlockEntity, block_entity_from_nbt, create_block_entity, furnace::FurnaceBlockEntity,
+        BlockEntity, block_entity_from_nbt, block_entity_sends_saved_update_tag,
+        create_block_entity, furnace::FurnaceBlockEntity,
     };
     use pumpkin_data::{block_properties::BLOCK_ENTITY_TYPES, item::Item, item_stack::ItemStack};
     use pumpkin_inventory::Inventory;
     use pumpkin_nbt::compound::NbtCompound;
     use pumpkin_util::math::position::BlockPos;
     use std::sync::Arc;
+
+    #[test]
+    fn stored_items_are_not_sent_in_chunks() {
+        for name in [
+            "chest",
+            "trapped_chest",
+            "barrel",
+            "shulker_box",
+            "dispenser",
+            "dropper",
+            "hopper",
+            "furnace",
+            "blast_furnace",
+            "smoker",
+            "brewing_stand",
+            "crafter",
+            "lectern",
+            "jukebox",
+            "chiseled_bookshelf",
+            "beehive",
+            "command_block",
+        ] {
+            assert_eq!(sends_saved_tag(name), Some(false), "{name}");
+        }
+        for name in ["sign", "banner", "shelf", "campfire"] {
+            assert_eq!(sends_saved_tag(name), Some(true), "{name}");
+        }
+    }
+
+    fn sends_saved_tag(name: &str) -> Option<bool> {
+        let id = BLOCK_ENTITY_TYPES.iter().position(|&known| known == name)?;
+        let id = u16::try_from(id).ok()?;
+        assert!(create_block_entity(id, BlockPos::ZERO).is_some());
+        Some(block_entity_sends_saved_update_tag(id))
+    }
 
     /// A loaded block entity is serialized back into its chunk with
     /// `write_internal`, so whatever it holds has to survive that round trip or
