@@ -8,7 +8,6 @@ use pumpkin_inventory::Inventory;
 use pumpkin_inventory::player::player_inventory::PlayerInventory;
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use pumpkin_util::{GameMode, Hand, PermissionLvl};
-use pumpkin_world::world::BlockFlags;
 
 use crate::block::{BlockHitResult, BlockPlaceContext, registry::BlockActionResult};
 use crate::entity::{
@@ -297,24 +296,9 @@ impl SimulatedPlayer {
         }
     }
 
-    pub fn break_block(&self, position: &BlockPos) -> SimulatedPlayerResult<bool> {
-        let world = self.player.world();
-        let server = self
-            .server
-            .upgrade()
-            .ok_or_else(|| "Server stopped".to_string())?;
-        let (block, state) = world.get_block_and_state(position);
-        let broken = world.break_block(
-            position,
-            Some(&self.player),
-            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_DROPS,
-        );
-        if broken.is_some() {
-            server
-                .block_registry
-                .broken(&world, block, &self.player, position, &server, state);
-        }
-        Ok(broken.is_some())
+    #[must_use]
+    pub fn break_block(&self, position: &BlockPos) -> bool {
+        self.player.break_block(&self.player.world(), position)
     }
 
     pub fn set_sprinting(&self, sprinting: bool) -> SimulatedPlayerResult<()> {

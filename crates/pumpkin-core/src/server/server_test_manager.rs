@@ -1335,7 +1335,7 @@ impl GameTestSimulatedPlayer for ServerGameTestSimulatedPlayer {
     }
 
     fn break_block(&self, position: &BlockPos) -> GameTestResult<bool> {
-        simulated_player_result(self.simulated_player.break_block(position))
+        Ok(self.simulated_player.break_block(position))
     }
 
     fn set_sprinting(&self, sprinting: bool) -> GameTestResult<()> {

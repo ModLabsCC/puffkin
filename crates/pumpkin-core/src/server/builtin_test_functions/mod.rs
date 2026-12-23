@@ -208,6 +208,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("pumpkin:minecart_dismounts_beside_its_motion", rails::test_minecart_dismounts_beside_its_motion);
         register_test_function("pumpkin:minecart_carries_chest_boat_to_hopper", rails::test_minecart_carries_chest_boat_to_hopper);
         register_test_function("pumpkin:tripwire_entity_collision", tripwire::test_tripwire_entity_collision);
+        register_test_function("pumpkin:tripwire_cut_with_shears", tripwire::test_tripwire_cut_with_shears);
         register_test_function("pumpkin:snow_golem_pattern_spawns", golems::test_snow_golem_pattern_spawns);
         register_test_function("pumpkin:snow_golem_snow_trail_support", golems::test_snow_golem_snow_trail_support);
         register_test_function("pumpkin:snow_golem_shearing_leash_and_snow_formation", snow_golem_interaction::test_snow_golem_shearing_leash_and_snow_formation);

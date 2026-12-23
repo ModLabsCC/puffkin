@@ -2542,7 +2542,14 @@ impl Player {
             return;
         }
 
-        if Block::from_state_id(state.id).hardness <= 0.0 {
+        let block = Block::from_state_id(state.id);
+        // Vanilla `ShearsItem.mineBlock` also wears out on blocks that break instantly.
+        let wears = if tool.item == &pumpkin_data::item::Item::SHEARS {
+            !block.has_tag(&tag::Block::MINECRAFT_FIRE)
+        } else {
+            block.hardness > 0.0
+        };
+        if !wears {
             return;
         }
 
