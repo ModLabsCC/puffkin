@@ -172,7 +172,7 @@ use pumpkin_util::resource_location::ResourceLocation;
 use pumpkin_util::text::{TextComponent, color::NamedColor};
 use pumpkin_util::version::JavaMinecraftVersion;
 use pumpkin_util::{
-    Difficulty,
+    Difficulty, HeightMap,
     math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
 };
 use pumpkin_util::{
@@ -4832,6 +4832,53 @@ impl World {
                 self.dimension.min_y
             })
             .unwrap_or(self.dimension.min_y)
+    }
+
+    /// Vanilla `Level.getHeight`: the Y above the highest block of the column that counts for
+    /// `height_map`, or the bottom of the world if no block does. `None` if the chunk isn't loaded.
+    #[must_use]
+    pub fn get_height(&self, height_map: HeightMap, x: i32, z: i32) -> Option<i32> {
+        let ocean_floor = matches!(height_map, HeightMap::OceanFloor | HeightMap::OceanFloorWg);
+        let stored_type = match height_map {
+            HeightMap::WorldSurface | HeightMap::WorldSurfaceWg => WorldSurface,
+            HeightMap::MotionBlockingNoLeaves => ChunkHeightmapType::MotionBlockingNoLeaves,
+            // OCEAN_FLOOR isn't stored. It is MOTION_BLOCKING without fluids, so never above it.
+            HeightMap::MotionBlocking | HeightMap::OceanFloor | HeightMap::OceanFloorWg => {
+                MotionBlocking
+            }
+        };
+        let min_y = self.dimension.min_y;
+
+        self.level
+            .read_chunk_sync(&Vector2::new(x >> 4, z >> 4), |chunk| {
+                let stored = chunk
+                    .heightmap
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .get(stored_type, x, z, min_y);
+                // A missing heightmap reads as an empty column, so look at all of it.
+                let top = if stored < min_y {
+                    min_y + self.dimension.height - 1
+                } else {
+                    stored
+                };
+                (min_y..=top)
+                    .rev()
+                    .find(|&y| {
+                        chunk
+                            .section
+                            .get_block_absolute_y((x & 15) as usize, y, (z & 15) as usize)
+                            .is_some_and(|id| {
+                                let state = BlockState::from_id(id);
+                                if ocean_floor {
+                                    blocks_movement(state, state.id.to_block_id())
+                                } else {
+                                    stored_type.is_opaque(state)
+                                }
+                            })
+                    })
+                    .map_or(min_y, |y| y + 1)
+            })
     }
 
     pub fn get_heightmap_height(&self, height_map: ChunkHeightmapType, x: i32, z: i32) -> i32 {

@@ -16,16 +16,16 @@
 use crate::command::argument_builder::{
     ArgumentBuilder, RequiredArgumentBuilder, argument, command, literal,
 };
-use crate::command::argument_types::argument_type::JavaClientArgumentType;
 use crate::command::argument_types::block_predicate::BlockPredicateArgumentType;
-use crate::command::argument_types::client_parsed::ClientParsed;
-use crate::command::argument_types::coordinates::block_pos::BlockPosArgumentType;
+use crate::command::argument_types::coordinates::block_pos::{
+    BlockPosArgumentType, NOT_LOADED_ERROR_TYPE,
+};
 use crate::command::argument_types::coordinates::rotation::RotationArgumentType;
 use crate::command::argument_types::coordinates::swizzle::SwizzleArgumentType;
 use crate::command::argument_types::coordinates::vec3::Vec3ArgumentType;
-use crate::command::argument_types::core::string::StringArgumentType;
 use crate::command::argument_types::entity::EntityArgumentType;
 use crate::command::argument_types::entity_anchor::{EntityAnchorArgumentType, EntityAnchorExt};
+use crate::command::argument_types::heightmap::HeightmapArgumentType;
 use crate::command::argument_types::identifier::IdentifierArgumentType;
 use crate::command::argument_types::nbt_path::{NbtPath, NbtPathArgumentType};
 use crate::command::argument_types::objective::ObjectiveArgumentType;
@@ -156,15 +156,14 @@ fn execute_positioned_as_modifier(
 fn execute_positioned_over_modifier(
     context: &CommandContext,
 ) -> crate::command::node::RedirectModifierResult {
+    let height_map = HeightmapArgumentType::get(context, "heightmap")?;
     let mut source = context.source.as_ref().clone();
     let pos = source.position;
-    let block_x = pos.x.floor() as i32;
-    let block_z = pos.z.floor() as i32;
-
-    if let Some(ref world) = source.world {
-        let top_y = world.get_top_block(Vector2::new(block_x, block_z));
-        source.position.y = (top_y + 1) as f64;
-    }
+    let height = source
+        .world()
+        .get_height(height_map, pos.x.floor() as i32, pos.z.floor() as i32)
+        .ok_or_else(|| NOT_LOADED_ERROR_TYPE.create_without_context())?;
+    source.position.y = f64::from(height);
     Ok(vec![Arc::new(source)])
 }
 
@@ -1149,21 +1148,12 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                         RedirectModifier::Custom(Arc::new(execute_positioned_as_modifier)),
                     )),
                 )
-                .then(
-                    literal("over").then(
-                        argument(
-                            "heightmap",
-                            ClientParsed::new(
-                                StringArgumentType::SingleWord,
-                                JavaClientArgumentType::Heightmap,
-                            ),
-                        )
-                        .redirect_with_modifier(
-                            Redirection::Root,
-                            RedirectModifier::Custom(Arc::new(execute_positioned_over_modifier)),
-                        ),
+                .then(literal("over").then(
+                    argument("heightmap", HeightmapArgumentType).redirect_with_modifier(
+                        Redirection::Root,
+                        RedirectModifier::Custom(Arc::new(execute_positioned_over_modifier)),
                     ),
-                )
+                ))
                 .then(
                     argument("pos", Vec3ArgumentType::Default).redirect_with_modifier(
                         Redirection::Root,
@@ -1792,5 +1782,56 @@ mod tests {
                 assert!(!result.errors.is_empty(), "{input}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn positioned_over_reads_the_given_heightmap() {
+        let folder = tempfile::tempdir().unwrap();
+        let world = crate::entity::ai::test_support::world(&folder);
+        let chunk = pumpkin_world::chunk::ChunkData::empty_sync(0, 0);
+        for (x, y, block) in [
+            (2, 63, pumpkin_data::Block::STONE),
+            (2, 70, pumpkin_data::Block::OAK_LEAVES),
+            (3, 60, pumpkin_data::Block::STONE),
+            (3, 62, pumpkin_data::Block::WATER),
+        ] {
+            chunk.set_block_absolute_y(x, y, 4, block.default_state.id);
+        }
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+
+        let mut dispatcher = CommandDispatcher::new();
+        register(&mut dispatcher, &PermissionRegistry::default());
+        let surface = |heightmap: &str, x: f64| {
+            let mut source = CommandSource::dummy();
+            source.world = Some(world.clone());
+            source.position = pumpkin_util::math::vector3::Vector3::new(x, -100.0, 4.5);
+            let input = format!("execute positioned over {heightmap}");
+            let parsed = dispatcher.parse_input(&input, &Arc::new(source));
+            assert!(parsed.errors.is_empty(), "{input}: {:?}", parsed.errors);
+            let context = parsed.context.build(&input);
+            let mut last = &context;
+            while let Some(child) = &last.child {
+                last = child;
+            }
+            execute_positioned_over_modifier(last)
+                .ok()
+                .map(|sources| sources[0].position.y)
+        };
+
+        assert_eq!(surface("world_surface", 2.5), Some(71.0));
+        assert_eq!(surface("motion_blocking_no_leaves", 2.5), Some(64.0));
+        assert_eq!(surface("motion_blocking", 3.5), Some(63.0));
+        assert_eq!(surface("ocean_floor", 3.5), Some(61.0));
+        assert_eq!(
+            surface("world_surface", 1.5),
+            Some(f64::from(world.dimension.min_y))
+        );
+        assert_eq!(surface("world_surface", 100.5), None);
+
+        let source = Arc::new(CommandSource::dummy());
+        let worldgen = "execute positioned over ocean_floor_wg";
+        assert!(!dispatcher.parse_input(worldgen, &source).errors.is_empty());
+
+        world.level.shutdown().await;
     }
 }
