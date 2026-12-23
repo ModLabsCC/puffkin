@@ -60,19 +60,13 @@ impl<'de> Deserialize<'de> for Color {
         if s == "reset" {
             Ok(Self::Reset)
         } else if let Some(hex) = s.strip_prefix('#') {
-            if s.len() != 7 {
-                return Err(serde::de::Error::custom(
-                    "Hex color must be in the format '#RRGGBB'",
-                ));
-            }
-
-            let r = u8::from_str_radix(&hex[0..2], 16)
-                .map_err(|_| serde::de::Error::custom("Invalid red component in hex color"))?;
-            let g = u8::from_str_radix(&hex[2..4], 16)
-                .map_err(|_| serde::de::Error::custom("Invalid green component in hex color"))?;
-            let b = u8::from_str_radix(&hex[4..6], 16)
-                .map_err(|_| serde::de::Error::custom("Invalid blue component in hex color"))?;
-
+            // `TextColor.parseColor` takes any number of digits.
+            let [0, r, g, b] = u32::from_str_radix(hex, 16)
+                .map_err(|_| serde::de::Error::custom("Invalid color value"))?
+                .to_be_bytes()
+            else {
+                return Err(serde::de::Error::custom("Color value out of range"));
+            };
             Ok(Self::Rgb(RGBColor::new(r, g, b)))
         } else {
             Ok(Self::Named(NamedColor::try_from(s.as_str()).map_err(
@@ -520,13 +514,28 @@ impl TryFrom<&str> for NamedColor {
 
 #[cfg(test)]
 mod tests {
-    use super::ARGBColor;
+    use super::{ARGBColor, Color, RGBColor};
     use crate::text::TextComponent;
     use pumpkin_nbt::compound::NbtCompound;
     use pumpkin_nbt::tag::NbtTag;
+    use serde::Deserialize;
+    use serde::de::value::{Error as ValueError, StrDeserializer};
 
     fn parse(json: &str) -> Result<ARGBColor, serde_json::Error> {
         serde_json::from_str(json)
+    }
+
+    #[test]
+    fn hex_colors_parse_like_vanilla() {
+        let parse = |text: &str| Color::deserialize(StrDeserializer::<ValueError>::new(text)).ok();
+        assert_eq!(
+            parse("#12aBfF"),
+            Some(Color::Rgb(RGBColor::new(0x12, 0xAB, 0xFF)))
+        );
+        assert_eq!(parse("#FF"), Some(Color::Rgb(RGBColor::new(0, 0, 0xFF))));
+        for text in ["#", "#1000000", "#-1", "#12345g", "#a\u{e9}abc"] {
+            assert_eq!(parse(text), None, "{text}");
+        }
     }
 
     #[test]
