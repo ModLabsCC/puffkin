@@ -1899,6 +1899,7 @@ impl World {
             return false;
         }
         let mut new_info = (**current_info).clone();
+        let mut toggled = false;
         match (new_info.game_rules.get_mut(rule), value) {
             (GameRuleValue::Int(target), GameRuleValue::Int(val)) => {
                 if rule
@@ -1911,6 +1912,7 @@ impl World {
                 *target = val;
             }
             (GameRuleValue::Bool(target), GameRuleValue::Bool(val)) => {
+                toggled = *target != val;
                 *target = val;
             }
             _ => return false,
@@ -1924,7 +1926,51 @@ impl World {
                 .clone();
             level_time.send_time(self);
         }
+        // Worlds share their rules, so a caller that goes through all of them sends this once.
+        if toggled {
+            self.send_client_game_rule(rule);
+        }
         true
+    }
+
+    /// Tells clients about a changed rule that they apply themselves, as vanilla
+    /// `MinecraftServer.onGameRuleChanged` does.
+    fn send_client_game_rule(&self, rule: &GameRule) {
+        if !matches!(
+            rule,
+            GameRule::ReducedDebugInfo | GameRule::ImmediateRespawn | GameRule::LimitedCrafting
+        ) {
+            return;
+        }
+        let Some(server) = self.server.upgrade() else {
+            return;
+        };
+        let enabled = matches!(self.get_game_rule(rule), GameRuleValue::Bool(true));
+        let value = f32::from(u8::from(enabled));
+        for player in server.player_list() {
+            if !Arc::ptr_eq(&player.world().level_info, &self.level_info) {
+                continue;
+            }
+            match rule {
+                GameRule::ReducedDebugInfo => {
+                    let status = if enabled {
+                        EntityStatus::ReducedDebugInfo
+                    } else {
+                        EntityStatus::FullDebugInfo
+                    };
+                    player.try_send_client_packet(&CEntityStatus::new(
+                        player.entity_id(),
+                        status as i8,
+                    ));
+                }
+                GameRule::ImmediateRespawn => player.try_send_client_packet(&CGameEvent::new(
+                    GameEvent::EnabledRespawnScreen,
+                    value,
+                )),
+                _ => player
+                    .try_send_client_packet(&CGameEvent::new(GameEvent::LimitedCrafting, value)),
+            }
+        }
     }
 
     /// Returns true from the end of packet handling through block events,
@@ -5277,6 +5323,15 @@ impl World {
         if let Some(session) = &session {
             player.continue_play_session(client, server, session);
         } else {
+            let (reduced_debug_info, immediate_respawn, limited_crafting) = {
+                let level_info = self.level_info.load();
+                let rules = &level_info.game_rules;
+                (
+                    rules.reduced_debug_info,
+                    rules.immediate_respawn,
+                    rules.limited_crafting,
+                )
+            };
             // Send the login packet for our new player
             client
                 .send_packet(&CLogin::new(
@@ -5304,9 +5359,9 @@ impl World {
                         .simulation_distance
                         .get()
                         .into(), // TODO: sim view dinstance
-                    false,
-                    true,
-                    false,
+                    reduced_debug_info,
+                    !immediate_respawn,
+                    limited_crafting,
                     PlayerSpawnData::new(
                         self.dimension.clone(),
                         biome::hash_seed(self.level.seed.0), // seed

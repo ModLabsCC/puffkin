@@ -550,6 +550,27 @@ mod view_tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn immediate_respawn_changes_reach_the_client_once() -> TestResult<()> {
+        let (_directory, server, _end, player, peer) = java_player_in(&Dimension::THE_END).await?;
+        let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+        for enabled in [true, false] {
+            for world in server.worlds.load().iter() {
+                world.set_game_rule(&GameRule::ImmediateRespawn, GameRuleValue::Bool(enabled));
+            }
+            let packets = received_packets(&player, &mut decoder).await?;
+            let mut expected = vec![GameEvent::EnabledRespawnScreen as u8];
+            expected.extend(f32::from(u8::from(enabled)).to_be_bytes());
+            let events: Vec<_> = packets
+                .iter()
+                .filter(|(id, _)| *id == CGameEvent::to_id(CURRENT_MC_VERSION))
+                .map(|(_, payload)| payload.as_slice())
+                .collect();
+            assert_eq!(events, [expected.as_slice()]);
+        }
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_nether_portal_in_the_end_rolls_no_credits() -> TestResult<()> {
         let (_directory, server, _end, player, _peer) = java_player_in(&Dimension::THE_END).await?;
 

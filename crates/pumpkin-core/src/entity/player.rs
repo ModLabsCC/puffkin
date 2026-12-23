@@ -850,6 +850,8 @@ pub struct Player {
     pub hidden_players: Mutex<std::collections::HashSet<uuid::Uuid>>,
     pub advancements: Arc<Mutex<PlayerAdvancement>>,
     pending_kills: tokio::sync::RwLock<PendingKills>,
+    /// Held during a respawn, so that only one runs at a time.
+    respawn_lock: tokio::sync::Mutex<()>,
     disconnecting_simulated: AtomicBool,
     pub enchantment_seed: AtomicI32,
     /// Ticks spent gliding, vanilla `fallFlyTicks`
@@ -1101,6 +1103,7 @@ impl Player {
             shoulders: Mutex::new(shoulders::Shoulders::default()),
             config: ArcSwap::new(Arc::new(config)),
             pending_kills: tokio::sync::RwLock::default(),
+            respawn_lock: tokio::sync::Mutex::default(),
             disconnecting_simulated: AtomicBool::new(false),
             advancements: Arc::new(Mutex::new(
                 server
@@ -7149,7 +7152,22 @@ impl Player {
         self.client.address().to_string()
     }
 
+    /// Respawns the dead player. Requests that arrive during a respawn wait for it, and return
+    /// `false` when it brought the player back.
+    pub async fn respawn_after_death(self: &Arc<Self>) -> bool {
+        let _respawn = self.respawn_lock.lock().await;
+        if self.living_entity.health.load() > 0.0 {
+            return false;
+        }
+        self.world().respawn_player(self, false).await;
+        true
+    }
+
     pub async fn respawn(self: &Arc<Self>) {
+        // Not awaited: a plugin may call this from an event that a respawn fires.
+        let Ok(_respawn) = self.respawn_lock.try_lock() else {
+            return;
+        };
         self.reset_mining();
         self.world().respawn_player(self, false).await;
         // The client rebuilt its attribute state on respawn, so send the held
