@@ -1,4 +1,5 @@
 use crate::block::blocks::beehive::BeehiveBlock;
+use crate::block::blocks::fire::FireBlockBase;
 use std::sync::{
     Arc,
     atomic::{AtomicU32, Ordering::Relaxed},
@@ -359,7 +360,8 @@ impl BlockAccessor for ExplosionChunks<'_> {
 /// How a block slows a ray down.
 #[derive(Clone, Copy)]
 enum RayResistance {
-    /// Air without fluid: the ray only pays its step and never explodes it.
+    /// Air without fluid: the ray only pays its step. Counts as exploded only if the explosion
+    /// leaves fire, which can also burn there.
     Empty,
     /// A block the calculator gives no resistance: free, but it can explode.
     Free,
@@ -391,6 +393,7 @@ pub struct Explosion<'a> {
     large_particle: Particle,
     sound: Sound,
     from_wind_charge: bool,
+    fire: bool,
 }
 
 impl<'a> Explosion<'a> {
@@ -410,6 +413,7 @@ impl<'a> Explosion<'a> {
             large_particle: Particle::ExplosionEmitter,
             sound: Sound::EntityGenericExplode,
             from_wind_charge: false,
+            fire: false,
         }
     }
 
@@ -419,6 +423,12 @@ impl<'a> Explosion<'a> {
         calculator: Arc<dyn ExplosionDamageCalculator>,
     ) -> Self {
         self.damage_calculator = Some(calculator);
+        self
+    }
+
+    #[must_use]
+    pub const fn with_fire(mut self, fire: bool) -> Self {
+        self.fire = fire;
         self
     }
 
@@ -647,7 +657,7 @@ impl<'a> Explosion<'a> {
                             self.explosion_cell(world, blocks, calc, block_pos)
                         });
 
-                        if !matches!(cell.resistance, RayResistance::Empty) {
+                        if self.fire || !matches!(cell.resistance, RayResistance::Empty) {
                             if let RayResistance::Resists(resistance) = cell.resistance {
                                 h -= (resistance + 0.3) * 0.3;
                             }
@@ -1122,11 +1132,28 @@ impl<'a> Explosion<'a> {
                 for (pos, stack) in drops {
                     world.drop_stack(&pos, stack);
                 }
-                // TODO: fire
                 blocks.len() as u32
             }
         };
+        if self.fire {
+            Self::create_fire(world, &blocks);
+        }
         Some(count)
+    }
+
+    fn create_fire(world: &Arc<World>, blocks: &[BlockPos]) {
+        for pos in blocks {
+            if rand::random_range(0..3) == 0
+                && world.get_block_state(pos).is_air()
+                && world.get_block_state(&pos.down()).is_solid_render()
+            {
+                world.set_block_state(
+                    pos,
+                    FireBlockBase::get_state(world, pos),
+                    BlockFlags::NOTIFY_ALL,
+                );
+            }
+        }
     }
 }
 

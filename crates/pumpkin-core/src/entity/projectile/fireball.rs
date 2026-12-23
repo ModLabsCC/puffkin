@@ -10,6 +10,7 @@ use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use pumpkin_util::math::atomic_f32::AtomicF32;
 use pumpkin_util::math::vector3::Vector3;
 
+use crate::world::{Explosion, ExplosionInteraction};
 use crate::{
     entity::{
         Entity, EntityBase,
@@ -28,12 +29,15 @@ pub struct FireballEntity {
 
 impl FireballEntity {
     fn explode(&self) {
-        self.get_entity().world.load().explode_from(
-            self,
-            self.get_entity().pos.load(),
+        let world = self.get_entity().world.load_full();
+        let explosion = Explosion::new(
             self.get_explosion_power(),
-            crate::world::ExplosionInteraction::Mob,
-        );
+            self.get_entity().pos.load(),
+            world.get_block_interaction(ExplosionInteraction::Mob),
+        )
+        .with_source(self)
+        .with_fire(world.level_info.load().game_rules.mob_griefing);
+        world.run_explosion(&explosion);
     }
 
     #[must_use]

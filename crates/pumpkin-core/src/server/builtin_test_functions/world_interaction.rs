@@ -1,6 +1,9 @@
 use pumpkin_data::{
-    Block, Enchantment, block_properties::OakTrapdoorLikeProperties, entity::EntityType,
-    item::Item, item_stack::ItemStack,
+    Block, Enchantment,
+    block_properties::{OakTrapdoorLikeProperties, RespawnAnchorLikeProperties},
+    entity::EntityType,
+    item::Item,
+    item_stack::ItemStack,
 };
 use pumpkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use pumpkin_util::{
@@ -121,6 +124,35 @@ pub(super) async fn test_shulker_box_open_blocked(test: GameTestContext) -> Game
             Ok(())
         }
     })?;
+    Ok(())
+}
+
+/// The blast leaves fire in the open air around it, not only where it broke blocks.
+pub(super) async fn test_respawn_anchor_explosion_leaves_fire(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(9, 5, 9).await?;
+    let anchor = BlockPos::new(4, 1, 4);
+    test.execute_command(&anchor, "fill ~-4 ~-1 ~-4 ~4 ~3 ~4 bedrock hollow")
+        .await?;
+    let mut props = RespawnAnchorLikeProperties::default(&Block::RESPAWN_ANCHOR);
+    props.charges = 1;
+    test.set_block(&anchor, props.to_state_id(&Block::RESPAWN_ANCHOR))
+        .await?;
+    let player = test
+        .spawn_simulated_player("Anchor", Vector3::new(2.5, 1.0, 4.5), GameMode::Creative)
+        .await?;
+    player.use_block(&test.absolute_pos(&anchor), Hand::Right)?;
+
+    let mut fires = 0;
+    for x in 1..8 {
+        for z in 1..8 {
+            let state = test.block_state_id(&BlockPos::new(x, 1, z)).await;
+            fires += usize::from(state.to_block() == &Block::FIRE);
+        }
+    }
+    test.assert_true(fires > 0, "The respawn anchor explosion left no fire")?;
+    test.succeed();
     Ok(())
 }
 
