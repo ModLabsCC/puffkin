@@ -1987,9 +1987,9 @@ fn build_damage_type_registry(
         let Some(def) = all_damage_type_defs.remove(&id) else {
             continue;
         };
-        let path = id.split_once(':').map_or(id.as_str(), |(_, p)| p);
-        let numeric_id = pumpkin_data::damage::DamageType::from_name(path)
-            .or_else(|| pumpkin_data::damage::DamageType::from_name(&id))
+        let numeric_id = id
+            .strip_prefix("minecraft:")
+            .and_then(pumpkin_data::damage::DamageType::from_name)
             .map_or_else(
                 || {
                     let nid = next_custom_id;
