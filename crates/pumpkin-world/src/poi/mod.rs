@@ -488,38 +488,6 @@ fn sort_records(records: &mut [PoiRecord], center: BlockPos) {
     });
 }
 
-fn sections_at_distance(section: SectionPos, distance: i32) -> Vec<SectionPos> {
-    if distance == 0 {
-        return vec![section];
-    }
-
-    let mut result = Vec::new();
-    for dx in -distance..=distance {
-        let dx_abs = dx.abs();
-        for dy in -distance..=distance {
-            let remaining = distance - dx_abs - dy.abs();
-            if remaining < 0 {
-                continue;
-            }
-            if remaining == 0 {
-                result.push(SectionPos::new(section.x + dx, section.y + dy, section.z));
-            } else {
-                result.push(SectionPos::new(
-                    section.x + dx,
-                    section.y + dy,
-                    section.z + remaining,
-                ));
-                result.push(SectionPos::new(
-                    section.x + dx,
-                    section.y + dy,
-                    section.z - remaining,
-                ));
-            }
-        }
-    }
-    result
-}
-
 /// Region-based POI storage using MCA format
 pub struct PoiStorage {
     /// Path to the poi folder
@@ -605,16 +573,13 @@ impl PoiStorage {
         records
     }
 
-    fn is_village_center(&mut self, section: SectionPos) -> bool {
-        let region = self.get_or_load_region(section.x >> 5, section.z >> 5);
-        region.section_entries(section).is_some_and(|entries| {
-            entries.values().any(|entry| {
-                typed_record(entry).is_some_and(|record| {
-                    record
-                        .poi_type
-                        .has_tag(&PointOfInterestType::MINECRAFT_VILLAGE)
-                        && record.is_occupied()
-                })
+    fn is_village_section(entries: &FxHashMap<(i32, i32, i32), PoiEntry>) -> bool {
+        entries.values().any(|entry| {
+            typed_record(entry).is_some_and(|record| {
+                record
+                    .poi_type
+                    .has_tag(&PointOfInterestType::MINECRAFT_VILLAGE)
+                    && record.is_occupied()
             })
         })
     }
@@ -812,15 +777,23 @@ impl PoiStorage {
     pub const MAX_VILLAGE_DISTANCE: i32 = 6;
 
     pub fn sections_to_village(&mut self, section: SectionPos) -> i32 {
-        for distance in 0..=Self::MAX_VILLAGE_DISTANCE {
-            if sections_at_distance(section, distance)
-                .into_iter()
-                .any(|candidate| self.is_village_center(candidate))
-            {
-                return distance;
+        // Only sections holding POIs can be village centers, so walk those instead of every shell.
+        let max = Self::MAX_VILLAGE_DISTANCE;
+        let mut best = max + 1;
+        for rx in (section.x - max) >> 5..=(section.x + max) >> 5 {
+            for rz in (section.z - max) >> 5..=(section.z + max) >> 5 {
+                let region = self.get_or_load_region(rx, rz);
+                for (candidate, entries) in &region.sections {
+                    let distance = (candidate.x - section.x).abs()
+                        + (candidate.y - section.y).abs()
+                        + (candidate.z - section.z).abs();
+                    if distance < best && Self::is_village_section(entries) {
+                        best = distance;
+                    }
+                }
             }
         }
-        Self::MAX_VILLAGE_DISTANCE + 1
+        best
     }
 
     pub fn refresh_section(&mut self, section: SectionPos, found: &[(BlockPos, PoiType)]) {
@@ -1196,6 +1169,11 @@ mod tests {
         assert_eq!(
             storage.sections_to_village(SectionPos::new(origin.x, origin.y, origin.z + 6)),
             6
+        );
+        // From the neighbouring region file.
+        assert_eq!(
+            storage.sections_to_village(SectionPos::new(origin.x - 2, origin.y + 1, origin.z - 2)),
+            5
         );
         assert_eq!(
             storage.sections_to_village(SectionPos::new(origin.x, origin.y + 7, origin.z)),
