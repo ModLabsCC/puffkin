@@ -2904,19 +2904,37 @@ impl DataComponentCodec<Self> for JukeboxPlayableImpl {
     }
 }
 
-impl DataComponentCodec<Self> for ProvidesBannerPatternsImpl {
-    fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        seq.write_string(self.key.strip_prefix('#').unwrap_or(&self.key))
+impl SyncedComponentCodec for ProvidesBannerPatternsImpl {
+    // ByteBufCodecs.holderSet: 0 and the tag, or the number of entries + 1 and their ids.
+    fn serialize_with(
+        &self,
+        seq: &mut impl NetworkWriteExt,
+        registries: &SyncedRegistries,
+    ) -> Result<(), WritingError> {
+        if let Some(tag) = self.key.strip_prefix('#') {
+            seq.write_var_int(&VarInt(0))?;
+            return seq.write_string(tag);
+        }
+        seq.write_var_int(&VarInt(2))?;
+        seq.write_var_int(&VarInt(synced_id(registries, BANNER_PATTERN, &self.key)))
     }
 
-    fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        let tag = seq.get_str()?;
-        let key = if tag.starts_with('#') {
-            Cow::Owned(tag.to_string())
-        } else {
-            Cow::Owned(format!("#{tag}"))
+    fn deserialize_with(
+        seq: &mut impl NetworkReadExt,
+        registries: &SyncedRegistries,
+    ) -> Result<Self, ReadingError> {
+        let key = match seq.get_var_int()?.0 {
+            0 => format!("#{}", seq.get_str()?),
+            2 => synced_key(registries, BANNER_PATTERN, seq.get_var_int()?.0)?.to_owned(),
+            size => {
+                return Err(ReadingError::Message(format!(
+                    "unsupported banner pattern set {size}"
+                )));
+            }
         };
-        Ok(Self { key })
+        Ok(Self {
+            key: Cow::Owned(key),
+        })
     }
 }
 
@@ -4080,6 +4098,29 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn provided_banner_patterns_are_written_as_a_holder_set() {
+        let mut encoded = Vec::new();
+        ProvidesBannerPatternsImpl {
+            key: Cow::Borrowed("#minecraft:pattern_item/flow"),
+        }
+        .serialize(&mut encoded)
+        .unwrap();
+        assert_eq!(encoded, b"\x00\x1bminecraft:pattern_item/flow");
+        let decoded = ProvidesBannerPatternsImpl::deserialize(&mut encoded.as_slice()).unwrap();
+        assert_eq!(decoded.key, "#minecraft:pattern_item/flow");
+
+        encoded.clear();
+        ProvidesBannerPatternsImpl {
+            key: Cow::Borrowed("minecraft:base"),
+        }
+        .serialize(&mut encoded)
+        .unwrap();
+        assert_eq!(encoded[0], 2);
+        let decoded = ProvidesBannerPatternsImpl::deserialize(&mut encoded.as_slice()).unwrap();
+        assert_eq!(decoded.key, "minecraft:base");
     }
 
     #[test]
