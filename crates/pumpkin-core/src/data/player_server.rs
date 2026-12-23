@@ -6,7 +6,7 @@ use crossbeam::atomic::AtomicCell;
 use pumpkin_inventory::screen_handler::ScreenHandler;
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_world::data::player_data::{PlayerDataError, PlayerDataStorage};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -85,26 +85,29 @@ impl ServerPlayerData {
         let should_save = now.duration_since(last_save) >= self.save_interval;
 
         if should_save && self.storage.is_save_enabled() {
+            // Locked before the first snapshot, so a player who disconnects meanwhile saves after
+            // it. While another save writes to disk, the next tick tries again.
+            let mut pending = match self.pending_snapshots.try_lock() {
+                Ok(pending) => pending,
+                Err(TryLockError::Poisoned(error)) => error.into_inner(),
+                Err(TryLockError::WouldBlock) => return,
+            };
             self.last_save.store(now);
             // Snapshot all online players periodically across all worlds
-            let mut snapshots = Vec::new();
             for world in server.worlds.load().iter() {
                 for player in world.players.load().iter() {
                     if !player.client.should_persist_player_data() {
                         continue;
                     }
-                    snapshots.push((player.gameprofile.id, Self::snapshot(player)));
+                    pending.insert(player.gameprofile.id, Self::snapshot(player));
                 }
             }
 
-            if snapshots.is_empty() {
+            if pending.is_empty() {
                 return;
             }
+            drop(pending);
 
-            self.pending_snapshots
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .extend(snapshots);
             let pending_snapshots = self.pending_snapshots.clone();
             let storage = self.storage.clone();
             // The tick runs on a simulation thread with no Tokio context, so use the
