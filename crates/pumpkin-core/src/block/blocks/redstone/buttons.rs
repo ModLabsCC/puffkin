@@ -24,8 +24,11 @@ use crate::block::{
     GetStateForNeighborUpdateArgs, NormalUseArgs, OnEntityCollisionArgs, OnPlaceArgs,
     OnScheduledTickArgs, OnStateReplacedArgs,
 };
+use crate::entity::EntityBase;
+use crate::entity::player::Player;
 use crate::entity::projectile::abstract_arrow::is_abstract_arrow;
 use crate::world::World;
+use crate::world::game_event::GameEventContext;
 
 fn is_stone_button(block: &Block) -> bool {
     block == &Block::STONE_BUTTON || block == &Block::POLISHED_BLACKSTONE_BUTTON
@@ -52,7 +55,7 @@ pub struct ButtonBlock;
 
 impl BlockBehaviour for ButtonBlock {
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
-        if Self::press(args.world, args.position) {
+        if Self::press(args.world, args.position, Some(args.player)) {
             BlockActionResult::Success
         } else {
             BlockActionResult::Consume
@@ -61,7 +64,7 @@ impl BlockBehaviour for ButtonBlock {
 
     fn explode(&self, args: ExplodeArgs<'_>) {
         if args.explosion.can_trigger_blocks(args.world) {
-            Self::press(args.world, args.position);
+            Self::press(args.world, args.position, None);
         }
     }
 
@@ -69,7 +72,7 @@ impl BlockBehaviour for ButtonBlock {
         if can_be_activated_by_arrows(args.block) {
             let entity_type = args.entity.get_entity().entity_type;
             if is_abstract_arrow(entity_type) {
-                Self::press(args.world, args.position);
+                Self::press(args.world, args.position, None);
             }
         }
     }
@@ -175,8 +178,9 @@ impl WallMountedBlock for ButtonBlock {
 impl ButtonBlock {
     /// Presses the button, unless it is already pressed. Returns whether it was
     /// pressed, so callers can tell the two cases apart the way vanilla's
-    /// `ButtonBlock::useWithoutItem` does.
-    pub(crate) fn press(world: &Arc<World>, block_pos: &BlockPos) -> bool {
+    /// `ButtonBlock::useWithoutItem` does. The client of a pressing `player` plays the
+    /// click itself.
+    pub(crate) fn press(world: &Arc<World>, block_pos: &BlockPos, player: Option<&Player>) -> bool {
         let (block, state) = world.get_block_and_state_id(block_pos);
         if !block.has_tag(&tag::Block::MINECRAFT_BUTTONS) {
             return false;
@@ -203,9 +207,17 @@ impl ButtonBlock {
         let delay = if is_stone_button(block) { 20 } else { 30 };
         world.schedule_block_tick(block, *block_pos, delay, TickPriority::Normal);
         if let Some(sound) = get_sound(block, true) {
-            world.play_block_sound(sound, SoundCategory::Blocks, *block_pos);
+            if let Some(player) = player {
+                world.play_block_sound_expect(player, sound, SoundCategory::Blocks, *block_pos);
+            } else {
+                world.play_block_sound(sound, SoundCategory::Blocks, *block_pos);
+            }
         }
-        world.emit_game_event(GameEvent::BlockActivate.name(), block_pos.to_centered_f64());
+        world.emit_game_event_with_context(
+            GameEvent::BlockActivate.name(),
+            block_pos.to_centered_f64(),
+            &GameEventContext::new(player.map(|player| player as &dyn EntityBase), None),
+        );
 
         true
     }
