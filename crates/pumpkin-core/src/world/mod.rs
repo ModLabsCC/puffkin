@@ -3986,6 +3986,13 @@ impl World {
 
             let block = Block::from_state_id(state.id);
             let mut collided = false;
+            let mut collide = |shape: BoundingBox| {
+                let shape = shape.at_pos(pos);
+                if shape.intersects(&bounding_box) {
+                    collided = true;
+                    collisions.push(shape);
+                }
+            };
 
             if block == &Block::MOVING_PISTON {
                 // Added from the moving block below, its shape can leave the cell.
@@ -3995,30 +4002,21 @@ impl World {
                 if let Some(shape) =
                     crate::block::blocks::powder_snow::collision_shape_for_entity(entity, &pos)
                 {
-                    let shape = shape.at_pos(pos);
-                    if shape.intersects(&bounding_box) {
-                        collided = true;
-                        collisions.push(shape);
-                    }
+                    collide(shape);
                 }
             } else if block == &Block::LAVA || block == &Block::WATER {
                 if let Some(shape) =
                     Self::liquid_collision_shape_for_entity(entity, self, &pos, state.id)
                 {
-                    let shape = shape.at_pos(pos);
-                    if shape.intersects(&bounding_box) {
-                        collided = true;
-                        collisions.push(shape);
-                    }
+                    collide(shape);
                 }
+            } else if block == &Block::SCAFFOLDING {
+                crate::block::blocks::scaffolding::collision_shapes_for_entity(entity, state, &pos)
+                    .for_each(&mut collide);
             } else {
-                for shape in state.get_block_collision_shapes_at(&pos) {
-                    let shape = shape.at_pos(pos);
-                    if shape.intersects(&bounding_box) {
-                        collided = true;
-                        collisions.push(shape);
-                    }
-                }
+                state
+                    .get_block_collision_shapes_at(&pos)
+                    .for_each(&mut collide);
             }
 
             if collided {
@@ -9139,6 +9137,13 @@ impl World {
             fluid
         };
         fluid.has_tag(tag)
+    }
+
+    /// Vanilla `getFluidState(pos).is(Fluids.WATER)`: source water, also inside water plants
+    /// and waterlogged blocks.
+    pub fn is_water_source(&self, position: &BlockPos) -> bool {
+        let (fluid, state) = self.get_fluid_and_fluid_state(position);
+        fluid.matches_type(&Fluid::WATER) && state.is_source
     }
 
     /// `FluidState#getHeight` includes the full block when the same fluid is above.

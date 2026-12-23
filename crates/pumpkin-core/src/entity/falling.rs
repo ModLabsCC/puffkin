@@ -279,11 +279,7 @@ impl EntityBase for FallingEntity {
                         state_id = concrete.default_state.id;
                     }
                     let place_block = Block::from_state_id(state_id);
-                    // TODO: vanilla waterlogs only for source water (`Fluids.WATER`), this tag also matches flowing water.
-                    if place_block.is_waterloggable()
-                        && world
-                            .get_fluid(&landing_pos)
-                            .has_tag(&tag::Fluid::MINECRAFT_WATER)
+                    if world.is_water_source(&landing_pos)
                         && let Some(waterlogged) = place_block.set_waterlogged(state_id, true)
                     {
                         state_id = waterlogged;

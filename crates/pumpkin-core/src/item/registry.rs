@@ -1,3 +1,5 @@
+use crate::block::BlockPlaceContext;
+use crate::block::placement::PlacementTarget;
 use crate::block::registry::BlockActionResult;
 use crate::entity::EntityBase;
 use crate::entity::mob::equipment::equip_on_target;
@@ -7,6 +9,7 @@ use crate::item::items::glowing_ink_sac::GlowingInkSacItem;
 use crate::item::items::honeycomb::HoneyCombItem;
 use crate::item::items::ink_sac::InkSacItem;
 use crate::server::Server;
+use crate::world::World;
 use pumpkin_data::Block;
 use pumpkin_data::BlockDirection;
 use pumpkin_data::item::Item;
@@ -268,6 +271,28 @@ impl ItemRegistry {
             return pumpkin_block.can_mine(player);
         }
         true
+    }
+
+    pub fn update_placement_context(
+        &self,
+        item_id: u16,
+        world: &World,
+        player: &Player,
+        place_context: &BlockPlaceContext,
+        target: PlacementTarget,
+    ) -> Option<PlacementTarget> {
+        match self.get_pumpkin_item(item_id) {
+            Some(pumpkin_item) => {
+                pumpkin_item.update_placement_context(world, player, place_context, target)
+            }
+            None => Some(target),
+        }
+    }
+
+    #[must_use]
+    pub fn must_survive(&self, item_id: u16) -> bool {
+        self.get_pumpkin_item(item_id)
+            .is_none_or(|pumpkin_item| pumpkin_item.must_survive())
     }
 
     #[must_use]

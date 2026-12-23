@@ -5,10 +5,13 @@ pub mod registry;
 use std::any::Any;
 use std::sync::Arc;
 
+use crate::block::BlockPlaceContext;
+use crate::block::placement::PlacementTarget;
 use crate::block::registry::BlockActionResult;
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
 use crate::server::Server;
+use crate::world::World;
 use pumpkin_data::Block;
 use pumpkin_data::BlockDirection;
 use pumpkin_data::item::Item;
@@ -117,6 +120,23 @@ pub trait ItemBehaviour: Send + Sync {
     }
 
     fn can_mine(&self, _player: &Player) -> bool {
+        true
+    }
+
+    /// Vanilla `BlockItem.updatePlacementContext`: moves the block of this item to another
+    /// position. `None` cancels the placement.
+    fn update_placement_context(
+        &self,
+        _world: &World,
+        _player: &Player,
+        _place_context: &BlockPlaceContext,
+        target: PlacementTarget,
+    ) -> Option<PlacementTarget> {
+        Some(target)
+    }
+
+    /// Vanilla `BlockItem.mustSurvive`: whether the placed block has to be able to survive where it goes.
+    fn must_survive(&self) -> bool {
         true
     }
 

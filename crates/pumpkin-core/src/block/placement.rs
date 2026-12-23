@@ -12,7 +12,7 @@ use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::GameMode;
 use pumpkin_util::math::boundingbox::BoundingBox;
 use pumpkin_util::math::position::BlockPos;
-use pumpkin_util::text::{TextComponent, color::NamedColor};
+use pumpkin_util::text::TextComponent;
 use pumpkin_world::world::BlockFlags;
 
 use crate::block::blocks::command::CommandBlock;
@@ -91,6 +91,39 @@ fn has_blocking_entity_in_box(world: &World, placed_box: &BoundingBox) -> bool {
     })
 }
 
+/// Where a block item places its block.
+pub struct PlacementTarget {
+    /// Vanilla `BlockPlaceContext.getClickedPos`: the position that gets the block.
+    pub position: BlockPos,
+    pub clicked_face: BlockDirection,
+    pub replacing: BlockIsReplacing,
+    /// The state found at `position`.
+    pub replaced: BlockStateId,
+}
+
+impl PlacementTarget {
+    /// Vanilla `BlockPlaceContext.at`: places into the replaceable block at `position` as if its
+    /// `clicked_face` was clicked.
+    #[must_use]
+    pub fn at(world: &World, position: BlockPos, clicked_face: BlockDirection) -> Self {
+        let replaced = world.get_block_state_id(&position);
+        Self {
+            position,
+            clicked_face,
+            replacing: replacing_clicked(replaced),
+            replaced,
+        }
+    }
+}
+
+fn replacing_clicked(state_id: BlockStateId) -> BlockIsReplacing {
+    if state_id.to_block() == &Block::WATER {
+        BlockIsReplacing::Water(WaterLikeProperties::from_state_id(state_id).level)
+    } else {
+        BlockIsReplacing::Other
+    }
+}
+
 impl BlockRegistry {
     /// Mirrors vanilla `BlockPlaceContext`: where the placed block would go, or `None` when `canPlace()` is false.
     pub fn placement_target(
@@ -99,18 +132,7 @@ impl BlockRegistry {
         player: &Player,
         placed_block: &Block,
         place_context: &BlockPlaceContext,
-    ) -> Option<(BlockPos, BlockDirection, BlockIsReplacing)> {
-        self.placement_target_with_state(world, player, placed_block, place_context)
-            .map(|(pos, face, replacing, _)| (pos, face, replacing))
-    }
-
-    fn placement_target_with_state(
-        &self,
-        world: &World,
-        player: &Player,
-        placed_block: &Block,
-        place_context: &BlockPlaceContext,
-    ) -> Option<(BlockPos, BlockDirection, BlockIsReplacing, BlockStateId)> {
+    ) -> Option<PlacementTarget> {
         let clicked_block_pos = place_context.clicked_pos;
         let face = place_context.clicked_face;
         let (clicked_block, clicked_block_state) = world.get_block_and_state(&clicked_block_pos);
@@ -127,23 +149,18 @@ impl BlockRegistry {
             )
             .then_some(BlockIsReplacing::Itself(clicked_block_state.id))
         } else if can_replace_with_other_block(clicked_block, clicked_block_state) {
-            if clicked_block == &Block::WATER {
-                let water_props = WaterLikeProperties::from_state_id(clicked_block_state.id);
-                Some(BlockIsReplacing::Water(water_props.level))
-            } else {
-                Some(BlockIsReplacing::Other)
-            }
+            Some(replacing_clicked(clicked_block_state.id))
         } else {
             None
         };
 
         if let Some(replacing) = replace_clicked_block {
-            return Some((
-                clicked_block_pos,
-                face.opposite(),
+            return Some(PlacementTarget {
+                position: clicked_block_pos,
+                clicked_face: face,
                 replacing,
-                clicked_block_state.id,
-            ));
+                replaced: clicked_block_state.id,
+            });
         }
 
         let block_pos = BlockPos(clicked_block_pos.0 + face.to_offset());
@@ -171,13 +188,11 @@ impl BlockRegistry {
             })
         };
 
-        replace_previous_block.map(|replacing| {
-            (
-                block_pos,
-                face.opposite(),
-                replacing,
-                previous_block_state.id,
-            )
+        replace_previous_block.map(|replacing| PlacementTarget {
+            position: block_pos,
+            clicked_face: face,
+            replacing,
+            replaced: previous_block_state.id,
         })
     }
 
@@ -212,28 +227,34 @@ impl BlockRegistry {
             _ => {}
         }
 
-        if location.0.y + face.to_offset().y < world.get_bottom_y() {
-            return Err(BlockPlacingError::BlockOutOfWorld);
-        }
-
-        if location.0.y + face.to_offset().y > world.get_top_y() {
-            player.send_system_message_raw(
-                &TextComponent::translate_cross(
-                    translation::java::BUILD_TOOHIGH,
-                    translation::bedrock::BUILD_TOOHIGH,
-                    vec![TextComponent::text((world.get_top_y()).to_string())],
+        let Some(target) = self
+            .placement_target(&world, player, placed_block, place_context)
+            .and_then(|target| {
+                server.item_registry.update_placement_context(
+                    placed_block.item_id,
+                    &world,
+                    player,
+                    place_context,
+                    target,
                 )
-                .color_named(NamedColor::Red),
-                true,
-            );
-            return Err(BlockPlacingError::BlockOutOfWorld);
-        }
-
-        let Some((final_block_pos, final_face, replacing, expected)) =
-            self.placement_target_with_state(&world, player, placed_block, place_context)
+            })
         else {
             return Ok(None);
         };
+        let PlacementTarget {
+            position: final_block_pos,
+            clicked_face,
+            replacing,
+            replaced,
+        } = target;
+        let final_face = clicked_face.opposite();
+
+        if !world.is_in_height_limit(final_block_pos.0.y) {
+            if final_block_pos.0.y > world.get_top_y() {
+                player.send_build_too_high_message(world.get_top_y());
+            }
+            return Err(BlockPlacingError::BlockOutOfWorld);
+        }
 
         if world.is_in_spawn_protection(player, &final_block_pos) {
             player.send_system_message(&TextComponent::translate_cross(
@@ -244,17 +265,19 @@ impl BlockRegistry {
             return Ok(None);
         }
 
-        if !self.can_place_at(
-            Some(server),
-            Some(&*world),
-            &*world,
-            Some(player),
-            placed_block,
-            placed_block.default_state,
-            &final_block_pos,
-            Some(final_face),
-            Some(place_context),
-        ) {
+        if server.item_registry.must_survive(placed_block.item_id)
+            && !self.can_place_at(
+                Some(server),
+                Some(&*world),
+                &*world,
+                Some(player),
+                placed_block,
+                placed_block.default_state,
+                &final_block_pos,
+                Some(final_face),
+                Some(place_context),
+            )
+        {
             return Ok(None);
         }
 
@@ -276,7 +299,9 @@ impl BlockRegistry {
         for shape in state.get_block_collision_shapes_at(&final_block_pos) {
             let placed_box = shape.at_pos(final_block_pos);
 
-            if has_blocking_entity_in_box(world.as_ref(), &placed_box) {
+            if self.has_placement_collision(placed_block)
+                && has_blocking_entity_in_box(world.as_ref(), &placed_box)
+            {
                 buildable = false;
                 break;
             }
@@ -328,7 +353,7 @@ impl BlockRegistry {
                 &final_block_pos,
                 new_state,
                 BlockFlags::NOTIFY_ALL,
-                |current| current == expected && current != new_state,
+                |current| current == replaced && current != new_state,
             )
             .is_none()
         {

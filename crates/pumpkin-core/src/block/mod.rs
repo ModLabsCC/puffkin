@@ -227,6 +227,12 @@ pub trait BlockBehaviour: Send + Sync {
         BoundingBox::full_block()
     }
 
+    /// Whether entities in the way stop this block from being placed. `false` stands for an
+    /// empty vanilla `getCollisionShape` in a placement context.
+    fn has_placement_collision(&self) -> bool {
+        true
+    }
+
     fn mirror(&self, block: &Block, state_id: BlockStateId, mirror: Mirror) -> &'static BlockState {
         block.mirror(state_id, mirror)
     }
@@ -382,6 +388,8 @@ pub struct BlockPlaceContext {
     pub clicked_pos: BlockPos,
     pub clicked_face: BlockDirection,
     pub cursor_pos: Vector3<f32>,
+    /// Vanilla `isInside`: the click came from inside the clicked block.
+    pub inside_block: bool,
 }
 
 pub struct OnPlaceArgs<'a> {

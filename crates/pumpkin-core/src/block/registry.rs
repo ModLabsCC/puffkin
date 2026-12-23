@@ -844,6 +844,12 @@ impl BlockRegistry {
         true
     }
 
+    #[must_use]
+    pub fn has_placement_collision(&self, block: &Block) -> bool {
+        self.get_pumpkin_block(block.id)
+            .is_none_or(|pumpkin_block| pumpkin_block.has_placement_collision())
+    }
+
     #[expect(clippy::too_many_arguments)]
     pub fn can_update_at(
         &self,
