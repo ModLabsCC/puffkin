@@ -323,6 +323,8 @@ pub struct ConsumableImpl {
     pub effects: Cow<'static, [ConsumeEffect]>,
 }
 impl ConsumableImpl {
+    const DEFAULT_CONSUME_SECONDS: f32 = 1.6;
+
     pub const fn new(
         consume_seconds: f32,
         animation: ConsumeAnimation,
@@ -353,13 +355,16 @@ impl ConsumableImpl {
         let compound = data.extract_compound()?;
         let consume_seconds = compound
             .get_numeric_float("consume_seconds")
-            .filter(|value| value.is_finite())?;
-        let animation = compound
-            .get_string("animation")?
-            .parse::<ConsumeAnimation>()
-            .ok()?;
+            .unwrap_or(Self::DEFAULT_CONSUME_SECONDS);
+        if !(0.0..=f32::MAX).contains(&consume_seconds) {
+            return None;
+        }
+        let animation = match compound.get_string("animation") {
+            Some(animation) => animation.parse::<ConsumeAnimation>().ok()?,
+            None => ConsumeAnimation::Eat,
+        };
         let sound_event = get_optional_idor(compound, "sound");
-        let consume_particles = compound.get_bool("has_consume_particles").unwrap_or(false);
+        let consume_particles = compound.get_bool("has_consume_particles").unwrap_or(true);
         let opt_list = compound.get_list("on_consume_effects");
         let effects: Cow<'static, [ConsumeEffect]> = if let Some(effect_list) = opt_list {
             effect_list

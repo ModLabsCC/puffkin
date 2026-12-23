@@ -1041,17 +1041,19 @@ impl ItemStack {
 
         // Process any additional data in the components compound
         if let Some(tag) = compound.get_compound("components") {
+            // Vanilla loads the rest of a stack with a component it does not know.
             for (name, data) in &tag.child_tags {
                 if let Some(name) = name.strip_prefix("!") {
-                    let id = DataComponent::try_from_name(name)?;
-                    if id.is_persistent() {
+                    if let Some(id) = DataComponent::try_from_name(name)
+                        && id.is_persistent()
+                    {
                         item_stack.patch.push((id, None));
                     }
-                } else {
-                    let id = DataComponent::try_from_name(name)?;
-                    if id.is_persistent() {
-                        item_stack.patch.push((id, Some(read_data(id, data)?)));
-                    }
+                } else if let Some(id) = DataComponent::try_from_name(name)
+                    && id.is_persistent()
+                    && let Some(value) = read_data(id, data)
+                {
+                    item_stack.patch.push((id, Some(value)));
                 }
             }
         }
@@ -1152,6 +1154,19 @@ mod tests {
     fn missing_count_reads_as_one() {
         let stack = ItemStack::read_item_stack(&stack_nbt(None));
         assert_eq!(stack.map(|stack| stack.item_count), Some(1));
+    }
+
+    #[test]
+    fn unknown_components_do_not_drop_the_stack() {
+        let mut components = NbtCompound::new();
+        components.put_compound("minecraft:hide_additional_tooltip", NbtCompound::new());
+        components.put_int("minecraft:max_stack_size", 1);
+        let mut nbt = stack_nbt(None);
+        nbt.put_compound("components", components);
+
+        let stack = ItemStack::read_item_stack(&nbt).expect("the stack should load");
+        assert_eq!(stack.patch.len(), 1);
+        assert_eq!(stack.get_max_stack_size(), 1);
     }
 
     #[test]
