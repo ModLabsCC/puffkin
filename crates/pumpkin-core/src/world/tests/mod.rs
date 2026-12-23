@@ -854,6 +854,99 @@ async fn comparator_callback_updates_and_saves_a_second_chest_in_the_same_flush(
     Ok(())
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn comparator_callbacks_revisit_chests_and_cycles_end()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::block::entities::{BlockEntity, chest::ChestBlockEntity};
+    use crate::plugin::api::events::{EventPriority, block::block_physics::BlockPhysicsEvent};
+    use pumpkin_inventory::Inventory;
+    use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    /// Changes the other chest when a chest's comparator updates.
+    struct ChangeOtherChest {
+        comparators: [BlockPos; 2],
+        chests: [Arc<ChestBlockEntity>; 2],
+        changes_left: AtomicUsize,
+        updates: [AtomicUsize; 2],
+    }
+
+    impl EventRwHandler<BlockPhysicsEvent> for ChangeOtherChest {
+        fn handle<'a>(
+            &'a self,
+            _server: &'a Arc<Server>,
+            event: &'a mut BlockPhysicsEvent,
+        ) -> BoxFuture<'a, ()> {
+            if let Some(index) = self
+                .comparators
+                .iter()
+                .position(|pos| *pos == event.block_pos)
+            {
+                self.updates[index].fetch_add(1, Relaxed);
+                if self
+                    .changes_left
+                    .fetch_update(Relaxed, Relaxed, |left| left.checked_sub(1))
+                    .is_ok()
+                {
+                    self.chests[1 - index].mark_dirty();
+                }
+                event.cancelled = true;
+            }
+            Box::pin(std::future::ready(()))
+        }
+    }
+
+    let folder = tempfile::tempdir()?;
+    let server = crate::entity::ai::test_support::server(&folder).await?;
+    let world = server
+        .worlds
+        .load()
+        .first()
+        .cloned()
+        .ok_or("missing overworld")?;
+    world
+        .level
+        .loaded_chunks
+        .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+    let chests = [3, 10].map(|x| Arc::new(ChestBlockEntity::new(BlockPos::new(x, 64, 3))));
+    let comparators = [4, 11].map(|x| BlockPos::new(x, 64, 3));
+    let flags = BlockFlags::UPDATE_KNOWN_SHAPE | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK;
+    for (chest, comparator) in chests.iter().zip(&comparators) {
+        world.set_block_state(&chest.position, Block::CHEST.default_state.id, flags);
+        world.add_block_entity(chest.clone());
+        world.set_block_state(comparator, Block::COMPARATOR.default_state.id, flags);
+    }
+    let handler = Arc::new(ChangeOtherChest {
+        comparators,
+        chests: chests.clone(),
+        changes_left: AtomicUsize::new(2),
+        updates: [AtomicUsize::new(0), AtomicUsize::new(0)],
+    });
+    server
+        .plugin_manager
+        .register_blocking(handler.clone(), EventPriority::Normal, None);
+
+    chests[0].mark_dirty();
+    world.flush_block_entities();
+    let updates = handler.updates.each_ref().map(|count| count.load(Relaxed));
+    assert_eq!(updates, [2, 1], "the first chest updates again");
+
+    handler.changes_left.store(usize::MAX, Relaxed);
+    chests[0].mark_dirty();
+    world.flush_block_entities();
+    assert!(
+        chests.iter().all(|chest| !chest.is_dirty()),
+        "a cycle still saves"
+    );
+    assert!(chests.iter().any(|chest| chest.is_comparator_dirty()));
+
+    handler.changes_left.store(0, Relaxed);
+    world.flush_block_entities();
+    assert!(!chests.iter().any(|chest| chest.is_comparator_dirty()));
+    server.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn delayed_chest_removal_preserves_the_replacement_inventory()
 -> Result<(), Box<dyn std::error::Error>> {
