@@ -1265,7 +1265,11 @@ impl TrackedEntity {
             .is_some_and(|mut entries| entries.any(|(kind, id, _)| kind == action && id == uuid))
     }
 
-    pub(super) fn without_list_entry(data: Bytes, uuid: Uuid, action: u8) -> Option<Bytes> {
+    pub(in crate::world) fn without_list_entry(
+        data: Bytes,
+        uuid: Uuid,
+        action: u8,
+    ) -> Option<Bytes> {
         if !Self::player_list_entry(&data, uuid, action) {
             return Some(data);
         }

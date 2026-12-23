@@ -273,7 +273,7 @@ impl Resolver<'_> {
         values
             .iter()
             .filter_map(|value| {
-                let component = TextComponent::try_from_nbt(value)
+                let component = TextComponent::parse_nbt(value)
                     .map_err(|error| error.to_string())
                     .and_then(|component| {
                         self.resolve(&component.0, depth)

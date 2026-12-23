@@ -11,9 +11,9 @@ use pumpkin_world::chunk::ChunkData;
 use pumpkin_world::chunk::palette::BlockPalette;
 use pumpkin_world::poi::{PoiStorage, SectionPos};
 
-use super::World;
 use crate::block::blocks::bed::BedBlock;
 use crate::entity::passive::villager::VillagerEntity;
+use crate::world::World;
 
 pub(crate) const MAX_CHUNKS_PER_TICK: usize = 8;
 
@@ -82,7 +82,7 @@ fn is_occupied_bed(palette: &BlockPalette, pos: BlockPos) -> bool {
 impl World {
     /// Frees beds that were saved as occupied without the villager sleeping in them. Worlds saved
     /// before villagers kept `sleeping_pos` have such beds, and no villager claims them again.
-    pub(super) fn free_abandoned_beds(self: &Arc<Self>) {
+    pub(crate) fn free_abandoned_beds(self: &Arc<Self>) {
         let mut unchecked_beds = self
             .unchecked_beds
             .lock()
