@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use crate::block::blocks::chests::unpack_loot_table;
+use crate::block::entities::can_unlock;
 use crate::block::{GetComparatorOutputArgs, GetScreenHandlerFactoryArgs, OnPlaceArgs};
 use crate::block::{
     registry::BlockActionResult,
@@ -18,9 +20,13 @@ use pumpkin_inventory::screen_handler::{
     InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler,
 };
 use pumpkin_macros::pumpkin_block;
+use pumpkin_util::GameMode;
 use pumpkin_util::text::TextComponent;
 
-struct BarrelScreenFactory(Arc<dyn Inventory>);
+struct BarrelScreenFactory {
+    inventory: Arc<dyn Inventory>,
+    loot_pending: bool,
+}
 
 impl ScreenHandlerFactory for BarrelScreenFactory {
     fn create_screen_handler(
@@ -29,7 +35,10 @@ impl ScreenHandlerFactory for BarrelScreenFactory {
         player_inventory: &Arc<PlayerInventory>,
         player: &dyn InventoryPlayer,
     ) -> Option<SharedScreenHandler> {
-        let handler = create_generic_9x3(sync_id, player_inventory, self.0.clone(), player);
+        if self.loot_pending && player.is_spectator() {
+            return None;
+        }
+        let handler = create_generic_9x3(sync_id, player_inventory, self.inventory.clone(), player);
         let concrete_arc = Arc::new(Mutex::new(handler));
 
         Some(concrete_arc as SharedScreenHandler)
@@ -85,11 +94,26 @@ impl BlockBehaviour for BarrelBlock {
         args: GetScreenHandlerFactoryArgs<'_>,
     ) -> Option<Box<dyn ScreenHandlerFactory>> {
         let block_entity = args.world.get_block_entity(args.position)?;
+        let unlocked = block_entity
+            .get_lock()
+            .is_none_or(|lock| can_unlock(&lock, args.player.inventory.held_item()));
+        if args.player.gamemode.load() != GameMode::Spectator && unlocked {
+            unpack_loot_table(args.world, block_entity.as_ref(), Some(args.player));
+        }
+        let loot_pending = block_entity.has_loot_table();
         let inventory = block_entity.get_inventory()?;
-        Some(Box::new(BarrelScreenFactory(inventory)))
+        Some(Box::new(BarrelScreenFactory {
+            inventory,
+            loot_pending,
+        }))
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {
-        crate::block::container_comparator_output(&args)
+        let entity = args.world.get_block_entity(args.position)?;
+        unpack_loot_table(args.world, entity.as_ref(), None);
+        let inventory = entity.get_inventory()?;
+        Some(crate::block::calculate_comparator_output(
+            inventory.as_ref(),
+        ))
     }
 }
