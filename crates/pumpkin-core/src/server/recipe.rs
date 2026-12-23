@@ -1,7 +1,10 @@
 use std::sync::RwLock;
 
+use pumpkin_inventory::crafting::recipe_property_set::RecipePropertySet;
 use pumpkin_inventory::crafting::recipe_provider::RecipeProvider;
 pub use pumpkin_protocol::codec::recipe::DynamicRecipe;
+use pumpkin_protocol::java::client::play::CUpdateRecipes;
+use pumpkin_protocol::ser::WritingError;
 
 pub struct RecipeManager {
     dynamic_recipes: RwLock<Vec<DynamicRecipe>>,
@@ -68,4 +71,12 @@ impl RecipeProvider for RecipeManager {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
+}
+
+/// Encodes the body of [`CUpdateRecipes`] for the built-in recipes and `dynamic_recipes`.
+pub(crate) fn encode_update_recipes(
+    dynamic_recipes: &[DynamicRecipe],
+) -> Result<Vec<u8>, WritingError> {
+    let item_sets = RecipePropertySet::ALL.map(|set| (set.id(), set.items(dynamic_recipes)));
+    CUpdateRecipes::encode(&item_sets)
 }

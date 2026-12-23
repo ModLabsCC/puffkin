@@ -344,6 +344,7 @@ impl DatapackManager {
 
         let damage_type_registry = build_damage_type_registry(all_damage_type_defs);
 
+        recipe_loader::resolve_smithing_tags(&mut all_recipes, all_tags.get("item"));
         recipe_manager.set_recipes(all_recipes);
         *self
             .loaded_packs
@@ -3442,6 +3443,60 @@ mod tests {
             dimensions["minecraft:overworld"]["generator"]["settings"]["features"].as_bool(),
             Some(true)
         );
+    }
+
+    #[test]
+    fn smithing_datapack_item_tags_reach_matching_and_property_sets() {
+        use pumpkin_data::item::Item;
+        use pumpkin_inventory::crafting::recipe_property_set::RecipePropertySet;
+        use pumpkin_protocol::codec::recipe::DynamicRecipe;
+
+        let world = tempfile::tempdir().unwrap();
+        let pack = world.path().join("datapacks/smithing");
+        let data = pack.join("data/test");
+        std::fs::create_dir_all(data.join("tags/item")).unwrap();
+        std::fs::create_dir_all(data.join("recipe")).unwrap();
+        std::fs::write(pack.join("pack.mcmeta"), r#"{"pack":{"description":""}}"#).unwrap();
+        std::fs::write(
+            data.join("tags/item/nested.json"),
+            r#"{"values":["minecraft:stick",{"id":"test:absent","required":false}]}"#,
+        )
+        .unwrap();
+        let tag_file = data.join("tags/item/base.json");
+        std::fs::write(
+            &tag_file,
+            r##"{"values":["#test:nested","minecraft:apple"]}"##,
+        )
+        .unwrap();
+        std::fs::write(data.join("recipe/custom.json"), r##"{"type":"smithing_transform","base":"#test:base","result":{"id":"minecraft:gold_ingot"}}"##).unwrap();
+
+        let manager = DatapackManager::new();
+        let recipes = super::RecipeManager::new();
+        let enabled = ["file/smithing".to_owned()];
+        let check = |expected: &[&Item], missing: &Item| {
+            manager.load_all(world.path(), &enabled, &recipes);
+            let dynamic = recipes.get_dynamic_recipes_internal();
+            let Some(DynamicRecipe::SmithingTransform(recipe)) = dynamic.first() else {
+                panic!("custom smithing recipe was discarded");
+            };
+            let bases = RecipePropertySet::SmithingBase.items(&dynamic);
+            for item in expected {
+                assert!(recipe.base.match_item(item));
+                assert!(bases.contains(&item.id));
+            }
+            assert!(!recipe.base.match_item(missing));
+            assert!(!bases.contains(&missing.id));
+        };
+        check(&[&Item::STICK, &Item::APPLE], &Item::CARROT);
+        std::fs::write(
+            &tag_file,
+            r#"{"replace":true,"values":["minecraft:carrot"]}"#,
+        )
+        .unwrap();
+        check(&[&Item::CARROT], &Item::STICK);
+        std::fs::write(&tag_file, r#"{"values":["test:missing"]}"#).unwrap();
+        manager.load_all(world.path(), &enabled, &recipes);
+        assert!(recipes.get_dynamic_recipes_internal().is_empty());
     }
 
     #[test]

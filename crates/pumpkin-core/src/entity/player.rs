@@ -319,6 +319,7 @@ use pumpkin_inventory::screen_handler::{
     ClickType, InventoryPlayer, ScreenHandler, ScreenHandlerBehaviour, ScreenHandlerFactory,
     ScreenHandlerListener, SharedScreenHandler,
 };
+use pumpkin_inventory::smithing_table_screen_handler::SmithingTableScreenHandler;
 use pumpkin_inventory::sync_handler::SyncHandler;
 use pumpkin_macros::send_cancellable;
 use pumpkin_nbt::compound::NbtCompound;
@@ -8714,6 +8715,7 @@ impl Player {
             clicked_item,
             cursor_item,
             window_type,
+            smithing_recipe,
         ) = {
             let screen_handler_arc = self
                 .current_screen_handler
@@ -8741,6 +8743,10 @@ impl Player {
             );
 
             let window_type = screen_handler.window_type();
+            let smithing_recipe = screen_handler
+                .as_any()
+                .downcast_ref::<SmithingTableScreenHandler>()
+                .and_then(SmithingTableScreenHandler::recipe_used);
 
             (
                 sync_id,
@@ -8750,6 +8756,7 @@ impl Player {
                 clicked_item,
                 cursor_item,
                 window_type,
+                smithing_recipe,
             )
         };
 
@@ -8920,7 +8927,7 @@ impl Player {
             let mut smith_event =
                 crate::plugin::api::events::inventory::smith_item::SmithItemEvent::new(
                     self.clone(),
-                    stack.item.registry_key.to_string(),
+                    smithing_recipe.unwrap_or_else(|| stack.item.registry_key.to_string()),
                 );
             let prep_smith =
                 crate::plugin::api::events::inventory::prepare_smithing::PrepareSmithingEvent::new(
@@ -11180,15 +11187,18 @@ impl InventoryPlayer for Player {
     }
 
     fn on_recipe_crafted(&self, item: &pumpkin_data::item_stack::ItemStack) {
-        let key = item.item.registry_key.to_string();
+        self.on_recipe_crafted_by_id(&format!("minecraft:{}", item.item.registry_key));
+    }
+
+    fn on_recipe_crafted_by_id(&self, recipe_id: &str) {
         self.trigger_advancement(
             crate::entity::player::advancement::trigger::AdvancementTrigger::RecipeCrafted {
-                recipe_id: format!("minecraft:{key}"),
+                recipe_id: recipe_id.to_owned(),
             },
         );
         self.trigger_advancement(
             crate::entity::player::advancement::trigger::AdvancementTrigger::RecipeUnlocked {
-                recipe_id: format!("minecraft:{key}"),
+                recipe_id: recipe_id.to_owned(),
             },
         );
         self.trigger_advancement(

@@ -127,7 +127,7 @@ use pumpkin_protocol::java::client::play::{
     PlayerSpawnData,
 };
 use pumpkin_protocol::java::client::play::{
-    CPlayerSpawnPosition, CRecipeBookAdd, CRecipeBookSettings, CSystemChatMessage,
+    CPlayerSpawnPosition, CRecipeBookAdd, CRecipeBookSettings, CSystemChatMessage, CUpdateRecipes,
 };
 use pumpkin_protocol::java::client::play::{CSetEntityMetadata, Metadata};
 use pumpkin_protocol::{
@@ -5575,19 +5575,26 @@ impl World {
             .send_current_equipment_attribute_modifiers();
 
         if let crate::net::ClientPlatform::Java(java_client) = player.client.as_ref()
-            && server.advanced_config.recipe.send_recipes
             && java_client.version.load() >= JavaMinecraftVersion::V_1_21_2
         {
-            if session.is_none()
-                && let Ok(data) =
-                    java_client.serialize_packet(&CRecipeBookSettings::default_closed())
+            let dynamic_recipes = server.recipe_manager.get_dynamic_recipes();
+            // Menus need this packet even when the recipe book is turned off.
+            if let Ok(recipes) = crate::server::recipe::encode_update_recipes(&dynamic_recipes)
+                && let Ok(data) = java_client.serialize_packet(&CUpdateRecipes::new(&recipes))
             {
                 java_client.send_packet_now(data).await;
             }
-            let dynamic_recipes = server.recipe_manager.get_dynamic_recipes();
-            let add_packet = CRecipeBookAdd::new(true, &dynamic_recipes);
-            if let Ok(data) = java_client.serialize_packet(&add_packet) {
-                java_client.send_packet_now(data).await;
+            if server.advanced_config.recipe.send_recipes {
+                if session.is_none()
+                    && let Ok(data) =
+                        java_client.serialize_packet(&CRecipeBookSettings::default_closed())
+                {
+                    java_client.send_packet_now(data).await;
+                }
+                let add_packet = CRecipeBookAdd::new(true, &dynamic_recipes);
+                if let Ok(data) = java_client.serialize_packet(&add_packet) {
+                    java_client.send_packet_now(data).await;
+                }
             }
         }
         let voice_chat = session.as_ref().is_some_and(|session| session.voice_chat);

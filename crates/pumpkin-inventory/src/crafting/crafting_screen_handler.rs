@@ -1152,6 +1152,11 @@ impl Slot for ResultSlot {
     fn can_insert(&self, _stack: &ItemStack) -> bool {
         false
     }
+
+    fn can_take_for_pick_all(&self) -> bool {
+        false
+    }
+
     fn get_stack(&self) -> ItemStack {
         self.result
             .lock()

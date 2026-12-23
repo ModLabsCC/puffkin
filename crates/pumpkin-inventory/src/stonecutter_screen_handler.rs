@@ -415,6 +415,10 @@ impl Slot for StonecutterOutputSlot {
         false
     }
 
+    fn can_take_for_pick_all(&self) -> bool {
+        false
+    }
+
     fn get_stack(&self) -> ItemStack {
         self.inventory.get_stack(self.index)
     }

@@ -252,6 +252,9 @@ pub trait InventoryPlayer: Send + Sync {
     /// Called when the player takes a crafted item from a crafting result slot.
     fn on_recipe_crafted(&self, _item: &ItemStack) {}
 
+    /// Like [`Self::on_recipe_crafted`], for menus that know which recipe was used.
+    fn on_recipe_crafted_by_id(&self, _recipe_id: &str) {}
+
     /// Called when the player takes a brewed potion from a brewing stand potion slot.
     fn on_brewed_potion(&self) {}
 
@@ -840,7 +843,10 @@ pub trait ScreenHandler: Send + Sync {
                     continue;
                 }
 
-                if !behavior.can_grab_from_slot(index) || !slot.allow_modification(player) {
+                if !slot.can_take_for_pick_all()
+                    || !behavior.can_grab_from_slot(index)
+                    || !slot.allow_modification(player)
+                {
                     continue;
                 }
 

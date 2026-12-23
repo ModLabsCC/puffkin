@@ -1068,8 +1068,16 @@ impl Server {
             .execute_function(server, &source, "#minecraft:load");
 
         let dynamic_recipes = self.recipe_manager.get_dynamic_recipes_internal();
-        for player in self.get_all_players() {
+        let update_recipes = recipe::encode_update_recipes(&dynamic_recipes).ok();
+        for player in self.player_list() {
             if let crate::net::ClientPlatform::Java(java_client) = player.client.as_ref() {
+                if let Some(recipes) = &update_recipes
+                    && let Ok(data) = java_client.serialize_packet(
+                        &pumpkin_protocol::java::client::play::CUpdateRecipes::new(recipes),
+                    )
+                {
+                    java_client.try_enqueue_packet(data);
+                }
                 let add_packet = pumpkin_protocol::java::client::play::CRecipeBookAdd::new(
                     true,
                     &dynamic_recipes,
