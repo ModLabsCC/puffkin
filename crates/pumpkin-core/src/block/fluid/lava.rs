@@ -9,7 +9,7 @@ use pumpkin_data::fluid::FlowingFluidProperties;
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId,
     damage::DamageType,
-    fluid::{Falling, Fluid, Level},
+    fluid::Fluid,
     tag::{self, Taggable},
     world::WorldEvent,
 };
@@ -249,17 +249,17 @@ impl FlowingFluid for FlowingLava {
         &self,
         world: &Arc<World>,
         fluid: &'static Fluid,
-        pos: &BlockPos,
+        from_pos: &BlockPos,
+        direction: BlockDirection,
         new_props: FlowingFluidProperties,
     ) {
+        let pos = &from_pos.offset(direction.to_offset());
         let current_state_id = world.get_block_state_id(pos);
         let block = Block::from_state_id(current_state_id);
 
         // Vanilla `LavaFluid.spreadTo` down into water: water turns to stone, a waterlogged
         // block stays, and both fizz.
-        // TODO: pass the spread direction; a falling level 8 stands in for `direction == DOWN`.
-        if new_props.level == Level::L8
-            && new_props.falling == Falling::True
+        if direction == BlockDirection::Down
             && world
                 .get_fluid(pos)
                 .has_tag(&pumpkin_data::tag::Fluid::MINECRAFT_WATER)
@@ -278,6 +278,6 @@ impl FlowingFluid for FlowingLava {
         }
 
         // Delegate quiescence, replacement and scheduling to the shared helper
-        self.apply_spread(world, fluid, pos, new_props);
+        self.apply_spread(world, fluid, from_pos, direction, new_props);
     }
 }

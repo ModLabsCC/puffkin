@@ -158,7 +158,7 @@ pub trait FlowingFluid: Send + Sync {
         // Try to flow down first
         if is_hole {
             let falling_props = self.get_flowing(Level::L8, true);
-            self.spread_to(world, fluid, &below_pos, falling_props);
+            self.spread_to(world, fluid, block_pos, BlockDirection::Down, falling_props);
 
             // Check if we should also spread to sides
             if props.level == Level::L8 && props.falling == Falling::False {
@@ -298,9 +298,11 @@ pub trait FlowingFluid: Send + Sync {
         &self,
         world: &Arc<World>,
         fluid: &'static Fluid,
-        pos: &BlockPos,
+        from_pos: &BlockPos,
+        direction: BlockDirection,
         mut new_props: FlowingFluidProperties,
     ) {
+        let pos = &from_pos.offset(direction.to_offset());
         let source = self.get_source(false);
         let current_state_id = world.get_block_state_id(pos);
         let current_props = self.get_effective_props(fluid, current_state_id);
@@ -326,11 +328,10 @@ pub trait FlowingFluid: Send + Sync {
 
         let state_id = new_props.to_state_id(fluid);
         // Before the replaced block breaks, so a cancel leaves it in place.
-        // TODO: pass the source position as `from`, not the target.
         let replaced = Block::from_state_id(current_state_id);
         let event = crate::plugin::api::events::block::block_from_to::BlockFromToEvent::new(
             world.clone(),
-            *pos,
+            *from_pos,
             *pos,
             Block::from_state_id(state_id),
         );
@@ -405,7 +406,7 @@ pub trait FlowingFluid: Send + Sync {
         below_is_same_source || below_state.is_solid()
     }
 
-    /// Spreads fluid to a target position with the given state.
+    /// Spreads fluid from a position to its neighbor in `direction`.
     ///
     /// Default implementation delegates to `apply_spread`. Implementations like
     /// lava can override to add fluid-specific logic (e.g., water -> stone conversion).
@@ -413,10 +414,11 @@ pub trait FlowingFluid: Send + Sync {
         &self,
         world: &Arc<World>,
         fluid: &'static Fluid,
-        pos: &BlockPos,
+        from_pos: &BlockPos,
+        direction: BlockDirection,
         props: FlowingFluidProperties,
     ) {
-        self.apply_spread(world, fluid, pos, props);
+        self.apply_spread(world, fluid, from_pos, direction, props);
     }
 
     /// Spreads fluid horizontally to adjacent positions using pathfinding.
@@ -446,9 +448,7 @@ pub trait FlowingFluid: Send + Sync {
             .into_iter()
             .flatten()
         {
-            let side_pos = block_pos.offset(direction.to_offset());
-
-            self.spread_to(world, fluid, &side_pos, props);
+            self.spread_to(world, fluid, block_pos, direction, props);
         }
     }
 }
