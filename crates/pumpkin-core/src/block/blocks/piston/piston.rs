@@ -8,6 +8,7 @@ use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId, FacingExt,
     block_properties::{MovingPistonLikeProperties, PistonHeadLikeProperties, PistonType},
     block_state::PistonBehavior,
+    game_event::GameEvent,
     sound::{Sound, SoundCategory},
 };
 use pumpkin_util::math::position::BlockPos;
@@ -20,12 +21,18 @@ use crate::{
         BlockBehaviour, BlockMetadata, OnNeighborUpdateArgs, OnPlaceArgs, OnSyncedBlockEventArgs,
         PathComputationType, PlacedArgs, blocks::redstone::is_emitting_redstone_power,
     },
-    world::World,
+    world::{World, game_event::GameEventContext},
 };
 
 use super::PistonHandler;
 
 pub(crate) type PistonProps = pumpkin_data::block_properties::StickyPistonLikeProperties;
+
+/// Vanilla `PistonBaseBlock` block event types.
+const TRIGGER_EXTEND: u8 = 0;
+const TRIGGER_CONTRACT: u8 = 1;
+/// A sticky piston that retracts before its extension finished leaves its block behind.
+const TRIGGER_DROP: u8 = 2;
 
 pub struct PistonBlock;
 
@@ -123,19 +130,19 @@ impl PistonBlock {
         let sticky = block == &Block::STICKY_PISTON;
 
         let should_extend = should_extend(world, pos, dir);
-        if should_extend && (r#type == 1 || r#type == 2) {
+        if should_extend && (r#type == TRIGGER_CONTRACT || r#type == TRIGGER_DROP) {
             props.extended = true;
             world.set_block_state(pos, props.to_state_id(block), BlockFlags::NOTIFY_LISTENERS);
             return false;
         }
 
         // This may prevents when something happens in the one tick before this function got called
-        if !should_extend && r#type == 0 {
+        if !should_extend && r#type == TRIGGER_EXTEND {
             return false;
         }
 
         // Extend Piston
-        if r#type == 0 {
+        if r#type == TRIGGER_EXTEND {
             let mut preview = PistonHandler::new(world, *pos, dir, true);
             if !preview.calculate_push() {
                 return false;
@@ -175,14 +182,11 @@ impl PistonBlock {
                 0.5,
                 pitch,
             );
-            world.emit_game_event(
-                pumpkin_data::game_event::GameEvent::BlockActivate.name(),
-                pos.to_centered_f64(),
-            );
+            world.emit_game_event(GameEvent::BlockActivate.name(), pos.to_centered_f64());
             return true;
         }
         // Reduce Piston
-        let pulled_blocks = if sticky && r#type == 1 {
+        let pulled_blocks = if sticky && r#type == TRIGGER_CONTRACT {
             let pull_pos = pos.offset_dir(dir.to_offset(), 2);
             let mut preview = PistonHandler::new(world, *pos, dir, false);
             let mut affected = if preview.calculate_push() {
@@ -262,7 +266,7 @@ impl PistonBlock {
         world.set_block_state(
             pos,
             props.to_state_id(&Block::MOVING_PISTON),
-            BlockFlags::NOTIFY_ALL | BlockFlags::FORCE_STATE,
+            BlockFlags::UPDATE_KNOWN_SHAPE | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK,
         );
 
         let mut props = PistonProps::default(block);
@@ -278,7 +282,10 @@ impl PistonBlock {
             true,
         )));
 
-        world.update_neighbors(pos, None);
+        world.update_neighbors_at(pos, &Block::MOVING_PISTON, None);
+        world
+            .block_registry
+            .update_neighbors(world, pos, BlockFlags::NOTIFY_LISTENERS);
         if sticky {
             let pull_pos = pos.offset_dir(dir.to_offset(), 2);
             let (block, _) = world.get_block_and_state(&pull_pos);
@@ -295,7 +302,7 @@ impl PistonBlock {
             };
             if !dropped {
                 let (block, state) = world.get_block_and_state(&pull_pos);
-                if r#type == 1
+                if r#type == TRIGGER_CONTRACT
                     && !state.is_air()
                     && Self::is_movable(block, state, dir.opposite(), false, dir)
                     && (block.piston_behavior == PistonBehavior::Normal
@@ -329,10 +336,7 @@ impl PistonBlock {
             0.5,
             pitch,
         );
-        world.emit_game_event(
-            pumpkin_data::game_event::GameEvent::BlockDeactivate.name(),
-            pos.to_centered_f64(),
-        );
+        world.emit_game_event(GameEvent::BlockDeactivate.name(), pos.to_centered_f64());
         true
     }
 }
@@ -369,12 +373,12 @@ pub fn try_move(world: &Arc<World>, block: &Block, block_pos: &BlockPos) {
 
     if should_extent && !props.extended {
         if PistonHandler::new(world, *block_pos, dir, true).calculate_push() {
-            world.add_synced_block_event(*block_pos, block, 0, dir.to_index());
+            world.add_synced_block_event(*block_pos, block, TRIGGER_EXTEND, dir.to_index());
         }
     } else if !should_extent && props.extended {
         let new_pos = block_pos.offset_dir(dir.to_offset(), 2);
         let (new_block, new_state) = world.get_block_and_state_id(&new_pos);
-        let mut r#type = 1;
+        let mut r#type = TRIGGER_CONTRACT;
 
         if new_block == &Block::MOVING_PISTON {
             let new_props = MovingPistonLikeProperties::from_state_id(new_state);
@@ -389,8 +393,7 @@ pub fn try_move(world: &Arc<World>, block: &Block, block_pos: &BlockPos) {
                         || world.get_world_age() == piston.last_ticked.load(Ordering::Relaxed)
                         || world.is_handling_tick())
                 {
-                    // Piston retracted before the extension finished; sticky pistons drop their block.
-                    r#type = 2;
+                    r#type = TRIGGER_DROP;
                 }
             }
         }
@@ -411,7 +414,7 @@ fn move_piston(
         world.set_block_state(
             &extended_pos,
             Block::AIR.default_state.id,
-            BlockFlags::FORCE_STATE,
+            BlockFlags::UPDATE_KNOWN_SHAPE | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK,
         );
     }
     let mut handler = PistonHandler::new(world, *block_pos, dir, extend);
@@ -440,11 +443,18 @@ fn move_piston(
     // (cancel only through the piston extend/retract event)
     for &broken_block_pos in broken_blocks.iter().rev() {
         let block_state = world.get_block_state(&broken_block_pos);
-        world.break_block(
+        let broken = world.break_block(
             &broken_block_pos,
             None,
             BlockFlags::NOTIFY_LISTENERS | BlockFlags::UPDATE_KNOWN_SHAPE,
         );
+        if broken.is_some() {
+            world.emit_game_event_with_context(
+                GameEvent::BlockDestroy.name(),
+                broken_block_pos.to_centered_f64(),
+                &GameEventContext::new(None, Some(block_state)),
+            );
+        }
         affected_block_states.push(block_state);
     }
 
