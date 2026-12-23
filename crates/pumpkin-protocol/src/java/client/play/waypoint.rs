@@ -5,6 +5,7 @@ use crate::{ClientPacket, VarInt, WritingError};
 use pumpkin_data::packet::clientbound::play::WAYPOINT;
 use pumpkin_macros::java_packet;
 use pumpkin_util::math::position::BlockPos;
+use pumpkin_util::text::color::RGBColor;
 use pumpkin_util::version::JavaMinecraftVersion;
 use uuid::Uuid;
 
@@ -24,16 +25,18 @@ pub enum WaypointTarget {
     Empty,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct WaypointIcon<'a> {
+    /// The waypoint style asset, `minecraft:default` if there is none.
     pub style: Option<&'a str>,
-    pub color: i32,
+    /// Without a color the client picks one from the identifier.
+    pub color: Option<RGBColor>,
 }
 
 #[derive(Clone, Debug)]
 pub struct TrackedWaypoint<'a> {
     pub identifier: Uuid,
-    pub icon: Option<WaypointIcon<'a>>,
+    pub icon: WaypointIcon<'a>,
     pub target: WaypointTarget,
 }
 
@@ -42,7 +45,10 @@ impl TrackedWaypoint<'_> {
     pub const fn empty(identifier: Uuid) -> Self {
         Self {
             identifier,
-            icon: None,
+            icon: WaypointIcon {
+                style: None,
+                color: None,
+            },
             target: WaypointTarget::Empty,
         }
     }
@@ -50,7 +56,7 @@ impl TrackedWaypoint<'_> {
     #[must_use]
     pub const fn set_position(
         identifier: Uuid,
-        icon: Option<WaypointIcon<'_>>,
+        icon: WaypointIcon<'_>,
         position: BlockPos,
     ) -> TrackedWaypoint<'_> {
         TrackedWaypoint {
@@ -88,7 +94,7 @@ impl<'a> CWaypoint<'a> {
     #[must_use]
     pub const fn add_position(
         identifier: Uuid,
-        icon: Option<WaypointIcon<'a>>,
+        icon: WaypointIcon<'a>,
         position: BlockPos,
     ) -> Self {
         Self {
@@ -100,7 +106,7 @@ impl<'a> CWaypoint<'a> {
     #[must_use]
     pub const fn update_position(
         identifier: Uuid,
-        icon: Option<WaypointIcon<'a>>,
+        icon: WaypointIcon<'a>,
         position: BlockPos,
     ) -> Self {
         Self {
@@ -114,54 +120,66 @@ impl ClientPacket for CWaypoint<'_> {
     fn write_packet_data(
         &self,
         mut write: impl Write,
-        version: &JavaMinecraftVersion,
+        _version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
-        // 1. Operation (TRACK = 0, UNTRACK = 1, UPDATE = 2)
         write.write_var_int(&VarInt(self.operation as i32))?;
 
-        // 2. TrackedWaypoint Identifier (UUID)
+        // An identifier is either a UUID (true) or a string (false).
+        write.write_bool(true)?;
         write.write_uuid(&self.waypoint.identifier)?;
 
-        // 3. Waypoint Icon (Optional)
-        if let Some(ref icon) = self.waypoint.icon {
-            write.write_bool(true)?;
-            if let Some(style_str) = icon.style {
-                write.write_bool(true)?;
-                // Format style as a valid ResourceLocation (e.g., "minecraft:red" or "red")
-                if style_str.contains(':') {
-                    write.write_string(style_str)?;
-                } else {
-                    let formatted = format!("minecraft:{style_str}");
-                    write.write_string(&formatted)?;
-                }
-            } else {
-                write.write_bool(false)?;
-            }
-            write.write_i32_be(icon.color)?;
-        } else {
-            write.write_bool(false)?;
+        let icon = &self.waypoint.icon;
+        write.write_string(icon.style.unwrap_or("minecraft:default"))?;
+        write.write_bool(icon.color.is_some())?;
+        if let Some(color) = icon.color {
+            write.write_slice(&[color.red, color.green, color.blue])?;
         }
 
-        // 4. Waypoint Target Payload
         match &self.waypoint.target {
+            WaypointTarget::Empty => write.write_var_int(&VarInt(0)),
             WaypointTarget::Position(pos) => {
-                write.write_var_int(&VarInt(0))?;
-                write.write_block_pos(pos, version)?;
+                write.write_var_int(&VarInt(1))?;
+                write.write_var_int(&VarInt(pos.0.x))?;
+                write.write_var_int(&VarInt(pos.0.y))?;
+                write.write_var_int(&VarInt(pos.0.z))
             }
             WaypointTarget::Chunk { x, z } => {
-                write.write_var_int(&VarInt(1))?;
-                write.write_i32_be(*x)?;
-                write.write_i32_be(*z)?;
+                write.write_var_int(&VarInt(2))?;
+                write.write_var_int(&VarInt(*x))?;
+                write.write_var_int(&VarInt(*z))
             }
             WaypointTarget::Azimuth(angle) => {
-                write.write_var_int(&VarInt(2))?;
-                write.write_f32_be(*angle)?;
-            }
-            WaypointTarget::Empty => {
                 write.write_var_int(&VarInt(3))?;
+                write.write_f32_be(*angle)
             }
         }
+    }
+}
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_position_waypoint_is_written_like_vanilla() -> Result<(), WritingError> {
+        let packet = CWaypoint::add_position(
+            Uuid::from_u128(1),
+            WaypointIcon {
+                style: None,
+                color: Some(RGBColor::new(0x12, 0x34, 0x56)),
+            },
+            BlockPos::new(1, 300, -1),
+        );
+        let mut bytes = Vec::new();
+        packet.write_packet_data(&mut bytes, &JavaMinecraftVersion::V_26_4)?;
+
+        let mut expected = vec![0, 1];
+        expected.extend([0; 15]);
+        expected.extend([1, 17]);
+        expected.extend(b"minecraft:default");
+        expected.extend([1, 0x12, 0x34, 0x56]);
+        expected.extend([1, 1, 0xAC, 0x02, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F]);
+        assert_eq!(bytes, expected);
         Ok(())
     }
 }
