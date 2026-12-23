@@ -989,6 +989,7 @@ mod tests {
             &pos,
             Some(&silk_tool),
             vec![plain_drop],
+            None,
         );
         let silk_drop = drops.first().ok_or("missing hive drop")?;
         assert_eq!(

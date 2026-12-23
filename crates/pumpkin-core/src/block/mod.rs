@@ -578,6 +578,7 @@ pub fn collect_loot(
         pos,
         params.tool.as_ref(),
         roll_loot(world, block, params),
+        None,
     )
 }
 
@@ -610,28 +611,28 @@ pub(crate) fn finish_loot(
     block: &Block,
     pos: &BlockPos,
     tool: Option<&ItemStack>,
-    items: Vec<ItemStack>,
+    mut items: Vec<ItemStack>,
+    player: Option<&Arc<Player>>,
 ) -> Vec<ItemStack> {
     if items.is_empty() {
         return items;
     }
-    // A drop listener can replace the block entity at this position.
-    let block_entity = world.get_block_entity(pos);
-    let mut items = fire_block_drop_event(world, pos, items);
-    if let Some(block_entity) = block_entity {
+    // Before the event, so that drop listeners see the components and can change them.
+    if let Some(block_entity) = world.get_block_entity(pos) {
         for stack in &mut items {
             if block_entity.is_loot_item(block, stack) {
                 block_entity.collect_loot_components(stack, tool);
             }
         }
     }
-    items
+    fire_block_drop_event(world, pos, items, player)
 }
 
 pub(crate) fn fire_block_drop_event(
     world: &Arc<World>,
     pos: &BlockPos,
     items: Vec<ItemStack>,
+    player: Option<&Arc<Player>>,
 ) -> Vec<ItemStack> {
     let Some(server) = world.server.upgrade().filter(|_| !items.is_empty()) else {
         return items;
@@ -639,7 +640,7 @@ pub(crate) fn fire_block_drop_event(
     let event = crate::plugin::block::block_drop_item::BlockDropItemEvent::new(
         *pos,
         world.clone(),
-        None,
+        player.cloned(),
         items,
     );
     let event = server.plugin_manager.fire_blocking(&server, event);
@@ -658,7 +659,7 @@ pub fn drop_loot(
     params: &LootContextParameters,
 ) {
     let items = roll_loot(world, block, params);
-    drop_rolled_loot(world, block, pos, experience, params, items);
+    drop_rolled_loot(world, block, pos, experience, params, items, None);
 }
 
 pub(crate) fn drop_rolled_loot(
@@ -668,8 +669,9 @@ pub(crate) fn drop_rolled_loot(
     experience: bool,
     params: &LootContextParameters,
     items: Vec<ItemStack>,
+    player: Option<&Arc<Player>>,
 ) {
-    for stack in finish_loot(world, block, pos, params.tool.as_ref(), items) {
+    for stack in finish_loot(world, block, pos, params.tool.as_ref(), items, player) {
         world.drop_stack(pos, stack);
     }
 
