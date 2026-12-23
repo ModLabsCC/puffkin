@@ -891,6 +891,8 @@ mod tests {
         ));
         let removed = Arc::downgrade(&victim);
         drop(victim);
+        // Reading the list applies the queued removal.
+        world.entities.load();
         assert!(
             removed.upgrade().is_none(),
             "self-damage retained its victim"
