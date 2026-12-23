@@ -5352,80 +5352,69 @@ impl EntityBase for LivingEntity {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone();
             if let Some(item) = item_in_use.as_ref() {
-                // Consume item
-                self.consume_food_and_effects(caller, item);
+                let hand = self
+                    .active_hand
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .unwrap_or(Hand::Right);
+                // Vanilla `completeUsingItem`: only finish when the used hand still holds the item.
+                if self
+                    .get_stack_in_hand(caller, hand)
+                    .are_items_and_components_equal(item)
+                {
+                    if let Some(player) = caller.get_player() {
+                        // Vanilla `Consumable.onConsume` triggers the advancement before food and effects.
+                        player.trigger_advancement(
+                            crate::entity::player::advancement::trigger::AdvancementTrigger::ConsumeItem {
+                                item_id: format!("minecraft:{}", item.item.registry_key),
+                            },
+                        );
 
-                if let Some(player) = caller.get_player() {
-                    player.trigger_advancement(
-                        crate::entity::player::advancement::trigger::AdvancementTrigger::ConsumeItem {
-                            item_id: format!("minecraft:{}", item.item.registry_key),
-                        },
-                    );
+                        // Re-read the hand after each step that fires plugin events
+                        // (advancement, then potion effects): a listener may have changed it.
+                        if self
+                            .get_stack_in_hand(caller, hand)
+                            .are_items_and_components_equal(item)
+                        {
+                            self.consume_food_and_effects(caller, item);
+                        }
+                        let stack = self.get_stack_in_hand(caller, hand);
+                        if stack.are_items_and_components_equal(item) {
+                            // Vanilla `ItemStack.finishUsingItem`: consume one, then apply `use_remainder` and `use_cooldown`.
+                            let mut extra_remainders = Vec::new();
+                            let result = Self::apply_use_remainder(
+                                item,
+                                stack,
+                                player.gamemode.load() == GameMode::Creative,
+                                |extra| extra_remainders.push(extra),
+                            );
+                            player.inventory.set_stack_in_hand(hand, result);
 
-                    // Vanilla `ItemStack.finishUsingItem`: consume one, then apply `use_remainder`.
-                    let finish_using = |stack: ItemStack| {
-                        Self::apply_use_remainder(
-                            item,
-                            stack,
-                            player.gamemode.load() == GameMode::Creative,
-                            |mut extra| {
+                            player.apply_use_cooldown(item);
+
+                            // Vanilla mutates the used stack in place before delivering
+                            // remainders, so commit the hand first; delivery fires plugin
+                            // events that may change it.
+                            for mut extra in extra_remainders {
                                 if !player.inventory.insert_stack_anywhere(&mut extra)
                                     && !extra.is_empty()
                                 {
                                     player.drop_item(extra);
                                 }
-                            },
-                        )
-                    };
+                            }
 
-                    // Prefer modifying the exact stack that matches the consumed item:
-                    // 1) selected hotbar (held_item)
-                    // 2) off-hand
-                    // 3) fallback to active_hand if the above didn't match
-                    let mut handled = false;
-
-                    // Check main hand (hotbar selected)
-                    let held = player.inventory.held_item();
-                    if held.are_items_and_components_equal(item) {
-                        let stack = finish_using(held);
-                        player.inventory.set_held_item(stack.clone());
-                        player.sync_hand_slot(player.inventory.get_selected_slot() as usize, stack);
-                        handled = true;
-                    }
-
-                    if !handled {
-                        // Check off-hand
-                        let off_hand = player.inventory.off_hand_item();
-                        if off_hand.are_items_and_components_equal(item) {
-                            let stack = finish_using(off_hand);
-                            player
-                                .inventory
-                                .set_stack_in_hand(Hand::Left, stack.clone());
-                            player.sync_hand_slot(PlayerInventory::OFF_HAND_SLOT, stack);
-                            handled = true;
+                            let slot_index = match hand {
+                                Hand::Right => player.inventory.get_selected_slot() as usize,
+                                Hand::Left => PlayerInventory::OFF_HAND_SLOT,
+                            };
+                            player.sync_hand_slot(
+                                slot_index,
+                                player.inventory.get_stack_in_hand(hand),
+                            );
                         }
+                    } else {
+                        self.consume_food_and_effects(caller, item);
                     }
-
-                    if !handled {
-                        // Use stored active_hand (as a fallback)
-                        let active_hand = *self
-                            .active_hand
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        let hand_to_modify = active_hand.unwrap_or(Hand::Right);
-                        let item_stack = self.get_stack_in_hand(caller, hand_to_modify);
-                        let stack = finish_using(item_stack);
-                        player
-                            .inventory
-                            .set_stack_in_hand(hand_to_modify, stack.clone());
-                        let slot_index = match hand_to_modify {
-                            Hand::Right => player.inventory.get_selected_slot() as usize,
-                            Hand::Left => PlayerInventory::OFF_HAND_SLOT,
-                        };
-                        player.sync_hand_slot(slot_index, stack);
-                    }
-
-                    player.apply_use_cooldown(item);
                 }
 
                 self.clear_active_hand();
@@ -6364,6 +6353,210 @@ mod tests {
             .ok_or("missing reported main hand stack")?;
         assert_eq!(reported.item.id, Item::GLOW_BERRIES.id);
         assert_eq!(reported.item_count, 1);
+
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn finishing_item_use_only_consumes_the_used_hand()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support;
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_data::item::Item;
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Eater")?;
+        let berries = ItemStack::new(2, &Item::GLOW_BERRIES);
+
+        player.inventory.set_held_item(berries.clone());
+        player
+            .inventory
+            .set_stack_in_hand(Hand::Left, berries.clone());
+        player
+            .living_entity
+            .set_active_hand(Hand::Left, berries.clone(), 1);
+        player.tick(&server);
+        assert_eq!(player.inventory.held_item().item_count, 2);
+        assert_eq!(player.inventory.off_hand_item().item_count, 1);
+
+        player.hunger_manager.level.store(10);
+        player
+            .living_entity
+            .set_active_hand(Hand::Right, berries, 1);
+        player
+            .inventory
+            .set_held_item(ItemStack::new(2, &Item::STONE));
+        player.tick(&server);
+        let held = player.inventory.held_item();
+        assert_eq!((held.item.id, held.item_count), (Item::STONE.id, 2));
+        assert_eq!(player.hunger_manager.level.load(), 10);
+        assert!(
+            player
+                .living_entity
+                .item_in_use
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_none()
+        );
+
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn finishing_item_use_keeps_a_hand_change_made_by_a_plugin_listener()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support;
+        use crate::plugin::api::events::{
+            EventPriority, entity::entity_potion_effect::EntityPotionEffectEvent,
+            player::player_advancement_done::PlayerAdvancementDoneEvent,
+        };
+        use crate::plugin::{BoxFuture, EventRwHandler};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_data::item::Item;
+
+        struct ClearHeldItem;
+        impl EventRwHandler<PlayerAdvancementDoneEvent> for ClearHeldItem {
+            fn handle<'a>(
+                &'a self,
+                _server: &'a Arc<crate::server::Server>,
+                event: &'a mut PlayerAdvancementDoneEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    if event.advancement_id == "minecraft:husbandry/balanced_diet" {
+                        event
+                            .player
+                            .inventory
+                            .set_held_item(ItemStack::EMPTY.clone());
+                    }
+                })
+            }
+        }
+
+        struct ClearHeldItemOnRegeneration(Arc<crate::entity::player::Player>);
+        impl EventRwHandler<EntityPotionEffectEvent> for ClearHeldItemOnRegeneration {
+            fn handle<'a>(
+                &'a self,
+                _server: &'a Arc<crate::server::Server>,
+                event: &'a mut EntityPotionEffectEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    if event.effect_name == "effect.minecraft.regeneration" {
+                        self.0.inventory.set_held_item(ItemStack::EMPTY.clone());
+                    }
+                })
+            }
+        }
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Eater")?;
+        let diet = pumpkin_data::Advancement::HUSBANDRY_BALANCED_DIET;
+        {
+            let mut advancements = player
+                .advancements
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            advancements.set_player(&player);
+            for criterion in diet.criteria.iter().filter(|c| **c != "chorus_fruit") {
+                let _ = advancements.award(diet, criterion);
+            }
+        }
+        server.plugin_manager.register_blocking(
+            Arc::new(ClearHeldItem),
+            EventPriority::Normal,
+            None,
+        );
+
+        let fruit = ItemStack::new(2, &Item::CHORUS_FRUIT);
+        player.hunger_manager.level.store(10);
+        player.inventory.set_held_item(fruit.clone());
+        player.living_entity.set_active_hand(Hand::Right, fruit, 1);
+        player.tick(&server);
+        assert!(player.has_advancement(diet));
+        assert!(player.inventory.held_item().is_empty());
+        assert_eq!(player.hunger_manager.level.load(), 10);
+        assert!(!player.is_on_cooldown("chorus_fruit"));
+
+        server.plugin_manager.register_blocking(
+            Arc::new(ClearHeldItemOnRegeneration(player.clone())),
+            EventPriority::Normal,
+            None,
+        );
+        let apples = ItemStack::new(2, &Item::GOLDEN_APPLE);
+        player.inventory.set_held_item(apples.clone());
+        player.living_entity.set_active_hand(Hand::Right, apples, 1);
+        player.tick(&server);
+        assert!(player.inventory.held_item().is_empty());
+
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn finishing_item_use_keeps_a_hand_change_made_while_delivering_remainders()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support;
+        use crate::plugin::api::events::{
+            EventPriority, player::player_statistic_increment::PlayerStatisticIncrementEvent,
+        };
+        use crate::plugin::{BoxFuture, EventRwHandler};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_data::item::Item;
+        use pumpkin_inventory::Inventory;
+
+        struct ClearOffHandOnDrop(Arc<crate::entity::player::Player>);
+        impl EventRwHandler<PlayerStatisticIncrementEvent> for ClearOffHandOnDrop {
+            fn handle<'a>(
+                &'a self,
+                _server: &'a Arc<crate::server::Server>,
+                event: &'a mut PlayerStatisticIncrementEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    if event.statistic_id.starts_with("Dropped:") {
+                        self.0
+                            .inventory
+                            .set_stack_in_hand(Hand::Left, ItemStack::EMPTY.clone());
+                    }
+                })
+            }
+        }
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Drinker")?;
+        server.plugin_manager.register_blocking(
+            Arc::new(ClearOffHandOnDrop(player.clone())),
+            EventPriority::Normal,
+            None,
+        );
+
+        let slots = player
+            .inventory
+            .main_inventory
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len();
+        for slot in 0..slots {
+            player
+                .inventory
+                .set_stack(slot, ItemStack::new(64, &Item::STONE));
+        }
+        let honey = ItemStack::new(2, &Item::HONEY_BOTTLE);
+        player.hunger_manager.level.store(10);
+        player.inventory.set_held_item(honey.clone());
+        player
+            .inventory
+            .set_stack_in_hand(Hand::Left, honey.clone());
+        player.living_entity.set_active_hand(Hand::Left, honey, 1);
+        player.tick(&server);
+        assert_eq!(player.inventory.held_item().item_count, 2);
+        assert!(player.inventory.off_hand_item().is_empty());
 
         server.shutdown().await;
         Ok(())
