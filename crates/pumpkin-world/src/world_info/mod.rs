@@ -99,10 +99,10 @@ pub struct LevelData {
     #[serde(skip_serializing, default)]
     pub day_time: i64,
 
-    /// Remaining ticks of forced-clear weather.
+    /// Weather of the overworld.
     /// Persisted to `data/minecraft/weather.dat`.
-    #[serde(rename = "clearWeatherTime", skip_serializing, default)]
-    pub clear_weather_time: i32,
+    #[serde(skip)]
+    pub weather: data_files::WeatherData,
 
     /// Persisted to `data/minecraft/wandering_trader.dat`.
     #[serde(
@@ -602,7 +602,7 @@ impl LevelData {
             game_rules: GameRuleRegistry::default(),
             world_gen_settings: WorldGenSettings::new(seed),
             day_time: 0,
-            clear_weather_time: -1,
+            weather: data_files::WeatherData::default(),
             wandering_trader_spawn_delay: data_files::DEFAULT_WANDERING_TRADER_SPAWN_DELAY,
             wandering_trader_spawn_chance: data_files::DEFAULT_WANDERING_TRADER_SPAWN_CHANCE,
         }

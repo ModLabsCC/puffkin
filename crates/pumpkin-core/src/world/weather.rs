@@ -1,5 +1,7 @@
-use super::World;
+use super::{World, dimension_has_weather};
+use pumpkin_data::dimension::Dimension;
 use pumpkin_protocol::java::client::play::{CGameEvent, GameEvent};
+use pumpkin_world::world_info::{LevelData, data_files::WeatherData};
 use rand::RngExt;
 
 // Weather timing constants
@@ -49,6 +51,42 @@ impl Weather {
             thunder_level: 0.0,
             old_thunder_level: 0.0,
             weather_cycle_enabled: true,
+        }
+    }
+
+    pub(super) fn for_dimension(dimension: &Dimension, level_data: &LevelData) -> Self {
+        if dimension_has_weather(dimension) {
+            Self::from_data(&level_data.weather)
+        } else {
+            Self::new()
+        }
+    }
+
+    /// Restores saved weather at full strength, like vanilla's `ServerLevel.prepareWeather`.
+    fn from_data(data: &WeatherData) -> Self {
+        let rain_level = f32::from(data.raining);
+        let thunder_level = f32::from(data.raining && data.thundering);
+        Self {
+            clear_weather_time: data.clear_weather_time,
+            raining: data.raining,
+            rain_time: data.rain_time,
+            thundering: data.thundering,
+            thunder_time: data.thunder_time,
+            rain_level,
+            old_rain_level: rain_level,
+            thunder_level,
+            old_thunder_level: thunder_level,
+            ..Self::new()
+        }
+    }
+
+    pub(crate) const fn to_data(&self) -> WeatherData {
+        WeatherData {
+            clear_weather_time: self.clear_weather_time,
+            rain_time: self.rain_time,
+            thunder_time: self.thunder_time,
+            raining: self.raining,
+            thundering: self.thundering,
         }
     }
 

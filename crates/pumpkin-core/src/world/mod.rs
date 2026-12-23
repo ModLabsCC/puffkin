@@ -530,6 +530,11 @@ fn detach_before_callbacks(old: &Block, new: &Block) -> bool {
         || (old.has_block_entity() && old.block_entity_type == new.block_entity_type)
 }
 
+/// `Level.canHaveWeather`
+fn dimension_has_weather(dimension: &Dimension) -> bool {
+    dimension.has_skylight && !dimension.has_ceiling && *dimension != Dimension::THE_END
+}
+
 pub(crate) enum BlockEntityLookup {
     Unloaded,
     Loaded(Option<Arc<dyn BlockEntity>>),
@@ -621,6 +626,7 @@ impl World {
         // TODO
         let generation_settings = NoiseSettings::from_dimension(&dimension);
         let level_time = LevelTime::for_dimension(&dimension, &level_info.load());
+        let weather = Weather::for_dimension(&dimension, &level_info.load());
 
         // POI regions are loaded from disk when queried.
         let folder = &level.level_folder;
@@ -677,7 +683,7 @@ impl World {
             )),
             level_time: std::sync::Mutex::new(level_time),
             dimension,
-            weather: std::sync::Mutex::new(Weather::new()),
+            weather: std::sync::Mutex::new(weather),
             sleep_status: std::sync::Mutex::new(sleep_status::SleepStatus::default()),
             block_registry,
             sea_level: generation_settings.sea_level,
@@ -4557,9 +4563,7 @@ impl World {
     }
 
     fn can_have_weather(&self) -> bool {
-        self.dimension.has_skylight
-            && !self.dimension.has_ceiling
-            && self.dimension != Dimension::THE_END
+        dimension_has_weather(&self.dimension)
     }
 
     /// Thunder only counts while it rains, in a dimension that has weather.
