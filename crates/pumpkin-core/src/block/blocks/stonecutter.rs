@@ -88,3 +88,99 @@ impl ScreenHandlerFactory for StonecutterScreenFactory {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        entity::{ai::test_support, player::Player},
+        plugin::{
+            BoxFuture, EventPriority, EventRwHandler,
+            api::events::{inventory::InventoryOpenEvent, player::InventoryCloseEvent},
+        },
+        server::Server,
+    };
+    use pumpkin_data::{dimension::Dimension, item::Item, item_stack::ItemStack};
+    use pumpkin_inventory::inventory::Inventory;
+    use std::sync::atomic::Ordering;
+
+    /// Opens a stonecutter with 3 stones in it.
+    struct OpenStonecutter;
+
+    fn open_stonecutter(player: &Player) {
+        player.increment_screen_handler_sync_id();
+        let handler = StonecutterScreenHandler::new(
+            player.screen_handler_sync_id.load(Ordering::Relaxed),
+            player.inventory(),
+            None,
+        );
+        handler
+            .input_inventory
+            .set_stack(0, ItemStack::new(3, &Item::STONE));
+        player.open_handled_screen_direct(Arc::new(Mutex::new(handler)), &TextComponent::empty());
+    }
+
+    impl EventRwHandler<InventoryOpenEvent> for OpenStonecutter {
+        fn handle<'a>(
+            &'a self,
+            _server: &'a Arc<Server>,
+            event: &'a mut InventoryOpenEvent,
+        ) -> BoxFuture<'a, ()> {
+            Box::pin(async move { open_stonecutter(&event.player) })
+        }
+    }
+
+    impl EventRwHandler<InventoryCloseEvent> for OpenStonecutter {
+        fn handle<'a>(
+            &'a self,
+            _server: &'a Arc<Server>,
+            event: &'a mut InventoryCloseEvent,
+        ) -> BoxFuture<'a, ()> {
+            Box::pin(async move { open_stonecutter(&event.player) })
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn screens_opened_by_event_handlers_are_replaced_or_kept()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) =
+            test_support::java_sound_recipient(&server, &world, "StonecutterTest")?;
+        let current_sync_id = || {
+            let current = player.current_screen_handler.lock().unwrap().clone();
+            let handler = current.lock().unwrap();
+            handler.sync_id()
+        };
+
+        server
+            .plugin_manager
+            .register_blocking::<InventoryOpenEvent, _>(
+                Arc::new(OpenStonecutter),
+                EventPriority::Normal,
+                None,
+            );
+        let factory = StonecutterScreenFactory(server.recipe_manager.clone());
+        let installed = player.open_handled_screen(&factory, None);
+        // The input of the stonecutter that the event handler opened comes back.
+        assert_eq!(player.inventory().count_item(&Item::STONE), 3);
+        assert_eq!(installed, Some(current_sync_id()));
+
+        server
+            .plugin_manager
+            .register_blocking::<InventoryCloseEvent, _>(
+                Arc::new(OpenStonecutter),
+                EventPriority::Normal,
+                None,
+            );
+        player.close_handled_screen();
+        assert_eq!(
+            current_sync_id(),
+            player.screen_handler_sync_id.load(Ordering::Relaxed)
+        );
+        server.stop();
+        server.shutdown().await;
+        Ok(())
+    }
+}

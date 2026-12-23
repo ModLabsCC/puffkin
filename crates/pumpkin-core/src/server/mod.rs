@@ -1078,6 +1078,9 @@ impl Server {
                 {
                     java_client.try_enqueue_packet(data);
                 }
+                if !self.advanced_config.recipe.send_recipes {
+                    continue;
+                }
                 let add_packet = pumpkin_protocol::java::client::play::CRecipeBookAdd::new(
                     true,
                     &dynamic_recipes,

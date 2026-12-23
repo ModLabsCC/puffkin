@@ -14,7 +14,9 @@ use std::collections::{HashMap, VecDeque};
 use std::f64::consts::TAU;
 use std::num::NonZero;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicI8, AtomicI32, AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{
+    AtomicBool, AtomicI8, AtomicI32, AtomicU8, AtomicU32, AtomicUsize, Ordering,
+};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -484,6 +486,8 @@ pub const MINE_BLOCK_EXHAUSTION: f32 = 0.005; // Vanilla: 0.005F
 
 /// Extra reach a block menu keeps before it closes (`Container.stillValidBlockEntity`).
 const CONTAINER_DISTANCE_BUFFER: f64 = 4.0;
+/// How often [`Player::close_open_screens`] tries before it gives up on a plugin that reopens.
+const MAX_SCREEN_CLOSES: usize = 4;
 
 const fn bedrock_container_slot(
     window_type: Option<WindowType>,
@@ -818,6 +822,8 @@ pub struct Player {
     pub held_chunk_tickets: Mutex<Option<HeldChunkTickets>>,
     pub chunk_send_epoch: AtomicU32,
     pub has_played_before: AtomicBool,
+    /// Address of the screen handler that is being closed, 0 when there is none.
+    closing_screen: AtomicUsize,
     root_vehicle_uuid: AtomicCell<Option<Uuid>>,
     pub chat_session: Arc<Mutex<ChatSession>>,
     pub signature_cache: Mutex<MessageCache>,
@@ -1192,6 +1198,7 @@ impl Player {
             last_food_saturation: AtomicBool::new(true),
             subscribed_debug_sample: AtomicBool::new(false),
             has_played_before: AtomicBool::new(false),
+            closing_screen: AtomicUsize::new(0),
             root_vehicle_uuid: AtomicCell::new(None),
             chat_session: Arc::new(Mutex::new(chat_session)), // Placeholder value until the player actually sets their session id
             signature_cache: Mutex::new(message_cache),
@@ -8312,6 +8319,30 @@ impl Player {
             .store(current_id % 100 + 1, Ordering::Relaxed);
     }
 
+    /// Closes the open screen and the ones that plugins open in response, so that another screen
+    /// can take over. `false` if a plugin keeps reopening screens.
+    fn close_open_screens(&self) -> bool {
+        for _ in 0..MAX_SCREEN_CLOSES {
+            let current = self
+                .current_screen_handler
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            // A screen that is being closed is replaced without closing it again.
+            if Self::screen_handler_addr(&current) == self.closing_screen.load(Ordering::Relaxed)
+                || !self.has_open_container()
+            {
+                return true;
+            }
+            self.close_handled_screen();
+        }
+        false
+    }
+
+    fn screen_handler_addr(handler: &SharedScreenHandler) -> usize {
+        Arc::as_ptr(handler).cast::<()>().addr()
+    }
+
     pub fn close_handled_screen(&self) {
         let (sync_id, bedrock_window_type) = {
             let current_handler_guard = self
@@ -8348,11 +8379,26 @@ impl Player {
     }
 
     pub fn on_handled_screen_closed(&self) {
+        // Also restores the outer screen when a plugin handler panics.
+        struct ClosingScreen<'a>(&'a AtomicUsize, usize);
+        impl Drop for ClosingScreen<'_> {
+            fn drop(&mut self) {
+                self.0.store(self.1, Ordering::Relaxed);
+            }
+        }
+
         let current_screen_handler: Arc<std::sync::Mutex<dyn ScreenHandler>> = self
             .current_screen_handler
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
+        let _closing = ClosingScreen(
+            &self.closing_screen,
+            self.closing_screen.swap(
+                Self::screen_handler_addr(&current_screen_handler),
+                Ordering::Relaxed,
+            ),
+        );
 
         let (window_type, payment) = {
             let mut handler = current_screen_handler
@@ -8381,23 +8427,33 @@ impl Player {
             server.plugin_manager.fire_blocking(&server, event);
         }
 
-        let player_screen_handler: Arc<std::sync::Mutex<dyn ScreenHandler>> =
-            self.player_screen_handler.clone();
-
-        if !Arc::ptr_eq(&player_screen_handler, &current_screen_handler) {
-            player_screen_handler
+        // A screen that an `InventoryCloseEvent` handler opened stays open.
+        let was_replaced = !Arc::ptr_eq(
+            &*self
+                .current_screen_handler
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .copy_shared_slots(current_screen_handler);
-        }
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            &current_screen_handler,
+        );
+        if !was_replaced {
+            let player_screen_handler: Arc<std::sync::Mutex<dyn ScreenHandler>> =
+                self.player_screen_handler.clone();
 
-        *self
-            .current_screen_handler
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            self.player_screen_handler.clone();
-        self.open_container_pos.store(None);
-        self.bedrock_mount_screen.store(None);
+            if !Arc::ptr_eq(&player_screen_handler, &current_screen_handler) {
+                player_screen_handler
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .copy_shared_slots(current_screen_handler);
+            }
+
+            *self
+                .current_screen_handler
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                self.player_screen_handler.clone();
+            self.open_container_pos.store(None);
+            self.bedrock_mount_screen.store(None);
+        }
 
         // Spawn callbacks can close the player's current menu.
         if let Some(payment) = payment {
@@ -8475,8 +8531,8 @@ impl Player {
             return None;
         }
 
-        if self.has_open_container() {
-            self.close_handled_screen();
+        if !self.close_open_screens() {
+            return None;
         }
 
         let world = self.world();
@@ -8510,7 +8566,8 @@ impl Player {
                         Some(window_type),
                     );
                 event = server.plugin_manager.fire_blocking(&server, event);
-                if event.cancelled {
+                // The handler may have opened another screen, which this one replaces.
+                if event.cancelled || !self.close_open_screens() {
                     screen_handler
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -8541,7 +8598,7 @@ impl Player {
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = screen_handler;
             self.open_container_pos.store(block_pos);
             self.open_container_block.store(block);
-            Some(self.screen_handler_sync_id.load(Ordering::Relaxed))
+            Some(sync_id)
         } else {
             if self.is_spectator() {
                 self.send_system_message_raw(
@@ -8611,8 +8668,8 @@ impl Player {
         bedrock_slots: NbtCompound,
         create_handler: impl FnOnce(u8, &Arc<PlayerInventory>) -> SharedScreenHandler,
     ) -> bool {
-        if self.has_open_container() {
-            self.close_handled_screen();
+        if !self.close_open_screens() {
+            return false;
         }
 
         let world = self.world();
@@ -8627,7 +8684,7 @@ impl Player {
                     None,
                 );
             event = server.plugin_manager.fire_blocking(&server, event);
-            if event.cancelled {
+            if event.cancelled || !self.close_open_screens() {
                 return false;
             }
         }
@@ -8669,8 +8726,12 @@ impl Player {
         screen_handler: Arc<std::sync::Mutex<dyn ScreenHandler>>,
         title: &TextComponent,
     ) {
-        if self.has_open_container() {
-            self.close_handled_screen();
+        if !self.close_open_screens() {
+            screen_handler
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .on_closed(self);
+            return;
         }
 
         let screen_handler_temp = screen_handler

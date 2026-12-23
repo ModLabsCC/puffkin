@@ -2,8 +2,8 @@ use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::packet::clientbound::play::RECIPE_BOOK_ADD;
 use pumpkin_data::recipes::{
-    CookingRecipeType, CraftingRecipeTypes, RECIPES_COOKING, RECIPES_CRAFTING, RecipeCategoryTypes,
-    RecipeIngredientTypes, RecipeResultStruct,
+    CookingRecipeType, CraftingRecipeTypes, RECIPES_COOKING, RECIPES_CRAFTING,
+    RECIPES_STONECUTTING, RecipeCategoryTypes, RecipeIngredientTypes, RecipeResultStruct,
 };
 use pumpkin_macros::java_packet;
 use pumpkin_util::version::JavaMinecraftVersion;
@@ -951,6 +951,42 @@ fn write_dynamic_cooking_entry(
     write.write_var_int(&VarInt(1))?;
     write_dynamic_ingredient_holderset(write, &cooking.ingredient, version)?;
     write.write_u8(flags)?;
+    Ok(())
+}
+
+/// Writes the stonecutter list of `UPDATE_RECIPES`.
+///
+/// The client picks an option by its index in the list for its input, so the order must match
+/// `get_stonecutter_recipes` in `pumpkin-inventory`.
+pub(super) fn write_stonecutter_recipes(
+    write: &mut impl Write,
+    dynamic_recipes: &[DynamicRecipe],
+    version: JavaMinecraftVersion,
+) -> Result<(), WritingError> {
+    let dynamic: Vec<_> = dynamic_recipes
+        .iter()
+        .filter_map(|recipe| match recipe {
+            DynamicRecipe::Stonecutting(recipe) => Some(recipe),
+            _ => None,
+        })
+        // An unknown tag never matches on the server, listing it would shift the client's indices.
+        .filter(|recipe| {
+            !matches!(
+                &recipe.ingredient,
+                crate::codec::recipe::OwnedRecipeIngredient::Tagged(tag)
+                    if resolve_item_tag(tag, version).is_none()
+            )
+        })
+        .collect();
+    write.write_var_int(&VarInt((RECIPES_STONECUTTING.len() + dynamic.len()) as i32))?;
+    for recipe in RECIPES_STONECUTTING {
+        write_ingredient_holderset(write, &recipe.ingredient, version)?;
+        write_result_slot_display(write, &recipe.result, version)?;
+    }
+    for recipe in dynamic {
+        write_dynamic_ingredient_holderset(write, &recipe.ingredient, version)?;
+        write_dynamic_result_slot_display(write, &recipe.result, version)?;
+    }
     Ok(())
 }
 

@@ -78,5 +78,5 @@ pub(crate) fn encode_update_recipes(
     dynamic_recipes: &[DynamicRecipe],
 ) -> Result<Vec<u8>, WritingError> {
     let item_sets = RecipePropertySet::ALL.map(|set| (set.id(), set.items(dynamic_recipes)));
-    CUpdateRecipes::encode(&item_sets)
+    CUpdateRecipes::encode(&item_sets, dynamic_recipes)
 }
