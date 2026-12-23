@@ -2493,6 +2493,12 @@ fn read_json_file(path: impl AsRef<Path>) -> std::io::Result<String> {
     Ok(json)
 }
 
+/// Whether a recursive loader enters `path`. Like vanilla `PathPackResources.listPath` it doesn't
+/// follow symbolic links, which could lead back to a parent folder.
+fn is_subdirectory(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+}
+
 // Gson's `JsonReader` skips one leading byte order mark.
 fn strip_json_bom(json: &mut String) {
     if json.starts_with('\u{feff}') {
@@ -2911,7 +2917,7 @@ fn load_recipes_recursive(
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        if is_subdirectory(&path) {
             load_recipes_recursive(namespace, base_dir, &path, all_recipes, count);
         } else if path
             .extension()

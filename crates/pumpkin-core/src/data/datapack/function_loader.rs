@@ -104,7 +104,7 @@ fn load_functions_recursive<S: std::hash::BuildHasher>(
     let mut loaded = 0;
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        if super::is_subdirectory(&path) {
             loaded += load_functions_recursive(namespace, base_dir, &path, functions);
         } else if path
             .extension()

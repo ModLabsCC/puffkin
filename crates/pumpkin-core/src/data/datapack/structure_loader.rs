@@ -23,7 +23,7 @@ fn visit_structure_dir(dir: &Path, namespace: &str, prefix: &str, count: &mut us
             continue;
         };
 
-        if path.is_dir() {
+        if super::is_subdirectory(&path) {
             let next_prefix = if prefix.is_empty() {
                 file_name
             } else {
@@ -86,7 +86,7 @@ fn visit_template_pool_dir(dir: &Path, namespace: &str, prefix: &str, count: &mu
             continue;
         };
 
-        if path.is_dir() {
+        if super::is_subdirectory(&path) {
             let next_prefix = if prefix.is_empty() {
                 file_name
             } else {
@@ -157,7 +157,7 @@ fn visit_processor_list_dir(dir: &Path, namespace: &str, prefix: &str, count: &m
             continue;
         };
 
-        if path.is_dir() {
+        if super::is_subdirectory(&path) {
             let next_prefix = if prefix.is_empty() {
                 file_name
             } else {

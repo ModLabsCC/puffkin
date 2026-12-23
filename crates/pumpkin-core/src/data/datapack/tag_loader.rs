@@ -196,7 +196,7 @@ fn read_tag_dir(
     paths.sort();
     let mut loaded = 0;
     for path in paths {
-        if path.is_dir() {
+        if super::is_subdirectory(&path) {
             loaded += read_tag_dir(files, namespace, base_dir, &path, source);
             continue;
         }
