@@ -6,7 +6,7 @@ pub use std::collections::hash_map::{self as internal_map, HashMap as InternalMa
 #[cfg(feature = "btreemap")]
 pub use std::collections::btree_map::{self as internal_map, BTreeMap as InternalMap};
 
-use std::fmt::{Display, Formatter};
+use std::fmt::{Display, Formatter, Write};
 use uuid::Uuid;
 
 use crate::deserializer::NbtReadHelper;
@@ -436,6 +436,39 @@ impl Display for NbtCompound {
     }
 }
 
+/// Quotes and escapes a string for SNBT, like vanilla's `StringTag.quoteAndEscape`.
+#[must_use]
+pub fn quote_and_escape(input: &str) -> String {
+    // The first quote inside the text decides which one surrounds it.
+    let quote = match input.chars().find(|c| matches!(c, '"' | '\'')) {
+        Some('"') => '\'',
+        _ => '"',
+    };
+    let mut result = String::with_capacity(input.len() + 2);
+    result.push(quote);
+    for c in input.chars() {
+        match c {
+            '\\' => result.push_str("\\\\"),
+            '\u{08}' => result.push_str("\\b"),
+            '\t' => result.push_str("\\t"),
+            '\n' => result.push_str("\\n"),
+            '\u{0C}' => result.push_str("\\f"),
+            '\r' => result.push_str("\\r"),
+            c if c < ' ' => {
+                let _ = write!(result, "\\x{:02X}", c as u32);
+            }
+            c => {
+                if c == quote {
+                    result.push('\\');
+                }
+                result.push(c);
+            }
+        }
+    }
+    result.push(quote);
+    result
+}
+
 impl Display for NbtTag {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -446,7 +479,7 @@ impl Display for NbtTag {
             Self::Long(v) => write!(f, "{v}L"),
             Self::Float(v) => write!(f, "{v}f"),
             Self::Double(v) => write!(f, "{v}d"),
-            Self::String(v) => write!(f, "\"{v}\""), // TODO: Proper escaping needed for robust SNBT
+            Self::String(v) => f.write_str(&quote_and_escape(v)),
             Self::Compound(v) => write!(f, "{v}"),
             Self::ByteArray(v) => {
                 f.write_str("[B;")?;
@@ -495,7 +528,21 @@ impl Display for NbtTag {
 #[cfg(test)]
 mod tests {
     use super::NbtCompound;
+    use crate::tag::NbtTag;
     use uuid::Uuid;
+
+    #[test]
+    fn snbt_strings_are_quoted_like_vanilla() {
+        for (input, expected) in [
+            ("plain", r#""plain""#),
+            (r"back\slash", r#""back\\slash""#),
+            (r#"say "hi", it's me"#, r#"'say "hi", it\'s me'"#),
+            (r#"it's "me""#, r#""it's \"me\"""#),
+            ("\n\t\u{08}\u{0C}\r\0\u{1b}", r#""\n\t\b\f\r\x00\x1B""#),
+        ] {
+            assert_eq!(NbtTag::String(input.into()).to_string(), expected);
+        }
+    }
 
     /// Requires an explicit end tag at each compound level in both NBT formats.
     #[test]

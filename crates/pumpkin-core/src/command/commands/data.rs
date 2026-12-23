@@ -14,7 +14,7 @@
 use std::sync::Arc;
 
 use pumpkin_data::translation;
-use pumpkin_nbt::compound::NbtCompound;
+use pumpkin_nbt::compound::{NbtCompound, quote_and_escape};
 use pumpkin_nbt::tag::NbtTag;
 use pumpkin_util::PermissionLvl;
 use pumpkin_util::math::position::BlockPos;
@@ -131,8 +131,7 @@ pub fn snbt_colorful_display(tag: &NbtTag, _depth: usize) -> TextComponent {
             content.add_child(TextComponent::text("]"))
         }
         NbtTag::String(value) => {
-            let escaped = value.replace('"', "\\\"");
-            TextComponent::text(format!("\"{escaped}\"")).color_named(NamedColor::Green)
+            TextComponent::text(quote_and_escape(value)).color_named(NamedColor::Green)
         }
         NbtTag::List(value) => {
             let mut content = TextComponent::text("[");
