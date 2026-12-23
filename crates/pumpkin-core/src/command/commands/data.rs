@@ -594,9 +594,7 @@ fn execute_merge(context: &CommandContext, target_kind: TargetKind) -> CommandEx
     }
     let old = accessor.get_data()?;
     let mut updated = old.clone();
-    for (k, v) in nbt.child_tags {
-        updated.child_tags.insert(k, v);
-    }
+    updated.merge(&nbt);
     if old == updated {
         return Err(ERROR_MERGE_UNCHANGED.create_without_context());
     }
@@ -709,6 +707,15 @@ fn resolve_source_tags(
     }
 }
 
+fn expect_object(tag: &NbtTag) -> Result<&NbtCompound, CommandSyntaxError> {
+    match tag {
+        NbtTag::Compound(compound) => Ok(compound),
+        _ => {
+            Err(ERROR_EXPECTED_OBJECT.create_without_context(TextComponent::text(tag.to_string())))
+        }
+    }
+}
+
 fn execute_modify(
     context: &CommandContext,
     target_kind: TargetKind,
@@ -736,17 +743,22 @@ fn execute_modify(
                 if is_too_deep(tag, 0) {
                     return Err(ERROR_DATA_TOO_DEEP.create_without_context());
                 }
-                if let NbtTag::Compound(c) = tag {
-                    for (k, v) in &c.child_tags {
-                        combined.child_tags.insert(k.clone(), v.clone());
-                    }
-                } else {
-                    return Err(ERROR_EXPECTED_OBJECT
-                        .create_without_context(TextComponent::text(format!("{tag:?}"))));
-                }
+                combined.merge(expect_object(tag)?);
             }
 
-            target_path.set(&mut root, NbtTag::Compound(combined))?
+            let targets =
+                target_path.get_or_create(&mut root, || NbtTag::Compound(NbtCompound::new()))?;
+            let mut changed = 0;
+            for target in targets {
+                let mut merged = expect_object(target)?.clone();
+                merged.merge(&combined);
+                let merged = NbtTag::Compound(merged);
+                if *target != merged {
+                    *target = merged;
+                    changed += 1;
+                }
+            }
+            changed
         }
     };
 
