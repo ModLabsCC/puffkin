@@ -492,7 +492,7 @@ impl FishingBobberEntity {
         let next_out_of_water_time = if is_in_water {
             let time = out_of_water_time.saturating_sub(1);
             if nibble > 0 {
-                self.reseed_synchronized_random(world);
+                self.reseed_synchronized_random();
                 let (first, second) = {
                     let mut random = self
                         .synchronized_random
@@ -514,9 +514,8 @@ impl FishingBobberEntity {
         });
     }
 
-    fn reseed_synchronized_random(&self, world: &World) {
-        let (_, uuid_low) = self.entity.entity_uuid.as_u64_pair();
-        let seed = uuid_low ^ world.get_world_age() as u64;
+    fn reseed_synchronized_random(&self) {
+        let seed = self.entity.synchronized_random_seed();
         let mut random = self
             .synchronized_random
             .lock()

@@ -4856,6 +4856,12 @@ impl Entity {
         self.bounding_box.load().min.y > f64::from(pos.0.y) + shape.max.y - f64::from(1.0e-5f32)
     }
 
+    /// Vanilla `Entity.setSynchronizedRandomSeed`: the client rolls the same numbers this tick.
+    pub(crate) fn synchronized_random_seed(&self) -> u64 {
+        let (_, uuid_low) = self.entity_uuid.as_u64_pair();
+        uuid_low ^ self.world.load().get_world_age() as u64
+    }
+
     #[must_use]
     pub fn is_submerged_in_water(&self) -> bool {
         self.is_submerged_in(&Fluid::WATER)

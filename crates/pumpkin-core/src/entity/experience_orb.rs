@@ -4,12 +4,13 @@ use std::sync::{
     atomic::{AtomicI32, AtomicU32, Ordering},
 };
 
-use pumpkin_data::{damage::DamageType, entity::EntityType};
+use pumpkin_data::{damage::DamageType, entity::EntityType, tag::Fluid};
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::math::{
     boundingbox::BoundingBox,
     vector3::{Axis, Vector3},
 };
+use pumpkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
 
 use crate::{
     block::blocks::bubble_column::SURFACE_UPWARD_ACCELERATION,
@@ -38,6 +39,8 @@ impl ExperienceOrbEntity {
 
     const AIR_DRAG: f32 = 0.98;
     const DEFAULT_HEALTH: i32 = 5;
+    const LAVA_BOUNCE: f32 = 0.2;
+    const MAX_PLAYER_ATTRACTION: f64 = 0.1;
 
     pub fn new(entity: Entity, amount: u32) -> Self {
         entity.yaw.store(rand::random::<f32>() * 360.0);
@@ -174,10 +177,29 @@ impl ExperienceOrbEntity {
             .add_raw(0.0, target.get_eye_height() / 2.0, 0.0);
         let delta = target_pos.sub(&pos);
         let power = 1.0 - delta.length() / 8.0;
-        entity
-            .velocity
-            .store(entity.velocity.load() + delta.normalize() * (power * power * 0.1));
+        entity.velocity.store(
+            entity.velocity.load()
+                + delta.normalize() * (power * power * Self::MAX_PLAYER_ATTRACTION),
+        );
         entity.velocity_dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// Vanilla `ExperienceOrb.setUnderwaterMovement`.
+    fn underwater_movement(velocity: Vector3<f64>) -> Vector3<f64> {
+        Vector3::new(
+            velocity.x * f64::from(0.99f32),
+            (velocity.y + f64::from(5.0e-4f32)).min(f64::from(0.06f32)),
+            velocity.z * f64::from(0.99f32),
+        )
+    }
+
+    /// The client predicts the same bounce from the synchronized random.
+    fn lava_bounce(&self) -> Vector3<f64> {
+        let mut random = LegacyRand::from_seed(self.entity.synchronized_random_seed());
+        let mut horizontal =
+            || f64::from((random.next_f32() - random.next_f32()) * Self::LAVA_BOUNCE);
+        let x = horizontal();
+        Vector3::new(x, f64::from(Self::LAVA_BOUNCE), horizontal())
     }
 
     const fn round_to_orb_size(value: u32) -> u32 {
@@ -262,11 +284,16 @@ impl EntityBase for ExperienceOrbEntity {
         let world = entity.world.load();
         let fluid_push = super::max_fluid_push_speed(world.dimension.fast_lava);
         let velocity = entity.velocity.load();
+        // Lava replaces the velocity, then a nearby player attracts the orb.
+        let bounce = f64::from(Self::LAVA_BOUNCE);
+        let horizontal = velocity.x.hypot(velocity.z) + fluid_push;
+        let vertical =
+            velocity.y.abs() + self.get_gravity() + SURFACE_UPWARD_ACCELERATION + fluid_push;
         let mut reach = AuditedReach {
             bounding_box: entity.bounding_box.load(),
             motion: (
-                velocity.x.hypot(velocity.z) + fluid_push,
-                velocity.y.abs() + self.get_gravity() + SURFACE_UPWARD_ACCELERATION + fluid_push,
+                horizontal.max(bounce * std::f64::consts::SQRT_2) + Self::MAX_PLAYER_ATTRACTION,
+                vertical.max(bounce) + Self::MAX_PLAYER_ATTRACTION,
             ),
             entities: 0.0,
             players: 0.0,
@@ -307,9 +334,18 @@ impl EntityBase for ExperienceOrbEntity {
             .load()
             .is_space_empty(bounding_box.expand(-1.0e-7, -1.0e-7, -1.0e-7));
         self.entity.no_physics.store(no_physics, Ordering::Relaxed);
-        // TODO: isSubmergedIn
-        if !no_physics {
+        if entity.is_submerged_in_water() {
+            velo = Self::underwater_movement(velo);
+        } else if !no_physics {
             velo.y -= self.get_gravity();
+        }
+        if entity
+            .world
+            .load()
+            .fluid_state_has_tag(&entity.block_pos.load(), &Fluid::MINECRAFT_LAVA)
+        {
+            velo = self.lava_bounce();
+            entity.velocity_dirty.store(true, Ordering::SeqCst);
         }
 
         entity.velocity.store(velo);
@@ -433,6 +469,30 @@ impl EntityBase for ExperienceOrbEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pumpkin_data::dimension::Dimension;
+
+    #[tokio::test]
+    async fn resting_orb_reach_covers_lava_bounce_and_attraction()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = crate::entity::ai::test_support::world_in_dimension(
+            &folder,
+            Dimension::OVERWORLD.clone(),
+        );
+        let orb = ExperienceOrbEntity::new(
+            Entity::new(
+                world.clone(),
+                Vector3::new(0.0, 64.0, 0.0),
+                &EntityType::EXPERIENCE_ORB,
+            ),
+            1,
+        );
+        let reach = orb.audited_reach().ok_or("expected audited orb reach")?;
+        // A player three blocks above adds this much to the bounce.
+        assert!(reach.motion.1 >= f64::from(0.2f32) + 0.039_062_5);
+        world.level.shutdown().await;
+        Ok(())
+    }
 
     #[test]
     fn unstuck_selects_nearest_free_center_and_leaves_enclosed_orbs_in_place() {
