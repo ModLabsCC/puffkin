@@ -960,7 +960,7 @@ impl BedrockClient {
     }
 }
 
-/// Whether an equipment or beacon payment slot is unavailable on the open screen.
+/// Whether a player inventory, equipment or beacon payment slot is unavailable on the open screen.
 /// Such requests are rejected whole, before any stack changes.
 fn touches_unroutable_slot(
     screen_handler: &dyn ScreenHandler,
@@ -988,7 +988,12 @@ fn touches_unroutable_slot(
         let name = slot.container_name.container_name;
         matches!(
             name,
-            ContainerName::Armor | ContainerName::Offhand | ContainerName::BeaconPayment
+            ContainerName::HotBar
+                | ContainerName::Inventory
+                | ContainerName::CombinedHotBarAndInventory
+                | ContainerName::Armor
+                | ContainerName::Offhand
+                | ContainerName::BeaconPayment
         ) && map_bedrock_container_slot(screen_handler, name, slot.slot_id).is_none()
     })
 }
@@ -1004,11 +1009,10 @@ pub(crate) fn map_bedrock_container_slot(
         .downcast_ref::<MountScreenHandler>()
         .and_then(|mount| mount.bedrock_equip_slot);
     let is_player_screen = screen_handler.window_type().is_none() && mount_equip_slot.is_none();
-    let container_slots = screen_handler
-        .get_behaviour()
-        .slots
-        .len()
-        .saturating_sub(PlayerInventory::MAIN_SIZE);
+    let slot_count = screen_handler.get_behaviour().slots.len();
+    let container_slots = slot_count.saturating_sub(PlayerInventory::MAIN_SIZE);
+    // Some screens, such as the lectern, have no player inventory slots.
+    let inventory_slot = |slot: usize| (slot_count >= PlayerInventory::MAIN_SIZE).then_some(slot);
 
     if let Some(equip_slot) = mount_equip_slot {
         match container_name {
@@ -1024,25 +1028,21 @@ pub(crate) fn map_bedrock_container_slot(
     }
 
     match container_name {
-        ContainerName::HotBar => {
-            if is_player_screen {
-                Some(36 + slot_id as usize)
-            } else {
-                Some(container_slots + 27 + slot_id as usize)
-            }
-        }
-        ContainerName::Inventory | ContainerName::CombinedHotBarAndInventory => {
+        ContainerName::HotBar if !PlayerInventory::is_valid_hotbar_index(slot_id as usize) => None,
+        ContainerName::HotBar
+        | ContainerName::Inventory
+        | ContainerName::CombinedHotBarAndInventory => {
             if slot_id < 9 {
                 if is_player_screen {
-                    Some(36 + slot_id as usize)
+                    inventory_slot(36 + slot_id as usize)
                 } else {
-                    Some(container_slots + 27 + slot_id as usize)
+                    inventory_slot(container_slots + 27 + slot_id as usize)
                 }
             } else if slot_id < 36 {
                 if is_player_screen {
-                    Some(slot_id as usize)
+                    inventory_slot(slot_id as usize)
                 } else {
-                    Some(container_slots + (slot_id - 9) as usize)
+                    inventory_slot(container_slots + (slot_id - 9) as usize)
                 }
             } else {
                 None
@@ -1759,6 +1759,14 @@ mod tests {
         assert_eq!(
             map_bedrock_container_slot(&handler, ContainerName::CraftingInput, 40),
             Some(9)
+        );
+        assert_eq!(
+            map_bedrock_container_slot(&handler, ContainerName::HotBar, 8),
+            Some(45)
+        );
+        assert_eq!(
+            map_bedrock_container_slot(&handler, ContainerName::HotBar, 9),
+            None
         );
     }
 
