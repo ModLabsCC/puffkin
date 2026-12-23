@@ -13,10 +13,13 @@
     clippy::struct_excessive_bools
 )]
 
+use crate::block::entities::BlockEntity;
 use crate::command::argument_builder::{
     ArgumentBuilder, LiteralArgumentBuilder, RequiredArgumentBuilder, argument, command, literal,
 };
+use crate::command::argument_types::argument_type::JavaClientArgumentType;
 use crate::command::argument_types::block_predicate::BlockPredicateArgumentType;
+use crate::command::argument_types::client_parsed::ClientParsed;
 use crate::command::argument_types::coordinates::block_pos::{
     BlockPosArgumentType, NOT_LOADED_ERROR_TYPE,
 };
@@ -28,6 +31,7 @@ use crate::command::argument_types::entity::EntityArgumentType;
 use crate::command::argument_types::entity_anchor::{EntityAnchorArgumentType, EntityAnchorExt};
 use crate::command::argument_types::heightmap::HeightmapArgumentType;
 use crate::command::argument_types::identifier::IdentifierArgumentType;
+use crate::command::argument_types::item_predicate::ItemPredicateArgumentType;
 use crate::command::argument_types::loot_predicate::LootPredicateArgumentType;
 use crate::command::argument_types::nbt_path::{NbtPath, NbtPathArgumentType};
 use crate::command::argument_types::objective::{ObjectiveArgumentType, criterion_is_read_only};
@@ -38,11 +42,13 @@ use crate::command::argument_types::resource_key::{
 };
 use crate::command::argument_types::resource_or_tag::{ResourceOrTag, ResourceOrTagArgument};
 use crate::command::argument_types::score_holder::{ResolvedScoreHolder, ScoreHolderArgumentType};
+use crate::command::argument_types::slot::SlotsArgumentType;
 use crate::command::commands::bossbar::{BossbarIdArgumentType, ERROR_UNKNOWN_BOSSBAR};
 use crate::command::commands::data::{
     BlockDataAccessor, DataAccessor, EntityDataAccessor, StorageDataAccessor, TargetKind,
     make_target_arg,
 };
+use crate::command::commands::item::get_slot_item;
 use crate::command::context::command_context::CommandContext;
 use crate::command::context::command_source::{
     ResultValueTaker, ReturnValue, ReturnValueCallable, ReturnValueCallback,
@@ -63,6 +69,8 @@ use crate::world::World;
 use crate::world::loot::LootContextParameters;
 use crate::world::scoreboard::{NoTarget, Scoreboard, ScoreboardObjective, ScoreboardTarget};
 use crate::world::stopwatches::Stopwatches;
+use pumpkin_data::command_registry::context_key_set;
+use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::translation;
 use pumpkin_nbt::tag::NbtTag;
 use pumpkin_util::PermissionLvl;
@@ -89,6 +97,11 @@ const ERROR_CONDITIONAL_FAILED: CommandErrorType<0> = CommandErrorType::new(
 const ERROR_CONDITIONAL_FAILED_COUNT: CommandErrorType<1> = CommandErrorType::new(
     translation::java::COMMANDS_EXECUTE_CONDITIONAL_FAIL_COUNT,
     translation::java::COMMANDS_EXECUTE_CONDITIONAL_FAIL_COUNT,
+);
+
+const ERROR_SOURCE_NOT_A_CONTAINER: CommandErrorType<3> = CommandErrorType::new(
+    translation::java::COMMANDS_ITEM_SOURCE_NOT_A_CONTAINER,
+    translation::java::COMMANDS_ITEM_SOURCE_NOT_A_CONTAINER,
 );
 
 fn execute_as_modifier(context: &CommandContext) -> crate::command::node::RedirectModifierResult {
@@ -818,6 +831,102 @@ fn add_conditional(
             RedirectModifier::Custom(Arc::new(modifier)),
         )
         .executes(ConditionalExecutor(modifier))
+}
+
+/// The number of matching items in `stacks`, `None` when there is none, like `countItems`.
+fn count_items(
+    context: &CommandContext,
+    stacks: impl Iterator<Item = ItemStack>,
+) -> Result<Option<i32>, CommandSyntaxError> {
+    let predicate = ItemPredicateArgumentType::get(context, "item_predicate")?;
+    let count = stacks
+        .filter(|stack| !stack.is_empty() && predicate.test(stack))
+        .map(|stack| i32::from(stack.item_count))
+        .sum::<i32>();
+    Ok((count > 0).then_some(count))
+}
+
+fn count_block_items(context: &CommandContext) -> Result<Option<i32>, CommandSyntaxError> {
+    let pos = BlockPosArgumentType::get_loaded_block_pos(context, "source")?;
+    let slots = SlotsArgumentType::get(context, "slots")?;
+    let inventory = context
+        .source
+        .world()
+        .get_block_entity(&pos)
+        .and_then(BlockEntity::get_inventory)
+        .ok_or_else(|| {
+            ERROR_SOURCE_NOT_A_CONTAINER.create_without_context(
+                TextComponent::text(pos.0.x.to_string()),
+                TextComponent::text(pos.0.y.to_string()),
+                TextComponent::text(pos.0.z.to_string()),
+            )
+        })?;
+    count_items(
+        context,
+        slots
+            .iter()
+            .filter(|slot| **slot < inventory.size())
+            .map(|slot| inventory.get_stack(*slot)),
+    )
+}
+
+fn count_entity_items(context: &CommandContext) -> Result<Option<i32>, CommandSyntaxError> {
+    let targets = EntityArgumentType::get_entities(context, "source")?;
+    let slots = SlotsArgumentType::get(context, "slots")?;
+    count_items(
+        context,
+        targets.iter().flat_map(|target| {
+            slots
+                .iter()
+                .filter_map(move |slot| get_slot_item(target.as_ref(), *slot))
+        }),
+    )
+}
+
+fn items_slots_node(
+    expected: bool,
+    count: fn(&CommandContext) -> Result<Option<i32>, CommandSyntaxError>,
+) -> RequiredArgumentBuilder {
+    argument(
+        "slots",
+        ClientParsed::new(
+            SlotsArgumentType,
+            JavaClientArgumentType::SlotSource {
+                context: context_key_set::COMMAND_SLOT_SOURCE,
+            },
+        ),
+    )
+    .then(
+        argument("item_predicate", ItemPredicateArgumentType)
+            .fork(
+                Redirection::Root,
+                RedirectModifier::Custom(Arc::new(move |context: &CommandContext| {
+                    if count(context)?.is_some() == expected {
+                        Ok(vec![context.source.clone()])
+                    } else {
+                        Ok(vec![])
+                    }
+                })),
+            )
+            .executes(NumericConditionalExecutor { expected, count }),
+    )
+}
+
+/// The `items` condition, `expected` is false for `unless`.
+fn items_condition(expected: bool) -> LiteralArgumentBuilder {
+    literal("items")
+        .then(
+            literal("entity").then(
+                argument("source", EntityArgumentType::Entities)
+                    .then(items_slots_node(expected, count_entity_items)),
+            ),
+        )
+        .then(
+            literal("block").then(
+                argument("source", BlockPosArgumentType)
+                    .then(items_slots_node(expected, count_block_items)),
+            ),
+        )
 }
 
 fn execute_if_score_matches_modifier(
@@ -1793,7 +1902,8 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                 .then(literal("predicate").then(add_conditional(
                     argument("predicate", LootPredicateArgumentType),
                     execute_if_predicate_modifier,
-                ))),
+                )))
+                .then(items_condition(true)),
         )
         .then(
             literal("unless")
@@ -2014,7 +2124,8 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                 .then(literal("predicate").then(add_conditional(
                     argument("predicate", LootPredicateArgumentType),
                     execute_unless_predicate_modifier,
-                ))),
+                )))
+                .then(items_condition(false)),
         )
         .then(
             literal("store")

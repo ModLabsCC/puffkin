@@ -326,6 +326,7 @@ fn explorer_map_target(
 }
 
 const INVENTORY_SIZE: usize = 8;
+const INVENTORY_SLOT_OFFSET: usize = 300;
 
 pub struct VillagerEntity {
     pub mob_entity: MobEntity,
@@ -1926,6 +1927,15 @@ impl Mob for VillagerEntity {
         } else {
             Some(pumpkin_data::sound::Sound::EntityVillagerAmbient)
         }
+    }
+
+    fn get_inventory_slot(&self, slot: usize) -> Option<ItemStack> {
+        let index = slot.checked_sub(INVENTORY_SLOT_OFFSET)?;
+        self.inventory
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(index)
+            .cloned()
     }
 
     fn on_die(&self, source: Option<&dyn EntityBase>) {

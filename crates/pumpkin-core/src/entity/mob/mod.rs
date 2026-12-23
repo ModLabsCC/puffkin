@@ -2746,6 +2746,11 @@ pub trait Mob: EntityBase + Send + Sync {
         None
     }
 
+    /// The stack in a slot of the mob's own inventory, `None` when it has no such slot.
+    fn get_inventory_slot(&self, _slot: usize) -> Option<ItemStack> {
+        None
+    }
+
     fn set_inventory_slot(&self, _slot: usize, _stack: ItemStack) -> bool {
         false
     }
