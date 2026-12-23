@@ -30,6 +30,16 @@ fn detection_box_at(pos: &BlockPos) -> BoundingBox {
     PRESSURE_PLATE_DETECTION_BOX.at_pos(*pos)
 }
 
+fn get_sound(block: &Block, on: bool) -> Option<Sound> {
+    block.block_set_type.map(|set_type| {
+        if on {
+            set_type.pressure_plate_click_on
+        } else {
+            set_type.pressure_plate_click_off
+        }
+    })
+}
+
 pub(crate) trait PressurePlate {
     fn on_entity_collision_pp(&self, args: OnEntityCollisionArgs<'_>) {
         if args.entity.is_spectator() || args.entity.is_ignoring_block_triggers() {
@@ -86,12 +96,14 @@ pub(crate) trait PressurePlate {
             let is_pressed = next_output > 0;
             has_output = is_pressed;
             if !is_pressed && was_pressed {
-                let (_, click_off) = self.click_sounds(block);
-                world.play_block_sound(click_off, SoundCategory::Blocks, *pos);
+                if let Some(sound) = get_sound(block, false) {
+                    world.play_block_sound(sound, SoundCategory::Blocks, *pos);
+                }
                 world.emit_game_event(GameEvent::BlockDeactivate.name(), pos.to_centered_f64());
             } else if is_pressed && !was_pressed {
-                let (click_on, _) = self.click_sounds(block);
-                world.play_block_sound(click_on, SoundCategory::Blocks, *pos);
+                if let Some(sound) = get_sound(block, true) {
+                    world.play_block_sound(sound, SoundCategory::Blocks, *pos);
+                }
                 world.emit_game_event(GameEvent::BlockActivate.name(), pos.to_centered_f64());
             }
         }
@@ -112,8 +124,6 @@ pub(crate) trait PressurePlate {
     fn set_redstone_output(&self, block: &Block, state: &BlockState, output: u8) -> BlockStateId;
 
     fn calculate_redstone_output(&self, world: &World, block: &Block, pos: &BlockPos) -> u8;
-
-    fn click_sounds(&self, block: &Block) -> (Sound, Sound);
 
     fn tick_rate(&self) -> u8 {
         20

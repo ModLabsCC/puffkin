@@ -15,6 +15,30 @@ fn weighted_plates_scale_with_entity_count() {
 }
 
 #[test]
+fn click_sound_comes_from_the_block_set_type() {
+    for (block, on, off) in [
+        (
+            &Block::STONE_PRESSURE_PLATE,
+            Sound::BlockStonePressurePlateClickOn,
+            Sound::BlockStonePressurePlateClickOff,
+        ),
+        (
+            &Block::CHERRY_PRESSURE_PLATE,
+            Sound::BlockCherryWoodPressurePlateClickOn,
+            Sound::BlockCherryWoodPressurePlateClickOff,
+        ),
+        (
+            &Block::LIGHT_WEIGHTED_PRESSURE_PLATE,
+            Sound::BlockMetalPressurePlateClickOn,
+            Sound::BlockMetalPressurePlateClickOff,
+        ),
+    ] {
+        assert_eq!(get_sound(block, true), Some(on));
+        assert_eq!(get_sound(block, false), Some(off));
+    }
+}
+
+#[test]
 fn detection_box_is_offset_to_block_position() {
     let bounding_box = detection_box_at(&BlockPos::new(10, 64, -5));
 
