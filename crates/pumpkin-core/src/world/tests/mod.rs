@@ -379,7 +379,7 @@ async fn wind_burst_block_toggles_draw_from_the_world_random()
         entity::{EntityBase, ai::test_support},
         plugin::EventPriority,
     };
-    use pumpkin_data::dimension::Dimension;
+    use pumpkin_data::{block_properties::OakTrapdoorLikeProperties, dimension::Dimension};
 
     let folder = tempfile::tempdir()?;
     let server = test_support::server(&folder).await?;
@@ -446,6 +446,22 @@ async fn wind_burst_block_toggles_draw_from_the_world_random()
             [pitch.to_bits()],
         );
         assert_eq!(next_draw(), expected.next_f32().to_bits());
+    }
+
+    let mut powered = OakTrapdoorLikeProperties::default(&Block::OAK_TRAPDOOR);
+    powered.powered = true;
+    for (block, state_id) in [
+        (&Block::IRON_TRAPDOOR, Block::IRON_TRAPDOOR.default_state.id),
+        (
+            &Block::OAK_TRAPDOOR,
+            powered.to_state_id(&Block::OAK_TRAPDOOR),
+        ),
+    ] {
+        world.set_block_state(&position, state_id, BlockFlags::empty());
+        world
+            .block_registry
+            .explode(block, &world, &position, &trigger);
+        assert_eq!(world.get_block_state_id(&position), state_id);
     }
     server.stop();
     server.shutdown().await;

@@ -76,6 +76,12 @@ fn can_open_trapdoor(block: &Block) -> bool {
         .is_some_and(|set_type| set_type.can_open_by_hand)
 }
 
+fn can_wind_charge_open(block: &Block) -> bool {
+    block
+        .block_set_type
+        .is_some_and(|set_type| set_type.can_open_by_wind_charge)
+}
+
 fn get_sound(block: &Block, open: bool) -> Option<Sound> {
     block.block_set_type.map(|set_type| {
         if open {
@@ -134,7 +140,11 @@ impl BlockBehaviour for TrapDoorBlock {
     }
 
     fn explode(&self, args: ExplodeArgs<'_>) {
-        if args.explosion.can_trigger_blocks(args.world) {
+        if !args.explosion.can_trigger_blocks(args.world) || !can_wind_charge_open(args.block) {
+            return;
+        }
+        let (block, state) = args.world.get_block_and_state_id(args.position);
+        if block == args.block && !TrapDoorProperties::from_state_id(state).powered {
             toggle_trapdoor(None, args.world, args.position);
         }
     }
