@@ -20,6 +20,7 @@ use pumpkin_data::{
     item::Item,
     sound::{Sound, SoundCategory},
     tag::{self, Taggable},
+    tracked_data,
 };
 use pumpkin_inventory::entity_equipment::EntityEquipment;
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -168,7 +169,13 @@ impl ArmorStandEntity {
         } else {
             current & !(bit_field as u8)
         };
-        self.armor_stand_flags.store(new_value, Ordering::Relaxed);
+        self.set_flags(new_value);
+    }
+
+    fn set_flags(&self, flags: u8) {
+        self.armor_stand_flags.store(flags, Ordering::Relaxed);
+        self.get_entity()
+            .set_synced_data(tracked_data::armor_stand::DATA_CLIENT_FLAGS, flags as i8);
         self.update_dimensions();
     }
 
@@ -323,6 +330,29 @@ impl ArmorStandEntity {
 
     pub fn unpack_rotation(&self, packed: &PackedRotation) {
         self.rotation.store(packed.to_owned());
+        for (tracked, pose) in [
+            (tracked_data::armor_stand::DATA_HEAD_POSE, packed.head),
+            (tracked_data::armor_stand::DATA_BODY_POSE, packed.body),
+            (
+                tracked_data::armor_stand::DATA_LEFT_ARM_POSE,
+                packed.left_arm,
+            ),
+            (
+                tracked_data::armor_stand::DATA_RIGHT_ARM_POSE,
+                packed.right_arm,
+            ),
+            (
+                tracked_data::armor_stand::DATA_LEFT_LEG_POSE,
+                packed.left_leg,
+            ),
+            (
+                tracked_data::armor_stand::DATA_RIGHT_LEG_POSE,
+                packed.right_leg,
+            ),
+        ] {
+            self.get_entity()
+                .set_synced_data(tracked, Vector3::new(pose.pitch, pose.yaw, pose.roll));
+        }
     }
 
     /// Vanilla `ArmorStand.causeDamage`.
@@ -522,11 +552,7 @@ impl EntityBase for ArmorStandEntity {
             self.disabled_slots.store(disabled_slots, Ordering::Relaxed);
         }
 
-        if let Some(no_base_plate) = nbt.get_bool("NoBasePlate") {
-            if !no_base_plate {
-                flags |= ArmorStandFlags::HideBasePlate as u8;
-            }
-        } else {
+        if nbt.get_bool("NoBasePlate").unwrap_or(false) {
             flags |= ArmorStandFlags::HideBasePlate as u8;
         }
 
@@ -536,8 +562,7 @@ impl EntityBase for ArmorStandEntity {
             flags |= ArmorStandFlags::Marker as u8;
         }
 
-        self.armor_stand_flags.store(flags, Ordering::Relaxed);
-        self.update_dimensions();
+        self.set_flags(flags);
 
         if let Some(pose_tag) = nbt.get("Pose") {
             let packed: PackedRotation = pose_tag.clone().into();
