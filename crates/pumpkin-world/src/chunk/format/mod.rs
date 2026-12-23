@@ -37,6 +37,9 @@ pub mod linear;
 pub mod pump;
 mod zstd;
 
+/// Upper bound on a single decompressed chunk (64 MiB) to guard against corrupt files.
+const MAX_DECOMPRESSED_CHUNK_BYTES: usize = 64 * 1024 * 1024;
+
 const PUMP_CHUNK_VERSION_NAMED_BIOMES: u8 = 3;
 const BIOME_ID_COUNT: usize = u8::MAX as usize + 1;
 pub(super) type PumpBiomeIds = [u8; BIOME_ID_COUNT];

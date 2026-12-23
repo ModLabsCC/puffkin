@@ -13,6 +13,7 @@ use xxhash_rust::xxh64::xxh64;
 use crate::chunk::{
     ChunkReadingError, ChunkSerializingError, ChunkWritingError,
     format::{
+        MAX_DECOMPRESSED_CHUNK_BYTES,
         anvil::{CHUNK_COUNT, SectorBitmap, SingleChunkDataSerializer},
         zstd,
     },
@@ -27,9 +28,6 @@ pub const PUMP_CHUNK_MAGIC: [u8; 4] = *b"PCHK";
 
 /// Per-chunk frame header: `u32` uncompressed byte length + `u64` `XXH64` checksum.
 const CHUNK_FRAME_HEADER_BYTES: usize = 12;
-
-/// Upper bound on a single decompressed chunk payload (64 MiB) to guard against corrupt headers.
-const MAX_DECOMPRESSED_CHUNK_BYTES: usize = 64 * 1024 * 1024;
 
 /// Sector alignment in bytes. 256-byte sectors keep 32-bit sector offsets able to address up to
 /// 1 TiB per region file while wasting 16x less tail padding than Anvil's 4 KiB sectors.
