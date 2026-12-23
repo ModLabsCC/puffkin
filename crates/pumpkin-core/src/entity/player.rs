@@ -481,6 +481,9 @@ pub const DATA_VERSION: i32 = pumpkin_data::game_version::WORLD_VERSION;
 /// must apply the same gating.
 pub const MINE_BLOCK_EXHAUSTION: f32 = 0.005; // Vanilla: 0.005F
 
+/// Extra reach a block menu keeps before it closes (`Container.stillValidBlockEntity`).
+const CONTAINER_DISTANCE_BUFFER: f64 = 4.0;
+
 const fn bedrock_container_slot(
     window_type: Option<WindowType>,
     slot_idx: usize,
@@ -727,6 +730,8 @@ pub struct Player {
     pub open_container: AtomicCell<Option<u64>>,
     /// The block position of the currently open container screen (if any).
     pub open_container_pos: AtomicCell<Option<BlockPos>>,
+    /// The block at `open_container_pos` when the screen was opened.
+    open_container_block: AtomicCell<Option<&'static Block>>,
     /// Sync id and Bedrock equipment slot of an open mount screen.
     bedrock_mount_screen: AtomicCell<Option<(u8, usize)>>,
     /// The village position where Raid Omen was triggered.
@@ -1108,6 +1113,7 @@ impl Player {
             fall_fly_ticks: AtomicI32::new(0),
             open_container: AtomicCell::new(None),
             open_container_pos: AtomicCell::new(None),
+            open_container_block: AtomicCell::new(None),
             bedrock_mount_screen: AtomicCell::new(None),
             raid_omen_position: AtomicCell::new(None),
             entered_lava_pos: AtomicCell::new(None),
@@ -3796,7 +3802,8 @@ impl Player {
             drop(current_screen_handler_guard);
             let is_invalid = current_screen_handler
                 .try_lock()
-                .is_ok_and(|screen_handler| !screen_handler.can_use(self));
+                .is_ok_and(|screen_handler| !screen_handler.can_use(self))
+                || !self.is_open_container_valid();
 
             if is_invalid {
                 if let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id) {
@@ -6553,6 +6560,25 @@ impl Player {
         }) < d * d
     }
 
+    /// Vanilla `stillValid` for block menus: the opened block must still be there and in reach.
+    fn is_open_container_valid(&self) -> bool {
+        let Some(pos) = self.open_container_pos.load() else {
+            return true;
+        };
+        let block = self.world().get_block(&pos);
+        let is_same_block = self.open_container_block.load().is_none_or(|opened| {
+            // Anvils get damaged and copper chests weather without closing their menu.
+            opened == block
+                || [
+                    &tag::Block::MINECRAFT_ANVIL,
+                    &tag::Block::MINECRAFT_COPPER_CHESTS,
+                ]
+                .into_iter()
+                .any(|tag| opened.has_tag(tag) && block.has_tag(tag))
+        });
+        is_same_block && self.can_interact_with_block_at(&pos, CONTAINER_DISTANCE_BUFFER)
+    }
+
     #[must_use]
     pub fn may_build(&self) -> bool {
         self.abilities.lock().is_ok_and(|a| a.allow_modify_world)
@@ -8513,6 +8539,7 @@ impl Player {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = screen_handler;
             self.open_container_pos.store(block_pos);
+            self.open_container_block.store(block);
             Some(self.screen_handler_sync_id.load(Ordering::Relaxed))
         } else {
             if self.is_spectator() {
@@ -8699,7 +8726,7 @@ impl Player {
 
             let b = screen_handler.get_behaviour();
             let sync_id = b.sync_id;
-            let can_use = screen_handler.can_use(self.as_ref());
+            let can_use = screen_handler.can_use(self.as_ref()) && self.is_open_container_valid();
             let is_slot_valid = screen_handler.is_slot_valid(i32::from(packet.slot));
             let available_slots = b.slots.len();
 
