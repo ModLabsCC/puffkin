@@ -36,8 +36,12 @@ use pumpkin_world::world::WorldPortalExt;
 use pumpkin_world::world_info::data_files::read_world_gen_settings;
 use tracing::{debug, error, info, warn};
 
+use pumpkin_protocol::codec::var_int::VarInt;
 use pumpkin_protocol::java::client::login::CEncryptionRequest;
-use pumpkin_protocol::java::client::play::{CChangeDifficulty, CPlayerInfoUpdate, CTabList};
+use pumpkin_protocol::java::client::play::{
+    CChangeDifficulty, CPlayerInfoUpdate, CTabList, Player as PlayerInfoEntry, PlayerAction,
+    PlayerInfoFlags,
+};
 use pumpkin_protocol::{BClientPacket, ClientPacket, java::client::config::CPluginMessage};
 use pumpkin_util::Difficulty;
 use pumpkin_util::GameMode;
@@ -106,6 +110,9 @@ impl Default for SimulatedPlayerOptions {
         }
     }
 }
+
+/// Vanilla `PlayerList.SEND_PLAYER_INFO_INTERVAL`.
+const SEND_PLAYER_INFO_INTERVAL: i32 = 600;
 
 /// Represents a Minecraft server instance.
 #[repr(C)]
@@ -189,6 +196,8 @@ pub struct Server {
     pub aggregated_tick_times_nanos: AtomicI64,
     /// Total number of ticks processed by the server
     pub tick_count: AtomicI32,
+    /// Vanilla `PlayerList.sendAllPlayerInfoIn`.
+    send_all_player_info_in: AtomicI32,
     /// Owns the server-wide tick profiling session used by `/debug`.
     pub(crate) debug_profiler: debug_profiler::DebugProfiler,
     /// The metrics recording session driven by `/perf`
@@ -432,6 +441,7 @@ impl Server {
             tick_times_nanos: std::sync::Mutex::new([0; 100]),
             aggregated_tick_times_nanos: AtomicI64::new(0),
             tick_count: AtomicI32::new(0),
+            send_all_player_info_in: AtomicI32::new(0),
             debug_profiler: debug_profiler::DebugProfiler::new(),
             perf_profiler: perf_profiler::PerfProfiler::default(),
             profiler: profiler::Profiler::default(),
@@ -2055,9 +2065,43 @@ impl Server {
                 self.sync_game_time();
                 self.tick_players_and_network();
             }
+            self.tick_player_list();
             self.flush_pending_block_updates();
             Self::resume_player_flushes(&suspended);
         });
+    }
+
+    /// Vanilla `PlayerList.tick`.
+    fn tick_player_list(&self) {
+        let ticks = self.send_all_player_info_in.fetch_add(1, Ordering::Relaxed) + 1;
+        if ticks <= SEND_PLAYER_INFO_INTERVAL {
+            return;
+        }
+        self.send_all_player_info_in.store(0, Ordering::Relaxed);
+        let players = self.player_list();
+        if players.is_empty() {
+            return;
+        }
+        let actions: Vec<_> = players
+            .iter()
+            .map(|player| {
+                [PlayerAction::UpdateLatency(VarInt(
+                    player.tab_list_latency(),
+                ))]
+            })
+            .collect();
+        let entries: Vec<_> = players
+            .iter()
+            .zip(&actions)
+            .map(|(player, actions)| PlayerInfoEntry {
+                uuid: player.gameprofile.id,
+                actions,
+            })
+            .collect();
+        self.broadcast_player_info(&CPlayerInfoUpdate::new(
+            PlayerInfoFlags::UPDATE_LATENCY.bits(),
+            &entries,
+        ));
     }
 
     fn flush_pending_block_updates(&self) {
@@ -2598,6 +2642,73 @@ mod tests {
             atomic::{AtomicBool, Ordering},
         },
     };
+
+    #[tokio::test]
+    async fn measured_ping_is_sent_to_the_tab_list() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support::{
+            java_sound_recipient, read_java_packets_through_marker, server,
+        };
+        use pumpkin_data::packet::CURRENT_MC_VERSION;
+        use pumpkin_protocol::{
+            MultiVersionJavaPacket,
+            java::{
+                client::play::{CKeepAlive, CPlayerInfoUpdate, PlayerInfoFlags},
+                packet_decoder::TCPNetworkDecoder,
+                server::play::SKeepAlive,
+            },
+            ser::NetworkReadExt,
+        };
+        use std::time::{Duration, Instant};
+
+        const KEEP_ALIVE_ID: i64 = 7;
+        const MARKER: i64 = 1;
+
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, peer) = java_sound_recipient(&server, &world, "TabPing")?;
+        let client = player.client.java().ok_or("expected a Java client")?;
+
+        client.handle_keep_alive(&player, &SKeepAlive { keep_alive_id: 0 });
+        assert_eq!(player.tab_list_latency(), 0);
+
+        let sent = Instant::now()
+            .checked_sub(Duration::from_millis(120))
+            .ok_or("clock underflow")?;
+        client
+            .pending_keep_alives
+            .lock()
+            .unwrap()
+            .push((KEEP_ALIVE_ID, sent));
+        client.handle_keep_alive(
+            &player,
+            &SKeepAlive {
+                keep_alive_id: KEEP_ALIVE_ID,
+            },
+        );
+        let latency = player.tab_list_latency();
+        assert!(latency >= 30);
+
+        for _ in 0..=super::SEND_PLAYER_INFO_INTERVAL {
+            server.tick_player_list();
+        }
+        let marker = client.serialize_packet(&CKeepAlive::new(MARKER))?;
+        assert!(client.try_enqueue_packet_data_unobserved(marker));
+        let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+        let packets =
+            read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, MARKER).await?;
+        let info_id = CPlayerInfoUpdate::to_id(CURRENT_MC_VERSION);
+        let mut updates = packets.iter().filter(|packet| packet.id == info_id);
+        let mut payload = updates.next().ok_or("no latency update")?.payload.as_ref();
+        assert_eq!(payload.get_u8()?, PlayerInfoFlags::UPDATE_LATENCY.bits());
+        assert_eq!(payload.get_var_int()?.0, 1);
+        assert_eq!(payload.get_uuid()?, player.gameprofile.id);
+        assert_eq!(payload.get_var_int()?.0, latency);
+        assert!(updates.next().is_none());
+
+        server.shutdown().await;
+        Ok(())
+    }
 
     #[tokio::test]
     async fn disconnect_releases_player_and_inventory() -> Result<(), Box<dyn std::error::Error>> {
