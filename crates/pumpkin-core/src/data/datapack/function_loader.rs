@@ -4,6 +4,8 @@ use std::path::Path;
 
 use tracing::warn;
 
+use super::macro_function::{MACRO_PREFIX, StringTemplate};
+
 pub fn load_test_functions<S: std::hash::BuildHasher>(
     functions: &mut HashMap<String, Vec<String>, S>,
 ) -> usize {
@@ -23,7 +25,7 @@ pub fn load_test_functions<S: std::hash::BuildHasher>(
     functions.len() - before
 }
 
-const MAX_COMMAND_LENGTH: usize = 2_000_000;
+pub(super) const MAX_COMMAND_LENGTH: usize = 2_000_000;
 
 fn parse_function_content(content: &str) -> Result<Vec<String>, String> {
     let mut commands = Vec::new();
@@ -65,6 +67,10 @@ fn parse_function_content(content: &str) -> Result<Vec<String>, String> {
             // command. Skipping comments earlier would split these cases incorrectly.
             if command.is_empty() || command.starts_with('#') {
                 continue;
+            }
+            if let Some(line) = command.strip_prefix(MACRO_PREFIX) {
+                StringTemplate::parse(line)
+                    .map_err(|err| format!("Can't parse macro line '{command}': {err}"))?;
             }
             commands.push(command);
         }
@@ -249,6 +255,13 @@ mod tests {
         let content = "say \u{00A0}hi\u{00A0}\n";
         let lines = super::parse_function_content(content).unwrap();
         assert_eq!(lines, vec!["say \u{00A0}hi\u{00A0}".to_string()]);
+    }
+
+    #[test]
+    fn parse_mcfunction_checks_macro_lines() {
+        let lines = super::parse_function_content("$say $(name)\n").unwrap();
+        assert_eq!(lines, vec!["$say $(name)".to_string()]);
+        assert!(super::parse_function_content("say a\n$say b\n").is_err());
     }
 
     #[test]

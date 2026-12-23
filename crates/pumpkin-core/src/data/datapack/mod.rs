@@ -7,6 +7,7 @@ pub mod dynamic_registry_manager;
 pub mod function_loader;
 pub mod item_modifier_loader;
 pub mod loot_table_loader;
+mod macro_function;
 pub mod number_provider;
 pub mod predicate_loader;
 pub mod recipe_loader;
@@ -16,8 +17,8 @@ pub mod tag_loader;
 pub mod test_loader;
 pub mod trade_loader;
 
-use std::cell::Cell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::Read;
@@ -27,8 +28,8 @@ use pumpkin_world::world_info::{
     DEFAULT_ENABLED_DATA_PACK, Dimensions, GeneratorSettings, LevelData, WorldInfoError,
     feature_flags,
 };
-use std::sync::{Arc, RwLock};
-use tracing::{info, warn};
+use std::sync::{Arc, Mutex, RwLock};
+use tracing::{debug, info, warn};
 
 use pumpkin_data::damage::DamageType;
 use pumpkin_data::registry::RegistryEntryData;
@@ -36,15 +37,19 @@ use pumpkin_nbt::tag::NbtTag;
 use pumpkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag_with_limit};
 use pumpkin_protocol::codec::recipe::DynamicRecipe;
 use pumpkin_util::loot_table::DynamicLootTable;
+use pumpkin_util::text::TextComponent;
 use pumpkin_world::generation::structure::template::MAX_STRUCTURE_ARRAY_LENGTH;
 
-use crate::command::context::command_source::CommandSource;
+use crate::command::context::command_source::{CommandSource, ResultValueTaker, ReturnValue};
+use crate::command::errors::command_syntax_error::CommandSyntaxError;
+use crate::command::node::dispatcher::{CommandDispatcher, ParsingResult};
 use crate::server::Server;
 use crate::server::recipe::RecipeManager;
 use crate::world::loot::LootTableHandle;
 
 use self::context_provider_loader::ContextProviderRegistry;
 use self::damage_type_loader::{DamageTypeDefinition, DamageTypeEntry, DamageTypeRegistry};
+use self::macro_function::FunctionLine;
 use self::test_loader::{
     TestInstance, TestInstanceRegistry, load_test_instances_from_dir, to_registry_entry,
 };
@@ -91,6 +96,8 @@ pub enum DatapackEnablePosition {
 pub struct DatapackManager {
     loaded_packs: RwLock<Vec<LoadedDatapack>>,
     functions: RwLock<HashMap<String, Arc<[String]>>>,
+    /// The functions with a broken line that was logged already.
+    broken_functions: Mutex<HashSet<String>>,
     function_tags: RwLock<HashMap<String, Vec<String>>>,
     test_instances: RwLock<TestInstanceRegistry>,
     context_int_providers: RwLock<ContextProviderRegistry>,
@@ -143,6 +150,11 @@ pub enum FunctionRunError {
     ChainLimitExceeded,
     /// The command chain dispatched [`MAX_FUNCTION_CHAIN_COMMANDS`] commands.
     CommandChainLimitExceeded,
+    /// The macros of `function` do not work with the given arguments.
+    Instantiation {
+        function: String,
+        reason: TextComponent,
+    },
 }
 
 impl fmt::Display for FunctionRunError {
@@ -157,15 +169,16 @@ impl fmt::Display for FunctionRunError {
                 f,
                 "Maximum number of commands in a function chain reached ({MAX_FUNCTION_CHAIN_COMMANDS})"
             ),
+            Self::Instantiation { reason, .. } => f.write_str(&reason.clone().get_text()),
         }
     }
 }
 
 /// Counts nested function entries on this thread; the guard releases its level on drop.
-struct FunctionChainGuard;
+pub(crate) struct FunctionChainGuard;
 
 impl FunctionChainGuard {
-    fn enter() -> Result<Self, FunctionRunError> {
+    pub(crate) fn enter() -> Result<Self, FunctionRunError> {
         FUNCTION_CHAIN_DEPTH.with(|depth| {
             if depth.get() >= MAX_FUNCTION_CHAIN_DEPTH {
                 FUNCTION_CHAIN_HIT_DEPTH_LIMIT.with(|hit| hit.set(true));
@@ -207,10 +220,77 @@ impl Drop for FunctionChainGuard {
     }
 }
 
-/// True while inside a nested function call; nested calls must not report their own result.
-#[must_use]
-pub fn is_nested_function_call() -> bool {
-    FUNCTION_CHAIN_DEPTH.with(Cell::get) > 0
+/// A running function, vanilla's `Frame`.
+#[derive(Clone, Copy, Default)]
+struct FunctionFrame {
+    /// The lines after the current one do not run anymore.
+    discarded: bool,
+    result: Option<ReturnValue>,
+}
+
+thread_local! {
+    /// The functions this thread is running, the innermost last.
+    static FUNCTION_FRAMES: RefCell<Vec<FunctionFrame>> = const { RefCell::new(Vec::new()) };
+}
+
+struct FunctionFrameGuard;
+
+impl FunctionFrameGuard {
+    fn enter() -> Self {
+        FUNCTION_FRAMES.with_borrow_mut(|frames| frames.push(FunctionFrame::default()));
+        Self
+    }
+}
+
+impl Drop for FunctionFrameGuard {
+    fn drop(&mut self) {
+        FUNCTION_FRAMES.with_borrow_mut(Vec::pop);
+    }
+}
+
+fn log_failed_line(function: &str, error: CommandSyntaxError) {
+    debug!("Function {function}: {}", error.message.get_text());
+}
+
+fn function_frame() -> FunctionFrame {
+    FUNCTION_FRAMES
+        .with_borrow(|frames| frames.last().copied())
+        .unwrap_or_default()
+}
+
+/// Makes the current line the last one of the running function, if there is one.
+pub(crate) fn discard_function_frame() {
+    FUNCTION_FRAMES.with_borrow_mut(|frames| {
+        if let Some(frame) = frames.last_mut() {
+            frame.discarded = true;
+        }
+    });
+}
+
+/// Ends the running function with `value`. Only the first value of a line counts.
+pub(crate) fn return_from_function(value: ReturnValue) {
+    FUNCTION_FRAMES.with_borrow_mut(|frames| {
+        if let Some(frame) = frames.last_mut() {
+            frame.discarded = true;
+            frame.result.get_or_insert(value);
+        }
+    });
+}
+
+/// Whether the running function returns what the current line does, vanilla's
+/// `ChainModifiers.isReturn`.
+pub(crate) fn is_returning_from_function() -> bool {
+    function_frame().discarded
+}
+
+/// The id and the lines of a function.
+pub(crate) type ResolvedFunction = (String, Arc<[String]>);
+
+/// How a function ran.
+pub(crate) struct FunctionCall {
+    executed: usize,
+    /// `None` if the function ended without `return`.
+    pub(crate) result: Option<ReturnValue>,
 }
 
 impl Default for DatapackManager {
@@ -225,6 +305,7 @@ impl DatapackManager {
         Self {
             loaded_packs: RwLock::new(Vec::new()),
             functions: RwLock::new(HashMap::new()),
+            broken_functions: Mutex::new(HashSet::new()),
             function_tags: RwLock::new(HashMap::new()),
             test_instances: RwLock::new(HashMap::new()),
             context_int_providers: RwLock::new(HashMap::new()),
@@ -350,6 +431,10 @@ impl DatapackManager {
             .functions
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = all_functions;
+        self.broken_functions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         *self
             .function_tags
             .write()
@@ -1291,30 +1376,159 @@ impl DatapackManager {
         names
     }
 
-    /// Runs every line of a function or function tag; also the single place chains are bounded.
+    /// Runs a function or function tag for the server and counts the lines that ran. A tag leaves
+    /// out functions that need arguments, like vanilla's `ServerFunctionManager.execute`.
     pub fn execute_function(
         &self,
         server: &Arc<Server>,
         source: &CommandSource,
         name: &str,
     ) -> Result<usize, FunctionRunError> {
-        let Ok(_guard) = FunctionChainGuard::enter() else {
-            return Err(FunctionRunError::ChainLimitExceeded);
-        };
+        let _chain = FunctionChainGuard::enter()?;
+        let source = Self::function_source(source);
 
-        self.visit_function_lines(name, |line| {
-            server
-                .command_dispatcher
-                .load()
-                .handle_command(source, line);
+        let mut executed = 0;
+        for function in &self.resolve_functions(name)? {
+            match self.call_function(server, &source, function, None) {
+                Ok(call) => executed += call.executed,
+                Err(FunctionRunError::Instantiation { .. }) if name.starts_with('#') => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(executed)
+    }
+
+    /// The source of the lines in a function, vanilla's `FunctionCommand.modifySenderForExecution`.
+    /// Only `return` reports a result to the callbacks of whoever runs the function.
+    pub(crate) fn function_source(source: &CommandSource) -> CommandSource {
+        source
+            .clone()
+            .with_silent()
+            .with_command_result_taker(ResultValueTaker::new())
+    }
+
+    /// Runs one function with `arguments` for its macros.
+    pub(crate) fn call_function(
+        &self,
+        server: &Server,
+        source: &CommandSource,
+        (id, lines): &ResolvedFunction,
+        arguments: Option<&NbtCompound>,
+    ) -> Result<FunctionCall, FunctionRunError> {
+        let dispatcher = server.command_dispatcher.load();
+        let lines = macro_function::instantiate(&dispatcher, source, id, lines, arguments)
+            .map_err(|reason| FunctionRunError::Instantiation {
+                function: id.clone(),
+                reason,
+            })?;
+
+        // Functions nest inside this closure, so it keeps nothing big on the stack.
+        Self::run_lines(lines, |line| {
+            let Some(parsed) = self.parse_line(&dispatcher, source, id, line) else {
+                return false;
+            };
+            match dispatcher.execute(*parsed) {
+                Ok(_) => true,
+                Err(error) => {
+                    log_failed_line(id, error);
+                    false
+                }
+            }
         })
     }
 
+    fn parse_line<'a>(
+        &self,
+        dispatcher: &'a CommandDispatcher,
+        source: &CommandSource,
+        function: &str,
+        line: FunctionLine<'a>,
+    ) -> Option<Box<ParsingResult<'a, CommandSource>>> {
+        match line {
+            FunctionLine::Plain(line) => match dispatcher.parse_command(line, source) {
+                Ok(parsed) => Some(Box::new(parsed)),
+                Err(error) => {
+                    self.report_broken_line(function, line, error);
+                    None
+                }
+            },
+            FunctionLine::Macro(parsed) => Some(parsed),
+        }
+    }
+
+    /// Logs the first broken line of a function once, as the function may run every tick.
+    fn report_broken_line(&self, function: &str, line: &str, error: CommandSyntaxError) {
+        let is_new = self
+            .broken_functions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(function.to_string());
+        if is_new {
+            warn!(
+                "Function {function} skips the line '{line}': {}",
+                error.message.get_text()
+            );
+        }
+    }
+
+    /// Runs the lines of a function until one returns from it; also the single place chains are
+    /// bounded. `run` says whether the line succeeded.
+    fn run_lines<L>(
+        lines: impl IntoIterator<Item = L>,
+        mut run: impl FnMut(L) -> bool,
+    ) -> Result<FunctionCall, FunctionRunError> {
+        let _frame = FunctionFrameGuard::enter();
+        let mut executed = 0;
+        for line in lines {
+            if let Some(error) = Self::boundary_limit() {
+                return Err(error);
+            }
+            if !FunctionChainGuard::count_command() {
+                return Err(FunctionRunError::CommandChainLimitExceeded);
+            }
+            let succeeded = run(line);
+            executed += 1;
+            if let Some(error) = Self::boundary_limit() {
+                return Err(error);
+            }
+
+            let frame = function_frame();
+            if frame.discarded {
+                // Vanilla's `FallthroughTask`: `return run` of something that had no result fails.
+                let result = frame
+                    .result
+                    .or_else(|| succeeded.then_some(ReturnValue::Failure));
+                return Ok(FunctionCall { executed, result });
+            }
+        }
+        Ok(FunctionCall {
+            executed,
+            result: None,
+        })
+    }
+
+    #[cfg(test)]
     fn visit_function_lines(
         &self,
         name: &str,
         mut visit: impl FnMut(&str),
     ) -> Result<usize, FunctionRunError> {
+        let mut executed = 0;
+        for (_, lines) in self.resolve_functions(name)? {
+            executed += Self::run_lines(lines.iter(), |line| {
+                visit(line);
+                true
+            })?
+            .executed;
+        }
+        Ok(executed)
+    }
+
+    /// The functions a name or `#tag` stands for.
+    pub(crate) fn resolve_functions(
+        &self,
+        name: &str,
+    ) -> Result<Vec<ResolvedFunction>, FunctionRunError> {
         let (functions_to_run, is_tag) = if let Some(tag_name) = name.strip_prefix('#') {
             let tags = self
                 .function_tags
@@ -1330,47 +1544,23 @@ impl DatapackManager {
             (vec![name.to_string()], false)
         };
 
-        let functions = {
-            let all_fns = self
-                .functions
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let mut functions = Vec::with_capacity(functions_to_run.len());
-            for fn_id in functions_to_run {
-                let Some(lines) = all_fns.get(&fn_id) else {
-                    if !is_tag {
-                        return Err(FunctionRunError::Unknown(format!(
-                            "Unknown function: {fn_id}"
-                        )));
-                    }
-                    continue;
-                };
-                functions.push(Arc::clone(lines));
-            }
-            functions
-        };
-
-        let mut total_executed = 0;
-        for lines in functions {
-            if let Some(error) = Self::boundary_limit() {
-                return Err(error);
-            }
-            for line in lines.iter() {
-                if let Some(error) = Self::boundary_limit() {
-                    return Err(error);
+        let all_fns = self
+            .functions
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut functions = Vec::with_capacity(functions_to_run.len());
+        for fn_id in functions_to_run {
+            let Some(lines) = all_fns.get(&fn_id).cloned() else {
+                if !is_tag {
+                    return Err(FunctionRunError::Unknown(format!(
+                        "Unknown function: {fn_id}"
+                    )));
                 }
-                if !FunctionChainGuard::count_command() {
-                    return Err(FunctionRunError::CommandChainLimitExceeded);
-                }
-                visit(line);
-                total_executed += 1;
-                if let Some(error) = Self::boundary_limit() {
-                    return Err(error);
-                }
-            }
+                continue;
+            };
+            functions.push((fn_id, lines));
         }
-
-        Ok(total_executed)
+        Ok(functions)
     }
 
     fn boundary_limit() -> Option<FunctionRunError> {
@@ -3073,6 +3263,75 @@ mod tests {
             .execute_function(&server, &source, "test:self")
             .expect_err("self-recursion must be stopped by the depth limit");
         assert_eq!(error, FunctionRunError::ChainLimitExceeded);
+    }
+
+    #[tokio::test]
+    async fn functions_report_what_they_return() {
+        use crate::command::context::command_source::{
+            ResultValueTaker, ReturnValue, ReturnValueCallable,
+        };
+        use crate::command::errors::command_syntax_error::CommandSyntaxError;
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Default)]
+        struct Recorder(Mutex<Vec<ReturnValue>>);
+
+        impl ReturnValueCallable for Recorder {
+            fn call(&self, value: ReturnValue) -> Result<(), CommandSyntaxError> {
+                self.0.lock().unwrap().push(value);
+                Ok(())
+            }
+        }
+
+        let world_dir = tempfile::tempdir().expect("tempdir");
+        let server = test_server(world_dir.path()).await;
+        for (name, lines) in [
+            ("test:value", vec!["return 7", "return 8"]),
+            ("test:none", vec!["say x"]),
+            ("test:fail", vec!["return fail", "return 1"]),
+            ("test:run", vec!["return run function test:value"]),
+            ("test:run_none", vec!["return run function test:none"]),
+            (
+                "test:run_no_source",
+                vec!["return run execute if entity @e[type=pig] run say x"],
+            ),
+            ("test:macro", vec!["$return $(value)"]),
+        ] {
+            server
+                .datapack_manager
+                .functions
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(
+                    name.to_string(),
+                    lines.into_iter().map(str::to_string).collect(),
+                );
+        }
+
+        for (command, expected) in [
+            ("function test:value", vec![ReturnValue::Success(7)]),
+            ("function test:none", vec![]),
+            ("function test:fail", vec![ReturnValue::Failure]),
+            ("function test:run", vec![ReturnValue::Success(7)]),
+            ("function test:run_none", vec![ReturnValue::Failure]),
+            ("function test:run_no_source", vec![ReturnValue::Failure]),
+            (
+                "function test:macro {value:4}",
+                vec![ReturnValue::Success(4)],
+            ),
+            ("function test:macro", vec![ReturnValue::Failure]),
+        ] {
+            let recorder = Arc::new(Recorder::default());
+            let source = crate::command::CommandSender::Console
+                .into_source(&server)
+                .with_command_result_taker(ResultValueTaker(vec![recorder.clone()]));
+            // A failed command reports through the recorder as well.
+            let _ = server
+                .command_dispatcher
+                .load()
+                .execute_input(command, &source);
+            assert_eq!(*recorder.0.lock().unwrap(), expected, "{command}");
+        }
     }
 
     #[test]

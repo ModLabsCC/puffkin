@@ -3,6 +3,8 @@ use std::sync::{Arc, atomic::Ordering};
 use super::redstone::block_receives_redstone_power;
 use crate::block::entities::{BlockEntity, command_block::CommandBlockEntity};
 use crate::command::CommandSender;
+use crate::command::context::command_source::{ResultValueTaker, ReturnValue, ReturnValueCallable};
+use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::entity::EntityBase;
 use crate::{
     block::{
@@ -20,6 +22,18 @@ use pumpkin_protocol::{codec::var_int::VarInt, java::client::play::CBlockEntityD
 use pumpkin_util::{math::position::BlockPos, text::TextComponent};
 use pumpkin_world::tick::TickPriority;
 use tracing::warn;
+
+/// Counts the successes of the command that a command block runs.
+struct SuccessCounter(Arc<CommandBlockEntity>);
+
+impl ReturnValueCallable for SuccessCounter {
+    fn call(&self, value: ReturnValue) -> Result<(), CommandSyntaxError> {
+        if value.success_value() {
+            self.0.success_count.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+}
 
 pub struct CommandBlock;
 
@@ -120,8 +134,11 @@ impl CommandBlock {
         entity.success_count.store(0, Ordering::Relaxed);
         if world.level_info.load().game_rules.command_blocks_work && !command.is_empty() {
             entity.set_last_output(None);
-            let source =
-                CommandSender::command_block(entity.clone(), world.clone()).into_source(server);
+            let source = CommandSender::command_block(entity.clone(), world.clone())
+                .into_source(server)
+                .with_command_result_taker(ResultValueTaker(vec![Arc::new(SuccessCounter(
+                    entity.clone(),
+                ))]));
             server
                 .command_dispatcher
                 .load()

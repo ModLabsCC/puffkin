@@ -265,13 +265,17 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
     ) -> Result<i32, CommandSyntaxError> {
         let context_to_use = executable.with_source(source.clone());
 
-        let mut result = executable.command.as_ref().map_or_else(
-            || panic!("Expected `executable` to be executable"),
-            |command| command.execute(&context_to_use),
-        );
+        let command = executable
+            .command
+            .as_ref()
+            .expect("Expected `executable` to be executable");
+        let mut result = command.execute(&context_to_use);
 
         if let Ok(result) = result {
-            result_consumer.on_command_completion(&context_to_use, ReturnValue::Success(result))?;
+            if command.reports_result() {
+                result_consumer
+                    .on_command_completion(&context_to_use, ReturnValue::Success(result))?;
+            }
             Ok(if forked_mode { 1 } else { result })
         } else {
             result_consumer.on_command_completion(&context_to_use, ReturnValue::Failure)?;
@@ -291,12 +295,21 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
         if self.modifiers.is_empty() {
             return Self::run_executable(&self.execute, source, result_consumer, false);
         }
+        self.execute_modified(source, result_consumer)
+    }
 
+    fn execute_modified(
+        &self,
+        source: &Arc<S>,
+        result_consumer: &dyn ResultConsumer<S>,
+    ) -> Result<i32, CommandSyntaxError> {
         let mut forked_mode = false;
+        let mut returns = false;
         let mut current_sources: Vec<Arc<S>> = vec![source.clone()];
 
         for modifier in &self.modifiers {
             forked_mode |= modifier.forks;
+            returns |= matches!(modifier.modifier, RedirectModifier::Return(_));
 
             let mut next_sources = Vec::new();
             for source in current_sources {
@@ -309,6 +322,9 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
                 return Ok(0);
             }
             current_sources = next_sources;
+        }
+        if returns {
+            current_sources.truncate(1);
         }
 
         let mut result = 0;

@@ -394,29 +394,53 @@ impl<S: CommandSource> CommandDispatcher<S> {
 
     /// Executes a given result that has already been parsed from an input.
     pub fn execute(&self, parsed: ParsingResult<'_, S>) -> Result<i32, CommandSyntaxError> {
-        if parsed.reader.peek().is_some() {
-            return if let Some(err) = parsed.errors.values().next() {
-                Err(err.clone())
-            } else if parsed.context.range.is_empty() {
-                Err(Self::unknown_command_error(&parsed.reader))
-            } else {
-                Err(DISPATCHER_UNKNOWN_ARGUMENT.create(&parsed.reader))
-            };
-        }
+        let (source, chain) = self.build_chain(parsed)?;
+        chain.execute_all(&source, self.consumer.as_ref())
+    }
 
-        let command = parsed.reader.string();
-        let original_context = parsed.context.build(command);
+    /// Separate from [`Self::execute`], so commands that run other commands need less stack.
+    fn build_chain<'a>(
+        &self,
+        parsed: ParsingResult<'a, S>,
+    ) -> Result<(Arc<S>, ContextChain<'a, S>), CommandSyntaxError> {
+        Self::check_fully_parsed(&parsed)?;
 
-        match ContextChain::try_flatten(&original_context) {
-            None => {
-                self.consumer
-                    .on_command_completion(&original_context, ReturnValue::Failure)?;
-                Err(Self::unknown_command_error(&parsed.reader))
-            }
-            Some(flat_context) => {
-                flat_context.execute_all(&original_context.source, self.consumer.as_ref())
-            }
+        let context = parsed.context.build(parsed.reader.string());
+        if let Some(chain) = ContextChain::try_flatten(&context) {
+            return Ok((context.source, chain));
         }
+        self.consumer
+            .on_command_completion(&context, ReturnValue::Failure)?;
+        Err(Self::unknown_command_error(&parsed.reader))
+    }
+
+    fn check_fully_parsed(parsed: &ParsingResult<'_, S>) -> Result<(), CommandSyntaxError> {
+        if parsed.reader.peek().is_none() {
+            Ok(())
+        } else if let Some(err) = parsed.errors.values().next() {
+            Err(err.clone())
+        } else if parsed.context.range.is_empty() {
+            Err(Self::unknown_command_error(&parsed.reader))
+        } else {
+            Err(DISPATCHER_UNKNOWN_ARGUMENT.create(&parsed.reader))
+        }
+    }
+
+    /// Parses an input that has to be a complete command, to run it later with [`Self::execute`].
+    pub fn parse_command(
+        &self,
+        input: &str,
+        source: &S,
+    ) -> Result<ParsingResult<'_, S>, CommandSyntaxError> {
+        if self.is_disabled(Self::command_name(input)) {
+            return Err(Self::unknown_command_error(&StringReader::new(input)));
+        }
+        let parsed = self.parse_input(input, source);
+        Self::check_fully_parsed(&parsed)?;
+        if parsed.context.last_child().command.is_none() {
+            return Err(Self::unknown_command_error(&parsed.reader));
+        }
+        Ok(parsed)
     }
 
     /// Only parses a given source with the specified source.
