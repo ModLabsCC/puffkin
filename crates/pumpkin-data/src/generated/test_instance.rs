@@ -573,6 +573,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "pumpkin:redstone_observer_rapid_changes" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/redstone_observer_rapid_changes.json"
         )),
+        "pumpkin:redstone_observer_sees_piston" => Some(include_str!(
+            "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/redstone_observer_sees_piston.json"
+        )),
         "pumpkin:redstone_or_gate" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/redstone_or_gate.json"
         )),
@@ -1210,6 +1213,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "pumpkin:redstone_observer_pulse",
         "pumpkin:redstone_observer_pulse_length",
         "pumpkin:redstone_observer_rapid_changes",
+        "pumpkin:redstone_observer_sees_piston",
         "pumpkin:redstone_or_gate",
         "pumpkin:redstone_parity_2to4_binary_decoder",
         "pumpkin:redstone_parity_4bit_shift_register",

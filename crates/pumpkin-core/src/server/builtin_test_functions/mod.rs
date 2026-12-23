@@ -165,6 +165,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("pumpkin:note_block_instrument_and_power", note_and_comparators::test_note_block_instrument_and_power);
         register_test_function("pumpkin:redstone_observer_pulse", redstone_inputs::test_redstone_observer_pulse);
         register_test_function("pumpkin:redstone_observer_pulse_length", redstone_observer::test_redstone_observer_pulse_length);
+        register_test_function("pumpkin:redstone_observer_sees_piston", redstone_observer::test_redstone_observer_sees_piston);
         register_test_function("pumpkin:redstone_observer_chain", redstone_observer::test_redstone_observer_chain);
         register_test_function("pumpkin:redstone_observer_clock", redstone_observer::test_redstone_observer_clock);
         register_test_function("pumpkin:redstone_observer_indirect_changes", redstone_observer::test_redstone_observer_indirect_changes);

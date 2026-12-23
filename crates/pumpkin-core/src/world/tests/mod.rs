@@ -1828,10 +1828,12 @@ async fn moving_block_keeps_its_entity_when_the_chunk_unloads()
 
     // The chunk unloads while the final state is worked out.
     assert!(
-        !world.finish_moving_block(&pos, BlockFlags::NOTIFY_ALL, || {
-            world.level.loaded_chunks.remove(&chunk_pos);
-            stone.id
-        })
+        world
+            .finish_moving_block(&pos, || {
+                world.level.loaded_chunks.remove(&chunk_pos);
+                (stone.id, BlockFlags::NOTIFY_ALL)
+            })
+            .is_none()
     );
     world.sync_block_entities_to_chunk(&chunk, true);
     assert!(is_saved(), "the saved moving block lost its entity");
@@ -1846,6 +1848,41 @@ async fn moving_block_keeps_its_entity_when_the_chunk_unloads()
     assert!(!is_saved());
     assert!(world.get_live_block_entity(&pos).is_none());
     assert!(world.moving_blocks.is_empty());
+    world.level.shutdown().await;
+    Ok(())
+}
+
+/// Vanilla `PistonMovingBlockEntity.tick`: a moved block lands dry, and one that can't stay at
+/// its new position breaks.
+#[tokio::test]
+async fn moving_block_lands_dry_or_breaks_without_support() -> Result<(), Box<dyn std::error::Error>>
+{
+    use crate::{block::entities::BlockEntity, world::PistonBlockEntity};
+    use pumpkin_data::{BlockDirection, BlockStateId};
+    use pumpkin_world::chunk::ChunkData;
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::entity::ai::test_support::world(&folder);
+    let pos = BlockPos::new(8, 64, 8);
+    let chunk_pos = pos.chunk_position();
+    let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
+    world.level.insert_loaded_chunk(chunk_pos, chunk);
+
+    let dry = Block::OAK_FENCE.default_state.id;
+    let wet = Block::OAK_FENCE
+        .set_waterlogged(dry, true)
+        .ok_or("a fence can be waterlogged")?;
+    let torch = Block::TORCH.default_state.id;
+    for (pushed, landed) in [(wet, dry), (torch, BlockStateId::AIR)] {
+        world
+            .level
+            .set_block_state(&pos, Block::MOVING_PISTON.default_state.id);
+        let pushed = pushed.to_state();
+        let moving = PistonBlockEntity::new(pos, pushed, BlockDirection::Up, true, false);
+        moving.current_progress.store(1.0);
+        moving.tick(&world);
+        assert_eq!(world.get_block_state_id(&pos), landed);
+    }
     world.level.shutdown().await;
     Ok(())
 }

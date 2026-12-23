@@ -7679,30 +7679,26 @@ impl World {
         Some(self.on_block_state_set(position, replaced_block_state_id, block_state_id, flags))
     }
 
-    /// Replaces the moving block at `position` with the state from `final_state` and removes its
-    /// block entity in the same chunk access. If the chunk unloads first, both stay saved and
-    /// the move finishes after the reload. Returns whether the block was replaced.
+    /// Replaces the moving block at `position` with the state from `final_state`, using the
+    /// flags returned with it, and removes its block entity in the same chunk access. If the
+    /// chunk unloads first, both stay saved and the move finishes after the reload. Returns the
+    /// new state if the block was replaced.
     pub(crate) fn finish_moving_block(
         self: &Arc<Self>,
         position: &BlockPos,
-        flags: BlockFlags,
-        final_state: impl FnOnce() -> BlockStateId,
-    ) -> bool {
+        final_state: impl FnOnce() -> (BlockStateId, BlockFlags),
+    ) -> Option<BlockStateId> {
         let is_moving = |id: BlockStateId| id.to_block() == &Block::MOVING_PISTON;
-        let Some(current) = self.get_block_state_id_if_loaded(position) else {
-            return false;
-        };
-        let state = is_moving(current).then(final_state);
+        let current = self.get_block_state_id_if_loaded(position)?;
+        let placed = is_moving(current).then(final_state);
         // Only a broken save moves a moving block. Without a block change the write below
         // would keep its entity.
-        if state.is_none_or(is_moving) {
+        if placed.is_none_or(|(state, _)| is_moving(state)) {
             self.remove_block_entity(position);
         }
-        let Some(state) = state else {
-            return false;
-        };
-        self.set_block_state_if(position, state, flags, is_moving)
-            .is_some()
+        let (state, flags) = placed?;
+        self.set_block_state_if(position, state, flags, is_moving)?;
+        Some(state)
     }
 
     /// Writes the state into the loaded chunk
