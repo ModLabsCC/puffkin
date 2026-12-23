@@ -337,8 +337,10 @@ impl ArrowEntity {
         }
     }
 
-    pub fn set_velocity_from_rotation(
+    /// Vanilla `Projectile.shootFromRotation`.
+    pub fn shoot_from_rotation(
         &self,
+        shooter: &Entity,
         pitch: f32,
         yaw: f32,
         roll: f32,
@@ -360,6 +362,10 @@ impl ArrowEntity {
             f64::from(speed),
             f64::from(divergence),
         );
+        let velocity = self.entity.velocity.load();
+        self.entity
+            .velocity
+            .store(velocity.add(&super::shooter_movement(shooter)));
     }
 
     pub fn set_velocity(&self, x: f64, y: f64, z: f64, power: f64, uncertainty: f64) {

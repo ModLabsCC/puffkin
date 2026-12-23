@@ -158,7 +158,7 @@ impl ProjectileWeaponItem {
                 is_crit,
                 is_creative,
             );
-            arrow.set_velocity_from_rotation(shot_pitch, shot_yaw, 0.0, power, uncertainty);
+            arrow.shoot_from_rotation(shooter, shot_pitch, shot_yaw, 0.0, power, uncertainty);
             let arrow_arc: Arc<dyn EntityBase> = Arc::new(arrow);
             world.spawn_entity(arrow_arc);
         }
