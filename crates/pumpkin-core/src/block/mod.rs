@@ -8,6 +8,7 @@ use pumpkin_util::random::{RandomGenerator, get_seed, xoroshiro128::Xoroshiro};
 use crate::entity::experience_orb::ExperienceOrbEntity;
 use crate::entity::player::Player;
 use crate::world::World;
+use crate::world::game_event::GameEventContext;
 use crate::world::loot::LootContextParameters;
 use std::sync::Arc;
 
@@ -24,6 +25,7 @@ use crate::server::Server;
 use pumpkin_data::BlockDirection;
 use pumpkin_data::block_rotation::{Mirror, Rotation};
 use pumpkin_data::data_component_impl::EquipmentSlot;
+use pumpkin_data::game_event::GameEvent;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::screen_handler::ScreenHandlerFactory;
@@ -862,8 +864,24 @@ pub fn push_entities_up(
             })
             .map(|shape| shape.max.y - raised.min.y)
             .fold(-1.0f64, f64::max);
-        let target = entity.get_entity().pos.load() + Vector3::new(0.0, 1.0 + offset, 0.0);
-        let entity_world = entity.get_entity().world.load_full();
-        entity.teleport(target, None, None, entity_world);
+        entity.teleport_relative(Vector3::new(0.0, 1.0 + offset, 0.0));
     }
+}
+
+/// Vanilla `turnToBaseBlock` of `FarmlandBlock` and `PathBlock`: raises what stands on the
+/// lower block before the full one replaces it.
+fn turn_to_dirt(
+    world: &Arc<World>,
+    old_state: &BlockState,
+    pos: &BlockPos,
+    source_entity: Option<&dyn EntityBase>,
+) {
+    let dirt = Block::DIRT.default_state;
+    push_entities_up(world, old_state, dirt, pos);
+    world.set_block_state(pos, dirt.id, BlockFlags::NOTIFY_ALL);
+    world.emit_game_event_with_context(
+        GameEvent::BlockChange.name(),
+        pos.to_centered_f64(),
+        &GameEventContext::new(source_entity, Some(dirt)),
+    );
 }

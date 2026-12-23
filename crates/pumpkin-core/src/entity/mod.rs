@@ -542,6 +542,13 @@ pub trait EntityBase: Send + Sync + std::any::Any {
             .teleport_with_event(position, yaw, pitch, &world, cause)
     }
 
+    /// Vanilla `Entity.teleportRelative`.
+    fn teleport_relative(&self, offset: Vector3<f64>) {
+        let entity = self.get_entity();
+        let position = entity.pos.load() + offset;
+        self.teleport(position, None, None, entity.world.load_full());
+    }
+
     /// Vanilla `Entity.trackingPosition`: the position sent to clients in the spawn
     /// packet, position syncs and movement deltas. A hanging entity sends its block,
     /// from which the client places it.

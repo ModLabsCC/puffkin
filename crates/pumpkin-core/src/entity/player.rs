@@ -6347,6 +6347,63 @@ impl Player {
         }
     }
 
+    /// Sends every axis as relative, so the client keeps its view, its velocity and the
+    /// movement it already predicted.
+    fn send_relative_teleport(&self, offset: Vector3<f64>) {
+        let entity = &self.living_entity.entity;
+        let position = entity.pos.load() + offset;
+        let teleport_id = self.start_teleport(position);
+        entity.set_pos(position);
+        match self.client.as_ref() {
+            ClientPlatform::Java(client) => {
+                client.reset_flying_ticks();
+                self.send_teleport_packet(&CPlayerPosition::new(
+                    teleport_id.into(),
+                    offset,
+                    Vector3::new(0.0, 0.0, 0.0),
+                    0.0,
+                    0.0,
+                    vec![
+                        PositionFlag::X,
+                        PositionFlag::Y,
+                        PositionFlag::Z,
+                        PositionFlag::YRot,
+                        PositionFlag::XRot,
+                        PositionFlag::DeltaX,
+                        PositionFlag::DeltaY,
+                        PositionFlag::DeltaZ,
+                        PositionFlag::RotateDelta,
+                    ],
+                ));
+            }
+            ClientPlatform::Bedrock(client) => self.send_bedrock_teleport(client),
+            ClientPlatform::SimulatedPlayer(_) => {
+                *self
+                    .awaiting_teleport
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            }
+        }
+    }
+
+    /// Tells everyone else in range where a teleport put this player.
+    fn broadcast_teleported_position(&self) {
+        let entity = &self.living_entity.entity;
+        entity.world.load().broadcast_to_chunk_except(
+            entity.chunk_pos.load(),
+            &[entity.entity_uuid],
+            &CEntityPositionSync::new(
+                entity.entity_id.into(),
+                entity.pos.load(),
+                Vector3::new(0.0, 0.0, 0.0),
+                entity.yaw.load(),
+                entity.pitch.load(),
+                entity.head_yaw.load(),
+                entity.on_ground.load(Ordering::SeqCst),
+            ),
+        );
+    }
+
     /// `MovePlayer` at the current position and rotation, for the own client and watchers
     pub fn bedrock_move_packet(&self, mode: u8, on_ground: bool, tick: u64) -> CBedrockMovePlayer {
         let entity = &self.living_entity.entity;
@@ -9544,6 +9601,22 @@ impl EntityBase for Player {
     }
 
     /// Teleports the player, firing `PlayerTeleportEvent`. See `EntityBase::teleport_with_cause`.
+    /// Vanilla `ServerPlayer.teleportRelative`.
+    fn teleport_relative(&self, offset: Vector3<f64>) {
+        let target = self.living_entity.entity.pos.load() + offset;
+        let cause = TeleportCause::Unknown;
+        let Some((position, yaw, pitch)) = self.fire_teleport_event(target, None, None, cause)
+        else {
+            return;
+        };
+        if position == target && yaw.is_none() && pitch.is_none() {
+            self.send_relative_teleport(offset);
+        } else {
+            self.send_teleport(position, yaw, pitch, cause);
+        }
+        self.broadcast_teleported_position();
+    }
+
     fn teleport_with_cause(
         &self,
         position: Vector3<f64>,
@@ -9563,24 +9636,8 @@ impl EntityBase for Player {
             if cause == TeleportCause::EndGateway {
                 world.place_portal_ticket(BlockPos::floored_v(position));
             }
-            let entity = self.get_entity();
-            let position = entity.pos.load();
-            let (yaw, pitch) = (entity.yaw.load(), entity.pitch.load());
-            let chunk_pos = entity.chunk_pos.load();
-            entity.world.load().broadcast_to_chunk_except(
-                chunk_pos,
-                &[self.living_entity.entity.entity_uuid],
-                &CEntityPositionSync::new(
-                    self.living_entity.entity.entity_id.into(),
-                    position,
-                    Vector3::new(0.0, 0.0, 0.0),
-                    yaw,
-                    pitch,
-                    entity.head_yaw.load(),
-                    entity.on_ground.load(Ordering::SeqCst),
-                ),
-            );
-            Some(entity.pos.load())
+            self.broadcast_teleported_position();
+            Some(self.get_entity().pos.load())
         } else if let Some(player_arc) = self.world().get_player_by_uuid(self.gameprofile.id) {
             // No task on a closed connection, so the player stays where it is.
             self.spawn_task(async move {
