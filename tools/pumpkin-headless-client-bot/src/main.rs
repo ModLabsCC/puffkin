@@ -3,6 +3,7 @@ mod harness;
 
 use std::{process::ExitCode, time::Instant};
 
+use bot_tests::voice_chat::VoiceRelay;
 use pumpkin_headless_client_bot::bot;
 use tokio::net::TcpListener;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -45,7 +46,16 @@ async fn main() -> ExitCode {
         }
     };
 
-    let server = match harness::create_test_server(&temp_dir, local_addr).await {
+    let voice_relay = match VoiceRelay::bind().await {
+        Ok(relay) => relay,
+        Err(err) => {
+            eprintln!("Failed to bind the voice chat relay: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let server = match harness::create_test_server(&temp_dir, local_addr, voice_relay.address).await
+    {
         Ok(s) => s,
         Err(err) => {
             eprintln!("{err}");
@@ -60,7 +70,8 @@ async fn main() -> ExitCode {
     harness::spawn_java_listener(listener, server.clone(), cancel.clone(), &tasks);
 
     let mut summary_lines = Vec::new();
-    let result = bot_tests::run_bot_tests(&server, local_addr, &mut summary_lines).await;
+    let result =
+        bot_tests::run_bot_tests(&server, local_addr, &voice_relay, &mut summary_lines).await;
 
     cancel.cancel();
     for player in server.get_all_players() {

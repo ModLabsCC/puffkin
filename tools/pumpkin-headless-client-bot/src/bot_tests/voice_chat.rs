@@ -1,4 +1,6 @@
 use std::{
+    collections::HashMap,
+    io,
     net::SocketAddr,
     sync::Arc,
     time::{Duration, Instant},
@@ -14,19 +16,21 @@ use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_protocol::{
     RawPacket,
     java::{
-        client::play::{CCustomPayload, CSystemChatMessage},
+        client::play::{CCustomPayload, CPlayDisconnect, CSystemChatMessage},
         server::play::SCustomPayload,
     },
     packet::MultiVersionJavaPacket,
     ser::NetworkReadSliceExt,
 };
-use tokio::{net::UdpSocket, time::timeout};
+use pumpkin_util::GameMode;
+use tokio::{net::UdpSocket, task::JoinSet, time::timeout};
 
 use crate::bot::HeadlessBot;
 
 const MIC: u8 = 1;
 const PLAYER_SOUND: u8 = 2;
 const GROUP_SOUND: u8 = 3;
+const LOCATION_SOUND: u8 = 4;
 const AUTHENTICATE: u8 = 5;
 const KEEP_ALIVE: u8 = 8;
 const CONNECTION_CHECK: u8 = 9;
@@ -37,6 +41,50 @@ const HEARING_TIME: Duration = Duration::from_millis(250);
 /// Permissions apply within about a second.
 const PERMISSION_TIME: Duration = Duration::from_secs(5);
 const MESSAGE_TIME: Duration = Duration::from_secs(10);
+
+/// Forwards voice like a protection service: clients only know its address, and the server
+/// sees another port of the same host for each of them.
+pub struct VoiceRelay {
+    pub address: SocketAddr,
+    socket: Arc<UdpSocket>,
+}
+
+impl VoiceRelay {
+    pub async fn bind() -> io::Result<Self> {
+        let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await?);
+        Ok(Self {
+            address: socket.local_addr()?,
+            socket,
+        })
+    }
+
+    async fn run(&self, server: SocketAddr) -> io::Result<()> {
+        let mut upstreams: HashMap<SocketAddr, Arc<UdpSocket>> = HashMap::new();
+        let mut replies = JoinSet::new();
+        let mut buffer = [0; 2048];
+        loop {
+            let (length, client) = self.socket.recv_from(&mut buffer).await?;
+            let upstream = if let Some(upstream) = upstreams.get(&client) {
+                upstream.clone()
+            } else {
+                let upstream = Arc::new(UdpSocket::bind("127.0.0.1:0").await?);
+                upstream.connect(server).await?;
+                upstreams.insert(client, upstream.clone());
+                let (from_server, to_client) = (upstream.clone(), self.socket.clone());
+                replies.spawn(async move {
+                    let mut buffer = [0; 2048];
+                    while let Ok(length) = from_server.recv(&mut buffer).await {
+                        if to_client.send_to(&buffer[..length], client).await.is_err() {
+                            break;
+                        }
+                    }
+                });
+                upstream
+            };
+            upstream.send(&buffer[..length]).await?;
+        }
+    }
+}
 
 /// A player with the voice chat mod, written against the wire format rather than the server's
 /// own encoder.
@@ -59,8 +107,16 @@ impl VoiceBot {
         let secret = next_message(&mut bot, "voicechat:secret").await?;
         let key = *secret.first_chunk().ok_or("Short voice chat secret")?;
         if secret.get(16..20) != Some(&u32::from(addr.port()).to_be_bytes()) {
-            return Err(format!("{name} was not sent the port it joined through"));
+            return Err(format!("{name} was not sent the voice chat port"));
         }
+        // Key, port, player, codec, packet size, distance and keep-alive are 53 bytes, then come
+        // the groups setting and the address with its length.
+        let server_address = secret
+            .get(54)
+            .and_then(|length| secret.get(55..55 + usize::from(*length)))
+            .and_then(|address| std::str::from_utf8(address).ok())
+            .and_then(|address| address.parse().ok())
+            .ok_or("Invalid public voice chat address")?;
 
         let socket = UdpSocket::bind("127.0.0.1:0")
             .await
@@ -69,7 +125,7 @@ impl VoiceBot {
             bot,
             player,
             socket,
-            server_address: addr,
+            server_address,
             key,
             sequence: 0,
         };
@@ -160,16 +216,24 @@ impl VoiceBot {
         packet.push(0);
         self.send(socket.unwrap_or(&self.socket), &packet).await?;
 
-        // Channel, sender, audio, then the sequence number.
-        let mut expected = self.player.gameprofile.id.as_bytes().repeat(2);
-        expected.push(AUDIO.len() as u8);
-        expected.extend(AUDIO);
-        expected.extend(self.sequence.to_be_bytes());
+        // Channel, sender, the position of a location sound, audio, then the sequence number.
+        let source = self.player.gameprofile.id.as_bytes().repeat(2);
+        let eyes = self.player.eye_position();
+        let position = [eyes.x, eyes.y, eyes.z].map(f64::to_be_bytes).concat();
+        let mut sound = vec![AUDIO.len() as u8];
+        sound.extend(AUDIO);
+        sound.extend(self.sequence.to_be_bytes());
         let heard = listener
             .receive(|packet| {
-                packet
-                    .get(1..)
-                    .is_some_and(|sound| sound.starts_with(&expected))
+                let Some((kind, fields)) = packet.split_first() else {
+                    return false;
+                };
+                let expected = if *kind == LOCATION_SOUND {
+                    [&source[..], &position, &sound].concat()
+                } else {
+                    [&source[..], &sound].concat()
+                };
+                fields.starts_with(&expected)
             })
             .await?;
         Ok(heard.map(|packet| packet[0]))
@@ -219,6 +283,42 @@ impl VoiceBot {
             .then_some(())
         })
         .await
+    }
+}
+
+/// Waits until the server disconnects `bot` for a reason that contains `reason`.
+async fn expect_kick(bot: &mut HeadlessBot, reason: &str) -> Result<(), String> {
+    next_packet_with(bot, reason, |packet| {
+        (packet.id == CPlayDisconnect::to_id(CURRENT_MC_VERSION)
+            && packet
+                .payload
+                .windows(reason.len())
+                .any(|text| text == reason.as_bytes()))
+        .then_some(())
+    })
+    .await
+}
+
+/// Pings voice chat from outside the game.
+async fn check_ping(relay: SocketAddr) -> Result<(), String> {
+    let mut ping = vec![0xFF];
+    ping.extend(0x58bc_9ae9_c7a8_45e4_a11c_efbb_6719_9425u128.to_be_bytes());
+    ping.push(24);
+    ping.extend([5; 24]);
+    let mut buffer = [0; 64];
+    let ask = async {
+        let socket = UdpSocket::bind("127.0.0.1:0").await?;
+        socket.send_to(&ping, relay).await?;
+        socket.recv(&mut buffer).await
+    };
+    let length = timeout(MESSAGE_TIME, ask)
+        .await
+        .map_err(|_| "voice_chat: a ping was not answered")?
+        .map_err(|err| format!("voice_chat: ping failed: {err}"))?;
+    if buffer[..length] == [5; 24] {
+        Ok(())
+    } else {
+        Err("voice_chat: unexpected answer to a ping".to_string())
     }
 }
 
@@ -291,6 +391,7 @@ async fn check_query(addr: SocketAddr) -> Result<(), String> {
 pub async fn run_voice_chat_test(
     server: &Arc<Server>,
     addr: SocketAddr,
+    relay: &VoiceRelay,
     summary_lines: &mut Vec<String>,
 ) -> Result<(), String> {
     // Plugin messages are handled in the tick.
@@ -303,6 +404,9 @@ pub async fn run_voice_chat_test(
     };
     tokio::select! {
         result = check_voice_chat(server, addr) => result?,
+        result = relay.run(addr) => {
+            return Err(format!("voice_chat: the relay stopped: {result:?}"));
+        }
         () = ticker => {}
     }
     summary_lines.push("[PASS] bot:voice_chat".to_string());
@@ -317,6 +421,7 @@ async fn check_voice_chat(server: &Arc<Server>, addr: SocketAddr) -> Result<(), 
     let mut ben = VoiceBot::connect(server, addr, "VoiceBen").await?;
     anna.expect(&ben, Some(PLAYER_SOUND), "nearby").await?;
     check_query(addr).await?;
+    check_ping(anna.server_address).await?;
 
     // Knowing the key is not enough to speak from somewhere else.
     let elsewhere = UdpSocket::bind("127.0.0.1:0")
@@ -339,6 +444,19 @@ async fn check_voice_chat(server: &Arc<Server>, addr: SocketAddr) -> Result<(), 
         .get_entity()
         .set_pos(near.add_raw(60.0, 0.0, 0.0));
     anna.expect(&ben, None, "out of range").await?;
+
+    ben.player.get_entity().set_pos(near);
+    anna.player.set_gamemode(GameMode::Spectator);
+    anna.expect(&ben, Some(LOCATION_SOUND), "spectating")
+        .await?;
+    anna.player.set_camera_entity_id(ben.player.entity_id());
+    anna.expect(&ben, Some(GROUP_SOUND), "spectating the listener")
+        .await?;
+    anna.player.reset_camera();
+    anna.player.set_gamemode(GameMode::Survival);
+    ben.player
+        .get_entity()
+        .set_pos(near.add_raw(60.0, 0.0, 0.0));
 
     // A normal group named "g" without a password.
     let create_group = [1, b'g', 0, 0, 0];
@@ -383,5 +501,19 @@ async fn check_voice_chat(server: &Arc<Server>, addr: SocketAddr) -> Result<(), 
     if removed != ben_id.as_bytes() {
         return Err("voice_chat: the wrong player was removed".to_string());
     }
+
+    let mut without_mod = HeadlessBot::connect_and_join(addr, "NoVoiceMod").await?;
+    expect_kick(&mut without_mod, "requires the mod Simple Voice Chat").await?;
+
+    for _ in 0..200 {
+        // The server may already have closed the connection.
+        if send_message(&mut anna.bot, "voicechat:update_state", &[1])
+            .await
+            .is_err()
+        {
+            break;
+        }
+    }
+    expect_kick(&mut anna.bot, "packet").await?;
     Ok(())
 }

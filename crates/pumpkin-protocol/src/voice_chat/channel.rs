@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::{GroupType, MAX_AUDIO_SIZE, datagram::Secret};
+use super::{GroupType, datagram::Secret};
 use crate::{
     ReadingError,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt, WritingError},
@@ -26,9 +26,6 @@ pub const SERVERBOUND_CHANNELS: [&str; 5] = [
 /// Longest group name, and longest password of a new group.
 const MAX_GROUP_TEXT_LENGTH: usize = 24;
 const MAX_JOIN_PASSWORD_LENGTH: usize = 512;
-
-/// Opus encoder preset tuned for speech.
-const CODEC_VOIP: u8 = 0;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ServerboundMessage {
@@ -126,6 +123,10 @@ pub struct SecretMessage<'a> {
     pub secret: &'a Secret,
     pub port: u16,
     pub player: Uuid,
+    /// Opus encoder preset: 0 for voice, 1 for audio, 2 for low delay.
+    pub codec: u8,
+    /// Largest audio packet the client sends, in bytes.
+    pub mtu_size: u16,
     pub max_distance: f64,
     pub keep_alive_ms: i32,
     pub groups: bool,
@@ -174,8 +175,8 @@ impl ClientboundMessage<'_> {
                 buffer.write_slice(message.secret.as_bytes())?;
                 buffer.write_i32(i32::from(message.port))?;
                 buffer.write_uuid(&message.player)?;
-                buffer.write_u8(CODEC_VOIP)?;
-                buffer.write_i32(MAX_AUDIO_SIZE as i32)?;
+                buffer.write_u8(message.codec)?;
+                buffer.write_i32(i32::from(message.mtu_size))?;
                 buffer.write_f64(message.max_distance)?;
                 buffer.write_i32(message.keep_alive_ms)?;
                 buffer.write_bool(message.groups)?;
@@ -230,6 +231,8 @@ mod tests {
             secret: &secret,
             port: 25565,
             player: PLAYER,
+            codec: 2,
+            mtu_size: 1000,
             max_distance: 48.0,
             keep_alive_ms: 1000,
             groups: true,
@@ -242,8 +245,8 @@ mod tests {
         let mut expected = vec![0x33; 16];
         expected.extend([0x00, 0x00, 0x63, 0xDD]);
         expected.extend([0x11; 16]);
-        expected.push(0);
-        expected.extend([0x00, 0x00, 0x04, 0xFB]);
+        expected.push(2);
+        expected.extend([0x00, 0x00, 0x03, 0xE8]);
         expected.extend([0x40, 0x48, 0, 0, 0, 0, 0, 0]);
         expected.extend([0x00, 0x00, 0x03, 0xE8]);
         expected.extend([1, 0, 1]);

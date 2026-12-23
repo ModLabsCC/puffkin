@@ -37,14 +37,22 @@ pub fn test_configs(temp_dir: &tempfile::TempDir) -> (BasicConfiguration, Advanc
     (basic_config, advanced_config)
 }
 
-/// Creates a server that answers queries on the UDP port of `addr`, like voice chat.
+/// Creates a server that answers queries on the UDP port of `addr`, like voice chat, which
+/// clients reach through `voice_relay`.
 pub async fn create_test_server(
     temp_dir: &tempfile::TempDir,
     addr: SocketAddr,
+    voice_relay: SocketAddr,
 ) -> Result<Arc<Server>, String> {
     let (basic_config, mut advanced_config) = test_configs(temp_dir);
     advanced_config.networking.query.enabled = true;
     advanced_config.networking.query.address = addr;
+    let voice_chat = &mut advanced_config.networking.voice_chat;
+    voice_chat.public_address = voice_relay.to_string();
+    voice_chat.spectator_interaction = true;
+    voice_chat.spectator_player_possession = true;
+    voice_chat.force_voice_chat = true;
+    voice_chat.login_timeout = 3000;
     Server::new(
         basic_config,
         advanced_config,

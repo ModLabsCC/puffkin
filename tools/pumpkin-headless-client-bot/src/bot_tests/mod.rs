@@ -3,7 +3,7 @@ mod embedded_stop;
 mod login_and_movement;
 mod peaceful_despawn;
 mod status_ping;
-mod voice_chat;
+pub mod voice_chat;
 mod world_border;
 
 use std::{net::SocketAddr, sync::Arc};
@@ -13,6 +13,7 @@ use pumpkin_core::{entity::EntityBase, server::Server};
 pub async fn run_bot_tests(
     server: &Arc<Server>,
     addr: SocketAddr,
+    voice_relay: &voice_chat::VoiceRelay,
     summary_lines: &mut Vec<String>,
 ) -> Result<(), String> {
     status_ping::run_bot_status_ping_test(addr, summary_lines).await?;
@@ -37,7 +38,7 @@ pub async fn run_bot_tests(
     drop(bot1);
     drop(bot2);
 
-    voice_chat::run_voice_chat_test(server, addr, summary_lines).await?;
+    voice_chat::run_voice_chat_test(server, addr, voice_relay, summary_lines).await?;
 
     embedded_stop::run_embedded_stop_test(summary_lines).await?;
 

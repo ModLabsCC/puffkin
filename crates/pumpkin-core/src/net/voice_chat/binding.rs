@@ -1,4 +1,7 @@
-use std::{io, net::SocketAddr};
+use std::{
+    io,
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
+};
 
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
@@ -46,6 +49,41 @@ const fn covers(wide: SocketAddr, other: SocketAddr) -> bool {
 /// Whether query, configured for `configured`, may answer `from` on a shared socket.
 pub const fn accepts_query(configured: SocketAddr, from: SocketAddr) -> bool {
     !configured.ip().is_loopback() || from.ip().to_canonical().is_loopback()
+}
+
+/// Whether clients can use `address` as a host, `host:port` or port. They silently fall back to
+/// the address they joined with otherwise.
+pub fn is_valid_public_address(address: &str) -> bool {
+    let is_port = |port: &str| {
+        port.bytes().all(|byte| byte.is_ascii_digit())
+            && port.parse::<u16>().is_ok_and(|port| port > 0)
+    };
+    if is_port(address) {
+        return true;
+    }
+    if let Some(rest) = address.strip_prefix('[') {
+        return rest.split_once(']').is_some_and(|(host, port)| {
+            host.parse::<Ipv6Addr>().is_ok()
+                && (port.is_empty() || port.strip_prefix(':').is_some_and(is_port))
+        });
+    }
+    let (host, port) = address
+        .split_once(':')
+        .map_or((address, None), |(host, port)| (host, Some(port)));
+    // Java wants the last of several labels to start with a letter, except in an IPv4 address.
+    let name = host.strip_suffix('.').unwrap_or(host);
+    let is_name = name.split('.').all(|label| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    }) && name.rsplit_once('.').map_or_else(
+        || !name.bytes().all(|byte| byte.is_ascii_digit()),
+        |(_, last)| last.starts_with(|first: char| first.is_ascii_alphabetic()),
+    );
+    (is_name || host.parse::<Ipv4Addr>().is_ok()) && port.is_none_or(is_port)
 }
 
 /// Binds a UDP socket. An IPv6 wildcard also receives IPv4, which Windows leaves off.
@@ -137,6 +175,44 @@ mod tests {
                 accepted,
                 "query on {configured}, asked from {from}"
             );
+        }
+    }
+
+    #[test]
+    fn public_addresses_are_checked_like_the_mod_reads_them() {
+        for address in [
+            "de.voice.example.com:20425",
+            "voice.example.com",
+            "voice.example.com.:24454",
+            "localhost",
+            "203.0.113.7:24454",
+            "24454",
+            "[2001:db8::1]:24454",
+            "[2001:db8::1]",
+        ] {
+            assert!(is_valid_public_address(address), "{address}");
+        }
+        for address in [
+            "udp://voice.example.com",
+            "voice.example.com/",
+            "voice.example.com:",
+            "voice.example.com:0",
+            "voice.example.com:65536",
+            "voice.example.com:+1",
+            "voice_host.example.com",
+            "voice example.com",
+            "voice..example.com",
+            "voice.example.1a",
+            "300.1.1.1",
+            "1.2.3",
+            ".",
+            "2001:db8::1",
+            "[2001:db8::1]24454",
+            "0",
+            "65536",
+            ":24454",
+        ] {
+            assert!(!is_valid_public_address(address), "{address}");
         }
     }
 }

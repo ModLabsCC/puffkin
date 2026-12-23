@@ -117,6 +117,12 @@ pub const MAX_VIEW_DISTANCE: u8 = 64;
 
 /// Largest voice chat distance in blocks.
 const MAX_VOICE_DISTANCE: f64 = 1_000_000.0;
+/// The mod accepts no smaller limit, and Opus packets are never larger.
+const VOICE_MTU_SIZE: std::ops::RangeInclusive<u16> = 512..=1275;
+/// Milliseconds. The mod accepts nothing below a second.
+const VOICE_KEEP_ALIVE: std::ops::RangeInclusive<u32> = 1000..=60_000;
+/// Milliseconds. A shorter time would kick players before their mod can report.
+const MIN_VOICE_LOGIN_TIMEOUT: u32 = 100;
 
 impl LoadConfiguration for PumpkinConfig {
     fn get_path() -> &'static Path {
@@ -177,6 +183,26 @@ impl LoadConfiguration for PumpkinConfig {
                 "Voice chat distances must be between 1 and {MAX_VOICE_DISTANCE}"
             );
         }
+        assert!(
+            VOICE_MTU_SIZE.contains(&voice_chat.mtu_size),
+            "Voice chat mtu_size must be between {} and {}",
+            VOICE_MTU_SIZE.start(),
+            VOICE_MTU_SIZE.end()
+        );
+        assert!(
+            VOICE_KEEP_ALIVE.contains(&voice_chat.keep_alive),
+            "Voice chat keep_alive must be between {} and {}",
+            VOICE_KEEP_ALIVE.start(),
+            VOICE_KEEP_ALIVE.end()
+        );
+        assert!(
+            voice_chat.tcp_rate_limit == -1 || voice_chat.tcp_rate_limit > 0,
+            "Voice chat tcp_rate_limit must be greater than 0, or -1 for no limit"
+        );
+        assert!(
+            voice_chat.login_timeout >= MIN_VOICE_LOGIN_TIMEOUT,
+            "Voice chat login_timeout must be at least {MIN_VOICE_LOGIN_TIMEOUT}"
+        );
 
         if self.basic.allow_chat_reports {
             assert!(
@@ -780,6 +806,7 @@ external_ip = ""
 [networking.voice_chat]
 address = "127.0.0.1:24454"
 max_distance = 32
+codec = "RESTRICTED_LOWDELAY"
 [world.chunk]
 type = "anvil"
 [world.chunk.compression]

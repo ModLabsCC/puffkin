@@ -10,13 +10,15 @@ use uuid::Uuid;
 
 use crate::net::packet_limiter::PacketRateLimiter;
 
-/// Clients send a keep-alive every second.
-const TIMEOUT: Duration = Duration::from_secs(10);
+/// Keep-alives a client can miss before its connection times out.
+const MISSED_KEEP_ALIVES: u32 = 10;
 const NOTICE_INTERVAL: Duration = Duration::from_secs(30);
 
 /// A speaking client sends 50 packets per second.
 const MAX_AUDIO_RATE: f64 = 100.0;
 const AUDIO_BURST: f64 = 500.0;
+/// Seconds over which the message rate is averaged.
+const MESSAGE_WINDOW: f64 = 5.0;
 
 /// How a receiver hears a sender.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,17 +92,32 @@ struct VoicePlayer {
     speak_notice: Option<Instant>,
     listen_notice: Option<Instant>,
     audio_limiter: PacketRateLimiter,
+    message_limiter: PacketRateLimiter,
+    joined: Instant,
+    /// Whether [`VoiceRegistry::take_overdue`] already returned this player.
+    reported: bool,
     session: Option<Session>,
 }
 
 /// Who is connected to voice chat, and who hears whom.
-#[derive(Default)]
 pub struct VoiceRegistry {
+    timeout: Duration,
+    /// Messages per second, or a negative number for no limit.
+    message_rate: f64,
     players: HashMap<Uuid, VoicePlayer>,
     groups: HashMap<Uuid, Group>,
 }
 
 impl VoiceRegistry {
+    pub fn new(keep_alive: Duration, message_rate: f64) -> Self {
+        Self {
+            timeout: keep_alive * MISSED_KEEP_ALIVES,
+            message_rate,
+            players: HashMap::new(),
+            groups: HashMap::new(),
+        }
+    }
+
     /// Returns the group that is empty now if this replaces an older connection.
     pub fn add_player(&mut self, id: Uuid, entity_id: i32, name: String) -> Option<Uuid> {
         let player = VoicePlayer {
@@ -120,6 +137,13 @@ impl VoiceRegistry {
             speak_notice: None,
             listen_notice: None,
             audio_limiter: PacketRateLimiter::new(true, MAX_AUDIO_RATE, AUDIO_BURST),
+            message_limiter: PacketRateLimiter::new(
+                true,
+                self.message_rate,
+                self.message_rate * MESSAGE_WINDOW,
+            ),
+            joined: Instant::now(),
+            reported: false,
             session: None,
         };
         let previous = self.players.insert(id, player)?;
@@ -150,6 +174,27 @@ impl VoiceRegistry {
         self.players
             .get(&id)
             .is_some_and(|player| player.compatible)
+    }
+
+    /// Players who joined `limit` ago without a compatible mod. Returns each of them once.
+    pub fn take_overdue(&mut self, limit: Duration, now: Instant) -> Vec<Uuid> {
+        let mut overdue = Vec::new();
+        for (id, player) in &mut self.players {
+            if !player.compatible
+                && !player.reported
+                && now.saturating_duration_since(player.joined) >= limit
+            {
+                player.reported = true;
+                overdue.push(*id);
+            }
+        }
+        overdue
+    }
+
+    pub fn allow_message(&self, id: Uuid) -> bool {
+        self.players
+            .get(&id)
+            .is_none_or(|player| player.message_limiter.check_packet())
     }
 
     pub fn state(&self, id: Uuid) -> Option<&PlayerState> {
@@ -304,7 +349,7 @@ impl VoiceRegistry {
                 .session
                 .as_ref()
                 .and_then(|session| session.last_seen)
-                .is_some_and(|last_seen| now.saturating_duration_since(last_seen) >= TIMEOUT);
+                .is_some_and(|last_seen| now.saturating_duration_since(last_seen) >= self.timeout);
             if is_silent {
                 player.session = None;
                 player.state.disconnected = true;
@@ -407,6 +452,10 @@ mod tests {
     const CARA: Uuid = Uuid::from_bytes([3; 16]);
     const KEY: [u8; 16] = [7; 16];
 
+    fn empty() -> VoiceRegistry {
+        VoiceRegistry::new(Duration::from_secs(1), 16.0)
+    }
+
     fn address(port: u16) -> SocketAddr {
         SocketAddr::from(([127, 0, 0, 1], port))
     }
@@ -422,7 +471,7 @@ mod tests {
 
     /// Anna, Ben and Cara, all connected.
     fn connected() -> VoiceRegistry {
-        let mut registry = VoiceRegistry::default();
+        let mut registry = empty();
         for (index, id) in [ANNA, BEN, CARA].into_iter().enumerate() {
             registry.add_player(id, index as i32, format!("player{index}"));
             connect(
@@ -480,7 +529,7 @@ mod tests {
 
     #[test]
     fn late_cleanup_keeps_the_new_connection() {
-        let mut registry = VoiceRegistry::default();
+        let mut registry = empty();
         registry.add_player(ANNA, 1, "Anna".to_string());
         registry.add_player(ANNA, 2, "Anna".to_string());
         connect(&mut registry, ANNA, address(1), Instant::now());
@@ -511,7 +560,7 @@ mod tests {
 
     #[test]
     fn authentication_needs_matching_id_and_key() {
-        let mut registry = VoiceRegistry::default();
+        let mut registry = empty();
         registry.add_player(ANNA, 1, "Anna".to_string());
         registry.start_session(ANNA, Arc::new(Secret::from_bytes(KEY).unwrap()));
 
@@ -526,7 +575,7 @@ mod tests {
     #[test]
     fn silent_session_expires_and_can_restart() {
         let start = Instant::now();
-        let mut registry = VoiceRegistry::default();
+        let mut registry = empty();
         registry.add_player(ANNA, 1, "Anna".to_string());
         connect(&mut registry, ANNA, address(1), start);
         assert!(!registry.state(ANNA).unwrap().disconnected);
@@ -644,5 +693,33 @@ mod tests {
         assert!(!registry.notice_due(ANNA, Notice::Speak, now + Duration::from_secs(29)));
         assert!(registry.notice_due(ANNA, Notice::Listen, now));
         assert!(registry.notice_due(ANNA, Notice::Speak, now + Duration::from_secs(30)));
+    }
+
+    #[test]
+    fn players_without_the_mod_are_reported_once() {
+        let limit = Duration::from_secs(10);
+        let mut registry = empty();
+        registry.add_player(ANNA, 1, "Anna".to_string());
+        registry.add_player(BEN, 2, "Ben".to_string());
+        registry.set_compatible(BEN);
+
+        assert!(registry.take_overdue(limit, Instant::now()).is_empty());
+        let later = Instant::now() + limit;
+        assert_eq!(registry.take_overdue(limit, later), [ANNA]);
+        assert!(registry.take_overdue(limit, later).is_empty());
+
+        registry.add_player(ANNA, 3, "Anna".to_string());
+        assert_eq!(registry.take_overdue(limit, Instant::now() + limit), [ANNA]);
+    }
+
+    #[test]
+    fn messages_are_limited_unless_turned_off() {
+        let accepted = |rate| {
+            let mut registry = VoiceRegistry::new(Duration::from_secs(1), rate);
+            registry.add_player(ANNA, 1, "Anna".to_string());
+            (0..200).filter(|_| registry.allow_message(ANNA)).count()
+        };
+        assert!((80..90).contains(&accepted(16.0)));
+        assert_eq!(accepted(-1.0), 200);
     }
 }

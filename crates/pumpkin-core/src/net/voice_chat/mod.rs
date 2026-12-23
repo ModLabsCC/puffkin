@@ -15,7 +15,9 @@ use pumpkin_protocol::{
     voice_chat::{
         COMPATIBILITY_VERSION,
         channel::{ClientboundMessage, SERVERBOUND_CHANNELS, SecretMessage, ServerboundMessage},
-        datagram::{ClientboundVoice, Secret, ServerboundVoice, split_datagram},
+        datagram::{
+            ClientboundVoice, Secret, ServerboundVoice, external_ping_reply, split_datagram,
+        },
     },
 };
 use pumpkin_util::text::TextComponent;
@@ -23,16 +25,16 @@ use tokio::{
     net::UdpSocket,
     time::{self, MissedTickBehavior},
 };
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
 use self::{
-    binding::{accepts_query, bind, voice_binding},
+    binding::{accepts_query, bind, is_valid_public_address, voice_binding},
     registry::{Check, Group, JoinGroup, Notice, Route, VoicePermissions, VoiceRegistry},
 };
 use crate::{
     entity::player::Player,
-    net::{java::JavaClient, query::QueryHandler},
+    net::{DisconnectReason, java::JavaClient, query::QueryHandler},
     server::Server,
 };
 
@@ -43,7 +45,6 @@ pub const SPEAK_PERMISSION: &str = "voicechat:speak";
 pub const LISTEN_PERMISSION: &str = "voicechat:listen";
 pub const GROUPS_PERMISSION: &str = "voicechat:groups";
 
-const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(1);
 /// Largest UDP payload. Windows reports an error for anything longer than the buffer.
 const MAX_DATAGRAM_SIZE: usize = 65_535;
 /// Heard this far beyond the distance, because the client's positions lag behind.
@@ -52,9 +53,18 @@ const DISTANCE_TOLERANCE: f64 = 1.0;
 /// Port sent to a client.
 ///
 /// A client reaches voice through the port it joined with, which a host may map to another one
-/// than `bound`. That does not hold behind a proxy or with a separate voice address.
-const fn advertised_port(config: &NetworkingConfig, bound: u16, joined_through: u16) -> u16 {
-    if config.voice_chat.address.is_some() || config.proxy.enabled || joined_through == 0 {
+/// than `bound`. That does not hold behind a proxy or with a separate or public voice address.
+const fn advertised_port(
+    config: &NetworkingConfig,
+    public_address: &str,
+    bound: u16,
+    joined_through: u16,
+) -> u16 {
+    if config.voice_chat.address.is_some()
+        || !public_address.is_empty()
+        || config.proxy.enabled
+        || joined_through == 0
+    {
         bound
     } else {
         joined_through
@@ -64,6 +74,9 @@ const fn advertised_port(config: &NetworkingConfig, bound: u16, joined_through: 
 /// Carries voice between players and keeps their clients informed about each other.
 pub struct VoiceChat {
     port: u16,
+    /// Sent to clients. Empty to use the address they joined with.
+    public_address: String,
+    keep_alive: Duration,
     registry: Mutex<VoiceRegistry>,
 }
 
@@ -95,15 +108,33 @@ impl VoiceChat {
                 return false;
             }
         };
-        info!("Voice chat is listening on {address} (UDP)");
+        let config = &networking.voice_chat;
+        let mut public_address = config.public_address.trim();
+        if !public_address.is_empty() && !is_valid_public_address(public_address) {
+            error!(
+                "Ignoring the voice chat public_address \"{public_address}\" because it is not a host, host:port or port"
+            );
+            public_address = "";
+        }
+        if public_address.is_empty() {
+            info!("Voice chat is listening on {address} (UDP)");
+        } else {
+            info!("Voice chat is listening on {address} (UDP), clients use {public_address}");
+        }
 
+        let keep_alive = Duration::from_millis(u64::from(config.keep_alive));
         let socket = Arc::new(socket);
         let query_handler = binding
             .shares_query
             .then(|| QueryHandler::new(server.clone(), socket.clone(), query.address));
         let voice_chat = Arc::new(Self {
             port: address.port(),
-            registry: Mutex::default(),
+            public_address: public_address.to_string(),
+            keep_alive,
+            registry: Mutex::new(VoiceRegistry::new(
+                keep_alive,
+                f64::from(config.tcp_rate_limit),
+            )),
         });
         if server.voice_chat.set(voice_chat.clone()).is_err() {
             return false;
@@ -139,6 +170,28 @@ impl VoiceChat {
                     let permissions = check_permissions(&server, &player);
                     self.registry().set_permissions(id, permissions);
                 }
+            }
+            self.kick_players_without_mod(&server);
+        }
+    }
+
+    fn kick_players_without_mod(&self, server: &Server) {
+        let config = &server.advanced_config.networking.voice_chat;
+        if !config.force_voice_chat {
+            return;
+        }
+        let limit = Duration::from_millis(u64::from(config.login_timeout));
+        let overdue = self.registry().take_overdue(limit, Instant::now());
+        if overdue.is_empty() {
+            return;
+        }
+        for player in server.player_list() {
+            // The mod only exists for Java.
+            if overdue.contains(&player.gameprofile.id) && player.client.java().is_some() {
+                player.kick(
+                    DisconnectReason::Kicked,
+                    &TextComponent::text("This server requires the mod Simple Voice Chat 2.6.x."),
+                );
             }
         }
     }
@@ -184,13 +237,32 @@ impl VoiceChat {
         channel: &str,
         data: &[u8],
     ) {
-        let message = match ServerboundMessage::read(channel, data) {
-            Some(Ok(message)) => message,
-            Some(Err(error)) => {
+        let Some(message) = ServerboundMessage::read(channel, data) else {
+            return;
+        };
+        // Messages that were already queued still arrive after a kick.
+        if player.client.closed() {
+            return;
+        }
+        let id = player.gameprofile.id;
+        if !self.registry().allow_message(id) {
+            warn!(
+                "{} sent too many voice chat messages",
+                player.gameprofile.name
+            );
+            let limiter = &server.advanced_config.networking.java.packet_limiter;
+            player.kick(
+                DisconnectReason::Kicked,
+                &TextComponent::text(limiter.kick_message.clone()),
+            );
+            return;
+        }
+        let message = match message {
+            Ok(message) => message,
+            Err(error) => {
                 debug!("Ignoring invalid message on {channel}: {error}");
                 return;
             }
-            None => return,
         };
         if let ServerboundMessage::RequestSecret {
             compatibility_version,
@@ -206,7 +278,6 @@ impl VoiceChat {
             return;
         }
 
-        let id = player.gameprofile.id;
         if !self.registry().is_compatible(id) {
             return;
         }
@@ -282,12 +353,19 @@ impl VoiceChat {
             player,
             &ClientboundMessage::Secret(SecretMessage {
                 secret: &secret,
-                port: advertised_port(networking, self.port, client.server_port),
+                port: advertised_port(
+                    networking,
+                    &self.public_address,
+                    self.port,
+                    client.server_port,
+                ),
                 player: id,
+                codec: config.codec as u8,
+                mtu_size: config.mtu_size,
                 max_distance: config.max_distance,
-                keep_alive_ms: KEEP_ALIVE_INTERVAL.as_millis() as i32,
+                keep_alive_ms: config.keep_alive as i32,
                 groups: config.groups,
-                public_address: &config.public_address,
+                public_address: &self.public_address,
                 allow_recording: config.allow_recording,
             }),
         );
@@ -348,7 +426,7 @@ struct VoiceLoop {
 impl VoiceLoop {
     async fn run(self) {
         let mut buffer = vec![0; MAX_DATAGRAM_SIZE];
-        let mut interval = time::interval(KEEP_ALIVE_INTERVAL);
+        let mut interval = time::interval(self.voice_chat.keep_alive);
         interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             tokio::select! {
@@ -390,7 +468,19 @@ impl VoiceLoop {
         let Some((id, payload)) = split_datagram(datagram) else {
             return;
         };
-        let Some(secret) = self.voice_chat.registry().secret(id) else {
+        let secret = self.voice_chat.registry().secret(id);
+        let Some(secret) = secret else {
+            if self
+                .server
+                .advanced_config
+                .networking
+                .voice_chat
+                .allow_pings
+                && let Some(reply) = external_ping_reply(id, payload)
+                && let Err(error) = self.socket.send_to(reply, from).await
+            {
+                debug!("Failed to answer a voice chat ping: {error}");
+            }
             return;
         };
         match secret.open(payload) {
@@ -458,6 +548,16 @@ impl VoiceLoop {
             config.max_distance
         };
 
+        // Spectating anything but a player does not count.
+        let spectated = (config.spectator_player_possession && sender.is_spectator())
+            .then(|| sender.camera_target_id.load())
+            .flatten()
+            .filter(|target| {
+                *target != sender.entity_id()
+                    && players.iter().any(|player| player.entity_id() == *target)
+            });
+        let eye_position = sender.eye_position();
+
         let mut receivers = Vec::new();
         let mut notices = Vec::new();
         {
@@ -469,15 +569,29 @@ impl VoiceLoop {
                     let Some(route) = registry.route(sender_id, id) else {
                         continue;
                     };
-                    if route == Route::Proximity && !is_audible(sender, player, distance) {
+                    let sound = match (route, spectated) {
+                        (Route::Group, _) => Some(Sound::Direct),
+                        (Route::Proximity, Some(target)) => (player.entity_id() == target
+                            && player.can_see(&sender_id))
+                        .then_some(Sound::Direct),
+                        (Route::Proximity, None) if is_near(sender, player, distance) => {
+                            nearby_sound(
+                                sender.is_spectator(),
+                                player.is_spectator(),
+                                config.spectator_interaction,
+                            )
+                        }
+                        (Route::Proximity, None) => None,
+                    };
+                    let Some(sound) = sound else {
                         continue;
-                    }
+                    };
                     if !registry.permissions(id).listen {
                         if registry.notice_due(id, Notice::Listen, now) {
                             notices.push((player, "message.voicechat.no_listen_permission"));
                         }
                     } else if let Some((address, secret)) = registry.connection(id) {
-                        receivers.push((route, address, secret));
+                        receivers.push((sound, address, secret));
                     }
                 }
             } else if registry.notice_due(sender_id, Notice::Speak, now) {
@@ -488,14 +602,21 @@ impl VoiceLoop {
         for (player, message) in notices {
             send_notice(player, message);
         }
-        for (route, address, secret) in receivers {
-            let packet = match route {
-                Route::Group => ClientboundVoice::GroupSound {
+        for (sound, address, secret) in receivers {
+            let packet = match sound {
+                Sound::Direct => ClientboundVoice::GroupSound {
                     sender: sender_id,
                     audio,
                     sequence,
                 },
-                Route::Proximity => ClientboundVoice::PlayerSound {
+                Sound::Position => ClientboundVoice::LocationSound {
+                    sender: sender_id,
+                    position: eye_position,
+                    audio,
+                    sequence,
+                    distance: distance as f32,
+                },
+                Sound::Player => ClientboundVoice::PlayerSound {
                     sender: sender_id,
                     audio,
                     sequence,
@@ -538,8 +659,32 @@ pub fn channel_registration() -> String {
     SERVERBOUND_CHANNELS.join("\0")
 }
 
+/// How a sound reaches a client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sound {
+    /// Without a position, as in a group.
+    Direct,
+    /// From the sender's entity.
+    Player,
+    /// From where the sender is, because clients do not play the entity sound of a spectator.
+    Position,
+}
+
+/// How a receiver in range hears the sender.
+const fn nearby_sound(
+    sender_spectates: bool,
+    receiver_spectates: bool,
+    spectator_interaction: bool,
+) -> Option<Sound> {
+    match (sender_spectates, receiver_spectates) {
+        (true, _) if spectator_interaction => Some(Sound::Position),
+        (true, false) => None,
+        _ => Some(Sound::Player),
+    }
+}
+
 /// Whether `receiver` is close enough to hear `sender` and allowed to notice them.
-fn is_audible(sender: &Player, receiver: &Player, distance: f64) -> bool {
+fn is_near(sender: &Player, receiver: &Player, distance: f64) -> bool {
     let reach = distance + DISTANCE_TOLERANCE;
     sender.world() == receiver.world()
         && sender
@@ -547,7 +692,6 @@ fn is_audible(sender: &Player, receiver: &Player, distance: f64) -> bool {
             .squared_distance_to_vec(&receiver.position())
             <= reach * reach
         && receiver.can_see(&sender.gameprofile.id)
-        && (!sender.is_spectator() || receiver.is_spectator())
 }
 
 fn check_permissions(server: &Server, player: &Arc<Player>) -> VoicePermissions {
@@ -662,14 +806,43 @@ mod tests {
     #[test]
     fn advertised_port_follows_the_join_port() {
         let mut config = NetworkingConfig::default();
-        assert_eq!(advertised_port(&config, 25565, 30123), 30123);
-        assert_eq!(advertised_port(&config, 25565, 0), 25565);
+        assert_eq!(advertised_port(&config, "", 25565, 30123), 30123);
+        assert_eq!(advertised_port(&config, "", 25565, 0), 25565);
 
         config.proxy.enabled = true;
-        assert_eq!(advertised_port(&config, 25565, 30123), 25565);
+        assert_eq!(advertised_port(&config, "", 25565, 30123), 25565);
 
         config.proxy.enabled = false;
+        assert_eq!(
+            advertised_port(&config, "voice.example.com", 25565, 30123),
+            25565
+        );
+
+        // An unusable public address is passed on as an empty one.
+        config.voice_chat.public_address = "udp://voice.example.com".to_string();
+        assert_eq!(advertised_port(&config, "", 25565, 30123), 30123);
+
         config.voice_chat.address = Some("0.0.0.0:24454".parse().unwrap());
-        assert_eq!(advertised_port(&config, 24454, 30123), 24454);
+        assert_eq!(advertised_port(&config, "", 24454, 30123), 24454);
+    }
+
+    #[test]
+    fn only_spectators_hear_spectators_unless_allowed() {
+        // Columns: the sender spectates, the receiver spectates, spectator_interaction.
+        for (sender, receiver, interaction, expected) in [
+            (false, false, false, Some(Sound::Player)),
+            (false, true, false, Some(Sound::Player)),
+            (true, false, false, None),
+            (true, true, false, Some(Sound::Player)),
+            (false, false, true, Some(Sound::Player)),
+            (true, false, true, Some(Sound::Position)),
+            (true, true, true, Some(Sound::Position)),
+        ] {
+            assert_eq!(
+                nearby_sound(sender, receiver, interaction),
+                expected,
+                "{sender} {receiver} {interaction}"
+            );
+        }
     }
 }

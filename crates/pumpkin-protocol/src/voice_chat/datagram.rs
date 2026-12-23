@@ -7,7 +7,8 @@ use aws_lc_rs::{
     constant_time::verify_slices_are_equal,
     rand,
 };
-use uuid::Uuid;
+use pumpkin_util::math::vector3::Vector3;
+use uuid::{Uuid, uuid};
 
 use super::MAX_AUDIO_SIZE;
 use crate::{
@@ -23,6 +24,7 @@ const MAX_ENCRYPTED_SIZE: usize = 2048;
 const MIC: u8 = 1;
 const PLAYER_SOUND: u8 = 2;
 const GROUP_SOUND: u8 = 3;
+const LOCATION_SOUND: u8 = 4;
 const AUTHENTICATE: u8 = 5;
 const AUTHENTICATE_ACK: u8 = 6;
 const PING: u8 = 7;
@@ -31,6 +33,11 @@ const CONNECTION_CHECK: u8 = 9;
 const CONNECTION_CHECK_ACK: u8 = 10;
 
 const WHISPER_FLAG: u8 = 1;
+
+/// Takes the place of the player in a ping from outside the game.
+const EXTERNAL_PING: Uuid = uuid!("58bc9ae9-c7a8-45e4-a11c-efbb67199425");
+/// An id and a timestamp.
+const EXTERNAL_PING_SIZE: usize = 24;
 
 /// Splits a client's datagram into the player it claims to be from and the encrypted payload.
 #[must_use]
@@ -41,6 +48,12 @@ pub fn split_datagram(mut datagram: &[u8]) -> Option<(Uuid, &[u8])> {
     let player = datagram.get_uuid().ok()?;
     let payload = read_bytes(&mut datagram, MAX_ENCRYPTED_SIZE).ok()?;
     Some((player, payload))
+}
+
+/// The reply to a ping from outside the game, such as a monitoring service. It is not encrypted.
+#[must_use]
+pub fn external_ping_reply(player: Uuid, payload: &[u8]) -> Option<&[u8]> {
+    (player == EXTERNAL_PING && payload.len() == EXTERNAL_PING_SIZE).then_some(payload)
 }
 
 fn read_bytes<'a>(data: &mut &'a [u8], bound: usize) -> Result<&'a [u8], ReadingError> {
@@ -187,6 +200,14 @@ pub enum ClientboundVoice<'a> {
         audio: &'a [u8],
         sequence: i64,
     },
+    /// Audio played from a fixed position, for senders whose entity the listener cannot see.
+    LocationSound {
+        sender: Uuid,
+        position: Vector3<f64>,
+        audio: &'a [u8],
+        sequence: i64,
+        distance: f32,
+    },
     AuthenticateAck,
     KeepAlive,
     ConnectionCheckAck,
@@ -205,7 +226,8 @@ impl ClientboundVoice<'_> {
                 whispering,
             } => {
                 buffer.write_u8(PLAYER_SOUND)?;
-                write_sound(buffer, sender, audio, *sequence)?;
+                write_source(buffer, sender)?;
+                write_audio(buffer, audio, *sequence)?;
                 buffer.write_f32(*distance)?;
                 buffer.write_u8(if *whispering { WHISPER_FLAG } else { 0 })?;
             }
@@ -215,7 +237,24 @@ impl ClientboundVoice<'_> {
                 sequence,
             } => {
                 buffer.write_u8(GROUP_SOUND)?;
-                write_sound(buffer, sender, audio, *sequence)?;
+                write_source(buffer, sender)?;
+                write_audio(buffer, audio, *sequence)?;
+                buffer.write_u8(0)?;
+            }
+            Self::LocationSound {
+                sender,
+                position,
+                audio,
+                sequence,
+                distance,
+            } => {
+                buffer.write_u8(LOCATION_SOUND)?;
+                write_source(buffer, sender)?;
+                for coordinate in [position.x, position.y, position.z] {
+                    buffer.write_f64(coordinate)?;
+                }
+                write_audio(buffer, audio, *sequence)?;
+                buffer.write_f32(*distance)?;
                 buffer.write_u8(0)?;
             }
             Self::AuthenticateAck => buffer.write_u8(AUTHENTICATE_ACK)?,
@@ -226,15 +265,13 @@ impl ClientboundVoice<'_> {
     }
 }
 
-fn write_sound(
-    buffer: &mut Vec<u8>,
-    sender: &Uuid,
-    audio: &[u8],
-    sequence: i64,
-) -> Result<(), WritingError> {
+fn write_source(buffer: &mut Vec<u8>, sender: &Uuid) -> Result<(), WritingError> {
     // The client keeps one audio stream per channel id, and a player is one stream.
     buffer.write_uuid(sender)?;
-    buffer.write_uuid(sender)?;
+    buffer.write_uuid(sender)
+}
+
+fn write_audio(buffer: &mut Vec<u8>, audio: &[u8], sequence: i64) -> Result<(), WritingError> {
     write_bytes(buffer, audio)?;
     buffer.write_i64(sequence)
 }
@@ -285,6 +322,39 @@ mod tests {
         expected.extend([0, 0, 0, 0, 0, 0, 0, 7]);
         expected.extend([0x41, 0xC0, 0, 0, 1]);
         assert_eq!(packet.encode().unwrap(), expected);
+    }
+
+    #[test]
+    fn location_sound_plaintext_matches_known_bytes() {
+        let packet = ClientboundVoice::LocationSound {
+            sender: PLAYER,
+            position: Vector3::new(1.0, -2.0, 0.5),
+            audio: &[1, 2, 3],
+            sequence: 7,
+            distance: 24.0,
+        };
+        let mut expected = vec![4];
+        expected.extend([0x11; 32]);
+        expected.extend([0x3F, 0xF0, 0, 0, 0, 0, 0, 0]);
+        expected.extend([0xC0, 0, 0, 0, 0, 0, 0, 0]);
+        expected.extend([0x3F, 0xE0, 0, 0, 0, 0, 0, 0]);
+        expected.extend([3, 1, 2, 3]);
+        expected.extend([0, 0, 0, 0, 0, 0, 0, 7]);
+        expected.extend([0x41, 0xC0, 0, 0, 0]);
+        assert_eq!(packet.encode().unwrap(), expected);
+    }
+
+    #[test]
+    fn external_pings_are_answered_with_their_payload() {
+        let id = Uuid::from_bytes([
+            0x58, 0xbc, 0x9a, 0xe9, 0xc7, 0xa8, 0x45, 0xe4, 0xa1, 0x1c, 0xef, 0xbb, 0x67, 0x19,
+            0x94, 0x25,
+        ]);
+        let payload = [5; 24];
+        assert_eq!(external_ping_reply(id, &payload), Some(&payload[..]));
+        assert_eq!(external_ping_reply(id, &payload[1..]), None);
+        assert_eq!(external_ping_reply(id, &[5; 25]), None);
+        assert_eq!(external_ping_reply(PLAYER, &payload), None);
     }
 
     #[test]
