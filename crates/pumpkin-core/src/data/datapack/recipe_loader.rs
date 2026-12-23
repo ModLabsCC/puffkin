@@ -1,5 +1,4 @@
 use super::dynamic_registry_loader::json_to_nbt_tag;
-use super::tag_loader::DynamicTagEntry;
 use pumpkin_data::{
     data_component::DataComponent,
     data_component_impl::{ConsumeEffect, TrimImpl},
@@ -16,7 +15,6 @@ use pumpkin_protocol::codec::recipe::{
     OwnedSmithingTrimRecipe, OwnedSpecialCraftingRecipe, OwnedStonecutterRecipe,
 };
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
 
 pub fn parse_recipe(namespace: &str, name: &str, json_str: &str) -> Option<DynamicRecipe> {
     let value: Value = serde_json::from_str(json_str).ok()?;
@@ -415,153 +413,35 @@ fn parse_smithing_ingredient(value: &Value) -> Option<OwnedRecipeIngredient> {
     item_id(value).map(OwnedRecipeIngredient::Simple)
 }
 
-struct SmithingTagResolver<'a> {
-    tags: Option<&'a HashMap<String, DynamicTagEntry>>,
-    dependencies: HashMap<String, HashSet<String>>,
-    cache: HashMap<String, Option<Vec<String>>>,
-}
-
-impl<'a> SmithingTagResolver<'a> {
-    fn new(tags: Option<&'a HashMap<String, DynamicTagEntry>>) -> Self {
-        fn reaches(
-            dependencies: &HashMap<String, HashSet<String>>,
-            from: &str,
-            target: &str,
-        ) -> bool {
-            let mut pending = vec![from];
-            let mut visited = HashSet::new();
-            while let Some(tag) = pending.pop() {
-                if tag == target {
-                    return true;
-                }
-                if visited.insert(tag) {
-                    pending.extend(
-                        dependencies
-                            .get(tag)
-                            .into_iter()
-                            .flatten()
-                            .map(String::as_str),
-                    );
-                }
-            }
-            false
-        }
-
-        let mut dependencies = HashMap::<String, HashSet<String>>::new();
-        if let Some(tags) = tags {
-            let mut ordered: Vec<_> = tags.iter().collect();
-            ordered.sort_unstable_by_key(|(tag, _)| *tag);
-            // Vanilla's DependencySorter adds required edges first and rejects cycle-closing edges.
-            for required in [true, false] {
-                for (tag, entry) in &ordered {
-                    for value in &entry.values {
-                        if entry.required_values.contains(value) != required {
-                            continue;
-                        }
-                        if let Some(nested) = value.strip_prefix('#') {
-                            let nested = normalize_id(nested);
-                            if tags.contains_key(&nested) && !reaches(&dependencies, &nested, tag) {
-                                dependencies
-                                    .entry((*tag).clone())
-                                    .or_default()
-                                    .insert(nested);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Self {
-            tags,
-            dependencies,
-            cache: HashMap::new(),
-        }
-    }
-
-    fn resolve_tag(&mut self, tag: &str) -> Option<Vec<String>> {
-        if let Some(items) = self.cache.get(tag) {
-            return items.clone();
-        }
-        let values = self.resolve_values(tag);
-        self.cache.insert(tag.to_owned(), values.clone());
-        values
-    }
-
-    fn resolve_values(&mut self, tag: &str) -> Option<Vec<String>> {
-        let tags = self.tags;
-        let dynamic = tags.and_then(|tags| tags.get(tag));
-        let vanilla = get_tag_ids(RegistryKey::Item, tag);
-        let mut values = Vec::new();
-        if dynamic.is_none_or(|entry| !entry.replace) {
-            values.extend(
-                vanilla.into_iter().flatten().filter_map(|id| {
-                    Item::from_id(*id).map(|item| normalize_id(item.registry_key))
-                }),
-            );
-        }
-        if let Some(entry) = dynamic {
-            for id in &entry.values {
-                let resolved = id.strip_prefix('#').map_or_else(
-                    || {
-                        Item::from_registry_key(id)
-                            .map(|item| vec![normalize_id(item.registry_key)])
-                    },
-                    |nested| {
-                        let nested = normalize_id(nested);
-                        // Static tags are leaves; a rejected dynamic edge must stay missing.
-                        if tags.is_some_and(|tags| tags.contains_key(&nested))
-                            && !self
-                                .dependencies
-                                .get(tag)
-                                .is_some_and(|edges| edges.contains(&nested))
-                        {
-                            return None;
-                        }
-                        self.resolve_tag(&nested)
-                    },
-                );
-                match resolved {
-                    Some(items) => values.extend(items),
-                    None if entry.required_values.contains(id) => return None,
-                    None => {}
-                }
-            }
-        } else if vanilla.is_none() {
-            return None;
-        }
-        values.sort_unstable();
-        values.dedup();
-        Some(values)
-    }
-}
-
-// Resolve after every enabled pack has contributed its tags.
-pub(super) fn resolve_smithing_tags(
-    recipes: &mut Vec<DynamicRecipe>,
-    tags: Option<&HashMap<String, DynamicTagEntry>>,
-) {
-    let mut resolver = SmithingTagResolver::new(tags);
-    let mut resolve = |ingredient: &mut OwnedRecipeIngredient| {
+/// Turns the tags of smithing ingredients into their items, once the tags of every enabled pack
+/// are loaded. A recipe with a missing or empty tag is dropped.
+pub(super) fn resolve_smithing_tags(recipes: &mut Vec<DynamicRecipe>) {
+    fn resolve(ingredient: &mut OwnedRecipeIngredient) -> bool {
         if let OwnedRecipeIngredient::Tagged(tag) = ingredient {
-            if let Some(items) = resolver.resolve_tag(tag).filter(|items| !items.is_empty()) {
-                *ingredient = OwnedRecipeIngredient::OneOf(items);
-            } else {
+            let items: Vec<_> = get_tag_ids(RegistryKey::Item, tag)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|id| Item::from_id(*id))
+                .map(|item| normalize_id(item.registry_key))
+                .collect();
+            if items.is_empty() {
                 return false;
             }
+            *ingredient = OwnedRecipeIngredient::OneOf(items);
         }
         true
-    };
+    }
 
     recipes.retain_mut(|recipe| match recipe {
         DynamicRecipe::SmithingTransform(r) => {
             [r.template.as_mut(), Some(&mut r.base), r.addition.as_mut()]
                 .into_iter()
                 .flatten()
-                .all(&mut resolve)
+                .all(resolve)
         }
         DynamicRecipe::SmithingTrim(r) => [&mut r.template, &mut r.base, &mut r.addition]
             .into_iter()
-            .all(&mut resolve),
+            .all(resolve),
         _ => true,
     });
 }
@@ -720,54 +600,10 @@ mod tests {
     }
 
     #[test]
-    fn smithing_resolves_shared_nested_tags() {
-        let mut tags = HashMap::new();
-        for level in 0..25 {
-            let values = if level == 0 {
-                vec!["minecraft:stick".into()]
-            } else {
-                vec![
-                    format!("#test:a{}", level - 1),
-                    format!("#test:b{}", level - 1),
-                ]
-            };
-            for prefix in ["a", "b"] {
-                let name = format!("test:{prefix}{level}");
-                let mut entries = values.clone();
-                if level == 0 {
-                    entries.push(format!("#{name}"));
-                }
-                tags.insert(
-                    name,
-                    DynamicTagEntry {
-                        required_values: values.clone(),
-                        values: entries,
-                        ..DynamicTagEntry::default()
-                    },
-                );
-            }
-        }
-        let input = r##"{"type":"smithing_transform","base":"#test:a24","result":{"id":"minecraft:gold_ingot"}}"##;
-        let mut recipes = vec![parse_recipe("test", "shared_tags", input).unwrap()];
-        resolve_smithing_tags(&mut recipes, Some(&tags));
-        let [DynamicRecipe::SmithingTransform(recipe)] = recipes.as_slice() else {
-            panic!("expected resolved smithing recipe");
-        };
-        assert!(recipe.base.match_item(&Item::STICK));
-        assert!(!recipe.base.match_item(&Item::CARROT));
-        // A required self-reference remains invalid.
-        let tag = tags.get_mut("test:a0").unwrap();
-        tag.required_values.push("#test:a0".into());
-        let mut recipes = vec![parse_recipe("test", "required_cycle", input).unwrap()];
-        resolve_smithing_tags(&mut recipes, Some(&tags));
-        assert!(recipes.is_empty());
-    }
-
-    #[test]
     fn smithing_accepts_legacy_ingredients() {
         let input = r#"{"type":"smithing_transform","template":{"item":"stick"},"base":[{"item":"diamond_sword"},"iron_sword"],"addition":{"tag":"minecraft:trimmable_armor"},"result":{"item":"minecraft:netherite_sword"}}"#;
         let mut recipes = vec![parse_recipe("test", "legacy", input).unwrap()];
-        resolve_smithing_tags(&mut recipes, None);
+        resolve_smithing_tags(&mut recipes);
         let [DynamicRecipe::SmithingTransform(recipe)] = recipes.as_slice() else {
             panic!("expected legacy smithing recipe");
         };

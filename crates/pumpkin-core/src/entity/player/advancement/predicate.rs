@@ -276,7 +276,25 @@ pub struct InventoryChangedPredicate {
     items: Vec<ItemPredicate>,
     slots: Option<InventorySlotsPredicate>,
     /// The items each entry of `items` accepts, `None` for any item.
-    item_ids: Vec<Option<Box<[u16]>>>,
+    item_ids: Vec<Option<Box<[ItemIds]>>>,
+}
+
+/// An entry of an item matcher. The members of a tag are looked up on each test, because these
+/// predicates are read before the tags of their data pack load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ItemIds {
+    Item(u16),
+    Tag(Box<str>),
+}
+
+impl ItemIds {
+    fn contains_any(&self, items: &FxHashSet<u16>) -> bool {
+        match self {
+            Self::Item(id) => items.contains(id),
+            Self::Tag(tag) => get_tag_ids(RegistryKey::Item, tag)
+                .is_some_and(|ids| ids.iter().any(|id| items.contains(id))),
+        }
+    }
 }
 
 impl InventoryChangedPredicate {
@@ -300,7 +318,7 @@ impl InventoryChangedPredicate {
         self.item_ids
             .iter()
             .flatten()
-            .all(|ids| ids.iter().any(|id| held_items.contains(id)))
+            .all(|entries| entries.iter().any(|entry| entry.contains_any(held_items)))
     }
 
     #[must_use]
@@ -366,24 +384,19 @@ impl InventoryChangedPredicate {
     }
 }
 
-/// The ids of all items that `matcher` accepts, `None` when it accepts any or an unknown one.
-fn resolve_item_ids(matcher: &TagOrIdMatcher) -> Option<Box<[u16]>> {
+/// The items and tags that `matcher` accepts, `None` when it accepts any or an unknown item.
+fn resolve_item_ids(matcher: &TagOrIdMatcher) -> Option<Box<[ItemIds]>> {
     if matcher.patterns.is_empty() {
         return None;
     }
-    let mut ids = Vec::new();
-    for pattern in &matcher.patterns {
-        if let Some(tag) = pattern.strip_prefix('#') {
-            ids.extend_from_slice(
-                get_tag_ids(RegistryKey::Item, tag)
-                    .or_else(|| get_tag_ids(RegistryKey::Item, &format!("minecraft:{tag}")))
-                    .unwrap_or_default(),
-            );
-        } else {
-            ids.push(Item::from_registry_key(pattern)?.id);
-        }
-    }
-    Some(ids.into_boxed_slice())
+    matcher
+        .patterns
+        .iter()
+        .map(|pattern| match pattern.strip_prefix('#') {
+            Some(tag) => Some(ItemIds::Tag(tag.into())),
+            None => Some(ItemIds::Item(Item::from_registry_key(pattern)?.id)),
+        })
+        .collect()
 }
 
 /// Strongly-typed location condition.

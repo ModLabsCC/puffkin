@@ -1,33 +1,24 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
-/// The registries whose tags clients of `version` get.
-#[must_use]
-pub fn synced_tags(
-    version: pumpkin_util::version::JavaMinecraftVersion,
-) -> Vec<pumpkin_data::tag::RegistryKey> {
-    pumpkin_data::tag::RegistryKey::NETWORK_KEYS
-        .iter()
-        .copied()
-        .filter(|key| {
-            pumpkin_data::tag::get_registry_key_tags(version, *key)
-                .is_some_and(|tags| !tags.is_empty())
-        })
-        .collect()
-}
+const RELOAD_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 
 impl PendingConnection {
     /// Registries and tags are sent in the 26.3 format; for older clients the multiversion
     /// plugin rewrites them in `JavaConnectionPacketSentEvent`.
     pub async fn handle_known_packs(&mut self, server: &Server) {
-        let version = CURRENT_MC_VERSION;
-        let synced = server.datapack_manager.get_all_synced_registries();
+        // Waiting for a reload on its lock would block the other tasks of this worker.
+        let (synced, tags) = loop {
+            if let Some(loaded) = server.synced_registries_and_tags() {
+                break loaded;
+            }
+            tokio::time::sleep(RELOAD_POLL_INTERVAL).await;
+        };
         for reg in &synced {
             self.send_packet_now(&CRegistryData::new(&reg.registry_id, &reg.registry_entries))
                 .await;
         }
-        self.send_packet_now(&CUpdateTags::new(&synced_tags(version)))
-            .await;
+        self.send_packet_now(&CUpdateTags::new(&tags)).await;
         self.finish_config_sent = true;
         self.send_packet_now(&CFinishConfig).await;
     }

@@ -6,10 +6,11 @@ use pumpkin_data::Enchantment;
 use pumpkin_data::data_component_impl::EnchantableImpl;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
+use pumpkin_data::loaded_tags::HolderSet;
 use pumpkin_data::screen::WindowType;
 use pumpkin_data::sound::Sound;
 use pumpkin_data::statistic::{CustomStatistic, StatisticCategory};
-use pumpkin_data::tag::{Enchantment as EnchantmentTag, Taggable};
+use pumpkin_data::tag::Enchantment as EnchantmentTag;
 use pumpkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
 
 use crate::{
@@ -223,15 +224,14 @@ impl EnchantingTableScreenHandler {
 
         let is_book = item.item == &Item::BOOK;
         let mut available = Vec::new();
-        for enchant in Enchantment::all() {
-            if enchant.has_tag(&EnchantmentTag::MINECRAFT_IN_ENCHANTING_TABLE)
-                && (is_book || enchant.is_primary_item(item.item))
-            {
+        let offered = HolderSet::Tag(&EnchantmentTag::MINECRAFT_IN_ENCHANTING_TABLE);
+        for enchant in Enchantment::members(offered) {
+            if is_book || enchant.is_primary_item(item.item) {
                 for l in (1..=enchant.max_level).rev() {
                     if enchant_level >= enchant.min_cost.calculate(l)
                         && enchant_level <= enchant.max_cost.calculate(l)
                     {
-                        available.push((*enchant, l));
+                        available.push((enchant, l));
                         break;
                     }
                 }
@@ -746,5 +746,15 @@ mod tests {
         assert_eq!(handler.inventory.get_stack(1).item_count, 3);
         assert_eq!(player.experience_level(), 2);
         assert_eq!(player.enchantment_seed(), 0);
+    }
+
+    #[test]
+    fn the_table_only_offers_enchantments_the_item_is_primary_for() {
+        let axe = ItemStack::new(1, &Item::DIAMOND_AXE);
+        for seed in 0..200 {
+            let mut random = LegacyRand::from_seed(seed);
+            let offers = EnchantingTableScreenHandler::get_enchantment_list(&mut random, &axe, 30);
+            assert!(offers.iter().all(|(e, _)| **e != Enchantment::SHARPNESS));
+        }
     }
 }

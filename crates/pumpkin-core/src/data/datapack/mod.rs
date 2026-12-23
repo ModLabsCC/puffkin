@@ -104,7 +104,6 @@ pub struct DatapackManager {
     predicates: RwLock<HashMap<String, serde_json::Value>>,
     item_modifiers: RwLock<HashMap<String, serde_json::Value>>,
     slot_sources: RwLock<HashMap<String, serde_json::Value>>,
-    tags: RwLock<HashMap<String, HashMap<String, tag_loader::DynamicTagEntry>>>,
 }
 
 fn share_function_bodies(
@@ -243,7 +242,6 @@ impl DatapackManager {
             predicates: RwLock::new(HashMap::new()),
             item_modifiers: RwLock::new(HashMap::new()),
             slot_sources: RwLock::new(HashMap::new()),
-            tags: RwLock::new(HashMap::new()),
         }
     }
 
@@ -273,7 +271,6 @@ impl DatapackManager {
         if function_count > 0 {
             info!("Loaded {function_count} function(s)");
         }
-        let mut all_function_tags: HashMap<String, Vec<String>> = HashMap::new();
         let mut all_test_instances: TestInstanceRegistry = HashMap::new();
         let mut all_context_int_providers: ContextProviderRegistry = HashMap::new();
         let mut all_context_float_providers: ContextProviderRegistry = HashMap::new();
@@ -314,13 +311,11 @@ impl DatapackManager {
         let mut all_predicates: HashMap<String, serde_json::Value> = HashMap::new();
         let mut all_item_modifiers: HashMap<String, serde_json::Value> = HashMap::new();
         let mut all_slot_sources: HashMap<String, serde_json::Value> = HashMap::new();
-        let mut all_tags: HashMap<String, HashMap<String, tag_loader::DynamicTagEntry>> =
-            HashMap::new();
+        let mut pack_tags = tag_loader::PackTags::default();
 
         let mut acc = PackContentAccumulators {
             recipes: &mut all_recipes,
             functions: &mut all_functions,
-            function_tags: &mut all_function_tags,
             test_instances: &mut all_test_instances,
             damage_types: &mut all_damage_type_defs,
             context_int_providers: &mut all_context_int_providers,
@@ -333,7 +328,7 @@ impl DatapackManager {
             predicates: &mut all_predicates,
             item_modifiers: &mut all_item_modifiers,
             slot_sources: &mut all_slot_sources,
-            tags: &mut all_tags,
+            tags: &mut pack_tags,
         };
 
         load_enabled_packs(
@@ -345,12 +340,11 @@ impl DatapackManager {
 
         let damage_type_registry = build_damage_type_registry(all_damage_type_defs);
 
-        recipe_loader::resolve_smithing_tags(&mut all_recipes, all_tags.get("item"));
-        recipe_manager.set_recipes(all_recipes);
         *self
             .loaded_packs
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = loaded_packs_vec;
+        let all_function_tags = pack_tags.resolve_functions(|id| all_functions.contains_key(id));
         let all_functions = share_function_bodies(all_functions);
         *self
             .functions
@@ -397,6 +391,10 @@ impl DatapackManager {
         ) {
             tracing::error!("Failed to load dynamic registries (biome limit is 256): {err:?}");
         }
+        pumpkin_data::loaded_tags::load(pack_tags.resolve(&self.dynamic_registry_manager));
+        recipe_loader::resolve_smithing_tags(&mut all_recipes);
+        recipe_manager.set_recipes(all_recipes);
+
         *self
             .loot_tables
             .write()
@@ -422,10 +420,6 @@ impl DatapackManager {
             .slot_sources
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = all_slot_sources;
-        *self
-            .tags
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = all_tags;
     }
 
     #[must_use]
@@ -509,38 +503,6 @@ impl DatapackManager {
         let mut names: Vec<_> = guard.keys().cloned().collect();
         names.sort_unstable();
         names
-    }
-
-    #[must_use]
-    pub fn get_tag_values(&self, category: &str, tag_id: &str) -> Option<Vec<String>> {
-        let guard = self
-            .tags
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let cat_map = guard.get(category)?;
-        let full_id = if tag_id.contains(':') {
-            tag_id.to_string()
-        } else {
-            format!("minecraft:{tag_id}")
-        };
-        cat_map
-            .get(&full_id)
-            .or_else(|| cat_map.get(tag_id))
-            .map(|e| e.values.clone())
-    }
-
-    #[must_use]
-    pub fn get_tags_for_category(&self, category: &str) -> HashMap<String, Vec<String>> {
-        let guard = self
-            .tags
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard.get(category).map_or_else(HashMap::new, |cat_map| {
-            cat_map
-                .iter()
-                .map(|(k, v)| (k.clone(), v.values.clone()))
-                .collect()
-        })
     }
 
     pub fn get_advancement(
@@ -942,53 +904,6 @@ impl DatapackManager {
             test_instances.registry_entries = self.get_test_instance_registry_entries();
         }
         registries
-    }
-
-    #[must_use]
-    pub fn is_in_tag(&self, category: &str, tag_id: &str, entry_id: &str) -> bool {
-        let guard = self
-            .tags
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let category = category.strip_prefix("minecraft:").unwrap_or(category);
-        if let Some(cat_tags) = guard.get(category) {
-            let tag_id = tag_id.strip_prefix('#').unwrap_or(tag_id);
-            let full_tag = if tag_id.contains(':') {
-                tag_id.to_string()
-            } else {
-                format!("minecraft:{tag_id}")
-            };
-            if let Some(tag_entry) = cat_tags.get(&full_tag).or_else(|| cat_tags.get(tag_id)) {
-                let full_entry = if entry_id.contains(':') {
-                    entry_id.to_string()
-                } else {
-                    format!("minecraft:{entry_id}")
-                };
-                return tag_entry
-                    .values
-                    .iter()
-                    .any(|v| v == &full_entry || v == entry_id);
-            }
-        }
-        false
-    }
-
-    #[must_use]
-    pub fn get_tag_entries(&self, category: &str, tag_id: &str) -> Option<Vec<String>> {
-        let guard = self
-            .tags
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let category = category.strip_prefix("minecraft:").unwrap_or(category);
-        let cat_tags = guard.get(category)?;
-        let tag_id = tag_id.strip_prefix('#').unwrap_or(tag_id);
-        let full_tag = if tag_id.contains(':') {
-            tag_id.to_string()
-        } else {
-            format!("minecraft:{tag_id}")
-        };
-        let tag_entry = cat_tags.get(&full_tag).or_else(|| cat_tags.get(tag_id))?;
-        Some(tag_entry.values.clone())
     }
 
     #[must_use]
@@ -1914,7 +1829,6 @@ fn register_command_damage_types(registry: &DamageTypeRegistry) {
 struct PackContentAccumulators<'a> {
     recipes: &'a mut Vec<DynamicRecipe>,
     functions: &'a mut HashMap<String, Vec<String>>,
-    function_tags: &'a mut HashMap<String, Vec<String>>,
     test_instances: &'a mut TestInstanceRegistry,
     damage_types: &'a mut HashMap<String, DamageTypeDefinition>,
     context_int_providers: &'a mut ContextProviderRegistry,
@@ -1927,7 +1841,7 @@ struct PackContentAccumulators<'a> {
     predicates: &'a mut HashMap<String, serde_json::Value>,
     item_modifiers: &'a mut HashMap<String, serde_json::Value>,
     slot_sources: &'a mut HashMap<String, serde_json::Value>,
-    tags: &'a mut HashMap<String, HashMap<String, tag_loader::DynamicTagEntry>>,
+    tags: &'a mut tag_loader::PackTags,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -2010,6 +1924,8 @@ fn world_pack_dirs(datapacks_dir: &Path) -> Vec<(String, PathBuf)> {
 /// overrides an earlier one like in vanilla `MultiPackResourceManager`.
 // TODO: recipes don't follow that yet: every pack's recipes are appended and lookups take the
 // first match, so an earlier pack wins a duplicate recipe id.
+// TODO: read and parse the packs in parallel and merge them in pack order; #4694 parallelizes
+// startup and data pack loading.
 fn load_enabled_packs(
     datapacks_dir: &Path,
     enabled_packs: &[String],
@@ -2040,7 +1956,7 @@ fn load_enabled_packs(
         };
 
         let (description, pack_format, known_packs) = read_pack_mcmeta(&pack_path);
-        let counts = load_pack_contents(&pack_path, acc);
+        let counts = load_pack_contents(&pack_path, id, acc);
         info!(
             "Loaded {kind} '{name}': {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} tag(s)",
             counts.recipes,
@@ -2078,6 +1994,7 @@ fn load_enabled_packs(
 #[allow(clippy::too_many_lines)]
 fn load_pack_contents(
     pack_path: &Path,
+    source: &str,
     acc: &mut PackContentAccumulators<'_>,
 ) -> PackContentCounts {
     let data_dir = pack_path.join("data");
@@ -2121,12 +2038,7 @@ fn load_pack_contents(
             // Load tags
             let tags_dir = ns_path.join("tags");
             if tags_dir.is_dir() {
-                function_loader::load_function_tags_from_dir(
-                    &namespace,
-                    &tags_dir,
-                    acc.function_tags,
-                );
-                counts.tags += tag_loader::load_tags_from_dir(&namespace, &tags_dir, acc.tags);
+                counts.tags += acc.tags.load_dir(&namespace, &tags_dir, source);
             }
             // Load game test instances
             let test_instance_dir = ns_path.join("test_instance");
@@ -3401,7 +3313,6 @@ mod tests {
 
         let mut recipes = Vec::new();
         let mut functions = std::collections::HashMap::new();
-        let mut function_tags = std::collections::HashMap::new();
         let mut test_instances = std::collections::HashMap::new();
         let mut damage_types = std::collections::HashMap::new();
         let mut context_int_providers = std::collections::HashMap::new();
@@ -3414,11 +3325,10 @@ mod tests {
         let mut predicates = std::collections::HashMap::new();
         let mut item_modifiers = std::collections::HashMap::new();
         let mut slot_sources = std::collections::HashMap::new();
-        let mut tags = std::collections::HashMap::new();
+        let mut tags = super::tag_loader::PackTags::default();
         let mut acc = super::PackContentAccumulators {
             recipes: &mut recipes,
             functions: &mut functions,
-            function_tags: &mut function_tags,
             test_instances: &mut test_instances,
             damage_types: &mut damage_types,
             context_int_providers: &mut context_int_providers,
@@ -3549,7 +3459,6 @@ mod tests {
 
         let mut recipes = Vec::new();
         let mut functions = std::collections::HashMap::new();
-        let mut function_tags = std::collections::HashMap::new();
         let mut test_instances = std::collections::HashMap::new();
         let mut damage_types = std::collections::HashMap::new();
         let mut context_int_providers = std::collections::HashMap::new();
@@ -3561,12 +3470,11 @@ mod tests {
         let mut predicates = std::collections::HashMap::new();
         let mut item_modifiers = std::collections::HashMap::new();
         let mut slot_sources = std::collections::HashMap::new();
-        let mut tags = std::collections::HashMap::new();
+        let mut tags = super::tag_loader::PackTags::default();
 
         let mut acc = super::PackContentAccumulators {
             recipes: &mut recipes,
             functions: &mut functions,
-            function_tags: &mut function_tags,
             test_instances: &mut test_instances,
             damage_types: &mut damage_types,
             context_int_providers: &mut context_int_providers,
@@ -3582,7 +3490,7 @@ mod tests {
             tags: &mut tags,
         };
 
-        let counts = super::load_pack_contents(&datapack_path, &mut acc);
+        let counts = super::load_pack_contents(&datapack_path, "vanilla", &mut acc);
         assert_eq!(counts.recipes, 2107, "all vanilla recipes must load");
         assert_eq!(
             counts.loot_tables, 1473,
@@ -3634,7 +3542,6 @@ mod tests {
         {
             let mut recipes = Vec::new();
             let mut functions = std::collections::HashMap::new();
-            let mut function_tags = std::collections::HashMap::new();
             let mut test_instances = std::collections::HashMap::new();
             let mut damage_types = std::collections::HashMap::new();
             let mut context_int_providers = std::collections::HashMap::new();
@@ -3646,12 +3553,11 @@ mod tests {
             let mut predicates = std::collections::HashMap::new();
             let mut item_modifiers = std::collections::HashMap::new();
             let mut slot_sources = std::collections::HashMap::new();
-            let mut tags = std::collections::HashMap::new();
+            let mut tags = super::tag_loader::PackTags::default();
 
             let mut acc = super::PackContentAccumulators {
                 recipes: &mut recipes,
                 functions: &mut functions,
-                function_tags: &mut function_tags,
                 test_instances: &mut test_instances,
                 damage_types: &mut damage_types,
                 context_int_providers: &mut context_int_providers,
@@ -3667,7 +3573,7 @@ mod tests {
                 tags: &mut tags,
             };
 
-            let counts = super::load_pack_contents(&pack_path, &mut acc);
+            let counts = super::load_pack_contents(&pack_path, "trade_rebalance", &mut acc);
             assert!(counts.trades > 0, "trade rebalance must load trades");
             assert!(
                 counts.trade_tags > 0,

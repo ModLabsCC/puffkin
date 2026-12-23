@@ -164,7 +164,7 @@ fn add_builtin_ingredient(items: &mut BTreeSet<u16>, ingredient: &RecipeIngredie
 
 fn add_tag(items: &mut BTreeSet<u16>, tag: &str) {
     if let Some(ids) = get_tag_ids(RegistryKey::Item, tag.trim_start_matches('#')) {
-        items.extend(ids);
+        items.extend(ids.iter().copied());
     }
 }
 

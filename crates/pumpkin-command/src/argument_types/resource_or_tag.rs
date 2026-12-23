@@ -1,4 +1,5 @@
 use pumpkin_data::effect::StatusEffect;
+use pumpkin_data::loaded_tags;
 use pumpkin_data::structures::StructureKeys;
 use pumpkin_data::tag::{self, RegistryKey};
 use pumpkin_data::translation;
@@ -58,9 +59,9 @@ impl ResourceOrTag {
                 .into_iter()
                 .collect(),
             Self::Tag(id) => tag::get_tag_values(RegistryKey::WorldgenBiome, &id.to_string())
-                .into_iter()
-                .flatten()
-                .filter_map(|name| Biome::from_name(name))
+                .unwrap_or_default()
+                .iter()
+                .filter_map(Biome::from_name)
                 .map(|b| b.id)
                 .collect(),
         }
@@ -96,7 +97,8 @@ fn find_mob_effect(id: &Identifier) -> Option<&'static StatusEffect> {
 /// Registry-aware suggestions shared by both argument types: the known entry
 /// ids plus, when tag data exists for the registry, its `#`-prefixed tags.
 fn suggest_for_registry(registry: &Identifier, builder: SuggestionsBuilder) -> Suggestions {
-    let tags = |key: RegistryKey| tag::get_latest_map(key).keys().copied();
+    let loaded = loaded_tags::snapshot();
+    let tags = |key: RegistryKey| loaded.all(key).into_iter().map(|(tag, _)| tag);
 
     if *registry == STRUCTURE_REGISTRY {
         let structures = StructureKeys::all_names()

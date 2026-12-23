@@ -172,7 +172,7 @@ fn placement(
             &tag::Block::MINECRAFT_WALL_SIGNS
         };
         let variant = variants
-            .1
+            .ids()
             .iter()
             .filter_map(|&id| BlockId::new(id))
             .map(BlockId::to_block)

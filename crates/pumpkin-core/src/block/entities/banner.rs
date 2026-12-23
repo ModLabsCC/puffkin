@@ -286,9 +286,9 @@ pub(crate) fn banner_base_color(block: &Block) -> Option<DyeColor> {
         DyeColor::ALL
             .iter()
             .filter_map(|&color| {
-                let ids =
-                    tag::get_tag_ids(tag::RegistryKey::Block, &format!("c:dyed/{}", color.name()))?;
-                Some((ids, color))
+                let dyed = tag::get_latest_map(tag::RegistryKey::Block)
+                    .get(format!("c:dyed/{}", color.name()).as_str())?;
+                Some((dyed.built_in_ids(), color))
             })
             .collect()
     });

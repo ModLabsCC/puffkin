@@ -31,7 +31,6 @@ use uuid::Uuid;
 
 use crate::entity::{Entity, player::Player};
 use crate::net::java::hand_over::{HandedConnection, PlaySession};
-use crate::net::java::login::known_packs::synced_tags;
 use crate::net::java::{JavaClient, pending::PendingConnection};
 use crate::net::{GameProfile, PacketRateLimiter, PlayerConfig};
 use crate::server::Server;
@@ -243,8 +242,8 @@ fn configuration_fingerprint(server: &Server) -> String {
             }
         }
     }
-    if let Ok(tags) = JavaClient::encode_packet(&CUpdateTags::new(&synced_tags(CURRENT_MC_VERSION)))
-    {
+    let tags = pumpkin_data::loaded_tags::snapshot();
+    if let Ok(tags) = JavaClient::encode_packet(&CUpdateTags::new(&tags)) {
         hash.update(tags);
     }
     hex::encode(hash.finalize())
