@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use crate::entity::{Entity, EntityBase, player::Player, vehicle::vehicle::start_riding};
 
@@ -12,11 +11,7 @@ impl RideableMinecart {
         if rider.is_sneaking() || entity.has_passengers() {
             return false;
         }
-        // `canRide`, then a rider of another vehicle leaves it first. A failed boarding
-        // still consumes the click.
-        if rider.riding_cooldown.load(Ordering::Relaxed) > 0 {
-            return true;
-        }
+        // A rider of another vehicle leaves it first. A failed boarding still consumes the click.
         if let Some(old_vehicle) = rider.get_vehicle() {
             old_vehicle.get_entity().remove_passenger(rider.entity_id);
             if rider.has_vehicle() {

@@ -7349,8 +7349,10 @@ impl Entity {
                 None
             };
 
-            // Vanilla: ridingCooldown = 60 (prevents immediate re-mount)
-            passenger_entity.riding_cooldown.store(60, Relaxed);
+            // Vanilla `boardingCooldown`, which `Player.removeVehicle` clears again
+            if passenger.get_player().is_none() {
+                passenger_entity.riding_cooldown.store(60, Relaxed);
+            }
             // TODO: world.emitGameEvent(passenger, GameEvent.ENTITY_DISMOUNT, vehicle.pos)
 
             passenger_entity
