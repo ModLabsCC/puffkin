@@ -4,6 +4,8 @@ use crate::block::BlockPlaceContext;
 use crate::item::registry::{should_defer_use_on_stat, should_try_block_placement};
 use pumpkin_data::block_properties::BlockProperties;
 use pumpkin_inventory::Inventory;
+use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
+use pumpkin_protocol::java::client::play::CSetPlayerInventory;
 
 impl JavaClient {
     #[allow(clippy::too_many_lines)]
@@ -44,7 +46,7 @@ impl JavaClient {
                 pumpkin_data::translation::java::BUILD_SPAWN_PROTECTION,
                 [TextComponent::text(player.gameprofile.name.clone())],
             ));
-            player.sync_block_state(&world, position);
+            resend_use_item_on(player, &world, position, face, hand);
             return Ok(());
         }
 
@@ -66,7 +68,7 @@ impl JavaClient {
                 server;
                 event;
                 'cancelled: {
-                    resend_use_item_on(player, &world, position, face);
+                    resend_use_item_on(player, &world, position, face, hand);
                     return Ok(());
                 }
             }}
@@ -102,7 +104,7 @@ impl JavaClient {
             server;
             event;
             'cancelled: {
-                resend_use_item_on(player, &world, position, face);
+                resend_use_item_on(player, &world, position, face, hand);
                 return Ok(());
             }
         }}
@@ -141,11 +143,7 @@ impl JavaClient {
             EquipmentSlot::OFF_HAND
         };
 
-        let slot_index = if matches!(hand, Hand::Right) {
-            inventory.get_selected_slot() as usize
-        } else {
-            PlayerInventory::OFF_HAND_SLOT
-        };
+        let slot_index = hand_slot_index(inventory, hand);
 
         let sneaking = player.get_entity().is_sneaking();
 
@@ -210,7 +208,7 @@ impl JavaClient {
                     inside_block: use_item_on.inside_block,
                 };
                 should_try_decrement =
-                    Self::run_is_block_place(player, block, server, &place_context, &item)?;
+                    Self::run_is_block_place(player, block, server, &place_context, &item, hand)?;
             }
         }
 
@@ -307,6 +305,7 @@ impl JavaClient {
         server: &Arc<Server>,
         place_context: &BlockPlaceContext,
         held_stack: &ItemStack,
+        hand: Hand,
     ) -> Result<bool, BlockPlacingError> {
         let placement_world = player.world();
         match server
@@ -326,6 +325,7 @@ impl JavaClient {
                     &placement_world,
                     place_context.clicked_pos,
                     place_context.clicked_face,
+                    hand,
                 );
                 Ok(false)
             }
@@ -339,15 +339,30 @@ impl JavaClient {
     }
 }
 
-/// Resends the clicked block and the one next to it, like the end of `handleUseItemOn`.
+fn hand_slot_index(inventory: &PlayerInventory, hand: Hand) -> usize {
+    match hand {
+        Hand::Right => inventory.get_selected_slot() as usize,
+        Hand::Left => PlayerInventory::OFF_HAND_SLOT,
+    }
+}
+
+/// Resends the clicked block and the one next to it, like the end of `handleUseItemOn`, and the
+/// used stack, which the client has already shrunk.
 fn resend_use_item_on(
     player: &Player,
     world: &Arc<World>,
     position: BlockPos,
     face: BlockDirection,
+    hand: Hand,
 ) {
     player.sync_block_state(world, position);
     player.sync_block_state(world, position.offset(face.to_offset()));
+    let inventory = player.inventory();
+    let slot_index = hand_slot_index(inventory, hand);
+    player.try_send_slot_set_packet(&CSetPlayerInventory::new(
+        (slot_index as i32).into(),
+        &ItemStackSerializer::from(inventory.get_stack(slot_index)),
+    ));
 }
 
 fn trigger_item_used_on_block_advancement(
@@ -425,8 +440,10 @@ mod tests {
     use crate::plugin::block::block_place::BlockPlaceEvent;
     use crate::plugin::{BoxFuture, EventRwHandler, api::events::EventPriority};
     use pumpkin_data::{
-        item::Item, item_stack::ItemStack, packet::CURRENT_MC_VERSION,
-        packet::clientbound::play::BLOCK_UPDATE,
+        item::Item,
+        item_stack::ItemStack,
+        packet::CURRENT_MC_VERSION,
+        packet::clientbound::play::{BLOCK_UPDATE, SET_PLAYER_INVENTORY},
     };
     use pumpkin_protocol::{
         codec::var_int::VarInt, java::client::play::CKeepAlive,
@@ -730,6 +747,7 @@ mod tests {
         Ok(())
     }
 
+    #[expect(clippy::too_many_lines)]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn cancelled_placement_resends_clicked_and_neighbour_block()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -807,16 +825,21 @@ mod tests {
             client.handle_use_item_on(&player, &packet, &server)?;
 
             assert!(client.try_send_packet(&CKeepAlive::new(marker + 10)));
-            let resent: Vec<BlockPos> = test_support::read_java_packets_through_marker(
+            let packets = test_support::read_java_packets_through_marker(
                 &mut decoder,
                 CURRENT_MC_VERSION,
                 marker + 10,
             )
-            .await?
-            .iter()
-            .filter(|p| p.id == BLOCK_UPDATE.0)
-            .map(|p| p.payload.as_ref().get_block_pos(&CURRENT_MC_VERSION))
-            .collect::<Result<_, _>>()?;
+            .await?;
+            assert!(
+                packets.iter().any(|p| p.id == SET_PLAYER_INVENTORY.0),
+                "used stack not resent after cancel {marker}"
+            );
+            let resent: Vec<BlockPos> = packets
+                .iter()
+                .filter(|p| p.id == BLOCK_UPDATE.0)
+                .map(|p| p.payload.as_ref().get_block_pos(&CURRENT_MC_VERSION))
+                .collect::<Result<_, _>>()?;
             if switches_world {
                 assert!(
                     resent.is_empty(),
