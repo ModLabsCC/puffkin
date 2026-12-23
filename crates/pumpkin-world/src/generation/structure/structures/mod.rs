@@ -738,10 +738,10 @@ impl StructurePiecesCollector {
                 if let Some(pool) = piece
                     .as_any()
                     .downcast_ref::<jigsaw::PoolElementStructurePiece>()
-                    && let Some(
+                    && let Some(jigsaw::PoolFeature::Placed(
                         feature
                         @ pumpkin_data::placed_feature::PlacedFeature::SculkPatchAncientCity,
-                    ) = pool.element.feature()
+                    )) = pool.element.feature()
                     && let Some(placed) =
                         crate::generation::feature::placed_features::PLACED_FEATURES.get(&feature)
                 {

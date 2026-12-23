@@ -54,7 +54,8 @@ pub fn register_dynamic_template_pool_json(
     json: &str,
 ) -> Result<Arc<TemplatePool>, serde_json::Error> {
     let raw: RawTemplatePool = serde_json::from_str(json)?;
-    let elements = raw
+    let element_count = raw.elements.len();
+    let elements: Vec<_> = raw
         .elements
         .into_iter()
         .filter_map(|weighted| {
@@ -67,6 +68,9 @@ pub fn register_dynamic_template_pool_json(
             })
         })
         .collect();
+    if elements.len() < element_count {
+        tracing::warn!("Template pool '{id}' loads without the features Blazekin can't place yet");
+    }
     let key = if id.contains(':') {
         id.to_string()
     } else {
@@ -110,7 +114,14 @@ pub enum PoolElementKind {
         legacy: bool,
     },
     List(Vec<Self>),
-    Feature(pumpkin_data::placed_feature::PlacedFeature),
+    Feature(PoolFeature),
+}
+
+#[derive(Clone, Copy)]
+pub enum PoolFeature {
+    Placed(pumpkin_data::placed_feature::PlacedFeature),
+    /// An inline placed feature without placement modifiers.
+    Configured(pumpkin_data::configured_feature::ConfiguredFeature),
 }
 
 #[derive(Clone, Default)]
@@ -165,9 +176,35 @@ enum RawPoolElement {
         alias = "feature_pool_element"
     )]
     Feature {
-        feature: String,
+        feature: RawPlacedFeature,
         projection: RawProjection,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawPlacedFeature {
+    Named(String),
+    Inline {
+        feature: serde_json::Value,
+        placement: Vec<serde_json::Value>,
+    },
+}
+
+impl RawPlacedFeature {
+    /// `None` for data pack features, and for inline ones that need their own placement modifiers
+    /// or feature definition: those only exist as generated code.
+    fn resolve(&self) -> Option<PoolFeature> {
+        match self {
+            Self::Named(name) => pumpkin_data::placed_feature::PlacedFeature::from_name(name)
+                .map(PoolFeature::Placed),
+            Self::Inline { feature, placement } if placement.is_empty() => {
+                pumpkin_data::configured_feature::ConfiguredFeature::from_name(feature.as_str()?)
+                    .map(PoolFeature::Configured)
+            }
+            Self::Inline { .. } => None,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -246,11 +283,9 @@ impl RawPoolElement {
             Self::Feature {
                 feature,
                 projection,
-            } => {
-                let feature = feature.strip_prefix("minecraft:").unwrap_or(&feature);
-                pumpkin_data::placed_feature::PlacedFeature::from_name(feature)
-                    .map(|feature| (PoolElementKind::Feature(feature), projection.into()))
-            }
+            } => feature
+                .resolve()
+                .map(|feature| (PoolElementKind::Feature(feature), projection.into())),
         }
     }
 }
@@ -496,7 +531,7 @@ impl PoolElement {
     }
 
     #[must_use]
-    pub const fn feature(&self) -> Option<pumpkin_data::placed_feature::PlacedFeature> {
+    pub const fn feature(&self) -> Option<PoolFeature> {
         match self.kind {
             PoolElementKind::Feature(feature) => Some(feature),
             _ => None,
@@ -628,7 +663,9 @@ impl TemplatePool {
             pumpkin_data::template_pool::StaticPoolElementKind::Feature(feature) => {
                 let feat_name = feature.strip_prefix("minecraft:").unwrap_or(feature);
                 pumpkin_data::placed_feature::PlacedFeature::from_name(feat_name)
-                    .map_or(PoolElementKind::Empty, PoolElementKind::Feature)
+                    .map_or(PoolElementKind::Empty, |feature| {
+                        PoolElementKind::Feature(PoolFeature::Placed(feature))
+                    })
             }
         }
     }
@@ -909,17 +946,40 @@ impl StructurePieceBase for PoolElementStructurePiece {
                 );
             });
 
-        if let Some(feature) = self.element.feature()
-            && let Some(placed_feature) =
-                crate::generation::feature::placed_features::PLACED_FEATURES.get(&feature)
-        {
-            placed_feature.generate_in_proto_chunk(
-                chunk,
-                block_registry,
-                feature,
-                random,
-                self.pos,
-            );
+        match self.element.feature() {
+            Some(PoolFeature::Placed(feature)) => {
+                if let Some(placed_feature) =
+                    crate::generation::feature::placed_features::PLACED_FEATURES.get(&feature)
+                {
+                    placed_feature.generate_in_proto_chunk(
+                        chunk,
+                        block_registry,
+                        feature,
+                        random,
+                        self.pos,
+                    );
+                }
+            }
+            Some(PoolFeature::Configured(feature)) => {
+                if let Some(feature) =
+                    crate::generation::feature::configured_features::CONFIGURED_FEATURES
+                        .get(&feature)
+                {
+                    let min_y = chunk.generation_bottom_y();
+                    let height = chunk.generation_height();
+                    feature.generate(
+                        chunk,
+                        block_registry,
+                        min_y,
+                        height,
+                        // Only biome filters read the name, which vanilla rejects in inline features.
+                        pumpkin_data::placed_feature::PlacedFeature::Oak,
+                        random,
+                        self.pos,
+                    );
+                }
+            }
+            None => {}
         }
     }
 }
@@ -1163,6 +1223,29 @@ mod tests {
             );
             assert!(parse(&format!("other:{name}")).is_err());
         }
+    }
+
+    #[test]
+    fn feature_pool_elements_take_inline_placed_features() {
+        let element = |placement: serde_json::Value| {
+            serde_json::from_value::<RawPoolElement>(serde_json::json!({
+                "element_type": "minecraft:feature_pool_element",
+                "projection": "rigid",
+                "feature": { "feature": "minecraft:oak", "placement": placement }
+            }))
+            .unwrap()
+            .into_element()
+        };
+        assert!(matches!(
+            element(serde_json::json!([])),
+            Some((
+                PoolElementKind::Feature(PoolFeature::Configured(
+                    pumpkin_data::configured_feature::ConfiguredFeature::Oak
+                )),
+                JigsawProjection::Rigid
+            ))
+        ));
+        assert!(element(serde_json::json!([{ "type": "minecraft:in_square" }])).is_none());
     }
 
     #[test]
