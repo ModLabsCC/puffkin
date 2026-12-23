@@ -77,6 +77,16 @@ macro_rules! impl_block_entity_for_chest {
                 self.metadata.write_nbt(nbt);
             }
 
+            fn on_block_replaced(
+                self: Arc<Self>,
+                world: &Arc<$crate::world::World>,
+                position: &BlockPos,
+            ) {
+                $crate::block::blocks::chests::unpack_loot_table(world, self.as_ref(), None);
+                let inventory: Arc<dyn pumpkin_inventory::Inventory> = self;
+                world.scatter_inventory(position, &inventory);
+            }
+
             fn is_ticking(&self) -> bool {
                 true
             }
@@ -552,5 +562,26 @@ mod tests {
             (0..ChestBlockEntity::INVENTORY_SIZE)
                 .all(|slot| chest.get_stack(slot).item.id != Item::GOLD_INGOT.id)
         );
+    }
+
+    #[tokio::test]
+    async fn broken_chest_generates_its_pending_loot() {
+        use crate::block::entities::BlockEntity;
+        use crate::block::entities::chest::ChestBlockEntity;
+        use std::sync::Arc;
+
+        let folder = tempfile::tempdir().expect("test directory");
+        let world = crate::entity::ai::test_support::world(&folder);
+        let pos = BlockPos::new(0, 64, 0);
+        let chest = Arc::new(ChestBlockEntity::new(pos));
+        *chest
+            .loot_table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some("minecraft:chests/simple_dungeon".into());
+
+        chest.clone().on_block_replaced(&world, &pos);
+        assert!(!chest.has_loot_table());
+        world.level.shutdown().await;
     }
 }
