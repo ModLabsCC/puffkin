@@ -1063,6 +1063,17 @@ fn generate_entity_condition_tokens(val: &serde_json::Value) -> TokenStream {
         && (val_str.contains("inverted") || val_str.contains("minecraft:inverted")))
     .then_some(true);
 
+    let components = entity_pred
+        .get("minecraft:components")
+        .or_else(|| entity_pred.get("components"))
+        .and_then(|components| components.as_object())
+        .into_iter()
+        .flatten()
+        .filter_map(|(component, value)| {
+            let value = value.as_str()?;
+            Some(quote! { (#component, #value) })
+        });
+
     let etype_tok = opt_str_tokens(entity_type);
     let tag_tok = opt_str_tokens(tag);
     let baby_tok = opt_bool_tokens(is_baby);
@@ -1094,6 +1105,7 @@ fn generate_entity_condition_tokens(val: &serde_json::Value) -> TokenStream {
             looking_at: #look_tok,
             feet_item: #feet_tok,
             safe_armor_disallowed: #safe_arm_tok,
+            components: &[#(#components),*],
         }
     }
 }

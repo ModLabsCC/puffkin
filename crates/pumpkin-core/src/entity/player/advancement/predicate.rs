@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use pumpkin_data::{
     damage::DamageType,
+    data_component::DataComponent,
     data_component_impl::EquipmentSlot,
     item::Item,
     tag::{self, RegistryKey, Taggable, get_tag_ids, get_tag_values},
@@ -717,6 +718,8 @@ pub struct EntityPredicate {
     pub looking_at: Option<TagOrIdMatcher>,
     pub feet_item: Option<TagOrIdMatcher>,
     pub safe_armor_disallowed: Option<bool>,
+    /// Data components and their expected string values, such as an animal's variant.
+    pub components: Vec<(String, String)>,
     /// The terms of a condition list, all of which must match as well.
     pub all_of: Vec<Self>,
     /// The terms of an `any_of` condition, at least one of which must match as well.
@@ -774,7 +777,7 @@ impl EntityPredicate {
         {
             return false;
         }
-        true
+        self.components.is_empty()
     }
 
     /// Whether this predicate, or any term it must also match, rejects piglin-safe armor.
@@ -887,7 +890,21 @@ impl EntityPredicate {
         {
             return false;
         }
-        true
+        self.components.is_empty()
+    }
+
+    /// Vanilla `EntityExactDataComponentsPredicate.matches`.
+    fn matches_components(&self, entity: &dyn EntityBase) -> bool {
+        self.components.iter().all(|(component, expected)| {
+            DataComponent::try_from_name(component)
+                .and_then(|component| entity.get_component(component))
+                .is_some_and(|actual| {
+                    actual
+                        .write_data()
+                        .extract_string()
+                        .is_some_and(|actual| matches_id(expected, actual))
+                })
+        })
     }
 
     fn matches_equipment(&self, living: Option<&LivingEntity>) -> bool {
@@ -980,7 +997,7 @@ impl EntityPredicate {
                 return false;
             }
         }
-        if !self.matches_equipment(living) {
+        if !self.matches_equipment(living) || !self.matches_components(entity) {
             return false;
         }
         if let Some(types) = &self.looking_at {
@@ -1089,6 +1106,20 @@ impl EntityPredicate {
             && (val_str.contains("inverted") || val_str.contains("minecraft:inverted")))
         .then_some(true);
 
+        let components = map
+            .get("minecraft:components")
+            .or_else(|| map.get("components"))
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(component, value)| {
+                let value = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), ToString::to_string);
+                (component.clone(), value)
+            })
+            .collect();
+
         Self {
             entity_type,
             distance_horizontal,
@@ -1101,6 +1132,7 @@ impl EntityPredicate {
             looking_at,
             feet_item,
             safe_armor_disallowed,
+            components,
             all_of: Vec::new(),
             any_of: None,
         }
@@ -2357,6 +2389,11 @@ fn from_entity_condition(e: &pumpkin_data::advancement_data::EntityCondition) ->
         looking_at,
         feet_item,
         safe_armor_disallowed: e.safe_armor_disallowed,
+        components: e
+            .components
+            .iter()
+            .map(|(component, value)| ((*component).to_string(), (*value).to_string()))
+            .collect(),
         all_of: Vec::new(),
         any_of: None,
     }
@@ -3126,6 +3163,38 @@ mod tests {
                 None,
             ));
         }
+    }
+
+    #[tokio::test]
+    async fn whole_pack_only_counts_wolves_of_the_variant() -> Result<(), std::io::Error> {
+        use crate::entity::Entity;
+        use crate::entity::ai::test_support::world;
+        use crate::entity::passive::horse::HorseEntity;
+        use crate::entity::passive::wolf::WolfEntity;
+        use pumpkin_data::advancement::Advancement;
+        use pumpkin_data::entity::EntityType;
+        use pumpkin_data::wolf_variant::WolfVariant;
+
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let pos = Vector3::new(0.5, 64.0, 0.5);
+        let wolf = WolfEntity::new(Entity::new(world.clone(), pos, &EntityType::WOLF));
+        wolf.set_variant(WolfVariant::Ashen);
+        let horse = HorseEntity::new(Entity::new(world, pos, &EntityType::HORSE));
+
+        for criterion in Advancement::HUSBANDRY_WHOLE_PACK.criteria_definitions {
+            let CriterionConditions::TameAnimal(variant) =
+                CriterionConditions::from(criterion.conditions)
+            else {
+                panic!("Expected TameAnimal variant");
+            };
+            assert_eq!(
+                variant.matches_entity(wolf.as_ref(), pos),
+                criterion.name == "minecraft:ashen"
+            );
+            assert!(!variant.matches_entity(horse.as_ref(), pos));
+        }
+        Ok(())
     }
 
     #[test]

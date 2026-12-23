@@ -133,7 +133,7 @@ impl JavaClient {
                             }
                             if interacted || !stack.are_equal(&before) {
                                 player.trigger_interacted_with_entity(
-                                    event.target.get_entity(),
+                                    event.target.as_ref(),
                                     &before,
                                 );
                             }

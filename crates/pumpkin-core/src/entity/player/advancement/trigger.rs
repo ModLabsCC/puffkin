@@ -1,4 +1,4 @@
-use crate::entity::Entity;
+use crate::entity::EntityBase;
 use crate::entity::mob::piglin_ai::PiglinAi;
 use crate::entity::player::Player;
 use crate::entity::player::advancement::PlayerAdvancement;
@@ -7,7 +7,6 @@ use pumpkin_data::damage::DamageType;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_util::math::position::BlockPos;
 use rustc_hash::FxHashSet;
-use std::sync::atomic::Ordering;
 
 #[derive(Clone)]
 pub enum AdvancementTrigger {
@@ -72,9 +71,6 @@ pub enum AdvancementTrigger {
         state: Option<(String, String)>,
         smokey: Option<bool>,
         biome: Option<String>,
-    },
-    TameAnimal {
-        entity_type: String,
     },
     FilledBucket {
         item_id: String,
@@ -145,12 +141,6 @@ pub enum AdvancementTrigger {
     },
     KillMobNearSculkCatalyst,
     HeroOfTheVillage,
-    PlayerInteractedWithEntity {
-        entity_type: String,
-        item_id: String,
-        is_baby: bool,
-        player_wearing_safe_armor: bool,
-    },
     ThrownItemPickedUpByEntity {
         entity_type: String,
         item_id: String,
@@ -238,7 +228,7 @@ impl Player {
     }
 
     /// Evaluates `minecraft:effects_changed` against the player's current effects and source.
-    pub fn trigger_effects_changed(&self, source: Option<&dyn crate::entity::EntityBase>) {
+    pub fn trigger_effects_changed(&self, source: Option<&dyn EntityBase>) {
         let effects = self.get_active_effects();
         let origin = self.position();
 
@@ -359,13 +349,46 @@ impl Player {
         }
     }
 
-    pub(crate) fn trigger_interacted_with_entity(&self, entity: &Entity, stack: &ItemStack) {
-        self.trigger_advancement(AdvancementTrigger::PlayerInteractedWithEntity {
-            entity_type: format!("minecraft:{}", entity.entity_type.resource_name),
-            item_id: stack.item.registry_key.to_string(),
-            is_baby: entity.age.load(Ordering::Relaxed) < 0,
-            player_wearing_safe_armor: PiglinAi::is_wearing_safe_armor(&self.living_entity),
+    /// Evaluates `minecraft:tame_animal` against the animal the player tamed.
+    pub(crate) fn trigger_tame_animal(&self, animal: &dyn EntityBase) {
+        let origin = self.position();
+        self.trigger_criterion_event("minecraft:tame_animal", |cond| match cond {
+            CriterionConditions::TameAnimal(expected) => expected.matches_entity(animal, origin),
+            CriterionConditions::Custom { .. } => true,
+            _ => false,
         });
+    }
+
+    /// Evaluates `minecraft:player_interacted_with_entity` against the clicked entity.
+    pub(crate) fn trigger_interacted_with_entity(
+        &self,
+        target: &dyn EntityBase,
+        stack: &ItemStack,
+    ) {
+        let origin = self.position();
+        self.trigger_criterion_event(
+            "minecraft:player_interacted_with_entity",
+            |cond| match cond {
+                CriterionConditions::PlayerInteractedWithEntity {
+                    entity,
+                    item,
+                    player,
+                } => {
+                    entity
+                        .as_ref()
+                        .is_none_or(|entity| entity.matches_entity(target, origin))
+                        && item
+                            .as_ref()
+                            .is_none_or(|item| item.matches(stack.item.registry_key, 1, &[]))
+                        && !(player
+                            .as_ref()
+                            .is_some_and(predicate::EntityPredicate::disallows_safe_armor)
+                            && PiglinAi::is_wearing_safe_armor(&self.living_entity))
+                }
+                CriterionConditions::Custom { .. } => true,
+                _ => false,
+            },
+        );
     }
 
     /// Evaluates data-driven advancement triggers for the player.
@@ -650,14 +673,6 @@ impl Player {
                         smokey,
                         biome.as_deref(),
                     ),
-                    CriterionConditions::Custom { .. } => true,
-                    _ => false,
-                });
-            }
-
-            AdvancementTrigger::TameAnimal { entity_type } => {
-                self.trigger_criterion_event("minecraft:tame_animal", |cond| match cond {
-                    CriterionConditions::TameAnimal(pred) => pred.matches(&entity_type, None, None),
                     CriterionConditions::Custom { .. } => true,
                     _ => false,
                 });
@@ -986,43 +1001,6 @@ impl Player {
 
             AdvancementTrigger::HeroOfTheVillage => {
                 self.trigger_criterion_event("minecraft:hero_of_the_village", |_cond| true);
-            }
-
-            AdvancementTrigger::PlayerInteractedWithEntity {
-                entity_type,
-                item_id,
-                is_baby,
-                player_wearing_safe_armor,
-            } => {
-                self.trigger_criterion_event("minecraft:player_interacted_with_entity", |cond| {
-                    match cond {
-                        CriterionConditions::PlayerInteractedWithEntity {
-                            entity,
-                            item,
-                            player,
-                        } => {
-                            if let Some(e) = entity
-                                && !e.matches(&entity_type, None, Some(is_baby))
-                            {
-                                return false;
-                            }
-                            if let Some(i) = item
-                                && !i.matches(&item_id, 1, &[])
-                            {
-                                return false;
-                            }
-                            if let Some(p) = player
-                                && p.disallows_safe_armor()
-                                && player_wearing_safe_armor
-                            {
-                                return false;
-                            }
-                            true
-                        }
-                        CriterionConditions::Custom { .. } => true,
-                        _ => false,
-                    }
-                });
             }
 
             AdvancementTrigger::ThrownItemPickedUpByEntity {
