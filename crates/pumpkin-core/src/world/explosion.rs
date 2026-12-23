@@ -859,10 +859,17 @@ impl<'a> Explosion<'a> {
         let controller = controller.as_deref().unwrap_or(entity_base);
         let entity = entity_base.get_entity();
         if let Some(player) = controller.get_player()
-            && player.client.java_version() >= JavaMinecraftVersion::V_26_4
+            && player
+                .client
+                .java()
+                .is_some_and(|client| client.version.load() >= JavaMinecraftVersion::V_26_4)
         {
             player
                 .try_send_client_packet(&CAddEntityMotion::new(entity.entity_id.into(), knockback));
+            // The velocity sent for the damage replaces the client's, so the server adds it too
+            if entity_base.get_player().is_some() {
+                entity_base.push_by(knockback);
+            }
         } else {
             entity.add_velocity(knockback);
         }
@@ -1556,6 +1563,42 @@ mod tests {
                 );
             }
         }
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn explosion_pushes_players_on_the_server() -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_util::{GameMode, math::vector2::Vector2};
+
+        let folder = tempfile::tempdir()?;
+        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        let center = Vector3::new(8.5, 64.0, 8.5);
+        let (java, _peer) =
+            crate::entity::ai::test_support::java_sound_recipient(&server, &world, "Java")?;
+        java.get_entity().set_pos(center.add_raw(1.0, 0.0, 0.0));
+        let simulated = server
+            .spawn_simulated_player(
+                &world,
+                "Simulated",
+                center.add_raw(-1.0, 0.0, 0.0),
+                GameMode::Survival,
+            )
+            .await?;
+
+        Explosion::new(2.0, center, BlockInteraction::Keep)
+            .with_damage_calculator(Arc::new(SimpleExplosionDamageCalculator::new(
+                false, false, None, None,
+            )))
+            .explode(&world);
+        assert!(java.get_entity().velocity.load().x > 0.1);
+        assert!(simulated.player().get_entity().velocity.load().x < -0.1);
+
         world.level.shutdown().await;
         Ok(())
     }
