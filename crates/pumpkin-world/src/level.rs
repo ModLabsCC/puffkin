@@ -30,7 +30,7 @@ use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
 use pumpkin_util::world_seed::Seed;
 use rustc_hash::{FxBuildHasher, FxHashSet};
 use std::hash::Hash;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError, Weak};
 use std::time::Duration;
 use std::{
     path::PathBuf,
@@ -867,6 +867,42 @@ impl Level {
         );
     }
 
+    /// A fluid beside a chunk that is still loading would read air there and lose its spread.
+    /// Vanilla ticks a chunk only once all 8 neighbours are full (`prepareTickingChunk`). Here a
+    /// neighbour that no ticket wants never loads, so it doesn't count. A busy lock counts as
+    /// waiting: ticket updates hold it for long and the tick must not stall on it.
+    fn waits_for_loading_neighbour(&self, pos: Vector2<i32>) -> bool {
+        const NEIGHBOURS: [(i32, i32); 8] = [
+            (-1, -1),
+            (-1, 0),
+            (-1, 1),
+            (0, -1),
+            (0, 1),
+            (1, -1),
+            (1, 0),
+            (1, 1),
+        ];
+        // Look the chunks up first, `chunk_loading` must not be held while locking them.
+        let missing = NEIGHBOURS.map(|(dx, dz)| {
+            let neighbour = pos.add_raw(dx, dz);
+            (!self.loaded_chunks.contains_key(&neighbour)).then_some(neighbour)
+        });
+        if missing.iter().all(Option::is_none) {
+            return false;
+        }
+        let loading = match self.chunk_loading.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return true,
+        };
+        missing.iter().flatten().any(|neighbour| {
+            loading
+                .pos_level
+                .get(neighbour)
+                .is_some_and(|level| *level <= ChunkLoading::FULL_CHUNK_LEVEL)
+        })
+    }
+
     /// Fills `ticks.fluid_ticks` with the fluid ticks due this level tick. Call it after the
     /// block ticks ran, like vanilla `ServerLevel.tick`: until then fluid ticks still count as
     /// scheduled, and ones scheduled meanwhile without delay run in this tick.
@@ -878,6 +914,9 @@ impl Level {
         ticks.fluid_ticks.clear();
         // Block ticks may have scheduled ticks in new chunks.
         self.snapshot_scheduled_chunks(ticks);
+        ticks
+            .scheduled_chunks
+            .retain(|pos| !self.waits_for_loading_neighbour(*pos));
         self.collect_due(
             active_chunks,
             &mut ticks.chunks_waiting_for_entities,
