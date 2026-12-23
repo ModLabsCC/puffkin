@@ -132,6 +132,47 @@ impl Payload for TestService {
     }
 }
 
+struct NoopHandler;
+
+impl EventRoHandler<TestService> for NoopHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        _event: &'a TestService,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+}
+
+#[test]
+fn handlers_run_by_priority_then_registration_order() {
+    let mut handlers = Vec::new();
+    for (source, priority) in [
+        ("normal-1", EventPriority::Normal),
+        ("highest", EventPriority::Highest),
+        ("lowest", EventPriority::Lowest),
+        ("normal-2", EventPriority::Normal),
+        ("low", EventPriority::Low),
+        ("high", EventPriority::High),
+    ] {
+        let handler = TypedEventRoHandler::<TestService, _> {
+            handler: Arc::new(NoopHandler),
+            priority,
+            source: Some(source.to_string()),
+            _phantom: std::marker::PhantomData,
+        };
+        insert_handler(&mut handlers, Arc::new(handler));
+    }
+    let order: Vec<_> = handlers
+        .iter()
+        .filter_map(|handler| handler.source())
+        .collect();
+    assert_eq!(
+        order,
+        ["lowest", "low", "normal-1", "normal-2", "high", "highest"]
+    );
+}
+
 #[test]
 fn service_under_two_names_is_drained_once() {
     let payload: Arc<dyn Payload> = Arc::new(TestService);
