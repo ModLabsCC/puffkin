@@ -3,8 +3,9 @@ use crate::data_component::DataComponent;
 use crate::data_component_impl::{
     BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
     DataComponentImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, IDSet,
-    MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity, RarityImpl, SwingAnimationImpl,
-    ToolImpl, UnbreakableImpl, UseCooldownImpl, get, get_mut, read_data,
+    MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity, RarityImpl,
+    StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl, UseCooldownImpl, get,
+    get_mut, read_data,
 };
 
 use crate::item::Item;
@@ -21,6 +22,22 @@ use std::num::NonZero;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 mod categories;
+
+/// Vanilla `ItemEnchantments.Mutable.upgrade`.
+fn upgrade_enchantment(
+    enchantments: &mut Vec<(&'static Enchantment, i32)>,
+    enchantment: &'static Enchantment,
+    level: i32,
+) {
+    if let Some((_, old_level)) = enchantments
+        .iter_mut()
+        .find(|(existing, _)| *existing == enchantment)
+    {
+        *old_level = max(*old_level, level);
+    } else {
+        enchantments.push((enchantment, level));
+    }
+}
 
 /// The outcome of a [`ItemStack::damage_item`] call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -842,14 +859,13 @@ impl ItemStack {
             return;
         }
         let level = min(level, MAX_ENCHANTMENT_LEVEL);
-        if let Some(data) = self.get_data_component_mut::<EnchantmentsImpl>() {
-            for (enc, old_level) in data.enchantment.to_mut() {
-                if *enc == enchantment {
-                    *old_level = max(*old_level, level);
-                    return;
-                }
+        // Vanilla `EnchantmentHelper.getComponentType`: enchanted books store their enchantments.
+        if self.item == &Item::ENCHANTED_BOOK {
+            if let Some(data) = self.get_data_component_mut::<StoredEnchantmentsImpl>() {
+                upgrade_enchantment(data.enchantment.to_mut(), enchantment, level);
             }
-            data.enchantment.to_mut().push((enchantment, level));
+        } else if let Some(data) = self.get_data_component_mut::<EnchantmentsImpl>() {
+            upgrade_enchantment(data.enchantment.to_mut(), enchantment, level);
         } else {
             self.set_data_component(EnchantmentsImpl {
                 enchantment: Cow::Owned(vec![(enchantment, level)]),
