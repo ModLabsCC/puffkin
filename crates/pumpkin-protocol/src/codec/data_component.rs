@@ -2584,15 +2584,30 @@ impl DataComponentCodec<Self> for DyeImpl {
     }
 }
 
-impl DataComponentCodec<Self> for MapDecorationsImpl {
-    fn serialize(&self, _seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        Ok(())
-    }
+/// Vanilla sends a component without a stream codec as the NBT that it saves.
+macro_rules! codec_saved_nbt {
+    ($struct_name:ident) => {
+        impl DataComponentCodec<Self> for $struct_name {
+            fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
+                seq.write_nbt(self.write_data())
+            }
 
-    fn deserialize(_seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        Ok(Self)
-    }
+            fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
+                seq.get_nbt_with_version(&JavaMinecraftVersion::V_26_4)?
+                    .as_ref()
+                    .and_then(Self::read_data)
+                    .ok_or_else(|| {
+                        ReadingError::Message(concat!("invalid ", stringify!($struct_name)).into())
+                    })
+            }
+        }
+    };
 }
+
+codec_saved_nbt!(MapDecorationsImpl);
+codec_saved_nbt!(DebugStickStateImpl);
+codec_saved_nbt!(RecipesImpl);
+codec_saved_nbt!(ContainerLootImpl);
 
 impl DataComponentCodec<Self> for MapPostProcessingImpl {
     fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
@@ -2757,18 +2772,6 @@ impl SyncedComponentCodec for TrimImpl {
     }
 }
 
-impl DataComponentCodec<Self> for DebugStickStateImpl {
-    fn serialize(&self, _seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        Ok(())
-    }
-
-    fn deserialize(_seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        Ok(Self {
-            properties: Vec::new(),
-        })
-    }
-}
-
 impl DataComponentCodec<Self> for EntityDataImpl {
     fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
         let entity_type = self
@@ -2914,18 +2917,6 @@ impl DataComponentCodec<Self> for ProvidesBannerPatternsImpl {
             Cow::Owned(format!("#{tag}"))
         };
         Ok(Self { key })
-    }
-}
-
-impl DataComponentCodec<Self> for RecipesImpl {
-    fn serialize(&self, _seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        Ok(())
-    }
-
-    fn deserialize(_seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        Ok(Self {
-            recipes: Cow::Borrowed(&[]),
-        })
     }
 }
 
@@ -3348,19 +3339,6 @@ impl DataComponentCodec<Self> for LockImpl {
     fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
         Ok(Self {
             predicate: crate::ser::read_unnamed_compound(seq)?,
-        })
-    }
-}
-
-impl DataComponentCodec<Self> for ContainerLootImpl {
-    fn serialize(&self, _seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        Ok(())
-    }
-
-    fn deserialize(_seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        Ok(Self {
-            loot_table: String::new(),
-            seed: 0,
         })
     }
 }
@@ -4246,6 +4224,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines)]
     fn item_components_26_3_wire_roundtrips() {
         fn roundtrip<T: DataComponentImpl + DataComponentCodec<T> + PartialEq + std::fmt::Debug>(
             val: &T,
@@ -4298,6 +4277,27 @@ mod tests {
             .serialize(&mut intangible_bytes)
             .unwrap();
         assert_eq!(intangible_bytes, [0x0A, 0x00]);
+
+        let mut map_bytes = Vec::new();
+        MapDecorationsImpl.serialize(&mut map_bytes).unwrap();
+        assert_eq!(map_bytes, [0x0A, 0x00]);
+        let mut decoration = pumpkin_nbt::compound::NbtCompound::new();
+        decoration.put_string("type", "minecraft:mansion".into());
+        let mut decorations = pumpkin_nbt::compound::NbtCompound::new();
+        decorations.put_compound("+", decoration);
+        roundtrip(&MapDecorationsImpl {
+            decorations: Some(decorations),
+        });
+        roundtrip(&DebugStickStateImpl {
+            properties: vec![("minecraft:oak_log".into(), "axis".into())],
+        });
+        roundtrip(&RecipesImpl {
+            recipes: Cow::Owned(vec!["minecraft:stick".into()]),
+        });
+        roundtrip(&ContainerLootImpl {
+            loot_table: "minecraft:chests/simple_dungeon".into(),
+            seed: 7,
+        });
 
         let mut arrow =
             pumpkin_data::item_stack::ItemStack::new(1, &pumpkin_data::item::Item::ARROW);
