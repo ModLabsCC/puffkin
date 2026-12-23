@@ -5547,40 +5547,8 @@ impl World {
             ))
             .await;
 
-        // Send initial weather state
-        let (is_raining, rain_level, thunder_level) = {
-            let weather = self
-                .weather
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (
-                weather.raining,
-                weather.rain_level.clamp(0.0, 1.0),
-                weather.thunder_level.clamp(0.0, 1.0),
-            )
-        };
         // A resumed client still shows the weather of the previous process.
-        if is_raining || session.is_some() {
-            let event = if is_raining {
-                GameEvent::BeginRaining
-            } else {
-                GameEvent::EndRaining
-            };
-            client
-                .enqueue_client_packet(&CGameEvent::new(event, 0.0))
-                .await;
-
-            // After the event, which sets the level to the start of a transition.
-            client
-                .enqueue_client_packet(&CGameEvent::new(GameEvent::RainLevelChange, rain_level))
-                .await;
-            client
-                .enqueue_client_packet(&CGameEvent::new(
-                    GameEvent::ThunderLevelChange,
-                    thunder_level,
-                ))
-                .await;
-        }
+        self.send_weather(player, session.is_some());
 
         let player_bossbars = server
             .bossbars
@@ -5683,6 +5651,9 @@ impl World {
                 .init_client(client);
         }
 
+        player.send_time(self);
+        self.send_weather(player, false);
+
         // TODO: World spawn (compass stuff)
 
         if let ClientPlatform::Java(client) = player.client.as_ref()
@@ -5699,8 +5670,36 @@ impl World {
 
         chunker::update_position(player);
         // Update commands
+    }
 
-        player.set_health(20.0);
+    /// The weather part of vanilla `PlayerList.sendLevelInfo`.
+    fn send_weather(&self, player: &Player, even_if_clear: bool) {
+        let (is_raining, rain_level, thunder_level) = {
+            let weather = self
+                .weather
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (
+                self.can_have_weather() && weather.raining,
+                weather.rain_level.clamp(0.0, 1.0),
+                weather.thunder_level.clamp(0.0, 1.0),
+            )
+        };
+        if !is_raining && !even_if_clear {
+            return;
+        }
+        let event = if is_raining {
+            GameEvent::BeginRaining
+        } else {
+            GameEvent::EndRaining
+        };
+        player.try_send_client_packet(&CGameEvent::new(event, 0.0));
+        // After the event, which sets the level to the start of a transition.
+        player.try_send_client_packet(&CGameEvent::new(GameEvent::RainLevelChange, rain_level));
+        player.try_send_client_packet(&CGameEvent::new(
+            GameEvent::ThunderLevelChange,
+            thunder_level,
+        ));
     }
 
     pub fn explode(
