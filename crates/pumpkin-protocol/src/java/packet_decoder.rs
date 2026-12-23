@@ -1,13 +1,19 @@
 use std::io::Read;
+use std::pin::Pin;
+use std::task::{Context, Poll, ready};
 
-use aes::cipher::KeyIvInit;
+use aes::cipher::{IvState, KeyIvInit};
 use bytes::BytesMut;
-use tokio::io::{AsyncRead, AsyncReadExt};
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncRead, AsyncReadExt, BufReader, ReadBuf};
 
 use crate::{
-    Aes128Cfb8Dec, CompressionThreshold, MAX_PACKET_DATA_SIZE, MAX_PACKET_SIZE, PacketDecodeError,
-    RawPacket, ReadingError, StreamDecryptor, VarInt,
+    Aes128Cfb8Dec, CipherState, CompressionThreshold, MAX_PACKET_DATA_SIZE, MAX_PACKET_SIZE,
+    PacketDecodeError, RawPacket, ReadingError, StreamDecryptor, VarInt,
 };
+
+/// Capacity kept for the unfinished frame between packets.
+const RETAINED_FRAME_CAPACITY: usize = 4096;
 
 // decrypt -> decompress -> raw
 
@@ -46,24 +52,107 @@ impl<R: AsyncRead + Unpin> AsyncRead for DecryptionReader<R> {
     }
 }
 
+/// Remembers the bytes of the packet being read, so a cancelled read starts over with them
+/// instead of losing them.
+struct FrameReader<'a, R: AsyncRead + Unpin> {
+    reader: &'a mut DecryptionReader<R>,
+    frame: &'a mut Vec<u8>,
+    position: &'a mut usize,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for FrameReader<'_, R> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        let held = &this.frame[*this.position..];
+        if !held.is_empty() {
+            let len = held.len().min(buf.remaining());
+            buf.put_slice(&held[..len]);
+            *this.position += len;
+            return Poll::Ready(Ok(()));
+        }
+        let filled = buf.filled().len();
+        ready!(Pin::new(&mut *this.reader).poll_read(cx, buf))?;
+        this.frame.extend_from_slice(&buf.filled()[filled..]);
+        *this.position = this.frame.len();
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// What a decoder needs to continue the stream of another one.
+#[derive(Serialize, Deserialize)]
+pub struct DecoderState {
+    pub cipher: Option<CipherState>,
+    pub compression: Option<CompressionThreshold>,
+    /// Decrypted bytes that arrived but are not part of a returned packet yet.
+    pub unread: Vec<u8>,
+}
+
 /// Decoder: Client -> Server
 /// Supports `ZLib` decoding/decompression
 /// Supports Aes128 Encryption
 pub struct TCPNetworkDecoder<R: AsyncRead + Unpin> {
     reader: Option<DecryptionReader<R>>,
+    key: Option<[u8; 16]>,
     compression: Option<CompressionThreshold>,
+    frame: Vec<u8>,
+    /// How much of `frame` the current packet has used.
+    frame_position: usize,
     payload_scratch: BytesMut,
     compressed_scratch: Vec<u8>,
+}
+
+impl<R: AsyncRead + Unpin> TCPNetworkDecoder<BufReader<R>> {
+    /// The stream and everything another decoder needs to continue it.
+    pub fn into_parts(self) -> Option<(R, DecoderState)> {
+        let mut unread = self.frame;
+        let (reader, cipher) = match self.reader? {
+            DecryptionReader::Decrypt(decryptor) => {
+                let (reader, mut cipher) = decryptor.into_parts();
+                let buffered = unread.len();
+                unread.extend_from_slice(reader.buffer());
+                cipher.decrypt(&mut unread[buffered..]);
+                let iv = cipher.iv_state().into();
+                (reader, Some(CipherState { key: self.key?, iv }))
+            }
+            DecryptionReader::None(reader) => {
+                unread.extend_from_slice(reader.buffer());
+                (reader, None)
+            }
+        };
+        let state = DecoderState {
+            cipher,
+            compression: self.compression,
+            unread,
+        };
+        Some((reader.into_inner(), state))
+    }
 }
 
 impl<R: AsyncRead + Unpin> TCPNetworkDecoder<R> {
     pub fn new(reader: R) -> Self {
         Self {
             reader: Some(DecryptionReader::None(reader)),
+            key: None,
             compression: None,
+            frame: Vec::new(),
+            frame_position: 0,
             payload_scratch: BytesMut::new(),
             compressed_scratch: Vec::new(),
         }
+    }
+
+    /// Continues the stream that `state` was taken from.
+    pub fn restore(&mut self, state: DecoderState) -> Result<(), PacketDecodeError> {
+        if let Some(CipherState { key, iv }) = &state.cipher {
+            self.set_encryption(key, iv)?;
+        }
+        self.compression = state.compression;
+        self.frame = state.unread;
+        Ok(())
     }
 
     pub const fn set_compression(&mut self, threshold: CompressionThreshold) {
@@ -91,17 +180,31 @@ impl<R: AsyncRead + Unpin> TCPNetworkDecoder<R> {
         if let Some(reader) = self.reader.take() {
             self.reader = Some(reader.upgrade(cipher));
         }
+        self.key = Some(*key);
         Ok(())
     }
 
-    #[expect(clippy::too_many_lines)]
+    /// Reads the next packet. Cancel safe: the next call continues with a partly read packet.
     pub async fn get_raw_packet(&mut self) -> Result<RawPacket, PacketDecodeError> {
-        let reader = self
-            .reader
-            .as_mut()
-            .ok_or_else(|| PacketDecodeError::Message("Reader missing".into()))?;
+        self.frame_position = 0;
+        let packet = self.read_packet().await?;
+        self.frame.drain(..self.frame_position);
+        self.frame.shrink_to(RETAINED_FRAME_CAPACITY);
+        Ok(packet)
+    }
 
-        let packet_len = VarInt::decode_async(reader)
+    #[expect(clippy::too_many_lines)]
+    async fn read_packet(&mut self) -> Result<RawPacket, PacketDecodeError> {
+        let mut reader = FrameReader {
+            reader: self
+                .reader
+                .as_mut()
+                .ok_or_else(|| PacketDecodeError::Message("Reader missing".into()))?,
+            frame: &mut self.frame,
+            position: &mut self.frame_position,
+        };
+
+        let packet_len = VarInt::decode_async(&mut reader)
             .await
             .map_err(|err| match err {
                 ReadingError::CleanEOF(_) => PacketDecodeError::ConnectionClosed,
@@ -250,6 +353,8 @@ impl<R: AsyncRead + Unpin> TCPNetworkDecoder<R> {
 mod tests {
 
     use std::io::Write;
+
+    use tokio::io::AsyncWriteExt;
 
     use crate::ser::NetworkWriteExt;
 
@@ -504,6 +609,69 @@ mod tests {
         let raw_packet = result.map_err(|e| e.to_string())?;
         assert_eq!(raw_packet.id, packet_id);
         assert_eq!(raw_packet.payload.as_ref(), payload);
+        Ok(())
+    }
+
+    /// Polls `future` once and cancels it when it is not done.
+    async fn poll_once<T>(future: impl Future<Output = T>) -> Option<T> {
+        tokio::select! {
+            biased;
+            output = future => Some(output),
+            () = std::future::ready(()) => None,
+        }
+    }
+
+    /// A keep-alive tick or a restart can cancel a read in the middle of a packet.
+    #[tokio::test]
+    async fn cancelled_read_keeps_the_partial_packet() -> Result<(), Box<dyn std::error::Error>> {
+        let key = [7u8; 16];
+        let mut stream = build_packet(1, b"cut in half", false, None, None)?;
+        stream.extend(build_packet(2, b"next", false, None, None)?);
+        encrypt_aes128(&mut stream, &key, &key)?;
+
+        let (mut client, server) = tokio::io::duplex(1024);
+        let mut decoder = TCPNetworkDecoder::new(server);
+        decoder.set_encryption(&key, &key)?;
+
+        for part in [&stream[..1], &stream[1..6]] {
+            client.write_all(part).await?;
+            assert!(poll_once(decoder.get_raw_packet()).await.is_none());
+        }
+        client.write_all(&stream[6..]).await?;
+
+        let first = decoder.get_raw_packet().await?;
+        assert_eq!((first.id, &first.payload[..]), (1, &b"cut in half"[..]));
+        let second = decoder.get_raw_packet().await?;
+        assert_eq!((second.id, &second.payload[..]), (2, &b"next"[..]));
+        Ok(())
+    }
+
+    /// The new process of a hot restart picks up the stream in the middle of a packet, and
+    /// after packets that had arrived but were not read yet.
+    #[tokio::test]
+    async fn restored_decoder_continues_the_stream() -> Result<(), Box<dyn std::error::Error>> {
+        let key = [7u8; 16];
+        let mut stream = Vec::new();
+        for (id, payload) in [(1, b"read"), (2, b"left"), (3, b"half"), (4, b"next")] {
+            stream.extend(build_packet(id, payload, true, None, None)?);
+        }
+        let packet_len = stream.len() / 4;
+        encrypt_aes128(&mut stream, &key, &key)?;
+        let (before, after) = stream.split_at(2 * packet_len + packet_len / 2);
+
+        let (mut client, server) = tokio::io::duplex(1024);
+        let mut decoder = TCPNetworkDecoder::new(BufReader::new(server));
+        decoder.set_encryption(&key, &key)?;
+        decoder.set_compression(1);
+        client.write_all(before).await?;
+        assert_eq!(&decoder.get_raw_packet().await?.payload[..], b"read");
+
+        let (_, state) = decoder.into_parts().ok_or("no parts")?;
+        let mut restored = TCPNetworkDecoder::new(after);
+        restored.restore(state)?;
+        for payload in [b"left", b"half", b"next"] {
+            assert_eq!(&restored.get_raw_packet().await?.payload[..], payload);
+        }
         Ok(())
     }
 

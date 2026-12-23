@@ -117,6 +117,13 @@ pub struct SoundEvent {
 
 type Aes128Cfb8Dec = cfb8::Decryptor<aes::Aes128>;
 
+/// The key and current IV of one direction of an encrypted stream, enough to continue it.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct CipherState {
+    pub key: [u8; 16],
+    pub iv: [u8; 16],
+}
+
 pub struct StreamDecryptor<R: AsyncRead + Unpin> {
     cipher: Aes128Cfb8Dec,
     read: R,
@@ -128,6 +135,10 @@ impl<R: AsyncRead + Unpin> StreamDecryptor<R> {
             cipher,
             read: stream,
         }
+    }
+
+    fn into_parts(self) -> (R, Aes128Cfb8Dec) {
+        (self.read, self.cipher)
     }
 }
 

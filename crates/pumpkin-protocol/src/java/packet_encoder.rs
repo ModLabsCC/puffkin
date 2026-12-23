@@ -1,4 +1,4 @@
-use aes::cipher::KeyIvInit;
+use aes::cipher::{IvState, KeyIvInit};
 use bytes::Bytes;
 use flate2::{Compress, Compression, FlushCompress, Status};
 use pumpkin_util::version::JavaMinecraftVersion;
@@ -6,17 +6,26 @@ use thiserror::Error;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 use crate::{
-    Aes128Cfb8Enc, ClientPacket, CompressionLevel, CompressionThreshold, MAX_PACKET_DATA_SIZE,
-    MAX_PACKET_SIZE, PacketEncodeError, VarInt, WritingError, ser::NetworkWriteExt,
+    Aes128Cfb8Enc, CipherState, ClientPacket, CompressionLevel, CompressionThreshold,
+    MAX_PACKET_DATA_SIZE, MAX_PACKET_SIZE, PacketEncodeError, VarInt, WritingError,
+    ser::NetworkWriteExt,
 };
 
 // raw -> compress -> encrypt
+
+/// What an encoder needs to continue the stream of another one.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct EncoderState {
+    pub cipher: Option<CipherState>,
+    pub compression: Option<(CompressionThreshold, CompressionLevel)>,
+}
 
 /// Encoder: Server -> Client
 /// Supports `ZLib` endecoding/compression
 /// Supports Aes128 Encryption
 pub struct TCPNetworkEncoder<W: AsyncWrite + Unpin> {
     writer: W,
+    key: Option<[u8; 16]>,
     cipher: Option<Aes128Cfb8Enc>,
     // compression and compression threshold
     compression: Option<(CompressionThreshold, CompressionLevel)>,
@@ -31,12 +40,35 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
     pub const fn new(writer: W) -> Self {
         Self {
             writer,
+            key: None,
             cipher: None,
             compression: None,
             compressor: None,
             compression_scratch: Vec::new(),
             frame_scratch: Vec::new(),
         }
+    }
+
+    /// Continues the stream that `state` was taken from.
+    pub fn restore(&mut self, state: &EncoderState) -> Result<(), PacketEncodeError> {
+        if let Some(CipherState { key, iv }) = &state.cipher {
+            self.set_encryption(key, iv)?;
+        }
+        self.compression = state.compression;
+        Ok(())
+    }
+
+    /// The writer and everything another encoder needs to continue its stream.
+    pub fn into_parts(self) -> (W, EncoderState) {
+        let cipher = self.key.zip(self.cipher).map(|(key, cipher)| CipherState {
+            key,
+            iv: cipher.iv_state().into(),
+        });
+        let state = EncoderState {
+            cipher,
+            compression: self.compression,
+        };
+        (self.writer, state)
     }
 
     pub const fn set_compression(
@@ -60,6 +92,7 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
         let cipher = Aes128Cfb8Enc::new_from_slices(key, iv)
             .map_err(|_| PacketEncodeError::Message("Invalid key".into()))?;
         self.cipher = Some(cipher);
+        self.key = Some(*key);
         Ok(())
     }
 
@@ -310,6 +343,7 @@ mod tests {
 
     use super::*;
     use crate::java::client::status::CStatusResponse;
+    use crate::java::packet_decoder::TCPNetworkDecoder;
     use crate::packet::MultiVersionJavaPacket;
     use crate::ser::{NetworkReadExt, NetworkWriteExt};
     use crate::{ClientPacket, ReadingError};
@@ -437,6 +471,28 @@ mod tests {
         packet.write_packet_data(&mut expected_payload, &JavaMinecraftVersion::V_1_21_11)?;
 
         assert_eq!(buffer, expected_payload);
+        Ok(())
+    }
+
+    /// The new process of a hot restart keeps writing to the same encrypted stream.
+    #[tokio::test]
+    async fn restored_encoder_continues_the_stream() -> Result<(), Box<dyn std::error::Error>> {
+        let key = [9u8; 16];
+        let mut stream = Vec::new();
+        let mut encoder = TCPNetworkEncoder::new(&mut stream);
+        encoder.set_encryption(&key, &key)?;
+        encoder.set_compression((4, 6));
+        encoder.write_packet(b"\x01before"[..].into()).await?;
+        let (writer, state) = encoder.into_parts();
+        let mut encoder = TCPNetworkEncoder::new(writer);
+        encoder.restore(&state)?;
+        encoder.write_packet(b"\x02after"[..].into()).await?;
+
+        let mut decoder = TCPNetworkDecoder::new(&stream[..]);
+        decoder.set_encryption(&key, &key)?;
+        decoder.set_compression(4);
+        assert_eq!(&decoder.get_raw_packet().await?.payload[..], b"before");
+        assert_eq!(&decoder.get_raw_packet().await?.payload[..], b"after");
         Ok(())
     }
 
