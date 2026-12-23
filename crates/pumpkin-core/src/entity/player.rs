@@ -11112,13 +11112,12 @@ impl InventoryPlayer for Player {
     }
 
     fn award_experience(&self, amount: i32) {
-        debug!("Player::award_experience called with amount={amount}");
         if amount > 0 {
-            debug!("Player: adding {amount} experience points");
-            let player = self.world().get_player_by_uuid(self.gameprofile.id);
-            if let Some(player) = player {
-                player.add_experience_points(amount);
-            }
+            crate::entity::experience_orb::ExperienceOrbEntity::spawn(
+                &self.world(),
+                self.position(),
+                amount as u32,
+            );
         }
     }
 

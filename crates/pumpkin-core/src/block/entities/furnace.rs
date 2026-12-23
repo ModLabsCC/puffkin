@@ -65,3 +65,27 @@ impl_inventory_for_cooking!(FurnaceBlockEntity, CookingRecipeKind::Smelting);
 impl_clearable_for_cooking!(FurnaceBlockEntity);
 impl_property_delegate_for_cooking!(FurnaceBlockEntity);
 impl_experience_container_for_cooking!(FurnaceBlockEntity);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_smelted_item_can_award_experience() {
+        const RECIPE: &str = "minecraft:iron_ingot_from_smelting_raw_iron";
+        let furnace = FurnaceBlockEntity::new(BlockPos::new(0, 0, 0));
+        let total: i32 = (0..200)
+            .map(|_| {
+                furnace
+                    .recipes_used
+                    .lock()
+                    .expect("the lock is not poisoned")
+                    .insert(RECIPE.to_string(), 1);
+                furnace.extract_experience_from_recipes()
+            })
+            .sum();
+        // 0.7 points per ingot
+        assert!((90..=190).contains(&total), "{total}");
+        assert_eq!(furnace.extract_experience_from_recipes(), 0);
+    }
+}

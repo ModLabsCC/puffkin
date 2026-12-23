@@ -120,24 +120,23 @@ macro_rules! impl_cooking_block_entity_base {
             }
 
             fn extract_experience_from_recipes(&self) -> i32 {
-                // Calculate total XP from tracked recipes and clear the map (vanilla behavior)
-                let mut recipes = self
-                    .recipes_used
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let mut total_xp = 0;
-                for (recipe_id, count) in recipes.iter() {
-                    // Look up the recipe's XP value
-                    if let Some(xp) = pumpkin_data::recipes::get_recipe_experience(recipe_id) {
-                        let amount = xp * (*count as f32);
-                        total_xp += amount.floor() as i32;
-                        if rand::random::<f32>() < amount.fract() {
-                            total_xp += 1;
-                        }
-                    }
-                }
-                recipes.clear();
-                total_xp
+                let recipes = std::mem::take(
+                    &mut *self
+                        .recipes_used
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner),
+                );
+                // Vanilla `createExperience`: the fraction left over per recipe is the chance of one
+                // more point.
+                recipes
+                    .iter()
+                    .filter_map(|(recipe_id, count)| {
+                        let xp = pumpkin_data::recipes::get_recipe_experience(recipe_id)?;
+                        let reward = xp * (*count as f32);
+                        let extra = rand::random::<f32>() < reward.fract();
+                        Some(reward as i32 + i32::from(extra))
+                    })
+                    .sum()
             }
 
             fn can_accept_recipe_output(

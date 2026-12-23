@@ -205,7 +205,7 @@ pub trait InventoryPlayer: Send + Sync {
     /// Sends an equipment change packet.
     fn enqueue_equipment_change(&self, slot: &EquipmentSlot, stack: &ItemStack);
 
-    /// Awards experience points to the player (used for furnace smelting, etc.)
+    /// Spawns experience orbs at the player (used for furnace smelting).
     fn award_experience(&self, amount: i32);
 
     /// Increments a statistic for the player.

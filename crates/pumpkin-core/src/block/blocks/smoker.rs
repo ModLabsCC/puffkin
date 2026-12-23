@@ -126,8 +126,7 @@ impl BlockBehaviour for SmokerBlock {
         {
             let xp = experience_container.extract_experience();
             if xp > 0 {
-                let pos = args.position.to_f64();
-                ExperienceOrbEntity::spawn(args.world, pos, xp as u32);
+                ExperienceOrbEntity::spawn(args.world, args.position.to_centered_f64(), xp as u32);
             }
         }
         args.world.remove_block_entity(args.position);
