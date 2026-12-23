@@ -710,8 +710,9 @@ impl TrackedEntity {
 
     fn broadcast_to_player(&self, player: &Player) -> bool {
         self.entity.get_player().is_none_or(|target_player| {
-            player.gamemode.load() == GameMode::Spectator
-                || target_player.gamemode.load() != GameMode::Spectator
+            player.can_see(&target_player.gameprofile.id)
+                && (player.gamemode.load() == GameMode::Spectator
+                    || target_player.gamemode.load() != GameMode::Spectator)
         })
     }
 
@@ -1693,6 +1694,14 @@ impl TrackedEntity {
         if self.retired.load(Relaxed) || self.entity.get_entity().is_removed() {
             return None;
         }
+        // `Player::hide_player` may have run since the visibility check, and found no pairing.
+        if self
+            .entity
+            .get_player()
+            .is_some_and(|target| !player.can_see(&target.gameprofile.id))
+        {
+            return None;
+        }
         let Entry::Vacant(entry) = viewers.entry(player.gameprofile.id) else {
             return None;
         };
@@ -2207,6 +2216,36 @@ mod tests {
                     .await?
             );
         }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn hidden_players_are_despawned_and_stay_unpaired_until_shown()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (target, _target_peer) = java_sound_recipient(&server, &world, "Hidden")?;
+        let (viewer, _viewer_peer) = java_sound_recipient(&server, &world, "Viewer")?;
+        let entity: Arc<dyn EntityBase> = target.clone();
+        world.entity_tracker.add_entity(&entity, &world);
+        let tracked = world
+            .entity_tracker
+            .get_tracked_entity(target.entity_id())
+            .ok_or("Target is not tracked")?;
+        let seen = || tracked.is_seen_by(&viewer.gameprofile.id);
+
+        tracked.add_pairing(&viewer);
+        assert!(seen());
+        viewer.hide_player(&target);
+        assert!(!seen());
+        tracked.add_pairing(&viewer);
+        assert!(!seen());
+        viewer.show_player(&target);
+        tracked.add_pairing(&viewer);
+        assert!(seen());
+
+        server.shutdown().await;
         Ok(())
     }
 

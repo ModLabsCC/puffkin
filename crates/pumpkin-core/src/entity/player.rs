@@ -5422,19 +5422,40 @@ impl Player {
         self.respawn_location.load()
     }
 
-    pub fn hide_player(&self, other_id: uuid::Uuid) {
+    /// Hides `other` from this player and despawns it on the client. The tab list entry stays.
+    pub fn hide_player(self: &Arc<Self>, other: &Arc<Self>) {
+        if Arc::ptr_eq(self, other) {
+            return;
+        }
+        let other_id = other.gameprofile.id;
         self.hidden_players
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(other_id);
+        if let Some(tracked) = other
+            .world()
+            .entity_tracker
+            .get_tracked_entity(other.entity_id())
+        {
+            tracked.remove_player(self);
+        }
         self.update_voice_visibility(other_id);
     }
 
-    pub fn show_player(&self, other_id: uuid::Uuid) {
+    /// Reverts [`Self::hide_player`] and spawns `other` again if it is in range.
+    pub fn show_player(self: &Arc<Self>, other: &Arc<Self>) {
+        let other_id = other.gameprofile.id;
         self.hidden_players
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&other_id);
+        let world = other.world();
+        // The tracker does not check that the viewer is in its world.
+        if Arc::ptr_eq(&world, &self.world())
+            && let Some(tracked) = world.entity_tracker.get_tracked_entity(other.entity_id())
+        {
+            tracked.update_player(self, &world);
+        }
         self.update_voice_visibility(other_id);
     }
 
