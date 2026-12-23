@@ -13,9 +13,10 @@ cache="$HOME/.cache/blazekin-ci"
 out="$PWD/target/jenkins"
 mkdir -p "$cache" "$out"
 
-# The node also hosts running servers. The limits keep builds from starving them.
+# The node also hosts running servers. They get the CPU first, and if the node runs out of memory
+# the build is killed instead of a server.
 docker run --rm --init \
     --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
-    --cpus 6 --memory 15g --memory-swap 15g --pids-limit 4096 \
+    --cpus 12 --cpu-shares 256 --memory 24g --memory-swap 24g --oom-score-adj 1000 --pids-limit 4096 \
     --volume "$PWD:/src:ro" --volume "$out:/out" --volume "$cache:/cache" \
     rust:1.100.1-bookworm /src/ci/build.sh

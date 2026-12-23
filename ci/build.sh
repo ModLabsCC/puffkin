@@ -7,8 +7,8 @@ export HOME=/cache CARGO_HOME=/cache/cargo RUSTUP_HOME=/cache/rustup CARGO_TARGE
 export PATH="$CARGO_HOME/bin:$PATH"
 export RUSTUP_TOOLCHAIN="$RUST_VERSION"
 export RUSTFLAGS=-Dwarnings CARGO_INCREMENTAL=0
-# One compiler process can need several GB. More jobs run into the container's memory limit.
-export CARGO_BUILD_JOBS=2
+# One compiler process can need 8 GB. More jobs run into the container's memory limit.
+export CARGO_BUILD_JOBS=3
 # Fat LTO is too slow and memory hungry to run on every push.
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 
@@ -20,35 +20,50 @@ rustup toolchain install "$RUSTUP_TOOLCHAIN" --no-self-update --profile minimal 
     --component clippy,rustfmt --target wasm32-wasip3
 cargo install --locked cargo-nextest@0.9.154
 
-# Cargo goes by timestamps. Cloning after taking the lock makes every source newer than the
-# previous build, which may have been another branch.
-git clone --quiet --shared /src /tmp/blazekin
-cd /tmp/blazekin
+# Cargo goes by timestamps. The checkout stays in the cache and git only writes files that differ
+# from the previous build, so crates without changes are not compiled again.
+# A killed build can leave git locks behind. Nothing else uses this checkout.
+rm -f /cache/src/.git/*.lock
+git init --quiet /cache/src
+cd /cache/src
+git fetch --quiet --depth 1 /src HEAD
+# Checkout would rewrite files that only got a new timestamp.
+git update-index -q --refresh || true
+git checkout --quiet --force --detach FETCH_HEAD
+git clean --quiet -ffdx --exclude=/assets/datapack
 
 cargo fmt --check
 
-# Without this directory, the pumpkin-data build script downloads the vanilla server jar.
-# Its hash is part of the name because the script sets the Minecraft version.
-vanilla="/cache/vanilla-$(sha256sum < crates/pumpkin-data/build.rs | cut -c1-16)"
-if [ -d "$vanilla" ]; then
-    mkdir -p assets/datapack/data
-    cp -R "$vanilla" assets/datapack/data/minecraft
+# The pumpkin-data build script only downloads the vanilla datapack when it runs and finds none,
+# so start over when the Minecraft version or the bundled tags change, or a download was cut short.
+datapack=$(git rev-parse HEAD:crates/pumpkin-data/build.rs HEAD:assets/conventional_tags)
+if [ "$(cat .git/datapack 2>/dev/null)" != "$datapack" ]; then
+    rm -rf assets/datapack .git/datapack
+    touch crates/pumpkin-data/build.rs
 fi
-cargo clippy --locked --workspace --all-targets --all-features --keep-going
-if [ ! -d "$vanilla" ]; then
-    rm -rf /cache/vanilla-*
-    cp -R assets/datapack/data/minecraft /cache/vanilla-new
-    mv /cache/vanilla-new "$vanilla"
-fi
+# Each compiler for pumpkin-data needs 8 GB. This test only needs that crate, so building it first
+# keeps the release build from adding a third one to the two that check and compile the crate.
+cargo clippy --locked --workspace --all-features --test recipe_matching
+printf '%s\n' "$datapack" > .git/datapack
+cargo test --locked --workspace --no-run --test recipe_matching
 
+cargo build --locked --release --jobs 6 -p pumpkin --bin blazekin > /tmp/release.log 2>&1 &
+release=$!
+cargo clippy --locked --workspace --all-targets --all-features --keep-going
+cargo nextest run --locked --workspace --profile ci --no-run
+cargo test --locked --workspace --doc
+built=yes
+wait "$release" || built=no
+cat /tmp/release.log
+[ "$built" = yes ]
+
+# Some tests measure CPU time, so they run after all compilers are done.
 # Jenkins needs the report for failed tests too, so copy it before stopping.
 tests=passed
 cargo nextest run --locked --workspace --profile ci || tests=failed
 cp target/nextest/ci/junit.xml /out/
 [ "$tests" = passed ]
-cargo test --locked --workspace --doc
 
-cargo build --locked --release -p pumpkin --bin blazekin
 install -m 755 "$CARGO_TARGET_DIR/release/blazekin" /out/blazekin-X64-Linux
 cd /out
 sha256sum blazekin-X64-Linux > blazekin-X64-Linux.sha256

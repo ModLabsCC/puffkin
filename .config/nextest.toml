@@ -3,3 +3,8 @@ fail-fast = false
 
 [profile.ci.junit]
 path = "junit.xml"
+
+# These tests measure CPU time and fail when other tests compete for it.
+[[profile.ci.overrides]]
+filter = "package(pumpkin-profiler)"
+threads-required = "num-test-threads"
