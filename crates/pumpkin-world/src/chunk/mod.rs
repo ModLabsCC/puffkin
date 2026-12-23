@@ -186,6 +186,9 @@ pub struct ChunkData {
     /// map data that nothing here can regenerate.
     pub preserved_tags: std::sync::Mutex<NbtCompound>,
     pub structure_spawn_bounds: StructureSpawnCache,
+    /// Set on the placeholder of a stored chunk that could not be read. It must never be
+    /// written back over the copy on disk.
+    pub read_failed: AtomicBool,
 }
 
 pub struct ChunkEntityData {
@@ -199,6 +202,10 @@ pub struct ChunkEntityData {
     pub live: AtomicBool,
 
     pub dirty: AtomicBool,
+
+    /// Set on the placeholder of a stored chunk that could not be read. It must never be
+    /// written back over the copy on disk.
+    pub read_failed: AtomicBool,
 }
 
 impl ChunkEntityData {
@@ -937,6 +944,7 @@ impl ChunkData {
             sky_light_height_cache: std::sync::atomic::AtomicU32::new(0),
             preserved_tags: std::sync::Mutex::new(NbtCompound::new()),
             structure_spawn_bounds: arc_swap::ArcSwapOption::empty(),
+            read_failed: AtomicBool::new(false),
         }
     }
 

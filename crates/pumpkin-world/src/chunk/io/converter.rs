@@ -745,6 +745,7 @@ mod tests {
             sky_light_height_cache: AtomicU32::new(0),
             preserved_tags: Mutex::new(NbtCompound::default()),
             structure_spawn_bounds: arc_swap::ArcSwapOption::empty(),
+            read_failed: AtomicBool::new(false),
         };
         chunk.set_custom_data("test_ns", "flag", NbtTag::Int(99));
         // A root tag Pumpkin does not model, like vanilla's `carving_mask`.

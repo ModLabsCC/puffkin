@@ -136,7 +136,7 @@ impl Dirtiable for ChunkData {
 
     #[inline]
     fn is_dirty(&self) -> bool {
-        self.dirty.load(Ordering::Relaxed)
+        !self.read_failed.load(Ordering::Relaxed) && self.dirty.load(Ordering::Relaxed)
     }
 }
 
@@ -1092,6 +1092,7 @@ impl ChunkData {
             sky_light_height_cache: std::sync::atomic::AtomicU32::new(0),
             preserved_tags: std::sync::Mutex::new(preserved_root_tags(&root_tag)),
             structure_spawn_bounds: arc_swap::ArcSwapOption::empty(),
+            read_failed: AtomicBool::new(false),
         })
     }
 
@@ -2125,6 +2126,7 @@ impl ChunkData {
             sky_light_height_cache: std::sync::atomic::AtomicU32::new(0),
             preserved_tags: std::sync::Mutex::new(preserved_tags),
             structure_spawn_bounds: arc_swap::ArcSwapOption::empty(),
+            read_failed: AtomicBool::new(false),
         })
     }
 
@@ -2225,7 +2227,7 @@ impl Dirtiable for ChunkEntityData {
 
     #[inline]
     fn is_dirty(&self) -> bool {
-        self.dirty.load(Ordering::Relaxed)
+        !self.read_failed.load(Ordering::Relaxed) && self.dirty.load(Ordering::Relaxed)
     }
 }
 
@@ -2324,6 +2326,7 @@ impl ChunkEntityData {
             data: std::sync::Mutex::new(entities),
             live: AtomicBool::new(false),
             dirty: AtomicBool::new(upgraded),
+            read_failed: AtomicBool::new(false),
         })
     }
 

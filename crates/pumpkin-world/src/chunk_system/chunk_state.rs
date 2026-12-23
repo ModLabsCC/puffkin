@@ -316,6 +316,7 @@ impl Chunk {
                 sky_light_height_cache: std::sync::atomic::AtomicU32::new(0),
                 preserved_tags: Mutex::new(NbtCompound::new()),
                 structure_spawn_bounds: arc_swap::ArcSwapOption::empty(),
+                read_failed: AtomicBool::new(false),
             })),
         ) {
             Self::Proto(proto) => proto,
@@ -405,6 +406,7 @@ impl Chunk {
             sky_light_height_cache: std::sync::atomic::AtomicU32::new(proto_chunk.sky_light_height),
             preserved_tags: Mutex::new(proto_chunk.preserved_tags),
             structure_spawn_bounds,
+            read_failed: AtomicBool::new(false),
         };
 
         // Worldgen already computed the cut -> persist it right away so the
