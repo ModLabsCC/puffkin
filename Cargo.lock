@@ -3492,6 +3492,7 @@ name = "pumpkin-protocol"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "aes 0.9.4",
+ "arc-swap",
  "aws-lc-rs",
  "base64 0.23.1",
  "bitflags 2.13.2",

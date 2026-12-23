@@ -39,6 +39,7 @@ use pumpkin_world::world::WorldPortalExt;
 use pumpkin_world::world_info::data_files::read_world_gen_settings;
 use tracing::{debug, error, info, warn};
 
+use pumpkin_protocol::codec::synced_registries::SyncedRegistries;
 use pumpkin_protocol::codec::var_int::VarInt;
 use pumpkin_protocol::java::client::login::CEncryptionRequest;
 use pumpkin_protocol::java::client::play::{
@@ -1144,17 +1145,14 @@ impl Server {
     /// name elements by their id in those registries. None while the packs are reloading.
     pub(crate) fn synced_registries_and_tags(
         &self,
-    ) -> Option<(
-        Vec<pumpkin_data::registry::Registry>,
-        pumpkin_data::loaded_tags::Snapshot,
-    )> {
+    ) -> Option<(Arc<SyncedRegistries>, pumpkin_data::loaded_tags::Snapshot)> {
         let _loaded = match self.datapack_reload.try_read() {
             Ok(loaded) => loaded,
             Err(TryLockError::Poisoned(err)) => err.into_inner(),
             Err(TryLockError::WouldBlock) => return None,
         };
         Some((
-            self.datapack_manager.get_all_synced_registries(),
+            self.datapack_manager.synced_registries(),
             pumpkin_data::loaded_tags::snapshot(),
         ))
     }

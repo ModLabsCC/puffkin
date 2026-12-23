@@ -231,7 +231,8 @@ fn configuration_fingerprint(server: &Server) -> String {
         hash_bytes(&mut hash, feature.as_bytes());
     }
     // Datapack registries are in another order in every process, which clients do not notice.
-    let mut registries = server.datapack_manager.get_all_synced_registries();
+    let synced = server.datapack_manager.synced_registries();
+    let mut registries: Vec<_> = synced.registries().iter().collect();
     registries.sort_unstable_by(|a, b| a.registry_id.cmp(&b.registry_id));
     for registry in registries {
         hash_bytes(&mut hash, registry.registry_id.as_bytes());

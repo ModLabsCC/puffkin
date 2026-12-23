@@ -651,10 +651,21 @@ impl DataComponentImpl for CushionColorImpl {
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum BannerPatternHolder {
     Reference(BannerPattern),
+    /// The key of an entry that a datapack adds to the registry.
+    Datapack(Identifier),
     Inline {
         asset_id: Identifier,
         translation_key: String,
     },
+}
+
+impl BannerPatternHolder {
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        BannerPattern::from_name(key)
+            .map(Self::Reference)
+            .or_else(|| Identifier::parse(key).ok().map(Self::Datapack))
+    }
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -680,7 +691,7 @@ impl BannerPatternsImpl {
         for tag in list {
             let layer = tag.extract_compound()?;
             let pattern = match layer.get("pattern")? {
-                NbtTag::String(id) => BannerPatternHolder::Reference(BannerPattern::from_name(id)?),
+                NbtTag::String(id) => BannerPatternHolder::from_key(id)?,
                 NbtTag::Compound(value) => BannerPatternHolder::Inline {
                     asset_id: Identifier::parse(value.get_string("asset_id")?).ok()?,
                     translation_key: value.get_string("translation_key")?.to_owned(),
@@ -702,6 +713,9 @@ impl DataComponentImpl for BannerPatternsImpl {
             match &layer.pattern {
                 BannerPatternHolder::Reference(pattern) => {
                     compound.put_string("pattern", format!("minecraft:{}", pattern.to_name()));
+                }
+                BannerPatternHolder::Datapack(key) => {
+                    compound.put_string("pattern", key.to_string());
                 }
                 BannerPatternHolder::Inline {
                     asset_id,

@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 
+use crate::codec::synced_registries::SyncedRegistries;
 use crate::codec::var_int::VarInt;
 use crate::ser::{NetworkReadExt, NetworkWriteExt, ReadingError, WritingError};
 use pumpkin_data::Enchantment;
@@ -11,8 +12,6 @@ use pumpkin_data::data_component_impl::*;
 use pumpkin_data::effect::StatusEffect;
 use pumpkin_data::entity::EntityType;
 use pumpkin_data::sound::Sound;
-use pumpkin_data::trim_material::TrimMaterial;
-use pumpkin_data::trim_pattern::TrimPattern;
 use pumpkin_nbt::{serializer::NbtWriteHelperJava, tag::NbtTag};
 use pumpkin_util::version::JavaMinecraftVersion;
 
@@ -243,6 +242,28 @@ pub(crate) trait DataComponentCodec<Impl: DataComponentImpl> {
     fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Impl, ReadingError>;
 }
 
+/// A component that names entries of synced registries, which datapacks can extend.
+pub(crate) trait SyncedComponentCodec: Sized {
+    fn serialize_with(
+        &self,
+        seq: &mut impl NetworkWriteExt,
+        registries: &SyncedRegistries,
+    ) -> Result<(), WritingError>;
+    fn deserialize_with(
+        seq: &mut impl NetworkReadExt,
+        registries: &SyncedRegistries,
+    ) -> Result<Self, ReadingError>;
+}
+
+impl<T: SyncedComponentCodec + DataComponentImpl> DataComponentCodec<Self> for T {
+    fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
+        self.serialize_with(seq, &SyncedRegistries::server())
+    }
+    fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
+        Self::deserialize_with(seq, &SyncedRegistries::server())
+    }
+}
+
 impl DataComponentCodec<Self> for MaxStackSizeImpl {
     fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
         seq.write_var_int(&VarInt::from(self.size))
@@ -292,7 +313,7 @@ impl DataComponentCodec<Self> for EnchantmentsImpl {
         }
         let mut enc = Vec::with_capacity(len);
         for _ in 0..len {
-            let id = seq.get_var_int()?.0 as u8;
+            let id = u8::try_from(seq.get_var_int()?.0).ok();
             let level = seq.get_var_int()?.0;
             if !(1..=MAX_ENCHANTMENT_LEVEL).contains(&level) {
                 return Err(ReadingError::Message(format!(
@@ -300,9 +321,10 @@ impl DataComponentCodec<Self> for EnchantmentsImpl {
                 )));
             }
             enc.push((
-                Enchantment::from_id(id).ok_or(ReadingError::Message(
-                    "EnchantmentsImpl Enchantment VarInt Incorrect!".into(),
-                ))?,
+                id.and_then(Enchantment::from_id)
+                    .ok_or(ReadingError::Message(
+                        "EnchantmentsImpl Enchantment VarInt Incorrect!".into(),
+                    ))?,
                 level,
             ));
         }
@@ -879,7 +901,7 @@ impl DataComponentCodec<Self> for StoredEnchantmentsImpl {
 
         let mut stored_enchantments = Vec::with_capacity(len);
         for _ in 0..len {
-            let id = seq.get_var_int()?.0 as u8;
+            let id = u8::try_from(seq.get_var_int()?.0).ok();
             let level = seq.get_var_int()?.0;
             if !(1..=MAX_ENCHANTMENT_LEVEL).contains(&level) {
                 return Err(ReadingError::Message(format!(
@@ -887,9 +909,10 @@ impl DataComponentCodec<Self> for StoredEnchantmentsImpl {
                 )));
             }
             stored_enchantments.push((
-                Enchantment::from_id(id).ok_or(ReadingError::Message(
-                    "StoredEnchantmentsImpl Enchantment VarInt Incorrect!".into(),
-                ))?,
+                id.and_then(Enchantment::from_id)
+                    .ok_or(ReadingError::Message(
+                        "StoredEnchantmentsImpl Enchantment VarInt Incorrect!".into(),
+                    ))?,
                 level,
             ));
         }
@@ -1338,8 +1361,10 @@ fn deserialize_item_stack_template(
 ) -> Result<pumpkin_data::item_stack::ItemStack, ReadingError> {
     const MAX_COMPONENTS: i32 = 256;
 
-    let item_id = seq.get_var_int()?.0 as u16;
-    let item = pumpkin_data::item::Item::from_id(item_id)
+    let item_id = seq.get_var_int()?.0;
+    let item = u16::try_from(item_id)
+        .ok()
+        .and_then(pumpkin_data::item::Item::from_id)
         .ok_or_else(|| ReadingError::Message(format!("Unknown item ID: {item_id}")))?;
     if item == &pumpkin_data::item::Item::AIR {
         return Err(ReadingError::Message(
@@ -1380,7 +1405,9 @@ fn deserialize_item_stack_template(
 
     for _ in 0..num_to_add {
         let id_val = seq.get_var_int()?.0;
-        let id = DataComponent::try_from_id(id_val as u8)
+        let id = u8::try_from(id_val)
+            .ok()
+            .and_then(DataComponent::try_from_id)
             .ok_or_else(|| ReadingError::Message(format!("Unknown component ID: {id_val}")))?;
 
         let component_impl = deserialize(id, seq)?;
@@ -1389,7 +1416,9 @@ fn deserialize_item_stack_template(
 
     for _ in 0..num_to_remove {
         let id_val = seq.get_var_int()?.0;
-        let id = DataComponent::try_from_id(id_val as u8)
+        let id = u8::try_from(id_val)
+            .ok()
+            .and_then(DataComponent::try_from_id)
             .ok_or_else(|| ReadingError::Message("Unknown component ID".into()))?;
         patch.push((id, None));
     }
@@ -1467,68 +1496,89 @@ fn unknown_variant(component: &str, value: &str) -> WritingError {
     WritingError::Message(format!("unknown {component} value {value}"))
 }
 
-/// Vanilla `ByteBufCodecs.holderRegistry`: the entry's id in the synced registry.
+/// The entry's id in the synced registry. The first entry stands in for one whose datapack was
+/// removed, because an error would drop the whole packet.
+fn synced_id(registries: &SyncedRegistries, registry: &str, key: &str) -> i32 {
+    registries.entry_id(registry, key).unwrap_or(0)
+}
+
+fn synced_key<'a>(
+    registries: &'a SyncedRegistries,
+    registry: &str,
+    id: i32,
+) -> Result<&'a str, ReadingError> {
+    registries
+        .entry_key(registry, id)
+        .ok_or_else(|| ReadingError::Message(format!("unknown {registry} id {id}")))
+}
+
+/// The id is sent plus `$offset`: 0 for vanilla's `ByteBufCodecs.holderRegistry`, 1 for
+/// `ByteBufCodecs.holder`, where 0 announces an inline value.
 macro_rules! codec_registry_variant {
-    ($struct_name:ident, $variant:ty) => {
-        impl DataComponentCodec<Self> for $struct_name {
-            fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-                let variant = <$variant>::from_name(&self.value)
-                    .ok_or_else(|| unknown_variant(stringify!($struct_name), &self.value))?;
-                let id = i32::try_from(variant.id())
-                    .map_err(|_| unknown_variant(stringify!($struct_name), &self.value))?;
-                seq.write_var_int(&VarInt(id))
+    ($struct_name:ident, $field:ident, $registry:literal, $offset:literal) => {
+        impl SyncedComponentCodec for $struct_name {
+            fn serialize_with(
+                &self,
+                seq: &mut impl NetworkWriteExt,
+                registries: &SyncedRegistries,
+            ) -> Result<(), WritingError> {
+                let id = synced_id(registries, $registry, &self.$field);
+                seq.write_var_int(&VarInt(id + $offset))
             }
-            fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-                let id = seq.get_var_int()?.0;
-                let variant = usize::try_from(id)
-                    .ok()
-                    .and_then(|id| <$variant>::all().get(id))
-                    .ok_or_else(|| {
-                        ReadingError::Message(format!(
-                            "unknown {} id {id}",
-                            stringify!($struct_name)
-                        ))
-                    })?;
+            fn deserialize_with(
+                seq: &mut impl NetworkReadExt,
+                registries: &SyncedRegistries,
+            ) -> Result<Self, ReadingError> {
+                let id = seq.get_var_int()?.0.saturating_sub($offset);
+                let key = synced_key(registries, $registry, id)?;
                 Ok(Self {
-                    value: Cow::Owned(format!("minecraft:{}", variant.to_name())),
+                    $field: Cow::Owned(key.to_owned()),
                 })
             }
         }
     };
 }
 
-codec_registry_variant!(WolfVariantImpl, pumpkin_data::wolf_variant::WolfVariant);
+codec_registry_variant!(WolfVariantImpl, value, "minecraft:wolf_variant", 0);
 codec_registry_variant!(
     WolfSoundVariantImpl,
-    pumpkin_data::wolf_sound_variant::WolfSoundVariant
+    value,
+    "minecraft:wolf_sound_variant",
+    0
 );
-codec_registry_variant!(PigVariantImpl, pumpkin_data::pig_variant::PigVariant);
-codec_registry_variant!(
-    PigSoundVariantImpl,
-    pumpkin_data::pig_sound_variant::PigSoundVariant
-);
-codec_registry_variant!(CowVariantImpl, pumpkin_data::cow_variant::CowVariant);
-codec_registry_variant!(
-    CowSoundVariantImpl,
-    pumpkin_data::cow_sound_variant::CowSoundVariant
-);
-codec_registry_variant!(
-    ChickenVariantImpl,
-    pumpkin_data::chicken_variant::ChickenVariant
-);
+codec_registry_variant!(PigVariantImpl, value, "minecraft:pig_variant", 0);
+codec_registry_variant!(PigSoundVariantImpl, value, "minecraft:pig_sound_variant", 0);
+codec_registry_variant!(CowVariantImpl, value, "minecraft:cow_variant", 0);
+codec_registry_variant!(CowSoundVariantImpl, value, "minecraft:cow_sound_variant", 0);
+codec_registry_variant!(ChickenVariantImpl, value, "minecraft:chicken_variant", 0);
 codec_registry_variant!(
     ChickenSoundVariantImpl,
-    pumpkin_data::chicken_sound_variant::ChickenSoundVariant
+    value,
+    "minecraft:chicken_sound_variant",
+    0
 );
 codec_registry_variant!(
     ZombieNautilusVariantImpl,
-    pumpkin_data::zombie_nautilus_variant::ZombieNautilusVariant
+    value,
+    "minecraft:zombie_nautilus_variant",
+    0
 );
-codec_registry_variant!(FrogVariantImpl, pumpkin_data::frog_variant::FrogVariant);
-codec_registry_variant!(CatVariantImpl, pumpkin_data::cat_variant::CatVariant);
+codec_registry_variant!(FrogVariantImpl, value, "minecraft:frog_variant", 0);
+codec_registry_variant!(CatVariantImpl, value, "minecraft:cat_variant", 0);
+codec_registry_variant!(CatSoundVariantImpl, value, "minecraft:cat_sound_variant", 0);
 codec_registry_variant!(
-    CatSoundVariantImpl,
-    pumpkin_data::cat_sound_variant::CatSoundVariant
+    ProvidesPotteryPatternImpl,
+    pattern,
+    "minecraft:decorated_pot_pattern",
+    0
+);
+codec_registry_variant!(PaintingVariantImpl, value, "minecraft:painting_variant", 1);
+codec_registry_variant!(InstrumentImpl, instrument, "minecraft:instrument", 1);
+codec_registry_variant!(
+    ProvidesTrimMaterialImpl,
+    material,
+    "minecraft:trim_material",
+    1
 );
 
 impl DataComponentCodec<Self> for VillagerVariantImpl {
@@ -1541,30 +1591,6 @@ impl DataComponentCodec<Self> for VillagerVariantImpl {
         let id = seq.get_var_int()?.0;
         let variant = pumpkin_data::villager::VillagerType::from_i32(id)
             .ok_or_else(|| ReadingError::Message(format!("unknown VillagerVariantImpl id {id}")))?;
-        Ok(Self {
-            value: Cow::Owned(format!("minecraft:{}", variant.to_name())),
-        })
-    }
-}
-
-/// Vanilla `ByteBufCodecs.holder`: 0 for an inline value, otherwise the registry id plus one.
-impl DataComponentCodec<Self> for PaintingVariantImpl {
-    fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        let variant = pumpkin_data::painting_variant::PaintingVariant::from_name(&self.value)
-            .ok_or_else(|| unknown_variant("PaintingVariantImpl", &self.value))?;
-        let id = i32::try_from(variant.id())
-            .map_err(|_| unknown_variant("PaintingVariantImpl", &self.value))?;
-        seq.write_var_int(&VarInt(id + 1))
-    }
-    fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        let id = seq.get_var_int()?.0;
-        let variant = id
-            .checked_sub(1)
-            .and_then(|id| usize::try_from(id).ok())
-            .and_then(|id| pumpkin_data::painting_variant::PaintingVariant::all().get(id))
-            .ok_or_else(|| {
-                ReadingError::Message(format!("unsupported PaintingVariantImpl holder {id}"))
-            })?;
         Ok(Self {
             value: Cow::Owned(format!("minecraft:{}", variant.to_name())),
         })
@@ -1688,8 +1714,10 @@ impl DataComponentCodec<Self> for DamageTypeImpl {
     }
 
     fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        let id = seq.get_var_int()?.0 as u8;
-        let damage_type = pumpkin_data::damage::DamageType::from_id(id)
+        let id = seq.get_var_int()?.0;
+        let damage_type = u8::try_from(id)
+            .ok()
+            .and_then(pumpkin_data::damage::DamageType::from_id)
             .ok_or_else(|| ReadingError::Message(format!("Invalid DamageType id {id}")))?;
         Ok(Self { damage_type })
     }
@@ -1811,10 +1839,12 @@ fn deserialize_adventure_predicate(seq: &mut impl NetworkReadExt) -> Result<NbtT
         }
         let exact_len = seq.get_var_int()?.0;
         for _ in 0..exact_len {
-            let comp_id = seq.get_var_int()?.0 as u8;
-            if let Some(comp) = DataComponent::try_from_id(comp_id) {
-                let _ = deserialize(comp, seq)?;
-            }
+            let comp_id = seq.get_var_int()?.0;
+            let comp = u8::try_from(comp_id)
+                .ok()
+                .and_then(DataComponent::try_from_id)
+                .ok_or_else(|| ReadingError::Message(format!("Unknown component ID: {comp_id}")))?;
+            let _ = deserialize(comp, seq)?;
         }
         let partial_len = seq.get_var_int()?.0;
         for _ in 0..partial_len {
@@ -2690,42 +2720,40 @@ impl DataComponentCodec<Self> for WrittenBookContentImpl {
     }
 }
 
-fn read_holder_reference<T: Copy>(
-    seq: &mut impl NetworkReadExt,
-    entries: &[T],
-    kind: &str,
-) -> Result<T, ReadingError> {
-    // Not IdOr::read: it truncates to u16, so out-of-range ids would alias valid entries.
-    let id = seq.get_var_int()?.0;
-    if id == 0 {
-        return Err(ReadingError::Message(format!(
-            "Inline {kind} is not supported"
-        )));
-    }
-    usize::try_from(id)
-        .ok()
-        .and_then(|id| entries.get(id - 1))
-        .copied()
-        .ok_or_else(|| ReadingError::Message(format!("Unknown {kind} reference {id}")))
-}
+const TRIM_MATERIAL: &str = "minecraft:trim_material";
+const TRIM_PATTERN: &str = "minecraft:trim_pattern";
 
-impl DataComponentCodec<Self> for TrimImpl {
+impl SyncedComponentCodec for TrimImpl {
     // ArmorTrim.STREAM_CODEC: two ByteBufCodecs.holder values, written as registry id + 1.
-    fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        let material = self.material_enum().ok_or_else(|| {
-            WritingError::Message(format!("Unknown trim material {:?}", self.material))
-        })?;
-        let pattern = self.pattern_enum().ok_or_else(|| {
-            WritingError::Message(format!("Unknown trim pattern {:?}", self.pattern))
-        })?;
-        seq.write_var_int(&VarInt(material.id() as i32 + 1))?;
-        seq.write_var_int(&VarInt(pattern.id() as i32 + 1))
+    fn serialize_with(
+        &self,
+        seq: &mut impl NetworkWriteExt,
+        registries: &SyncedRegistries,
+    ) -> Result<(), WritingError> {
+        for (registry, value) in [
+            (TRIM_MATERIAL, &self.material),
+            (TRIM_PATTERN, &self.pattern),
+        ] {
+            let key = value.extract_string().ok_or_else(|| {
+                WritingError::Message(format!("unsupported {registry} value {value:?}"))
+            })?;
+            seq.write_var_int(&VarInt(synced_id(registries, registry, key) + 1))?;
+        }
+        Ok(())
     }
 
-    fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        let material = read_holder_reference(seq, TrimMaterial::all(), "trim material")?;
-        let pattern = read_holder_reference(seq, TrimPattern::all(), "trim pattern")?;
-        Ok(Self::new(material, pattern))
+    fn deserialize_with(
+        seq: &mut impl NetworkReadExt,
+        registries: &SyncedRegistries,
+    ) -> Result<Self, ReadingError> {
+        let mut read_key = |registry| -> Result<NbtTag, ReadingError> {
+            let id = seq.get_var_int()?.0.saturating_sub(1);
+            Ok(NbtTag::String(synced_key(registries, registry, id)?.into()))
+        };
+        Ok(Self {
+            material: read_key(TRIM_MATERIAL)?,
+            pattern: read_key(TRIM_PATTERN)?,
+        })
     }
 }
 
@@ -2824,70 +2852,6 @@ impl DataComponentCodec<Self> for BlockEntityDataImpl {
         };
         nbt.put_string("id", format!("minecraft:{type_name}"));
         Ok(Self { nbt })
-    }
-}
-
-impl DataComponentCodec<Self> for InstrumentImpl {
-    fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        // TODO: an instrument a data pack adds goes out as the first built-in one; its id is
-        // only in the server's dynamic registries.
-        let id = pumpkin_data::instrument::Instrument::from_name(&self.instrument)
-            .map_or(1, |inst| inst.id() as i32 + 1);
-        seq.write_var_int(&VarInt(id))
-    }
-
-    fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        let raw_id = seq.get_var_int()?.0;
-        let instrument = if raw_id <= 0 {
-            let _sound = crate::IdOr::<crate::SoundEvent>::read(seq, |r| {
-                let sound_name = r.get_str()?.to_string();
-                let range = r.get_option(NetworkReadExt::get_f32)?;
-                Ok(crate::SoundEvent { sound_name, range })
-            })
-            .map_err(|e| ReadingError::Message(format!("No sound: {e}")))?;
-            let _use_duration = seq.get_f32()?;
-            let _range = seq.get_f32()?;
-            let _description = seq.get_nbt_with_version(&JavaMinecraftVersion::V_26_4)?;
-            Cow::Borrowed("minecraft:ponder_goat_horn")
-        } else {
-            let idx = (raw_id - 1) as usize;
-            pumpkin_data::instrument::Instrument::all()
-                .get(idx)
-                .map_or(Cow::Borrowed("minecraft:ponder_goat_horn"), |inst| {
-                    Cow::Borrowed(inst.asset_id())
-                })
-        };
-        Ok(Self { instrument })
-    }
-}
-
-impl DataComponentCodec<Self> for ProvidesTrimMaterialImpl {
-    fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        let id = pumpkin_data::trim_material::TrimMaterial::from_name(&self.material)
-            .map_or(1, |mat| mat.id() as i32 + 1);
-        seq.write_var_int(&VarInt(id))
-    }
-
-    fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        let raw_id = seq.get_var_int()?.0;
-        let material = if raw_id <= 0 {
-            let _base_asset = seq.get_str()?;
-            let overrides_len = seq.get_var_int()?.0 as usize;
-            for _ in 0..overrides_len.min(256) {
-                let _key = seq.get_str()?;
-                let _val = seq.get_str()?;
-            }
-            let _description = seq.get_nbt_with_version(&JavaMinecraftVersion::V_26_4)?;
-            Cow::Borrowed("minecraft:quartz")
-        } else {
-            let idx = (raw_id - 1) as usize;
-            pumpkin_data::trim_material::TrimMaterial::all()
-                .get(idx)
-                .map_or(Cow::Borrowed("minecraft:quartz"), |mat| {
-                    Cow::Borrowed(mat.asset_id())
-                })
-        };
-        Ok(Self { material })
     }
 }
 
@@ -3155,13 +3119,30 @@ impl DataComponentCodec<Self> for NoteBlockSoundImpl {
     }
 }
 
-impl DataComponentCodec<Self> for BannerPatternsImpl {
-    fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
+const BANNER_PATTERN: &str = "minecraft:banner_pattern";
+
+impl SyncedComponentCodec for BannerPatternsImpl {
+    fn serialize_with(
+        &self,
+        seq: &mut impl NetworkWriteExt,
+        registries: &SyncedRegistries,
+    ) -> Result<(), WritingError> {
         seq.write_var_int(&VarInt::from(self.layers.len() as i32))?;
         for layer in &self.layers {
             match &layer.pattern {
                 BannerPatternHolder::Reference(pattern) => {
                     seq.write_var_int(&VarInt::from(pattern.id() as i32 + 1))?;
+                }
+                BannerPatternHolder::Datapack(key) => {
+                    let key = key.to_string();
+                    if let Some(id) = registries.entry_id(BANNER_PATTERN, &key) {
+                        seq.write_var_int(&VarInt(id + 1))?;
+                    } else {
+                        // Its datapack was removed, clients show a missing texture.
+                        seq.write_var_int(&VarInt(0))?;
+                        seq.write_string(&key)?;
+                        seq.write_string("")?;
+                    }
                 }
                 BannerPatternHolder::Inline {
                     asset_id,
@@ -3177,7 +3158,10 @@ impl DataComponentCodec<Self> for BannerPatternsImpl {
         Ok(())
     }
 
-    fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
+    fn deserialize_with(
+        seq: &mut impl NetworkReadExt,
+        registries: &SyncedRegistries,
+    ) -> Result<Self, ReadingError> {
         // A layer requires at least one byte each for the holder and dye.
         let len = read_count(seq, crate::MAX_PACKET_DATA_SIZE / 2)?;
         let mut layers = Vec::new();
@@ -3190,23 +3174,10 @@ impl DataComponentCodec<Self> for BannerPatternsImpl {
                     translation_key: seq.get_str()?.to_string(),
                 }
             } else {
-                let registry_id = holder_id
-                    .checked_sub(1)
-                    .and_then(|id| usize::try_from(id).ok())
-                    .ok_or_else(|| {
-                        ReadingError::Message(format!(
-                            "Invalid BannerPattern holder id {holder_id}"
-                        ))
-                    })?;
-                pumpkin_data::banner_pattern::BannerPattern::all()
-                    .get(registry_id)
-                    .copied()
-                    .map(BannerPatternHolder::Reference)
-                    .ok_or_else(|| {
-                        ReadingError::Message(format!(
-                            "Unknown BannerPattern registry id {registry_id}"
-                        ))
-                    })?
+                let key = synced_key(registries, BANNER_PATTERN, holder_id.saturating_sub(1))?;
+                BannerPatternHolder::from_key(key).ok_or_else(|| {
+                    ReadingError::Message(format!("invalid banner pattern key {key}"))
+                })?
             };
             let color = u8::try_from(seq.get_var_int()?.0)
                 .ok()
@@ -3500,27 +3471,6 @@ impl DataComponentCodec<Self> for MobVisibilityImpl {
             targeting_entity_types,
             visibility,
         })
-    }
-}
-
-impl DataComponentCodec<Self> for ProvidesPotteryPatternImpl {
-    fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        let id = pumpkin_data::decorated_pot_pattern::DecoratedPotPattern::from_name(&self.pattern)
-            .map_or(0, |p| p.id() as i32);
-        seq.write_var_int(&VarInt(id))
-    }
-
-    fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
-        let id = seq.get_var_int()?.0;
-        let pattern = usize::try_from(id)
-            .ok()
-            .and_then(|idx| {
-                pumpkin_data::decorated_pot_pattern::DecoratedPotPattern::all().get(idx)
-            })
-            .map_or(Cow::Borrowed("minecraft:angler"), |p| {
-                Cow::Owned(format!("minecraft:{}", p.to_name()))
-            });
-        Ok(Self { pattern })
     }
 }
 
@@ -4166,7 +4116,7 @@ mod tests {
 
     #[test]
     fn trim_rejects_out_of_range_material_references() {
-        let past_end = TrimMaterial::all().len() as i32 + 1;
+        let past_end = pumpkin_data::trim_material::TrimMaterial::all().len() as i32 + 1;
         for material in [0, past_end, 65537, -65535, i32::MIN] {
             let mut encoded = Vec::new();
             encoded.write_var_int(&VarInt(material)).unwrap();
@@ -4430,6 +4380,54 @@ mod tests {
         assert_eq!(
             BannerPatternsImpl::read_data(&inline.write_data()),
             Some(inline)
+        );
+    }
+
+    #[test]
+    fn datapack_entries_use_their_synced_ids() {
+        let mut registries =
+            pumpkin_data::registry::Registry::get_synced(pumpkin_data::packet::CURRENT_MC_VERSION);
+        for registry in &mut registries {
+            registry
+                .registry_entries
+                .push(pumpkin_data::registry::RegistryEntryData {
+                    entry_id: "example:custom".to_string(),
+                    data: None,
+                });
+        }
+        let registries = SyncedRegistries::new(registries);
+        let vanilla = SyncedRegistries::vanilla();
+
+        let banner = BannerPatternsImpl {
+            layers: vec![BannerPatternLayer {
+                pattern: BannerPatternHolder::from_key("example:custom").unwrap(),
+                color: pumpkin_data::dye_color::DyeColor::Cyan,
+            }],
+        };
+        let mut bytes = Vec::new();
+        banner.serialize_with(&mut bytes, &registries).unwrap();
+        let holder = pumpkin_data::banner_pattern::BannerPattern::all().len() as u8 + 1;
+        assert_eq!(bytes, [1, holder, 9]);
+        assert_eq!(
+            BannerPatternsImpl::deserialize_with(&mut bytes.as_slice(), &registries).unwrap(),
+            banner
+        );
+        assert!(BannerPatternsImpl::deserialize_with(&mut bytes.as_slice(), &vanilla).is_err());
+        assert_eq!(
+            BannerPatternsImpl::read_data(&banner.write_data()),
+            Some(banner)
+        );
+
+        let wolf = WolfVariantImpl {
+            value: Cow::Borrowed("example:custom"),
+        };
+        let mut bytes = Vec::new();
+        wolf.serialize_with(&mut bytes, &registries).unwrap();
+        let id = pumpkin_data::wolf_variant::WolfVariant::all().len() as u8;
+        assert_eq!(bytes, [id]);
+        assert_eq!(
+            WolfVariantImpl::deserialize_with(&mut bytes.as_slice(), &registries).unwrap(),
+            wolf
         );
     }
 }

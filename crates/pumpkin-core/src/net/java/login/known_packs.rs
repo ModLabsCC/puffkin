@@ -14,7 +14,7 @@ impl PendingConnection {
             }
             tokio::time::sleep(RELOAD_POLL_INTERVAL).await;
         };
-        for reg in &synced {
+        for reg in synced.registries() {
             self.send_packet_now(&CRegistryData::new(&reg.registry_id, &reg.registry_entries))
                 .await;
         }

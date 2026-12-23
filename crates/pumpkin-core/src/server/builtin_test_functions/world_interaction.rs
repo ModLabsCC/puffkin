@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use pumpkin_data::{
     Block, BlockDirection, Enchantment,
     block_properties::{
@@ -5,10 +7,11 @@ use pumpkin_data::{
         OakTrapdoorLikeProperties, RespawnAnchorLikeProperties,
     },
     data_component::DataComponent,
-    data_component_impl::PotionContentsImpl,
+    data_component_impl::{PaintingVariantImpl, PotionContentsImpl},
     entity::EntityType,
     item::Item,
     item_stack::ItemStack,
+    painting_variant::PaintingVariant,
     potion::Potion,
 };
 use pumpkin_gametest::{GameTestContext, GameTestError, GameTestResult};
@@ -17,9 +20,11 @@ use pumpkin_util::{
     math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
 };
 
+use crate::entity::decoration::painting::PaintingEntity;
 use crate::entity::projectile::{ProjectileHit, splash_potion::SplashPotionEntity};
 use crate::entity::{Entity, EntityBase};
 use crate::server::server_test_manager::server_world;
+use crate::world::BlockFlags;
 
 pub(super) async fn test_world_block_use_and_break(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
@@ -648,6 +653,108 @@ pub(super) async fn test_spawner_egg_and_mining(test: GameTestContext) -> GameTe
         .await?;
     test.assert_item_entity_count("minecraft:spawner", &pos, 1.0, 0)
         .await?;
+    test.succeed();
+    Ok(())
+}
+
+fn painting_with_variant(variant: &'static str) -> ItemStack {
+    let mut stack = ItemStack::new(1, &Item::PAINTING);
+    stack.set_data_component(PaintingVariantImpl {
+        value: Cow::Borrowed(variant),
+    });
+    stack
+}
+
+pub(super) async fn test_painting_placement_uses_item_variant(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(13, 6, 13).await?;
+    test.build_floor(13, 13, &Block::STONE).await?;
+    let world = server_world(&test)?;
+    let center = test.absolute_pos(&BlockPos::new(6, 2, 6));
+    let stone = Block::STONE.default_state.id;
+    for dx in -2..=1 {
+        for dy in -1..=2 {
+            world.set_block_state(
+                &center.offset(Vector3::new(dx, dy, 0)),
+                stone,
+                BlockFlags::NOTIFY_ALL,
+            );
+        }
+    }
+    let too_small = center.offset(Vector3::new(5, 0, 0));
+    let unresolved = center.offset(Vector3::new(-5, 0, 0));
+    world.set_block_state(&too_small, stone, BlockFlags::NOTIFY_ALL);
+    world.set_block_state(&unresolved, stone, BlockFlags::NOTIFY_ALL);
+
+    let paintings = || {
+        let center = center.to_f64();
+        world
+            .get_entities_at_box(&BoundingBox::new(
+                center.add(&Vector3::new(-7.0, -2.0, -7.0)),
+                center.add(&Vector3::new(7.0, 5.0, 7.0)),
+            ))
+            .into_iter()
+            .filter(|entity| entity.get_entity().entity_type == &EntityType::PAINTING)
+            .collect::<Vec<_>>()
+    };
+
+    let player = test
+        .spawn_simulated_player(
+            "PaintingTester",
+            Vector3::new(1.5, 1.0, 1.5),
+            GameMode::Survival,
+        )
+        .await?;
+
+    player.set_held_item(Hand::Right, painting_with_variant("minecraft:kebab"))?;
+    player.use_block(&center, Hand::Right)?;
+    let placed = paintings();
+    test.assert_true(
+        placed.len() == 1,
+        format!(
+            "Expected one painting on the 4x4 wall, found {}",
+            placed.len()
+        ),
+    )?;
+    let painting = placed[0]
+        .cast_any()
+        .downcast_ref::<PaintingEntity>()
+        .ok_or_else(|| GameTestError::World("Placed entity is not a painting".to_string()))?;
+    test.assert_true(
+        painting.variant() == PaintingVariant::Kebab,
+        "Placed painting did not take the item's variant",
+    )?;
+    let pos = painting.entity.pos.load();
+    let expected = Vector3::new(
+        f64::from(center.0.x) + 0.5,
+        f64::from(center.0.y) + 0.5,
+        f64::from(center.0.z) - 0.031_25,
+    );
+    test.assert_true(
+        (pos.x - expected.x).abs() < 1e-6
+            && (pos.y - expected.y).abs() < 1e-6
+            && (pos.z - expected.z).abs() < 1e-6,
+        format!("1x1 painting was not centred on its wall block: {pos:?}, expected {expected:?}"),
+    )?;
+
+    player.set_held_item(Hand::Right, painting_with_variant("minecraft:pointer"))?;
+    player.use_block(&too_small, Hand::Right)?;
+    test.assert_true(
+        paintings().len() == 1,
+        "A 4x4 painting was placed on a single support block",
+    )?;
+
+    player.set_held_item(Hand::Right, painting_with_variant("pumpkin:missing"))?;
+    player.use_block(&unresolved, Hand::Right)?;
+    test.assert_true(
+        paintings().len() == 1,
+        "A painting was placed for an unresolved variant",
+    )?;
+    test.assert_true(
+        player.held_item(Hand::Right).item_count == 1,
+        "An unresolved painting variant consumed the item",
+    )?;
     test.succeed();
     Ok(())
 }

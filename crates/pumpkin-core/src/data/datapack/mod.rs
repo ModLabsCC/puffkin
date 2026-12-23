@@ -36,6 +36,7 @@ use pumpkin_data::registry::RegistryEntryData;
 use pumpkin_nbt::tag::NbtTag;
 use pumpkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag_with_limit};
 use pumpkin_protocol::codec::recipe::DynamicRecipe;
+use pumpkin_protocol::codec::synced_registries::SyncedRegistries;
 use pumpkin_util::loot_table::DynamicLootTable;
 use pumpkin_util::text::TextComponent;
 use pumpkin_world::generation::structure::template::MAX_STRUCTURE_ARRAY_LENGTH;
@@ -111,6 +112,8 @@ pub struct DatapackManager {
     predicates: RwLock<HashMap<String, serde_json::Value>>,
     item_modifiers: RwLock<HashMap<String, serde_json::Value>>,
     slot_sources: RwLock<HashMap<String, serde_json::Value>>,
+    /// What clients get during configuration, once the first one joined.
+    synced_registries: Mutex<Option<Arc<SyncedRegistries>>>,
 }
 
 fn share_function_bodies(
@@ -323,6 +326,7 @@ impl DatapackManager {
             predicates: RwLock::new(HashMap::new()),
             item_modifiers: RwLock::new(HashMap::new()),
             slot_sources: RwLock::new(HashMap::new()),
+            synced_registries: Mutex::new(None),
         }
     }
 
@@ -505,6 +509,11 @@ impl DatapackManager {
             .slot_sources
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = all_slot_sources;
+        // The test instances may have changed.
+        *self
+            .synced_registries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     #[must_use]
@@ -977,18 +986,27 @@ impl DatapackManager {
             .contains_entry(registry_id, entry_id)
     }
 
+    /// The registries as sent to clients. No entries can be registered after the first call.
     #[must_use]
-    pub fn get_all_synced_registries(&self) -> Vec<pumpkin_data::registry::Registry> {
-        let mut registries = self
-            .dynamic_registry_manager
-            .get_synced_registries_for_client();
-        if let Some(test_instances) = registries
-            .iter_mut()
-            .find(|registry| registry.registry_id == "minecraft:test_instance")
-        {
-            test_instances.registry_entries = self.get_test_instance_registry_entries();
-        }
-        registries
+    pub fn synced_registries(&self) -> Arc<SyncedRegistries> {
+        self.synced_registries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_or_insert_with(|| {
+                let mut registries = self
+                    .dynamic_registry_manager
+                    .get_synced_registries_for_client();
+                if let Some(test_instances) = registries
+                    .iter_mut()
+                    .find(|registry| registry.registry_id == "minecraft:test_instance")
+                {
+                    test_instances.registry_entries = self.get_test_instance_registry_entries();
+                }
+                let registries = Arc::new(SyncedRegistries::new(registries));
+                SyncedRegistries::set_server(registries.clone());
+                registries
+            })
+            .clone()
     }
 
     #[must_use]
@@ -3855,7 +3873,8 @@ mod tests {
                 .len()
                 >= 30
         );
-        let synced = manager.get_all_synced_registries();
+        let synced = manager.synced_registries();
+        let synced = synced.registries();
         assert!(
             synced
                 .iter()
