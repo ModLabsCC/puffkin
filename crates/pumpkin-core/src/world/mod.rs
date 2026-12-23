@@ -1278,6 +1278,17 @@ impl World {
             return false;
         }
 
+        // Vanilla only protects the spawn once there is an operator, and never from one.
+        let operators = server
+            .data
+            .operator_config
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if operators.ops.is_empty() || operators.get_entry(&player.gameprofile.id).is_some() {
+            return false;
+        }
+        drop(operators);
+
         let radius = i32::try_from(radius).unwrap_or(i32::MAX);
         let dx = (level_info.spawn_x - position.0.x).abs();
         let dz = (level_info.spawn_z - position.0.z).abs();
