@@ -621,6 +621,7 @@ impl EntitySelectorPredicate {
                     this_entity: Some(entity),
                     position: Some(ent.pos.load()),
                     world: Some(&world_arc),
+                    world_time: world_arc.level_info.load().day_time as u64,
                     ..Default::default()
                 };
                 crate::world::loot::evaluate_known_predicate(predicate_id, &params)
