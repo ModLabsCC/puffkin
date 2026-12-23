@@ -4632,6 +4632,19 @@ impl Player {
         self.living_entity.entity.entity_id
     }
 
+    /// Vanilla `ServerPlayer.setCamera`: moves to `target`, keeps the own rotation and looks
+    /// through its eyes. Returns false if a plugin cancelled the teleport.
+    pub fn set_camera(&self, target: &Entity) -> bool {
+        if self.get_camera_entity_id() == target.entity_id {
+            return true;
+        }
+        if !self.request_teleport_to(target.pos.load(), None, None, TeleportCause::Spectate) {
+            return false;
+        }
+        self.set_camera_entity_id(target.entity_id);
+        true
+    }
+
     /// Sets the player's camera target entity ID.
     /// If `target_id` matches the player's own entity ID, resets the camera back to the player.
     pub fn set_camera_entity_id(&self, target_id: i32) {
