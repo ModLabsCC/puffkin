@@ -1,4 +1,5 @@
 use super::Digest;
+use crate::data_component_impl::basic::read_rgb_color;
 use crate::data_component_impl::combat::SwingAnimationImpl;
 use crate::data_component_impl::{DataComponentImpl, get_f32_hash, get_i32_hash, get_str_hash};
 use pumpkin_nbt::compound::NbtCompound;
@@ -454,7 +455,7 @@ pub struct DyedColorImpl {
 }
 impl DyedColorImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_int().map(|rgb| Self { rgb })
+        read_rgb_color(data).map(|rgb| Self { rgb })
     }
 }
 impl DataComponentImpl for DyedColorImpl {

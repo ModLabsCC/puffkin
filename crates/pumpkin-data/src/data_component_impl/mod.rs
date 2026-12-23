@@ -1125,6 +1125,18 @@ mod tests {
     }
 
     #[test]
+    fn custom_model_data_reads_any_number_and_color_vectors() {
+        let red = [1.0, 0.0, 0.0].map(NbtTag::Double).to_vec();
+        let mut compound = NbtCompound::new();
+        compound.put_list("floats", vec![NbtTag::Int(1), NbtTag::Double(2.5)]);
+        compound.put_list("colors", vec![NbtTag::Int(0x00FF00), NbtTag::List(red)]);
+
+        let parsed = CustomModelDataImpl::read_data(&NbtTag::Compound(compound)).unwrap();
+        assert_eq!(parsed.floats, [1.0, 2.5]);
+        assert_eq!(parsed.colors, [0x00FF00, 0xFFFF_0000u32 as i32]);
+    }
+
+    #[test]
     fn lodestone_tracker_round_trip() {
         assert_round_trip(
             LodestoneTrackerImpl {

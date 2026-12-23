@@ -278,6 +278,17 @@ impl ARGBColor {
         }
     }
 
+    /// Creates an opaque color from channels between 0 and 1, `ARGB.colorFromVector3f`.
+    #[must_use]
+    pub fn from_rgb_floats([red, green, blue]: [f32; 3]) -> Self {
+        Self::new(
+            u8::MAX,
+            as_8bit_channel(red),
+            as_8bit_channel(green),
+            as_8bit_channel(blue),
+        )
+    }
+
     /// Converts this ARGB color to a 32-bit signed integer (as used by Minecraft text `shadow_color`).
     #[must_use]
     pub const fn to_argb_int(&self) -> i32 {

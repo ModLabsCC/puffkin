@@ -7,6 +7,7 @@ use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_nbt::tag::NbtTag;
 use pumpkin_util::identifier::Identifier;
 use pumpkin_util::text::TextComponent;
+use pumpkin_util::text::color::ARGBColor;
 use std::borrow::Cow;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -320,7 +321,7 @@ impl CustomModelDataImpl {
         let compound = data.extract_compound()?;
         let floats = compound
             .get_list("floats")
-            .map(|l| l.iter().filter_map(NbtTag::extract_float).collect())
+            .map(|l| l.iter().filter_map(NbtTag::as_numeric_float).collect())
             .unwrap_or_default();
         let flags = compound
             .get_list("flags")
@@ -338,7 +339,7 @@ impl CustomModelDataImpl {
         let colors = if let Some(arr) = compound.get_int_array("colors") {
             arr.to_vec()
         } else if let Some(l) = compound.get_list("colors") {
-            l.iter().filter_map(NbtTag::extract_int).collect()
+            l.iter().filter_map(read_rgb_color).collect()
         } else {
             Vec::new()
         };
@@ -375,6 +376,22 @@ impl DataComponentImpl for CustomModelDataImpl {
         NbtTag::Compound(compound)
     }
     default_impl!(CustomModelData);
+}
+
+/// `ExtraCodecs.RGB_COLOR_CODEC`: an int, or a list of three channels between 0 and 1.
+pub(super) fn read_rgb_color(tag: &NbtTag) -> Option<i32> {
+    if let Some(color) = tag.as_numeric_int() {
+        return Some(color);
+    }
+    let [red, green, blue] = tag.extract_list()? else {
+        return None;
+    };
+    let channels = [
+        red.as_numeric_float()?,
+        green.as_numeric_float()?,
+        blue.as_numeric_float()?,
+    ];
+    Some(ARGBColor::from_rgb_floats(channels).to_argb_int())
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
