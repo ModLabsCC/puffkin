@@ -1143,11 +1143,17 @@ impl Server {
         let Some(dimension_key) = data.get_string("Dimension") else {
             return Some((respawn_world, Some(data)));
         };
-        let Some(dimension) = Dimension::from_name(dimension_key) else {
-            warn!("Invalid dimension key in player data: {dimension_key}");
-            return Some((respawn_world, Some(data)));
-        };
-        Some((self.get_world_from_dimension(dimension), Some(data)))
+        // Plugins can add worlds with their own dimension.
+        let saved_world = self
+            .worlds
+            .load()
+            .iter()
+            .find(|world| world.dimension.minecraft_name == dimension_key)
+            .cloned();
+        if saved_world.is_none() {
+            warn!("No loaded world for the dimension in player data: {dimension_key}");
+        }
+        Some((saved_world.unwrap_or(respawn_world), Some(data)))
     }
 
     pub fn add_player(
