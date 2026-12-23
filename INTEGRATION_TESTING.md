@@ -136,16 +136,20 @@ For the block based example, run `cargo run --bin blazekin -- --tests "pumpkin:r
 Use `*` in a selector to run a group of tests. For example, this command runs tests whose IDs start with `pumpkin:redstone_`:
 
 ```bash
-cargo run --bin blazekin -- --tests "pumpkin:redstone_*"
+cargo run --bin blazekin -- --tests "pumpkin:redstone_*" --packs assets/tests/worldgen-datapacks
 ```
+
+The `--packs` folder holds a datapack that gives the tests an empty world. Without it, the server generates terrain around every test and large runs take many times longer.
 
 A test marked `manual_only`, such as the `pumpkin:redstone_observer_clock_bench` benchmark, only runs when it is selected by its full ID. Run all tests that are not marked `manual_only` by leaving the selector empty:
 
 ```bash
-cargo run --bin blazekin -- --tests
+cargo run --bin blazekin -- --tests --packs assets/tests/worldgen-datapacks
 ```
 
 You can also run `/test run pumpkin:stone_example` in a server.
+
+[GameTests before a push](AGENTS.md#gametests-before-a-push) explains which tests to run for a change.
 
 ## Frequently asked questions
 

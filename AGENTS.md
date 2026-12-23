@@ -208,6 +208,32 @@ Every new or modified GameTest must pass with `--verify`, which repeats the test
 
 Size new tests like the ones next to them: usually one focused test per behaviour, in the same place the module already keeps its tests. Scratch checks you wrote while working are for you. Delete them, unless one turns out to be a real regression test that fits the list above. When a change can't be tested meaningfully in code, say so and describe the boot, bot or in-game check you did instead.
 
+### GameTests before a push
+
+Before you push a change to `main` that can affect the running server, build it and run the GameTests that cover it. This includes Rust code, assets, generated data and dependencies. Jenkins doesn't run GameTests, and it installs every passing `main` build on the test server. Skip them for changes that only touch docs, CI or development tools.
+
+Pick the tests from your diff:
+
+- **One block, item, mob or command:** run the tests that use it. Search the test names and the test code. A bug in hoppers also breaks `redstone_parity_impulse_sv_item_sorter`, for example, and only the code shows that it uses them.
+- **Shared code:** run everything. This covers the tick, chunks, neighbour updates, common entity, inventory and loot code, generated data, the GameTest runner itself, and changes across several areas.
+- **Not sure:** run everything. After the build, the full run takes about 20 seconds.
+
+```bash
+# Find the tests
+ls assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance | grep -i hopper
+grep -rli hopper crates/pumpkin-core/src/server/builtin_test_functions
+
+# Run a selection, then everything
+cargo run --locked --bin blazekin -- --tests "pumpkin:*hopper*" --packs assets/tests/worldgen-datapacks
+cargo run --locked --bin blazekin -- --tests --packs assets/tests/worldgen-datapacks
+```
+
+- Each run takes one name or `*` pattern, so use several runs for several patterns. Runs at the same time each need their own `--universe <folder>`, because a run replaces that folder.
+- Keep `--packs`. It gives the tests an empty world. Without it the server generates terrain, which makes a full run many times slower.
+- Don't add `--verify` to a group. It runs every test 400 times and is meant for tests you added or changed.
+- Don't push while a required test fails. If you think the failure isn't yours, run the same test on the starting commit to find out.
+- In your summary, name the patterns you ran, why you chose them, and the result. If no test covers the change, say so and add one where it makes sense.
+
 ### Performance
 
 Use the same machine and build profile for both measurements. Separate prototype results from the exact build under review.
