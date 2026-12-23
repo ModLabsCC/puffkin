@@ -191,6 +191,9 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("pumpkin:crafter_dispenses_crafting_remainders", dispensers_and_crafters::test_crafter_dispenses_crafting_remainders);
         register_test_function("pumpkin:doors_trapdoors_fence_gates_redstone", doors_and_gates::test_doors_trapdoors_fence_gates_redstone);
         register_test_function("pumpkin:water_lava_interactions", fluids_and_sponge::test_water_lava_interactions);
+        register_test_function("pumpkin:waterlogged_leaves_hold_their_water", fluids_and_sponge::test_waterlogged_leaves_hold_their_water);
+        register_test_function("pumpkin:water_source_spreads_over_still_water", fluids_and_sponge::test_water_source_spreads_over_still_water);
+        register_test_function("pumpkin:slab_between_water_sources_is_waterlogged", fluids_and_sponge::test_slab_between_water_sources_is_waterlogged);
         register_test_function("pumpkin:sponge_absorbs_water", fluids_and_sponge::test_sponge_absorbs_water);
         register_test_function("pumpkin:bubble_column_upward_and_downward", bubble_columns::test_bubble_column_upward_and_downward);
         register_test_function("pumpkin:bubble_column_forms_under_existing_water", bubble_columns::test_bubble_column_forms_under_existing_water);

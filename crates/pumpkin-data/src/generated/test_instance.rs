@@ -795,6 +795,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "pumpkin:skull_placement_and_power" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/skull_placement_and_power.json"
         )),
+        "pumpkin:slab_between_water_sources_is_waterlogged" => Some(include_str!(
+            "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/slab_between_water_sources_is_waterlogged.json"
+        )),
         "pumpkin:slab_placement_follows_the_click" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/slab_placement_follows_the_click.json"
         )),
@@ -995,6 +998,12 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "pumpkin:water_potion_douses_fires" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/water_potion_douses_fires.json"
+        )),
+        "pumpkin:water_source_spreads_over_still_water" => Some(include_str!(
+            "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/water_source_spreads_over_still_water.json"
+        )),
+        "pumpkin:waterlogged_leaves_hold_their_water" => Some(include_str!(
+            "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/waterlogged_leaves_hold_their_water.json"
         )),
         "pumpkin:waxed_copper_bulb_variants_toggle_and_remember_lit" => Some(include_str!(
             "../../../../assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/waxed_copper_bulb_variants_toggle_and_remember_lit.json"
@@ -1290,6 +1299,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "pumpkin:simulated_player_lifecycle",
         "pumpkin:simulated_player_slot_change_stops_item_use",
         "pumpkin:skull_placement_and_power",
+        "pumpkin:slab_between_water_sources_is_waterlogged",
         "pumpkin:slab_placement_follows_the_click",
         "pumpkin:sleep_skips_daytime_thunderstorm",
         "pumpkin:sleeper_wakes_at_daytime",
@@ -1357,6 +1367,8 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "pumpkin:water_flows_horizontally_to_neighbors",
         "pumpkin:water_lava_interactions",
         "pumpkin:water_potion_douses_fires",
+        "pumpkin:water_source_spreads_over_still_water",
+        "pumpkin:waterlogged_leaves_hold_their_water",
         "pumpkin:waxed_copper_bulb_variants_toggle_and_remember_lit",
         "pumpkin:wither_pattern_spawns",
         "pumpkin:wither_summoning",

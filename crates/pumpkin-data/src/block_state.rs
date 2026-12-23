@@ -302,6 +302,25 @@ impl BlockState {
         })
     }
 
+    /// Vanilla `Shapes.mergedFaceOccludes`: the face of `shape` towards `direction` and the
+    /// touching face of `occluder`, the block next to it, cover the whole face together.
+    pub fn merged_face_occludes(
+        shape: impl Iterator<Item = BoundingBox>,
+        occluder: impl Iterator<Item = BoundingBox>,
+        direction: BlockDirection,
+    ) -> bool {
+        use pumpkin_util::math::vector3::Axis;
+        let axis: Axis = direction.to_axis().into();
+        // Mirrored, the occluder touches the same face as the shape.
+        let mirrored = occluder.map(|mut shape| {
+            let (min, max) = (shape.min.get_axis(axis), shape.max.get_axis(axis));
+            shape.min.set_axis(axis, 1.0 - max);
+            shape.max.set_axis(axis, 1.0 - min);
+            shape
+        });
+        Self::collision_shape_is_face_full(shape.chain(mirrored), direction)
+    }
+
     pub fn get_block_collision_shapes(&self) -> impl Iterator<Item = BoundingBox> + '_ {
         self.collision_shapes
             .iter()
@@ -555,6 +574,36 @@ mod tests {
                 [left, right].into_iter(),
                 face,
             ));
+        }
+    }
+
+    #[test]
+    fn touching_faces_occlude_only_when_they_cover_the_face_together() {
+        use crate::BlockDirection::{Down, East, Up, West};
+        use pumpkin_util::math::boundingbox::BoundingBox;
+
+        let bottom = BoundingBox::new_array([0.0, 0.0, 0.0], [1.0, 0.5, 1.0]);
+        let top = BoundingBox::new_array([0.0, 0.5, 0.0], [1.0, 1.0, 1.0]);
+        for (shape, occluder, direction, occludes) in [
+            (Some(bottom), Some(top), East, true),
+            (Some(bottom), Some(top), West, true),
+            (Some(bottom), Some(bottom), East, false),
+            (Some(bottom), None, East, false),
+            // The top slab's upper face and the bottom slab's lower face are full.
+            (Some(top), None, Up, true),
+            (Some(top), None, Down, false),
+            (None, Some(top), Down, true),
+            (None, Some(top), Up, false),
+        ] {
+            assert_eq!(
+                BlockState::merged_face_occludes(
+                    shape.into_iter(),
+                    occluder.into_iter(),
+                    direction
+                ),
+                occludes,
+                "{direction:?}"
+            );
         }
     }
 

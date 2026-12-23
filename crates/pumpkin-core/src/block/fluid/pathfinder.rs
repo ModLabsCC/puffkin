@@ -1,20 +1,27 @@
 use super::physics;
-use crate::block::fluid::flowing_trait::FlowingFluid;
+use crate::block::fluid::flowing_trait::{FlowingFluid, HORIZONTAL_DIRECTIONS};
 use crate::world::World;
 use pumpkin_data::{
-    Block, BlockDirection,
-    fluid::{Falling, FlowingFluidProperties, Fluid, Level},
+    BlockDirection, BlockState,
+    fluid::{FlowingFluidProperties, Fluid, Level},
 };
 use pumpkin_util::math::position::BlockPos;
 use std::sync::Arc;
 
 /// Checks if a position has a hole (downward flow opportunity) below it.
-fn is_hole(world: &Arc<World>, pos: &BlockPos) -> bool {
+fn is_hole<T: FlowingFluid + ?Sized>(
+    fluid_impl: &T,
+    world: &Arc<World>,
+    fluid: &'static Fluid,
+    pos: &BlockPos,
+    state: &BlockState,
+) -> bool {
     let below_pos = pos.down();
-    physics::can_be_replaced(world.get_block(&below_pos))
+    let below_state = world.get_block_state(&below_pos);
+    fluid_impl.is_water_hole(fluid, pos, state, &below_pos, below_state)
 }
 
-/// Determines valid spread directions for fluid flow using hole-first priority.
+/// Vanilla `FlowingFluid.getSpread`: where the fluid at `block_pos`, held by `state`, spreads.
 ///
 /// - Holes (downward flow opportunities) get distance 0 priority
 /// - All directions with equal minimum distance are returned
@@ -24,42 +31,32 @@ pub fn get_spread<T: FlowingFluid + Sync + ?Sized>(
     world: &Arc<World>,
     fluid: &'static Fluid,
     block_pos: &BlockPos,
+    state: &BlockState,
 ) -> [Option<(BlockDirection, FlowingFluidProperties)>; 4] {
     let mut min_dist = 1000;
     let mut result = [None; 4];
 
-    for (slot, direction) in [
-        BlockDirection::North,
-        BlockDirection::South,
-        BlockDirection::West,
-        BlockDirection::East,
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (slot, direction) in HORIZONTAL_DIRECTIONS.into_iter().enumerate() {
         let side_pos = block_pos.offset(direction.to_offset());
         let side_state = world.get_block_state(&side_pos);
-        let side_state_id = side_state.id;
-        let side_block = Block::from_state_id(side_state.id);
 
-        let side_fluid_props = fluid_impl.get_effective_props(fluid, side_state_id);
-
-        // Check if we can pass through (not a solid source block or waterlogged)
-        if !physics::can_be_replaced(side_block)
-            || side_fluid_props
-                .as_ref()
-                .is_some_and(|p| p.level == Level::L8 && p.falling != Falling::True)
+        if !fluid_impl
+            .can_maybe_pass_through(fluid, block_pos, state, direction, &side_pos, side_state)
         {
             continue;
         }
 
         // Skip if no valid fluid state for this position
-        let Some(new_fluid_props) = fluid_impl.get_new_liquid(world, fluid, &side_pos) else {
+        let Some(new_fluid_props) = fluid_impl.get_new_liquid(world, fluid, &side_pos, side_state)
+        else {
             continue;
         };
+        if !physics::can_hold_specific_fluid(side_state, fluid, new_fluid_props) {
+            continue;
+        }
 
         // Holes get distance 0
-        let slope_dist = if is_hole(world, &side_pos) {
+        let slope_dist = if is_hole(fluid_impl, world, fluid, &side_pos, side_state) {
             0
         } else {
             get_in_flow_down_distance_iterative(
@@ -67,6 +64,7 @@ pub fn get_spread<T: FlowingFluid + Sync + ?Sized>(
                 world,
                 fluid,
                 side_pos,
+                side_state,
                 direction.opposite(),
             )
         };
@@ -78,15 +76,7 @@ pub fn get_spread<T: FlowingFluid + Sync + ?Sized>(
 
         // Add all directions with equal minimum distance
         if slope_dist <= min_dist {
-            // Check if the fluid at this position can be replaced
-            let can_replace = side_fluid_props.as_ref().is_none_or(|sp| {
-                // Can replace if new level is higher or if target is falling
-                let target_level = i32::from(sp.level.to_index()) + 1;
-                let new_level = i32::from(new_fluid_props.level.to_index()) + 1;
-                new_level > target_level || sp.falling == Falling::True
-            });
-
-            if can_replace {
+            if physics::can_be_replaced_with(world, &side_pos, side_state, fluid, direction) {
                 result[slot] = Some((direction, new_fluid_props));
             }
 
@@ -110,9 +100,11 @@ pub fn get_in_flow_down_distance_iterative<T: FlowingFluid + Sync + ?Sized>(
     world: &Arc<World>,
     fluid: &'static Fluid,
     start_pos: BlockPos,
+    start_state: &'static BlockState,
     initial_exclude_dir: BlockDirection,
 ) -> i32 {
     let reach = fluid_impl.get_max_flow_distance(world);
+    let flowing = fluid_impl.get_flowing(Level::L8, true);
     let cell = |pos: BlockPos| {
         ((pos.0.z - start_pos.0.z + MAX_REACH) * GRID + pos.0.x - start_pos.0.x + MAX_REACH)
             as usize
@@ -122,48 +114,38 @@ pub fn get_in_flow_down_distance_iterative<T: FlowingFluid + Sync + ?Sized>(
     // the spreading block itself is never part of a path
     visited[cell(start_pos.offset(initial_exclude_dir.to_offset()))] = true;
     visited[cell(start_pos)] = true;
-    let mut queue = [(start_pos, 0); CELLS];
-    queue[0] = (start_pos, 1);
+    let mut queue = [(start_pos, start_state, 0); CELLS];
+    queue[0] = (start_pos, start_state, 1);
     let (mut head, mut tail) = (0, 1);
 
     while head < tail {
-        let (pos, distance) = queue[head];
+        let (pos, state, distance) = queue[head];
         head += 1;
 
-        if physics::can_be_replaced(world.get_block(&pos.down())) {
+        if is_hole(fluid_impl, world, fluid, &pos, state) {
             return distance;
         }
         if distance == reach {
             continue;
         }
 
-        for direction in [
-            BlockDirection::North,
-            BlockDirection::South,
-            BlockDirection::West,
-            BlockDirection::East,
-        ] {
+        for direction in HORIZONTAL_DIRECTIONS {
             let next_pos = pos.offset(direction.to_offset());
             if visited[cell(next_pos)] {
                 continue;
             }
 
+            // Vanilla `canPassThrough`
             let next_state = world.get_block_state(&next_pos);
-            let next_block = Block::from_state_id(next_state.id);
-            if !physics::can_be_replaced(next_block) {
-                continue;
-            }
-
-            // Source blocks (including waterlogged) block horizontal pathfinding
-            if fluid_impl
-                .get_effective_props(fluid, next_state.id)
-                .is_some_and(|p| p.level == Level::L8 && p.falling == Falling::False)
+            if !fluid_impl
+                .can_maybe_pass_through(fluid, &pos, state, direction, &next_pos, next_state)
+                || !physics::can_hold_specific_fluid(next_state, fluid, flowing)
             {
                 continue;
             }
 
             visited[cell(next_pos)] = true;
-            queue[tail] = (next_pos, distance + 1);
+            queue[tail] = (next_pos, next_state, distance + 1);
             tail += 1;
         }
     }

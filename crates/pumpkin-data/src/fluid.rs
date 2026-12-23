@@ -254,6 +254,12 @@ impl FlowingFluidProperties {
         })
     }
 
+    /// `FluidState.isSource`.
+    #[must_use]
+    pub const fn is_source(self) -> bool {
+        matches!((self.level, self.falling), (Level::L8, Falling::False))
+    }
+
     /// The liquid block state, for a fluid that has a liquid block.
     #[must_use]
     pub const fn to_state_id(self, fluid: &Fluid) -> BlockStateId {

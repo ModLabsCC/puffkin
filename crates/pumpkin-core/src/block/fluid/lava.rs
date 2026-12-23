@@ -257,8 +257,7 @@ impl FlowingFluid for FlowingLava {
         let current_state_id = world.get_block_state_id(pos);
         let block = Block::from_state_id(current_state_id);
 
-        // Vanilla `LavaFluid.spreadTo` down into water: water turns to stone, a waterlogged
-        // block stays, and both fizz.
+        // Vanilla `LavaFluid.spreadTo` down into water: water turns to stone, and it fizzes.
         if direction == BlockDirection::Down
             && world
                 .get_fluid(pos)
@@ -272,12 +271,6 @@ impl FlowingFluid for FlowingLava {
             return;
         }
 
-        // Don't flow into waterlogged blocks
-        if block.is_waterlogged(current_state_id) {
-            return;
-        }
-
-        // Delegate quiescence, replacement and scheduling to the shared helper
         self.apply_spread(world, fluid, from_pos, direction, new_props);
     }
 }
