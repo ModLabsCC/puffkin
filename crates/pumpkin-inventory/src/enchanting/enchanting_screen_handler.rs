@@ -192,12 +192,13 @@ impl EnchantingTableScreenHandler {
         let b = self.bookshelf_count;
         let level = random.next_bounded_i32(8) + 1 + (b >> 1) + random.next_bounded_i32(b + 1);
 
-        match slot {
+        let cost = match slot {
             0 => (level / 3).max(1),
-            1 => (level * 2 / 3 + 7).max(1),
-            2 => level.max(b * 2).max(1),
-            _ => 0,
-        }
+            1 => level * 2 / 3 + 1,
+            _ => level.max(b * 2),
+        };
+        // An offer has to cost at least the levels its button takes.
+        if cost > slot as i32 { cost } else { 0 }
     }
 
     const fn create_enchantment_random(&self, slot: usize) -> LegacyRand {
@@ -224,7 +225,7 @@ impl EnchantingTableScreenHandler {
         let mut available = Vec::new();
         for enchant in Enchantment::all() {
             if enchant.has_tag(&EnchantmentTag::MINECRAFT_IN_ENCHANTING_TABLE)
-                && (is_book || enchant.can_enchant(item.item))
+                && (is_book || enchant.is_primary_item(item.item))
             {
                 for l in (1..=enchant.max_level).rev() {
                     if enchant_level >= enchant.min_cost.calculate(l)
@@ -437,7 +438,7 @@ impl ScreenHandler for EnchantingTableScreenHandler {
             1,
         );
 
-        player.on_enchanted_item(level_req);
+        player.on_enchanted_item(id + 1);
 
         true
     }
