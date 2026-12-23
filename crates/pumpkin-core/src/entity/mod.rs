@@ -7443,6 +7443,8 @@ impl Entity {
                         player.send_bedrock_teleport(client);
                     }
                 }
+                // Watchers got no positions during the ride
+                player.sync_position_to_trackers();
 
                 // Vanilla: setSneaking(false) after dismount via sneak input
                 if passenger_entity.sneaking.load(Relaxed) {
