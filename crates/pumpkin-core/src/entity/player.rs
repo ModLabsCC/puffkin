@@ -8903,6 +8903,21 @@ impl Player {
         }
 
         if self.gamemode.load() == GameMode::Spectator {
+            // The click is never applied, but menus made by plugins still have to hear about it.
+            if can_use && is_slot_valid {
+                let mut event = InventoryClickEvent::new(
+                    self,
+                    window_type,
+                    click_type,
+                    slot,
+                    raw_slot,
+                    clicked_item,
+                    cursor_item,
+                    i32::from(hotbar_button),
+                );
+                event.cancelled = true;
+                server.plugin_manager.fire_blocking(server, event);
+            }
             let screen_handler_arc = self
                 .current_screen_handler
                 .lock()
