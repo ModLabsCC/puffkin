@@ -956,3 +956,49 @@ impl ChestTypeExt for ChestType {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entity::ai::test_support;
+    use pumpkin_data::{dimension::Dimension, entity::EntityPose};
+    use pumpkin_world::chunk::ChunkData;
+
+    #[tokio::test]
+    async fn shift_extends_a_chest_while_flying() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Builder")?;
+        let chest = BlockPos::new(8, 64, 8);
+        world
+            .level
+            .loaded_chunks
+            .insert(chest.chunk_position(), ChunkData::empty_sync(0, 0));
+        let mut props = ChestLikeProperties::default(&Block::CHEST);
+        props.facing = HorizontalFacing::North;
+        world.set_block_state(
+            &chest,
+            props.to_state_id(&Block::CHEST),
+            BlockFlags::NOTIFY_ALL,
+        );
+        // Looking west, onto the east side of the chest.
+        player.get_entity().set_rotation(90.0, 60.0);
+        let place = || {
+            compute_chest_props(
+                &world,
+                &player,
+                &Block::CHEST,
+                &chest.add(1, 0, 0),
+                BlockDirection::West,
+            )
+        };
+        assert_eq!(place(), (ChestType::Single, HorizontalFacing::East));
+
+        // A flying player keeps the standing pose.
+        player.get_entity().set_sneaking(true);
+        assert_eq!(player.get_entity().pose.load(), EntityPose::Standing);
+        assert_eq!(place(), (ChestType::Right, HorizontalFacing::North));
+        Ok(())
+    }
+}
