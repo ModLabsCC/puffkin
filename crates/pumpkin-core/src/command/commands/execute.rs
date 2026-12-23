@@ -28,6 +28,7 @@ use crate::command::argument_types::entity::EntityArgumentType;
 use crate::command::argument_types::entity_anchor::{EntityAnchorArgumentType, EntityAnchorExt};
 use crate::command::argument_types::heightmap::HeightmapArgumentType;
 use crate::command::argument_types::identifier::IdentifierArgumentType;
+use crate::command::argument_types::loot_predicate::LootPredicateArgumentType;
 use crate::command::argument_types::nbt_path::{NbtPath, NbtPathArgumentType};
 use crate::command::argument_types::objective::{ObjectiveArgumentType, criterion_is_read_only};
 use crate::command::argument_types::range::{FloatRangeArgumentType, IntRangeArgumentType};
@@ -59,6 +60,7 @@ use crate::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
 use crate::entity::r#type::from_type;
 use crate::server::Server;
 use crate::world::World;
+use crate::world::loot::LootContextParameters;
 use crate::world::scoreboard::{NoTarget, Scoreboard, ScoreboardObjective, ScoreboardTarget};
 use crate::world::stopwatches::Stopwatches;
 use pumpkin_data::translation;
@@ -1240,6 +1242,33 @@ fn execute_unless_stopwatch_modifier(
     }
 }
 
+fn check_predicate(context: &CommandContext) -> Result<bool, CommandSyntaxError> {
+    let world = context.world();
+    LootPredicateArgumentType::get(context, "predicate")?.test(&LootContextParameters {
+        world: Some(world),
+        position: Some(context.source.position),
+        this_entity: context.source.entity.as_deref(),
+        world_time: world.level_info.load().day_time as u64,
+        ..Default::default()
+    })
+}
+
+fn execute_if_predicate_modifier(context: &CommandContext) -> RedirectModifierResult {
+    Ok(if check_predicate(context)? {
+        vec![context.source.clone()]
+    } else {
+        vec![]
+    })
+}
+
+fn execute_unless_predicate_modifier(context: &CommandContext) -> RedirectModifierResult {
+    Ok(if check_predicate(context)? {
+        vec![]
+    } else {
+        vec![context.source.clone()]
+    })
+}
+
 fn execute_summon_modifier(
     context: &CommandContext,
 ) -> crate::command::node::RedirectModifierResult {
@@ -1760,7 +1789,11 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                                 .executes(ConditionalExecutor(execute_if_stopwatch_modifier)),
                         ),
                     ),
-                ),
+                )
+                .then(literal("predicate").then(add_conditional(
+                    argument("predicate", LootPredicateArgumentType),
+                    execute_if_predicate_modifier,
+                ))),
         )
         .then(
             literal("unless")
@@ -1977,7 +2010,11 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                                 .executes(ConditionalExecutor(execute_unless_stopwatch_modifier)),
                         ),
                     ),
-                ),
+                )
+                .then(literal("predicate").then(add_conditional(
+                    argument("predicate", LootPredicateArgumentType),
+                    execute_unless_predicate_modifier,
+                ))),
         )
         .then(
             literal("store")

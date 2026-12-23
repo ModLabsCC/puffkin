@@ -470,7 +470,8 @@ pub fn comparable_nbt(entity: &dyn EntityBase) -> NbtCompound {
     nbt
 }
 
-fn matches_nbt(expected: &NbtTag, actual: &NbtTag) -> bool {
+/// Vanilla's `NbtUtils.compareNbt` with partial lists.
+pub(crate) fn matches_nbt(expected: &NbtTag, actual: &NbtTag) -> bool {
     match (expected, actual) {
         (NbtTag::Compound(expected_comp), NbtTag::Compound(actual_comp)) => {
             for (key, expected_val) in &expected_comp.child_tags {

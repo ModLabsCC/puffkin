@@ -234,7 +234,10 @@ impl<R: Fn(&str) -> Option<Value>> Parser<'_, R> {
             return None;
         }
         if let Some(key) = value.as_str() {
-            return (self.predicates)(key).and_then(|value| self.condition(&value, depth + 1));
+            return (self.predicates)(key).map_or_else(
+                || Some(Condition::Reference(key.to_owned())),
+                |value| self.condition(&value, depth + 1),
+            );
         }
         if let Some(conditions) = value.as_array() {
             return Some(all(conditions

@@ -739,6 +739,19 @@ pub struct EntityPredicate {
     pub any_of: Option<Vec<Self>>,
 }
 
+/// The type a `passenger` condition in `value` asks for, any type if it names none.
+fn passenger_type_of(value: &Value) -> Option<TagOrIdMatcher> {
+    let passenger = value
+        .get("minecraft:passenger")
+        .or_else(|| value.get("passenger"))?
+        .as_object()?;
+    let entity_type = passenger
+        .get("minecraft:entity_type")
+        .or_else(|| passenger.get("type"))
+        .and_then(TagOrIdMatcher::from_value);
+    Some(entity_type.unwrap_or_default())
+}
+
 impl EntityPredicate {
     #[must_use]
     pub fn matches(&self, entity_type: &str, distance: Option<f64>, is_baby: Option<bool>) -> bool {
@@ -1070,18 +1083,6 @@ impl EntityPredicate {
             .and_then(|f| f.get("is_baby"))
             .and_then(Value::as_bool);
 
-        let passenger_type_of = |value: &Value| {
-            value
-                .get("minecraft:passenger")
-                .or_else(|| value.get("passenger"))
-                .and_then(Value::as_object)
-                .map(|p| {
-                    p.get("minecraft:entity_type")
-                        .or_else(|| p.get("type"))
-                        .and_then(TagOrIdMatcher::from_value)
-                        .unwrap_or_default()
-                })
-        };
         let (vehicle_type, passenger_type) = map
             .get("minecraft:vehicle")
             .or_else(|| map.get("vehicle"))
