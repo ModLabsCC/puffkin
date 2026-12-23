@@ -27,7 +27,7 @@ use arc_swap::ArcSwap;
 use connection_cache::{CachedBranding, CachedStatus};
 use key_store::KeyStore;
 use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-use pumpkin_data::dimension::Dimension;
+use pumpkin_data::{dimension::Dimension, translation};
 use pumpkin_profiler::scope::{self, Phase, Tag, WorldId};
 use pumpkin_util::permission::PermissionManager;
 use pumpkin_util::text::color::NamedColor;
@@ -58,7 +58,7 @@ use pumpkin_world::world_info::{
 use rand::seq::IndexedRandom;
 use rayon::prelude::*;
 use rsa::PublicKey as RsaPublicKey;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fs;
 use std::net::IpAddr;
 use std::path::{Component, Path, PathBuf};
@@ -229,6 +229,9 @@ pub struct Server {
     pub(crate) ticker_stopped: CancellationToken,
     /// Set once shutdown closes admission, so the shutdown kick pass sees every admitted player.
     admission_closed: std::sync::RwLock<bool>,
+    /// Name of every connected player, from before their data is loaded until it is saved again.
+    /// The worlds miss players who are still joining, change worlds or are being saved.
+    sessions: std::sync::Mutex<FxHashMap<uuid::Uuid, String>>,
     /// Stores the latest available Pumpkin release if the startup update checker found a newer version.
     pub available_update: std::sync::OnceLock<crate::update_checker::GitHubRelease>,
     /// Set while voice chat is running.
@@ -453,6 +456,7 @@ impl Server {
             stop_token: crate::STOP_INTERRUPT.child_token(),
             ticker_stopped: CancellationToken::new(),
             admission_closed: std::sync::RwLock::new(false),
+            sessions: std::sync::Mutex::default(),
             runtime: tokio::runtime::Handle::current(),
             simulation_pool,
             compute_pool,
@@ -1294,6 +1298,88 @@ impl Server {
         profile: GameProfile,
         config: Option<PlayerConfig>,
     ) -> Option<(Arc<Player>, Arc<World>)> {
+        if let Some((reason, message)) = self.open_session(&client, &profile) {
+            client.try_kick(reason, &message);
+            return None;
+        }
+        let id = profile.id;
+        let joined = self.load_and_admit_player(client, profile, config);
+        if joined.is_none() {
+            self.close_session(id);
+        }
+        joined
+    }
+
+    /// Registers a joining player. If they cannot join, returns the reason instead. The login
+    /// handlers check this too, but long before the join and not for every kind of login.
+    fn open_session(
+        &self,
+        client: &ClientPlatform,
+        profile: &GameProfile,
+    ) -> Option<(DisconnectReason, TextComponent)> {
+        let max_players = match client {
+            ClientPlatform::Java(client) if !client.is_resumed() => {
+                self.advanced_config.networking.java.max_players
+            }
+            ClientPlatform::Bedrock(_) => self.advanced_config.networking.bedrock.max_players,
+            // A resumed client was online before the hot restart already.
+            ClientPlatform::Java(_) | ClientPlatform::SimulatedPlayer(_) => 0,
+        };
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if max_players > 0 && sessions.len() >= max_players as usize {
+            return Some((
+                DisconnectReason::ServerFull,
+                TextComponent::translate_cross(
+                    translation::java::MULTIPLAYER_DISCONNECT_SERVER_FULL,
+                    translation::bedrock::DISCONNECTIONSCREEN_SERVERFULL,
+                    [],
+                ),
+            ));
+        }
+        if sessions.contains_key(&profile.id)
+            || sessions
+                .values()
+                .any(|name| name.eq_ignore_ascii_case(&profile.name))
+            // Simulated players have no session.
+            || self.get_player_by_name(&profile.name).is_some()
+        {
+            return Some((
+                DisconnectReason::LoggedInOtherLocation,
+                TextComponent::translate_cross(
+                    translation::java::MULTIPLAYER_DISCONNECT_DUPLICATE_LOGIN,
+                    translation::bedrock::DISCONNECTIONSCREEN_LOGGEDINOTHERLOCATION,
+                    [],
+                ),
+            ));
+        }
+        sessions.insert(profile.id, profile.name.clone());
+        None
+    }
+
+    fn close_session(&self, id: uuid::Uuid) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&id);
+    }
+
+    /// Whether a player with this UUID is connected, also while they are joining or being saved.
+    pub(crate) fn has_session(&self, id: uuid::Uuid) -> bool {
+        self.sessions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(&id)
+    }
+
+    fn load_and_admit_player(
+        self: &Arc<Self>,
+        client: Arc<ClientPlatform>,
+        profile: GameProfile,
+        config: Option<PlayerConfig>,
+    ) -> Option<(Arc<Player>, Arc<World>)> {
         let gamemode = self
             .defaultgamemode
             .lock()
@@ -1562,6 +1648,7 @@ impl Server {
         self.forget_player(player);
         // Break the Arc cycle between the player and its client.
         player.client.clear_player();
+        self.close_session(player.gameprofile.id);
     }
 
     /// Adds the player to `world` unless shutdown already closed admission.
