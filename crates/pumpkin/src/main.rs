@@ -23,6 +23,7 @@ use tokio::signal::windows;
 
 use pumpkin_core::{
     CRASH_REPORT, SERVER_IS_STOPPING, SHOULD_STOP,
+    build_info::{Commit, set_commit},
     crash::{CrashReport, FullBacktrace},
     stop_or_exit_server, stop_server,
 };
@@ -82,6 +83,11 @@ async fn main() {
 
 fn initialize_runtime() {
     let _ = MAIN_THREAD.set(thread::current().id());
+    set_commit(Commit {
+        hash: env!("GIT_HASH"),
+        full_hash: env!("GIT_HASH_FULL"),
+        time: env!("GIT_COMMIT_TIME"),
+    });
     pumpkin_profiler::alloc::mark_installed();
 
     // reqwest uses `rustls-no-provider`, so install AWS-LC before creating clients.

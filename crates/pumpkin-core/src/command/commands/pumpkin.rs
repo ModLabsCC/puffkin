@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use pumpkin_util::PermissionLvl;
 use pumpkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 
+use crate::build_info::commit;
 use crate::command::CommandSource;
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
 use crate::command::argument_types::core::string::StringArgumentType;
@@ -37,8 +38,6 @@ struct LinkExecutor;
 struct LinkNamedExecutor;
 
 const CARGO_PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
-const GIT_HASH: &str = env!("GIT_HASH");
-const GIT_HASH_FULL: &str = env!("GIT_HASH_FULL");
 
 #[derive(Deserialize, Clone)]
 struct Contributor {
@@ -297,7 +296,7 @@ impl CommandExecutor for Executor {
         } else {
             "release"
         };
-        let version_string = format!("{CARGO_PKG_VERSION} (Commit: {GIT_HASH}/{profile})");
+        let version_string = format!("{CARGO_PKG_VERSION} (Commit: {}/{profile})", commit().hash);
         let mut msg = TextComponent::text("");
 
         let version_translation = get_translation_text(
@@ -308,7 +307,8 @@ impl CommandExecutor for Executor {
         msg = msg.add_child(
             TextComponent::text(version_translation.clone())
                 .hover_event(HoverEvent::show_text(TextComponent::text(format!(
-                    "Commit: {GIT_HASH_FULL}\n\nClick to copy version\nRun /blazekin contributors to see all contributors"
+                    "Commit: {}\n\nClick to copy version\nRun /blazekin contributors to see all contributors",
+                    commit().full_hash
                 ))))
                 .click_event(ClickEvent::CopyToClipboard {
                     value: Cow::from(version_translation.replace('\n', "")),

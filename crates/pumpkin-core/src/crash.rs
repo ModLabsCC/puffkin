@@ -17,6 +17,8 @@ use sysinfo::{Cpu, System};
 use time::OffsetDateTime;
 use tracing::error;
 
+use crate::build_info::{RUSTC_VERSION, commit};
+
 pub const BYTES_PER_MEBIBYTE: u64 = 1024 * 1024;
 
 /// Writes to a string which cannot fail.
@@ -200,11 +202,7 @@ impl CrashReport {
             Self::get_pumpkin_version()
         );
         writeln_output!(&mut output, "Minecraft Version: {}", CURRENT_MC_VERSION);
-        writeln_output!(
-            &mut output,
-            "Server compiled with Rust {}",
-            env!("RUSTC_VERSION")
-        );
+        writeln_output!(&mut output, "Server compiled with Rust {}", RUSTC_VERSION);
 
         if let Ok(sys) = System::new_all() {
             writeln_output!(&mut output, "\n--- System Details ---");
@@ -288,7 +286,7 @@ impl CrashReport {
         format!(
             "{} (Commit: {}/{})",
             env!("CARGO_PKG_VERSION"),
-            env!("GIT_HASH"),
+            commit().hash,
             profile
         )
     }

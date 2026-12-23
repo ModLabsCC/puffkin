@@ -19,6 +19,7 @@ use time::OffsetDateTime;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
+use crate::build_info::commit;
 use crate::entity::player::Player;
 use crate::server::Server;
 use crate::server::tick_rate_manager::ServerTickRateManager;
@@ -450,7 +451,7 @@ fn report_context(server: &Server, request: &CaptureRequest) -> Context {
     Context {
         server: ServerInfo {
             version: env!("CARGO_PKG_VERSION").to_owned(),
-            commit: env!("GIT_HASH").to_owned(),
+            commit: commit().hash.to_owned(),
             build: if cfg!(debug_assertions) {
                 "debug"
             } else {

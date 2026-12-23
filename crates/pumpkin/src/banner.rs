@@ -1,7 +1,7 @@
 use std::env;
 
 use colored::control::SHOULD_COLORIZE;
-use pumpkin_core::build_info::{GIT_COMMIT_TIME, GIT_HASH, RUSTC_VERSION};
+use pumpkin_core::build_info::{RUSTC_VERSION, commit};
 use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_world::{CURRENT_BEDROCK_MC_PROTOCOL, CURRENT_BEDROCK_MC_VERSION};
 use tracing::info;
@@ -122,7 +122,10 @@ fn lines(palette: Palette) -> Vec<String> {
             "Bedrock",
             format!("{CURRENT_BEDROCK_MC_VERSION} (protocol {CURRENT_BEDROCK_MC_PROTOCOL})"),
         ),
-        detail("Commit", format!("{GIT_HASH} from {GIT_COMMIT_TIME}")),
+        detail(
+            "Commit",
+            format!("{} from {}", commit().hash, commit().time),
+        ),
         detail(
             "Build",
             format!(
