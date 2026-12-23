@@ -5,11 +5,17 @@ use pumpkin_inventory::mount_screen_handler::MountScreenHandler;
 use pumpkin_inventory::{
     anvil::anvil_screen_handler::AnvilScreenHandler, beacon_screen_handler::BeaconScreenHandler,
     cartography_table_screen_handler::CartographyTableScreenHandler,
+    enchanting::enchanting_screen_handler::EnchantingTableScreenHandler,
     grindstone_screen_handler::GrindstoneScreenHandler, loom_screen_handler::LoomScreenHandler,
     smithing_table_screen_handler::SmithingTableScreenHandler,
     stonecutter_screen_handler::StonecutterScreenHandler,
 };
 use pumpkin_protocol::bedrock::server::item_stack_request::ItemStackRequestSlotInfo;
+
+/// First recipe network id of the enchanting options, above all crafting recipes.
+pub(crate) const ENCHANT_OPTION_NETWORK_ID: u32 = 100_000;
+const ENCHANTING_INPUT_SLOT: u8 = 14;
+const ENCHANTING_MATERIAL_SLOT: u8 = 15;
 
 fn can_insert_stack(handler: &dyn ScreenHandler, index: usize, stack: &ItemStack) -> bool {
     let slot = &handler.get_behaviour().slots[index];
@@ -86,6 +92,7 @@ impl BedrockClient {
             for mut request in packet.requests {
                 let mut created_item: Option<ItemStack> = None;
                 let mut crafting_inputs_consumed = false;
+                let mut enchanted = false;
                 let mut updates = Vec::new();
                 let mut result = 0u8; // 0 = Success, 1 = Error
 
@@ -153,6 +160,27 @@ impl BedrockClient {
                             source,
                             destination,
                         } => {
+                            // Selecting an option leaves the enchanted item in the input slot.
+                            let source = if enchanted
+                                && source.container_name.container_name
+                                    == ContainerName::CreatedOutput
+                            {
+                                if destination.container_name.container_name
+                                    == ContainerName::EnchantingInput
+                                {
+                                    continue;
+                                }
+                                ItemStackRequestSlotInfo {
+                                    container_name: FullContainerName {
+                                        container_name: ContainerName::EnchantingInput,
+                                        dynamic_id: None,
+                                    },
+                                    slot_id: ENCHANTING_INPUT_SLOT,
+                                    stack_id: source.stack_id,
+                                }
+                            } else {
+                                source
+                            };
                             if source.container_name.container_name
                                 == destination.container_name.container_name
                                 && source.slot_id == destination.slot_id
@@ -433,6 +461,15 @@ impl BedrockClient {
                                 // Bedrock subsequently takes the CreatedOutput result.
                                 continue;
                             }
+                            if enchanted
+                                && matches!(
+                                    source.container_name.container_name,
+                                    ContainerName::EnchantingInput
+                                        | ContainerName::EnchantingMaterial
+                                )
+                            {
+                                continue;
+                            }
                             if crafting_inputs_consumed
                                 && source.container_name.container_name
                                     == ContainerName::CraftingInput
@@ -616,14 +653,14 @@ impl BedrockClient {
                             if screen_handler.window_type()
                                 == Some(pumpkin_data::screen::WindowType::Enchantment)
                             {
-                                let button_id = if recipe_id.0 < 3 {
-                                    recipe_id.0 as i32
-                                } else {
-                                    recipe_id.0.saturating_sub(1) as i32
-                                };
-                                if (0..3).contains(&button_id)
-                                    && screen_handler.on_button_click(player.as_ref(), button_id)
-                                {
+                                enchanted = recipe_id
+                                    .0
+                                    .checked_sub(ENCHANT_OPTION_NETWORK_ID)
+                                    .is_some_and(|button| {
+                                        screen_handler
+                                            .on_button_click(player.as_ref(), button as i32)
+                                    });
+                                if enchanted {
                                     let enchanted_item =
                                         screen_handler.get_behaviour().slots[0].get_cloned_stack();
                                     let lapis_item =
@@ -634,7 +671,7 @@ impl BedrockClient {
                                             container_name: ContainerName::EnchantingInput,
                                             dynamic_id: None,
                                         },
-                                        0,
+                                        ENCHANTING_INPUT_SLOT,
                                         &enchanted_item,
                                     );
                                     record_update(
@@ -643,7 +680,7 @@ impl BedrockClient {
                                             container_name: ContainerName::EnchantingMaterial,
                                             dynamic_id: None,
                                         },
-                                        1,
+                                        ENCHANTING_MATERIAL_SLOT,
                                         &lapis_item,
                                     );
                                 } else {
@@ -1631,6 +1668,21 @@ fn refresh_specialized_screen_results(
         return;
     };
     match window_type {
+        WindowType::Enchantment => {
+            let inputs_changed = updates.iter().any(|update| {
+                matches!(
+                    update.container_name.container_name,
+                    ContainerName::EnchantingInput | ContainerName::EnchantingMaterial
+                )
+            });
+            if inputs_changed
+                && let Some(enchanting) = screen_handler
+                    .as_any_mut()
+                    .downcast_mut::<EnchantingTableScreenHandler>()
+            {
+                enchanting.update_enchantments(player);
+            }
+        }
         WindowType::Anvil => {
             if let Some(anvil) = screen_handler
                 .as_any_mut()

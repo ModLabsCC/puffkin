@@ -45,12 +45,14 @@ use pumpkin_protocol::bedrock::client::{
     add_player::CAddPlayer,
     common::BuildPlatform,
     move_player::CMovePlayer as CBedrockMovePlayer,
+    player_enchant_options::{BedrockEnchantOption, CPlayerEnchantOptions},
     player_list::{CPlayerList, PlayerListEntry},
     set_actor_data::PropertySyncData,
     update_attributes::{
         AttributeData as BedrockAttribute, CUpdateAttributes as CBedrockAttributes,
     },
 };
+use pumpkin_protocol::bedrock::network_item::bedrock_enchantment_id;
 use pumpkin_protocol::bedrock::server::respawn::{RespawnState, SRespawn as SBedrockRespawn};
 use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use pumpkin_util::translation::Locale;
@@ -291,7 +293,8 @@ impl BedrockPlayer<'_> {
     }
 }
 use crate::net::bedrock::play::{
-    bedrock_inventory_slot, bedrock_player_inventory_slot, send_bedrock_inventory_slot,
+    bedrock_inventory_slot, bedrock_player_inventory_slot,
+    item_stack_request::ENCHANT_OPTION_NETWORK_ID, send_bedrock_inventory_slot,
 };
 use crate::net::java::{Enqueued, JavaClient};
 use pumpkin_data::HorizontalFacingExt;
@@ -310,7 +313,7 @@ use pumpkin_data::sound::{Sound, SoundCategory};
 use pumpkin_data::statistic::StatisticCategory;
 use pumpkin_data::tag::Taggable;
 use pumpkin_data::{
-    Block, BlockId, BlockState, BlockStateId, screen::WindowType, tag, translation,
+    Block, BlockId, BlockState, BlockStateId, Enchantment, screen::WindowType, tag, translation,
 };
 use pumpkin_inventory::beacon_screen_handler::BeaconScreenHandler;
 use pumpkin_inventory::mount_screen_handler::MountScreenHandler;
@@ -11157,6 +11160,34 @@ impl InventoryPlayer for Player {
             }
 
             ClientPlatform::SimulatedPlayer(_) => {}
+        }
+    }
+
+    fn enqueue_enchant_options(
+        &self,
+        level_requirements: &[i32; 3],
+        enchantment_ids: &[i32; 3],
+        enchantment_levels: &[i32; 3],
+    ) {
+        let ClientPlatform::Bedrock(bedrock) = self.client.as_ref() else {
+            return;
+        };
+        let options = (0..3u8)
+            .filter_map(|slot| {
+                let index = usize::from(slot);
+                let enchantment = Enchantment::from_id(u8::try_from(enchantment_ids[index]).ok()?)?;
+                Some(BedrockEnchantOption {
+                    cost: u8::try_from(level_requirements[index]).ok()?,
+                    slot: i32::from(slot),
+                    enchantment_id: bedrock_enchantment_id(enchantment.name)? as u8,
+                    enchantment_level: u8::try_from(enchantment_levels[index]).ok()?,
+                    name: enchantment.name.replace("minecraft:", ""),
+                    network_id: ENCHANT_OPTION_NETWORK_ID + u32::from(slot),
+                })
+            })
+            .collect();
+        if let Ok(data) = bedrock.serialize_packet(&CPlayerEnchantOptions { options }) {
+            bedrock.try_enqueue_packet(data);
         }
     }
 
