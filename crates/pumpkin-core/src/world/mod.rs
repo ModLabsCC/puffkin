@@ -4821,6 +4821,7 @@ impl World {
         player.living_entity.entity.set_pos(position);
         player.living_entity.entity.set_rotation(yaw, pitch);
         player.living_entity.entity.last_pos.store(position);
+        player.has_played_before.store(true, Ordering::Release);
 
         // Todo make the data less spread
         let level_settings = LevelSettings {
@@ -5202,7 +5203,6 @@ impl World {
         }
         // Actors come from the tracker, in range only.
         self.pair_new_player_with_tracked_entities(&player);
-        player.has_played_before.store(true, Ordering::Relaxed);
 
         self.announce_player_join(&player, server, true).await;
     }
@@ -5406,6 +5406,7 @@ impl World {
         player.living_entity.entity.set_pos(position);
         player.living_entity.entity.set_rotation(yaw, pitch);
         player.living_entity.entity.last_pos.store(position);
+        player.has_played_before.store(true, Ordering::Release);
         chunker::update_position(player);
         if !self.send_center_chunk(player).await {
             return;
@@ -5582,7 +5583,6 @@ impl World {
             }
         }
 
-        player.has_played_before.store(true, Ordering::Relaxed);
         player.on_screen_handler_opened(&player.player_screen_handler);
 
         player.send_active_effects();
@@ -5910,12 +5910,18 @@ impl World {
                 respawn.dimension,
             )
         } else {
-            // No valid respawn point - send notification if player had one set
+            // No valid respawn point - send notification if player had one set.
+            // One in a world that is not loaded counts as none and is kept.
             if player
                 .respawn_point
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .is_some()
+                .as_ref()
+                .is_some_and(|point| {
+                    server
+                        .as_ref()
+                        .is_some_and(|s| s.get_loaded_world(&point.dimension).is_some())
+                })
             {
                 player
                     .send_client_packet(&CGameEvent::new(GameEvent::NoRespawnBlockAvailable, 0.0))

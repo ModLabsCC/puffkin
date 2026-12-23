@@ -1175,7 +1175,7 @@ impl Server {
     /// # Note
     ///
     /// You still have to spawn the `Player` in a `World` to let them join and make them visible.
-    fn load_player_world(
+    pub(crate) fn load_player_world(
         &self,
         id: &uuid::Uuid,
     ) -> Option<(Arc<World>, Option<pumpkin_nbt::compound::NbtCompound>)> {
@@ -1183,7 +1183,7 @@ impl Server {
             return None;
         }
         let respawn_world = self.find_respawn_dimension();
-        let Ok(Some(data)) = self.player_data_storage.load_data(id) else {
+        let Ok(Some(mut data)) = self.player_data_storage.load_data(id) else {
             return Some((respawn_world, None));
         };
         let Some(dimension_key) = data.get_string("Dimension") else {
@@ -1196,10 +1196,24 @@ impl Server {
             .iter()
             .find(|world| world.dimension.minecraft_name == dimension_key)
             .cloned();
-        if saved_world.is_none() {
-            warn!("No loaded world for the dimension in player data: {dimension_key}");
+        if let Some(world) = saved_world {
+            return Some((world, Some(data)));
         }
-        Some((saved_world.unwrap_or(respawn_world), Some(data)))
+        warn!("No loaded world for the dimension in player data: {dimension_key}");
+        // The saved place means nothing in another world, so the player starts at the world spawn.
+        for tag in [
+            "Pos",
+            "Rotation",
+            "Motion",
+            "OnGround",
+            "fall_distance",
+            "FallDistance",
+            "RootVehicle",
+            "SleepTimer",
+        ] {
+            data.child_tags.remove(tag);
+        }
+        Some((respawn_world, Some(data)))
     }
 
     pub fn add_player(
@@ -1226,9 +1240,11 @@ impl Server {
 
         if let Some(mut nbt_data) = nbt {
             player.read_nbt(&mut nbt_data);
-            // The data file itself proves this is a returning player. Older Bedrock
-            // sessions could persist HasPlayedBefore as false and mask a valid Pos.
-            player.has_played_before.store(true, Ordering::Relaxed);
+            // Older Bedrock sessions could persist HasPlayedBefore as false and mask a valid Pos.
+            let has_position = nbt_data.get_list("Pos").is_some_and(|pos| pos.len() >= 3);
+            player
+                .has_played_before
+                .store(has_position, Ordering::Relaxed);
         }
 
         // Wrap in Arc after data is loaded

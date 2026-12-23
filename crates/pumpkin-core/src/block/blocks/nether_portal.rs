@@ -124,8 +124,10 @@ impl BlockBehaviour for NetherPortalBlock {
         let target_world =
             if args.world.dimension.minecraft_name == Dimension::THE_NETHER.minecraft_name {
                 args.server.get_world_from_dimension(&Dimension::OVERWORLD)
+            } else if let Some(nether) = args.server.get_loaded_world(&Dimension::THE_NETHER) {
+                nether
             } else {
-                args.server.get_world_from_dimension(&Dimension::THE_NETHER)
+                return;
             };
 
         if Arc::ptr_eq(&target_world, args.world) {

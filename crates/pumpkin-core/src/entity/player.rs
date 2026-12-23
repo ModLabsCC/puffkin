@@ -2650,10 +2650,9 @@ impl Player {
         };
         let world = if self.world().dimension == respawn_point.dimension {
             self.world()
-        } else if let Some(server) = self.world().server.upgrade() {
-            server.get_world_from_dimension(&respawn_point.dimension)
         } else {
-            self.world()
+            let server = self.world().server.upgrade()?;
+            server.get_loaded_world(&respawn_point.dimension)?
         };
         let pos = &respawn_point.position;
 
