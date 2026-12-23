@@ -948,6 +948,29 @@ async fn comparator_callbacks_revisit_chests_and_cycles_end()
 }
 
 #[tokio::test]
+async fn block_entities_without_their_block_tick_without_a_panic()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::block::{
+        blocks::redstone::daylight_detector::DaylightDetectorBlock,
+        entities::{BlockEntity, crafter::CrafterBlockEntity},
+    };
+    use std::sync::atomic::Ordering;
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::entity::ai::test_support::world(&folder);
+    let pos = BlockPos::new(8, 64, 8);
+
+    DaylightDetectorBlock::update_signal_strength(&world, &pos);
+    let crafter = CrafterBlockEntity::new(pos);
+    crafter.crafting_ticks_remaining.store(1, Ordering::Relaxed);
+    crafter.tick(&world);
+
+    assert_eq!(world.get_block(&pos), &Block::AIR);
+    world.level.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn delayed_chest_removal_preserves_the_replacement_inventory()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::block::entities::{BlockEntity, chest::ChestBlockEntity};
