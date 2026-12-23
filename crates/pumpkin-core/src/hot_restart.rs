@@ -225,6 +225,7 @@ fn configuration_fingerprint(server: &Server) -> String {
     hash.update(serde_json::to_vec(resource_pack).unwrap_or_default());
     for world in server.worlds.load().iter() {
         hash.update(world.dimension.minecraft_name);
+        hash.update(world.world_key());
         hash.update(world.level.seed.0.to_le_bytes());
     }
     for feature in server.get_enabled_features() {
