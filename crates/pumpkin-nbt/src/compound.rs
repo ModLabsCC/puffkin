@@ -422,6 +422,16 @@ impl From<NbtCompound> for NbtTag {
     }
 }
 
+/// Whether SNBT has a key without quotes, vanilla's `StringTagVisitor.UNQUOTED_KEY_MATCH`.
+fn is_unquoted_key(key: &str) -> bool {
+    !key.eq_ignore_ascii_case("true")
+        && !key.eq_ignore_ascii_case("false")
+        && key.starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '.' | '_'))
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
+}
+
 /// SNBT display implementation for `NbtCompound`
 impl Display for NbtCompound {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -430,7 +440,11 @@ impl Display for NbtCompound {
             if i > 0 {
                 f.write_str(", ")?;
             }
-            write!(f, "{key}: {value}")?;
+            if is_unquoted_key(key) {
+                write!(f, "{key}: {value}")?;
+            } else {
+                write!(f, "{}: {value}", quote_and_escape(key))?;
+            }
         }
         f.write_str("}")
     }
@@ -613,6 +627,22 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn snbt_quotes_keys_like_vanilla() {
+        for (key, expected) in [
+            ("Air", "{Air: 1b}"),
+            ("a.b_c+1-d", "{a.b_c+1-d: 1b}"),
+            ("minecraft:lock", r#"{"minecraft:lock": 1b}"#),
+            ("1st", r#"{"1st": 1b}"#),
+            ("True", r#"{"True": 1b}"#),
+            ("", r#"{"": 1b}"#),
+        ] {
+            let mut nbt = NbtCompound::new();
+            nbt.put_byte(key, 1);
+            assert_eq!(nbt.to_string(), expected);
         }
     }
 
