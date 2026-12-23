@@ -1,13 +1,19 @@
-use pumpkin_data::BlockStateId;
+use std::borrow::Cow;
+
 use pumpkin_data::block_properties::LightLikeProperties;
+use pumpkin_data::data_component_impl::BlockStateImpl;
 use pumpkin_data::fluid::Fluid;
+use pumpkin_data::item_stack::ItemStack;
+use pumpkin_data::{Block, BlockStateId};
 use pumpkin_macros::pumpkin_block;
 use pumpkin_util::{GameMode, PermissionLvl};
 use pumpkin_world::tick::TickPriority;
 use pumpkin_world::world::BlockFlags;
 
 use crate::block::registry::BlockActionResult;
-use crate::block::{BlockBehaviour, GetStateForNeighborUpdateArgs, NormalUseArgs, OnPlaceArgs};
+use crate::block::{
+    BlockBehaviour, GetStateForNeighborUpdateArgs, NormalUseArgs, OnPlaceArgs, block_item_stack,
+};
 
 #[pumpkin_block("minecraft:light")]
 pub struct LightBlock;
@@ -35,6 +41,18 @@ impl BlockBehaviour for LightBlock {
         } else {
             BlockActionResult::Consume
         }
+    }
+
+    fn get_clone_item_stack(&self, block: &Block, state_id: BlockStateId) -> Option<ItemStack> {
+        let level = LightLikeProperties::from_state_id(state_id).level;
+        let mut stack = block_item_stack(block)?;
+        stack.set_data_component(BlockStateImpl {
+            properties: Cow::Owned(vec![(
+                Cow::Borrowed("level"),
+                Cow::Owned(level.to_string()),
+            )]),
+        });
+        Some(stack)
     }
 
     fn get_state_for_neighbor_update(
