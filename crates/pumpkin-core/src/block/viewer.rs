@@ -1,5 +1,6 @@
 use std::sync::{Arc, atomic::Ordering};
 
+use pumpkin_data::game_event::GameEvent;
 use pumpkin_util::math::position::BlockPos;
 
 use crate::{block::entities::BlockEntity, world::World};
@@ -20,12 +21,21 @@ impl ViewerCountTrackerExt for ViewerCountTracker {
         let current = self.current.load(Ordering::Relaxed);
         let old = self.old.swap(current, Ordering::Relaxed);
         if old != current {
+            // TODO: vanilla passes the player who opened or closed it to both game events.
             match (old, current) {
                 (n, 0) if n > 0 => {
                     entity.on_container_close(world, position);
+                    world.emit_game_event(
+                        GameEvent::ContainerClose.name(),
+                        position.to_centered_f64(),
+                    );
                 }
                 (0, n) if n > 0 => {
                     entity.on_container_open(world, position);
+                    world.emit_game_event(
+                        GameEvent::ContainerOpen.name(),
+                        position.to_centered_f64(),
+                    );
                 }
                 _ => {}
             }
