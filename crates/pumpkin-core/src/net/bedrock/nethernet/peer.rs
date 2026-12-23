@@ -117,7 +117,7 @@ async fn negotiate_inner(
         address,
         state.incoming.clone(),
     ));
-    *handler.session.lock().await = Some(session.clone());
+    handler.set_session(session.clone()).await;
 
     let mut candidate_task = None;
     let result: Result<String, String> = async {
@@ -248,10 +248,25 @@ struct NetherNetEventHandler {
     gathering_notify: Arc<tokio::sync::Notify>,
 }
 
+impl NetherNetEventHandler {
+    /// Keeps the session alive until it is closed or its negotiation is abandoned.
+    async fn set_session(self: &Arc<Self>, session: Arc<NetherNetSession>) {
+        *self.session.lock().await = Some(session.clone());
+        let handler = self.clone();
+        tokio::spawn(async move {
+            session.wait_until_closed_or_abandoned().await;
+            // The session owns the peer, which owns this handler.
+            handler.session.lock().await.take();
+            session.close_transport().await;
+        });
+    }
+}
+
 #[async_trait]
 impl PeerConnectionEventHandler for NetherNetEventHandler {
     async fn on_data_channel(&self, channel: Arc<dyn DataChannel>) {
-        if let Some(session) = self.session.lock().await.as_ref()
+        let session = self.session.lock().await.clone();
+        if let Some(session) = session
             && let Err(error) = session.attach_channel(channel).await
         {
             warn!("Rejected NetherNet data channel: {error}");
@@ -300,6 +315,49 @@ fn remove_component_two_candidates(sdp: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn closed_sessions_are_released() -> Result<(), Box<dyn std::error::Error>> {
+        let address = "127.0.0.1:19132".parse()?;
+        let mut sessions = Vec::new();
+        for remote_close in [false, true] {
+            let handler = Arc::new(NetherNetEventHandler {
+                session: Mutex::new(None),
+                address,
+                gathering_notify: Arc::new(tokio::sync::Notify::new()),
+            });
+            let peer: Arc<dyn PeerConnection> = Arc::new(
+                Box::pin(
+                    PeerConnectionBuilder::new()
+                        .with_handler(handler.clone())
+                        .with_udp_addrs(vec!["127.0.0.1:0"])
+                        .build(),
+                )
+                .await?,
+            );
+            let (incoming, _receiver) = mpsc::channel(1);
+            let session = Arc::new(NetherNetSession::new(peer.clone(), None, address, incoming));
+            handler.set_session(session.clone()).await;
+            let channel = peer
+                .create_data_channel("ReliableDataChannel", None)
+                .await?;
+            session.attach_channel(channel).await?;
+            sessions.push(Arc::downgrade(&session));
+            if remote_close {
+                handler
+                    .on_connection_state_change(RTCPeerConnectionState::Disconnected)
+                    .await;
+            }
+            session.close().await;
+        }
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while sessions.iter().any(|session| session.upgrade().is_some()) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await?;
+        Ok(())
+    }
 
     #[test]
     fn data_channel_sdp_only_advertises_component_one() {

@@ -96,6 +96,9 @@ use pumpkin_util::version::BedrockMinecraftVersion;
 use pumpkin_world::{CURRENT_BEDROCK_MC_PROTOCOL, level::SyncChunk};
 pub use versions::BedrockVersions;
 
+/// How long a closing connection waits until the client has received the last packets.
+const DISCONNECT_FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
 tokio::task_local! {
     static PACKET_WRITER: u64;
 }
@@ -455,6 +458,7 @@ impl BedrockClient {
                         if !written {
                             decrement_pending_bytes(&client.pending_bytes, packet_len);
                             client.close().await;
+                            client.release_connection().await;
                             return;
                         }
                     }
@@ -464,6 +468,14 @@ impl BedrockClient {
                     }
                 }
             }
+            // `try_kick` only cancels the token, so that its packet is still sent here.
+            if !client.session.is_closed() {
+                let _ = client
+                    .session
+                    .flush_reliable(DISCONNECT_FLUSH_TIMEOUT)
+                    .await;
+            }
+            client.release_connection().await;
         });
     }
 
@@ -661,10 +673,7 @@ impl BedrockClient {
 
     async fn finish_disconnect(&self, packet: CDisconnect) {
         self.send_packet(&packet).await;
-        let _ = self
-            .session
-            .flush_reliable(std::time::Duration::from_secs(1))
-            .await;
+        let _ = self.session.flush_reliable(DISCONNECT_FLUSH_TIMEOUT).await;
         self.close().await;
     }
 
@@ -1319,10 +1328,22 @@ impl BedrockClient {
             sub.close_token.cancel();
         }
         if already_cancelled {
+            // The outgoing packet task releases the connection after the last packet.
             return;
         }
+        self.release_connection().await;
+    }
+
+    async fn release_connection(&self) {
         self.session.close().await;
-        self.be_clients.lock().await.remove(&self.address);
+        let mut clients = self.be_clients.lock().await;
+        // The address may belong to a newer connection already.
+        if clients
+            .get(&self.address)
+            .is_some_and(|client| std::ptr::eq(client.as_ref(), self))
+        {
+            clients.remove(&self.address);
+        }
     }
 
     pub async fn await_tasks(&self) {
