@@ -3127,6 +3127,11 @@ impl Player {
         particle_count: i32,
         particle: Particle,
     ) {
+        // The client disconnects when options are missing.
+        let Some(options) = particle.default_options() else {
+            debug!("Skipped {} particles without options", particle.to_name());
+            return;
+        };
         let packet = CParticle::new(
             false,
             false,
@@ -3135,7 +3140,7 @@ impl Player {
             max_speed,
             particle_count,
             VarInt(particle as i32),
-            &[],
+            options,
         );
         if let ClientPlatform::Java(client) = self.client.as_ref()
             && let Ok(data) = client.serialize_packet(&packet)
@@ -3211,6 +3216,11 @@ impl Player {
         offset: Vector3<f32>,
         max_speed: f32,
     ) {
+        // The client disconnects when options are missing.
+        let Some(options) = particle.default_options() else {
+            debug!("Skipped {} particles without options", particle.to_name());
+            return;
+        };
         let packet = CParticle::new(
             false,
             false,
@@ -3219,7 +3229,7 @@ impl Player {
             max_speed,
             count as i32,
             (particle.to_id() as i32).into(),
-            &[],
+            options,
         );
         self.try_send_client_packet(&packet);
     }

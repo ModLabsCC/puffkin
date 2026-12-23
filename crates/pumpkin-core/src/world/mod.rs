@@ -2636,6 +2636,11 @@ impl World {
         offset: Vector3<f32>,
         max_speed: f32,
     ) {
+        // The client disconnects when options are missing.
+        let Some(options) = particle.default_options() else {
+            debug!("Skipped {} particles without options", particle.to_name());
+            return;
+        };
         let packet = CParticle::new(
             false,
             false,
@@ -2644,7 +2649,7 @@ impl World {
             max_speed,
             count as i32,
             (particle.to_id() as i32).into(),
-            &[],
+            options,
         );
         self.broadcast_packet_all(&packet);
     }
