@@ -35,7 +35,7 @@ use crate::entity::vehicle::vehicle::{VehicleEntity, creative_attacker};
 use crate::entity::velocity_transfer::{self, CartClass, ExchangeRule, Motion};
 use crate::entity::{Entity, EntityBase, MoverType, living::LivingEntity, player::Player};
 use crate::server::Server;
-use crate::world::World;
+use crate::world::{Explosion, World};
 use behavior::MinecartBehavior;
 use chest::ChestMinecart;
 use command_block::CommandBlockMinecart;
@@ -719,6 +719,10 @@ impl EntityBase for AbstractMinecart {
     /// Vanilla `isPickable`.
     fn can_hit(&self) -> bool {
         !self.vehicle.entity.is_removed()
+    }
+
+    fn ignore_explosion(&self, explosion: &Explosion<'_>, world: &World) -> bool {
+        VehicleEntity::ignores_explosion(explosion, world)
     }
 
     fn damage_with_context(

@@ -7,8 +7,8 @@ use crate::entity::player::Player;
 use crate::entity::vehicle::minecart::container::{self, MinecartInventory};
 use crate::entity::{Entity, EntityBase, living::LivingEntity, push_entity};
 use crate::server::Server;
-use crate::world::World;
 use crate::world::game_event::GameEventContext;
+use crate::world::{Explosion, World};
 
 use pumpkin_data::Block;
 use pumpkin_data::damage::DamageType;
@@ -644,6 +644,10 @@ impl EntityBase for BoatEntity {
 
     fn can_hit(&self) -> bool {
         self.vehicle.entity.is_alive()
+    }
+
+    fn ignore_explosion(&self, explosion: &Explosion<'_>, world: &World) -> bool {
+        VehicleEntity::ignores_explosion(explosion, world)
     }
 
     fn is_collidable(&self, _entity: Option<&dyn EntityBase>) -> bool {

@@ -5,9 +5,9 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use crate::entity::living::is_allowed_by_team_rules;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
-use crate::world::World;
 use crate::world::game_event::GameEventContext;
 use crate::world::scoreboard::Team;
+use crate::world::{Explosion, World};
 use pumpkin_data::entity::EntityPose;
 use pumpkin_data::game_event::GameEvent;
 use pumpkin_data::tracked_data;
@@ -184,6 +184,14 @@ impl VehicleEntity {
         self.entity.mark_hurt();
     }
 
+    /// Vanilla `VehicleEntity.ignoreExplosion`.
+    pub fn ignores_explosion(explosion: &Explosion<'_>, world: &World) -> bool {
+        explosion
+            .indirect_source()
+            .is_some_and(|source| source.get_mob().is_some())
+            && !world.level_info.load().game_rules.mob_griefing
+    }
+
     /// Vanilla `Entity.kill`: removes the vehicle and lets listeners know it died.
     pub fn kill(&self) {
         self.entity.remove();
@@ -275,8 +283,6 @@ impl VehicleEntity {
     /// Vanilla `VehicleEntity.hurtServer` after the invulnerability check: the wobble, then
     /// `true` when the hit destroys the vehicle. A creative attacker that doesn't destroy it
     /// discards it instead.
-    // TODO: vanilla `ignoreExplosion` spares vehicles from mob explosions without
-    // `mobGriefing`; vehicles don't override `ignore_explosion` yet.
     pub fn hurt(
         &self,
         amount: f32,
