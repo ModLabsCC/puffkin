@@ -1648,6 +1648,10 @@ impl TrackedEntity {
 
     /// Vanilla `TrackedEntity.removePlayer`: despawn on the client, only if it was paired.
     pub fn remove_player(&self, player: &Player) {
+        // `insert_viewer` makes its checks under the write lock, so a miss comes before them.
+        if !self.is_paired_with(player) {
+            return;
+        }
         let transition = self.lock_pairing_transitions();
         if self.remove_viewer(player, false) && self.begin_removal(player, &OnceCell::new()) {
             drop(transition);
@@ -1659,6 +1663,14 @@ impl TrackedEntity {
     /// preserve the spawn for any intervening entity events.
     pub fn forget_player(&self, player: &Player) {
         self.remove_viewer(player, true);
+    }
+
+    fn is_paired_with(&self, player: &Player) -> bool {
+        self.seen_by
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&player.gameprofile.id)
+            .is_some_and(|viewer| std::ptr::eq(viewer.player.as_ref(), player))
     }
 
     fn remove_viewer(&self, player: &Player, forget: bool) -> bool {
