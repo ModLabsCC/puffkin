@@ -3,6 +3,7 @@ use pumpkin_util::PermissionLvl;
 use pumpkin_util::math::vector2::Vector2;
 use pumpkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use pumpkin_util::text::TextComponent;
+use pumpkin_world::world_info::data_files::WorldBorderData;
 
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
 use crate::command::argument_types::coordinates::vec2::Vec2ArgumentType;
@@ -32,15 +33,10 @@ const ERROR_TOO_SMALL: CommandErrorType<0> = CommandErrorType::new(
     translation::java::COMMANDS_WORLDBORDER_SET_FAILED_SMALL,
     translation::java::COMMANDS_WORLDBORDER_SET_FAILED_SMALL,
 );
-const MAX_SIZE: f64 = 5.999_997e7;
-
 const ERROR_TOO_BIG: CommandErrorType<1> = CommandErrorType::new(
     translation::java::COMMANDS_WORLDBORDER_SET_FAILED_BIG,
     translation::java::COMMANDS_WORLDBORDER_SET_FAILED_BIG,
 );
-/// Vanilla `WorldBorder.MAX_CENTER_COORDINATE`.
-const MAX_CENTER_COORDINATE: f64 = 2.999_998_4e7;
-
 const ERROR_TOO_FAR_OUT: CommandErrorType<1> = CommandErrorType::new(
     translation::java::COMMANDS_WORLDBORDER_SET_FAILED_FAR,
     translation::java::COMMANDS_WORLDBORDER_SET_FAILED_FAR,
@@ -73,7 +69,7 @@ fn set_size(
             .worldborder
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let current = border.new_diameter;
+        let current = border.size;
 
         if (current - distance).abs() < f64::EPSILON {
             return Err(ERROR_SAME_SIZE.create_without_context());
@@ -81,9 +77,12 @@ fn set_size(
         if distance < 1.0 {
             return Err(ERROR_TOO_SMALL.create_without_context());
         }
-        if distance > MAX_SIZE {
+        if distance > WorldBorderData::MAX_SIZE {
             return Err(
-                ERROR_TOO_BIG.create_without_context(TextComponent::text(format!("{MAX_SIZE:.0}")))
+                ERROR_TOO_BIG.create_without_context(TextComponent::text(format!(
+                    "{:.0}",
+                    WorldBorderData::MAX_SIZE
+                ))),
             );
         }
 
@@ -148,9 +147,15 @@ fn set_center(source: &CommandSource, center: Vector2<f64>) -> Result<i32, Comma
         return Err(ERROR_SAME_CENTER.create_without_context());
     }
 
-    if center.x.abs() > MAX_CENTER_COORDINATE || center.y.abs() > MAX_CENTER_COORDINATE {
-        return Err(ERROR_TOO_FAR_OUT
-            .create_without_context(TextComponent::text(format!("{MAX_CENTER_COORDINATE:.0}"))));
+    if center.x.abs() > WorldBorderData::MAX_CENTER_COORDINATE
+        || center.y.abs() > WorldBorderData::MAX_CENTER_COORDINATE
+    {
+        return Err(
+            ERROR_TOO_FAR_OUT.create_without_context(TextComponent::text(format!(
+                "{:.0}",
+                WorldBorderData::MAX_CENTER_COORDINATE
+            ))),
+        );
     }
 
     border.set_center(&world, center.x, center.y);
@@ -177,7 +182,7 @@ fn get_size(source: &CommandSource) -> Result<i32, CommandSyntaxError> {
         .worldborder
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .new_diameter;
+        .size;
 
     source.send_feedback(
         TextComponent::translate_cross(
@@ -201,11 +206,11 @@ fn set_damage_amount(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    if (border.damage_per_block - damage_per_block).abs() < f32::EPSILON {
+    if border.damage_per_block == f64::from(damage_per_block) {
         return Err(ERROR_SAME_DAMAGE_AMOUNT.create_without_context());
     }
 
-    border.set_damage_per_block(damage_per_block);
+    border.set_damage_per_block(f64::from(damage_per_block));
 
     source.send_feedback(
         TextComponent::translate_cross(
@@ -226,11 +231,11 @@ fn set_damage_buffer(source: &CommandSource, distance: f32) -> Result<i32, Comma
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    if (border.buffer - distance).abs() < f32::EPSILON {
+    if border.buffer == f64::from(distance) {
         return Err(ERROR_SAME_DAMAGE_BUFFER.create_without_context());
     }
 
-    border.set_damage_buffer(distance);
+    border.set_damage_buffer(f64::from(distance));
 
     source.send_feedback(
         TextComponent::translate_cross(
@@ -308,20 +313,25 @@ impl CommandExecutor for SetSizeExecutor {
             0
         };
 
-        let target_distance = if self.is_add {
-            let current = context
+        if !self.is_add {
+            return set_size(&context.source, distance, time);
+        }
+        let (current, lerp_time) = {
+            let border = context
                 .source
                 .world()
                 .worldborder
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .new_diameter;
-            current + distance
-        } else {
-            distance
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (border.size, border.lerp_time())
         };
-
-        set_size(&context.source, target_distance, time)
+        // A border that is already moving gets the additional time on top.
+        let time = if self.has_time {
+            lerp_time.saturating_add(time)
+        } else {
+            0
+        };
+        set_size(&context.source, current + distance, time)
     }
 }
 

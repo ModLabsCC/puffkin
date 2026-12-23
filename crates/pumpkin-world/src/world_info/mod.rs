@@ -31,24 +31,6 @@ pub trait WorldInfoWriter: Sync + Send {
 pub struct LevelData {
     #[serde(rename = "allowCommands", default)]
     pub allow_commands: bool,
-    #[serde(default)]
-    pub border_center_x: f64,
-    #[serde(default)]
-    pub border_center_z: f64,
-    #[serde(default = "default_border_damage_per_block")]
-    pub border_damage_per_block: f64,
-    #[serde(default = "default_border_size")]
-    pub border_size: f64,
-    #[serde(default = "default_border_safe_zone")]
-    pub border_safe_zone: f64,
-    #[serde(default = "default_border_size")]
-    pub border_size_lerp_target: f64,
-    #[serde(default)]
-    pub border_size_lerp_time: i64,
-    #[serde(default = "default_border_warning_blocks")]
-    pub border_warning_blocks: f64,
-    #[serde(default = "default_border_warning_time")]
-    pub border_warning_time: f64,
     #[serde(default = "default_data_packs")]
     pub data_packs: DataPacks,
     #[serde(rename = "enabled_features", default = "default_enabled_features")]
@@ -83,6 +65,10 @@ pub struct LevelData {
     pub level_version: i32,
     #[serde(rename = "map_id", default)]
     pub map_id: i32,
+
+    /// World border from before every dimension got its own `data/minecraft/world_border.dat`.
+    #[serde(skip)]
+    pub legacy_world_border: data_files::WorldBorderData,
 
     // These are NOT serialized to level.dat, but are still deserialized from it if present.
     // They are loaded and saved by AnvilLevelInfo via the data_files module.
@@ -119,11 +105,6 @@ pub struct LevelData {
     pub wandering_trader_spawn_chance: i32,
 }
 
-const DEFAULT_BORDER_DAMAGE_PER_BLOCK: f64 = 0.2;
-const DEFAULT_BORDER_SIZE: f64 = 60_000_000.0;
-const DEFAULT_BORDER_SAFE_ZONE: f64 = 5.0;
-const DEFAULT_BORDER_WARNING_BLOCKS: f64 = 5.0;
-const DEFAULT_BORDER_WARNING_TIME: f64 = 15.0;
 const DEFAULT_DIFFICULTY: Difficulty = Difficulty::Normal;
 const DEFAULT_LEVEL_NAME: &str = "world";
 const DEFAULT_SPAWN_Y: i32 = 200;
@@ -132,21 +113,6 @@ const DEFAULT_SPAWN_DIMENSION: &str = "minecraft:overworld";
 pub const DEFAULT_ENABLED_DATA_PACK: &str = "vanilla";
 const DEFAULT_WORLD_VERSION_SERIES: &str = pumpkin_data::game_version::SERIES;
 
-const fn default_border_damage_per_block() -> f64 {
-    DEFAULT_BORDER_DAMAGE_PER_BLOCK
-}
-const fn default_border_size() -> f64 {
-    DEFAULT_BORDER_SIZE
-}
-const fn default_border_safe_zone() -> f64 {
-    DEFAULT_BORDER_SAFE_ZONE
-}
-const fn default_border_warning_blocks() -> f64 {
-    DEFAULT_BORDER_WARNING_BLOCKS
-}
-const fn default_border_warning_time() -> f64 {
-    DEFAULT_BORDER_WARNING_TIME
-}
 fn default_enabled_data_packs() -> Vec<String> {
     vec![DEFAULT_ENABLED_DATA_PACK.to_string()]
 }
@@ -572,15 +538,6 @@ impl LevelData {
     pub fn default(seed: Seed) -> Self {
         Self {
             allow_commands: true,
-            border_center_x: 0.0,
-            border_center_z: 0.0,
-            border_damage_per_block: DEFAULT_BORDER_DAMAGE_PER_BLOCK,
-            border_size: DEFAULT_BORDER_SIZE,
-            border_safe_zone: DEFAULT_BORDER_SAFE_ZONE,
-            border_size_lerp_target: DEFAULT_BORDER_SIZE,
-            border_size_lerp_time: 0,
-            border_warning_blocks: DEFAULT_BORDER_WARNING_BLOCKS,
-            border_warning_time: DEFAULT_BORDER_WARNING_TIME,
             data_packs: default_data_packs(),
             enabled_features: default_enabled_features(),
             enabled_features_missing: false,
@@ -598,6 +555,7 @@ impl LevelData {
             world_version: WorldVersion::default(),
             level_version: MAXIMUM_SUPPORTED_LEVEL_VERSION,
             map_id: 0,
+            legacy_world_border: data_files::WorldBorderData::default(),
             // fields now in data/minecraft/*.dat
             game_rules: GameRuleRegistry::default(),
             world_gen_settings: WorldGenSettings::new(seed),
