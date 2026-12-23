@@ -379,7 +379,8 @@ impl BedrockClient {
                         held = client_stack;
                         player.inventory().set_stack_in_hand(hand, held.clone());
                     }
-                    if !held.is_empty() {
+                    // Food and drinks count once they are used up.
+                    if !held.is_empty() && held.get_data_component::<ConsumableImpl>().is_none() {
                         crate::item::record_item_use(player, held.item);
                     }
 

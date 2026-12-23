@@ -5362,8 +5362,14 @@ impl EntityBase for LivingEntity {
                     .get_stack_in_hand(caller, hand)
                     .are_items_and_components_equal(item)
                 {
-                    if let Some(player) = caller.get_player() {
-                        // Vanilla `Consumable.onConsume` triggers the advancement before food and effects.
+                    if item.get_data_component::<ConsumableImpl>().is_none() {
+                        // Vanilla `Item.finishUsingItem` leaves a horn, spyglass or bundle as it is.
+                        if let Some(player) = caller.get_player() {
+                            player.apply_use_cooldown(item);
+                        }
+                    } else if let Some(player) = caller.get_player() {
+                        // Vanilla `Consumable.onConsume` counts the use and triggers the advancement before food and effects.
+                        player.increment_stat(StatisticCategory::Used, i32::from(item.item.id), 1);
                         player.trigger_advancement(
                             crate::entity::player::advancement::trigger::AdvancementTrigger::ConsumeItem {
                                 item_id: format!("minecraft:{}", item.item.registry_key),
@@ -5574,6 +5580,15 @@ impl LivingEntity {
                     });
                 }
             }
+        }
+
+        if let Some(consumable) = item.get_data_component::<ConsumableImpl>() {
+            let event = if consumable.animation == ConsumeAnimation::Drink {
+                GameEvent::Drink
+            } else {
+                GameEvent::Eat
+            };
+            self.entity.emit_own_game_event(caller, event);
         }
     }
 
@@ -6381,6 +6396,12 @@ mod tests {
         player.tick(&server);
         assert_eq!(player.inventory.held_item().item_count, 2);
         assert_eq!(player.inventory.off_hand_item().item_count, 1);
+
+        let horn = ItemStack::new(1, &Item::GOAT_HORN);
+        player.inventory.set_held_item(horn.clone());
+        player.living_entity.set_active_hand(Hand::Right, horn, 1);
+        player.tick(&server);
+        assert_eq!(player.inventory.held_item().item_count, 1);
 
         player.hunger_manager.level.store(10);
         player

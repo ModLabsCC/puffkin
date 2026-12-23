@@ -34,7 +34,13 @@ impl JavaClient {
             return;
         }
 
-        crate::item::record_item_use(player, item_in_hand.item);
+        // Food and drinks count once they are used up.
+        if item_in_hand
+            .get_data_component::<ConsumableImpl>()
+            .is_none()
+        {
+            crate::item::record_item_use(player, item_in_hand.item);
+        }
 
         let hit = player.world().clip(&pumpkin_world::clip::ClipContext::new(
             player.eye_position(),
