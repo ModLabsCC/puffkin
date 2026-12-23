@@ -612,6 +612,7 @@ impl World {
     }
 
     #[must_use]
+    #[expect(clippy::too_many_lines)]
     pub fn load(
         level: Arc<Level>,
         level_info: Arc<ArcSwap<LevelData>>,
@@ -9658,11 +9659,12 @@ impl World {
         chunk_data_nbt: Option<&NbtCompound>,
     ) -> Option<NbtCompound> {
         let chunk_data_nbt = chunk_data_nbt?;
-        // Spawner client tags omit the potentials and other persistent configuration.
+        // Spawner and vault client tags omit the potentials and other persistent configuration.
         if matches!(
             block_entity.resource_location(),
             crate::block::entities::mob_spawner::MobSpawnerBlockEntity::ID
                 | crate::block::entities::trial_spawner::TrialSpawnerBlockEntity::ID
+                | crate::block::entities::vault::VaultBlockEntity::ID
         ) {
             return Some(block_entity_nbt(block_entity));
         }

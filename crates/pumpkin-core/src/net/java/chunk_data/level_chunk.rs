@@ -182,6 +182,9 @@ impl CChunkData<'_> {
                     "LootTable",
                     "LootTableSeed",
                     "SpawnPotentials",
+                    // Vaults only share their `shared_data`.
+                    "config",
+                    "server_data",
                     "PumpkinCustomData",
                     "BukkitValues",
                 ] {
@@ -331,6 +334,30 @@ mod tests {
                 state == TrialSpawnerState::Active
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn vault_chunk_only_exposes_shared_data() -> Result<(), Box<dyn std::error::Error>> {
+        let chunk = ChunkData::empty(0, 0);
+        let mut saved = NbtCompound::new();
+        saved.put_string("id", "minecraft:vault".to_owned());
+        for key in ["config", "server_data", "shared_data"] {
+            saved.put_compound(key, NbtCompound::new());
+        }
+        chunk
+            .pending_block_entities
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(BlockPos::new(1, 64, 1), saved);
+        let biomes = test_biomes(&chunk);
+        let mut buf = Vec::new();
+        CChunkData::new(&chunk, &biomes, true)
+            .write_packet_data(&mut buf, &JavaMinecraftVersion::V_26_4_1)?;
+        let contains = |key: &[u8]| buf.windows(key.len()).any(|bytes| bytes == key);
+        assert!(contains(b"shared_data"));
+        assert!(!contains(b"config"));
+        assert!(!contains(b"server_data"));
         Ok(())
     }
 
