@@ -14,6 +14,9 @@ use crate::{
 
 /// Capacity kept for the unfinished frame between packets.
 const RETAINED_FRAME_CAPACITY: usize = 4096;
+/// Capacity reserved at once for a packet body and kept between packets. Clients declare lengths
+/// before they send the bytes, so a declared length must not size an allocation.
+const SCRATCH_CAPACITY: usize = 64 * 1024;
 
 // decrypt -> decompress -> raw
 
@@ -190,6 +193,12 @@ impl<R: AsyncRead + Unpin> TCPNetworkDecoder<R> {
         let packet = self.read_packet().await?;
         self.frame.drain(..self.frame_position);
         self.frame.shrink_to(RETAINED_FRAME_CAPACITY);
+        self.compressed_scratch.clear();
+        self.compressed_scratch.shrink_to(SCRATCH_CAPACITY);
+        if packet.payload.len() > SCRATCH_CAPACITY {
+            // The scratch shares its allocation with the payload and would keep it alive.
+            self.payload_scratch = BytesMut::new();
+        }
         Ok(packet)
     }
 
@@ -230,14 +239,16 @@ impl<R: AsyncRead + Unpin> TCPNetworkDecoder<R> {
 
             if decompressed_length > 0 {
                 self.compressed_scratch.clear();
-                self.compressed_scratch.reserve(raw_packet_length as usize);
+                self.compressed_scratch
+                    .reserve((raw_packet_length as usize).min(SCRATCH_CAPACITY));
                 bounded_reader
                     .read_to_end(&mut self.compressed_scratch)
                     .await
                     .map_err(|err| PacketDecodeError::FailedDecompression(err.to_string()))?;
 
                 self.payload_scratch.clear();
-                self.payload_scratch.reserve(decompressed_length);
+                self.payload_scratch
+                    .reserve(decompressed_length.min(SCRATCH_CAPACITY));
                 let mut decoder = flate2::read::ZlibDecoder::new(&self.compressed_scratch[..])
                     .take(decompressed_length as u64 + 1);
 
@@ -290,10 +301,11 @@ impl<R: AsyncRead + Unpin> TCPNetworkDecoder<R> {
 
             let payload_len_hint = (raw_packet_length as usize).saturating_sub(packet_id_len);
             self.payload_scratch.clear();
-            self.payload_scratch.reserve(payload_len_hint);
 
             let mut total_read = 0;
             while total_read < payload_len_hint {
+                self.payload_scratch
+                    .reserve((payload_len_hint - total_read).min(SCRATCH_CAPACITY));
                 let bytes_read = bounded_reader
                     .read_buf(&mut self.payload_scratch)
                     .await
@@ -323,10 +335,11 @@ impl<R: AsyncRead + Unpin> TCPNetworkDecoder<R> {
 
         let payload_len_hint = (packet_len as usize).saturating_sub(packet_id_len);
         self.payload_scratch.clear();
-        self.payload_scratch.reserve(payload_len_hint);
 
         let mut total_read = 0;
         while total_read < payload_len_hint {
+            self.payload_scratch
+                .reserve((payload_len_hint - total_read).min(SCRATCH_CAPACITY));
             let bytes_read = bounded_reader
                 .read_buf(&mut self.payload_scratch)
                 .await
@@ -563,6 +576,24 @@ mod tests {
         let result = decoder.get_raw_packet().await;
 
         assert!(result.is_err(), "This should have errored!");
+        Ok(())
+    }
+
+    /// A few bytes that declare megabytes must not make the connection hold megabytes.
+    #[tokio::test]
+    async fn declared_length_does_not_size_the_buffers() -> Result<(), Box<dyn std::error::Error>> {
+        let mut body = Vec::new();
+        body.write_var_int(&VarInt(4 * 1024 * 1024))?;
+        body.write_slice(&compress_zlib(b"short")?)?;
+        let mut packet = Vec::new();
+        packet.write_var_int(&VarInt(body.len() as i32))?;
+        packet.write_slice(&body)?;
+
+        let mut decoder = TCPNetworkDecoder::new(packet.as_slice());
+        decoder.set_compression(1000);
+
+        assert!(decoder.get_raw_packet().await.is_err());
+        assert!(decoder.payload_scratch.capacity() < 1024 * 1024);
         Ok(())
     }
 
