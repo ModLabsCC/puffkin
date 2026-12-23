@@ -4326,7 +4326,9 @@ impl Player {
         }
     }
 
+    /// Vanilla `Player.jumpFromGround`
     pub fn jump(&self) {
+        self.living_entity.jump_from_ground(1.0);
         self.stats
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -11517,6 +11519,28 @@ mod tests {
         assert!(!player.is_sleeping());
         // The forced wake from teleport must not be replaced by a normal wake countdown.
         assert_eq!(player.get_sleep_timer(), 0);
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn knockback_after_a_jump_keeps_the_upward_motion()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support;
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&pumpkin_data::dimension::Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Jumper")?;
+        let entity = &player.living_entity.entity;
+
+        player.jump();
+        entity.on_ground.store(false, Ordering::Relaxed);
+        entity.apply_knockback(0.4, 1.0, 0.0, None);
+
+        let velocity = entity.velocity.load();
+        assert!(velocity.x < -0.3);
+        assert!((velocity.y - 0.42).abs() < 1.0e-6);
         server.shutdown().await;
         Ok(())
     }
