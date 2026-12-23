@@ -625,6 +625,16 @@ impl Level {
         self.flush_all_regions().await;
     }
 
+    /// Writes the changed entity chunks in memory to disk without unloading them.
+    pub async fn save_loaded_entity_chunks(&self) {
+        let chunks_to_write = self
+            .loaded_entity_chunks
+            .iter()
+            .map(|chunk| (*chunk.key(), chunk.value().clone()))
+            .collect();
+        self.write_entity_chunks(chunks_to_write).await;
+    }
+
     /// Syncs block and entity region files and closes those with no pending I/O.
     pub async fn flush_all_regions(&self) {
         let world_id = self.level_folder.root_folder.display();
