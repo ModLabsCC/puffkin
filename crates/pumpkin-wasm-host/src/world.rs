@@ -1,4 +1,4 @@
-use super::{AccessorExt, in_active_context, run_blocking};
+use super::{AccessorExt, block_on_callback, in_active_context, run_blocking};
 use crate::LockIgnorePoison;
 use crate::RequireServer;
 
@@ -3264,14 +3264,7 @@ impl WasmChunkGenerator {
             }
         };
 
-        // Tokio runtime probably won't be available since chunk gen happens on rayon
-        if tokio::runtime::Handle::try_current().is_ok() {
-            tokio::task::block_in_place(|| {
-                self.server.runtime.block_on(run);
-            });
-        } else {
-            self.server.runtime.block_on(run);
-        }
+        block_on_callback(&self.server.runtime, run);
     }
 }
 
