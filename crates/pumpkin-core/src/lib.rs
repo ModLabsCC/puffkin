@@ -268,14 +268,11 @@ async fn play_java_connection(
         profile,
         Some(config),
     ) {
+        let mut placed = false;
         if let ClientPlatform::Java(client) = player.client.as_ref() {
             client.set_player(player.clone());
-        }
-        world
-            .spawn_java_player(&server.basic_config, &player, &server)
-            .await;
-
-        if let ClientPlatform::Java(client) = player.client.as_ref() {
+            let spawn = world.spawn_java_player(&server.basic_config, &player, &server);
+            placed = client.await_spawn(&player, &server, spawn).await;
             client.progress_player_packets(&player, &server).await;
 
             // Close when done
@@ -283,7 +280,9 @@ async fn play_java_connection(
             client.await_tasks().await;
         }
         player.remove().await;
-        player.save_on_disconnect(&server).await;
+        if placed {
+            player.save_on_disconnect(&server).await;
+        }
         // Unregister last: a login that waits for this player to disappear (see
         // `receive_velocity_plugin_response`) must then read the final saved data.
         server.remove_player(&player);

@@ -47,7 +47,6 @@ pub fn update_position(player: &Arc<Player>) {
     }
     let entity = &player.get_entity();
     let new_chunk_center = entity.chunk_pos.load();
-    let old_cylindrical = player.watched_section.load();
 
     // Vanilla `ChunkMap.move` -> re-pair on every move, not only on a view change.
     let world = player.world();
@@ -61,7 +60,7 @@ pub fn update_position(player: &Arc<Player>) {
     let view_distance = get_view_distance(player);
     let new_cylindrical = Cylindrical::new(new_chunk_center, view_distance);
 
-    if old_cylindrical == new_cylindrical {
+    if player.watched_section.load() == new_cylindrical {
         return;
     }
 
@@ -82,17 +81,8 @@ pub fn update_position(player: &Arc<Player>) {
         }
         ClientPlatform::SimulatedPlayer(_) => {}
     }
-    let (loading_iter, unloading_iter) =
-        Cylindrical::changed_chunks(old_cylindrical, new_cylindrical);
-    let loading_chunks: Vec<_> = loading_iter.collect();
-    let unloading_chunks: Vec<_> = unloading_iter.collect();
 
     let level = &world.level;
-    let mut held_tickets = player
-        .held_chunk_tickets
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-
     let is_spectator = player.is_spectator();
     let spectators_generate_chunks = world
         .level_info
@@ -113,9 +103,28 @@ pub fn update_position(player: &Arc<Player>) {
         pumpkin_world::chunk_system::ChunkLoading::get_level_from_simulation_distance(sim_dist)
     });
 
+    // `Player::remove` takes this lock after marking the player as removed, so it releases
+    // everything that is registered here.
+    let mut sender = player
+        .chunk_sender
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if entity.is_removed() {
+        return;
+    }
+    let (loading_iter, unloading_iter) =
+        Cylindrical::changed_chunks(player.watched_section.load(), new_cylindrical);
+    let loading_chunks: Vec<_> = loading_iter.collect();
+    let unloading_chunks: Vec<_> = unloading_iter.collect();
+
     {
         let mut lock = level
             .chunk_loading
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Locked in the same order as in `Player::clean_up_chunk_tickets`.
+        let mut held_tickets = player
+            .held_chunk_tickets
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
 
@@ -138,44 +147,29 @@ pub fn update_position(player: &Arc<Player>) {
         }
         lock.send_change();
     };
-    drop(held_tickets);
 
-    {
-        let mut sender = player
-            .chunk_sender
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for pos in &unloading_chunks {
-            sender.unload_chunk(&player.client, *pos);
-        }
-        for pos in &loading_chunks {
-            sender.enqueue_chunk(*pos);
-        }
+    for pos in &unloading_chunks {
+        sender.unload_chunk(&player.client, *pos);
     }
+    for pos in &loading_chunks {
+        sender.enqueue_chunk(*pos);
+    }
+    level.mark_chunks_as_newly_watched(&loading_chunks);
+    let mut chunks_to_clean = level.mark_chunks_as_not_watched(&unloading_chunks);
     player.watched_section.store(new_cylindrical);
+    drop(sender);
 
-    // Make sure the watched section and the chunk watcher updates are async atomic. We want to
-    // ensure what we unload when the player disconnects is correct.
-    if !loading_chunks.is_empty() || !unloading_chunks.is_empty() {
-        let level = world.level.clone();
-        let world_clone = world.clone();
-        let loading_chunks_clone = loading_chunks.clone();
-        let unloading_chunks_clone = unloading_chunks;
-
-        if let Some(server) = world.server.upgrade() {
-            server.spawn_task(async move {
-                level.mark_chunks_as_newly_watched(&loading_chunks_clone);
-                let mut chunks_to_clean = level.mark_chunks_as_not_watched(&unloading_chunks_clone);
-                world_clone.retain_active_raid_entity_chunks(&mut chunks_to_clean);
-
-                if !chunks_to_clean.is_empty() {
-                    world_clone
-                        .remove_entities_in_chunks(&chunks_to_clean)
-                        .await;
-                    world_clone.level.clean_entity_chunks(&chunks_to_clean);
-                }
-            });
-        }
+    if !chunks_to_clean.is_empty()
+        && let Some(server) = world.server.upgrade()
+    {
+        let world = world.clone();
+        server.spawn_task(async move {
+            world.retain_active_raid_entity_chunks(&mut chunks_to_clean);
+            if !chunks_to_clean.is_empty() {
+                world.remove_entities_in_chunks(&chunks_to_clean).await;
+                world.level.clean_entity_chunks(&chunks_to_clean);
+            }
+        });
     }
 
     if !loading_chunks.is_empty() {

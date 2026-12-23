@@ -5353,13 +5353,14 @@ impl World {
         server.notify_update_if_op(player);
     }
 
+    /// Returns `false` if a new player left before they had a position that can be saved.
     #[expect(clippy::too_many_lines)]
     pub async fn spawn_java_player(
         &self,
         base_config: &BasicConfiguration,
         player: &Arc<Player>,
         server: &Arc<Server>,
-    ) {
+    ) -> bool {
         let mut dimensions: Vec<ResourceLocation> = server
             .dimensions
             .iter()
@@ -5381,7 +5382,7 @@ impl World {
         );
 
         let Some(client) = player.client.java() else {
-            return;
+            return true;
         };
         let last_death_location = player
             .last_death_location
@@ -5508,7 +5509,10 @@ impl World {
 
             (position, yaw, pitch)
         } else {
-            self.find_world_spawn().await
+            tokio::select! {
+                spawn = self.find_world_spawn() => spawn,
+                () = client.await_close_interrupt() => return false,
+            }
         };
         let position = if session.is_none() {
             Self::fire_spawn_location_event(server, player, position).await
@@ -5523,7 +5527,7 @@ impl World {
         player.has_played_before.store(true, Ordering::Release);
         chunker::update_position(player);
         if !self.send_center_chunk(player).await {
-            return;
+            return true;
         }
 
         if session.is_none() {
@@ -5740,6 +5744,7 @@ impl World {
         if voice_chat && let Some(voice) = server.voice_chat.get() {
             voice.connect(server, player);
         }
+        true
     }
 
     fn send_player_equipment(&self, from: &Player) {
@@ -7017,11 +7022,11 @@ impl World {
         };
         let center_chunk = player.get_entity().chunk_pos.load();
         let epoch = player.chunk_send_epoch.load(Ordering::Relaxed);
-        let Some(chunk) = self
-            .level
-            .try_get_or_fetch_chunk(center_chunk, Arc::clone)
-            .await
-        else {
+        let chunk = tokio::select! {
+            chunk = self.level.try_get_or_fetch_chunk(center_chunk, Arc::clone) => chunk,
+            () = java_client.await_close_interrupt() => return false,
+        };
+        let Some(chunk) = chunk else {
             player.kick(
                 crate::net::DisconnectReason::Kicked,
                 &TextComponent::text("Could not load the destination chunk."),
