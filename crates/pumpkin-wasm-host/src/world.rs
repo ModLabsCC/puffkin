@@ -79,6 +79,7 @@ use pumpkin_core::block::entities::test_instance_block::TestInstanceBlockBlockEn
 use pumpkin_core::block::entities::trapped_chest::TrappedChestBlockEntity as InternalTrappedChestBlockEntity;
 use pumpkin_core::block::entities::trial_spawner::TrialSpawnerBlockEntity as InternalTrialSpawnerBlockEntity;
 use pumpkin_core::block::entities::vault::VaultBlockEntity as InternalVaultBlockEntity;
+use pumpkin_core::entity::mob::equipment::EQUIPMENT_REGISTRY;
 use pumpkin_core::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
 use pumpkin_core::world::explosion::ExplosionInteraction;
 use pumpkin_data::game_rules::{GameRule, GameRuleValue};
@@ -1728,14 +1729,22 @@ impl pumpkin::plugin::world::HostWorld for PluginHostState {
     }
 }
 
-/// Cubes only get their size and matching stats when their spawn is finalized.
-fn size_cube_mob(
+/// Finalizes the spawn of cubes, which get their size and matching stats from it, and of the
+/// mobs that plugins have always received armed.
+fn finalize_plugin_spawn(
     entity: &Arc<dyn pumpkin_core::entity::EntityBase>,
     world: &Arc<pumpkin_core::world::World>,
 ) {
+    let entity_type = entity.get_entity().entity_type;
     if entity
         .get_mob()
         .is_some_and(|mob| mob.as_cube_mob().is_some())
+        || EQUIPMENT_REGISTRY.contains_key(entity_type.resource_name)
+        || [
+            pumpkin_data::entity::EntityType::PILLAGER.id,
+            pumpkin_data::entity::EntityType::VINDICATOR.id,
+        ]
+        .contains(&entity_type.id)
     {
         finalize_spawn(entity, world, EntitySpawnReason::Command, None);
     }
@@ -1972,7 +1981,7 @@ impl pumpkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
             &world,
             uuid::Uuid::new_v4(),
         );
-        size_cube_mob(&entity, &world);
+        finalize_plugin_spawn(&entity, &world);
         let spawned_entity = Arc::clone(&entity);
         run_blocking(accessor, move || world.spawn_entity(spawned_entity)).await?;
         accessor.add_res(entity)
@@ -2329,7 +2338,7 @@ impl pumpkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
         let pos = pumpkin_util::math::vector3::Vector3::new(pos.0, pos.1, pos.2);
         let uuid = <pumpkin::plugin::uuid::Uuid as crate::uuid::UuidExt>::from_wit(&id);
         let entity = pumpkin_core::entity::r#type::from_type(internal_type, pos, &world, uuid);
-        size_cube_mob(&entity, &world);
+        finalize_plugin_spawn(&entity, &world);
         spawn_entity_with_rotation(accessor, world, entity, yaw, pitch).await
     }
 

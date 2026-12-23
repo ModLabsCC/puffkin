@@ -12,8 +12,7 @@
 //!   cost-based level determination.
 //! - Per-slot drop chances with looting bonus on death.
 //!
-//! Mobs not listed in the registry spawn with no equipment, matching vanilla
-//! (not all mob types have equipment definitions).
+//! Mobs not listed in the registry roll their own equipment in `finalize_spawn`, or have none.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -208,12 +207,10 @@ pub struct MobEquipmentDef {
     pub can_pick_up_loot: bool,
 }
 
-/// Registry of all mobs that receive equipment at spawn.
+/// Spawn equipment of the skeleton family.
 ///
-/// Maps entity resource names to their equipment definitions. Only mobs listed
-/// here will receive weapons, armor, enchantments, and drop-chance settings.
-/// Unlisted mobs spawn with no equipment (matching vanilla — not all mobs have
-/// equipment tables).
+/// Maps entity resource names to their equipment definitions. Every other mob rolls its own
+/// equipment in `Mob::finalize_spawn`.
 pub static EQUIPMENT_REGISTRY: LazyLock<HashMap<&'static str, MobEquipmentDef>> =
     LazyLock::new(|| {
         let mut m = HashMap::new();
@@ -275,30 +272,6 @@ pub static EQUIPMENT_REGISTRY: LazyLock<HashMap<&'static str, MobEquipmentDef>> 
                 enchanted: false,
                 // Rolled by the inherited `AbstractSkeleton.finalizeSpawn`.
                 can_pick_up_loot: true,
-            },
-        );
-
-        // ─── Pillager ───
-        m.insert(
-            "pillager",
-            MobEquipmentDef {
-                entity_type: "pillager",
-                weapon: WeaponConfig::Always(&Item::CROSSBOW),
-                armor: ArmorConfig::None,
-                enchanted: false,
-                can_pick_up_loot: false,
-            },
-        );
-
-        // ─── Vindicator ───
-        m.insert(
-            "vindicator",
-            MobEquipmentDef {
-                entity_type: "vindicator",
-                weapon: WeaponConfig::Always(&Item::IRON_AXE),
-                armor: ArmorConfig::None,
-                enchanted: true,
-                can_pick_up_loot: false,
             },
         );
 
@@ -663,21 +636,17 @@ fn equip_mob_from_def(
 
 /// Equips a mob with weapons/armor/enchantments when it spawns.
 ///
-/// Called from the blanket `EntityBase::init_data_tracker` implementation for
-/// all mob types. Looks up the mob's equipment definition in
+/// Only for spawns that vanilla finalizes, never for a mob restored from NBT.
+/// Looks up the mob's equipment definition in
 /// [`EQUIPMENT_REGISTRY`], computes [`RegionalDifficulty`] at the mob's
 /// position, generates equipment, stores it in the entity's equipment slots,
 /// and broadcasts the changes to nearby players.
 ///
 /// Mobs not listed in the registry silently receive no equipment.
-pub fn equip_mob_on_spawn(mob: &dyn EntityBase, world: &Arc<crate::world::World>) {
-    let entity_type = mob.get_entity().entity_type;
-    let pos = mob.get_entity().pos.load();
-    let difficulty = RegionalDifficulty::at(world, pos);
-
-    let Some(living) = mob.get_living_entity() else {
-        return;
-    };
+pub fn equip_mob_on_spawn(mob: &MobEntity, world: &Arc<crate::world::World>) {
+    let living = &mob.living_entity;
+    let entity_type = living.entity.entity_type;
+    let difficulty = RegionalDifficulty::at(world, living.entity.pos.load());
 
     let entity_name = entity_type.resource_name;
 

@@ -5897,10 +5897,7 @@ impl Entity {
         let new_base = new_entity.get_entity();
         new_base.apply_teleport_transform(position, yaw, pitch);
         new_base.last_pos.store(position);
-        match new_entity.get_mob() {
-            Some(mob) => mob.mob_init_data_tracker(),
-            None => new_entity.init_data_tracker(),
-        }
+        new_entity.init_data_tracker();
         for new_passenger in new_passengers {
             new_base.add_passenger_silently(new_entity.clone(), new_passenger);
         }

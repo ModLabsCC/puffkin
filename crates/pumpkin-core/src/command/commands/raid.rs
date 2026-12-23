@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
-use pumpkin_data::data_component_impl::EquipmentSlot;
 use pumpkin_data::effect::StatusEffect;
 use pumpkin_data::entity::EntityType;
 use pumpkin_data::potion::Effect;
@@ -17,7 +16,7 @@ use crate::command::errors::error_types::DISPATCHER_PARSE_EXCEPTION;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
 use crate::entity::EntityBase;
-use crate::entity::mob::raider::create_ominous_banner;
+use crate::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
 use crate::entity::player::Player;
 use crate::entity::r#type::from_type;
 use crate::world::raid::RaidStatus;
@@ -249,21 +248,11 @@ impl CommandExecutor for SpawnLeaderExecutor {
         let raider_uuid = Uuid::new_v4();
         let raider_entity = from_type(&EntityType::PILLAGER, pos, &world, raider_uuid);
 
-        if let Some(mob) = raider_entity.get_mob()
-            && let Some(raider) = mob.as_raider()
-        {
+        if let Some(raider) = raider_entity.get_mob().and_then(|mob| mob.as_raider()) {
             raider.set_patrol_leader(true);
-            let banner = create_ominous_banner();
-            let living = &mob.get_mob_entity().living_entity;
-            let mut equipment = living
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            equipment.put(&EquipmentSlot::HEAD, banner.clone());
-            drop(equipment);
-            living.send_equipment_changes(&[(EquipmentSlot::HEAD, banner)]);
         }
-
+        // Gives the patrol leader its banner.
+        finalize_spawn(&raider_entity, &world, EntitySpawnReason::Command, None);
         world.spawn_entity(raider_entity);
         context
             .source
