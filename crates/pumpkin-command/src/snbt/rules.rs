@@ -623,7 +623,7 @@ impl SnbtParser<'_, '_> {
                 return None;
             }
             parser.reader.skip();
-            arguments = Some(parser.arguments());
+            arguments = Some(parser.nested(|parser| Some(parser.arguments()))?);
             parser.reader.skip_whitespace();
             if parser.reader.peek() == Some(')') {
                 parser.reader.skip();
@@ -692,7 +692,25 @@ impl SnbtParser<'_, '_> {
         })
     }
 
+    /// Maps, lists and arguments reach `literal` again through their entries, so the nesting is
+    /// capped here at the depth NBT allows everywhere else. That many levels have to fit into the
+    /// 2 MB stack of a thread, also in debug builds.
+    fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
+        if self.depth >= pumpkin_nbt::MAX_NBT_DEPTH {
+            return None;
+        }
+
+        self.depth += 1;
+        let value = parse(self);
+        self.depth -= 1;
+        value
+    }
+
     fn map_literal(&mut self) -> Option<NbtTag> {
+        self.nested(Self::map_literal_nested)
+    }
+
+    fn map_literal_nested(&mut self) -> Option<NbtTag> {
         let entries = self.parse_or_revert(|parser| {
             parser.reader.skip_whitespace();
             if parser.reader.peek() != Some('{') {
@@ -708,11 +726,14 @@ impl SnbtParser<'_, '_> {
             }
             parser.reader.skip();
             Some(entries)
-        })?;
+        });
+        entries.map(Self::create_compound)
+    }
 
-        Some(NbtTag::Compound(NbtCompound {
+    fn create_compound(entries: HashMap<String, NbtTag>) -> NbtTag {
+        NbtTag::Compound(NbtCompound {
             child_tags: entries.into_iter().map(|(k, v)| (k.into(), v)).collect(),
-        }))
+        })
     }
 
     fn list_entries(&mut self) -> Vec<NbtTag> {
@@ -752,6 +773,10 @@ impl SnbtParser<'_, '_> {
     }
 
     fn list_literal(&mut self) -> Option<NbtTag> {
+        self.nested(Self::list_literal_nested)
+    }
+
+    fn list_literal_nested(&mut self) -> Option<NbtTag> {
         self.parse_or_revert(|parser| {
             parser.reader.skip_whitespace();
             if parser.reader.peek() != Some('[') {
@@ -796,55 +821,37 @@ impl SnbtParser<'_, '_> {
     }
 
     fn literal(&mut self) -> Option<NbtTag> {
-        enum Literal {
-            Tag(NbtTag),
-            Integer(IntegerLiteral),
-            String(String),
-        }
-
         self.reader.skip_whitespace();
 
         // This has to match the actual rules, so this code is pretty awkward.
-        let mut result = None;
+        match self.reader.peek() {
+            Some('0'..='9' | '+' | '-' | '.') => self.number_literal(),
+            Some('"' | '\'') => self
+                .quoted_string_literal()
+                .map(|string| NbtTag::String(string.into())),
+            Some('{') => self.map_literal(),
+            Some('[') => self.list_literal(),
+            _ => self.unquoted_string_or_built_in(),
+        }
+    }
 
-        if matches!(self.reader.peek(), Some('0'..='9' | '+' | '-' | '.')) {
-            if let Some(tag) = self.parse_or_revert(Self::float_literal) {
-                result = Some(Literal::Tag(tag));
-            } else if let Some(literal) = self.parse_or_revert(Self::integer_literal) {
-                result = Some(Literal::Integer(literal));
+    fn number_literal(&mut self) -> Option<NbtTag> {
+        if let Some(tag) = self.parse_or_revert(Self::float_literal) {
+            return Some(tag);
+        }
+        let Some(int) = self.parse_or_revert(Self::integer_literal) else {
+            return self.unquoted_string_or_built_in();
+        };
+        match self.parse_integer_literal(&int, int.suffix.1.or(TypeSuffix::Int))? {
+            Number::Byte(byte) => Some(NbtTag::Byte(byte)),
+            Number::Short(short) => Some(NbtTag::Short(short)),
+            Number::Int(int) => Some(NbtTag::Int(int)),
+            Number::Long(long) => Some(NbtTag::Long(long)),
+            _ => {
+                self.store_dynamic_error(&INVALID_CODEPOINT, "Expected integer".to_string());
+                None
             }
         }
-
-        let result = if let Some(result) = result {
-            result
-        } else {
-            match self.reader.peek() {
-                Some('"' | '\'') => Literal::String(self.quoted_string_literal()?),
-                Some('{') => Literal::Tag(self.map_literal()?),
-                Some('[') => Literal::Tag(self.list_literal()?),
-                _ => Literal::Tag(self.unquoted_string_or_built_in()?),
-            }
-        };
-
-        Some(match result {
-            Literal::Tag(tag) => tag,
-            Literal::Integer(int) => {
-                match self.parse_integer_literal(&int, int.suffix.1.or(TypeSuffix::Int))? {
-                    Number::Byte(byte) => NbtTag::Byte(byte),
-                    Number::Short(short) => NbtTag::Short(short),
-                    Number::Int(int) => NbtTag::Int(int),
-                    Number::Long(long) => NbtTag::Long(long),
-                    _ => {
-                        self.store_dynamic_error(
-                            &INVALID_CODEPOINT,
-                            "Expected integer".to_string(),
-                        );
-                        return None;
-                    }
-                }
-            }
-            Literal::String(string) => NbtTag::String(string.into()),
-        })
     }
 
     pub(super) fn parse(&mut self) -> Option<NbtTag> {
