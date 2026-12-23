@@ -1,11 +1,7 @@
 use super::flowing_trait::FlowingFluid;
 use super::form_from_fluid;
 use crate::{
-    block::{
-        FluidMetadata,
-        blocks::fire::{fire::FireBlock, soul_fire::SoulFireBlock},
-        fluid::FluidBehaviour,
-    },
+    block::{FluidMetadata, blocks::fire::FireBlockBase, fluid::FluidBehaviour},
     entity::EntityBase,
     world::World,
 };
@@ -86,11 +82,7 @@ impl FlowingLava {
             return;
         }
 
-        let fire_state_id = if SoulFireBlock::is_soul_base(world.get_block(&state_pos.down())) {
-            Block::SOUL_FIRE.default_state.id
-        } else {
-            FireBlock.get_state_for_position(world.as_ref(), &Block::FIRE, state_pos)
-        };
+        let fire_state_id = FireBlockBase::get_state(world, state_pos);
         world.set_block_state(fire_pos, fire_state_id, BlockFlags::NOTIFY_ALL);
     }
 

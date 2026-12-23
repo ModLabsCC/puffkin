@@ -1092,6 +1092,11 @@ mod tests {
 
         let diagonal = pos.north().east().up();
         world.set_block_state(
+            &diagonal.down(),
+            Block::STONE.default_state.id,
+            BlockFlags::UPDATE_KNOWN_SHAPE,
+        );
+        world.set_block_state(
             &diagonal,
             Block::FIRE.default_state.id,
             BlockFlags::UPDATE_KNOWN_SHAPE,
