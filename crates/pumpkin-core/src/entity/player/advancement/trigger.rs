@@ -6,6 +6,7 @@ use crate::entity::player::advancement::predicate::{self, CriterionConditions, K
 use pumpkin_data::damage::DamageType;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_util::math::position::BlockPos;
+use rustc_hash::FxHashSet;
 use std::sync::atomic::Ordering;
 
 #[derive(Clone)]
@@ -376,6 +377,7 @@ impl Player {
         match trigger {
             AdvancementTrigger::InventoryChanged => {
                 let mut inventory_items: Vec<predicate::InventoryItemSnapshot<'_>> = Vec::new();
+                let mut held_items = FxHashSet::default();
                 let mut slots_full = 0;
                 let mut slots_empty = 0;
                 let mut slots_occupied = 0;
@@ -389,6 +391,7 @@ impl Player {
                             if stack.item_count >= 64 {
                                 slots_full += 1;
                             }
+                            held_items.insert(stack.item.id);
                             inventory_items.push((
                                 stack.item.registry_key,
                                 u32::from(stack.item_count),
@@ -400,6 +403,7 @@ impl Player {
                 if let Ok(equipment) = self.inventory.entity_equipment.try_lock() {
                     for stack in equipment.equipment.values() {
                         if !stack.is_empty() {
+                            held_items.insert(stack.item.id);
                             inventory_items.push((
                                 stack.item.registry_key,
                                 u32::from(stack.item_count),
@@ -411,7 +415,13 @@ impl Player {
 
                 self.trigger_criterion_event("minecraft:inventory_changed", |cond| match cond {
                     CriterionConditions::InventoryChanged(pred) => {
-                        pred.matches(&inventory_items, slots_full, slots_empty, slots_occupied)
+                        pred.may_match(&held_items)
+                            && pred.matches(
+                                &inventory_items,
+                                slots_full,
+                                slots_empty,
+                                slots_occupied,
+                            )
                     }
                     CriterionConditions::Custom { .. } => true,
                     _ => false,

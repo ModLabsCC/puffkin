@@ -3,10 +3,12 @@ use std::sync::Arc;
 use pumpkin_data::{
     damage::DamageType,
     data_component_impl::EquipmentSlot,
-    tag::{self, RegistryKey, Taggable, get_tag_values},
+    item::Item,
+    tag::{self, RegistryKey, Taggable, get_tag_ids, get_tag_values},
 };
 use pumpkin_util::math::boundingbox::BoundingBox;
 use pumpkin_util::math::vector3::Vector3;
+use rustc_hash::FxHashSet;
 use serde_json::Value;
 
 use crate::entity::EntityBase;
@@ -270,11 +272,36 @@ pub struct InventorySlotsPredicate {
 /// Strongly-typed condition for `minecraft:inventory_changed`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct InventoryChangedPredicate {
-    pub items: Vec<ItemPredicate>,
-    pub slots: Option<InventorySlotsPredicate>,
+    items: Vec<ItemPredicate>,
+    slots: Option<InventorySlotsPredicate>,
+    /// The items each entry of `items` accepts, `None` for any item.
+    item_ids: Vec<Option<Box<[u16]>>>,
 }
 
 impl InventoryChangedPredicate {
+    #[must_use]
+    pub fn new(items: Vec<ItemPredicate>, slots: Option<InventorySlotsPredicate>) -> Self {
+        let item_ids = items
+            .iter()
+            .map(|item| item.items.as_ref().and_then(resolve_item_ids))
+            .collect();
+        Self {
+            items,
+            slots,
+            item_ids,
+        }
+    }
+
+    /// Whether the inventory holds an item for every entry, without looking at counts, slots and
+    /// components. Nearly all listeners fail here, so this runs before [`Self::matches`].
+    #[must_use]
+    pub fn may_match(&self, held_items: &FxHashSet<u16>) -> bool {
+        self.item_ids
+            .iter()
+            .flatten()
+            .all(|ids| ids.iter().any(|id| held_items.contains(id)))
+    }
+
     #[must_use]
     pub fn matches(
         &self,
@@ -334,8 +361,28 @@ impl InventoryChangedPredicate {
             }
         }
 
-        Self { items, slots }
+        Self::new(items, slots)
     }
+}
+
+/// The ids of all items that `matcher` accepts, `None` when it accepts any or an unknown one.
+fn resolve_item_ids(matcher: &TagOrIdMatcher) -> Option<Box<[u16]>> {
+    if matcher.patterns.is_empty() {
+        return None;
+    }
+    let mut ids = Vec::new();
+    for pattern in &matcher.patterns {
+        if let Some(tag) = pattern.strip_prefix('#') {
+            ids.extend_from_slice(
+                get_tag_ids(RegistryKey::Item, tag)
+                    .or_else(|| get_tag_ids(RegistryKey::Item, &format!("minecraft:{tag}")))
+                    .unwrap_or_default(),
+            );
+        } else {
+            ids.push(Item::from_registry_key(pattern)?.id);
+        }
+    }
+    Some(ids.into_boxed_slice())
 }
 
 /// Strongly-typed location condition.
@@ -1890,7 +1937,7 @@ impl From<pumpkin_data::advancement_data::AdvancementCondition> for CriterionCon
                         },
                     ),
                 });
-                Self::InventoryChanged(InventoryChangedPredicate { items, slots })
+                Self::InventoryChanged(InventoryChangedPredicate::new(items, slots))
             }
             AC::RecipeUnlocked(r) => Self::RecipeUnlocked(RecipePredicate {
                 recipes: vec![r.to_string()],
@@ -3093,6 +3140,8 @@ mod tests {
                 assert!(pred.matches(&inv, 0, 35, 1));
                 let inv_wood = [("oak_planks", 2, &[][..])];
                 assert!(!pred.matches(&inv_wood, 0, 35, 1));
+                assert!(pred.may_match(&FxHashSet::from_iter([Item::DIAMOND.id])));
+                assert!(!pred.may_match(&FxHashSet::from_iter([Item::OAK_PLANKS.id])));
             }
             _ => panic!("Expected InventoryChanged variant"),
         }
