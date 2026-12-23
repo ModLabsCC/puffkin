@@ -960,22 +960,22 @@ pub trait ScreenHandler: Send + Sync {
                 let slot = self.get_behaviour().slots[slot_index as usize].clone();
                 let prev_stack = slot.get_cloned_stack();
                 if !prev_stack.is_empty() {
-                    if button == 1 {
-                        // Throw all
-                        while slot
-                            .get_cloned_stack()
-                            .are_items_and_components_equal(&prev_stack)
-                        {
-                            let drop_stack = slot.safe_take(prev_stack.item_count, u8::MAX, player);
-                            if drop_stack.is_empty() {
-                                break;
-                            }
-                            player.drop_item(drop_stack, true);
-                        }
+                    let amount = if button == 0 {
+                        1
                     } else {
-                        let drop_stack = slot.safe_take(1, u8::MAX, player);
-                        if !drop_stack.is_empty() {
-                            player.drop_item(drop_stack, true);
+                        prev_stack.item_count
+                    };
+                    loop {
+                        let taken = slot.safe_take(amount, u8::MAX, player);
+                        if taken.is_empty() {
+                            break;
+                        }
+                        let taken_item = taken.item;
+                        player.drop_item(taken, true);
+                        // A crafting result refills after each take, so throwing all keeps
+                        // crafting until the result runs out or turns into another item.
+                        if button != 1 || slot.get_cloned_stack().item != taken_item {
+                            break;
                         }
                     }
                     if self.window_type().is_none() {

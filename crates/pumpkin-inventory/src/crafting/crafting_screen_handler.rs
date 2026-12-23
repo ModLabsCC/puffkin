@@ -1551,6 +1551,24 @@ mod tests {
     }
 
     #[test]
+    fn throwing_the_result_crafts_once_and_throwing_all_empties_the_grid() {
+        let (mut handler, _, player) = test_handler();
+        set_slot(&handler, 1, ItemStack::new(3, &Item::OAK_LOG));
+        refresh_result(&handler);
+
+        handler.on_slot_click(0, 0, SlotActionType::Throw, &player);
+        assert_eq!(grid_stack(&handler, 1).item_count, 2);
+
+        handler.on_slot_click(0, 1, SlotActionType::Throw, &player);
+        assert!(grid_stack(&handler, 1).is_empty());
+        let drops = player
+            .drops
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(drops.iter().map(|drop| drop.item_count).sum::<u8>(), 12);
+    }
+
+    #[test]
     fn occupied_input_slot_drops_the_remainder() {
         let (mut handler, player_inventory, player) = test_handler();
         place_cake(&handler);
