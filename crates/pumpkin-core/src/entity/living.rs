@@ -39,6 +39,7 @@ use crate::entity::mob::{Mob, equipment::DEFAULT_EQUIPMENT_DROP_CHANCE};
 use crate::entity::player::statistics::{CustomStatistic, StatisticCategory};
 use crate::server::Server;
 use crate::world::loot::LootContextParameters;
+use crate::world::waypoints::LocatorBarIcon;
 use crossbeam::atomic::AtomicCell;
 use pumpkin_data::AttributeModifierSlot;
 use pumpkin_data::attributes::Attributes;
@@ -171,6 +172,9 @@ pub struct LivingEntity {
     pub auto_spin_attack_ticks: AtomicI32,
     pub auto_spin_attack_dmg: AtomicCell<f32>,
     pub auto_spin_attack_item_stack: std::sync::Mutex<Option<(ItemStack, Option<EquipmentSlot>)>>,
+
+    /// How the locator bar shows this entity.
+    pub locator_bar_icon: std::sync::Mutex<LocatorBarIcon>,
 
     /// The attributes of the entity
     pub attributes: RwLock<FxHashMap<u8, AttributeInstance>>,
@@ -581,6 +585,7 @@ impl LivingEntity {
             auto_spin_attack_ticks: AtomicI32::new(0),
             auto_spin_attack_dmg: AtomicCell::new(0.0),
             auto_spin_attack_item_stack: std::sync::Mutex::new(None),
+            locator_bar_icon: std::sync::Mutex::default(),
             equipment_attribute_modifier_ids: std::sync::Mutex::new(FxHashMap::default()),
         }
     }
@@ -1562,6 +1567,12 @@ impl LivingEntity {
             .iter_mut()
             .filter_map(|(id, instance)| std::mem::take(instance.updated.get_mut()).then_some(*id))
             .collect();
+        if updated.contains(&Attributes::WAYPOINT_TRANSMIT_RANGE.id)
+            && caller.get_player().is_none()
+        {
+            let world = self.entity.world.load();
+            world.waypoints.track(self.entity.entity_id);
+        }
         if let Some(mob) = caller.get_mob() {
             for attribute in updated {
                 mob.get_mob_entity().on_attribute_updated(attribute);
@@ -4348,6 +4359,14 @@ impl LivingEntity {
         nbt.put_short("DeathTime", i16::from(self.death_time.load(Relaxed)));
         nbt.put("AbsorptionAmount", NbtTag::Float(self.absorption.load()));
         nbt.put_list("attributes", pack_attributes(self));
+        let locator_bar_icon = self
+            .locator_bar_icon
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .to_nbt();
+        if let Some(icon) = locator_bar_icon {
+            nbt.put_compound("locator_bar_icon", icon);
+        }
         {
             let effects_vec: Vec<(Effect, Vec<Effect>)> = {
                 let effects = self
@@ -4483,6 +4502,13 @@ impl LivingEntity {
         if let Some(packed) = nbt.get_list("attributes") {
             apply_attributes(self, packed);
         }
+        *self
+            .locator_bar_icon
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = nbt
+            .get_compound("locator_bar_icon")
+            .and_then(LocatorBarIcon::from_nbt)
+            .unwrap_or_default();
 
         self.read_effects_nbt(nbt);
 

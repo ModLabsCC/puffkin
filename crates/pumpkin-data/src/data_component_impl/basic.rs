@@ -379,7 +379,8 @@ impl DataComponentImpl for CustomModelDataImpl {
 }
 
 /// `ExtraCodecs.RGB_COLOR_CODEC`: an int, or a list of three channels between 0 and 1.
-pub(super) fn read_rgb_color(tag: &NbtTag) -> Option<i32> {
+#[must_use]
+pub fn read_rgb_color(tag: &NbtTag) -> Option<i32> {
     if let Some(color) = tag.as_numeric_int() {
         return Some(color);
     }

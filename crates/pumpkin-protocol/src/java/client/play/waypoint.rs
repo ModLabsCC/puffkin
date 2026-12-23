@@ -17,7 +17,7 @@ pub enum WaypointOperation {
     Update = 2,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WaypointTarget {
     Position(BlockPos),
     Chunk { x: i32, z: i32 },

@@ -200,6 +200,7 @@ pub mod environment;
 mod players;
 pub(crate) use players::player_touch::pickup_area;
 pub mod scoreboard;
+pub mod waypoints;
 
 pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, weather};
 pub use pumpkin_data::environment_attribute::{Activity, MoonPhase};
@@ -496,6 +497,8 @@ pub struct World {
     pub(crate) encoded_chunk_cache: DashMap<Vector2<i32>, crate::net::chunk_sender::EncodedChunk>,
     /// Entity tracker responsible for tracking entity visibility and sending delta/status packets to watchers.
     pub entity_tracker: entity_tracker::EntityTracker,
+    /// The waypoints on the players' locator bars.
+    pub waypoints: waypoints::WaypointManager,
 }
 
 #[derive(Clone, Copy)]
@@ -723,6 +726,7 @@ impl World {
             custom_block_entity_data: DashMap::default(),
             encoded_chunk_cache: DashMap::new(),
             entity_tracker: entity_tracker::EntityTracker::new(),
+            waypoints: waypoints::WaypointManager::default(),
         }
     }
 
@@ -3173,6 +3177,7 @@ impl World {
             player.send_velocity_changes();
         }
         self.entity_tracker.update_all(self);
+        self.waypoints.tick(self);
 
         phase.switch(Phase::BlockEntities);
         let tag = Tag::current();
