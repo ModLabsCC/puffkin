@@ -205,9 +205,14 @@ impl LoadConfiguration for PumpkinConfig {
         );
 
         if self.basic.allow_chat_reports {
+            let proxy = &self.advanced.networking.proxy;
+            // These proxies authenticate the player instead.
+            let authenticating_proxy =
+                proxy.enabled && (proxy.velocity.enabled || proxy.vine.enabled);
             assert!(
-                self.advanced.networking.java.online_mode,
-                "When allow_chat_reports is enabled, java.online_mode must be enabled"
+                self.advanced.networking.java.online_mode || authenticating_proxy,
+                "When allow_chat_reports is enabled, java.online_mode or Velocity or Vine \
+                 forwarding must be enabled"
             );
         }
     }

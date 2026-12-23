@@ -10542,13 +10542,16 @@ impl ChatSession {
         }
     }
 
+    /// Whether the client has sent its key.
+    #[must_use]
+    pub fn is_initialized(&self) -> bool {
+        self.session_id != Uuid::nil() && !self.public_key.is_empty() && !self.signature.is_empty()
+    }
+
     /// `None` until the client has sent its key.
     #[must_use]
     pub fn init_chat(&self) -> Option<InitChat> {
-        (self.session_id != Uuid::nil()
-            && !self.public_key.is_empty()
-            && !self.signature.is_empty())
-        .then(|| InitChat {
+        self.is_initialized().then(|| InitChat {
             session_id: self.session_id,
             expires_at: self.expires_at,
             public_key: self.public_key.clone(),
