@@ -5025,7 +5025,9 @@ impl LivingEntity {
             let new_abs = (current_abs - absorbed_damage).max(0.0);
             self.set_absorption(new_abs);
 
-            if let Some(player) = caller.get_player() {
+            if let Some(player) = caller.get_player()
+                && absorbed_damage < MAX_COUNTED_DAMAGE
+            {
                 player.increment_stat(
                     StatisticCategory::Custom,
                     CustomStatistic::DamageAbsorbed as i32,
@@ -5033,7 +5035,9 @@ impl LivingEntity {
                 );
             }
 
-            if let Some(attacker_player) = cause.or(source).and_then(|c| c.get_player()) {
+            if let Some(attacker_player) = cause.or(source).and_then(|c| c.get_player())
+                && absorbed_damage < MAX_COUNTED_DAMAGE
+            {
                 attacker_player.increment_stat(
                     StatisticCategory::Custom,
                     CustomStatistic::DamageDealtAbsorbed as i32,
@@ -5050,11 +5054,13 @@ impl LivingEntity {
                 if damage_type.exhaustion > 0.0 {
                     player.add_exhaustion(damage_type.exhaustion);
                 }
-                player.increment_stat(
-                    StatisticCategory::Custom,
-                    CustomStatistic::DamageTaken as i32,
-                    (dmg_to_health * 10.0).round() as i32,
-                );
+                if dmg_to_health < MAX_COUNTED_DAMAGE {
+                    player.increment_stat(
+                        StatisticCategory::Custom,
+                        CustomStatistic::DamageTaken as i32,
+                        (dmg_to_health * 10.0).round() as i32,
+                    );
+                }
             }
 
             if new_health > 0.0 {
@@ -5497,6 +5503,9 @@ impl EntityBase for LivingEntity {
 const LAST_HURT_BY_PLAYER_MEMORY_TIME: i32 = 100;
 /// Ticks of the hurt animation; the damage cooldown runs twice as long.
 const HURT_DURATION: i32 = 10;
+/// Vanilla `Player.actuallyHurt` leaves larger amounts, such as those of `/kill`, out of the
+/// statistics.
+const MAX_COUNTED_DAMAGE: f32 = 3.402_823_5e37;
 
 pub const SPEED_MODIFIER_SPRINTING_ID: &str = "minecraft:sprinting";
 pub const SPEED_MODIFIER_SPRINTING_AMOUNT: f64 = 0.300_000_011_920_928_96;
