@@ -485,7 +485,7 @@ fn try_place_powder_snow(
     if !target_state.is_air() && !target_state.is_liquid() && !target_state.replaceable() {
         return None;
     }
-    if !allow_player_bucket_empty(world, player, pos, item) {
+    if !allow_player_bucket_empty(world, player, target_pos, item) {
         return None;
     }
     let target_state = world.get_block_state(&target_pos);
@@ -518,10 +518,8 @@ fn try_place_liquid(
     player: Option<&Player>,
 ) -> Option<BlockPos> {
     if item.id == Item::SULFUR_CUBE_BUCKET.id {
-        if !allow_player_bucket_empty(world, player, pos, item) {
-            return None;
-        }
-        return Some(pos.offset(direction.to_offset()));
+        let place_pos = pos.offset(direction.to_offset());
+        return allow_player_bucket_empty(world, player, place_pos, item).then_some(place_pos);
     }
     if item.id == Item::POWDER_SNOW_BUCKET.id {
         return try_place_powder_snow(world, item, pos, direction, player);
@@ -550,7 +548,7 @@ fn try_place_liquid(
         return None;
     }
 
-    if !allow_player_bucket_empty(world, player, pos, item) {
+    if !allow_player_bucket_empty(world, player, place_pos, item) {
         return None;
     }
 
@@ -836,6 +834,8 @@ impl ItemBehaviour for FilledBucketItem {
         let Some(place_pos) =
             try_place_liquid(&world, item, pos, direction, is_sneaking, Some(player))
         else {
+            // The client may already show the empty bucket.
+            resync_bucket_hand(player, hand);
             return;
         };
 
