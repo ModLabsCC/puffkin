@@ -38,8 +38,34 @@ Java players with [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-c
 - Set `address` to use a separate UDP port. Set `public_address` if clients reach voice through another host or port, which is needed behind a proxy such as Velocity.
 - The permissions `voicechat:speak`, `voicechat:listen` and `voicechat:groups` are allowed by default. A change applies within about a second.
 - Tunnels that only carry TCP cannot carry voice.
+- `force_voice_chat` kicks Java players without the mod. Bedrock players can still join.
 - In offline mode the voice key is sent unencrypted, so others on the network path can listen in. The 2.6 protocol also does not verify a client's address before it connects.
 - Version 2.7 of the mod uses a different protocol and is not supported yet. Neither are plugins and addons that use the mod's server API.
+
+### Voice behind DDoS protection
+
+Give voice its own UDP port, let the protection service forward to it, and tell clients the address of the service:
+
+```toml
+[networking.voice_chat]
+address = "0.0.0.0:26258"
+public_address = "voice.example.com:20425"
+```
+
+Allow only the service to reach the voice port in your firewall. The server logs an error and falls back to the address players joined with if `public_address` is not a host, `host:port` or port.
+
+### Settings from the Simple Voice Chat plugin
+
+These settings have the same name and meaning as in `voicechat-server.properties`: `whisper_distance`, `codec`, `mtu_size`, `tcp_rate_limit`, `keep_alive`, `allow_recording`, `spectator_interaction`, `spectator_player_possession`, `force_voice_chat`, `login_timeout` and `allow_pings`. The others differ:
+
+| Plugin | Blazekin |
+| --- | --- |
+| `port`, `bind_address` | `address`, for example `"0.0.0.0:26258"`. Leave it out to share the Java port. |
+| `voice_host` | `public_address` |
+| `max_voice_distance` | `max_distance` |
+| `enable_groups` | `groups` |
+| `broadcast_range` | Not needed. Voice is sent to everyone within the voice distance. |
+| `threaded_server_support` | Not needed. |
 
 ## License & Attribution
 
