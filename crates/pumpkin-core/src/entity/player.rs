@@ -2010,22 +2010,8 @@ impl Player {
             damage_multiplier = attack_cooldown_progress.powi(2).mul_add(0.8, 0.2);
         }
 
-        // Modify the added damage based on the multiplier.
-        let mut damage = base_damage * damage_multiplier;
-
-        if let Some(strength) = self
-            .living_entity
-            .get_effect(&pumpkin_data::effect::StatusEffect::STRENGTH)
-        {
-            damage += 3.0 * (f64::from(strength.amplifier) + 1.0);
-        }
-        if let Some(weakness) = self
-            .living_entity
-            .get_effect(&pumpkin_data::effect::StatusEffect::WEAKNESS)
-        {
-            damage -= 4.0 * (f64::from(weakness.amplifier) + 1.0);
-        }
-        damage = damage.max(0.0);
+        // Strength and weakness are modifiers of the attribute behind `base_damage`.
+        let mut damage = (base_damage * damage_multiplier).max(0.0);
 
         let pos = victim_entity.pos.load();
         let attack_type = AttackType::new(self, victim.as_ref(), attack_cooldown_progress as f32);
