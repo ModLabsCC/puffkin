@@ -138,10 +138,6 @@ impl CommandExecutor for PlaceTemplateExecutor {
             BlockPos::new(p.x as i32, p.y as i32, p.z as i32)
         });
 
-        let template_name = template_name
-            .strip_prefix("minecraft:")
-            .unwrap_or(&template_name)
-            .to_string();
         let Some(template) =
             pumpkin_world::generation::structure::template::get_template(&template_name)
         else {
