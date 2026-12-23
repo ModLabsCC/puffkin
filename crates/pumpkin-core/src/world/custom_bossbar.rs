@@ -7,6 +7,8 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 
+mod save_data;
+
 #[derive(Debug, Error)]
 pub enum BossbarUpdateError {
     #[error("Invalid resource location")]
@@ -15,7 +17,7 @@ pub enum BossbarUpdateError {
     NoChanges(&'static str, Option<&'static str>),
 }
 
-/// Representing the stored custom boss bars from level.dat
+/// Representing the stored custom boss bars from `custom_boss_events.dat`
 #[derive(Clone)]
 pub struct CustomBossbar {
     pub namespace: String,
@@ -41,6 +43,12 @@ impl CustomBossbar {
     }
 }
 
+/// The share of `max` that `value` fills.
+fn progress(value: i32, max: i32) -> f32 {
+    (f64::from(value) / f64::from(max)).clamp(0.0, 1.0) as f32
+}
+
+#[derive(Clone)]
 pub struct CustomBossbars {
     pub custom_bossbars: FxHashMap<String, CustomBossbar>,
 }
@@ -152,17 +160,8 @@ impl CustomBossbars {
                 return Err(BossbarUpdateError::NoChanges("value", None));
             }
 
-            let ratio = f64::from(value) / f64::from(bossbar.max);
-            let health: f32 = if ratio < 0.0 {
-                0.0
-            } else if ratio > 1.0 {
-                1.0
-            } else {
-                ratio as f32
-            };
-
             bossbar.value = value;
-            bossbar.bossbar_data.health = health;
+            bossbar.bossbar_data.health = progress(bossbar.value, bossbar.max);
 
             if !bossbar.visible {
                 return Ok(());
@@ -196,17 +195,8 @@ impl CustomBossbars {
                 return Err(BossbarUpdateError::NoChanges("max", None));
             }
 
-            let ratio = f64::from(bossbar.value) / f64::from(max_value);
-            let health: f32 = if ratio < 0.0 {
-                0.0
-            } else if ratio > 1.0 {
-                1.0
-            } else {
-                ratio as f32
-            };
-
             bossbar.max = max_value;
-            bossbar.bossbar_data.health = health;
+            bossbar.bossbar_data.health = progress(bossbar.value, bossbar.max);
 
             if !bossbar.visible {
                 return Ok(());
@@ -241,19 +231,9 @@ impl CustomBossbars {
                 return Err(BossbarUpdateError::NoChanges("value", None));
             }
 
-            let ratio = f64::from(value) / f64::from(max_value);
-
-            let health: f32 = if ratio < 0.0 {
-                0.0
-            } else if ratio > 1.0 {
-                1.0
-            } else {
-                ratio as f32
-            };
-
             bossbar.value = value;
             bossbar.max = max_value;
-            bossbar.bossbar_data.health = health;
+            bossbar.bossbar_data.health = progress(bossbar.value, bossbar.max);
 
             if !bossbar.visible {
                 return Ok(());

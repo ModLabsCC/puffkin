@@ -11,6 +11,7 @@ use pumpkin_util::GameMode;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::chunk::ChunkData;
+use pumpkin_world::world_info::data_files::WeatherData;
 use rustc_hash::FxHashSet;
 use tokio::io::DuplexStream;
 use uuid::Uuid;
@@ -89,8 +90,9 @@ fn team(name: &str, players: &[&str]) -> Team {
         display_name: TextComponent::text(name.to_string()),
         options: 0,
         nametag_visibility: NameTagVisibility::Always,
+        death_message_visibility: NameTagVisibility::Always,
         collision_rule: CollisionRule::Always,
-        color: NamedColor::White,
+        color: Some(NamedColor::White),
         player_prefix: TextComponent::empty(),
         player_suffix: TextComponent::empty(),
         players: players.iter().map(ToString::to_string).collect(),
@@ -251,6 +253,84 @@ async fn scoreboard_snapshot_precedes_live_updates_during_login() -> TestResult 
 }
 
 #[tokio::test]
+async fn a_restart_keeps_the_scoreboard_boss_bars_and_weather() -> TestResult {
+    const PLAYER: Uuid = Uuid::from_u128(1);
+    let folder = tempfile::tempdir()?;
+    let stopped = server(&folder).await?;
+    let overworld = stopped.worlds.load()[0].clone();
+    for input in [
+        "scoreboard objectives add kills dummy",
+        "scoreboard objectives setdisplay sidebar kills",
+        "scoreboard players set player1 kills 7",
+        "team add red",
+        "team modify red color red",
+        "team join red player1",
+        "bossbar add event \"Event\"",
+        "bossbar set event value 25",
+        "weather thunder 5000",
+    ] {
+        run(&stopped, &overworld, input).map_err(|error| error.message.get_text())?;
+    }
+    stopped
+        .bossbars
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .set_players(&stopped, "minecraft:event".to_string(), vec![PLAYER])?;
+    stopped.shutdown().await;
+
+    let server = server(&folder).await?;
+    let worlds = server.worlds.load();
+    let [overworld, nether] = &worlds[..] else {
+        return Err("an overworld and a nether".into());
+    };
+
+    let scoreboard = scoreboard(overworld).clone();
+    assert_eq!(scoreboard.get_score_value("player1", "kills"), Some(7));
+    assert_eq!(
+        scoreboard.get_display_objective(ScoreboardDisplaySlot::Sidebar),
+        Some("kills")
+    );
+    let team = scoreboard.get_entity_team("player1").ok_or("a team")?;
+    assert_eq!(
+        (team.name.as_str(), team.color),
+        ("red", Some(NamedColor::Red))
+    );
+
+    let bossbars = server
+        .bossbars
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let bars = bossbars.get_player_bars(&PLAYER).ok_or("a boss bar")?;
+    assert_eq!(bars[0].title, TextComponent::text("Event"));
+    assert_eq!(bars[0].health, 0.25);
+
+    let (weather, levels) = {
+        let weather = overworld
+            .weather
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (
+            weather.to_data(),
+            (weather.rain_level, weather.thunder_level),
+        )
+    };
+    let saved = WeatherData {
+        clear_weather_time: 0,
+        rain_time: 5000,
+        thunder_time: 5000,
+        raining: true,
+        thundering: true,
+    };
+    assert_eq!(weather, saved);
+    // Joining players see the full storm at once.
+    assert_eq!(levels, (1.0, 1.0));
+    assert!(!nether.is_raining());
+    server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_team_made_in_the_overworld_holds_its_player_in_the_nether() -> TestResult {
     let folder = tempfile::tempdir()?;
     let server = server(&folder).await?;
@@ -285,7 +365,10 @@ async fn a_team_made_in_the_overworld_holds_its_player_in_the_nether() -> TestRe
         .player
         .get_team()
         .ok_or("player1 has no team in the nether")?;
-    assert_eq!((team.name.as_str(), team.color), ("red", NamedColor::Red));
+    assert_eq!(
+        (team.name.as_str(), team.color),
+        ("red", Some(NamedColor::Red))
+    );
     shutdown(&server).await;
     Ok(())
 }
