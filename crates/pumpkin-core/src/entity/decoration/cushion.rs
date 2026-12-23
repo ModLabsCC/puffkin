@@ -247,9 +247,6 @@ impl EntityBase for CushionEntity {
         if player.get_entity().is_sneaking() {
             return false;
         }
-        if player.get_entity().has_vehicle() {
-            return false;
-        }
         if !self
             .entity
             .passengers
@@ -268,13 +265,16 @@ impl EntityBase for CushionEntity {
             return false;
         };
 
-        world.play_sound(
-            Sound::EntityCushionSit,
-            SoundCategory::Blocks,
-            &self.entity.pos.load(),
-        );
-        self.entity
-            .add_passenger(vehicle, passenger as Arc<dyn EntityBase>);
+        if self
+            .entity
+            .add_passenger(vehicle, passenger as Arc<dyn EntityBase>)
+        {
+            world.play_sound(
+                Sound::EntityCushionSit,
+                SoundCategory::Blocks,
+                &self.entity.pos.load(),
+            );
+        }
         true
     }
 

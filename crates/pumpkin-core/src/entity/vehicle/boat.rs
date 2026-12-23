@@ -677,19 +677,17 @@ impl EntityBase for BoatEntity {
 
         if will_break && !creative && self.vehicle.entity.is_removed() {
             let world = self.vehicle.entity.world.load();
-            if world.level_info.load().game_rules.entity_drops {
-                let position = self.vehicle.entity.block_pos.load();
-                if let Some(item) =
+            if world.level_info.load().game_rules.entity_drops
+                && let Some(item) =
                     Item::from_registry_key(self.vehicle.entity.entity_type.resource_name)
-                {
-                    let mut stack = ItemStack::new(1, item);
-                    if let Some(custom_name) = self.vehicle.entity.custom_name.load().as_ref() {
-                        stack.set_data_component(CustomNameImpl {
-                            name: custom_name.clone(),
-                        });
-                    }
-                    world.drop_stack(&position, stack);
+            {
+                let mut stack = ItemStack::new(1, item);
+                if let Some(custom_name) = self.vehicle.entity.custom_name.load().as_ref() {
+                    stack.set_data_component(CustomNameImpl {
+                        name: custom_name.clone(),
+                    });
                 }
+                world.spawn_item_at(self.vehicle.entity.pos.load(), stack);
             }
             if self.inventory.is_some()
                 && let Some(player) = source.and_then(EntityBase::get_player)
@@ -703,7 +701,6 @@ impl EntityBase for BoatEntity {
 
     fn interact(&self, player: &Arc<Player>, _item_stack: &mut ItemStack) -> bool {
         let can_add_passenger = self.out_of_control_ticks.load() < MAX_OUT_OF_CONTROL_TICKS
-            && !player.get_entity().has_vehicle()
             && self
                 .vehicle
                 .entity

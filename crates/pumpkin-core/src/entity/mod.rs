@@ -1819,6 +1819,12 @@ pub fn ride_tick(entity: &dyn EntityBase) {
     }
 }
 
+/// [`ride_tick`] of a player, whose own tick already ran in the player phase.
+pub fn player_ride_tick(vehicle: &dyn EntityBase, player: &dyn EntityBase) {
+    player.get_entity().fall_distance.store(0.0);
+    position_rider(vehicle, player);
+}
+
 /// Vanilla `rideTick` for every rider of a root vehicle, top-down once all entities have
 /// ticked, so riders in other tick islands never race their vehicle.
 pub fn ride_tick_riders(vehicle: &dyn EntityBase) {
@@ -1830,7 +1836,7 @@ pub fn ride_tick_riders(vehicle: &dyn EntityBase) {
         .clone();
     for passenger in passengers {
         if passenger.get_player().is_some() {
-            position_rider(vehicle, passenger.as_ref());
+            player_ride_tick(vehicle, passenger.as_ref());
         } else {
             ride_tick(passenger.as_ref());
         }
@@ -6890,6 +6896,15 @@ impl Entity {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
             .and_then(Weak::upgrade)
+    }
+
+    /// Vanilla `Entity.getControlledVehicle`.
+    pub fn get_controlled_vehicle(&self) -> Option<Arc<dyn EntityBase>> {
+        self.get_vehicle().filter(|vehicle| {
+            vehicle
+                .get_controlling_passenger()
+                .is_some_and(|rider| rider.get_entity().entity_id == self.entity_id)
+        })
     }
 
     /// Dismounts from the current vehicle if riding one, matching vanilla `Entity.stopRiding`.

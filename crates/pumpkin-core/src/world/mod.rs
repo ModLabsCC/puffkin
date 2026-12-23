@@ -273,8 +273,7 @@ fn tick_passengers(vehicle: &dyn EntityBase, ticking: &FxHashSet<i32>, server: &
             continue;
         }
         if passenger.get_player().is_some() {
-            // Players already ran their gameplay tick in the player phase.
-            crate::entity::position_rider(vehicle, passenger.as_ref());
+            crate::entity::player_ride_tick(vehicle, passenger.as_ref());
         } else {
             let active = ticking.contains(&rider.entity_id);
             if active {
