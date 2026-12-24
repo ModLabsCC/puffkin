@@ -149,7 +149,7 @@ pub enum FunctionRunError {
     /// The macros of `function` do not work with the given arguments.
     Instantiation {
         function: String,
-        reason: TextComponent,
+        reason: Box<TextComponent>,
     },
 }
 
@@ -1413,7 +1413,7 @@ impl DatapackManager {
         let lines = macro_function::instantiate(&dispatcher, source, id, lines, arguments)
             .map_err(|reason| FunctionRunError::Instantiation {
                 function: id.clone(),
-                reason,
+                reason: Box::new(reason),
             })?;
 
         // Functions nest inside this closure, so it keeps nothing big on the stack.

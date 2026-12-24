@@ -5,7 +5,7 @@ use crate::errors::error_types::DISPATCHER_PARSE_EXCEPTION;
 use crate::node::attached::NodeId;
 use crate::node::dispatcher::{CommandDispatcher, EmptyResultConsumer, ResultConsumer};
 use crate::node::tree::Tree;
-use crate::node::{Command, RedirectModifier};
+use crate::node::{Command, CommandExecutorResult, RedirectModifier};
 use crate::source::{CommandSource, DummySource, ReturnValue};
 use pumpkin_util::text::TextComponent;
 use rustc_hash::FxHashMap;
@@ -270,16 +270,28 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
             .command
             .as_ref()
             .expect("Expected `executable` to be executable");
-        let mut result = command.execute(&context_to_use);
+        let result = command.execute(&context_to_use);
+        Self::report_result(&context_to_use, result, result_consumer, forked_mode)
+    }
 
+    /// Separate from [`Self::run_executable`], so commands that run other commands need less stack.
+    fn report_result(
+        context: &CommandContext<'a, S>,
+        mut result: CommandExecutorResult,
+        result_consumer: &dyn ResultConsumer<S>,
+        forked_mode: bool,
+    ) -> CommandExecutorResult {
         if let Ok(result) = result {
-            if command.reports_result() {
-                result_consumer
-                    .on_command_completion(&context_to_use, ReturnValue::Success(result))?;
+            if context
+                .command
+                .as_ref()
+                .is_some_and(|command| command.reports_result())
+            {
+                result_consumer.on_command_completion(context, ReturnValue::Success(result))?;
             }
             Ok(if forked_mode { 1 } else { result })
         } else {
-            result_consumer.on_command_completion(&context_to_use, ReturnValue::Failure)?;
+            result_consumer.on_command_completion(context, ReturnValue::Failure)?;
             if forked_mode {
                 result = Ok(0);
             }
@@ -298,13 +310,14 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
 
         let mut result = 0;
         for execution_source in sources {
-            CommandChain::count_command()?;
-            result += Self::run_executable(
-                &self.execute,
-                &execution_source,
-                result_consumer,
-                forked_mode,
-            )?;
+            result += CommandChain::count_command().and_then(|()| {
+                Self::run_executable(
+                    &self.execute,
+                    &execution_source,
+                    result_consumer,
+                    forked_mode,
+                )
+            })?;
         }
 
         Ok(result)

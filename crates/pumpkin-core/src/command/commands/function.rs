@@ -128,7 +128,7 @@ fn function_error(name: &str, error: FunctionRunError) -> CommandSyntaxError {
         }
         FunctionRunError::Instantiation { function, reason } => {
             ERROR_FUNCTION_INSTANTIATION_FAILURE
-                .create_without_context(TextComponent::text(function), reason)
+                .create_without_context(TextComponent::text(function), *reason)
         }
     }
 }
@@ -198,7 +198,7 @@ impl FunctionExecutor {
 }
 
 impl FunctionRun {
-    fn run(&self, context: &CommandContext) -> Result<Option<ReturnValue>, CommandSyntaxError> {
+    fn run(&self, context: &CommandContext) -> CommandExecutorResult {
         // `return run function` ends with the first result, otherwise a tag adds them up.
         let takes_first = self.functions.len() == 1 || is_returning_from_function();
         let mut result: Option<ReturnValue> = None;
@@ -208,14 +208,20 @@ impl FunctionRun {
             };
             send_result(&context.source, &function.0, returned);
             if takes_first {
-                return Ok(Some(returned));
+                result = Some(returned);
+                break;
             }
             let sum = result.map_or(0, ReturnValue::result_value);
             result = Some(ReturnValue::Success(
                 sum.wrapping_add(returned.result_value()),
             ));
         }
-        Ok(result)
+
+        let Some(result) = result else {
+            return Ok(0);
+        };
+        context.source.call_result(result)?;
+        Ok(result.result_value())
     }
 
     /// Runs one function and returns its result, if it has one.
@@ -246,12 +252,7 @@ fn send_result(source: &CommandSource, function: &str, returned: ReturnValue) {
 
 impl CommandExecutor for FunctionExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
-        let run = self.prepare(context)?;
-        let Some(result) = run.run(context)? else {
-            return Ok(0);
-        };
-        context.source.call_result(result)?;
-        Ok(result.result_value())
+        self.prepare(context).and_then(|run| run.run(context))
     }
 
     /// A function that ends without `return` has no result.
