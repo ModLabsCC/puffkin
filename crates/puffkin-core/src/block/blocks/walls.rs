@@ -8,13 +8,11 @@ use puffkin_data::block_properties::HorizontalFacing;
 use puffkin_data::block_properties::NorthWall;
 use puffkin_data::block_properties::SouthWall;
 use puffkin_data::block_properties::WestWall;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, tag};
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 
 type FenceGateProperties = puffkin_data::block_properties::OakFenceGateLikeProperties;
 type FenceLikeProperties = puffkin_data::block_properties::OakFenceLikeProperties;
@@ -28,23 +26,36 @@ impl BlockBehaviour for WallBlock {
         let mut wall_props = WallProperties::default(args.block);
         wall_props.waterlogged = args.replacing.water_source();
 
-        compute_wall_state(wall_props, args.world, args.block, args.position)
+        compute_wall_state(wall_props, args.world, args.block, args.position, |side| {
+            let (block, state) = args
+                .world
+                .get_block_and_state(&args.position.offset(side.to_offset()));
+            is_connected(args.block, side, block, state)
+        })
     }
 
     fn get_state_for_neighbor_update(
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        let wall_props = WallProperties::from_state_id(args.state_id);
-        if wall_props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
+        if args.direction == BlockDirection::Down {
+            return args.state_id;
         }
-        compute_wall_state(wall_props, args.world, args.block, args.position)
+        let wall_props = WallProperties::from_state_id(args.state_id);
+        let updated = args.direction.to_horizontal_facing();
+        // Only the updated side looks at its neighbor, the others keep their connection.
+        compute_wall_state(wall_props, args.world, args.block, args.position, |side| {
+            if updated == Some(side) {
+                let neighbor = args.neighbor_state_id;
+                return is_connected(args.block, side, neighbor.to_block(), neighbor.to_state());
+            }
+            match side {
+                HorizontalFacing::North => wall_props.north != NorthWall::None,
+                HorizontalFacing::South => wall_props.south != SouthWall::None,
+                HorizontalFacing::East => wall_props.east != EastWall::None,
+                HorizontalFacing::West => wall_props.west != WestWall::None,
+            }
+        })
     }
 
     fn is_pathfindable(&self, _state: &BlockState, _computation_type: PathComputationType) -> bool {
@@ -52,11 +63,13 @@ impl BlockBehaviour for WallBlock {
     }
 }
 
-pub fn compute_wall_state(
+/// Vanilla `WallBlock.updateShape` with the connections already known.
+fn compute_wall_state(
     mut wall_props: WallProperties,
     world: &World,
     block: &Block,
     block_pos: &BlockPos,
+    connects: impl Fn(HorizontalFacing) -> bool,
 ) -> BlockStateId {
     let (block_above, block_above_state) = world.get_block_and_state(&block_pos.up());
     let above_is_full = if block_above.has_tag(&tag::Block::MINECRAFT_WALL_SIDE_SHAPE_OVERRIDE) {
@@ -71,12 +84,7 @@ pub fn compute_wall_state(
     };
 
     for direction in HorizontalFacing::all() {
-        let other_block_pos = block_pos.offset(direction.to_offset());
-        let (other_block, other_block_state) = world.get_block_and_state(&other_block_pos);
-
-        let connected = is_connected(block, direction, other_block, other_block_state);
-
-        let shape = if connected {
+        let shape = if connects(direction) {
             let raise = if above_is_full {
                 true
             } else if block_above.has_tag(&tag::Block::MINECRAFT_WALLS) {

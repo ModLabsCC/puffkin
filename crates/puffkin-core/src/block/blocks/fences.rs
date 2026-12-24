@@ -4,14 +4,10 @@ use crate::block::{
     is_exception_for_connection,
 };
 use crate::item::items::lead::LeadItem;
-use crate::world::World;
 use puffkin_data::block_properties::HorizontalFacing;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt, tag};
 use puffkin_macros::puffkin_block_from_tag;
-use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 
 type FenceGateProperties = puffkin_data::block_properties::OakFenceGateLikeProperties;
 type FenceProperties = puffkin_data::block_properties::OakFenceLikeProperties;
@@ -24,23 +20,33 @@ impl BlockBehaviour for FenceBlock {
         let mut fence_props = FenceProperties::default(args.block);
         fence_props.waterlogged = args.replacing.water_source();
 
-        compute_fence_state(fence_props, args.world, args.block, args.position)
+        for direction in BlockDirection::horizontal() {
+            let (block, state) = args
+                .world
+                .get_block_and_state(&args.position.offset(direction.to_offset()));
+            let connected = connects_to(args.block, block, state, direction.to_block_direction());
+            set_connected(&mut fence_props, direction, connected);
+        }
+        fence_props.to_state_id(args.block)
     }
 
     fn get_state_for_neighbor_update(
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        let fence_props = FenceProperties::from_state_id(args.state_id);
-        if fence_props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        compute_fence_state(fence_props, args.world, args.block, args.position)
+        let Some(direction) = args.direction.to_horizontal_facing() else {
+            return args.state_id;
+        };
+        let mut fence_props = FenceProperties::from_state_id(args.state_id);
+        let neighbor = args.neighbor_state_id;
+        let connected = connects_to(
+            args.block,
+            neighbor.to_block(),
+            neighbor.to_state(),
+            args.direction,
+        );
+        set_connected(&mut fence_props, direction, connected);
+        fence_props.to_state_id(args.block)
     }
 
     fn is_pathfindable(&self, _state: &BlockState, _computation_type: PathComputationType) -> bool {
@@ -52,31 +58,18 @@ impl BlockBehaviour for FenceBlock {
     }
 }
 
-pub fn compute_fence_state(
-    mut fence_props: FenceProperties,
-    world: &World,
-    block: &Block,
-    block_pos: &BlockPos,
-) -> BlockStateId {
-    for direction in BlockDirection::horizontal() {
-        let other_block_pos = block_pos.offset(direction.to_offset());
-        let (other_block, other_block_state) = world.get_block_and_state(&other_block_pos);
-
-        let connected = connects_to(
-            block,
-            other_block,
-            other_block_state,
-            direction.to_block_direction(),
-        );
-        match direction {
-            HorizontalFacing::North => fence_props.north = connected,
-            HorizontalFacing::South => fence_props.south = connected,
-            HorizontalFacing::West => fence_props.west = connected,
-            HorizontalFacing::East => fence_props.east = connected,
-        }
+/// Sets one side of a fence, pane or bars.
+pub(super) const fn set_connected(
+    props: &mut FenceProperties,
+    direction: HorizontalFacing,
+    connected: bool,
+) {
+    match direction {
+        HorizontalFacing::North => props.north = connected,
+        HorizontalFacing::South => props.south = connected,
+        HorizontalFacing::West => props.west = connected,
+        HorizontalFacing::East => props.east = connected,
     }
-
-    fence_props.to_state_id(block)
 }
 
 fn is_same_fence(from: &Block, to: &Block) -> bool {
