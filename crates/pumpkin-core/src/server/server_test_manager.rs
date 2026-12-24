@@ -1283,6 +1283,10 @@ impl GameTestSimulatedPlayer for ServerGameTestSimulatedPlayer {
         self.simulated_player.gamemode()
     }
 
+    fn experience_level(&self) -> i32 {
+        self.simulated_player.experience_level()
+    }
+
     fn set_gamemode(&self, mode: GameMode) -> GameTestResult<()> {
         simulated_player_result(self.simulated_player.set_gamemode(mode))
     }
@@ -1335,7 +1339,7 @@ impl GameTestSimulatedPlayer for ServerGameTestSimulatedPlayer {
     }
 
     fn break_block(&self, position: &BlockPos) -> GameTestResult<bool> {
-        simulated_player_result(self.simulated_player.break_block(position))
+        Ok(self.simulated_player.break_block(position))
     }
 
     fn set_sprinting(&self, sprinting: bool) -> GameTestResult<()> {
@@ -2092,7 +2096,7 @@ impl GameTestWorld for ServerGameTestWorld {
                 tick: 0,
             });
         }
-        crate::block::blocks::redstone::buttons::ButtonBlock::press(&self.world, position);
+        crate::block::blocks::redstone::buttons::ButtonBlock::press(&self.world, position, None);
         Ok(())
     }
 

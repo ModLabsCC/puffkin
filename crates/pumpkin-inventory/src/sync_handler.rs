@@ -201,6 +201,18 @@ impl SyncHandler {
             );
         }
     }
+
+    /// Updates the options of an enchanting table on the client.
+    pub fn update_enchant_options(
+        &self,
+        level_requirements: &[i32; 3],
+        enchantment_ids: &[i32; 3],
+        enchantment_levels: &[i32; 3],
+    ) {
+        if let Some(player) = self.player() {
+            player.enqueue_enchant_options(level_requirements, enchantment_ids, enchantment_levels);
+        }
+    }
 }
 
 /// Tracks the last known state of a slot for sync purposes.

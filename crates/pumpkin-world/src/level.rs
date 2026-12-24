@@ -30,7 +30,7 @@ use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
 use pumpkin_util::world_seed::Seed;
 use rustc_hash::{FxBuildHasher, FxHashSet};
 use std::hash::Hash;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError, Weak};
 use std::time::Duration;
 use std::{
     path::PathBuf,
@@ -511,6 +511,14 @@ impl Level {
     }
 
     pub fn spawn_entity_generation(self: &Arc<Self>, pos: Vector2<i32>) {
+        self.spawn_empty_entity_chunk(pos, false);
+    }
+
+    fn spawn_empty_entity_chunk(
+        self: &Arc<Self>,
+        pos: Vector2<i32>,
+        read_failed: bool,
+    ) -> SyncEntityChunk {
         let arc_chunk = self
             .loaded_entity_chunks
             .entry(pos)
@@ -521,6 +529,7 @@ impl Level {
                     data: std::sync::Mutex::new(Vec::new()),
                     live: AtomicBool::new(false),
                     dirty: AtomicBool::new(false),
+                    read_failed: AtomicBool::new(read_failed),
                 })
             })
             .clone();
@@ -530,6 +539,7 @@ impl Level {
                 let _ = tx.send(arc_chunk.clone());
             }
         }
+        arc_chunk
     }
 
     /// Spawns a task associated with this world. All tasks spawned with this method are awaited
@@ -613,6 +623,16 @@ impl Level {
         self.write_entity_chunks(chunks_to_write).await;
 
         self.flush_all_regions().await;
+    }
+
+    /// Writes the changed entity chunks in memory to disk without unloading them.
+    pub async fn save_loaded_entity_chunks(&self) {
+        let chunks_to_write = self
+            .loaded_entity_chunks
+            .iter()
+            .map(|chunk| (*chunk.key(), chunk.value().clone()))
+            .collect();
+        self.write_entity_chunks(chunks_to_write).await;
     }
 
     /// Syncs block and entity region files and closes those with no pending I/O.
@@ -847,6 +867,42 @@ impl Level {
         );
     }
 
+    /// A fluid beside a chunk that is still loading would read air there and lose its spread.
+    /// Vanilla ticks a chunk only once all 8 neighbours are full (`prepareTickingChunk`). Here a
+    /// neighbour that no ticket wants never loads, so it doesn't count. A busy lock counts as
+    /// waiting: ticket updates hold it for long and the tick must not stall on it.
+    fn waits_for_loading_neighbour(&self, pos: Vector2<i32>) -> bool {
+        const NEIGHBOURS: [(i32, i32); 8] = [
+            (-1, -1),
+            (-1, 0),
+            (-1, 1),
+            (0, -1),
+            (0, 1),
+            (1, -1),
+            (1, 0),
+            (1, 1),
+        ];
+        // Look the chunks up first, `chunk_loading` must not be held while locking them.
+        let missing = NEIGHBOURS.map(|(dx, dz)| {
+            let neighbour = pos.add_raw(dx, dz);
+            (!self.loaded_chunks.contains_key(&neighbour)).then_some(neighbour)
+        });
+        if missing.iter().all(Option::is_none) {
+            return false;
+        }
+        let loading = match self.chunk_loading.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return true,
+        };
+        missing.iter().flatten().any(|neighbour| {
+            loading
+                .pos_level
+                .get(neighbour)
+                .is_some_and(|level| *level <= ChunkLoading::FULL_CHUNK_LEVEL)
+        })
+    }
+
     /// Fills `ticks.fluid_ticks` with the fluid ticks due this level tick. Call it after the
     /// block ticks ran, like vanilla `ServerLevel.tick`: until then fluid ticks still count as
     /// scheduled, and ones scheduled meanwhile without delay run in this tick.
@@ -858,6 +914,9 @@ impl Level {
         ticks.fluid_ticks.clear();
         // Block ticks may have scheduled ticks in new chunks.
         self.snapshot_scheduled_chunks(ticks);
+        ticks
+            .scheduled_chunks
+            .retain(|pos| !self.waits_for_loading_neighbour(*pos));
         self.collect_due(
             active_chunks,
             &mut ticks.chunks_waiting_for_entities,
@@ -1227,7 +1286,7 @@ impl Level {
                                     pos.y
                                 );
                             }
-                            LoadedData::Missing(pos) | LoadedData::Error((pos, _)) => {
+                            LoadedData::Missing(pos) => {
                                 let (tx, rx) = oneshot::channel();
                                 match level.pending_entity_generations.entry(pos) {
                                     dashmap::mapref::entry::Entry::Occupied(mut entry) => {
@@ -1245,6 +1304,13 @@ impl Level {
                                             sender_clone.send((Arc::downgrade(&chunk), true)).await;
                                     }
                                 });
+                            }
+                            LoadedData::Error((pos, err)) => {
+                                error!(
+                                    "Failed to load entity chunk {pos:?} from disk; leaving the stored chunk untouched: {err}"
+                                );
+                                let chunk = level.spawn_empty_entity_chunk(pos, true);
+                                let _ = sender.send((Arc::downgrade(&chunk), true)).await;
                             }
                         }
                     }
@@ -1269,6 +1335,7 @@ impl Level {
                 data: std::sync::Mutex::new(Vec::new()),
                 live: AtomicBool::new(false),
                 dirty: AtomicBool::new(false),
+                read_failed: AtomicBool::new(true),
             })
         })
     }
@@ -1288,10 +1355,7 @@ impl Level {
                 );
                 return None;
             }
-            Err(err) => {
-                if !matches!(err, ChunkReadingError::ChunkNotExist) {
-                    warn!("Failed to load entity chunk {},{}: {err}", pos.x, pos.y);
-                }
+            Err(ChunkReadingError::ChunkNotExist) => {
                 let (tx, rx) = oneshot::channel();
                 match self.pending_entity_generations.entry(pos) {
                     dashmap::mapref::entry::Entry::Occupied(mut entry) => {
@@ -1311,9 +1375,16 @@ impl Level {
                             data: std::sync::Mutex::new(Vec::new()),
                             live: AtomicBool::new(false),
                             dirty: AtomicBool::new(false),
+                            read_failed: AtomicBool::new(false),
                         }),
                     )
                 })
+            }
+            Err(err) => {
+                error!(
+                    "Failed to load entity chunk {pos:?} from disk; leaving the stored chunk untouched: {err}"
+                );
+                self.spawn_empty_entity_chunk(pos, true)
             }
         };
         Some(chunk)
@@ -1539,6 +1610,13 @@ impl Level {
         let chunk = self.read_chunk_sync(&origin, Arc::clone)?;
         let min_y = chunk.section.min_y;
         let max_y = min_y + (chunk.section.count as i32) * 16 - 1;
+        if let Some(biome_id) = chunk.section.get_block_biome(
+            (position.0.x & 15) as usize,
+            position.0.y.clamp(min_y, max_y),
+            (position.0.z & 15) as usize,
+        ) {
+            return Biome::from_id(biome_id);
+        }
         let quart = crate::generation::biome::get_biome_blend_unclamped(
             self.biome_zoom_seed,
             position.0.x,
@@ -1681,12 +1759,12 @@ impl Level {
         &self,
         block: &Block,
         block_pos: BlockPos,
-        delay: u8,
+        delay: impl Into<i32>,
         priority: TickPriority,
     ) {
         // SAFETY: Existing callers pass blocks from the static registry.
         let block = unsafe { &*std::ptr::from_ref::<Block>(block) };
-        self.schedule_block_tick_inner(block, block_pos, delay, priority, false);
+        self.schedule_block_tick_inner(block, block_pos, delay.into(), priority, false);
     }
 
     /// Save this tick even when the change that triggered it dirtied only a neighboring chunk.
@@ -1694,10 +1772,10 @@ impl Level {
         &self,
         block: &'static Block,
         block_pos: BlockPos,
-        delay: u8,
+        delay: impl Into<i32>,
         priority: TickPriority,
     ) {
-        self.schedule_block_tick_inner(block, block_pos, delay, priority, true);
+        self.schedule_block_tick_inner(block, block_pos, delay.into(), priority, true);
     }
 
     /// Vanilla `subTickOrder`: one counter per level, taken from the ticking entity if any.
@@ -1711,14 +1789,14 @@ impl Level {
         &self,
         block: &'static Block,
         block_pos: BlockPos,
-        delay: u8,
+        delay: i32,
         priority: TickPriority,
         persist: bool,
     ) {
         let tick_order = self.next_tick_order();
         let now = self.tick_clock.load(Ordering::Relaxed);
         let scheduled_tick = ScheduledTick {
-            delay: i32::from(delay),
+            delay,
             position: block_pos,
             priority,
             value: block,
@@ -1744,13 +1822,13 @@ impl Level {
         &self,
         fluid: &'static Fluid,
         block_pos: BlockPos,
-        delay: u8,
+        delay: impl Into<i32>,
         priority: TickPriority,
     ) {
         let tick_order = self.next_tick_order();
         let now = self.tick_clock.load(Ordering::Relaxed);
         let scheduled_tick = ScheduledTick {
-            delay: i32::from(delay),
+            delay: delay.into(),
             position: block_pos,
             priority,
             value: fluid,
@@ -1787,6 +1865,9 @@ impl Level {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chunk::format::anvil::AnvilRegion;
+    use crate::chunk::io::RegionFile;
+    use pumpkin_config::chunk::{AnvilChunkConfig, ChunkConfig};
     use pumpkin_config::world::LevelConfig;
     use pumpkin_nbt::compound::NbtCompound;
     use tempfile::TempDir;
@@ -1926,6 +2007,7 @@ mod tests {
                     data: std::sync::Mutex::new(Vec::new()),
                     live: AtomicBool::new(false),
                     dirty: AtomicBool::new(false),
+                    read_failed: AtomicBool::new(false),
                 })
             })
             .clone();
@@ -2365,5 +2447,59 @@ mod tests {
         let end_level =
             Level::from_root_folder(&config, root.clone(), 0, Dimension::THE_END).unwrap();
         assert_eq!(end_level.level_folder.dim_folder, root.join("DIM1"));
+    }
+
+    #[tokio::test]
+    async fn corrupt_entity_region_is_not_rewritten_after_read_error() {
+        let temp_dir = TempDir::new().unwrap();
+        let root = temp_dir.path().to_path_buf();
+        let config = LevelConfig {
+            chunk: ChunkConfig::Anvil(AnvilChunkConfig::default()),
+            ..LevelConfig::default()
+        };
+        let level = Level::from_root_folder(&config, root, 0, Dimension::OVERWORLD).unwrap();
+
+        for x in 0..2 {
+            let chunk = Arc::new(ChunkEntityData {
+                x,
+                z: 0,
+                data: Mutex::new(Vec::new()),
+                live: AtomicBool::new(false),
+                dirty: AtomicBool::new(true),
+                read_failed: AtomicBool::new(false),
+            });
+            level
+                .write_entity_chunks(vec![(Vector2::new(x, 0), chunk)])
+                .await;
+        }
+        level.entity_saver.flush_all().await;
+
+        let path = level
+            .level_folder
+            .entities_folder
+            .join(AnvilRegion::file_name(Vector2::new(0, 0)));
+        let mut corrupt = std::fs::read(&path).unwrap();
+        for index in 0..2 {
+            let location =
+                u32::from_be_bytes(corrupt[index * 4..index * 4 + 4].try_into().unwrap());
+            assert_ne!(location, 0, "entity chunk {index} was not written");
+            let sector = (location >> 8) as usize;
+            corrupt[sector * 4096 + 4] = 5;
+        }
+        std::fs::write(&path, &corrupt).unwrap();
+
+        let chunk = level.get_entity_chunk(Vector2::new(0, 0)).await;
+        assert!(chunk.read_failed.load(Ordering::Relaxed));
+        chunk.mark_dirty(true);
+
+        let mut receiver = level.receive_entity_chunks(vec![Vector2::new(1, 0)]);
+        let (chunk, _) = receiver.recv().await.expect("entity chunk response");
+        let chunk = chunk.upgrade().expect("entity chunk retained");
+        assert!(chunk.read_failed.load(Ordering::Relaxed));
+        chunk.mark_dirty(true);
+
+        level.shutdown().await;
+
+        assert_eq!(std::fs::read(path).unwrap(), corrupt);
     }
 }

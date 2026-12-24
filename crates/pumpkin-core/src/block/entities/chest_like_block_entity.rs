@@ -27,8 +27,7 @@ macro_rules! impl_block_entity_for_chest {
                     items: std::sync::RwLock::new(std::array::from_fn(|_| {
                         ItemStack::EMPTY.clone()
                     })),
-                    dirty: std::sync::atomic::AtomicBool::new(false),
-                    comparator_dirty: std::sync::atomic::AtomicBool::new(false),
+                    changes: $crate::block::entities::BlockEntityChanges::new(),
                     viewers: $crate::block::viewer::ViewerCountTracker::new(),
                     loot_table: StdMutex::new(loot_table_key),
                     loot_table_seed,
@@ -78,6 +77,16 @@ macro_rules! impl_block_entity_for_chest {
                 self.metadata.write_nbt(nbt);
             }
 
+            fn on_block_replaced(
+                self: Arc<Self>,
+                world: &Arc<$crate::world::World>,
+                position: &BlockPos,
+            ) {
+                $crate::block::blocks::chests::unpack_loot_table(world, self.as_ref(), None);
+                let inventory: Arc<dyn pumpkin_inventory::Inventory> = self;
+                world.scatter_inventory(position, &inventory);
+            }
+
             fn is_ticking(&self) -> bool {
                 true
             }
@@ -95,23 +104,8 @@ macro_rules! impl_block_entity_for_chest {
                 Some(self)
             }
 
-            fn is_comparator_dirty(&self) -> bool {
-                self.comparator_dirty
-                    .load(std::sync::atomic::Ordering::Relaxed)
-            }
-
-            fn clear_comparator_dirty(&self) {
-                self.comparator_dirty
-                    .store(false, std::sync::atomic::Ordering::Relaxed);
-            }
-
-            fn is_dirty(&self) -> bool {
-                self.dirty.load(std::sync::atomic::Ordering::Relaxed)
-            }
-
-            fn clear_dirty(&self) {
-                self.dirty
-                    .store(false, std::sync::atomic::Ordering::Relaxed);
+            fn changes(&self) -> Option<&$crate::block::entities::BlockEntityChanges> {
+                Some(&self.changes)
             }
 
             fn chunk_data_nbt(&self) -> Option<pumpkin_nbt::compound::NbtCompound> {
@@ -127,6 +121,14 @@ macro_rules! impl_block_entity_for_chest {
                     }
                 }
                 Some(nbt)
+            }
+
+            fn sends_saved_update_tag() -> bool {
+                false
+            }
+
+            fn update_packet_nbt(&self) -> Option<pumpkin_nbt::compound::NbtCompound> {
+                None
             }
 
             fn bedrock_block_actor_data(
@@ -291,9 +293,7 @@ macro_rules! impl_inventory_for_chest {
             }
 
             fn mark_dirty(&self) {
-                self.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
-                self.comparator_dirty
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                self.changes.mark_changed();
             }
 
             fn as_any(&self) -> &dyn std::any::Any {
@@ -393,13 +393,11 @@ macro_rules! impl_chest_helper_methods {
                 use std::array::from_fn;
                 use std::sync::Mutex as StdMutex;
                 use std::sync::RwLock;
-                use std::sync::atomic::AtomicBool;
 
                 Self {
                     position,
                     items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
-                    dirty: AtomicBool::new(false),
-                    comparator_dirty: AtomicBool::new(false),
+                    changes: $crate::block::entities::BlockEntityChanges::new(),
                     viewers: $crate::block::viewer::ViewerCountTracker::new(),
                     loot_table: StdMutex::new(None),
                     loot_table_seed: 0,
@@ -572,5 +570,26 @@ mod tests {
             (0..ChestBlockEntity::INVENTORY_SIZE)
                 .all(|slot| chest.get_stack(slot).item.id != Item::GOLD_INGOT.id)
         );
+    }
+
+    #[tokio::test]
+    async fn broken_chest_generates_its_pending_loot() {
+        use crate::block::entities::BlockEntity;
+        use crate::block::entities::chest::ChestBlockEntity;
+        use std::sync::Arc;
+
+        let folder = tempfile::tempdir().expect("test directory");
+        let world = crate::entity::ai::test_support::world(&folder);
+        let pos = BlockPos::new(0, 64, 0);
+        let chest = Arc::new(ChestBlockEntity::new(pos));
+        *chest
+            .loot_table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some("minecraft:chests/simple_dungeon".into());
+
+        chest.clone().on_block_replaced(&world, &pos);
+        assert!(!chest.has_loot_table());
+        world.level.shutdown().await;
     }
 }

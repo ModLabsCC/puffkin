@@ -434,9 +434,9 @@ async fn check_voice_chat(server: &Arc<Server>, addr: SocketAddr) -> Result<(), 
     anna.expect(&ben, Some(PLAYER_SOUND), "after a takeover attempt")
         .await?;
 
-    ben.player.hide_player(anna.player.gameprofile.id);
+    ben.player.hide_player(&anna.player);
     anna.expect(&ben, None, "hidden from the listener").await?;
-    ben.player.show_player(anna.player.gameprofile.id);
+    ben.player.show_player(&anna.player);
     anna.expect(&ben, Some(PLAYER_SOUND), "shown again").await?;
 
     let near = ben.player.position();

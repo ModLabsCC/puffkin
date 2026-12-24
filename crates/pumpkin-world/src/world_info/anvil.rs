@@ -18,11 +18,11 @@ use crate::world_info::{
     DataPacks, MAXIMUM_SUPPORTED_LEVEL_VERSION, MAXIMUM_SUPPORTED_WORLD_DATA_VERSION,
     MINIMUM_SUPPORTED_LEVEL_VERSION, MINIMUM_SUPPORTED_WORLD_DATA_VERSION, WorldVersion,
     data_files::{
-        WorldBorderData, find_overworld_data_file, minecraft_data_dir, read_game_rules,
-        read_wandering_trader, read_weather, read_world_clocks, read_world_gen_settings,
-        write_custom_boss_events_stub, write_game_rules, write_random_sequences_stub,
-        write_scheduled_events_stub, write_scoreboard_stub, write_stopwatches_stub,
-        write_wandering_trader, write_weather, write_world_clocks, write_world_gen_settings,
+        WeatherData, WorldBorderData, find_overworld_data_file, minecraft_data_dir,
+        read_game_rules, read_wandering_trader, read_weather, read_world_clocks,
+        read_world_gen_settings, write_game_rules, write_random_sequences_stub,
+        write_scheduled_events_stub, write_stopwatches_stub, write_wandering_trader, write_weather,
+        write_world_clocks, write_world_gen_settings,
     },
     default_data_packs,
 };
@@ -270,6 +270,9 @@ fn level_data_from_nbt(data: &NbtCompound, seed: i64) -> LevelData {
             level_data.difficulty_locked = difficulty_locked;
         }
     }
+    if let Some(initialized) = data.get_bool("initialized") {
+        level_data.initialized = initialized;
+    }
     if let Some(last_played) = data.get_long("LastPlayed") {
         level_data.last_played = last_played;
     }
@@ -285,6 +288,9 @@ fn level_data_from_nbt(data: &NbtCompound, seed: i64) -> LevelData {
     if let Some(map_id) = data.get_int("map_id") {
         level_data.map_id = map_id;
     }
+    if let Some(time) = data.get_long("Time") {
+        level_data.time = time;
+    }
     if let Some(day_time) = data
         .get_compound("world_clocks")
         .and_then(|c| c.get_compound("minecraft:overworld"))
@@ -293,9 +299,13 @@ fn level_data_from_nbt(data: &NbtCompound, seed: i64) -> LevelData {
     {
         level_data.day_time = day_time;
     }
-    if let Some(clear_weather_time) = data.get_int("clearWeatherTime") {
-        level_data.clear_weather_time = clear_weather_time;
-    }
+    level_data.weather = WeatherData {
+        clear_weather_time: data.get_int("clearWeatherTime").unwrap_or(0),
+        rain_time: data.get_int("rainTime").unwrap_or(0),
+        thunder_time: data.get_int("thunderTime").unwrap_or(0),
+        raining: data.get_bool("raining").unwrap_or(false),
+        thundering: data.get_bool("thundering").unwrap_or(false),
+    };
     if let Some(spawn_delay) = data.get_int("WanderingTraderSpawnDelay") {
         level_data.wandering_trader_spawn_delay = spawn_delay;
     }
@@ -333,10 +343,13 @@ fn level_data_to_nbt(info: &LevelData, data: &mut NbtCompound) {
     put_spawn(info, data);
     data.put_compound("Version", world_version_to_nbt(&info.world_version));
     data.put_int("version", info.level_version);
+    data.put_long("Time", info.time);
     put_world_gen_settings_seed(data, info.world_gen_settings.seed);
 }
 
 fn put_spawn(info: &LevelData, data: &mut NbtCompound) {
+    data.put_bool("initialized", info.initialized);
+
     // 26.2 spawn
     let mut spawn_comp = data.get_compound("spawn").cloned().unwrap_or_default();
     spawn_comp.put_string("dimension", info.spawn_dimension.clone());
@@ -436,8 +449,7 @@ impl WorldInfoReader for AnvilLevelInfo {
 
         // weather.dat
         if find_overworld_data_file(level_folder, "weather.dat").is_some() {
-            let weather = read_weather(level_folder);
-            level_data.clear_weather_time = weather.clear_weather_time;
+            level_data.weather = read_weather(level_folder);
         }
 
         if find_overworld_data_file(level_folder, "wandering_trader.dat").is_some() {
@@ -535,7 +547,8 @@ impl AnvilLevelInfo {
                 put_spawn(info, data);
             }
         })?;
-        write_game_rules(level_folder, info, info.data_version)
+        write_game_rules(level_folder, info, info.data_version)?;
+        write_weather(level_folder, &info.weather, info.data_version)
     }
 }
 
@@ -588,10 +601,7 @@ impl WorldInfoWriter for AnvilLevelInfo {
         }
 
         // weather.dat
-        let mut weather = read_weather(level_folder);
-        weather.clear_weather_time = info.clear_weather_time;
-        weather.data_version = data_version;
-        if let Err(e) = write_weather(level_folder, &weather) {
+        if let Err(e) = write_weather(level_folder, &info.weather, data_version) {
             error!("Failed to write weather.dat: {e}");
         }
 
@@ -604,11 +614,6 @@ impl WorldInfoWriter for AnvilLevelInfo {
             error!("Failed to write wandering_trader.dat: {e}");
         }
 
-        // custom_boss_events.dat
-        if let Err(e) = write_custom_boss_events_stub(level_folder, data_version) {
-            error!("Failed to write custom_boss_events.dat: {e}");
-        }
-
         // scheduled_events.dat
         if let Err(e) = write_scheduled_events_stub(level_folder, data_version) {
             error!("Failed to write scheduled_events.dat: {e}");
@@ -617,11 +622,6 @@ impl WorldInfoWriter for AnvilLevelInfo {
         // random_sequences.dat
         if let Err(e) = write_random_sequences_stub(level_folder, data_version) {
             error!("Failed to write random_sequences.dat: {e}");
-        }
-
-        // scoreboard.dat
-        if let Err(e) = write_scoreboard_stub(level_folder, data_version) {
-            error!("Failed to write scoreboard.dat: {e}");
         }
 
         // stopwatches.dat
@@ -694,6 +694,8 @@ mod test {
         data.put_float("SpawnAngle", 90.0);
         data.put_double("BorderSize", 1024.0);
         data.put_long("DayTime", 5000);
+        data.put_int("rainTime", 6000);
+        data.put_bool("raining", true);
         data.put_bool("hardcore", true);
         data.put_compound("Version", world_version);
         data.put_compound("DataPacks", data_packs);
@@ -773,18 +775,21 @@ mod test {
         let loaded = AnvilLevelInfo.read_world_info(directory.path())?;
         assert!(loaded.game_rules.keep_inventory);
         assert_eq!(loaded.game_rules.random_tick_speed, 19);
-        assert_eq!(loaded.clear_weather_time, 4321);
-        let weather = data_files::read_weather(directory.path());
-        assert_eq!((weather.rain_time, weather.thunder_time), (5001, 6001));
-        assert!(weather.raining && weather.thundering);
+        let weather = data_files::WeatherData {
+            clear_weather_time: 4321,
+            rain_time: 5001,
+            thunder_time: 6001,
+            raining: true,
+            thundering: true,
+        };
+        assert_eq!(loaded.weather, weather);
         let trader = data_files::read_wandering_trader(directory.path());
         assert_eq!((trader.spawn_delay, trader.spawn_chance), (1234, 65));
 
         AnvilLevelInfo.write_world_info(&loaded, directory.path())?;
         let reloaded = AnvilLevelInfo.read_world_info(directory.path())?;
         assert_eq!(reloaded.game_rules, loaded.game_rules);
-        assert_eq!(reloaded.clear_weather_time, 4321);
-        assert_eq!(data_files::read_weather(directory.path()), weather);
+        assert_eq!(reloaded.weather, weather);
         assert_eq!(data_files::read_wandering_trader(directory.path()), trader);
         for (path, original) in originals {
             assert_eq!(fs::read(path)?, original);
@@ -818,16 +823,17 @@ mod test {
             &level,
             MAXIMUM_SUPPORTED_WORLD_DATA_VERSION,
         )?;
-        data_files::write_weather(directory.path(), &weather)?;
+        data_files::write_weather(
+            directory.path(),
+            &weather,
+            MAXIMUM_SUPPORTED_WORLD_DATA_VERSION,
+        )?;
         data_files::write_wandering_trader(directory.path(), &trader)?;
 
         for _ in 0..2 {
             let loaded = AnvilLevelInfo.read_world_info(directory.path())?;
             assert_eq!(loaded.game_rules, rules);
-            assert_eq!(loaded.clear_weather_time, 27);
-            let actual_weather = data_files::read_weather(directory.path());
-            assert_eq!(actual_weather.rain_time, 28);
-            assert!(!actual_weather.raining && !actual_weather.thundering);
+            assert_eq!(loaded.weather, weather);
             let actual_trader = data_files::read_wandering_trader(directory.path());
             assert_eq!(
                 (actual_trader.spawn_delay, actual_trader.spawn_chance),
@@ -933,6 +939,7 @@ mod test {
         assert_eq!(data.legacy_world_border.size, 1024.0);
         assert_eq!(data.legacy_world_border.safe_zone, 5.0);
         assert_eq!(data.day_time, 5000);
+        assert_eq!((data.weather.raining, data.weather.rain_time), (true, 6000));
         assert_eq!(data.data_version, MAXIMUM_SUPPORTED_WORLD_DATA_VERSION);
         assert_eq!(data.level_version, MINIMUM_SUPPORTED_LEVEL_VERSION);
         assert_eq!(data.world_version.name, "1.21.9");
@@ -1147,11 +1154,13 @@ mod test {
         original.level_name = "Round Trip".to_string();
         original.difficulty = Difficulty::Easy;
         original.difficulty_locked = true;
+        original.initialized = false;
         original.set_pos(16, -32);
         original.spawn_dimension = "minecraft:the_end".to_string();
         original.spawn_y = 64;
         original.spawn_yaw = 45.0;
         original.day_time = 12_345;
+        original.time = 987_654;
         original
             .enabled_features
             .push("minecraft:minecart_improvements".to_string());
@@ -1178,6 +1187,7 @@ mod test {
         assert_eq!(data.get_int("SpawnY"), Some(64));
         assert_eq!(data.get_int("SpawnZ"), Some(-32));
         assert_eq!(data.get_float("SpawnAngle"), Some(45.0));
+        assert_eq!(data.get_long("Time"), Some(987_654));
         assert!(data.get_long("LastPlayed").is_some_and(|played| played > 0));
 
         let version = data.get_compound("Version").unwrap();
@@ -1214,7 +1224,7 @@ mod test {
         data: LevelData {
             allow_commands: true,
             legacy_world_border: data_files::WorldBorderData::default(),
-            clear_weather_time: 0,
+            weather: data_files::WeatherData::default(),
             wandering_trader_spawn_delay: 24_000,
             wandering_trader_spawn_chance: 25,
             data_packs: DataPacks {
@@ -1231,6 +1241,7 @@ mod test {
             day_time: 1727,
             difficulty: Difficulty::Normal,
             difficulty_locked: false,
+            initialized: true,
             game_rules: GameRuleRegistry {
                 block_explosion_drop_decay: true,
                 command_block_output: true,
@@ -1278,6 +1289,7 @@ mod test {
                 series: "main".to_string(),
             },
             map_id: 0,
+            time: 0,
         },
     });
 
@@ -1383,12 +1395,26 @@ mod test {
     }
 
     #[test]
+    fn a_saved_spawn_is_not_searched_again() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = TempDir::new()?;
+        let mut level_data = LEVEL_DAT.data.clone();
+        level_data.initialized = false;
+        AnvilLevelInfo.write_world_info(&level_data, directory.path())?;
+
+        level_data.initialized = true;
+        AnvilLevelInfo::write_spawn(&level_data, directory.path())?;
+        let loaded = AnvilLevelInfo.read_world_info(directory.path())?;
+        assert!(loaded.initialized);
+        Ok(())
+    }
+
+    #[test]
     fn all_26_3_minecraft_data_files_written_and_read() {
         let temp_dir = TempDir::new().unwrap();
         let mut level_data = LEVEL_DAT.data.clone();
         level_data.data_version = 5023;
         level_data.day_time = 24000;
-        level_data.clear_weather_time = 100;
+        level_data.weather.clear_weather_time = 100;
         level_data.world_gen_settings = WorldGenSettings::new(Seed(9999));
 
         AnvilLevelInfo
@@ -1399,13 +1425,11 @@ mod test {
         let expected_files = [
             "game_rules.dat",
             "random_sequences.dat",
-            "scoreboard.dat",
             "stopwatches.dat",
             "wandering_trader.dat",
             "world_clocks.dat",
             "world_gen_settings.dat",
             "scheduled_events.dat",
-            "custom_boss_events.dat",
             "weather.dat",
         ];
 

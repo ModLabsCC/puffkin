@@ -1,3 +1,4 @@
+pub mod command_chain;
 pub mod command_context;
 pub mod string_range;
 

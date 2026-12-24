@@ -1,8 +1,9 @@
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
 use crate::command::argument_types::entity::EntityArgumentType;
 use crate::command::argument_types::registry_id::RegistryIdArgumentType;
+use crate::command::argument_types::resource_or_tag::ERROR_UNKNOWN_RESOURCE;
 use crate::command::context::command_context::CommandContext;
-use crate::command::errors::error_types::CommandErrorType;
+use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
 use crate::command::suggestion::provider::{SuggestionProvider, SuggestionProviderResult};
@@ -21,8 +22,12 @@ use pumpkin_util::text::TextComponent;
 const DESCRIPTION: &str = "Gives or takes player recipes.";
 const PERMISSION: &str = "minecraft:command.recipe";
 
-static ERROR_RECIPE_NOT_FOUND: CommandErrorType<1> =
-    CommandErrorType::new(translation::java::RECIPE_NOTFOUND, "Unknown recipe: %s");
+fn recipe_not_found(recipe: &str) -> CommandSyntaxError {
+    ERROR_UNKNOWN_RESOURCE.create_without_context(
+        TextComponent::text(recipe.to_string()),
+        TextComponent::text("minecraft:recipe"),
+    )
+}
 
 fn get_recipe_id(recipe: &DynamicRecipe) -> String {
     recipe.recipe_id().map_or_else(
@@ -69,9 +74,11 @@ impl CommandExecutor for RecipeGiveExecutor {
             context.get_argument::<Identifier>("recipe")?.to_string()
         };
 
-        let server = context.source.server.as_ref().ok_or_else(|| {
-            ERROR_RECIPE_NOT_FOUND.create_without_context(TextComponent::text(recipe_str.clone()))
-        })?;
+        let server = context
+            .source
+            .server
+            .as_ref()
+            .ok_or_else(|| recipe_not_found(&recipe_str))?;
 
         let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
 
@@ -90,8 +97,7 @@ impl CommandExecutor for RecipeGiveExecutor {
         };
 
         if !is_all && matching_recipes.is_empty() {
-            return Err(ERROR_RECIPE_NOT_FOUND
-                .create_without_context(TextComponent::text(recipe_str.clone())));
+            return Err(recipe_not_found(&recipe_str));
         }
 
         let recipe_count = matching_recipes.len();
@@ -140,9 +146,11 @@ impl CommandExecutor for RecipeTakeExecutor {
             context.get_argument::<Identifier>("recipe")?.to_string()
         };
 
-        let server = context.source.server.as_ref().ok_or_else(|| {
-            ERROR_RECIPE_NOT_FOUND.create_without_context(TextComponent::text(recipe_str.clone()))
-        })?;
+        let server = context
+            .source
+            .server
+            .as_ref()
+            .ok_or_else(|| recipe_not_found(&recipe_str))?;
 
         let all_recipes = server.recipe_manager.get_dynamic_recipes_internal();
 
@@ -185,8 +193,7 @@ impl CommandExecutor for RecipeTakeExecutor {
         };
 
         if recipe_ids_to_remove.is_empty() {
-            return Err(ERROR_RECIPE_NOT_FOUND
-                .create_without_context(TextComponent::text(recipe_str.clone())));
+            return Err(recipe_not_found(&recipe_str));
         }
 
         let taken_count = recipe_ids_to_remove.len();

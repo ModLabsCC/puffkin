@@ -1,4 +1,4 @@
-use super::run_blocking;
+use super::{block_on_callback, run_blocking};
 use crate::LockIgnorePoison;
 use crate::pumpkin::plugin::world::HostMobWithStore;
 
@@ -286,11 +286,7 @@ impl CustomWasmGoal {
             }
         };
 
-        if tokio::runtime::Handle::try_current().is_ok() {
-            tokio::task::block_in_place(|| server.runtime.block_on(run));
-        } else {
-            server.runtime.block_on(run);
-        }
+        block_on_callback(&server.runtime, run);
     }
 }
 

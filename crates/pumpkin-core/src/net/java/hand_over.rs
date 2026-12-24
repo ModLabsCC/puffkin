@@ -28,6 +28,14 @@ pub struct PlaySession {
 }
 
 impl JavaClient {
+    /// Whether the previous process handed this client over and its player has not joined yet.
+    pub(crate) fn is_resumed(&self) -> bool {
+        self.resumed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
+    }
+
     /// The entity ID and chat state that the player of this client had before a hot restart.
     pub(crate) fn take_resumed_identity(&self) -> Option<(i32, ChatSession, MessageCache)> {
         let mut resumed = self.resumed.lock().unwrap_or_else(PoisonError::into_inner);

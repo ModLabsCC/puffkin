@@ -978,7 +978,8 @@ fn nbt_compound_to_json(compound: &pumpkin_nbt::NbtCompound) -> serde_json::Valu
     serde_json::Value::Object(map)
 }
 
-fn nbt_tag_to_json(tag: &pumpkin_nbt::tag::NbtTag) -> serde_json::Value {
+#[must_use]
+pub fn nbt_tag_to_json(tag: &pumpkin_nbt::tag::NbtTag) -> serde_json::Value {
     match tag {
         pumpkin_nbt::tag::NbtTag::End => serde_json::Value::Null,
         pumpkin_nbt::tag::NbtTag::Byte(b) => serde_json::json!(*b),
@@ -1409,11 +1410,17 @@ impl TextComponent {
     /// Parses a text component from its NBT representation
     #[must_use]
     pub fn from_nbt(tag: &pumpkin_nbt::tag::NbtTag) -> Self {
-        Self::try_from_nbt(tag).unwrap_or_else(|_| Self::empty())
+        Self::try_from_nbt(tag).unwrap_or_else(Self::empty)
+    }
+
+    /// Returns None for malformed components when a codec must reject the enclosing value.
+    #[must_use]
+    pub fn try_from_nbt(tag: &pumpkin_nbt::tag::NbtTag) -> Option<Self> {
+        Self::parse_nbt(tag).ok()
     }
 
     /// Parses a text component from its NBT representation, or says why it is none.
-    pub fn try_from_nbt(tag: &pumpkin_nbt::tag::NbtTag) -> Result<Self, serde::de::value::Error> {
+    pub fn parse_nbt(tag: &pumpkin_nbt::tag::NbtTag) -> Result<Self, serde::de::value::Error> {
         Self::deserialize(nbt_de::TagDeserializer(tag))
     }
 
@@ -2101,6 +2108,13 @@ impl std::hash::Hash for ProfileNbt {
 impl Serialize for ProfileNbt {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         nbt_compound_to_json(&self.0).serialize(serializer)
+    }
+}
+
+impl ProfileNbt {
+    #[must_use]
+    pub fn from_nbt(tag: &pumpkin_nbt::tag::NbtTag) -> Option<Self> {
+        Self::deserialize(nbt_de::TagDeserializer(tag)).ok()
     }
 }
 

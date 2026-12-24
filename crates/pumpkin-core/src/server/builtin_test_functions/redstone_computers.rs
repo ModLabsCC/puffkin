@@ -10,7 +10,10 @@ use pumpkin_data::{
 use pumpkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use pumpkin_util::math::position::BlockPos;
 
-async fn rotated(test: &GameTestContext, state_id: BlockStateId) -> GameTestResult<BlockStateId> {
+pub(super) async fn rotated(
+    test: &GameTestContext,
+    state_id: BlockStateId,
+) -> GameTestResult<BlockStateId> {
     test.world()
         .rotate_block_state(state_id, test.placement().rotation())
         .await

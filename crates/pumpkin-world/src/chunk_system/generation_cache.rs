@@ -15,6 +15,7 @@ use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::HeightMap;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
+use std::sync::atomic::Ordering;
 use tracing::debug;
 
 pub struct Cache {
@@ -22,6 +23,9 @@ pub struct Cache {
     pub z: i32,
     pub size: i32,
     pub chunks: Vec<Chunk>,
+    /// The center chunk failed to read from disk. Its placeholder must not spawn entities that
+    /// would then be saved in place of the unreadable chunk.
+    pub read_failed: bool,
     surface_biomes: Option<Box<SurfaceBiomeNeighborhood>>,
 }
 
@@ -596,6 +600,7 @@ impl Cache {
             z,
             size,
             chunks: Vec::with_capacity((size * size) as usize),
+            read_failed: false,
             surface_biomes: None,
         }
     }
@@ -800,13 +805,22 @@ impl Cache {
                 // Neighboring Lighting requires Features two chunks out. Only now
                 // can no later decoration remove a support across the boundary.
                 crate::generation::feature::features::sculk::vein::VeinRules::postprocess(self);
-                ProtoChunk::spawn_mobs(self, block_registry);
+                if self.read_failed {
+                    self.chunks[mid].get_proto_chunk_mut().stage = StagedChunkEnum::Spawn;
+                } else {
+                    ProtoChunk::spawn_mobs(self, block_registry);
+                }
             }
             StagedChunkEnum::Full => {
                 let chunk = self.chunks[mid].get_proto_chunk_mut();
                 debug_assert_eq!(chunk.stage, StagedChunkEnum::Spawn);
                 chunk.stage = StagedChunkEnum::Full;
                 self.chunks[mid].upgrade_to_level_chunk(generator.dimension(), lighting_config);
+                if self.read_failed
+                    && let Chunk::Level(chunk) = &self.chunks[mid]
+                {
+                    chunk.read_failed.store(true, Ordering::Relaxed);
+                }
             }
             StagedChunkEnum::None => {}
         }

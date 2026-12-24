@@ -615,6 +615,53 @@ async fn shutdown_waits_for_background_component_call() {
     );
 }
 
+/// A guest task without an end must not keep the server from stopping.
+#[tokio::test(start_paused = true)]
+async fn shutdown_drops_endless_background_component_call() {
+    let engine = test_engine();
+    let component = Component::new(&engine, host_call_component(true)).expect("test component");
+    let started = Arc::new(Notify::new());
+    let host_started = Arc::clone(&started);
+    let mut linker = Linker::<TestHostState>::new(&engine);
+    linker
+        .root()
+        .func_wrap_concurrent("host", move |_, ()| {
+            let started = Arc::clone(&host_started);
+            Box::pin(async move {
+                started.notify_one();
+                std::future::pending::<wasmtime::Result<()>>().await
+            })
+        })
+        .expect("link endless host call");
+    let mut wasm_store = Store::new(&engine, TestHostState);
+    let instance = linker
+        .instantiate_async(&mut wasm_store, &component)
+        .await
+        .expect("instantiate test component");
+    let run = instance
+        .get_typed_func::<(), ()>(&mut wasm_store, "run")
+        .expect("run export");
+    let store = TestStore::new(wasm_store).await;
+    store
+        .call_guest(move |scope| {
+            let accessor = scope.accessor();
+            let task =
+                accessor.spawn(async move |accessor| run.call_concurrent(accessor, ()).await);
+            Box::pin(async move { task.map(drop) })
+        })
+        .await
+        .expect("spawn background component call");
+    started.notified().await;
+
+    timeout(
+        Duration::from_mins(1),
+        store.shutdown(|_| Box::pin(async { Ok(()) })),
+    )
+    .await
+    .expect("shutdown waited for a task that never ends")
+    .expect("shut down test store");
+}
+
 async fn explicit_discard_drains_accepted_work() {
     let spawner = Arc::new(TestSpawner {
         runtime: tokio::runtime::Handle::current(),
@@ -1919,7 +1966,12 @@ async fn terminal_failure_scenario() {
     let handle = store.handle();
     let shutdown_error = store
         .shutdown(|_| {
-            Box::pin(async move { Err::<(), _>(wasmtime::Error::msg("finalizer failed")) })
+            Box::pin(async move {
+                Err::<(), _>(
+                    wasmtime::Error::msg("underlying finalizer failure")
+                        .context("finalizer failed"),
+                )
+            })
         })
         .await
         .expect_err("finalizer failure should fail shutdown");
@@ -1927,6 +1979,11 @@ async fn terminal_failure_scenario() {
 
     let retained = driver_failure(store.state()).expect("expected a failed driver");
     assert!(retained.to_string().contains("finalizer failed"));
+    assert!(
+        retained
+            .to_string()
+            .contains("underlying finalizer failure")
+    );
 
     let mut join = store.driver_join();
     let joined = join.wait().await.expect_err("driver join should fail");

@@ -470,7 +470,8 @@ pub fn comparable_nbt(entity: &dyn EntityBase) -> NbtCompound {
     nbt
 }
 
-fn matches_nbt(expected: &NbtTag, actual: &NbtTag) -> bool {
+/// Vanilla's `NbtUtils.compareNbt` with partial lists.
+pub(crate) fn matches_nbt(expected: &NbtTag, actual: &NbtTag) -> bool {
     match (expected, actual) {
         (NbtTag::Compound(expected_comp), NbtTag::Compound(actual_comp)) => {
             for (key, expected_val) in &expected_comp.child_tags {
@@ -620,6 +621,7 @@ impl EntitySelectorPredicate {
                     this_entity: Some(entity),
                     position: Some(ent.pos.load()),
                     world: Some(&world_arc),
+                    world_time: world_arc.level_info.load().day_time as u64,
                     ..Default::default()
                 };
                 crate::world::loot::evaluate_known_predicate(predicate_id, &params)

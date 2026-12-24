@@ -21,6 +21,7 @@ use pumpkin_protocol::{
         },
         network_item::{
             ContainerName, FullContainerName, NetworkItemDescriptor, NetworkItemStackDescriptor,
+            stack_from_bedrock,
         },
         server::{
             actor_event::{ActorEventID, SActorEvent},
@@ -79,11 +80,7 @@ fn descriptor_to_stack(desc: &NetworkItemDescriptor) -> ItemStack {
     if desc.id.0 == 0 || desc.stack_size == 0 {
         ItemStack::EMPTY.clone()
     } else {
-        pumpkin_data::item::JavaToBedrockItemMapping::from_bedrock(
-            desc.id.0 as i16,
-            desc.aux_value.0,
-        )
-        .map_or_else(
+        stack_from_bedrock(desc.id.0 as i16, desc.aux_value.0).map_or_else(
             || {
                 tracing::warn!(
                     "Failed to map bedrock item id {} and data {} to Java item",
@@ -92,7 +89,10 @@ fn descriptor_to_stack(desc: &NetworkItemDescriptor) -> ItemStack {
                 );
                 ItemStack::EMPTY.clone()
             },
-            |mapping| ItemStack::new(desc.stack_size as u8, mapping.java_item),
+            |mut stack| {
+                stack.item_count = desc.stack_size as u8;
+                stack
+            },
         )
     }
 }

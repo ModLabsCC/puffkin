@@ -118,7 +118,7 @@ pub(crate) mod test_support {
             MultiVersionJavaPacket, java::client::play::CKeepAlive, ser::NetworkReadExt,
         };
 
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::time::timeout(HANG_TIMEOUT, async {
             let mut packets = Vec::new();
             loop {
                 let packet = decoder.get_raw_packet().await?;

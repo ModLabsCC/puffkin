@@ -38,7 +38,7 @@ On Linux, `/restart` or `SIGUSR2` replaces the running server with the executabl
 - `/stop`, `SIGTERM` and stopping the container still disconnect everyone.
 - Vanilla clients give up after 30 seconds without data, so the save and the start together have to be faster than that. The log shows how long players were paused.
 - Players go through a loading screen if registries, tags, worlds or the resource pack changed, if they are dead, or if a plugin sent them raw packets.
-- As with every restart, scoreboards, teams, custom boss bars and the weather start over because Blazekin does not save them yet. Open containers close, and the item on the cursor returns to the inventory.
+- Open containers close, and the item on the cursor returns to the inventory.
 - Bedrock players, players on an older Java version and players who are still logging in have to join again. Voice chat reconnects by itself, but its groups are gone.
 - The server refuses and keeps running if the new executable is missing or cannot take over from this one.
 

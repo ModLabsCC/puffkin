@@ -1,4 +1,5 @@
 use crate::block::blocks::beehive::BeehiveBlock;
+use crate::block::blocks::fire::FireBlockBase;
 use std::sync::{
     Arc,
     atomic::{AtomicU32, Ordering::Relaxed},
@@ -359,7 +360,8 @@ impl BlockAccessor for ExplosionChunks<'_> {
 /// How a block slows a ray down.
 #[derive(Clone, Copy)]
 enum RayResistance {
-    /// Air without fluid: the ray only pays its step and never explodes it.
+    /// Air without fluid: the ray only pays its step. Counts as exploded only if the explosion
+    /// leaves fire, which can also burn there.
     Empty,
     /// A block the calculator gives no resistance: free, but it can explode.
     Free,
@@ -391,6 +393,7 @@ pub struct Explosion<'a> {
     large_particle: Particle,
     sound: Sound,
     from_wind_charge: bool,
+    fire: bool,
 }
 
 impl<'a> Explosion<'a> {
@@ -410,6 +413,7 @@ impl<'a> Explosion<'a> {
             large_particle: Particle::ExplosionEmitter,
             sound: Sound::EntityGenericExplode,
             from_wind_charge: false,
+            fire: false,
         }
     }
 
@@ -419,6 +423,12 @@ impl<'a> Explosion<'a> {
         calculator: Arc<dyn ExplosionDamageCalculator>,
     ) -> Self {
         self.damage_calculator = Some(calculator);
+        self
+    }
+
+    #[must_use]
+    pub const fn with_fire(mut self, fire: bool) -> Self {
+        self.fire = fire;
         self
     }
 
@@ -647,7 +657,7 @@ impl<'a> Explosion<'a> {
                             self.explosion_cell(world, blocks, calc, block_pos)
                         });
 
-                        if !matches!(cell.resistance, RayResistance::Empty) {
+                        if self.fire || !matches!(cell.resistance, RayResistance::Empty) {
                             if let RayResistance::Resists(resistance) = cell.resistance {
                                 h -= (resistance + 0.3) * 0.3;
                             }
@@ -849,10 +859,17 @@ impl<'a> Explosion<'a> {
         let controller = controller.as_deref().unwrap_or(entity_base);
         let entity = entity_base.get_entity();
         if let Some(player) = controller.get_player()
-            && player.client.java_version() >= JavaMinecraftVersion::V_26_4
+            && player
+                .client
+                .java()
+                .is_some_and(|client| client.version.load() >= JavaMinecraftVersion::V_26_4)
         {
             player
                 .try_send_client_packet(&CAddEntityMotion::new(entity.entity_id.into(), knockback));
+            // The velocity sent for the damage replaces the client's, so the server adds it too
+            if entity_base.get_player().is_some() {
+                entity_base.push_by(knockback);
+            }
         } else {
             entity.add_velocity(knockback);
         }
@@ -1102,7 +1119,7 @@ impl<'a> Explosion<'a> {
                         continue;
                     }
                     if let Some(items) = items {
-                        for stack in finish_loot(world, block, pos, None, items) {
+                        for stack in finish_loot(world, block, pos, None, items, None) {
                             add_or_append_stack(&mut drops, stack, *pos);
                         }
                     }
@@ -1122,11 +1139,28 @@ impl<'a> Explosion<'a> {
                 for (pos, stack) in drops {
                     world.drop_stack(&pos, stack);
                 }
-                // TODO: fire
                 blocks.len() as u32
             }
         };
+        if self.fire {
+            Self::create_fire(world, &blocks);
+        }
         Some(count)
+    }
+
+    fn create_fire(world: &Arc<World>, blocks: &[BlockPos]) {
+        for pos in blocks {
+            if rand::random_range(0..3) == 0
+                && world.get_block_state(pos).is_air()
+                && world.get_block_state(&pos.down()).is_solid_render()
+            {
+                world.set_block_state(
+                    pos,
+                    FireBlockBase::get_state(world, pos),
+                    BlockFlags::NOTIFY_ALL,
+                );
+            }
+        }
     }
 }
 
@@ -1529,6 +1563,42 @@ mod tests {
                 );
             }
         }
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn explosion_pushes_players_on_the_server() -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_util::{GameMode, math::vector2::Vector2};
+
+        let folder = tempfile::tempdir()?;
+        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        let center = Vector3::new(8.5, 64.0, 8.5);
+        let (java, _peer) =
+            crate::entity::ai::test_support::java_sound_recipient(&server, &world, "Java")?;
+        java.get_entity().set_pos(center.add_raw(1.0, 0.0, 0.0));
+        let simulated = server
+            .spawn_simulated_player(
+                &world,
+                "Simulated",
+                center.add_raw(-1.0, 0.0, 0.0),
+                GameMode::Survival,
+            )
+            .await?;
+
+        Explosion::new(2.0, center, BlockInteraction::Keep)
+            .with_damage_calculator(Arc::new(SimpleExplosionDamageCalculator::new(
+                false, false, None, None,
+            )))
+            .explode(&world);
+        assert!(java.get_entity().velocity.load().x > 0.1);
+        assert!(simulated.player().get_entity().velocity.load().x < -0.1);
+
         world.level.shutdown().await;
         Ok(())
     }

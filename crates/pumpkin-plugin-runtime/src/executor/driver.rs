@@ -4,10 +4,14 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    time::Duration,
 };
 
 use futures::{StreamExt, stream::FuturesUnordered};
-use tokio::sync::{mpsc, oneshot};
+use tokio::{
+    sync::{mpsc, oneshot},
+    time::timeout,
+};
 use wasmtime::{Store, component::Accessor};
 
 use super::jobs::{AccessorJob, GuestStoreJob, StoreJob};
@@ -55,6 +59,18 @@ async fn drain_active_calls_with_accessor<T: Send + 'static>(
         }
     }
     Ok(())
+}
+
+/// How long a stopping Store waits for the tasks its guest left running.
+const BACKGROUND_TASK_DRAIN_LIMIT: Duration = Duration::from_secs(5);
+
+/// Lets the guest's background tasks finish. The server saves its worlds after this, so a task
+/// that never ends is dropped with the Store.
+async fn drain_background_tasks<T: Send + 'static>(accessor: &Accessor<T>) {
+    let drained = poll_fn(|cx| accessor.poll_no_interesting_tasks(cx));
+    if timeout(BACKGROUND_TASK_DRAIN_LIMIT, drained).await.is_err() {
+        tracing::warn!("A Wasm plugin left tasks running after it was unloaded, dropping them");
+    }
 }
 
 async fn run_shutdown_with_accessor<T: Send + 'static>(
@@ -136,14 +152,14 @@ pub(super) async fn run_concurrent_driver<T>(
                                     drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver).await?;
                                     loop_lifecycle.transition(DriverState::Stopping);
                                     let result = run_shutdown_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, job).await;
-                                    poll_fn(|cx| accessor.poll_no_interesting_tasks(cx)).await;
+                                    drain_background_tasks(accessor).await;
                                     return result;
                                 }
                             }
                         }
                         drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver).await?;
                         loop_lifecycle.transition(DriverState::Stopping);
-                        poll_fn(|cx| accessor.poll_no_interesting_tasks(cx)).await;
+                        drain_background_tasks(accessor).await;
                         return control_result(Some(&control_message));
                     }
                     Some(accessor_job) = accessor_receiver.recv() => {
@@ -160,7 +176,7 @@ pub(super) async fn run_concurrent_driver<T>(
                     // The owner may have closed the submission channel while its control signal is still pending
                     let control_message = control.recv().await;
                     loop_lifecycle.transition(DriverState::Stopping);
-                    poll_fn(|cx| accessor.poll_no_interesting_tasks(cx)).await;
+                    drain_background_tasks(accessor).await;
                     return control_result(control_message.as_ref());
                 };
 
@@ -177,7 +193,7 @@ pub(super) async fn run_concurrent_driver<T>(
                         drain_active_calls_with_accessor(accessor, &mut active_calls, &mut accessor_receiver).await?;
                         loop_lifecycle.transition(DriverState::Stopping);
                         let result = run_shutdown_with_accessor(accessor, &mut active_calls, &mut accessor_receiver, job).await;
-                        poll_fn(|cx| accessor.poll_no_interesting_tasks(cx)).await;
+                        drain_background_tasks(accessor).await;
                         return result;
                     }
                 }
@@ -189,7 +205,7 @@ pub(super) async fn run_concurrent_driver<T>(
     match result {
         Ok(Ok(())) => lifecycle.transition(DriverState::Stopped),
         Ok(Err(error)) | Err(error) => {
-            let error = Arc::new(DriverError::new(error.to_string()));
+            let error = Arc::new(DriverError::new(format!("{error:#}")));
             tracing::error!(
                 %error,
                 wasm_plugin_policy = policy_name,

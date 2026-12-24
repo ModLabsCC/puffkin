@@ -175,19 +175,10 @@ impl TridentEntity {
         divergence: f32,
     ) {
         self.set_velocity_from_rotation(pitch, yaw, roll, speed, divergence);
-        let shooter_mov = shooter.known_movement();
-        let added = Vector3::new(
-            shooter_mov.x,
-            if shooter.on_ground.load(Ordering::Relaxed) {
-                0.0
-            } else {
-                shooter_mov.y
-            },
-            shooter_mov.z,
-        );
+        let velocity = self.entity.velocity.load();
         self.entity
             .velocity
-            .store(self.entity.velocity.load().add(&added));
+            .store(velocity.add(&super::shooter_movement(shooter)));
     }
 
     pub fn set_velocity_from_rotation(
@@ -648,21 +639,6 @@ impl EntityBase for TridentEntity {
     }
 
     fn on_hit(&self, hit: ProjectileHit) {
-        let (event_pos, hit_entity_id) = match &hit {
-            ProjectileHit::Block { hit_pos, .. } => (*hit_pos, None),
-            ProjectileHit::Entity {
-                entity, hit_pos, ..
-            } => (*hit_pos, Some(entity.get_entity().entity_id)),
-        };
-        let hit_event = crate::plugin::api::events::entity::projectile_hit::ProjectileHitEvent::new(
-            self.entity.entity_id,
-            event_pos,
-            hit_entity_id,
-        );
-        if let Some(server) = self.entity.world.load().server.upgrade() {
-            server.plugin_manager.fire_blocking(&server, hit_event);
-        }
-
         match hit {
             ProjectileHit::Block {
                 pos,

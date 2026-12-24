@@ -4,6 +4,7 @@ use crate::entity::EntityBase;
 use crate::entity::player::Player;
 use crate::server::Server;
 use crate::world::World;
+use pumpkin_command::context::command_chain::CommandLimits;
 use pumpkin_command::errors::command_syntax_error::CommandSyntaxError;
 use pumpkin_command::errors::error_types::CommandErrorType;
 pub use pumpkin_command::source::{
@@ -472,15 +473,21 @@ impl pumpkin_command::source::CommandSource for CommandSource {
         self.send_error(error);
     }
 
-    fn call_result(&self, result: ReturnValue) {
-        if result.success_value()
-            && let crate::command::CommandSender::CommandBlock(block_entity, _) = &self.output
-        {
-            block_entity
-                .success_count
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    fn call_result(&self, result: ReturnValue) -> Result<(), CommandSyntaxError> {
+        self.command_result_taker.call(result)
+    }
+
+    fn command_limits(&self) -> CommandLimits {
+        let (Some(world), Some(server)) = (&self.world, &self.server) else {
+            return CommandLimits::default();
+        };
+        let game_rules = &world.level_info.load().game_rules;
+        CommandLimits {
+            commands: usize::try_from(game_rules.max_command_sequence_length)
+                .map_or(1, |limit| limit.max(1)),
+            forks: usize::try_from(game_rules.max_command_forks).unwrap_or(0),
+            summons: server.advanced_config.commands.max_summons as usize,
         }
-        self.command_result_taker.call(result);
     }
 
     fn has_permission(&self, permission: &str) -> bool {

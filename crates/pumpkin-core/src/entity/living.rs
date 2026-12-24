@@ -31,12 +31,15 @@ use crate::entity::attributes::Modifier;
 use crate::entity::attributes::ModifierOperation;
 use crate::entity::attributes::{AttributeInstance, apply_attributes, pack_attributes};
 use crate::entity::breath::DROWNING_INTERVAL;
-use crate::entity::combat::{CombatRules, CombatTracker, FallLocation, knockback_after_resistance};
+use crate::entity::combat::{
+    CombatRules, CombatTracker, FallLocation, knockback_after_resistance, sync_hit_player_velocity,
+};
 use crate::entity::mob::neutral::find_by_uuid;
 use crate::entity::mob::{Mob, equipment::DEFAULT_EQUIPMENT_DROP_CHANCE};
 use crate::entity::player::statistics::{CustomStatistic, StatisticCategory};
 use crate::server::Server;
 use crate::world::loot::LootContextParameters;
+use crate::world::waypoints::LocatorBarIcon;
 use crossbeam::atomic::AtomicCell;
 use pumpkin_data::AttributeModifierSlot;
 use pumpkin_data::attributes::Attributes;
@@ -169,6 +172,9 @@ pub struct LivingEntity {
     pub auto_spin_attack_ticks: AtomicI32,
     pub auto_spin_attack_dmg: AtomicCell<f32>,
     pub auto_spin_attack_item_stack: std::sync::Mutex<Option<(ItemStack, Option<EquipmentSlot>)>>,
+
+    /// How the locator bar shows this entity.
+    pub locator_bar_icon: std::sync::Mutex<LocatorBarIcon>,
 
     /// The attributes of the entity
     pub attributes: RwLock<FxHashMap<u8, AttributeInstance>>,
@@ -579,6 +585,7 @@ impl LivingEntity {
             auto_spin_attack_ticks: AtomicI32::new(0),
             auto_spin_attack_dmg: AtomicCell::new(0.0),
             auto_spin_attack_item_stack: std::sync::Mutex::new(None),
+            locator_bar_icon: std::sync::Mutex::default(),
             equipment_attribute_modifier_ids: std::sync::Mutex::new(FxHashMap::default()),
         }
     }
@@ -786,13 +793,6 @@ impl LivingEntity {
 
         let mut armor_changed = false;
         for (slot, stack) in equipment {
-            if *slot == EquipmentSlot::MAIN_HAND {
-                self.update_weapon_attributes(if stack.is_broken() {
-                    ItemStack::EMPTY
-                } else {
-                    stack
-                });
-            }
             if *slot == EquipmentSlot::MAIN_HAND || *slot == EquipmentSlot::OFF_HAND {
                 let window_id = if *slot == EquipmentSlot::OFF_HAND {
                     pumpkin_protocol::bedrock::server::inventory_transaction::WINDOW_ID_OFF_HAND
@@ -933,64 +933,6 @@ impl LivingEntity {
             legs: slot_desc(&EquipmentSlot::LEGS),
             feet: slot_desc(&EquipmentSlot::FEET),
             body: slot_desc(&EquipmentSlot::BODY),
-        }
-    }
-
-    /// Applies the held item's attack attribute modifiers to this entity's
-    /// attribute map and sends the changed attributes to clients. Without this
-    /// the client never sees the reduced attack speed and does not show the
-    /// crosshair attack indicator.
-    fn update_weapon_attributes(&self, stack: &ItemStack) {
-        let component = stack.get_data_component::<AttributeModifiersImpl>();
-
-        // Single pass over the item's modifiers, split by attribute.
-        let mut speed_modifiers: Vec<Modifier> = Vec::new();
-        let mut damage_modifiers: Vec<Modifier> = Vec::new();
-        for modifier in component
-            .into_iter()
-            .flat_map(|c| c.attribute_modifiers.iter())
-        {
-            let target = if modifier.r#type == &Attributes::ATTACK_SPEED {
-                &mut speed_modifiers
-            } else if modifier.r#type == &Attributes::ATTACK_DAMAGE {
-                &mut damage_modifiers
-            } else {
-                continue;
-            };
-            target.push(Modifier {
-                id: modifier.id.to_string(),
-                amount: modifier.amount,
-                operation: match modifier.operation {
-                    Operation::AddValue => ModifierOperation::Add,
-                    Operation::AddMultipliedBase => ModifierOperation::MultiplyBase,
-                    Operation::AddMultipliedTotal => ModifierOperation::MultiplyTotal,
-                },
-            });
-        }
-
-        let mut changed: Vec<Attributes> = Vec::new();
-        {
-            let mut attributes = self
-                .attributes
-                .write()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            for (attribute, modifiers) in [
-                (Attributes::ATTACK_SPEED, speed_modifiers),
-                (Attributes::ATTACK_DAMAGE, damage_modifiers),
-            ] {
-                let instance = attributes
-                    .entry(attribute.id)
-                    .or_insert_with(|| AttributeInstance::new(attribute.default_value));
-                if instance.modifiers == modifiers {
-                    continue;
-                }
-                instance.modifiers = modifiers;
-                instance.mark_dirty();
-                changed.push(attribute);
-            }
-        }
-        if !changed.is_empty() {
-            crate::entity::attributes::send_attribute_updates_for_living(self, changed);
         }
     }
 
@@ -1625,6 +1567,12 @@ impl LivingEntity {
             .iter_mut()
             .filter_map(|(id, instance)| std::mem::take(instance.updated.get_mut()).then_some(*id))
             .collect();
+        if updated.contains(&Attributes::WAYPOINT_TRANSMIT_RANGE.id)
+            && caller.get_player().is_none()
+        {
+            let world = self.entity.world.load();
+            world.waypoints.track(self.entity.entity_id);
+        }
         if let Some(mob) = caller.get_mob() {
             for attribute in updated {
                 mob.get_mob_entity().on_attribute_updated(attribute);
@@ -2444,6 +2392,10 @@ impl LivingEntity {
         let effective_ai = caller.is_effective_ai() && !client_controlled;
 
         if client_controlled {
+            // Vanilla's tracker runs before the entities, so the rider gets a hit before this reset
+            if self.entity.velocity.load() != Vector3::default() {
+                sync_hit_player_velocity(caller, Vector3::default());
+            }
             self.entity.velocity.store(Vector3::default());
         } else if effective_ai && !caller.get_mob().is_some_and(|mob| mob.travel(caller)) {
             // A mob with its own travel, e.g. the allay, replaces the default one
@@ -4314,6 +4266,18 @@ impl LivingEntity {
     pub fn reset_state(&self) {
         self.entity.reset_state();
 
+        // Vanilla `ServerPlayer.restoreFrom`: the new player does not sprint and takes over only
+        // the base values. The client also drops every modifier.
+        self.entity.set_sprinting(false);
+        for instance in self
+            .attributes
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values_mut()
+        {
+            instance.remove_modifiers();
+        }
+
         // Restore to maximum health for this entity type
         let max_health = self.get_max_health();
         self.set_health(max_health);
@@ -4407,6 +4371,14 @@ impl LivingEntity {
         nbt.put_short("DeathTime", i16::from(self.death_time.load(Relaxed)));
         nbt.put("AbsorptionAmount", NbtTag::Float(self.absorption.load()));
         nbt.put_list("attributes", pack_attributes(self));
+        let locator_bar_icon = self
+            .locator_bar_icon
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .to_nbt();
+        if let Some(icon) = locator_bar_icon {
+            nbt.put_compound("locator_bar_icon", icon);
+        }
         {
             let effects_vec: Vec<(Effect, Vec<Effect>)> = {
                 let effects = self
@@ -4542,13 +4514,20 @@ impl LivingEntity {
         if let Some(packed) = nbt.get_list("attributes") {
             apply_attributes(self, packed);
         }
+        *self
+            .locator_bar_icon
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = nbt
+            .get_compound("locator_bar_icon")
+            .and_then(LocatorBarIcon::from_nbt)
+            .unwrap_or_default();
 
         self.read_effects_nbt(nbt);
 
         // Vanilla LivingEntity.readAdditionalSaveData defaults to the mob's own max health,
         // not a flat 20; a hoglin (40 max) or iron golem (100 max) with no saved Health would
         // otherwise be silently reset to 20 here.
-        self.health.store(
+        self.set_health(
             nbt.get_numeric_float("Health")
                 .unwrap_or_else(|| self.get_max_health()),
         );
@@ -5090,7 +5069,9 @@ impl LivingEntity {
             let new_abs = (current_abs - absorbed_damage).max(0.0);
             self.set_absorption(new_abs);
 
-            if let Some(player) = caller.get_player() {
+            if let Some(player) = caller.get_player()
+                && absorbed_damage < MAX_COUNTED_DAMAGE
+            {
                 player.increment_stat(
                     StatisticCategory::Custom,
                     CustomStatistic::DamageAbsorbed as i32,
@@ -5098,7 +5079,9 @@ impl LivingEntity {
                 );
             }
 
-            if let Some(attacker_player) = cause.or(source).and_then(|c| c.get_player()) {
+            if let Some(attacker_player) = cause.or(source).and_then(|c| c.get_player())
+                && absorbed_damage < MAX_COUNTED_DAMAGE
+            {
                 attacker_player.increment_stat(
                     StatisticCategory::Custom,
                     CustomStatistic::DamageDealtAbsorbed as i32,
@@ -5115,11 +5098,13 @@ impl LivingEntity {
                 if damage_type.exhaustion > 0.0 {
                     player.add_exhaustion(damage_type.exhaustion);
                 }
-                player.increment_stat(
-                    StatisticCategory::Custom,
-                    CustomStatistic::DamageTaken as i32,
-                    (dmg_to_health * 10.0).round() as i32,
-                );
+                if dmg_to_health < MAX_COUNTED_DAMAGE {
+                    player.increment_stat(
+                        StatisticCategory::Custom,
+                        CustomStatistic::DamageTaken as i32,
+                        (dmg_to_health * 10.0).round() as i32,
+                    );
+                }
             }
 
             if new_health > 0.0 {
@@ -5417,75 +5402,74 @@ impl EntityBase for LivingEntity {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone();
             if let Some(item) = item_in_use.as_ref() {
-                // Consume item
-                self.consume_food_and_effects(caller, item);
+                let hand = self
+                    .active_hand
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .unwrap_or(Hand::Right);
+                // Vanilla `completeUsingItem`: only finish when the used hand still holds the item.
+                if self
+                    .get_stack_in_hand(caller, hand)
+                    .are_items_and_components_equal(item)
+                {
+                    if item.get_data_component::<ConsumableImpl>().is_none() {
+                        // Vanilla `Item.finishUsingItem` leaves a horn, spyglass or bundle as it is.
+                        if let Some(player) = caller.get_player() {
+                            player.apply_use_cooldown(item);
+                        }
+                    } else if let Some(player) = caller.get_player() {
+                        // Vanilla `Consumable.onConsume` counts the use and triggers the advancement before food and effects.
+                        player.increment_stat(StatisticCategory::Used, i32::from(item.item.id), 1);
+                        player.trigger_advancement(
+                            crate::entity::player::advancement::trigger::AdvancementTrigger::ConsumeItem {
+                                item_id: format!("minecraft:{}", item.item.registry_key),
+                            },
+                        );
 
-                if let Some(player) = caller.get_player() {
-                    player.trigger_advancement(
-                        crate::entity::player::advancement::trigger::AdvancementTrigger::ConsumeItem {
-                            item_id: format!("minecraft:{}", item.item.registry_key),
-                        },
-                    );
+                        // Re-read the hand after each step that fires plugin events
+                        // (advancement, then potion effects): a listener may have changed it.
+                        if self
+                            .get_stack_in_hand(caller, hand)
+                            .are_items_and_components_equal(item)
+                        {
+                            self.consume_food_and_effects(caller, item);
+                        }
+                        let stack = self.get_stack_in_hand(caller, hand);
+                        if stack.are_items_and_components_equal(item) {
+                            // Vanilla `ItemStack.finishUsingItem`: consume one, then apply `use_remainder` and `use_cooldown`.
+                            let mut extra_remainders = Vec::new();
+                            let result = Self::apply_use_remainder(
+                                item,
+                                stack,
+                                player.gamemode.load() == GameMode::Creative,
+                                |extra| extra_remainders.push(extra),
+                            );
+                            player.inventory.set_stack_in_hand(hand, result);
 
-                    // Vanilla `ItemStack.finishUsingItem`: consume one, then apply `use_remainder`.
-                    let finish_using = |stack: ItemStack| {
-                        Self::apply_use_remainder(
-                            item,
-                            stack,
-                            player.gamemode.load() == GameMode::Creative,
-                            |mut extra| {
+                            player.apply_use_cooldown(item);
+
+                            // Vanilla mutates the used stack in place before delivering
+                            // remainders, so commit the hand first; delivery fires plugin
+                            // events that may change it.
+                            for mut extra in extra_remainders {
                                 if !player.inventory.insert_stack_anywhere(&mut extra)
                                     && !extra.is_empty()
                                 {
                                     player.drop_item(extra);
                                 }
-                            },
-                        )
-                    };
+                            }
 
-                    // Prefer modifying the exact stack that matches the consumed item:
-                    // 1) selected hotbar (held_item)
-                    // 2) off-hand
-                    // 3) fallback to active_hand if the above didn't match
-                    let mut handled = false;
-
-                    // Check main hand (hotbar selected)
-                    let held = player.inventory.held_item();
-                    if held.are_items_and_components_equal(item) {
-                        player.inventory.set_held_item(finish_using(held));
-                        handled = true;
-                    }
-
-                    if !handled {
-                        // Check off-hand
-                        let off_hand = player.inventory.off_hand_item();
-                        if off_hand.are_items_and_components_equal(item) {
-                            player
-                                .inventory
-                                .set_stack_in_hand(Hand::Left, finish_using(off_hand));
-                            handled = true;
+                            let slot_index = match hand {
+                                Hand::Right => player.inventory.get_selected_slot() as usize,
+                                Hand::Left => PlayerInventory::OFF_HAND_SLOT,
+                            };
+                            player.sync_hand_slot(
+                                slot_index,
+                                player.inventory.get_stack_in_hand(hand),
+                            );
                         }
-                    }
-
-                    if !handled {
-                        // Use stored active_hand (as a fallback)
-                        let active_hand = *self
-                            .active_hand
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        let hand_to_modify = active_hand.unwrap_or(Hand::Right);
-                        let item_stack = self.get_stack_in_hand(caller, hand_to_modify);
-                        player
-                            .inventory
-                            .set_stack_in_hand(hand_to_modify, finish_using(item_stack));
-                    }
-
-                    if let Some(cooldown) = item.get_use_cooldown() {
-                        let group = cooldown
-                            .cooldown_group
-                            .clone()
-                            .unwrap_or_else(|| item.item.registry_key.to_string());
-                        player.start_cooldown(group, (cooldown.seconds * 20.0) as i32);
+                    } else {
+                        self.consume_food_and_effects(caller, item);
                     }
                 }
 
@@ -5563,6 +5547,9 @@ impl EntityBase for LivingEntity {
 const LAST_HURT_BY_PLAYER_MEMORY_TIME: i32 = 100;
 /// Ticks of the hurt animation; the damage cooldown runs twice as long.
 const HURT_DURATION: i32 = 10;
+/// Vanilla `Player.actuallyHurt` leaves larger amounts, such as those of `/kill`, out of the
+/// statistics.
+const MAX_COUNTED_DAMAGE: f32 = 3.402_823_5e37;
 
 pub const SPEED_MODIFIER_SPRINTING_ID: &str = "minecraft:sprinting";
 pub const SPEED_MODIFIER_SPRINTING_AMOUNT: f64 = 0.300_000_011_920_928_96;
@@ -5646,6 +5633,15 @@ impl LivingEntity {
                     });
                 }
             }
+        }
+
+        if let Some(consumable) = item.get_data_component::<ConsumableImpl>() {
+            let event = if consumable.animation == ConsumeAnimation::Drink {
+                GameEvent::Drink
+            } else {
+                GameEvent::Eat
+            };
+            self.entity.emit_own_game_event(caller, event);
         }
     }
 
@@ -6299,6 +6295,347 @@ mod tests {
 
     use super::*;
 
+    #[tokio::test]
+    async fn equipment_change_preserves_effect_attribute_modifiers()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::EntityBase;
+        use crate::entity::ai::test_support::world;
+        use crate::entity::passive::cow::CowEntity;
+        use pumpkin_data::item::Item;
+
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let cow = CowEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.5, 64.0, 0.5),
+            &EntityType::COW,
+        ));
+        let living = cow.get_living_entity().ok_or("missing living entity")?;
+        living.update_attribute(&Attributes::ATTACK_DAMAGE, |instance| {
+            instance.add_or_replace_modifier(Modifier {
+                id: "test:strength".to_string(),
+                amount: 3.0,
+                operation: ModifierOperation::Add,
+            });
+        });
+
+        living.send_equipment_changes(&[(
+            EquipmentSlot::MAIN_HAND,
+            ItemStack::new(1, &Item::DIAMOND_SWORD),
+        )]);
+
+        let (keeps_effect, keeps_item_damage, keeps_item_speed) = {
+            let attributes = living
+                .attributes
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let attack_damage = attributes
+                .get(&Attributes::ATTACK_DAMAGE.id)
+                .ok_or("missing attack damage attribute")?;
+            let attack_speed = attributes
+                .get(&Attributes::ATTACK_SPEED.id)
+                .ok_or("missing attack speed attribute")?;
+            (
+                attack_damage
+                    .modifiers
+                    .iter()
+                    .any(|modifier| modifier.id == "test:strength"),
+                attack_damage
+                    .modifiers
+                    .iter()
+                    .any(|modifier| modifier.id == "minecraft:base_attack_damage"),
+                attack_speed
+                    .modifiers
+                    .iter()
+                    .any(|modifier| modifier.id == "minecraft:base_attack_speed"),
+            )
+        };
+        assert!(keeps_effect);
+        assert!(keeps_item_damage);
+        assert!(keeps_item_speed);
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn finishing_item_use_syncs_hand_slot_and_equipment()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support;
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_data::item::Item;
+        use pumpkin_data::packet::CURRENT_MC_VERSION;
+        use pumpkin_protocol::java::client::play::{CKeepAlive, CSetPlayerInventory};
+        use pumpkin_protocol::java::packet_decoder::TCPNetworkDecoder;
+        use pumpkin_protocol::packet::MultiVersionJavaPacket;
+        use pumpkin_protocol::ser::NetworkReadExt;
+        use tokio::io::BufReader;
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, peer) = test_support::java_sound_recipient(&server, &world, "Eater")?;
+        let client = player.client.java().ok_or("missing Java client")?;
+        let mut decoder = TCPNetworkDecoder::new(BufReader::new(peer));
+
+        let slot = player.inventory.get_selected_slot() as usize;
+        let stack = ItemStack::new(2, &Item::GLOW_BERRIES);
+        player.inventory.set_held_item(stack.clone());
+        player.living_entity.set_active_hand(Hand::Right, stack, 1);
+        player.tick(&server);
+
+        let held = player.inventory.held_item();
+        assert_eq!(held.item.id, Item::GLOW_BERRIES.id);
+        assert_eq!(held.item_count, 1);
+
+        let marker = 1;
+        assert!(client.try_send_packet(&CKeepAlive::new(marker)));
+        let packets = test_support::read_java_packets_through_marker(
+            &mut decoder,
+            CURRENT_MC_VERSION,
+            marker,
+        )
+        .await?;
+        let set_slot_id = CSetPlayerInventory::to_id(CURRENT_MC_VERSION);
+        let mut slot_packet = packets
+            .iter()
+            .filter(|packet| packet.id == set_slot_id)
+            .find_map(|packet| {
+                let mut payload = packet.payload.as_ref();
+                let packet_slot = payload.get_var_int().ok()?.0;
+                (packet_slot == slot as i32).then_some(payload)
+            })
+            .ok_or("missing hand slot packet")?;
+        assert_eq!(slot_packet.get_var_int()?.0, 1);
+        assert_eq!(
+            slot_packet.get_var_int()?.0,
+            i32::from(Item::GLOW_BERRIES.id)
+        );
+
+        let reported = player
+            .living_entity
+            .reported_equipment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&EquipmentSlot::MAIN_HAND)
+            .cloned()
+            .ok_or("missing reported main hand stack")?;
+        assert_eq!(reported.item.id, Item::GLOW_BERRIES.id);
+        assert_eq!(reported.item_count, 1);
+
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn finishing_item_use_only_consumes_the_used_hand()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support;
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_data::item::Item;
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Eater")?;
+        let berries = ItemStack::new(2, &Item::GLOW_BERRIES);
+
+        player.inventory.set_held_item(berries.clone());
+        player
+            .inventory
+            .set_stack_in_hand(Hand::Left, berries.clone());
+        player
+            .living_entity
+            .set_active_hand(Hand::Left, berries.clone(), 1);
+        player.tick(&server);
+        assert_eq!(player.inventory.held_item().item_count, 2);
+        assert_eq!(player.inventory.off_hand_item().item_count, 1);
+
+        let horn = ItemStack::new(1, &Item::GOAT_HORN);
+        player.inventory.set_held_item(horn.clone());
+        player.living_entity.set_active_hand(Hand::Right, horn, 1);
+        player.tick(&server);
+        assert_eq!(player.inventory.held_item().item_count, 1);
+
+        player.hunger_manager.level.store(10);
+        player
+            .living_entity
+            .set_active_hand(Hand::Right, berries, 1);
+        player
+            .inventory
+            .set_held_item(ItemStack::new(2, &Item::STONE));
+        player.tick(&server);
+        let held = player.inventory.held_item();
+        assert_eq!((held.item.id, held.item_count), (Item::STONE.id, 2));
+        assert_eq!(player.hunger_manager.level.load(), 10);
+        assert!(
+            player
+                .living_entity
+                .item_in_use
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_none()
+        );
+
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn finishing_item_use_keeps_a_hand_change_made_by_a_plugin_listener()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support;
+        use crate::plugin::api::events::{
+            EventPriority, entity::entity_potion_effect::EntityPotionEffectEvent,
+            player::player_advancement_done::PlayerAdvancementDoneEvent,
+        };
+        use crate::plugin::{BoxFuture, EventRwHandler};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_data::item::Item;
+
+        struct ClearHeldItem;
+        impl EventRwHandler<PlayerAdvancementDoneEvent> for ClearHeldItem {
+            fn handle<'a>(
+                &'a self,
+                _server: &'a Arc<crate::server::Server>,
+                event: &'a mut PlayerAdvancementDoneEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    if event.advancement_id == "minecraft:husbandry/balanced_diet" {
+                        event
+                            .player
+                            .inventory
+                            .set_held_item(ItemStack::EMPTY.clone());
+                    }
+                })
+            }
+        }
+
+        struct ClearHeldItemOnRegeneration(Arc<crate::entity::player::Player>);
+        impl EventRwHandler<EntityPotionEffectEvent> for ClearHeldItemOnRegeneration {
+            fn handle<'a>(
+                &'a self,
+                _server: &'a Arc<crate::server::Server>,
+                event: &'a mut EntityPotionEffectEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    if event.effect_name == "effect.minecraft.regeneration" {
+                        self.0.inventory.set_held_item(ItemStack::EMPTY.clone());
+                    }
+                })
+            }
+        }
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Eater")?;
+        let diet = pumpkin_data::Advancement::HUSBANDRY_BALANCED_DIET;
+        {
+            let mut advancements = player
+                .advancements
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            advancements.set_player(&player);
+            for criterion in diet.criteria.iter().filter(|c| **c != "chorus_fruit") {
+                let _ = advancements.award(diet, criterion);
+            }
+        }
+        server.plugin_manager.register_blocking(
+            Arc::new(ClearHeldItem),
+            EventPriority::Normal,
+            None,
+        );
+
+        let fruit = ItemStack::new(2, &Item::CHORUS_FRUIT);
+        player.hunger_manager.level.store(10);
+        player.inventory.set_held_item(fruit.clone());
+        player.living_entity.set_active_hand(Hand::Right, fruit, 1);
+        player.tick(&server);
+        assert!(player.has_advancement(diet));
+        assert!(player.inventory.held_item().is_empty());
+        assert_eq!(player.hunger_manager.level.load(), 10);
+        assert!(!player.is_on_cooldown("chorus_fruit"));
+
+        server.plugin_manager.register_blocking(
+            Arc::new(ClearHeldItemOnRegeneration(player.clone())),
+            EventPriority::Normal,
+            None,
+        );
+        let apples = ItemStack::new(2, &Item::GOLDEN_APPLE);
+        player.inventory.set_held_item(apples.clone());
+        player.living_entity.set_active_hand(Hand::Right, apples, 1);
+        player.tick(&server);
+        assert!(player.inventory.held_item().is_empty());
+
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn finishing_item_use_keeps_a_hand_change_made_while_delivering_remainders()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::entity::ai::test_support;
+        use crate::plugin::api::events::{
+            EventPriority, player::player_statistic_increment::PlayerStatisticIncrementEvent,
+        };
+        use crate::plugin::{BoxFuture, EventRwHandler};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_data::item::Item;
+        use pumpkin_inventory::Inventory;
+
+        struct ClearOffHandOnDrop(Arc<crate::entity::player::Player>);
+        impl EventRwHandler<PlayerStatisticIncrementEvent> for ClearOffHandOnDrop {
+            fn handle<'a>(
+                &'a self,
+                _server: &'a Arc<crate::server::Server>,
+                event: &'a mut PlayerStatisticIncrementEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    if event.statistic_id.starts_with("Dropped:") {
+                        self.0
+                            .inventory
+                            .set_stack_in_hand(Hand::Left, ItemStack::EMPTY.clone());
+                    }
+                })
+            }
+        }
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Drinker")?;
+        server.plugin_manager.register_blocking(
+            Arc::new(ClearOffHandOnDrop(player.clone())),
+            EventPriority::Normal,
+            None,
+        );
+
+        let slots = player
+            .inventory
+            .main_inventory
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len();
+        for slot in 0..slots {
+            player
+                .inventory
+                .set_stack(slot, ItemStack::new(64, &Item::STONE));
+        }
+        let honey = ItemStack::new(2, &Item::HONEY_BOTTLE);
+        player.hunger_manager.level.store(10);
+        player.inventory.set_held_item(honey.clone());
+        player
+            .inventory
+            .set_stack_in_hand(Hand::Left, honey.clone());
+        player.living_entity.set_active_hand(Hand::Left, honey, 1);
+        player.tick(&server);
+        assert_eq!(player.inventory.held_item().item_count, 2);
+        assert!(player.inventory.off_hand_item().is_empty());
+
+        server.shutdown().await;
+        Ok(())
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn remote_blowback_reward_runs_on_the_players_tick()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -6350,6 +6687,23 @@ mod tests {
         remote.level.shutdown().await;
         server.stop();
         server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn saved_health_is_limited_to_the_maximum() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = crate::entity::ai::test_support::world(&folder);
+        let cow = LivingEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::COW,
+        ));
+        let mut nbt = NbtCompound::new();
+        nbt.put_float("Health", 100.0);
+        cow.read_living_nbt_non_mut(&nbt);
+        world.level.shutdown().await;
+        assert_eq!(cow.health.load(), cow.get_max_health());
         Ok(())
     }
 

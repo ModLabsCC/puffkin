@@ -2,6 +2,7 @@ use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use std::sync::Arc;
 
 use pumpkin_data::translation;
+use pumpkin_protocol::java::client::play::CPlayerRotation;
 use pumpkin_util::PermissionLvl;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
@@ -38,17 +39,19 @@ fn yaw_pitch_facing_position(
 }
 
 /// Vanilla `Entity.forceSetRotation`: turns the entity without moving it. Only a
-/// player's client needs the new rotation sent; it goes through a teleport to the
-/// player's own position. Other entities just turn, and the tracker syncs it.
+/// player's client needs the new rotation sent; the tracker syncs other entities.
 fn rotate_entity(target: &Arc<dyn EntityBase>, yaw: f32, pitch: f32) {
     let entity = target.get_entity();
     let clamped_pitch = pitch.clamp(-90.0, 90.0);
-    if target.get_player().is_none() {
+    let player = target.get_player();
+    if player.is_none_or(|player| player.as_bedrock().is_none()) {
         entity.set_rotation(yaw, clamped_pitch);
+        if let Some(player) = player {
+            player.try_send_client_packet(&CPlayerRotation::new(yaw, clamped_pitch));
+        }
         return;
     }
-    // TODO: vanilla sends `ClientboundPlayerRotationPacket` here, without a teleport, so no
-    // `PlayerTeleportEvent` fires.
+    // Bedrock has no packet that only turns the player's own view.
     let pos = entity.pos.load();
     let world = entity.world.load_full();
     target.teleport_with_cause(

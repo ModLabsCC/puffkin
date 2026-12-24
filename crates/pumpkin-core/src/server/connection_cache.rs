@@ -14,6 +14,8 @@ use uuid::Uuid;
 
 const DEFAULT_ICON: &[u8] = include_bytes!("../../../../assets/default_icon.png");
 const MAX_SAMPLE_PLAYERS: usize = 12;
+/// Vanilla `MinecraftServer.ANONYMOUS_PLAYER_PROFILE`, which has the nil UUID.
+const ANONYMOUS_PLAYER_NAME: &str = "Anonymous Player";
 
 fn load_icon_from_file<P: AsRef<Path>>(path: P) -> Result<String, Box<dyn error::Error>> {
     let buf = fs::read(path)?;
@@ -37,7 +39,8 @@ fn load_icon_from_bytes(png_data: &[u8]) -> String {
 
 pub struct CachedStatus {
     pub status_response: StatusResponse,
-    player_samples: Vec<(Uuid, String)>,
+    /// Without a name if the player does not allow server listings.
+    player_samples: Vec<(Uuid, Option<String>)>,
 }
 
 pub struct CachedBranding {
@@ -117,16 +120,23 @@ impl CachedStatus {
         self.player_samples
             .iter()
             .take(MAX_SAMPLE_PLAYERS)
-            .map(|(id, name)| Sample {
-                name: name.clone(),
-                id: id.to_string(),
+            .map(|(id, name)| {
+                let (id, name) = name.as_ref().map_or_else(
+                    || (Uuid::nil(), ANONYMOUS_PLAYER_NAME.to_string()),
+                    |name| (*id, name.clone()),
+                );
+                Sample {
+                    name,
+                    id: id.to_string(),
+                }
             })
             .collect()
     }
 
-    pub fn add_player(&mut self, player: &Player) {
+    /// Counts a player as online and shows their name if they are `listed`.
+    pub fn add_player(&mut self, player: &Player, listed: bool) {
         let player_id = player.gameprofile.id;
-        let player_name = player.gameprofile.name.clone();
+        let player_name = listed.then(|| player.gameprofile.name.clone());
 
         if !self.player_samples.iter().any(|(id, _)| *id == player_id) {
             self.player_samples.push((player_id, player_name));

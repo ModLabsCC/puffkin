@@ -2,6 +2,9 @@ use pumpkin_macros::{Event, cancellable};
 use pumpkin_util::math::vector3::Vector3;
 
 /// An event that occurs when a projectile hits an entity or block.
+///
+/// Cancelling a hit on an entity lets the projectile pass. Cancelling a hit on a block only stops
+/// the block's reaction, the projectile still lands.
 #[cancellable]
 #[derive(Event, Clone)]
 pub struct ProjectileHitEvent {

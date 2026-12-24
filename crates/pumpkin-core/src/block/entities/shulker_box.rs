@@ -1,13 +1,13 @@
+use crate::block::entities::BlockEntityChanges;
 use pumpkin_data::block_state::PistonBehavior;
 use pumpkin_data::data_component_impl::ContainerImpl;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::sound::{Sound, SoundCategory};
-use pumpkin_data::tag::Taggable;
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::math::position::BlockPos;
 use std::any::Any;
 use std::sync::RwLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::{array::from_fn, sync::Arc};
 
 use crate::block::entities::BlockEntity;
@@ -31,8 +31,7 @@ pub struct ShulkerBoxBlockEntity {
     progress: AtomicCell<f32>,
     pub position: BlockPos,
     pub items: RwLock<[ItemStack; Self::INVENTORY_SIZE]>,
-    pub dirty: AtomicBool,
-    pub comparator_dirty: AtomicBool,
+    pub changes: BlockEntityChanges,
 
     // Viewer
     pub viewers: ViewerCountTracker,
@@ -55,8 +54,7 @@ impl BlockEntity for ShulkerBoxBlockEntity {
         let mut shulker_box = Self {
             position,
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
             animation: AtomicCell::new(AnimationStatus::Closed),
             progress: AtomicCell::new(0.0),
             viewers: ViewerCountTracker::new(),
@@ -144,20 +142,8 @@ impl BlockEntity for ShulkerBoxBlockEntity {
         !self.is_empty()
     }
 
-    fn is_comparator_dirty(&self) -> bool {
-        self.comparator_dirty.load(Ordering::Relaxed)
-    }
-
-    fn clear_comparator_dirty(&self) {
-        self.comparator_dirty.store(false, Ordering::Relaxed);
-    }
-
-    fn is_dirty(&self) -> bool {
-        self.dirty.load(Ordering::Relaxed)
-    }
-
-    fn clear_dirty(&self) {
-        self.dirty.store(false, Ordering::Relaxed);
+    fn changes(&self) -> Option<&BlockEntityChanges> {
+        Some(&self.changes)
     }
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
@@ -166,6 +152,14 @@ impl BlockEntity for ShulkerBoxBlockEntity {
             sync_write_items_to_nbt(items.as_slice(), &mut nbt);
         }
         Some(nbt)
+    }
+
+    fn sends_saved_update_tag() -> bool {
+        false
+    }
+
+    fn update_packet_nbt(&self) -> Option<NbtCompound> {
+        None
     }
 
     fn bedrock_block_actor_data(
@@ -194,12 +188,10 @@ impl BlockEntity for ShulkerBoxBlockEntity {
 impl ViewerCountListener for ShulkerBoxBlockEntity {
     fn on_container_open(&self, world: &Arc<World>, position: &BlockPos) {
         Self::play_sound(world, position, 1);
-        // TODO: this.world.emitGameEvent(player, GameEvent.CONTAINER_OPEN, this.pos);
     }
 
     fn on_container_close(&self, world: &Arc<World>, position: &BlockPos) {
         Self::play_sound(world, position, 0);
-        // TODO: this.world.emitGameEvent(player, GameEvent.CONTAINER_CLOSE, this.pos);
     }
 
     fn on_viewer_count_update(&self, world: &Arc<World>, position: &BlockPos, old: u16, new: u16) {
@@ -223,8 +215,7 @@ impl ShulkerBoxBlockEntity {
         Self {
             position,
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
             animation: AtomicCell::new(AnimationStatus::Closed),
             progress: AtomicCell::new(0.0),
             viewers: ViewerCountTracker::new(),
@@ -272,7 +263,10 @@ impl ShulkerBoxBlockEntity {
             });
         }
         let (block, state) = world.get_block_and_state(&self.position);
-        if !block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_SHULKER_BOXES) {
+        if !pumpkin_data::tag::Block::MINECRAFT_SHULKER_BOXES
+            .built_in_ids()
+            .contains(&block.id.as_u16())
+        {
             return;
         }
         if finished || (opening && old == 0.0) || (!opening && old == 1.0) {
@@ -387,9 +381,10 @@ impl Inventory for ShulkerBoxBlockEntity {
     }
 
     fn is_valid_slot_for(&self, _slot: usize, stack: &ItemStack) -> bool {
-        !stack
-            .item
-            .has_tag(&pumpkin_data::tag::Item::MINECRAFT_SHULKER_BOXES)
+        // Vanilla `Item.canFitInsideContainerItems` goes by the block's class, not by the tag.
+        !pumpkin_data::tag::Item::MINECRAFT_SHULKER_BOXES
+            .built_in_ids()
+            .contains(&stack.item.id)
     }
 
     fn is_sided(&self) -> bool {
@@ -409,8 +404,7 @@ impl Inventory for ShulkerBoxBlockEntity {
     }
 
     fn mark_dirty(&self) {
-        self.dirty.store(true, Ordering::Relaxed);
-        self.comparator_dirty.store(true, Ordering::Relaxed);
+        self.changes.mark_changed();
     }
 
     fn as_any(&self) -> &dyn Any {

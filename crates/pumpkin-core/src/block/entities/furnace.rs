@@ -1,3 +1,4 @@
+use crate::block::entities::BlockEntityChanges;
 use pumpkin_inventory::Inventory;
 
 use std::{
@@ -5,7 +6,7 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex as StdMutex, RwLock,
-        atomic::{AtomicBool, AtomicU16, Ordering},
+        atomic::{AtomicU16, AtomicU32, Ordering},
     },
 };
 
@@ -21,13 +22,13 @@ use crate::{
 
 pub struct FurnaceBlockEntity {
     pub position: BlockPos,
-    pub dirty: AtomicBool,
-    pub comparator_dirty: AtomicBool,
+    pub changes: BlockEntityChanges,
 
     pub cooking_time_spent: AtomicU16,
     pub cooking_total_time: AtomicU16,
     pub lit_time_remaining: AtomicU16,
     pub lit_total_time: AtomicU16,
+    pub speed_multiplier_bits: AtomicU32,
 
     pub items: RwLock<[ItemStack; Self::INVENTORY_SIZE]>,
 
@@ -45,13 +46,13 @@ impl FurnaceBlockEntity {
     pub fn new(position: BlockPos) -> Self {
         Self {
             position,
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
             cooking_total_time: AtomicU16::new(0),
             cooking_time_spent: AtomicU16::new(0),
             lit_total_time: AtomicU16::new(0),
             lit_time_remaining: AtomicU16::new(0),
+            speed_multiplier_bits: AtomicU32::new(1.0f32.to_bits()),
             recipes_used: StdMutex::new(HashMap::new()),
             metadata: super::ContainerMetadata::default(),
         }
@@ -64,3 +65,27 @@ impl_inventory_for_cooking!(FurnaceBlockEntity, CookingRecipeKind::Smelting);
 impl_clearable_for_cooking!(FurnaceBlockEntity);
 impl_property_delegate_for_cooking!(FurnaceBlockEntity);
 impl_experience_container_for_cooking!(FurnaceBlockEntity);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_smelted_item_can_award_experience() {
+        const RECIPE: &str = "minecraft:iron_ingot_from_smelting_raw_iron";
+        let furnace = FurnaceBlockEntity::new(BlockPos::new(0, 0, 0));
+        let total: i32 = (0..200)
+            .map(|_| {
+                furnace
+                    .recipes_used
+                    .lock()
+                    .expect("the lock is not poisoned")
+                    .insert(RECIPE.to_string(), 1);
+                furnace.extract_experience_from_recipes()
+            })
+            .sum();
+        // 0.7 points per ingot
+        assert!((90..=190).contains(&total), "{total}");
+        assert_eq!(furnace.extract_experience_from_recipes(), 0);
+    }
+}

@@ -2,6 +2,18 @@
 use super::*;
 use pumpkin_data::world::RAW;
 
+/// Whether the player's messages are signed. A client that never sent its key can't sign, such as
+/// a Bedrock player behind a proxy; vanilla accepts its messages unsigned too, unless
+/// `enforce-secure-profile` is on.
+fn signs_chat(server: &Server, player: &Player) -> bool {
+    server.basic_config.allow_chat_reports
+        && player
+            .chat_session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_initialized()
+}
+
 impl JavaClient {
     pub async fn handle_chat_message(
         &self,
@@ -65,7 +77,7 @@ impl JavaClient {
                     &message,
                 );
 
-                if server.basic_config.allow_chat_reports {
+                if signs_chat(server, player) {
                     player.world().broadcast_secure_player_chat(player, &chat_message, &decorated_message);
                 } else {
                     let outgoing = crate::net::chat::PlayerChatMessage::system(message).with_unsigned_content(decorated_message);
@@ -102,8 +114,7 @@ impl JavaClient {
         {
             return Err(ChatError::IllegalCharacters);
         }
-        // These checks are only run in secure chat mode
-        if server.basic_config.allow_chat_reports {
+        if signs_chat(server, player) {
             // Check for unsigned chat
             if let Some(signature) = &chat_message.signature {
                 if signature.len() != 256 {
@@ -134,7 +145,10 @@ impl JavaClient {
             {
                 return Err(ChatError::ExpiredPublicKey);
             }
+        }
 
+        // These checks are only run in secure chat mode
+        if server.basic_config.allow_chat_reports {
             let offset = chat_message.message_count.0;
             if offset < 0 {
                 return Err(ChatError::ChatValidationFailed);

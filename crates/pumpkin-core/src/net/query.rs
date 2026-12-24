@@ -1,9 +1,10 @@
 use std::{
-    collections::HashMap,
     ffi::{CString, NulError},
+    hash::{BuildHasher, RandomState},
+    io::ErrorKind,
     net::SocketAddr,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use pumpkin_protocol::query::{
@@ -11,11 +12,15 @@ use pumpkin_protocol::query::{
 };
 use pumpkin_util::text::{TextComponent, color::NamedColor};
 use pumpkin_world::CURRENT_MC_VERSION;
-use rand::RngExt;
-use tokio::{net::UdpSocket, sync::RwLock, time};
-use tracing::{error, info};
+use tokio::{net::UdpSocket, time};
+use tracing::{debug, error, info};
 
 use crate::server::Server;
+
+/// Seconds after which new challenge tokens are given out. The previous ones stay valid for
+/// another window.
+const TOKEN_WINDOW: u64 = 30;
+const MAX_DATAGRAM_SIZE: usize = 1024;
 
 pub async fn start_query_handler(server: Arc<Server>, query_addr: SocketAddr) {
     let Ok(socket) = UdpSocket::bind(query_addr).await else {
@@ -27,34 +32,28 @@ pub async fn start_query_handler(server: Arc<Server>, query_addr: SocketAddr) {
         .await;
 }
 
+/// The token that proves a client receives what is sent to the address it claims.
+///
+/// It is derived instead of stored, so a flood of spoofed handshakes has no table to fill.
+fn challenge_token(key: &RandomState, client: SocketAddr, window: u64) -> i32 {
+    let hash = key.hash_one((client.ip(), client.port(), window));
+    // Clients expect a positive number.
+    ((hash >> 33) as i32).max(1)
+}
+
 /// Answers query datagrams on a socket that another service may share.
 pub struct QueryHandler {
     server: Arc<Server>,
     socket: Arc<UdpSocket>,
     /// The configured address, which full status responses report.
     pub address: SocketAddr,
-    /// Challenge tokens are bound to the IP address and port
-    valid_challenge_tokens: Arc<RwLock<HashMap<i32, SocketAddr>>>,
+    /// Random for each process, so clients cannot compute tokens.
+    token_key: RandomState,
+    started: Instant,
 }
 
 impl QueryHandler {
     pub fn new(server: Arc<Server>, socket: Arc<UdpSocket>, address: SocketAddr) -> Self {
-        let valid_challenge_tokens = Arc::new(RwLock::new(HashMap::new()));
-        let valid_challenge_tokens_clone = valid_challenge_tokens.clone();
-        // All challenge tokens ever created are expired every 30 seconds
-        let expiry_stop = server.stop_token.clone();
-        tokio::spawn(async move {
-            let mut interval = time::interval(Duration::from_secs(30));
-
-            loop {
-                tokio::select! {
-                    _ = interval.tick() => {}
-                    () = expiry_stop.cancelled() => break,
-                }
-                valid_challenge_tokens_clone.write().await.clear();
-            }
-        });
-
         if let Ok(local_addr) = socket.local_addr() {
             info!(
                 "Server query running on port {}",
@@ -68,82 +67,84 @@ impl QueryHandler {
             server,
             socket,
             address,
-            valid_challenge_tokens,
+            token_key: RandomState::new(),
+            started: Instant::now(),
         }
     }
 
     async fn run(self) {
+        let mut buf = vec![0; MAX_DATAGRAM_SIZE];
         loop {
-            let mut buf = vec![0; 1024];
-
-            let recv_result = tokio::select! {
-                result = self.socket.recv_from(&mut buf) => Some(result),
-                () = self.server.stop_token.cancelled() => None,
-            };
-
-            let Some(Ok((length, addr))) = recv_result else {
-                break;
-            };
-
-            buf.truncate(length);
-            self.handle(buf, addr);
+            tokio::select! {
+                received = self.socket.recv_from(&mut buf) => match received {
+                    Ok((length, from)) => self.handle(buf[..length].to_vec(), from).await,
+                    // Windows reports that an earlier send reached a closed port.
+                    Err(error) if error.kind() == ErrorKind::ConnectionReset => {}
+                    Err(error) => {
+                        debug!("Failed to receive a query: {error}");
+                        time::sleep(Duration::from_millis(50)).await;
+                    }
+                },
+                () = self.server.stop_token.cancelled() => break,
+            }
         }
     }
 
-    /// Answers one datagram in the background.
-    pub fn handle(&self, datagram: Vec<u8>, from: SocketAddr) {
-        let clients = self.valid_challenge_tokens.clone();
-        let server = self.server.clone();
-        let socket = self.socket.clone();
-        let address = self.address;
-        tokio::spawn(async move {
-            if let Err(err) = handle_packet(datagram, clients, server, socket, from, address).await
-            {
-                error!("Interior 0 bytes found! Cannot encode query response! {err}");
-            }
-        });
+    /// Answers one datagram without waiting, so it can run on the loop that receives them.
+    pub async fn handle(&self, datagram: Vec<u8>, from: SocketAddr) {
+        if let Err(err) = handle_packet(self, datagram, from).await {
+            error!("Interior 0 bytes found! Cannot encode query response! {err}");
+        }
+    }
+
+    fn token_window(&self) -> u64 {
+        self.started.elapsed().as_secs() / TOKEN_WINDOW
+    }
+
+    fn new_token(&self, client: SocketAddr) -> i32 {
+        challenge_token(&self.token_key, client, self.token_window())
+    }
+
+    fn is_valid_token(&self, client: SocketAddr, token: i32) -> bool {
+        let window = self.token_window();
+        [window, window.saturating_sub(1)]
+            .into_iter()
+            .any(|window| challenge_token(&self.token_key, client, window) == token)
+    }
+
+    /// Drops the answer when the socket is busy: the client asks again, and waiting would hold up
+    /// everything else that arrives on it.
+    fn answer(&self, response: Option<Vec<u8>>, client: SocketAddr) {
+        if let Some(response) = response {
+            let _ = self.socket.try_send_to(&response, client);
+        }
     }
 }
 
 // Errors of packets that don't meet the format aren't returned since we won't handle them anyway
 // The only errors that are thrown are because of a null terminator in a CString
 // since those errors need to be corrected by server owner
-#[expect(clippy::too_many_lines)]
-#[inline]
 async fn handle_packet(
+    handler: &QueryHandler,
     buf: Vec<u8>,
-    clients: Arc<RwLock<HashMap<i32, SocketAddr>>>,
-    server: Arc<Server>,
-    socket: Arc<UdpSocket>,
     addr: SocketAddr,
-    bound_addr: SocketAddr,
 ) -> Result<(), NulError> {
+    let server = &handler.server;
+    let bound_addr = handler.address;
     if let Ok(mut raw_packet) = RawQueryPacket::decode(buf).await {
         match raw_packet.packet_type {
             PacketType::Handshake => {
                 if let Ok(packet) = SHandshake::decode(&mut raw_packet).await {
-                    let challenge_token = rand::rng().random_range(1..=i32::MAX);
                     let response = CHandshake {
                         session_id: packet.session_id,
-                        challenge_token,
+                        challenge_token: handler.new_token(addr),
                     };
-
-                    // Ignore all errors since we don't want the query handler to crash
-                    // Protocol also ignores all errors and just doesn't respond
-                    if let Some(encoded) = response.encode() {
-                        let _ = socket.send_to(encoded.as_slice(), addr).await;
-                    }
-
-                    clients.write().await.insert(challenge_token, addr);
+                    handler.answer(response.encode(), addr);
                 }
             }
             PacketType::Status => {
                 if let Ok(packet) = SStatusRequest::decode(&mut raw_packet).await
-                    && clients
-                        .read()
-                        .await
-                        .get(&packet.challenge_token)
-                        .is_some_and(|token_bound_ip: &SocketAddr| token_bound_ip == &addr)
+                    && handler.is_valid_token(addr, packet.challenge_token)
                 {
                     if packet.is_full_request {
                         // Get 4 players
@@ -199,10 +200,7 @@ async fn handle_packet(
                             host_ip: CString::new(bound_addr.ip().to_string())?,
                             players,
                         };
-
-                        if let Some(encoded) = response.encode() {
-                            let _ = socket.send_to(encoded.as_slice(), addr).await;
-                        }
+                        handler.answer(response.encode(), addr);
                     } else {
                         let response = CBasicStatus {
                             session_id: packet.session_id,
@@ -225,14 +223,28 @@ async fn handle_packet(
                             host_port: bound_addr.port(),
                             host_ip: CString::new(bound_addr.ip().to_string())?,
                         };
-
-                        if let Some(encoded) = response.encode() {
-                            let _ = socket.send_to(encoded.as_slice(), addr).await;
-                        }
+                        handler.answer(response.encode(), addr);
                     }
                 }
             }
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn challenge_token_is_bound_to_the_address_and_time() {
+        let key = RandomState::new();
+        let client = SocketAddr::from(([203, 0, 113, 7], 5000));
+        let token = challenge_token(&key, client, 1);
+        assert!(token > 0);
+        assert_eq!(token, challenge_token(&key, client, 1));
+        assert_ne!(token, challenge_token(&key, client, 2));
+        let other_port = SocketAddr::from(([203, 0, 113, 7], 5001));
+        assert_ne!(token, challenge_token(&key, other_port, 1));
+    }
 }

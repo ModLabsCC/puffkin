@@ -42,12 +42,24 @@ impl Cylindrical {
     #[must_use]
     #[inline]
     pub const fn is_within_distance(&self, x: i32, z: i32) -> bool {
+        self.is_within_buffer(x, z, 2)
+    }
+
+    /// Vanilla `ChunkTrackingView.isInViewDistance`: without the outermost watched chunks.
+    #[must_use]
+    pub const fn is_in_view_distance(&self, x: i32, z: i32) -> bool {
+        self.is_within_buffer(x, z, 1)
+    }
+
+    /// Vanilla `ChunkTrackingView.isWithinDistance`.
+    #[inline]
+    const fn is_within_buffer(&self, x: i32, z: i32, buffer_range: i64) -> bool {
         let vd = self.view_distance.get() as i64;
         if vd == 1 {
             return false;
         }
-        let dx = (x - self.center.x).abs() as i64 - 2;
-        let dz = (z - self.center.y).abs() as i64 - 2;
+        let dx = (x - self.center.x).abs() as i64 - buffer_range;
+        let dz = (z - self.center.y).abs() as i64 - buffer_range;
         let rel_x = if dx > 0 { dx } else { 0 };
         let rel_z = if dz > 0 { dz } else { 0 };
 

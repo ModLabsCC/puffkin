@@ -22,7 +22,7 @@ impl<S: crate::source::CommandSource> ArgumentType<S> for ComponentArgumentType 
 
     fn parse(&self, reader: &mut StringReader) -> Result<Self::Item, CommandSyntaxError> {
         let tag = SnbtParser::parse_for_commands(reader)?;
-        TextComponent::try_from_nbt(&tag).map_err(|error| {
+        TextComponent::parse_nbt(&tag).map_err(|error| {
             ERROR_INVALID_JSON.create(reader, TextComponent::text(error.to_string()))
         })
     }

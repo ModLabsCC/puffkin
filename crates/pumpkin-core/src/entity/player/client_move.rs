@@ -235,10 +235,14 @@ impl Player {
             entity.horizontal_collision.store(false, Ordering::Relaxed);
             self.apply_and_broadcast_look(requested);
             entity.movement.store(Vector3::default());
+            // Vanilla `handlePlayerPositionChange` also calls `getChunkSource().move` for a passenger.
+            if let Some(player) = self.world().get_player_by_uuid(self.gameprofile.id) {
+                chunker::update_position(&player);
+            }
             return ClientMoveOutcome::Applied;
         }
 
-        if self.sleeping_since.load().is_some()
+        if self.is_sleeping()
             && let Some(pos) = target
             && (pos - last_pos).length_squared() > 1.0
         {

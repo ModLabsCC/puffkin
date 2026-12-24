@@ -13,9 +13,16 @@ pub mod flowing {
 
 use crate::entity::EntityBase;
 use crate::world::World;
-use pumpkin_data::BlockStateId;
-use pumpkin_data::fluid::Fluid;
+use pumpkin_data::{
+    BlockState, BlockStateId,
+    block_properties::{CampfireLikeProperties, CandleLikeProperties},
+    fluid::Fluid,
+    game_event::GameEvent,
+    sound::{Sound, SoundCategory},
+    tag::{self, Taggable},
+};
 use pumpkin_util::math::position::BlockPos;
+use pumpkin_world::{tick::TickPriority, world::BlockFlags};
 use std::sync::Arc;
 
 /// Fires `BlockFormEvent` and places the listener's block if the fluid is unchanged.
@@ -46,6 +53,38 @@ pub(crate) fn form_from_fluid(
     }
     let current = world.get_block_state_id(pos);
     Some(current != state_id && pumpkin_data::Block::from_state_id(current) == fluid_block)
+}
+
+/// Vanilla `LiquidBlockContainer.placeLiquid` with source water, for a waterloggable block.
+pub(crate) fn place_source_water(world: &Arc<World>, pos: &BlockPos, state: &BlockState) {
+    let block = state.id.to_block();
+    let Some(mut state_id) = block.set_waterlogged(state.id, true) else {
+        return;
+    };
+    let extinguish_sound = if block.has_tag(&tag::Block::MINECRAFT_CAMPFIRES) {
+        let mut props = CampfireLikeProperties::from_state_id(state_id);
+        let was_lit = std::mem::take(&mut props.lit);
+        state_id = props.to_state_id(block);
+        was_lit.then_some(Sound::EntityGenericExtinguishFire)
+    } else if block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+        let mut props = CandleLikeProperties::from_state_id(state_id);
+        let was_lit = std::mem::take(&mut props.lit);
+        state_id = props.to_state_id(block);
+        was_lit.then_some(Sound::BlockCandleExtinguish)
+    } else {
+        None
+    };
+    if let Some(sound) = extinguish_sound {
+        world.play_sound(sound, SoundCategory::Blocks, &pos.to_centered_f64());
+        world.emit_game_event(GameEvent::BlockChange.name(), pos.to_centered_f64());
+    }
+    world.set_block_state(pos, state_id, BlockFlags::NOTIFY_ALL);
+    world.schedule_fluid_tick(
+        &Fluid::WATER,
+        *pos,
+        Fluid::WATER.flow.tick_delay,
+        TickPriority::Normal,
+    );
 }
 
 pub trait FluidBehaviour: Send + Sync {

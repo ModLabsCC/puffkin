@@ -175,7 +175,7 @@ use crate::block::fluid::water::FlowingWater;
 use crate::block::{
     BlockBehaviour, BlockHitResult, BlockMetadata, BlockPlaceContext, BonemealArgs, BounceOnArgs,
     FluidMetadata, GetInsideCollisionShapeArgs, GetScreenHandlerFactoryArgs, OnEntityCollisionArgs,
-    OnEntityStepArgs, OnLandedUponArgs, OnProjectileHitArgs, PathComputationType,
+    OnEntityStepArgs, OnLandedUponArgs, OnProjectileHitArgs, PathComputationType, block_item_stack,
 };
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
@@ -739,6 +739,14 @@ impl BlockRegistry {
         BlockActionResult::Pass
     }
 
+    #[must_use]
+    pub fn get_clone_item_stack(&self, block: &Block, state_id: BlockStateId) -> Option<ItemStack> {
+        self.get_pumpkin_block(block.id).map_or_else(
+            || block_item_stack(block),
+            |pumpkin_block| pumpkin_block.get_clone_item_stack(block, state_id),
+        )
+    }
+
     pub fn get_screen_handler_factory(
         &self,
         block: &Block,
@@ -836,6 +844,12 @@ impl BlockRegistry {
         true
     }
 
+    #[must_use]
+    pub fn has_placement_collision(&self, block: &Block) -> bool {
+        self.get_pumpkin_block(block.id)
+            .is_none_or(|pumpkin_block| pumpkin_block.has_placement_collision())
+    }
+
     #[expect(clippy::too_many_arguments)]
     pub fn can_update_at(
         &self,
@@ -921,20 +935,22 @@ impl BlockRegistry {
         old_state_id: BlockStateId,
         notify: bool,
     ) {
-        let state = world.get_block_state(position);
-        // Vanilla `MovingPistonBlock.newBlockEntity` is null: the piston adds the moving block.
-        if state.has_block_entity()
-            && block != &Block::MOVING_PISTON
-            && world.get_block_entity(position).is_none()
-            && let Some(entity) =
-                crate::block::entities::create_block_entity_for_state(state.id, *position)
-        {
-            world.add_block_entity(entity);
+        if block != old_state_id.to_block() {
+            let state = world.get_block_state(position);
+            // Vanilla `MovingPistonBlock.newBlockEntity` is null: the piston adds the moving block.
+            if state.has_block_entity()
+                && block != &Block::MOVING_PISTON
+                && world.get_block_entity(position).is_none()
+                && let Some(entity) =
+                    crate::block::entities::create_block_entity_for_state(state.id, *position)
+            {
+                world.add_block_entity(entity);
+            }
         }
 
         let pumpkin_block = self.get_pumpkin_block(block.id);
         if let Some(pumpkin_block) = pumpkin_block {
-            pumpkin_block.placed(PlacedArgs {
+            pumpkin_block.on_state_placed(PlacedArgs {
                 world,
                 block,
                 state_id,

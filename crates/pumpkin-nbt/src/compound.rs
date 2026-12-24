@@ -6,15 +6,13 @@ pub use std::collections::hash_map::{self as internal_map, HashMap as InternalMa
 #[cfg(feature = "btreemap")]
 pub use std::collections::btree_map::{self as internal_map, BTreeMap as InternalMap};
 
-use std::fmt::{Display, Formatter};
+use std::fmt::{Display, Formatter, Write};
 use uuid::Uuid;
 
 use crate::deserializer::NbtReadHelper;
 use crate::serializer::NbtWriteHelper;
 use crate::tag::NbtTag;
 use crate::{END_ID, Error, Nbt};
-
-use std::io::ErrorKind;
 
 #[macro_export]
 /// Creates an [`NbtTag::Compound`](crate::tag::NbtTag::Compound) from key-value pairs.
@@ -63,25 +61,24 @@ impl NbtCompound {
     }
 
     /// Advances a reader past a compound's payload without allocating its tags.
+    ///
+    /// Returns [`Error::Incomplete`] if EOF is reached before the end tag.
     pub fn skip_content<'a, R: NbtReadHelper<'a>>(reader: &mut R) -> Result<(), Error> {
-        Self::skip_content_depth(reader, 0)
+        Self::skip_content_depth(reader, 0, crate::MAX_ARRAY_LENGTH)
     }
 
     /// Advances a reader past a compound's payload with depth tracking.
     pub fn skip_content_depth<'a, R: NbtReadHelper<'a>>(
         reader: &mut R,
         depth: usize,
+        max_array_length: usize,
     ) -> Result<(), Error> {
         if depth > crate::MAX_NBT_DEPTH {
             return Err(Error::MaxDepthExceeded);
         }
 
         loop {
-            let tag_id = match reader.get_u8() {
-                Ok(id) => id,
-                Err(Error::Incomplete(e)) if e.kind() == ErrorKind::UnexpectedEof => break,
-                Err(e) => return Err(e),
-            };
+            let tag_id = reader.get_u8()?;
 
             if tag_id == END_ID {
                 break;
@@ -90,21 +87,24 @@ impl NbtCompound {
             reader.skip_string()?;
 
             // Skip Value
-            NbtTag::skip_data_depth(reader, tag_id, depth + 1)?;
+            NbtTag::skip_data_depth(reader, tag_id, depth + 1, max_array_length)?;
         }
 
         Ok(())
     }
 
     /// Deserializes a compound payload, starting after the compound's name.
+    ///
+    /// Returns [`Error::Incomplete`] if EOF is reached before the end tag.
     pub fn deserialize_content<'a, R: NbtReadHelper<'a>>(reader: &mut R) -> Result<Self, Error> {
-        Self::deserialize_content_depth(reader, 0)
+        Self::deserialize_content_depth(reader, 0, crate::MAX_ARRAY_LENGTH)
     }
 
     /// Deserializes a compound payload with depth tracking.
     pub fn deserialize_content_depth<'a, R: NbtReadHelper<'a>>(
         reader: &mut R,
         depth: usize,
+        max_array_length: usize,
     ) -> Result<Self, Error> {
         if depth > crate::MAX_NBT_DEPTH {
             return Err(Error::MaxDepthExceeded);
@@ -113,18 +113,14 @@ impl NbtCompound {
         let mut compound = Self::new();
 
         loop {
-            let tag_id = match reader.get_u8() {
-                Ok(id) => id,
-                Err(Error::Incomplete(e)) if e.kind() == ErrorKind::UnexpectedEof => break,
-                Err(e) => return Err(e),
-            };
+            let tag_id = reader.get_u8()?;
 
             if tag_id == END_ID {
                 break;
             }
 
             let name = reader.get_string()?;
-            let tag = NbtTag::deserialize_data_depth(reader, tag_id, depth + 1)?;
+            let tag = NbtTag::deserialize_data_depth(reader, tag_id, depth + 1, max_array_length)?;
 
             compound.child_tags.insert(name.into(), tag);
         }
@@ -276,6 +272,12 @@ impl NbtCompound {
         self.get(name).and_then(super::tag::NbtTag::extract_int)
     }
 
+    /// Returns any named numeric value as a long.
+    #[must_use]
+    pub fn get_numeric_long(&self, name: &str) -> Option<i64> {
+        self.get(name).and_then(super::tag::NbtTag::as_numeric_long)
+    }
+
     /// Returns the named long value, or `None` if the tag is absent or has another type.
     #[must_use]
     pub fn get_long(&self, name: &str) -> Option<i64> {
@@ -420,6 +422,16 @@ impl From<NbtCompound> for NbtTag {
     }
 }
 
+/// Whether SNBT has a key without quotes, vanilla's `StringTagVisitor.UNQUOTED_KEY_MATCH`.
+fn is_unquoted_key(key: &str) -> bool {
+    !key.eq_ignore_ascii_case("true")
+        && !key.eq_ignore_ascii_case("false")
+        && key.starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '.' | '_'))
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
+}
+
 /// SNBT display implementation for `NbtCompound`
 impl Display for NbtCompound {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -428,10 +440,47 @@ impl Display for NbtCompound {
             if i > 0 {
                 f.write_str(", ")?;
             }
-            write!(f, "{key}: {value}")?;
+            if is_unquoted_key(key) {
+                write!(f, "{key}: {value}")?;
+            } else {
+                write!(f, "{}: {value}", quote_and_escape(key))?;
+            }
         }
         f.write_str("}")
     }
+}
+
+/// Quotes and escapes a string for SNBT, like vanilla's `StringTag.quoteAndEscape`.
+#[must_use]
+pub fn quote_and_escape(input: &str) -> String {
+    // The first quote inside the text decides which one surrounds it.
+    let quote = match input.chars().find(|c| matches!(c, '"' | '\'')) {
+        Some('"') => '\'',
+        _ => '"',
+    };
+    let mut result = String::with_capacity(input.len() + 2);
+    result.push(quote);
+    for c in input.chars() {
+        match c {
+            '\\' => result.push_str("\\\\"),
+            '\u{08}' => result.push_str("\\b"),
+            '\t' => result.push_str("\\t"),
+            '\n' => result.push_str("\\n"),
+            '\u{0C}' => result.push_str("\\f"),
+            '\r' => result.push_str("\\r"),
+            c if c < ' ' => {
+                let _ = write!(result, "\\x{:02X}", c as u32);
+            }
+            c => {
+                if c == quote {
+                    result.push('\\');
+                }
+                result.push(c);
+            }
+        }
+    }
+    result.push(quote);
+    result
 }
 
 impl Display for NbtTag {
@@ -444,7 +493,7 @@ impl Display for NbtTag {
             Self::Long(v) => write!(f, "{v}L"),
             Self::Float(v) => write!(f, "{v}f"),
             Self::Double(v) => write!(f, "{v}d"),
-            Self::String(v) => write!(f, "\"{v}\""), // TODO: Proper escaping needed for robust SNBT
+            Self::String(v) => f.write_str(&quote_and_escape(v)),
             Self::Compound(v) => write!(f, "{v}"),
             Self::ByteArray(v) => {
                 f.write_str("[B;")?;
@@ -493,7 +542,109 @@ impl Display for NbtTag {
 #[cfg(test)]
 mod tests {
     use super::NbtCompound;
+    use crate::tag::NbtTag;
     use uuid::Uuid;
+
+    #[test]
+    fn snbt_strings_are_quoted_like_vanilla() {
+        for (input, expected) in [
+            ("plain", r#""plain""#),
+            (r"back\slash", r#""back\\slash""#),
+            (r#"say "hi", it's me"#, r#"'say "hi", it\'s me'"#),
+            (r#"it's "me""#, r#""it's \"me\"""#),
+            ("\n\t\u{08}\u{0C}\r\0\u{1b}", r#""\n\t\b\f\r\x00\x1B""#),
+        ] {
+            assert_eq!(NbtTag::String(input.into()).to_string(), expected);
+        }
+    }
+
+    /// Requires an explicit end tag at each compound level in both NBT formats.
+    #[test]
+    fn compound_boundaries_require_end_tags() {
+        use crate::deserializer::{NbtReadHelper, NbtReadHelperBedrock, NbtReadHelperJava};
+        use crate::{BYTE_ID, COMPOUND_ID, END_ID, Error};
+        use std::io::{Cursor, ErrorKind};
+
+        // Empty, one-byte field, and nested empty compound payloads.
+        for (java, bedrock) in [
+            (vec![END_ID], vec![END_ID]),
+            (
+                vec![BYTE_ID, 0, 1, b'x', 7, END_ID],
+                vec![BYTE_ID, 1, b'x', 7, END_ID],
+            ),
+            (
+                vec![COMPOUND_ID, 0, 1, b'a', END_ID, END_ID],
+                vec![COMPOUND_ID, 1, b'a', END_ID, END_ID],
+            ),
+        ] {
+            for (is_java, payload) in [(true, java), (false, bedrock)] {
+                for skip in [false, true] {
+                    let mut complete = payload.clone();
+                    complete.push(42);
+                    let mut cursor = Cursor::new(complete.as_slice());
+                    let result = if is_java {
+                        let mut reader = NbtReadHelperJava::new(&mut cursor);
+                        if skip {
+                            NbtCompound::skip_content(&mut reader)
+                        } else {
+                            NbtCompound::deserialize_content(&mut reader).map(|_| ())
+                        }
+                    } else {
+                        let mut reader = NbtReadHelperBedrock::new(&mut cursor);
+                        if skip {
+                            NbtCompound::skip_content(&mut reader)
+                        } else {
+                            NbtCompound::deserialize_content(&mut reader).map(|_| ())
+                        }
+                    };
+                    result.unwrap();
+                    assert_eq!(cursor.position(), payload.len() as u64);
+                    assert_eq!(NbtReadHelperJava::new(&mut cursor).get_u8().unwrap(), 42);
+
+                    // Every prefix is incomplete, including a missing inner or outer End.
+                    for end in 0..payload.len() {
+                        let mut cursor = Cursor::new(&payload[..end]);
+                        let result = if is_java {
+                            let mut reader = NbtReadHelperJava::new(&mut cursor);
+                            if skip {
+                                NbtCompound::skip_content(&mut reader)
+                            } else {
+                                NbtCompound::deserialize_content(&mut reader).map(|_| ())
+                            }
+                        } else {
+                            let mut reader = NbtReadHelperBedrock::new(&mut cursor);
+                            if skip {
+                                NbtCompound::skip_content(&mut reader)
+                            } else {
+                                NbtCompound::deserialize_content(&mut reader).map(|_| ())
+                            }
+                        };
+                        assert!(
+                            matches!(result, Err(Error::Incomplete(error))
+                            if error.kind() == ErrorKind::UnexpectedEof),
+                            "java={is_java}, skip={skip}, prefix={end}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn snbt_quotes_keys_like_vanilla() {
+        for (key, expected) in [
+            ("Air", "{Air: 1b}"),
+            ("a.b_c+1-d", "{a.b_c+1-d: 1b}"),
+            ("minecraft:lock", r#"{"minecraft:lock": 1b}"#),
+            ("1st", r#"{"1st": 1b}"#),
+            ("True", r#"{"True": 1b}"#),
+            ("", r#"{"": 1b}"#),
+        ] {
+            let mut nbt = NbtCompound::new();
+            nbt.put_byte(key, 1);
+            assert_eq!(nbt.to_string(), expected);
+        }
+    }
 
     #[test]
     fn numeric_short_saturates_floating_point_tags() {

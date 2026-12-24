@@ -1,9 +1,13 @@
+use std::borrow::Cow;
+use std::sync::PoisonError;
+
 use pumpkin_data::translation;
-use pumpkin_protocol::java::client::play::{CWaypoint, WaypointIcon};
 use pumpkin_util::PermissionLvl;
-use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use pumpkin_util::text::TextComponent;
+use pumpkin_util::text::click::ClickEvent;
+use pumpkin_util::text::color::{NamedColor, RGBColor};
+use pumpkin_util::text::hover::HoverEvent;
 
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
 use crate::command::argument_types::entity::EntityArgumentType;
@@ -11,29 +15,102 @@ use crate::command::argument_types::hex_color::HexColorArgumentType;
 use crate::command::argument_types::identifier::IdentifierArgumentType;
 use crate::command::argument_types::team_color::TeamColorArgumentType;
 use crate::command::context::command_context::CommandContext;
+use crate::command::errors::command_syntax_error::CommandSyntaxError;
+use crate::command::errors::error_types::CommandErrorType;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
+use crate::entity::EntityBase;
+use crate::world::waypoints::LocatorBarIcon;
 
 const DESCRIPTION: &str = "List or modify waypoints.";
 const PERMISSION: &str = "minecraft:command.waypoint";
+
+const ERROR_NOT_A_WAYPOINT: CommandErrorType<0> = CommandErrorType::new(
+    translation::java::ARGUMENT_WAYPOINT_INVALID,
+    translation::java::ARGUMENT_WAYPOINT_INVALID,
+);
 
 struct ListExecutor;
 
 impl CommandExecutor for ListExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let world = context.source.world();
-        let dimension = world.dimension.minecraft_name.to_string();
+        let dimension = world.dimension.minecraft_name;
+        let transmitters = world.waypoints.transmitters(world);
+        if transmitters.is_empty() {
+            context.source.send_feedback(
+                pumpkin_macros::translate_cross!(
+                    translation::java::COMMANDS_WAYPOINT_LIST_EMPTY,
+                    translation::java::COMMANDS_WAYPOINT_LIST_EMPTY,
+                    TextComponent::text(dimension)
+                ),
+                false,
+            );
+            return Ok(0);
+        }
 
+        let mut names = TextComponent::empty();
+        for (index, transmitter) in transmitters.iter().enumerate() {
+            if index > 0 {
+                names = names.add_child(TextComponent::text(", ").color_named(NamedColor::Gray));
+            }
+            names = names.add_child(waypoint_name(transmitter.as_ref(), dimension));
+        }
         context.source.send_feedback(
             pumpkin_macros::translate_cross!(
-                translation::java::COMMANDS_WAYPOINT_LIST_EMPTY,
-                translation::java::COMMANDS_WAYPOINT_LIST_EMPTY,
-                TextComponent::text(dimension)
+                translation::java::COMMANDS_WAYPOINT_LIST_SUCCESS,
+                translation::java::COMMANDS_WAYPOINT_LIST_SUCCESS,
+                TextComponent::text(transmitters.len().to_string()),
+                TextComponent::text(dimension),
+                names
             ),
             false,
         );
-        Ok(0)
+        Ok(transmitters.len() as i32)
     }
+}
+
+/// The name in the color of the waypoint. A click suggests the command to teleport there.
+fn waypoint_name(transmitter: &dyn EntityBase, dimension: &str) -> TextComponent {
+    let pos = transmitter.get_entity().block_pos.load().0;
+    let color = transmitter.get_living_entity().and_then(|living| {
+        living
+            .locator_bar_icon
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .color
+    });
+    transmitter
+        .get_display_name()
+        .click_event(ClickEvent::SuggestCommand {
+            command: Cow::from(format!(
+                "/execute in {dimension} run tp @s {} {} {}",
+                pos.x, pos.y, pos.z
+            )),
+        })
+        .hover_event(HoverEvent::show_text(TextComponent::translate_cross(
+            translation::java::CHAT_COORDINATES_TOOLTIP,
+            translation::java::CHAT_COORDINATES_TOOLTIP,
+            [],
+        )))
+        .color_rgb(color.unwrap_or(RGBColor::new(u8::MAX, u8::MAX, u8::MAX)))
+}
+
+/// Changes the icon of the `waypoint` argument. The locator bars follow on the next tick.
+fn modify_icon(
+    context: &CommandContext,
+    modify: impl FnOnce(&mut LocatorBarIcon),
+) -> Result<(), CommandSyntaxError> {
+    let entity = EntityArgumentType::get_entity(context, "waypoint")?;
+    let living = entity
+        .get_living_entity()
+        .ok_or_else(|| ERROR_NOT_A_WAYPOINT.create_without_context())?;
+    let mut icon = living
+        .locator_bar_icon
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    modify(&mut icon);
+    Ok(())
 }
 
 enum ColorAction {
@@ -46,76 +123,38 @@ struct ColorExecutor(ColorAction);
 
 impl CommandExecutor for ColorExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
-        let waypoint_entity = EntityArgumentType::get_entity(context, "waypoint")?;
-        let entity = waypoint_entity.get_entity();
-        let pos = entity.pos.load();
-        let block_pos = BlockPos::new(
-            pos.x.floor() as i32,
-            pos.y.floor() as i32,
-            pos.z.floor() as i32,
-        );
-        let uuid = entity.entity_uuid;
-
-        let color_val = match self.0 {
+        let (color, name) = match self.0 {
             ColorAction::Named => {
                 let color = TeamColorArgumentType::get(context, "color")?;
-                let rgb = color.to_rgb();
-                i32::from_be_bytes([0, rgb.red, rgb.green, rgb.blue])
+                let name = TextComponent::text(color.name()).color_named(color);
+                (color.to_rgb(), name)
             }
             ColorAction::Hex => {
-                let rgb = HexColorArgumentType::get(context, "color")?;
-                i32::from_be_bytes([0, rgb.red, rgb.green, rgb.blue])
-            }
-            ColorAction::Reset => 0xFFFFFF,
-        };
-
-        if let Some(player) = context.source.as_player() {
-            let packet = CWaypoint::update_position(
-                uuid,
-                Some(WaypointIcon {
-                    style: None,
-                    color: color_val,
-                }),
-                block_pos,
-            );
-            player.try_send_client_packet(&packet);
-        }
-
-        match self.0 {
-            ColorAction::Named => {
-                let color = TeamColorArgumentType::get(context, "color")?;
-                context.source.send_feedback(
-                    pumpkin_macros::translate_cross!(
-                        translation::java::COMMANDS_WAYPOINT_MODIFY_COLOR,
-                        translation::java::COMMANDS_WAYPOINT_MODIFY_COLOR,
-                        TextComponent::text(color.name()).color_named(color)
-                    ),
-                    true,
-                );
-            }
-            ColorAction::Hex => {
-                let rgb = HexColorArgumentType::get(context, "color")?;
-                let hex_str = format!("{:02X}{:02X}{:02X}", rgb.red, rgb.green, rgb.blue);
-                context.source.send_feedback(
-                    pumpkin_macros::translate_cross!(
-                        translation::java::COMMANDS_WAYPOINT_MODIFY_COLOR,
-                        translation::java::COMMANDS_WAYPOINT_MODIFY_COLOR,
-                        TextComponent::text(hex_str)
-                    ),
-                    true,
-                );
+                let color = HexColorArgumentType::get(context, "color")?;
+                let hex = format!("{:02X}{:02X}{:02X}", color.red, color.green, color.blue);
+                (color, TextComponent::text(hex).color_rgb(color))
             }
             ColorAction::Reset => {
+                modify_icon(context, |icon| icon.color = None)?;
                 context.source.send_feedback(
                     pumpkin_macros::translate_cross!(
                         translation::java::COMMANDS_WAYPOINT_MODIFY_COLOR_RESET,
                         translation::java::COMMANDS_WAYPOINT_MODIFY_COLOR_RESET
                     ),
-                    true,
+                    false,
                 );
+                return Ok(0);
             }
-        }
-
+        };
+        modify_icon(context, |icon| icon.color = Some(color))?;
+        context.source.send_feedback(
+            pumpkin_macros::translate_cross!(
+                translation::java::COMMANDS_WAYPOINT_MODIFY_COLOR,
+                translation::java::COMMANDS_WAYPOINT_MODIFY_COLOR,
+                name
+            ),
+            false,
+        );
         Ok(0)
     }
 }
@@ -129,44 +168,18 @@ struct StyleExecutor(StyleAction);
 
 impl CommandExecutor for StyleExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
-        let waypoint_entity = EntityArgumentType::get_entity(context, "waypoint")?;
-        let entity = waypoint_entity.get_entity();
-        let pos = entity.pos.load();
-        let block_pos = BlockPos::new(
-            pos.x.floor() as i32,
-            pos.y.floor() as i32,
-            pos.z.floor() as i32,
-        );
-        let uuid = entity.entity_uuid;
-
-        let style_owned = match self.0 {
-            StyleAction::Set => {
-                let style = IdentifierArgumentType::get(context, "style")?;
-                Some(style.to_string())
-            }
-            StyleAction::Reset => None,
+        let style = match self.0 {
+            StyleAction::Set => IdentifierArgumentType::get(context, "style")?.to_string(),
+            StyleAction::Reset => LocatorBarIcon::DEFAULT_STYLE.to_string(),
         };
-
-        if let Some(player) = context.source.as_player() {
-            let packet = CWaypoint::update_position(
-                uuid,
-                Some(WaypointIcon {
-                    style: style_owned.as_deref(),
-                    color: 0xFFFFFF,
-                }),
-                block_pos,
-            );
-            player.try_send_client_packet(&packet);
-        }
-
+        modify_icon(context, |icon| icon.set_style(&style))?;
         context.source.send_feedback(
             pumpkin_macros::translate_cross!(
                 translation::java::COMMANDS_WAYPOINT_MODIFY_STYLE,
                 translation::java::COMMANDS_WAYPOINT_MODIFY_STYLE
             ),
-            true,
+            false,
         );
-
         Ok(0)
     }
 }

@@ -13,7 +13,6 @@ use pumpkin_data::data_component_impl::{
 };
 use pumpkin_data::entity::{EntityStatus, EntityType};
 pub use pumpkin_data::entity_variant::FoxVariant;
-use pumpkin_data::game_event::GameEvent;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::sound::Sound;
@@ -125,8 +124,8 @@ fn is_snow_fox_biome(biome: &Biome) -> bool {
         .strip_prefix("minecraft:")
         .unwrap_or(biome.registry_id);
     tag::WorldgenBiome::MINECRAFT_SPAWNS_SNOW_FOXES
-        .0
-        .contains(&bare)
+        .values()
+        .contains(bare)
 }
 
 /// Vanilla `FoxMoveControl`: moves only while the fox is not sleeping, sitting, or faceplanted.
@@ -803,7 +802,6 @@ impl Mob for FoxEntity {
                         });
                     self.mob_entity
                         .set_item_slot(&EquipmentSlot::MAIN_HAND, remaining);
-                    entity.emit_own_game_event(self, GameEvent::Eat);
                     self.ticks_since_eaten.store(0, Ordering::Relaxed);
                 } else if ticks > EAT_SOUND_START_TICKS && self.get_random().random::<f32>() < 0.1 {
                     self.play_eating_sound();

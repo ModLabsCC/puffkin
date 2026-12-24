@@ -132,6 +132,10 @@ impl<R: Fn(&str) -> Option<Value>> Parser<'_, R> {
             None => Vec::new(),
         };
         Some(Table {
+            random_sequence: value
+                .get("random_sequence")
+                .and_then(Value::as_str)
+                .and_then(|id| crate::identifier::Identifier::parse(id).ok()),
             pools,
             functions: self.functions(value),
         })
@@ -230,7 +234,10 @@ impl<R: Fn(&str) -> Option<Value>> Parser<'_, R> {
             return None;
         }
         if let Some(key) = value.as_str() {
-            return (self.predicates)(key).and_then(|value| self.condition(&value, depth + 1));
+            return (self.predicates)(key).map_or_else(
+                || Some(Condition::Reference(key.to_owned())),
+                |value| self.condition(&value, depth + 1),
+            );
         }
         if let Some(conditions) = value.as_array() {
             return Some(all(conditions

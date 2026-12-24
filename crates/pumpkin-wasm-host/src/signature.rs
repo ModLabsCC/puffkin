@@ -206,7 +206,7 @@ pub struct VerificationResult {
 /// # Errors
 ///
 /// Returns an error if the public key cache lock cannot be acquired, if the HTTP request fails,
-/// if the response body cannot be read, or if the returned key is empty.
+/// if the response body cannot be read, or if it is not an Ed25519 key.
 pub fn fetch_market_public_key() -> Result<String, String> {
     let mut guard = MARKET_PUBLIC_KEY_CACHE
         .lock()
@@ -254,13 +254,30 @@ pub fn fetch_market_public_key() -> Result<String, String> {
             })?
     };
 
-    let key = body.trim().trim_matches('"').to_string();
-    if key.is_empty() {
-        Err("Fetched public key is empty".into())
-    } else {
-        *guard = Some(key.clone());
-        Ok(key)
+    let key = parse_market_public_key(&body)?;
+    *guard = Some(key.clone());
+    Ok(key)
+}
+
+#[derive(Deserialize)]
+struct MarketPublicKey {
+    algorithm: String,
+    public_key_hex: String,
+}
+
+fn parse_market_public_key(body: &str) -> Result<String, String> {
+    let key: MarketPublicKey =
+        serde_json::from_str(body).map_err(|e| format!("Invalid public key response: {e}"))?;
+    if key.algorithm != "Ed25519" {
+        return Err(format!(
+            "Unsupported public key algorithm: {}",
+            key.algorithm
+        ));
     }
+    let mut decoded = [0; 32];
+    hex::decode_to_slice(&key.public_key_hex, &mut decoded)
+        .map_err(|e| format!("Fetched public key is not a 32 byte hex string: {e}"))?;
+    Ok(key.public_key_hex)
 }
 
 /// Verifies a WASM binary's pumpkin custom sections against a public key using `wasmsign2`.
@@ -541,6 +558,27 @@ mod tests {
             let mut guard = MARKET_PUBLIC_KEY_CACHE.lock().unwrap();
             *guard = None;
         };
+    }
+
+    #[test]
+    fn parses_market_public_key_response() {
+        let key = "714d50b42cc7c56dabf1fa88735974bc333fe1b5b692e9896222928e09710ff4";
+        let response = |algorithm: &str, key: &str| {
+            format!(r#"{{"algorithm":"{algorithm}","public_key_hex":"{key}"}}"#)
+        };
+        assert_eq!(
+            parse_market_public_key(&response("Ed25519", key)),
+            Ok(key.to_string())
+        );
+        for body in [
+            response("RSA", key),
+            response("Ed25519", ""),
+            response("Ed25519", "abcd"),
+            response("Ed25519", &key.replace('7', "x")),
+            key.to_string(),
+        ] {
+            assert!(parse_market_public_key(&body).is_err(), "{body}");
+        }
     }
 
     fn test_metadata() -> PumpkinMetadata {

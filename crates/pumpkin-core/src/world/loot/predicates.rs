@@ -17,7 +17,10 @@ use pumpkin_util::math::vector3::Vector3;
 use pumpkin_util::random::RandomImpl;
 use serde_json::Value;
 
-use super::{EntityBase, LootContextParameters, LootEntityTarget, Taggable, Xoroshiro};
+use super::{EntityBase, LootContextParameters, LootEntityTarget, Taggable};
+use crate::command::argument_types::entity_selector::{comparable_nbt, matches_nbt};
+use crate::command::snbt::SnbtParser;
+use crate::command::string_reader::StringReader;
 
 pub(super) fn matches_entity(
     target: LootEntityTarget,
@@ -204,12 +207,14 @@ fn entity_matches(
                 .get_vehicle()
                 .is_some_and(|v| entity_matches(v.as_ref(), expected, params)),
             "passenger" => {
-                let guard = entity
+                // The nested predicate can come back to these passengers.
+                let passengers = entity
                     .get_entity()
                     .passengers
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                guard
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
+                passengers
                     .iter()
                     .any(|p| entity_matches(p.as_ref(), expected, params))
             }
@@ -225,12 +230,10 @@ fn entity_matches(
                     .is_some_and(|actual| actual == name.strip_prefix("minecraft:").unwrap_or(name))
             }),
             "nbt" => {
-                let Some(expected_tag) = json_to_nbt(expected) else {
+                let Some(expected_tag) = read_nbt_predicate(expected) else {
                     return false;
                 };
-                let mut actual_nbt = NbtCompound::new();
-                entity.write_nbt(&mut actual_nbt);
-                matches_nbt(&expected_tag, &NbtTag::Compound(actual_nbt))
+                matches_nbt(&expected_tag, &NbtTag::Compound(comparable_nbt(entity)))
             }
             "components" => expected.as_object().is_some_and(|components| {
                 components.iter().all(|(key, expected)| {
@@ -240,10 +243,7 @@ fn entity_matches(
                     let Some(actual) = entity.get_component(component) else {
                         return false;
                     };
-                    let Some(tag) = json_to_nbt(expected) else {
-                        return false;
-                    };
-                    read_data(component, &tag)
+                    read_component(component, expected)
                         .is_some_and(|expected| actual.equal(expected.as_ref()))
                 })
             }),
@@ -425,37 +425,26 @@ pub(super) fn json_to_nbt(value: &Value) -> Option<NbtTag> {
     })
 }
 
-pub(super) fn matches_nbt(expected: &NbtTag, actual: &NbtTag) -> bool {
-    match (expected, actual) {
-        (NbtTag::Compound(expected_comp), NbtTag::Compound(actual_comp)) => {
-            matches_nbt_compound(expected_comp, actual_comp)
-        }
-        (NbtTag::List(expected_list), NbtTag::List(actual_list)) => {
-            for expected_val in expected_list {
-                if !actual_list
-                    .iter()
-                    .any(|actual_val| matches_nbt(expected_val, actual_val))
-                {
-                    return false;
-                }
-            }
-            true
-        }
-        (a, b) => a == b,
-    }
+/// Reads the value of a component. `CustomData.CODEC` also reads SNBT.
+fn read_component(component: DataComponent, value: &Value) -> Option<Box<dyn DataComponentImpl>> {
+    let tag = if component == DataComponent::CustomData {
+        read_nbt_predicate(value)?
+    } else {
+        json_to_nbt(value)?
+    };
+    read_data(component, &tag)
 }
 
-pub(super) fn matches_nbt_compound(expected: &NbtCompound, actual: &NbtCompound) -> bool {
-    for (key, expected_val) in &expected.child_tags {
-        if let Some(actual_val) = actual.child_tags.get(key) {
-            if !matches_nbt(expected_val, actual_val) {
-                return false;
-            }
-        } else {
-            return false;
-        }
-    }
-    true
+/// Reads an `NbtPredicate`, which is SNBT in a string or a plain object.
+fn read_nbt_predicate(value: &Value) -> Option<NbtTag> {
+    value.as_str().map_or_else(
+        || json_to_nbt(value),
+        |snbt| {
+            let mut reader = StringReader::new(snbt);
+            let tag = SnbtParser::parse_for_commands(&mut reader).ok()?;
+            reader.remaining_part().trim().is_empty().then_some(tag)
+        },
+    )
 }
 
 fn holder_set_matches(expected: &Value, matches: impl Fn(&str) -> bool) -> bool {
@@ -566,7 +555,7 @@ pub(super) fn matches_block(predicate: &Value, params: &LootContextParameters<'_
                     if let Some(block_entity) = world.get_block_entity(&block_pos) {
                         let mut actual_nbt = NbtCompound::new();
                         block_entity.write_nbt(&mut actual_nbt);
-                        if let Some(expected_tag) = json_to_nbt(expected) {
+                        if let Some(expected_tag) = read_nbt_predicate(expected) {
                             return matches_nbt(&expected_tag, &NbtTag::Compound(actual_nbt));
                         }
                     }
@@ -618,10 +607,7 @@ pub(super) fn item_matches(tool: &ItemStack, predicate: &Value) -> bool {
                     let Some(actual) = get_item_data_component(tool, component) else {
                         return false;
                     };
-                    let Some(tag) = json_to_nbt(expected) else {
-                        return false;
-                    };
-                    read_data(component, &tag)
+                    read_component(component, expected)
                         .is_some_and(|expected| actual.equal(expected.as_ref()))
                 })
             }),
@@ -733,7 +719,7 @@ fn match_custom_data(tool: &ItemStack, requirements: &Value) -> bool {
     if tool.is_empty() {
         return false;
     }
-    let Some(expected_tag) = json_to_nbt(requirements) else {
+    let Some(expected_tag) = read_nbt_predicate(requirements) else {
         return false;
     };
     let Some(custom_data) = tool.get_data_component::<CustomDataImpl>() else {
@@ -960,7 +946,7 @@ pub(super) fn matches_value(
     value: LootNumberProvider,
     range: &Value,
     _params: &LootContextParameters<'_>,
-    rng: &mut Xoroshiro,
+    rng: &mut impl RandomImpl,
 ) -> bool {
     let num = match value {
         LootNumberProvider::Constant(c) => c as f32,

@@ -1,11 +1,7 @@
 use super::flowing_trait::FlowingFluid;
 use super::form_from_fluid;
 use crate::{
-    block::{
-        FluidMetadata,
-        blocks::fire::{fire::FireBlock, soul_fire::SoulFireBlock},
-        fluid::FluidBehaviour,
-    },
+    block::{FluidMetadata, blocks::fire::FireBlockBase, fluid::FluidBehaviour},
     entity::EntityBase,
     world::World,
 };
@@ -13,7 +9,7 @@ use pumpkin_data::fluid::FlowingFluidProperties;
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId,
     damage::DamageType,
-    fluid::{Falling, Fluid, Level},
+    fluid::Fluid,
     tag::{self, Taggable},
     world::WorldEvent,
 };
@@ -86,11 +82,7 @@ impl FlowingLava {
             return;
         }
 
-        let fire_state_id = if SoulFireBlock::is_soul_base(world.get_block(&state_pos.down())) {
-            Block::SOUL_FIRE.default_state.id
-        } else {
-            FireBlock.get_state_for_position(world.as_ref(), &Block::FIRE, state_pos)
-        };
+        let fire_state_id = FireBlockBase::get_state(world, state_pos);
         world.set_block_state(fire_pos, fire_state_id, BlockFlags::NOTIFY_ALL);
     }
 
@@ -257,17 +249,16 @@ impl FlowingFluid for FlowingLava {
         &self,
         world: &Arc<World>,
         fluid: &'static Fluid,
-        pos: &BlockPos,
+        from_pos: &BlockPos,
+        direction: BlockDirection,
         new_props: FlowingFluidProperties,
     ) {
+        let pos = &from_pos.offset(direction.to_offset());
         let current_state_id = world.get_block_state_id(pos);
         let block = Block::from_state_id(current_state_id);
 
-        // Vanilla `LavaFluid.spreadTo` down into water: water turns to stone, a waterlogged
-        // block stays, and both fizz.
-        // TODO: pass the spread direction; a falling level 8 stands in for `direction == DOWN`.
-        if new_props.level == Level::L8
-            && new_props.falling == Falling::True
+        // Vanilla `LavaFluid.spreadTo` down into water: water turns to stone, and it fizzes.
+        if direction == BlockDirection::Down
             && world
                 .get_fluid(pos)
                 .has_tag(&pumpkin_data::tag::Fluid::MINECRAFT_WATER)
@@ -280,12 +271,6 @@ impl FlowingFluid for FlowingLava {
             return;
         }
 
-        // Don't flow into waterlogged blocks
-        if block.is_waterlogged(current_state_id) {
-            return;
-        }
-
-        // Delegate quiescence, replacement and scheduling to the shared helper
-        self.apply_spread(world, fluid, pos, new_props);
+        self.apply_spread(world, fluid, from_pos, direction, new_props);
     }
 }

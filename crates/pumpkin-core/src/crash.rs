@@ -1,4 +1,5 @@
 use std::{
+    any::Any,
     backtrace::{Backtrace, BacktraceStatus},
     fmt::{Display, Write as _},
     fs::{File, create_dir_all},
@@ -76,6 +77,20 @@ pub struct CrashReport {
     panic_location: Option<Location>,
     full_backtrace: FullBacktrace,
     captured_backtrace: Backtrace,
+}
+
+/// The panic handler of the Rayon pools. Rayon aborts the process when a spawned job panics and
+/// its pool has none, which would cut off the shutdown the panic hook starts.
+pub fn log_worker_panic(payload: &(dyn Any + Send)) {
+    let message = payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("<unknown>");
+    error!(
+        "Thread '{}' panicked: {message}",
+        thread::current().name().unwrap_or("<unnamed>")
+    );
 }
 
 impl CrashReport {

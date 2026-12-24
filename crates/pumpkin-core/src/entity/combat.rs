@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 
 use crate::enchantment::EnchantmentHelper;
 use pumpkin_data::damage::DamageType;
+use pumpkin_data::effect::StatusEffect;
 
 use crate::entity::EntityBase;
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
@@ -35,7 +36,7 @@ pub enum AttackType {
 }
 
 impl AttackType {
-    pub fn new(player: &Player, attack_cooldown_progress: f32) -> Self {
+    pub fn new(player: &Player, target: &dyn EntityBase, attack_cooldown_progress: f32) -> Self {
         let entity = &player.get_entity();
 
         let sprinting = entity.is_sprinting();
@@ -51,7 +52,16 @@ impl AttackType {
             return Self::Knockback;
         }
 
-        if is_strong && !on_ground && fall_distance > 0.0 {
+        // Vanilla `Player.canCriticalAttack`
+        if is_strong
+            && !on_ground
+            && fall_distance > 0.0
+            && !player.on_climbable()
+            && !player.living_entity.is_in_water()
+            && !player.has_effect(&StatusEffect::BLINDNESS)
+            && !player.is_passenger()
+            && target.get_living_entity().is_some()
+        {
             return Self::Critical;
         }
 

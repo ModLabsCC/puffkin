@@ -10,6 +10,7 @@ use std::{
 
 use bytes::{BufMut, Bytes, BytesMut};
 use pumpkin_auth::p384::PublicKey;
+use pumpkin_protocol::MAX_PACKET_DATA_SIZE;
 use tokio::sync::{Mutex, RwLock, mpsc};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
@@ -28,6 +29,8 @@ const MAX_FRAGMENT_SIZE: usize = 10_000;
 const MAX_FRAGMENTS: usize = u8::MAX as usize + 1;
 pub const MAX_FRAME_SIZE: usize = MAX_FRAGMENT_SIZE * MAX_FRAGMENTS;
 const RELIABLE_FLUSH_POLL_INTERVAL: Duration = Duration::from_millis(5);
+/// How long a client may take to open its channels after the negotiation.
+const CHANNEL_OPEN_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) type IncomingSession = (Arc<NetherNetSession>, SocketAddr);
 
@@ -137,38 +140,43 @@ impl NetherNetSession {
 
         let session = self.clone();
         tokio::spawn(async move {
-            let mut opened = false;
-            while let Some(event) = channel.poll().await {
-                match event {
-                    DataChannelEvent::OnOpen => {
-                        opened = true;
-                        session.channel_opened(bit).await;
-                    }
-                    DataChannelEvent::OnMessage(msg) => {
-                        if !opened {
-                            opened = true;
-                            session.channel_opened(bit).await;
-                        }
-                        if let Err(error) = session.receive_segment(bit, msg.data.into()).await {
-                            warn!(
-                                "Invalid NetherNet message from {}: {error}",
-                                session.address
-                            );
-                            break;
-                        }
-                    }
-                    DataChannelEvent::OnClose => break,
-                    DataChannelEvent::OnError => {
-                        warn!(address = %session.address, "Failed to read NetherNet data channel");
-                        break;
-                    }
-                    _ => {}
-                }
+            tokio::select! {
+                () = session.closed.cancelled() => {}
+                () = session.read_channel(&channel, bit) => {}
             }
             session.close().await;
         });
 
         Ok(())
+    }
+
+    /// Handles the events of a data channel until it closes.
+    async fn read_channel(self: &Arc<Self>, channel: &Arc<dyn DataChannel>, bit: u8) {
+        let mut opened = false;
+        while let Some(event) = channel.poll().await {
+            match event {
+                DataChannelEvent::OnOpen => {
+                    opened = true;
+                    self.channel_opened(bit).await;
+                }
+                DataChannelEvent::OnMessage(msg) => {
+                    if !opened {
+                        opened = true;
+                        self.channel_opened(bit).await;
+                    }
+                    if let Err(error) = self.receive_segment(bit, msg.data.into()).await {
+                        warn!("Invalid NetherNet message from {}: {error}", self.address);
+                        break;
+                    }
+                }
+                DataChannelEvent::OnClose => break,
+                DataChannelEvent::OnError => {
+                    warn!(address = %self.address, "Failed to read NetherNet data channel");
+                    break;
+                }
+                _ => {}
+            }
+        }
     }
 
     async fn channel_opened(self: &Arc<Self>, bit: u8) {
@@ -320,6 +328,20 @@ impl NetherNetSession {
         }
     }
 
+    /// Returns once the session is closed. Closes it if its channels do not open in time.
+    pub(super) async fn wait_until_closed_or_abandoned(&self) {
+        let closed = tokio::time::timeout(CHANNEL_OPEN_TIMEOUT, self.closed.cancelled()).await;
+        if closed.is_err() && self.accepted.load(Ordering::Acquire) {
+            self.closed.cancelled().await;
+        }
+        self.mark_closed();
+    }
+
+    /// Closes the peer connection, also when [`Self::mark_closed`] already closed the session.
+    pub(super) async fn close_transport(&self) {
+        let _ = self.peer.close().await;
+    }
+
     pub async fn close(&self) {
         if self.closed.is_cancelled() {
             return;
@@ -354,6 +376,12 @@ impl FragmentBuffer {
                     "out-of-order fragment: expected {expected}, got {remaining}"
                 ));
             }
+        }
+        // A larger packet is refused once it is complete, so there is no point in collecting it.
+        if self.data.len() + payload.len() > MAX_PACKET_DATA_SIZE {
+            self.next_remaining = None;
+            self.data.clear();
+            return Err("fragmented packet exceeds the maximum packet size".to_string());
         }
         self.data.extend_from_slice(payload);
         if remaining == 0 {

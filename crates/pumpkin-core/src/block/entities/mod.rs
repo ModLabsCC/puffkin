@@ -1,6 +1,6 @@
 use std::{any::Any, sync::Arc};
 
-use pumpkin_data::data_component_impl::LockImpl;
+use pumpkin_data::data_component_impl::{ContainerImpl, LockImpl};
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::{Block, block_properties::BLOCK_ENTITY_TYPES};
 use pumpkin_nbt::compound::NbtCompound;
@@ -17,6 +17,7 @@ pub mod bedrock;
 pub mod bell;
 pub mod blasting_furnace;
 pub mod brewing_stand;
+pub mod changes;
 pub mod chest;
 pub mod chest_like_block_entity;
 pub mod chiseled_bookshelf;
@@ -60,12 +61,14 @@ pub mod sculk_sensor;
 pub mod sculk_shrieker;
 pub mod shelf;
 pub mod skull;
+pub(crate) mod spawn_data;
 pub mod structure_block;
 pub mod test_block;
 pub mod test_instance_block;
 pub mod trial_spawner;
 pub mod vault;
 
+pub use changes::BlockEntityChanges;
 pub use furnace_like_block_entity::ExperienceContainer;
 pub use pumpkin_inventory::PropertyDelegate;
 
@@ -88,8 +91,8 @@ pub trait BlockEntity: Any + Send + Sync {
     /// Clears the pending loot-table key and runs `generate` with it and the seed.
     /// Implementations reserve the one-time unpack under the loot lock, release both chest locks
     /// before generation, then place into still-empty slots.
-    // TODO vanilla `RandomizableContainerBlockEntity`: barrels, shulker boxes, dispensers, droppers, hoppers,
-    // crafters and decorated pots hold loot tables too. Only chests implement this.
+    // TODO vanilla `RandomizableContainerBlockEntity`: shulker boxes, dispensers, droppers, hoppers,
+    // crafters and decorated pots hold loot tables too. Chests and barrels implement this.
     fn unpack_loot_table_with(&self, _generate: &mut dyn FnMut(String, i64) -> Vec<ItemStack>) {}
 
     /// Returns `true` if this block entity has a pending deferred loot table that has
@@ -120,9 +123,19 @@ pub trait BlockEntity: Any + Send + Sync {
         block_entity_type_ids().get(name).copied().unwrap_or(0)
     }
 
-    /// Obtain NBT data for sending to the client in `ChunkData`
+    /// Obtain the block entity's own NBT for persistence.
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         None
+    }
+
+    /// Whether chunk packets carry the saved tag. `false` matches a vanilla block entity
+    /// without `getUpdateTag`: container contents only reach the client through a window.
+    #[must_use]
+    fn sends_saved_update_tag() -> bool
+    where
+        Self: Sized,
+    {
+        true
     }
 
     /// NBT for the block entity update packet. `None` sends no packet, like a vanilla block
@@ -140,6 +153,16 @@ pub trait BlockEntity: Any + Send + Sync {
         None
     }
 
+    /// Vanilla `Container.stillValidBlockEntity`.
+    fn still_valid_for(&self, player: &crate::entity::player::Player) -> bool {
+        let position = self.get_position();
+        player
+            .world()
+            .get_live_block_entity(&position)
+            .is_some_and(|current| std::ptr::addr_eq(current.as_ref(), self))
+            && player.can_interact_with_block_at(&position, 4.0)
+    }
+
     /// Vanilla `Container`: the inventory hoppers, droppers and crafters move items through.
     ///
     /// Hoppers on parallel threads write through `Inventory::update_stack`, so the returned
@@ -151,10 +174,17 @@ pub trait BlockEntity: Any + Send + Sync {
     /// Copies the block entity's state on the item stack dropped for it.
     fn collect_item_components(&self, _stack: &mut ItemStack) {}
 
+    fn is_loot_item(&self, block: &Block, stack: &ItemStack) -> bool {
+        Block::from_item_id(stack.item.id) == Some(block)
+    }
+
     /// Copies components onto a loot-table block drop, with the mining tool when available.
     fn collect_loot_components(&self, stack: &mut ItemStack, _tool: Option<&ItemStack>) {
         self.collect_item_components(stack);
     }
+
+    /// Components included even when picking without block entity data.
+    fn collect_clone_item_components(&self, _stack: &mut ItemStack) {}
 
     /// Copies all implicit components onto a Creative Ctrl+Pick Block item stack (`BlockEntity.collectComponents`).
     fn collect_pick_item_components(&self, stack: &mut ItemStack) {
@@ -204,8 +234,17 @@ pub trait BlockEntity: Any + Send + Sync {
         _tool: &ItemStack,
     ) {
     }
+    /// The change flags that the world's flush after the block entity tick reads and clears.
+    ///
+    /// The flush never polls [`Self::is_dirty`] or [`Self::is_comparator_dirty`], so a change it
+    /// has to see needs this tracker. State that the save path compares through
+    /// [`Self::has_unsaved_changes`], such as the mob spawner's delay, needs none.
+    fn changes(&self) -> Option<&BlockEntityChanges> {
+        None
+    }
+
     fn is_dirty(&self) -> bool {
-        false
+        self.changes().is_some_and(BlockEntityChanges::is_unsaved)
     }
 
     /// Returns whether this block entity differs from its saved NBT snapshot.
@@ -216,14 +255,23 @@ pub trait BlockEntity: Any + Send + Sync {
         self.is_dirty()
     }
 
-    fn clear_dirty(&self) {}
+    fn clear_dirty(&self) {
+        if let Some(changes) = self.changes() {
+            changes.clear_unsaved();
+        }
+    }
 
     /// Same idea as [`Self::is_dirty`]/[`Self::clear_dirty`], tracked separately.
     fn is_comparator_dirty(&self) -> bool {
-        false
+        self.changes()
+            .is_some_and(BlockEntityChanges::is_comparator)
     }
 
-    fn clear_comparator_dirty(&self) {}
+    fn clear_comparator_dirty(&self) {
+        if let Some(changes) = self.changes() {
+            changes.clear_comparator();
+        }
+    }
 
     fn as_any(&self) -> &dyn Any;
     fn to_property_delegate(self: Arc<Self>) -> Option<Arc<dyn PropertyDelegate>> {
@@ -465,17 +513,20 @@ pub fn apply_container_items_to_slice(stack: &ItemStack, items: &mut [ItemStack]
 }
 
 pub fn collect_container_items_from_slice(items: &[ItemStack], stack: &mut ItemStack) {
-    let contents: Vec<(u8, ItemStack)> = items
+    let contents = container_contents(items);
+    if !contents.items.is_empty() {
+        stack.set_data_component(contents);
+    }
+}
+
+fn container_contents(items: &[ItemStack]) -> ContainerImpl {
+    let items = items
         .iter()
         .enumerate()
         .filter(|(_, item)| !item.is_empty())
         .map(|(slot, item)| (slot as u8, item.clone()))
         .collect();
-    if !contents.is_empty() {
-        stack.set_data_component(pumpkin_data::data_component_impl::ContainerImpl {
-            items: contents,
-        });
-    }
+    ContainerImpl { items }
 }
 
 #[must_use]
@@ -496,6 +547,7 @@ struct BlockEntityFactory {
     from_nbt: BlockEntityFromNbtFn,
     create: Option<BlockEntityCreateFn>,
     create_for_state: Option<BlockEntityCreateForStateFn>,
+    sends_saved_update_tag: fn() -> bool,
 }
 
 macro_rules! block_entity_entry {
@@ -506,6 +558,7 @@ macro_rules! block_entity_entry {
             from_nbt: |nbt, pos| Arc::new(<$ty>::from_nbt(nbt, pos)),
             create: Some(|pos| Arc::new(<$ty>::new(pos))),
             create_for_state: None,
+            sends_saved_update_tag: <$ty as BlockEntity>::sends_saved_update_tag,
         }
     };
     ($name:literal, $ty:ty, create: $create:expr) => {
@@ -515,6 +568,7 @@ macro_rules! block_entity_entry {
             from_nbt: |nbt, pos| Arc::new(<$ty>::from_nbt(nbt, pos)),
             create: Some($create),
             create_for_state: None,
+            sends_saved_update_tag: <$ty as BlockEntity>::sends_saved_update_tag,
         }
     };
     ($name:literal, $ty:ty, create: $create:expr, for_state: $for_state:expr) => {
@@ -524,6 +578,7 @@ macro_rules! block_entity_entry {
             from_nbt: |nbt, pos| Arc::new(<$ty>::from_nbt(nbt, pos)),
             create: Some($create),
             create_for_state: Some($for_state),
+            sends_saved_update_tag: <$ty as BlockEntity>::sends_saved_update_tag,
         }
     };
     ($name:literal, $ty:ty, for_state: $for_state:expr) => {
@@ -533,6 +588,7 @@ macro_rules! block_entity_entry {
             from_nbt: |nbt, pos| Arc::new(<$ty>::from_nbt(nbt, pos)),
             create: Some(|pos| Arc::new(<$ty>::new(pos))),
             create_for_state: Some($for_state),
+            sends_saved_update_tag: <$ty as BlockEntity>::sends_saved_update_tag,
         }
     };
 }
@@ -667,6 +723,7 @@ const BLOCK_ENTITY_FACTORIES: &[BlockEntityFactory] = &[
         from_nbt: |nbt, pos| Arc::new(bed::BedBlockEntity::from_nbt(nbt, pos)),
         create: None,
         create_for_state: None,
+        sends_saved_update_tag: <bed::BedBlockEntity as BlockEntity>::sends_saved_update_tag,
     },
     BlockEntityFactory {
         id: map::MAP_BLOCK_ENTITY_ID,
@@ -674,6 +731,7 @@ const BLOCK_ENTITY_FACTORIES: &[BlockEntityFactory] = &[
         from_nbt: |nbt, pos| Arc::new(map::MapBlockEntity::from_nbt(nbt, pos)),
         create: Some(|pos| Arc::new(map::MapBlockEntity::new(pos, 0))),
         create_for_state: None,
+        sends_saved_update_tag: <map::MapBlockEntity as BlockEntity>::sends_saved_update_tag,
     },
 ];
 
@@ -712,6 +770,17 @@ pub fn block_entity_from_nbt(nbt: &NbtCompound) -> Option<Arc<dyn BlockEntity>> 
     Some((factory.from_nbt)(nbt, BlockPos::new(x, y, z)))
 }
 
+/// Looks up [`BlockEntity::sends_saved_update_tag`] without creating a block entity.
+#[must_use]
+pub fn block_entity_sends_saved_update_tag(block_entity_type_id: u16) -> bool {
+    let Some(name) = BLOCK_ENTITY_TYPES.get(usize::from(block_entity_type_id)) else {
+        return true;
+    };
+    factories_by_name()
+        .get(*name)
+        .is_none_or(|factory| (factory.sends_saved_update_tag)())
+}
+
 #[must_use]
 pub fn create_block_entity_for_state(
     state_id: BlockStateId,
@@ -745,13 +814,49 @@ pub fn create_block_entity(
 #[cfg(test)]
 mod test {
     use super::{
-        BlockEntity, block_entity_from_nbt, create_block_entity, furnace::FurnaceBlockEntity,
+        BlockEntity, block_entity_from_nbt, block_entity_sends_saved_update_tag,
+        create_block_entity, furnace::FurnaceBlockEntity,
     };
     use pumpkin_data::{block_properties::BLOCK_ENTITY_TYPES, item::Item, item_stack::ItemStack};
     use pumpkin_inventory::Inventory;
     use pumpkin_nbt::compound::NbtCompound;
     use pumpkin_util::math::position::BlockPos;
     use std::sync::Arc;
+
+    #[test]
+    fn stored_items_are_not_sent_in_chunks() {
+        for name in [
+            "chest",
+            "trapped_chest",
+            "barrel",
+            "shulker_box",
+            "dispenser",
+            "dropper",
+            "hopper",
+            "furnace",
+            "blast_furnace",
+            "smoker",
+            "brewing_stand",
+            "crafter",
+            "lectern",
+            "jukebox",
+            "chiseled_bookshelf",
+            "beehive",
+            "command_block",
+        ] {
+            assert_eq!(sends_saved_tag(name), Some(false), "{name}");
+        }
+        for name in ["sign", "banner", "shelf", "campfire"] {
+            assert_eq!(sends_saved_tag(name), Some(true), "{name}");
+        }
+    }
+
+    fn sends_saved_tag(name: &str) -> Option<bool> {
+        let id = BLOCK_ENTITY_TYPES.iter().position(|&known| known == name)?;
+        let id = u16::try_from(id).ok()?;
+        assert!(create_block_entity(id, BlockPos::ZERO).is_some());
+        Some(block_entity_sends_saved_update_tag(id))
+    }
 
     /// A loaded block entity is serialized back into its chunk with
     /// `write_internal`, so whatever it holds has to survive that round trip or
@@ -895,6 +1000,8 @@ mod test {
             "calibrated_sculk_sensor",
             "sculk_shrieker",
             "shulker_box",
+            "sign",
+            "hanging_sign",
             "piston",
         ];
         let pos = BlockPos::new(0, 64, 0);

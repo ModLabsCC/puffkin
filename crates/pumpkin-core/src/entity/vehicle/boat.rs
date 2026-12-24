@@ -5,10 +5,10 @@ use crossbeam::atomic::AtomicCell;
 
 use crate::entity::player::Player;
 use crate::entity::vehicle::minecart::container::{self, MinecartInventory};
-use crate::entity::{Entity, EntityBase, living::LivingEntity};
+use crate::entity::{Entity, EntityBase, living::LivingEntity, push_entity};
 use crate::server::Server;
-use crate::world::World;
 use crate::world::game_event::GameEventContext;
+use crate::world::{Explosion, World};
 
 use pumpkin_data::Block;
 use pumpkin_data::damage::DamageType;
@@ -17,7 +17,7 @@ use pumpkin_data::entity::EntityType;
 use pumpkin_data::game_event::GameEvent;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
-use pumpkin_data::tag;
+use pumpkin_data::tag::{self, Taggable};
 use pumpkin_data::translation;
 use pumpkin_inventory::Inventory;
 use pumpkin_nbt::compound::NbtCompound;
@@ -31,7 +31,7 @@ use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_util::text::TextComponent;
 
-use crate::entity::vehicle::vehicle::VehicleEntity;
+use crate::entity::vehicle::vehicle::{VehicleEntity, pushable_by, start_riding};
 
 const FRONT_SEAT_OFFSET: f32 = 0.2;
 const BACK_SEAT_OFFSET: f32 = -0.6;
@@ -46,6 +46,9 @@ const IN_AIR_FRICTION: f32 = 0.9;
 const DEFAULT_FRICTION: f32 = 0.05;
 const UNDER_WATER_BUOYANCY: f32 = 0.01;
 const UNDER_FLOWING_WATER_FALL: f64 = -7.0e-4;
+/// How far a boat reaches for entities to push or take in.
+const PUSH_INFLATE: f64 = 0.2f32 as f64;
+const PUSH_INFLATE_Y: f64 = -0.01f32 as f64;
 const BEDROCK_BOAT_Y_OFFSET: f64 = 0.375;
 /// Bedrock buoyancy JSON required when `IS_BUOYANT` is set so boats float without client waves.
 const BEDROCK_BUOYANCY_DATA: &str = r#"{"apply_gravity":true,"base_buoyancy":1.0,"big_wave_probability":0.02999999932944775,"big_wave_speed":10.0,"drag_down_on_buoyancy_removed":0.0,"liquid_blocks":["minecraft:water","minecraft:flowing_water"],"simulate_waves":false}"#;
@@ -330,6 +333,41 @@ impl BoatEntity {
         under_water.then_some(BoatStatus::UnderWater)
     }
 
+    /// The end of vanilla `AbstractBoat.tick`: free seats take in mobs, everything else is pushed.
+    fn push_and_pickup_entities(&self, caller: &dyn EntityBase) {
+        let entity = &self.vehicle.entity;
+        let world = entity.world.load();
+        let hitbox = entity
+            .bounding_box
+            .load()
+            .expand(PUSH_INFLATE, PUSH_INFLATE_Y, PUSH_INFLATE);
+        let own_team = caller.get_team();
+        let driven_by_player = self
+            .get_controlling_passenger()
+            .is_some_and(|passenger| passenger.get_player().is_some());
+        for other in world.get_all_at_box(&hitbox) {
+            let other_entity = other.get_entity();
+            if !pushable_by(entity.entity_id, own_team.as_ref(), other.as_ref())
+                || entity.has_passenger(other_entity.entity_id)
+            {
+                continue;
+            }
+            if !driven_by_player
+                && self.can_add_passenger(other.as_ref())
+                && !other.is_passenger()
+                && other_entity.width() < entity.width()
+                && other.get_living_entity().is_some()
+                && !other_entity
+                    .entity_type
+                    .has_tag(&tag::EntityType::MINECRAFT_CANNOT_BE_PUSHED_ONTO_BOATS)
+            {
+                start_riding(entity, &world, other);
+            } else {
+                self.push(other.as_ref());
+            }
+        }
+    }
+
     /// Vanilla `floatBoat`: gravity, friction and buoyancy for the current status.
     fn float_boat(&self) {
         let entity = &self.vehicle.entity;
@@ -421,6 +459,11 @@ impl BoatEntity {
 }
 
 impl EntityBase for BoatEntity {
+    fn get_pick_result(&self) -> Option<ItemStack> {
+        Item::from_registry_key(self.vehicle.entity.entity_type.resource_name)
+            .map(|item| ItemStack::new(1, item))
+    }
+
     fn on_remove(&self, reason: crate::entity::RemovalReason) {
         if let Some(container) = &self.inventory {
             container.drop_on_removal(&self.vehicle.entity, reason);
@@ -542,7 +585,8 @@ impl EntityBase for BoatEntity {
         Some(container.clone() as Arc<dyn Inventory>)
     }
 
-    /// Vanilla `AbstractBoat.tick`, without paddling and bubble columns.
+    // TODO: paddle sounds and bubble columns.
+    /// Vanilla `AbstractBoat.tick`.
     fn tick(&self, caller: &dyn EntityBase, _server: &Server) {
         let entity = &self.vehicle.entity;
         self.old_status.store(self.status.load());
@@ -588,6 +632,7 @@ impl EntityBase for BoatEntity {
         // Vanilla applies the block effects twice per tick.
         entity.apply_effects_from_blocks(caller);
         entity.apply_effects_from_blocks(caller);
+        self.push_and_pickup_entities(caller);
 
         let underwater = self.ticks_underwater.load();
         if self.vehicle.entity.touching_water.load(Ordering::Relaxed) {
@@ -599,6 +644,10 @@ impl EntityBase for BoatEntity {
 
     fn can_hit(&self) -> bool {
         self.vehicle.entity.is_alive()
+    }
+
+    fn ignore_explosion(&self, explosion: &Explosion<'_>, world: &World) -> bool {
+        VehicleEntity::ignores_explosion(explosion, world)
     }
 
     fn is_collidable(&self, _entity: Option<&dyn EntityBase>) -> bool {
@@ -628,19 +677,17 @@ impl EntityBase for BoatEntity {
 
         if will_break && !creative && self.vehicle.entity.is_removed() {
             let world = self.vehicle.entity.world.load();
-            if world.level_info.load().game_rules.entity_drops {
-                let position = self.vehicle.entity.block_pos.load();
-                if let Some(item) =
+            if world.level_info.load().game_rules.entity_drops
+                && let Some(item) =
                     Item::from_registry_key(self.vehicle.entity.entity_type.resource_name)
-                {
-                    let mut stack = ItemStack::new(1, item);
-                    if let Some(custom_name) = self.vehicle.entity.custom_name.load().as_ref() {
-                        stack.set_data_component(CustomNameImpl {
-                            name: custom_name.clone(),
-                        });
-                    }
-                    world.drop_stack(&position, stack);
+            {
+                let mut stack = ItemStack::new(1, item);
+                if let Some(custom_name) = self.vehicle.entity.custom_name.load().as_ref() {
+                    stack.set_data_component(CustomNameImpl {
+                        name: custom_name.clone(),
+                    });
                 }
+                world.spawn_item_at(self.vehicle.entity.pos.load(), stack);
             }
             if self.inventory.is_some()
                 && let Some(player) = source.and_then(EntityBase::get_player)
@@ -654,7 +701,6 @@ impl EntityBase for BoatEntity {
 
     fn interact(&self, player: &Arc<Player>, _item_stack: &mut ItemStack) -> bool {
         let can_add_passenger = self.out_of_control_ticks.load() < MAX_OUT_OF_CONTROL_TICKS
-            && !player.get_entity().has_vehicle()
             && self
                 .vehicle
                 .entity
@@ -674,21 +720,15 @@ impl EntityBase for BoatEntity {
         }
 
         let world = self.vehicle.entity.world.load();
-        let Some(vehicle) = world.get_entity_by_id(self.vehicle.entity.entity_id) else {
-            return false;
-        };
-
         let Some(passenger) = world.get_player_by_id(player.entity_id()) else {
             return false;
         };
 
-        // TODO: vanilla `Entity.startRiding` also sets the rider's pose to standing and emits
-        // `ENTITY_MOUNT`, like the minecart `start_riding`; a picked-up mob drops its leash.
-        self.vehicle
-            .entity
-            .add_passenger(vehicle, passenger as Arc<dyn EntityBase>);
-
-        true
+        start_riding(
+            &self.vehicle.entity,
+            &world,
+            passenger as Arc<dyn EntityBase>,
+        )
     }
 
     /// Vanilla resets the paddles every tick no player drives the boat; they only change by a
@@ -731,8 +771,20 @@ impl EntityBase for BoatEntity {
         self
     }
 
-    // TODO: vanilla `AbstractBoat.push` only lets an entity at or below the boat's bottom
-    // (another boat: below its top) push it.
+    /// Vanilla `AbstractBoat.push`: only what is beside the boat pushes it, not what stands on it.
+    fn push(&self, other: &dyn EntityBase) {
+        let bounds = self.get_entity().bounding_box.load();
+        let other_bottom = other.get_entity().bounding_box.load().min.y;
+        let beside = if other.cast_any().is::<Self>() {
+            other_bottom < bounds.max.y
+        } else {
+            other_bottom <= bounds.min.y
+        };
+        if beside {
+            push_entity(self, other);
+        }
+    }
+
     fn is_pushable(&self) -> bool {
         true
     }

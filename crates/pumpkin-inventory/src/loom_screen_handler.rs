@@ -12,7 +12,8 @@ use crate::inventory::Inventory;
 use crate::inventory::SimpleInventory;
 use crate::window_property::PropertyDelegate;
 use pumpkin_data::data_component_impl::{
-    BannerPatternLayer, BannerPatternsImpl, DyeImpl, ProvidesBannerPatternsImpl,
+    BannerPatternHolder, BannerPatternLayer, BannerPatternsImpl, DyeImpl,
+    ProvidesBannerPatternsImpl,
 };
 use pumpkin_data::dye_color::DyeColor;
 use pumpkin_data::item::Item;
@@ -21,8 +22,6 @@ use pumpkin_data::screen::WindowType;
 use pumpkin_data::sound::Sound;
 use pumpkin_data::tag::{self, BannerPattern, RegistryKey, Taggable, get_tag_values};
 use pumpkin_protocol::java::server::play::SlotActionType;
-
-pub const NO_ITEM_REQUIRED_PATTERNS: &[&str] = BannerPattern::MINECRAFT_NO_ITEM_REQUIRED.0;
 
 #[must_use]
 pub fn is_banner_item(item: &Item) -> bool {
@@ -52,11 +51,11 @@ pub fn get_dye_color(stack: &ItemStack) -> Option<DyeColor> {
 pub fn get_selectable_patterns(pattern_stack: &ItemStack) -> Vec<String> {
     if pattern_stack.is_empty() {
         return BannerPattern::MINECRAFT_NO_ITEM_REQUIRED
-            .0
+            .values()
             .iter()
             .map(|s| {
                 if s.contains(':') {
-                    (*s).to_string()
+                    s.to_string()
                 } else {
                     format!("minecraft:{s}")
                 }
@@ -73,7 +72,7 @@ pub fn get_selectable_patterns(pattern_stack: &ItemStack) -> Vec<String> {
             .iter()
             .map(|s| {
                 if s.contains(':') {
-                    (*s).to_string()
+                    s.to_string()
                 } else {
                     format!("minecraft:{s}")
                 }
@@ -234,6 +233,7 @@ impl LoomScreenHandler {
         let result = if !banner_stack.is_empty()
             && !dye_stack.is_empty()
             && let Some(pattern_color) = get_dye_color(&dye_stack)
+            && let Some(pattern) = pumpkin_data::banner_pattern::BannerPattern::from_name(pattern)
         {
             banner_stack.item_count = 1;
 
@@ -242,7 +242,7 @@ impl LoomScreenHandler {
                 .cloned()
                 .unwrap_or_default();
             existing_layers.layers.push(BannerPatternLayer {
-                pattern: pattern.to_string(),
+                pattern: BannerPatternHolder::Reference(pattern),
                 color: pattern_color,
             });
             banner_stack.set_data_component(existing_layers);

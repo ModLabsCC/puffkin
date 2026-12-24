@@ -220,6 +220,8 @@ pub trait Plugin: Send + Sync + 'static {
     /// The host also calls this after a failed [`on_load`](Self::on_load), so it has to cope with
     /// registrations that are only partly done
     ///
+    /// Spawned futures should end here, the host drops the ones still running 5 seconds later
+    ///
     /// # Errors
     ///
     /// The host ignores the result at every call site, so an error here is dropped

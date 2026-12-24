@@ -24,25 +24,30 @@ use crate::block::{
     GetStateForNeighborUpdateArgs, NormalUseArgs, OnEntityCollisionArgs, OnPlaceArgs,
     OnScheduledTickArgs, OnStateReplacedArgs,
 };
+use crate::entity::EntityBase;
+use crate::entity::player::Player;
 use crate::entity::projectile::abstract_arrow::is_abstract_arrow;
 use crate::world::World;
+use crate::world::game_event::GameEventContext;
 
 fn is_stone_button(block: &Block) -> bool {
     block == &Block::STONE_BUTTON || block == &Block::POLISHED_BLACKSTONE_BUTTON
 }
 
-fn get_sound(block: &Block, on: bool) -> Sound {
-    if is_stone_button(block) {
+fn can_be_activated_by_arrows(block: &Block) -> bool {
+    block
+        .block_set_type
+        .is_some_and(|set_type| set_type.can_button_be_activated_by_arrows)
+}
+
+fn get_sound(block: &Block, on: bool) -> Option<Sound> {
+    block.block_set_type.map(|set_type| {
         if on {
-            Sound::BlockStoneButtonClickOn
+            set_type.button_click_on
         } else {
-            Sound::BlockStoneButtonClickOff
+            set_type.button_click_off
         }
-    } else if on {
-        Sound::BlockWoodenButtonClickOn
-    } else {
-        Sound::BlockWoodenButtonClickOff
-    }
+    })
 }
 
 #[pumpkin_block_from_tag("minecraft:buttons")]
@@ -50,7 +55,7 @@ pub struct ButtonBlock;
 
 impl BlockBehaviour for ButtonBlock {
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
-        if Self::press(args.world, args.position) {
+        if Self::press(args.world, args.position, Some(args.player)) {
             BlockActionResult::Success
         } else {
             BlockActionResult::Consume
@@ -59,15 +64,15 @@ impl BlockBehaviour for ButtonBlock {
 
     fn explode(&self, args: ExplodeArgs<'_>) {
         if args.explosion.can_trigger_blocks(args.world) {
-            Self::press(args.world, args.position);
+            Self::press(args.world, args.position, None);
         }
     }
 
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
-        if !is_stone_button(args.block) {
+        if can_be_activated_by_arrows(args.block) {
             let entity_type = args.entity.get_entity().entity_type;
             if is_abstract_arrow(entity_type) {
-                Self::press(args.world, args.position);
+                Self::press(args.world, args.position, None);
             }
         }
     }
@@ -76,14 +81,14 @@ impl BlockBehaviour for ButtonBlock {
         let state = args.world.get_block_state(args.position);
         let mut props = ButtonLikeProperties::from_state_id(state.id);
         if props.powered {
-            let stay_pressed = if is_stone_button(args.block) {
-                false
-            } else {
+            let stay_pressed = if can_be_activated_by_arrows(args.block) {
                 let aabb = BoundingBox::from_block(args.position);
                 args.world
                     .get_entities_at_box(&aabb)
                     .iter()
                     .any(|e| is_abstract_arrow(e.get_entity().entity_type))
+            } else {
+                false
             };
 
             if stay_pressed {
@@ -101,11 +106,10 @@ impl BlockBehaviour for ButtonBlock {
                     BlockFlags::NOTIFY_ALL,
                 );
                 Self::update_neighbors(args.world, args.position, props);
-                args.world.play_block_sound(
-                    get_sound(args.block, false),
-                    SoundCategory::Blocks,
-                    *args.position,
-                );
+                if let Some(sound) = get_sound(args.block, false) {
+                    args.world
+                        .play_block_sound(sound, SoundCategory::Blocks, *args.position);
+                }
                 args.world.emit_game_event(
                     GameEvent::BlockDeactivate.name(),
                     args.position.to_centered_f64(),
@@ -174,8 +178,9 @@ impl WallMountedBlock for ButtonBlock {
 impl ButtonBlock {
     /// Presses the button, unless it is already pressed. Returns whether it was
     /// pressed, so callers can tell the two cases apart the way vanilla's
-    /// `ButtonBlock::useWithoutItem` does.
-    pub(crate) fn press(world: &Arc<World>, block_pos: &BlockPos) -> bool {
+    /// `ButtonBlock::useWithoutItem` does. The client of a pressing `player` plays the
+    /// click itself.
+    pub(crate) fn press(world: &Arc<World>, block_pos: &BlockPos, player: Option<&Player>) -> bool {
         let (block, state) = world.get_block_and_state_id(block_pos);
         if !block.has_tag(&tag::Block::MINECRAFT_BUTTONS) {
             return false;
@@ -201,8 +206,18 @@ impl ButtonBlock {
         Self::update_neighbors(world, block_pos, button_props);
         let delay = if is_stone_button(block) { 20 } else { 30 };
         world.schedule_block_tick(block, *block_pos, delay, TickPriority::Normal);
-        world.play_block_sound(get_sound(block, true), SoundCategory::Blocks, *block_pos);
-        world.emit_game_event(GameEvent::BlockActivate.name(), block_pos.to_centered_f64());
+        if let Some(sound) = get_sound(block, true) {
+            if let Some(player) = player {
+                world.play_block_sound_expect(player, sound, SoundCategory::Blocks, *block_pos);
+            } else {
+                world.play_block_sound(sound, SoundCategory::Blocks, *block_pos);
+            }
+        }
+        world.emit_game_event_with_context(
+            GameEvent::BlockActivate.name(),
+            block_pos.to_centered_f64(),
+            &GameEventContext::new(player.map(|player| player as &dyn EntityBase), None),
+        );
 
         true
     }
@@ -233,5 +248,46 @@ mod tests {
         assert!(!is_stone_button(&Block::BAMBOO_BUTTON));
         assert!(!is_stone_button(&Block::CRIMSON_BUTTON));
         assert!(!is_stone_button(&Block::WARPED_BUTTON));
+    }
+
+    #[test]
+    fn arrow_activation_comes_from_the_block_set_type() {
+        assert!(!can_be_activated_by_arrows(&Block::STONE_BUTTON));
+        assert!(!can_be_activated_by_arrows(
+            &Block::POLISHED_BLACKSTONE_BUTTON
+        ));
+        assert!(can_be_activated_by_arrows(&Block::OAK_BUTTON));
+        assert!(can_be_activated_by_arrows(&Block::CHERRY_BUTTON));
+        assert!(can_be_activated_by_arrows(&Block::BAMBOO_BUTTON));
+        assert!(can_be_activated_by_arrows(&Block::CRIMSON_BUTTON));
+        assert!(can_be_activated_by_arrows(&Block::WARPED_BUTTON));
+    }
+
+    #[test]
+    fn click_sound_comes_from_the_block_set_type() {
+        assert_eq!(
+            get_sound(&Block::STONE_BUTTON, true),
+            Some(Sound::BlockStoneButtonClickOn)
+        );
+        assert_eq!(
+            get_sound(&Block::POLISHED_BLACKSTONE_BUTTON, false),
+            Some(Sound::BlockStoneButtonClickOff)
+        );
+        assert_eq!(
+            get_sound(&Block::CHERRY_BUTTON, true),
+            Some(Sound::BlockCherryWoodButtonClickOn)
+        );
+        assert_eq!(
+            get_sound(&Block::BAMBOO_BUTTON, false),
+            Some(Sound::BlockBambooWoodButtonClickOff)
+        );
+        assert_eq!(
+            get_sound(&Block::CRIMSON_BUTTON, true),
+            Some(Sound::BlockNetherWoodButtonClickOn)
+        );
+        assert_eq!(
+            get_sound(&Block::WARPED_BUTTON, false),
+            Some(Sound::BlockNetherWoodButtonClickOff)
+        );
     }
 }

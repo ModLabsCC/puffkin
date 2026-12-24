@@ -1,12 +1,15 @@
 use core::f32;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
+use crate::block::blocks::redstone::is_diode;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase, living::LivingEntity};
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
+use crate::server::Server;
 use crate::world::World;
 use pumpkin_data::BlockDirection;
 use pumpkin_data::damage::DamageType;
+use pumpkin_data::entity::EntityType;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::painting_variant::PaintingVariant;
@@ -14,6 +17,7 @@ use pumpkin_data::sound::{Sound, SoundCategory};
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_protocol::codec::var_int::VarInt;
 use pumpkin_protocol::java::client::play::Metadata;
+use pumpkin_util::math::boundingbox::BoundingBox;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_util::version::JavaMinecraftVersion;
@@ -33,6 +37,8 @@ const fn facing_from_horizontal(value: u8) -> BlockDirection {
     }
 }
 
+const PAINTING_SIZE: std::ops::RangeInclusive<u32> = 1..=16;
+
 /// Vanilla reads the field with `getByte`, which yields 0 (south) when it is
 /// absent, so a partial entity file keeps a horizontal default.
 fn facing_from_nbt(nbt: &NbtCompound) -> BlockDirection {
@@ -51,41 +57,82 @@ const fn facing_to_horizontal(direction: BlockDirection) -> u8 {
 pub struct PaintingEntity {
     pub(crate) last_damage: std::sync::OnceLock<super::LastDamage>,
     pub entity: Entity,
-    variant_id: AtomicU32,
+    variant: AtomicU64,
+    ticks_since_last_check: AtomicU8,
+}
+
+const fn pack_variant(id: u32, width: u32, height: u32) -> u64 {
+    ((id as u64) << 32) | ((width as u64) << 16) | height as u64
 }
 
 impl PaintingEntity {
     #[must_use]
-    pub const fn new(entity: Entity) -> Self {
-        Self::new_with_variant(entity, PaintingVariant::Alban)
+    pub fn new(entity: Entity) -> Self {
+        let variant = PaintingVariant::Alban;
+        let size = Self::dimensions_for(&entity.world.load(), variant.asset_id())
+            .unwrap_or((variant.width(), variant.height()));
+        Self::new_with_variant(entity, variant, size)
     }
 
     #[must_use]
-    pub const fn new_with_variant(entity: Entity, variant: PaintingVariant) -> Self {
+    pub const fn new_with_variant(
+        entity: Entity,
+        variant: PaintingVariant,
+        (width, height): (u32, u32),
+    ) -> Self {
         Self {
             last_damage: std::sync::OnceLock::new(),
             entity,
-            variant_id: AtomicU32::new(variant.id()),
+            variant: AtomicU64::new(pack_variant(variant.id(), width, height)),
+            ticks_since_last_check: AtomicU8::new(0),
         }
     }
 
     #[must_use]
     pub fn variant(&self) -> PaintingVariant {
-        let id = self.variant_id.load(Ordering::Relaxed);
+        let id = self.variant_id();
         PaintingVariant::all()
             .get(id as usize)
             .copied()
             .unwrap_or(PaintingVariant::Alban)
     }
 
-    pub fn set_variant(&self, variant: PaintingVariant) {
-        self.variant_id.store(variant.id(), Ordering::Relaxed);
+    fn variant_id(&self) -> u32 {
+        (self.variant.load(Ordering::Relaxed) >> 32) as u32
+    }
+
+    #[must_use]
+    pub fn dimensions(&self) -> (u32, u32) {
+        let packed = self.variant.load(Ordering::Relaxed);
+        ((packed >> 16) as u32 & 0xFFFF, packed as u32 & 0xFFFF)
+    }
+
+    fn dimensions_of(&self, id: u32) -> Option<(u32, u32)> {
+        let name = self
+            .entity
+            .resolve_dynamic_entry_id("minecraft:painting_variant", id, |id| {
+                PaintingVariant::all()
+                    .get(id as usize)
+                    .map_or_else(String::new, |variant| variant.asset_id().to_string())
+            });
+        Self::dimensions_for(&self.entity.world.load(), &name)
+    }
+
+    fn store_variant(&self, id: u32, (width, height): (u32, u32)) {
+        self.variant
+            .store(pack_variant(id, width, height), Ordering::Relaxed);
         self.sync_variant();
+    }
+
+    pub fn set_variant(&self, variant: PaintingVariant) {
+        if let Some(size) = Self::dimensions_for(&self.entity.world.load(), variant.asset_id()) {
+            self.store_variant(variant.id(), size);
+        }
     }
 
     /// Painting variant is a Holder with an inline form: 0 = inline data, registry id is sent +1.
     fn variant_holder_id(&self) -> VarInt {
-        VarInt(self.variant_id.load(Ordering::Relaxed) as i32 + 1)
+        VarInt(self.variant_id() as i32 + 1)
     }
 
     pub fn sync_variant(&self) {
@@ -108,56 +155,116 @@ impl PaintingEntity {
     }
 
     /// The direction the painting faces, from the spawn packet's data field.
-    fn facing(&self) -> BlockDirection {
+    pub(crate) fn facing(&self) -> BlockDirection {
         BlockDirection::from_index(self.entity.data.load(Ordering::Relaxed) as u8)
             .unwrap_or(BlockDirection::South)
     }
 
-    /// The block the painting hangs in (vanilla `HangingEntity.pos`).
-    fn hanging_block(&self, position: Vector3<f64>) -> BlockPos {
-        let variant = self.variant();
-        super::hanging_block(position, self.facing(), variant.width(), variant.height())
+    fn settle(&self) {
+        let (width, height) = self.dimensions();
+        super::settle_hanging_entity(&self.entity, self.facing(), width, height);
     }
 
-    /// Checks if a painting of the specified variant fits on the wall at `location` facing `face`.
-    /// The wall blocks behind the painting must be solid, and the blocks in front must not be solid.
+    /// The block the painting hangs in (vanilla `HangingEntity.pos`).
+    fn hanging_block(&self, position: Vector3<f64>) -> BlockPos {
+        let (width, height) = self.dimensions();
+        super::hanging_block(position, self.facing(), width, height)
+    }
+
+    /// Vanilla `Painting.calculateBoundingBox`: the whole canvas, a pixel deep.
+    pub(super) fn bounding_box(&self) -> BoundingBox {
+        Self::canvas_box(self.entity.pos.load(), self.facing(), self.dimensions())
+    }
+
+    fn canvas_box(
+        position: Vector3<f64>,
+        facing: BlockDirection,
+        (width, height): (u32, u32),
+    ) -> BoundingBox {
+        super::hanging_bounding_box(position, facing, f64::from(width), f64::from(height))
+    }
+
+    /// Vanilla `HangingEntity.survives`. `None` while a block it needs is in an unloaded chunk.
+    fn survives(&self) -> Option<bool> {
+        let world = self.entity.world.load();
+        // Covers the support blocks and the block collision scan's one-block margin.
+        if !super::chunks_loaded_under(&world, &self.bounding_box().expand_all(1.0)) {
+            return None;
+        }
+        Some(Self::survives_at(
+            &world,
+            Some(self.entity.entity_id),
+            self.entity.pos.load(),
+            self.facing(),
+            self.dimensions(),
+        ))
+    }
+
+    fn survives_at(
+        world: &World,
+        entity_id: Option<i32>,
+        position: Vector3<f64>,
+        facing: BlockDirection,
+        (width, height): (u32, u32),
+    ) -> bool {
+        let bounding_box = Self::canvas_box(position, facing, (width, height));
+        if !world.no_block_collision(bounding_box) {
+            return false;
+        }
+        let support = bounding_box
+            .shift(facing.to_offset().to_f64() * -0.5)
+            .contract_all(1.0e-7);
+        BlockPos::iterate(
+            BlockPos::floored_v(support.min),
+            BlockPos::floored_v(support.max),
+        )
+        .all(|pos| {
+            let (block, state) = world.get_block_and_state(&pos);
+            state.is_solid() || is_diode(block)
+        }) && super::hanging_can_coexist(
+            world,
+            entity_id,
+            &EntityType::PAINTING,
+            facing,
+            &bounding_box,
+            false,
+        )
+    }
+
+    #[must_use]
+    pub fn dimensions_for(world: &World, name: &str) -> Option<(u32, u32)> {
+        let builtin = PaintingVariant::from_name(name);
+        let key = builtin.map_or(name, |variant| variant.asset_id());
+        let registered = world.server.upgrade().and_then(|server| {
+            server
+                .datapack_manager
+                .get_dynamic_registry_entry_data("minecraft:painting_variant", key)
+        });
+        let Some(bytes) = registered else {
+            return builtin.map(|variant| (variant.width(), variant.height()));
+        };
+        let mut cursor = std::io::Cursor::new(bytes);
+        let mut reader = pumpkin_nbt::deserializer::NbtReadHelperJava::new(
+            pumpkin_nbt::deserializer::NbtStreamReader(&mut cursor),
+        );
+        let nbt = pumpkin_nbt::Nbt::read_unnamed(&mut reader).ok()?;
+        let width = u32::try_from(nbt.root_tag.get("width")?.as_numeric_int()?).ok()?;
+        let height = u32::try_from(nbt.root_tag.get("height")?.as_numeric_int()?).ok()?;
+        (PAINTING_SIZE.contains(&width) && PAINTING_SIZE.contains(&height))
+            .then_some((width, height))
+    }
+
+    /// Checks if a painting of the specified size fits on the wall at `location` facing `face`.
     #[must_use]
     pub fn painting_fits(
         world: &crate::world::World,
         location: BlockPos,
         face: BlockDirection,
-        variant: PaintingVariant,
+        width: u32,
+        height: u32,
     ) -> bool {
-        let width = variant.width();
-        let height = variant.height();
-        let face_ccw = face.rotate_counter_clockwise();
-        let ccw_offset = face_ccw.to_offset();
-        let face_offset = face.to_offset();
-
-        let k = -((width as i32 - 1) / 2);
-        let l = -((height as i32 - 1) / 2);
-
-        for x_idx in 0..width {
-            for y_idx in 0..height {
-                let wall_pos = BlockPos(Vector3::new(
-                    location.0.x + ccw_offset.x * (x_idx as i32 + k),
-                    location.0.y + (y_idx as i32 + l),
-                    location.0.z + ccw_offset.z * (x_idx as i32 + k),
-                ));
-                let front_pos = wall_pos.offset(face_offset);
-
-                let wall_state = world.get_block_state(&wall_pos);
-                if !wall_state.is_solid() {
-                    return false;
-                }
-
-                let front_state = world.get_block_state(&front_pos);
-                if front_state.is_solid() {
-                    return false;
-                }
-            }
-        }
-        true
+        let position = Self::calculate_center_pos(location, face, width, height);
+        Self::survives_at(world, None, position, face, (width, height))
     }
 
     /// Chooses a placeable painting variant that fits the wall at `location` facing `face`.
@@ -168,21 +275,31 @@ impl PaintingEntity {
         world: &crate::world::World,
         location: BlockPos,
         face: BlockDirection,
-    ) -> Option<PaintingVariant> {
+    ) -> Option<(PaintingVariant, (u32, u32))> {
         use rand::seq::IndexedRandom;
 
         let mut fitting_variants = Vec::new();
         let mut max_area = 0;
 
-        for &variant in PaintingVariant::all_placeable() {
-            if Self::painting_fits(world, location, face, variant) {
-                let area = variant.width() * variant.height();
+        // Vanilla `Painting.create` picks from `#minecraft:placeable` as loaded.
+        // TODO: variants a data pack adds are skipped.
+        let placeable = pumpkin_data::tag::PaintingVariant::MINECRAFT_PLACEABLE.ids();
+        let variants = PaintingVariant::all();
+        for &variant in placeable
+            .iter()
+            .filter_map(|&id| variants.get(usize::from(id)))
+        {
+            let Some((width, height)) = Self::dimensions_for(world, variant.asset_id()) else {
+                continue;
+            };
+            if Self::painting_fits(world, location, face, width, height) {
+                let area = width * height;
                 if area > max_area {
                     max_area = area;
                     fitting_variants.clear();
-                    fitting_variants.push(variant);
+                    fitting_variants.push((variant, (width, height)));
                 } else if area == max_area {
-                    fitting_variants.push(variant);
+                    fitting_variants.push((variant, (width, height)));
                 }
             }
         }
@@ -194,6 +311,9 @@ impl PaintingEntity {
     fn drop_painting(&self, caused_by: Option<&dyn EntityBase>) {
         let entity = &self.entity;
         let world = entity.world.load();
+        if !world.level_info.load().game_rules.entity_drops {
+            return;
+        }
         world.play_sound(
             Sound::EntityPaintingBreak,
             SoundCategory::Blocks,
@@ -213,6 +333,10 @@ impl PaintingEntity {
 }
 
 impl EntityBase for PaintingEntity {
+    fn get_pick_result(&self) -> Option<ItemStack> {
+        Some(ItemStack::new(1, &Item::PAINTING))
+    }
+
     fn ignore_explosion(
         &self,
         explosion: &crate::world::Explosion<'_>,
@@ -225,7 +349,7 @@ impl EntityBase for PaintingEntity {
         let index = self.entity.data.load(Ordering::Relaxed) as u8;
         let direction = BlockDirection::from_index(index).unwrap_or(BlockDirection::South);
         nbt.put_byte("facing", facing_to_horizontal(direction) as i8);
-        let variant_id = self.variant_id.load(Ordering::Relaxed);
+        let variant_id = self.variant_id();
         let variant_str =
             self.entity
                 .resolve_dynamic_entry_id("minecraft:painting_variant", variant_id, |_id| {
@@ -248,9 +372,12 @@ impl EntityBase for PaintingEntity {
                         PaintingVariant::from_name(n).map(|v| v.id())
                     })
         {
-            self.variant_id.store(raw_id, Ordering::Relaxed);
-            self.sync_variant();
+            let size = self
+                .dimensions_of(raw_id)
+                .unwrap_or_else(|| self.dimensions());
+            self.store_variant(raw_id, size);
         }
+        self.settle();
     }
 
     fn get_entity(&self) -> &Entity {
@@ -273,13 +400,9 @@ impl EntityBase for PaintingEntity {
         cause: TeleportCause,
     ) -> Option<Vector3<f64>> {
         let position = self.entity.fire_teleport_event(position)?;
-        let variant = self.variant();
-        let position = super::hanging_position(
-            BlockPos::floored_v(position),
-            self.facing(),
-            variant.width(),
-            variant.height(),
-        );
+        let (width, height) = self.dimensions();
+        let position =
+            super::hanging_position(BlockPos::floored_v(position), self.facing(), width, height);
         self.entity
             .teleport_and_return(position, yaw, pitch, &world, cause)?;
         Some(position)
@@ -290,6 +413,7 @@ impl EntityBase for PaintingEntity {
     }
 
     fn init_data_tracker(&self) {
+        self.settle();
         self.sync_variant();
     }
 
@@ -312,9 +436,9 @@ impl EntityBase for PaintingEntity {
             && let Some(raw_id) = server
                 .datapack_manager
                 .get_dynamic_registry_raw_id("minecraft:painting_variant", name)
+            && let Some(size) = self.dimensions_of(raw_id)
         {
-            self.variant_id.store(raw_id, Ordering::Relaxed);
-            self.sync_variant();
+            self.store_variant(raw_id, size);
         }
     }
 
@@ -336,6 +460,17 @@ impl EntityBase for PaintingEntity {
             self.drop_painting(cause);
         }
         true
+    }
+
+    fn tick(&self, caller: &dyn EntityBase, server: &Server) {
+        self.entity.tick(caller, server);
+        if super::support_check_due(&self.ticks_since_last_check)
+            && !self.entity.is_removed()
+            && self.survives() == Some(false)
+            && self.entity.world.load().discard_entity(self)
+        {
+            self.drop_painting(None);
+        }
     }
 
     fn can_hit(&self) -> bool {

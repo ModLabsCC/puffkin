@@ -3,13 +3,22 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};
 
 use crate::{
-    entity::{Entity, EntityBase, projectile::ThrownItemEntity},
+    block::blocks::{campfire::CampfireBlock, candles},
+    entity::{
+        Entity, EntityBase,
+        projectile::{ProjectileHit, ThrownItemEntity},
+    },
     server::Server,
-    world::World,
+    world::{World, game_event::GameEventContext},
 };
+use pumpkin_data::block_properties::{
+    CampfireLikeProperties, CandleCakeProperties, CandleLikeProperties,
+};
+use pumpkin_data::game_event::GameEvent;
 use pumpkin_data::item_stack::ItemStack;
+use pumpkin_data::tag::{self, Taggable};
 use pumpkin_data::world::WorldEvent;
-use pumpkin_data::{Block, BlockId};
+use pumpkin_data::{BlockDirection, HorizontalFacingExt};
 use pumpkin_protocol::java::client::play::CWorldEvent;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_util::math::{boundingbox::BoundingBox, vector2::Vector2};
@@ -76,21 +85,15 @@ pub(crate) fn play_break_sound(
     world.sync_world_event(sound, block_pos, 0);
 }
 
-fn is_water_potion(stack: &ItemStack) -> bool {
-    stack
-        .get_data_component::<pumpkin_data::data_component_impl::PotionContentsImpl>()
-        .and_then(|pc| pc.potion_id)
-        == Some(pumpkin_data::potion::Potion::WATER.id as i32)
-}
-
 fn potion_has_tag(stack: &ItemStack, tag: pumpkin_data::tag::Tag) -> bool {
-    let (names, ids) = tag;
     stack
         .get_data_component::<pumpkin_data::data_component_impl::PotionContentsImpl>()
         .and_then(|contents| contents.potion_id)
         .and_then(|id| u8::try_from(id).ok())
         .and_then(pumpkin_data::potion::Potion::from_id)
-        .is_some_and(|potion| names.contains(&potion.name) || ids.contains(&u16::from(potion.id)))
+        .is_some_and(|potion| {
+            tag.values().contains(potion.name) || tag.contains(u16::from(potion.id))
+        })
 }
 
 pub(crate) fn hurts_water_sensitive_entities(stack: &ItemStack) -> bool {
@@ -125,29 +128,71 @@ pub(crate) fn rehydrate_axolotls_around(
     }
 }
 
-/// Extinguishes fire (including soul fire) at the hit position and its four horizontal neighbors.
-fn extinguish_fire(world: &Arc<crate::world::World>, hit_pos: Vector3<f64>) {
-    let air_state_id = Block::AIR.default_state.id;
+/// Vanilla `AbstractThrownPotion.onHitBlock`: water puts out the fires around the hit face.
+pub(crate) fn douse_fires_around(
+    potion: &dyn EntityBase,
+    world: &Arc<World>,
+    stack: &ItemStack,
+    hit: &ProjectileHit,
+    owner: Option<&dyn EntityBase>,
+) {
+    let ProjectileHit::Block { pos, face, .. } = hit else {
+        return;
+    };
+    if !potion_has_tag(stack, tag::Potion::MINECRAFT_DOUSES_FIRE) {
+        return;
+    }
+    let effect_pos = pos.offset(face.to_offset());
+    douse_fire(potion, world, &effect_pos, owner);
+    douse_fire(potion, world, pos, owner);
+    for direction in BlockDirection::horizontal() {
+        douse_fire(
+            potion,
+            world,
+            &effect_pos.offset(direction.to_block_direction().to_offset()),
+            owner,
+        );
+    }
+}
 
-    let neighbors = [
-        hit_pos,
-        Vector3::new(hit_pos.x + 1.0, hit_pos.y, hit_pos.z),
-        Vector3::new(hit_pos.x - 1.0, hit_pos.y, hit_pos.z),
-        Vector3::new(hit_pos.x, hit_pos.y, hit_pos.z + 1.0),
-        Vector3::new(hit_pos.x, hit_pos.y, hit_pos.z - 1.0),
-    ];
-
-    for p in neighbors {
-        let pos = BlockPos(Vector3::new(
-            p.x.floor() as i32,
-            p.y.floor() as i32,
-            p.z.floor() as i32,
-        ));
-        let state_id = world.get_block_state_id(&pos);
-        let raw_block_id = state_id.to_block_id();
-        if raw_block_id == BlockId::FIRE || raw_block_id == BlockId::SOUL_FIRE {
-            world.set_block_state(&pos, air_state_id, BlockFlags::NOTIFY_ALL);
+/// Vanilla `AbstractThrownPotion.douseFire`.
+fn douse_fire(
+    potion: &dyn EntityBase,
+    world: &Arc<World>,
+    pos: &BlockPos,
+    owner: Option<&dyn EntityBase>,
+) {
+    let state_id = world.get_block_state_id(pos);
+    let block = state_id.to_block();
+    if block.has_tag(&tag::Block::MINECRAFT_FIRE) {
+        world.break_block_if_state(
+            pos,
+            state_id,
+            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_DROPS,
+            Some(potion),
+        );
+    } else if block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+        let mut candle = CandleLikeProperties::from_state_id(state_id);
+        if candle.lit {
+            candle.lit = false;
+            candles::extinguish(world, pos, candle.to_state_id(block));
         }
+    } else if block.has_tag(&tag::Block::MINECRAFT_CANDLE_CAKES) {
+        let mut cake = CandleCakeProperties::from_state_id(state_id);
+        if cake.lit {
+            cake.lit = false;
+            candles::extinguish(world, pos, cake.to_state_id(block));
+        }
+    } else if CampfireBlock::is_lit_campfire(block, state_id) {
+        world.sync_world_event(WorldEvent::SoundExtinguishFire, *pos, 0);
+        world.emit_game_event_with_context(
+            GameEvent::BlockChange.name(),
+            pos.to_centered_f64(),
+            &GameEventContext::new(owner, None),
+        );
+        let mut campfire = CampfireLikeProperties::from_state_id(state_id);
+        campfire.lit = false;
+        world.set_block_state(pos, campfire.to_state_id(block), BlockFlags::NOTIFY_ALL);
     }
 }
 
@@ -203,16 +248,6 @@ pub(crate) fn affect_entities_around(
     }
 }
 
-pub(crate) fn extinguish_fire_if_water_potion(
-    world: &Arc<crate::world::World>,
-    hit_pos: Vector3<f64>,
-    stack: &ItemStack,
-) {
-    if is_water_potion(stack) {
-        extinguish_fire(world, hit_pos);
-    }
-}
-
 impl EntityBase for SplashPotionEntity {
     fn hurt_knockback_direction(&self, hurt: &Entity) -> Option<(f64, f64)> {
         super::knockback_away_from(self.get_entity(), hurt)
@@ -256,13 +291,13 @@ impl EntityBase for SplashPotionEntity {
         let world = self.get_entity().world.load();
         let hit_pos = hit.hit_pos();
 
-        // Extinguish fire if it's a water potion
         let stack = self
             .item_stack
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        extinguish_fire_if_water_potion(&world, hit_pos, &stack);
+        let owner = self.thrown.owner.get(&world);
+        douse_fires_around(self, &world, &stack, &hit, owner.as_deref());
 
         // Send impact entity status (plays break particles)
         world.send_entity_status(
@@ -334,7 +369,6 @@ impl EntityBase for SplashPotionEntity {
 
         let search_box = self.get_entity().bounding_box.load().expand(4.0, 2.0, 4.0);
         rehydrate_axolotls_around(&world, &stack, &search_box);
-        let owner = self.thrown.owner.get(&world);
         affect_entities_around(self, &world, &stack, owner.as_deref());
 
         // If no effects, just splash (like water bottles)
@@ -388,7 +422,6 @@ impl EntityBase for SplashPotionEntity {
             affected.retain(|(c, _)| event.affected_entities.contains(&c.get_entity().entity_id));
         }
 
-        let owner = self.thrown.owner.get(&world);
         let effect_source: &dyn crate::entity::EntityBase = owner.as_deref().unwrap_or(self);
         for (cand, scale) in affected {
             if let Some(living) = cand.get_living_entity() {

@@ -881,6 +881,21 @@ impl WorldGenerator {
             Self::Flat(_) => pumpkin_util::math::position::BlockPos::ZERO,
         }
     }
+
+    /// Vanilla `ChunkGenerator.getSpawnHeight`.
+    #[must_use]
+    pub fn spawn_height(&self) -> i32 {
+        const DEFAULT_SPAWN_HEIGHT: i32 = 64;
+        if let Self::Flat(flat_gen) = self {
+            let layers = flat_gen
+                .layers
+                .iter()
+                .fold(0, |height: i32, layer| height.saturating_add(layer.height));
+            flat_gen.dimension.min_y + layers.min(flat_gen.dimension.height)
+        } else {
+            DEFAULT_SPAWN_HEIGHT
+        }
+    }
 }
 
 pub struct VanillaGenerator {

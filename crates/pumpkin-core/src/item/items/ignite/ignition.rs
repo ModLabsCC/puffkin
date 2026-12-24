@@ -1,5 +1,4 @@
 use crate::block::blocks::fire::FireBlockBase;
-use crate::block::blocks::fire::fire::FireBlock;
 use crate::entity::player::Player;
 use crate::world::World;
 use pumpkin_data::game_event::GameEvent;
@@ -49,11 +48,10 @@ impl Ignition {
         if !previous.is_air() || !FireBlockBase::can_place_at(world, &fire_pos) {
             return None;
         }
-        let fire = FireBlockBase::get_fire_type(world, &fire_pos);
         Some((
             fire_pos,
             previous.id,
-            FireBlock.get_state_for_position(world, &fire, &fire_pos),
+            FireBlockBase::get_state(world, &fire_pos),
         ))
     }
 

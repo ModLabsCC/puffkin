@@ -8,6 +8,7 @@ use pumpkin_util::random::{RandomGenerator, get_seed, xoroshiro128::Xoroshiro};
 use crate::entity::experience_orb::ExperienceOrbEntity;
 use crate::entity::player::Player;
 use crate::world::World;
+use crate::world::game_event::GameEventContext;
 use crate::world::loot::LootContextParameters;
 use std::sync::Arc;
 
@@ -24,6 +25,8 @@ use crate::server::Server;
 use pumpkin_data::BlockDirection;
 use pumpkin_data::block_rotation::{Mirror, Rotation};
 use pumpkin_data::data_component_impl::EquipmentSlot;
+use pumpkin_data::game_event::GameEvent;
+use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::screen_handler::ScreenHandlerFactory;
 use pumpkin_util::math::boundingbox::BoundingBox;
@@ -43,6 +46,15 @@ pub trait BlockMetadata {
 
 pub trait FluidMetadata {
     fn ids() -> Box<[u16]>;
+}
+
+/// Vanilla `new ItemStack(block)`, or `None` for blocks without an item.
+#[must_use]
+pub fn block_item_stack(block: &Block) -> Option<ItemStack> {
+    (block.item_id != 0)
+        .then(|| Item::from_id(block.item_id))
+        .flatten()
+        .map(|item| ItemStack::new(1, item))
 }
 
 pub trait BlockBehaviour: Send + Sync {
@@ -106,6 +118,11 @@ pub trait BlockBehaviour: Send + Sync {
         args.block.default_state.id
     }
 
+    /// Vanilla `getCloneItemStack`: the stack pick block gives for this block.
+    fn get_clone_item_stack(&self, block: &Block, _state_id: BlockStateId) -> Option<ItemStack> {
+        block_item_stack(block)
+    }
+
     fn random_tick(&self, _args: RandomTickArgs<'_>) {}
 
     fn can_place_at(&self, _args: CanPlaceAtArgs<'_>) -> bool {
@@ -116,7 +133,14 @@ pub trait BlockBehaviour: Send + Sync {
         false
     }
 
-    /// onBlockAdded in source code
+    /// Vanilla `BlockBehaviour.onPlace` also runs when only properties change.
+    fn on_state_placed(&self, args: PlacedArgs<'_>) {
+        if args.old_state_id.to_block() != args.block {
+            self.placed(args);
+        }
+    }
+
+    /// Called when a different block replaces the previous one.
     fn placed(&self, _args: PlacedArgs<'_>) {}
 
     fn player_placed(&self, _args: PlayerPlacedArgs<'_>) {}
@@ -201,6 +225,12 @@ pub trait BlockBehaviour: Send + Sync {
 
     fn get_inside_collision_shape(&self, _args: GetInsideCollisionShapeArgs<'_>) -> BoundingBox {
         BoundingBox::full_block()
+    }
+
+    /// Whether entities in the way stop this block from being placed. `false` stands for an
+    /// empty vanilla `getCollisionShape` in a placement context.
+    fn has_placement_collision(&self) -> bool {
+        true
     }
 
     fn mirror(&self, block: &Block, state_id: BlockStateId, mirror: Mirror) -> &'static BlockState {
@@ -358,6 +388,8 @@ pub struct BlockPlaceContext {
     pub clicked_pos: BlockPos,
     pub clicked_face: BlockDirection,
     pub cursor_pos: Vector3<f32>,
+    /// Vanilla `isInside`: the click came from inside the clicked block.
+    pub inside_block: bool,
 }
 
 pub struct OnPlaceArgs<'a> {
@@ -546,6 +578,7 @@ pub fn collect_loot(
         pos,
         params.tool.as_ref(),
         roll_loot(world, block, params),
+        None,
     )
 }
 
@@ -578,28 +611,28 @@ pub(crate) fn finish_loot(
     block: &Block,
     pos: &BlockPos,
     tool: Option<&ItemStack>,
-    items: Vec<ItemStack>,
+    mut items: Vec<ItemStack>,
+    player: Option<&Arc<Player>>,
 ) -> Vec<ItemStack> {
     if items.is_empty() {
         return items;
     }
-    // A drop listener can replace the block entity at this position.
-    let block_entity = world.get_block_entity(pos);
-    let mut items = fire_block_drop_event(world, pos, items);
-    if let Some(block_entity) = block_entity {
+    // Before the event, so that drop listeners see the components and can change them.
+    if let Some(block_entity) = world.get_block_entity(pos) {
         for stack in &mut items {
-            if Block::from_item_id(stack.item.id) == Some(block) {
+            if block_entity.is_loot_item(block, stack) {
                 block_entity.collect_loot_components(stack, tool);
             }
         }
     }
-    items
+    fire_block_drop_event(world, pos, items, player)
 }
 
 pub(crate) fn fire_block_drop_event(
     world: &Arc<World>,
     pos: &BlockPos,
     items: Vec<ItemStack>,
+    player: Option<&Arc<Player>>,
 ) -> Vec<ItemStack> {
     let Some(server) = world.server.upgrade().filter(|_| !items.is_empty()) else {
         return items;
@@ -607,7 +640,7 @@ pub(crate) fn fire_block_drop_event(
     let event = crate::plugin::block::block_drop_item::BlockDropItemEvent::new(
         *pos,
         world.clone(),
-        None,
+        player.cloned(),
         items,
     );
     let event = server.plugin_manager.fire_blocking(&server, event);
@@ -626,7 +659,7 @@ pub fn drop_loot(
     params: &LootContextParameters,
 ) {
     let items = roll_loot(world, block, params);
-    drop_rolled_loot(world, block, pos, experience, params, items);
+    drop_rolled_loot(world, block, pos, experience, params, items, None);
 }
 
 pub(crate) fn drop_rolled_loot(
@@ -636,9 +669,15 @@ pub(crate) fn drop_rolled_loot(
     experience: bool,
     params: &LootContextParameters,
     items: Vec<ItemStack>,
+    player: Option<&Arc<Player>>,
 ) {
-    for stack in finish_loot(world, block, pos, params.tool.as_ref(), items) {
+    for stack in finish_loot(world, block, pos, params.tool.as_ref(), items, player) {
         world.drop_stack(pos, stack);
+    }
+
+    if experience && block == &Block::SPAWNER {
+        blocks::spawner::SpawnerBlock::spawn_after_break(world, pos);
+        return;
     }
 
     let has_silk_touch = params.tool.as_ref().is_some_and(|tool| {
@@ -652,19 +691,21 @@ pub(crate) fn drop_rolled_loot(
     {
         let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
         let amount = experience.experience.get(&mut random);
-        if amount > 0 {
-            let mut event = crate::plugin::block::block_exp::BlockExpEvent {
-                block_pos: *pos,
-                world: world.clone(),
-                exp: amount,
-            };
-            if let Some(server) = world.server.upgrade() {
-                event = server.plugin_manager.fire_blocking(&server, event);
-            }
-            if event.exp > 0 {
-                ExperienceOrbEntity::spawn(world, pos.to_f64(), event.exp as u32);
-            }
-        }
+        pop_experience(world, pos, pos.to_f64(), amount);
+    }
+}
+
+fn pop_experience(world: &Arc<World>, pos: &BlockPos, origin: Vector3<f64>, amount: i32) {
+    if amount <= 0 {
+        return;
+    }
+    let mut event =
+        crate::plugin::block::block_exp::BlockExpEvent::new(*pos, world.clone(), amount);
+    if let Some(server) = world.server.upgrade() {
+        event = server.plugin_manager.fire_blocking(&server, event);
+    }
+    if event.exp > 0 {
+        ExperienceOrbEntity::spawn(world, origin, event.exp as u32);
     }
 }
 
@@ -730,6 +771,49 @@ pub fn can_support_center(
         return false;
     }
     state.is_center_solid(direction)
+}
+
+/// Vanilla `Block.canSupportRigidBlock`: the outer 2 pixels of the top face are solid.
+#[must_use]
+pub fn can_support_rigid_block(block_accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
+    const EPS: f64 = 1.0e-7;
+    let (block, state) = block_accessor.get_block_and_state(pos);
+    if state.is_side_solid(BlockDirection::Up) {
+        return true;
+    }
+    // Their `getBlockSupportShape` leaves the top open. Other blocks use the collision shape.
+    if block.has_tag(&tag::Block::MINECRAFT_LEAVES) || block == &Block::CHORUS_FLOWER {
+        return false;
+    }
+    let top_boxes: Vec<_> = state
+        .get_block_collision_shapes()
+        .filter(|s| s.max.y >= 1.0 - EPS)
+        .collect();
+    if top_boxes.is_empty() {
+        return false;
+    }
+    // Check that the union of top-face collision boxes covers the outer 2-pixel rim.
+    for cell_x in 0..16 {
+        let x0 = f64::from(cell_x) / 16.0;
+        let x1 = f64::from(cell_x + 1) / 16.0;
+        for cell_z in 0..16 {
+            if (2..14).contains(&cell_x) && (2..14).contains(&cell_z) {
+                continue;
+            }
+            let z0 = f64::from(cell_z) / 16.0;
+            let z1 = f64::from(cell_z + 1) / 16.0;
+            let covered = top_boxes.iter().any(|s| {
+                s.min.x <= x0 + EPS
+                    && s.max.x >= x1 - EPS
+                    && s.min.z <= z0 + EPS
+                    && s.max.z >= z1 - EPS
+            });
+            if !covered {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// Vanilla `AbstractContainerMenu.getRedstoneSignalFromBlockEntity`: read a block
@@ -814,6 +898,7 @@ pub fn push_entities_up(
         world
             .get_players_at_box(&bounds)
             .into_iter()
+            .filter(|player| !player.is_spectator())
             .map(|player| player as Arc<dyn EntityBase>),
     );
     for entity in entities {
@@ -833,8 +918,24 @@ pub fn push_entities_up(
             })
             .map(|shape| shape.max.y - raised.min.y)
             .fold(-1.0f64, f64::max);
-        let target = entity.get_entity().pos.load() + Vector3::new(0.0, 1.0 + offset, 0.0);
-        let entity_world = entity.get_entity().world.load_full();
-        entity.teleport(target, None, None, entity_world);
+        entity.teleport_relative(Vector3::new(0.0, 1.0 + offset, 0.0));
     }
+}
+
+/// Vanilla `turnToBaseBlock` of `FarmlandBlock` and `PathBlock`: raises what stands on the
+/// lower block before the full one replaces it.
+fn turn_to_dirt(
+    world: &Arc<World>,
+    old_state: &BlockState,
+    pos: &BlockPos,
+    source_entity: Option<&dyn EntityBase>,
+) {
+    let dirt = Block::DIRT.default_state;
+    push_entities_up(world, old_state, dirt, pos);
+    world.set_block_state(pos, dirt.id, BlockFlags::NOTIFY_ALL);
+    world.emit_game_event_with_context(
+        GameEvent::BlockChange.name(),
+        pos.to_centered_f64(),
+        &GameEventContext::new(source_entity, Some(dirt)),
+    );
 }

@@ -1,4 +1,4 @@
-//! ItemPredicate and the partial component tests used by LockCode.
+//! ItemPredicate and the partial component tests used by LockCode and item predicate arguments.
 use super::{
     AttributeModifiersImpl, BundleContentsImpl, ContainerImpl, CustomDataImpl, DamageImpl,
     EnchantmentsImpl, FireworkExplosionImpl, FireworksImpl, IDSet, JukeboxPlayableImpl, Modifier,
@@ -25,12 +25,10 @@ pub(super) fn matches(test: &NbtCompound, stack: &ItemStack) -> bool {
     {
         return false;
     }
-    let count = if stack.is_empty() {
-        0
-    } else {
-        i32::from(stack.item_count)
-    };
-    if !in_range(test.get("count"), count) {
+    if !test
+        .get("count")
+        .is_none_or(|bounds| matches_count(bounds, stack))
+    {
         return false;
     }
     if let Some(exact) = test.get("components") {
@@ -61,6 +59,46 @@ pub(super) fn matches(test: &NbtCompound, stack: &ItemStack) -> bool {
                 .all(|(name, value)| partial(path(name), value, stack))
         })
     })
+}
+
+/// Whether `DataComponentPredicates` has a partial test with this id.
+#[must_use]
+pub fn is_partial_type(id: &str) -> bool {
+    matches!(
+        path(id),
+        "damage"
+            | "enchantments"
+            | "stored_enchantments"
+            | "potion_contents"
+            | "custom_data"
+            | "container"
+            | "bundle_contents"
+            | "firework_explosion"
+            | "fireworks"
+            | "writable_book_content"
+            | "written_book_content"
+            | "attribute_modifiers"
+            | "trim"
+            | "jukebox_playable"
+            | "villager/variant"
+    )
+}
+
+/// `DataComponentPredicate.matches` for the partial test `id`.
+#[must_use]
+pub fn matches_partial(id: &str, test: &NbtTag, stack: &ItemStack) -> bool {
+    partial(path(id), test, stack)
+}
+
+/// Whether the stack's count is inside `bounds`, a number or a `min`/`max` pair.
+#[must_use]
+pub fn matches_count(bounds: &NbtTag, stack: &ItemStack) -> bool {
+    let count = if stack.is_empty() {
+        0
+    } else {
+        i32::from(stack.item_count)
+    };
+    in_range(Some(bounds), count)
 }
 
 fn path(id: &str) -> &str {

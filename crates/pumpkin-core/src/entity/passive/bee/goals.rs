@@ -669,7 +669,7 @@ fn pathfind_randomly_towards(bee: &BeeEntity, target: BlockPos) {
     } else {
         (6, 8)
     };
-    let target = target.to_f64().add_raw(0.5, 0.0, 0.5);
+    let target = target.to_f64();
     if let Some(next) = air_random_pos::get_pos_towards(
         bee,
         xz,

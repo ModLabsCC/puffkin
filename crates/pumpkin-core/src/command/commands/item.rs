@@ -1,8 +1,10 @@
 use pumpkin_data::command_registry::context_key_set;
 use pumpkin_data::data_component_impl::EquipmentSlot;
+use pumpkin_data::item::Item;
+use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::translation;
 use pumpkin_inventory::Inventory;
-use pumpkin_inventory::screen_handler::InventoryPlayer;
+use pumpkin_inventory::screen_handler::{InventoryPlayer, ScreenHandler};
 use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use pumpkin_protocol::java::client::play::CSetContainerSlot;
 use pumpkin_util::PermissionLvl;
@@ -24,6 +26,10 @@ use crate::command::context::command_context::CommandContext;
 use crate::command::errors::error_types::CommandErrorType;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
+use crate::entity::EntityBase;
+use crate::entity::decoration::display::ItemDisplayEntity;
+use crate::entity::decoration::item_frame::ItemFrameEntity;
+use crate::entity::player::Player;
 
 const DESCRIPTION: &str = "Modifies items in block or entity inventories.";
 const PERMISSION: &str = "minecraft:command.item";
@@ -83,14 +89,15 @@ impl CommandExecutor for BlockReplaceExecutor {
 
         let item_name = item.registry_key;
         let msg = TextComponent::translate_cross(
-            translation::java::COMMANDS_ITEM_BLOCK_SET_SUCCESS,
-            translation::java::COMMANDS_ITEM_BLOCK_SET_SUCCESS,
+            translation::java::COMMANDS_ITEM_BLOCK_REPLACE_SUCCESS_KNOWN_ITEM,
+            translation::java::COMMANDS_ITEM_BLOCK_REPLACE_SUCCESS_KNOWN_ITEM,
             [
+                TextComponent::text("1"),
                 TextComponent::text(pos.0.x.to_string()),
                 TextComponent::text(pos.0.y.to_string()),
                 TextComponent::text(pos.0.z.to_string()),
                 TextComponent::text("[")
-                    .add_child(item.translated_name())
+                    .add_child(parsed_stack.translated_name())
                     .add_child(TextComponent::text("]"))
                     .hover_event(HoverEvent::ShowItem {
                         id: item_name.to_string().into(),
@@ -194,27 +201,7 @@ impl CommandExecutor for EntityReplaceExecutor {
                     }
                 }
             } else if let Some(living) = target.get_living_entity() {
-                let mapped_eq = if mojang_slot == 98 {
-                    Some(EquipmentSlot::MAIN_HAND)
-                } else if mojang_slot == 99 {
-                    Some(EquipmentSlot::OFF_HAND)
-                } else if mojang_slot == 100 {
-                    Some(EquipmentSlot::FEET)
-                } else if mojang_slot == 101 {
-                    Some(EquipmentSlot::LEGS)
-                } else if mojang_slot == 102 {
-                    Some(EquipmentSlot::CHEST)
-                } else if mojang_slot == 103 {
-                    Some(EquipmentSlot::HEAD)
-                } else if mojang_slot == 105 {
-                    Some(EquipmentSlot::BODY)
-                } else if mojang_slot == 106 {
-                    Some(EquipmentSlot::SADDLE)
-                } else {
-                    None
-                };
-
-                if let Some(eq) = mapped_eq {
+                if let Some(eq) = get_equipment_slot(mojang_slot) {
                     living
                         .entity_equipment
                         .lock()
@@ -239,12 +226,13 @@ impl CommandExecutor for EntityReplaceExecutor {
         let item_name = item.registry_key;
         let msg = if targets.len() == 1 {
             TextComponent::translate_cross(
-                translation::java::COMMANDS_ITEM_ENTITY_SET_SUCCESS_SINGLE,
-                translation::java::COMMANDS_ITEM_ENTITY_SET_SUCCESS_SINGLE,
+                translation::java::COMMANDS_ITEM_ENTITY_REPLACE_SUCCESS_SINGLE_KNOWN_ITEM,
+                translation::java::COMMANDS_ITEM_ENTITY_REPLACE_SUCCESS_SINGLE_KNOWN_ITEM,
                 [
+                    TextComponent::text("1"),
                     targets[0].as_ref().get_display_name(),
                     TextComponent::text("[")
-                        .add_child(item.translated_name())
+                        .add_child(parsed_stack.translated_name())
                         .add_child(TextComponent::text("]"))
                         .hover_event(HoverEvent::ShowItem {
                             id: item_name.to_string().into(),
@@ -255,12 +243,12 @@ impl CommandExecutor for EntityReplaceExecutor {
             )
         } else {
             TextComponent::translate_cross(
-                translation::java::COMMANDS_ITEM_ENTITY_SET_SUCCESS_MULTIPLE,
-                translation::java::COMMANDS_ITEM_ENTITY_SET_SUCCESS_MULTIPLE,
+                translation::java::COMMANDS_ITEM_ENTITY_REPLACE_SUCCESS_MULTIPLE_KNOWN_ITEM,
+                translation::java::COMMANDS_ITEM_ENTITY_REPLACE_SUCCESS_MULTIPLE_KNOWN_ITEM,
                 [
                     TextComponent::text(modified_count.to_string()),
                     TextComponent::text("[")
-                        .add_child(item.translated_name())
+                        .add_child(parsed_stack.translated_name())
                         .add_child(TextComponent::text("]"))
                         .hover_event(HoverEvent::ShowItem {
                             id: item_name.to_string().into(),
@@ -273,6 +261,109 @@ impl CommandExecutor for EntityReplaceExecutor {
         context.source.send_feedback(msg, true);
 
         Ok(modified_count)
+    }
+}
+
+/// The equipment behind a slot number, like `LivingEntity.getEquipmentSlot`.
+const fn get_equipment_slot(slot: usize) -> Option<EquipmentSlot> {
+    match slot {
+        98 => Some(EquipmentSlot::MAIN_HAND),
+        99 => Some(EquipmentSlot::OFF_HAND),
+        100 => Some(EquipmentSlot::FEET),
+        101 => Some(EquipmentSlot::LEGS),
+        102 => Some(EquipmentSlot::CHEST),
+        103 => Some(EquipmentSlot::HEAD),
+        105 => Some(EquipmentSlot::BODY),
+        106 => Some(EquipmentSlot::SADDLE),
+        _ => None,
+    }
+}
+
+/// The stack in a slot of `target`, `None` when it has no such slot, like `Entity.getSlot`.
+pub(super) fn get_slot_item(target: &dyn EntityBase, slot: usize) -> Option<ItemStack> {
+    if let Some(equipment) = get_equipment_slot(slot) {
+        let living = target.get_living_entity()?;
+        // Only the inventory knows which hotbar slot a player holds.
+        if equipment == EquipmentSlot::MAIN_HAND {
+            return Some(living.held_item(target));
+        }
+        return Some(
+            living
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(&equipment),
+        );
+    }
+    if let Some(player) = target.get_player() {
+        return get_player_slot_item(player, slot);
+    }
+    if let Some(mob) = target.get_mob() {
+        let Some(horse) = mob.as_abstract_horse() else {
+            return mob.get_inventory_slot(slot);
+        };
+        if slot == 499 {
+            return horse.has_chest().then(|| ItemStack::new(1, &Item::CHEST));
+        }
+        let inventory = horse.inventory();
+        let index = slot.checked_sub(500)?;
+        return (index < inventory.size()).then(|| inventory.get_stack(index));
+    }
+    if let Some(container) = target.get_container_inventory() {
+        return (slot < container.size()).then(|| container.get_stack(slot));
+    }
+    if slot != 0 {
+        return None;
+    }
+    if let Some(item) = target.get_item_entity() {
+        return Some(
+            item.get_item_stack()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone(),
+        );
+    }
+    let entity = target.cast_any();
+    if let Some(frame) = entity.downcast_ref::<ItemFrameEntity>() {
+        return Some(frame.get_item());
+    }
+    entity
+        .downcast_ref::<ItemDisplayEntity>()
+        .map(ItemDisplayEntity::get_item)
+}
+
+/// `Player.getSlot` without the equipment.
+fn get_player_slot_item(player: &Player, slot: usize) -> Option<ItemStack> {
+    match slot {
+        0..=35 => Some(player.inventory().get_stack(slot)),
+        200..=226 => Some(player.ender_chest_inventory().get_stack(slot - 200)),
+        499 => {
+            let screen_handler = player
+                .current_screen_handler
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            let screen_handler = screen_handler
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let cursor_stack = screen_handler
+                .get_behaviour()
+                .cursor_stack
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            Some(cursor_stack)
+        }
+        // Slot 0 of the inventory screen is the crafting result.
+        500..=503 => player
+            .player_screen_handler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_behaviour()
+            .slots
+            .get(slot - 499)
+            .map(|input| input.get_cloned_stack()),
+        _ => None,
     }
 }
 

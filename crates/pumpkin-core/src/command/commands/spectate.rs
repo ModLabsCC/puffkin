@@ -1,4 +1,3 @@
-use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use std::sync::Arc;
 
 use pumpkin_data::translation;
@@ -104,25 +103,10 @@ impl CommandExecutor for SpectateTargetExecutor {
             return Err(ERROR_CANNOT_SPECTATE.create_without_context(target_name));
         }
 
-        let target_id = target_entity.entity_id;
-        let pos = target_entity.pos.load();
-        // TODO: vanilla setCamera keeps the player's own yaw/pitch
-        let yaw = target_entity.yaw.load();
-        let pitch = target_entity.pitch.load();
         // A cancelled teleport leaves the camera on the player.
-        if player
-            .teleport_with_cause(
-                pos,
-                Some(yaw),
-                Some(pitch),
-                player_world,
-                TeleportCause::Spectate,
-            )
-            .is_none()
-        {
+        if !player.set_camera(target_entity) {
             return Ok(0);
         }
-        player.set_camera_entity_id(target_id);
 
         let target_name = target.get_display_name();
         context.source.send_feedback(

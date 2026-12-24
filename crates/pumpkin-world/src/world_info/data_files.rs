@@ -14,7 +14,7 @@ use pumpkin_nbt::{
 };
 use pumpkin_util::math::vector2::Vector2;
 use serde::{Deserialize, Serialize};
-use tracing::warn;
+use tracing::{error, warn};
 
 use crate::world_info::{
     LevelData, MAXIMUM_SUPPORTED_WORLD_DATA_VERSION, WorldGenSettings, WorldInfoError,
@@ -37,7 +37,7 @@ pub struct DataFileRoot<T> {
     pub data: T,
 }
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct WeatherData {
     #[serde(rename = "rain_time", default)]
     pub rain_time: i32,
@@ -49,21 +49,6 @@ pub struct WeatherData {
     pub thunder_time: i32,
     #[serde(rename = "clear_weather_time", default)]
     pub clear_weather_time: i32,
-    #[serde(rename = "DataVersion", default)]
-    pub data_version: i32,
-}
-
-impl Default for WeatherData {
-    fn default() -> Self {
-        Self {
-            rain_time: 0,
-            raining: false,
-            thundering: false,
-            thunder_time: 0,
-            clear_weather_time: -1,
-            data_version: 0,
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -188,7 +173,6 @@ pub fn read_weather(level_folder: &Path) -> WeatherData {
                     thunder_time: c.get_int("thunder_time").unwrap_or(0),
                     raining: c.get_bool("raining").unwrap_or(false),
                     thundering: c.get_bool("thundering").unwrap_or(false),
-                    data_version: c.get_int("DataVersion").unwrap_or(0),
                 }
             }
             Err(e) => {
@@ -203,7 +187,11 @@ pub fn read_weather(level_folder: &Path) -> WeatherData {
     }
 }
 
-pub fn write_weather(level_folder: &Path, data: &WeatherData) -> Result<(), WorldInfoError> {
+pub fn write_weather(
+    level_folder: &Path,
+    data: &WeatherData,
+    data_version: i32,
+) -> Result<(), WorldInfoError> {
     let dir = ensure_minecraft_data_dir(level_folder)?;
     let path = dir.join("weather.dat");
     let file = File::create(&path)?;
@@ -214,7 +202,7 @@ pub fn write_weather(level_folder: &Path, data: &WeatherData) -> Result<(), Worl
     data_comp.put_bool("raining", data.raining);
     data_comp.put_bool("thundering", data.thundering);
     let mut root = NbtCompound::new();
-    root.put_int("DataVersion", data.data_version);
+    root.put_int("DataVersion", data_version);
     root.put_compound("data", data_comp);
     pumpkin_nbt::nbt_compress::write_gzip_compound_tag(root, BufWriter::new(file))
         .map_err(|e| WorldInfoError::SerializationError(e.to_string()))
@@ -842,25 +830,6 @@ pub fn write_wandering_trader(
         .map_err(|e| WorldInfoError::SerializationError(e.to_string()))
 }
 
-pub fn write_custom_boss_events_stub(
-    level_folder: &Path,
-    data_version: i32,
-) -> Result<(), WorldInfoError> {
-    let dir = ensure_minecraft_data_dir(level_folder)?;
-    let path = dir.join("custom_boss_events.dat");
-    if path.exists() {
-        return Ok(());
-    }
-
-    let mut root = NbtCompound::new();
-    root.put_int("DataVersion", data_version);
-    root.put_compound("data", NbtCompound::new());
-
-    let file = File::create(&path)?;
-    pumpkin_nbt::nbt_compress::write_gzip_compound_tag(root, file)
-        .map_err(|e| WorldInfoError::SerializationError(e.to_string()))
-}
-
 /// Creates an empty root scheduled-events file only when neither supported layout has one.
 ///
 /// Preserves imported events without loading or executing them. A path inspection error
@@ -906,22 +875,6 @@ pub fn write_random_sequences_stub(
     let mut root = NbtCompound::new();
     root.put_int("DataVersion", data_version);
     root.put_compound("data", inner);
-
-    let file = File::create(&path)?;
-    pumpkin_nbt::nbt_compress::write_gzip_compound_tag(root, file)
-        .map_err(|e| WorldInfoError::SerializationError(e.to_string()))
-}
-
-pub fn write_scoreboard_stub(level_folder: &Path, data_version: i32) -> Result<(), WorldInfoError> {
-    let dir = ensure_minecraft_data_dir(level_folder)?;
-    let path = dir.join("scoreboard.dat");
-    if path.exists() {
-        return Ok(());
-    }
-
-    let mut root = NbtCompound::new();
-    root.put_int("DataVersion", data_version);
-    root.put_compound("data", NbtCompound::new());
 
     let file = File::create(&path)?;
     pumpkin_nbt::nbt_compress::write_gzip_compound_tag(root, file)
@@ -1070,6 +1023,30 @@ pub fn read_saved_data(
         .get_compound("data")
         .ok_or_else(|| WorldInfoError::DeserializationError("missing 'data' compound".into()))?;
     Ok(Some(data.clone()))
+}
+
+/// Reads a file that the server replaces on every save.
+///
+/// An unreadable one is renamed, so that the next save does not destroy it.
+#[must_use]
+pub fn read_or_set_aside(level_folder: &Path, name: &str) -> Option<NbtCompound> {
+    let error = match read_saved_data(level_folder, name) {
+        Ok(data) => return data,
+        Err(error) => error,
+    };
+    let path = minecraft_data_dir(level_folder).join(name);
+    let aside = path.with_extension("dat_unreadable");
+    match fs::rename(&path, &aside) {
+        Ok(()) => error!(
+            "Failed to read {name}, moved it to {}: {error}",
+            aside.display()
+        ),
+        Err(rename_error) => error!(
+            "Failed to read {}: {error}. Failed to move it aside: {rename_error}",
+            path.display()
+        ),
+    }
+    None
 }
 
 fn get_lenient_i32(compound: &NbtCompound, key: &str) -> Option<i32> {
@@ -1558,6 +1535,18 @@ mod tests {
         vanilla.put_double("center_x", 3.0E7);
         write_saved_data(dir.path(), WORLD_BORDER_FILE, vanilla)?;
         assert_eq!(read(), WorldBorderData::default());
+        Ok(())
+    }
+
+    #[test]
+    fn unreadable_saved_data_is_kept_aside() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let path = ensure_minecraft_data_dir(dir.path())?.join("scoreboard.dat");
+        fs::write(&path, "damaged")?;
+
+        assert!(read_or_set_aside(dir.path(), "scoreboard.dat").is_none());
+        write_saved_data(dir.path(), "scoreboard.dat", NbtCompound::new())?;
+        assert_eq!(fs::read(path.with_extension("dat_unreadable"))?, b"damaged");
         Ok(())
     }
 

@@ -196,6 +196,15 @@ pub trait InventoryPlayer: Send + Sync {
         window_type: Option<WindowType>,
     );
 
+    /// Sends the options of an enchanting table to clients that do not read them from properties.
+    fn enqueue_enchant_options(
+        &self,
+        _level_requirements: &[i32; 3],
+        _enchantment_ids: &[i32; 3],
+        _enchantment_levels: &[i32; 3],
+    ) {
+    }
+
     /// Sends a player inventory slot update.
     fn enqueue_slot_set_packet(&self, packet: &CSetPlayerInventory);
 
@@ -205,7 +214,7 @@ pub trait InventoryPlayer: Send + Sync {
     /// Sends an equipment change packet.
     fn enqueue_equipment_change(&self, slot: &EquipmentSlot, stack: &ItemStack);
 
-    /// Awards experience points to the player (used for furnace smelting, etc.)
+    /// Spawns experience orbs at the player (used for furnace smelting).
     fn award_experience(&self, amount: i32);
 
     /// Increments a statistic for the player.
@@ -251,6 +260,9 @@ pub trait InventoryPlayer: Send + Sync {
 
     /// Called when the player takes a crafted item from a crafting result slot.
     fn on_recipe_crafted(&self, _item: &ItemStack) {}
+
+    /// Like [`Self::on_recipe_crafted`], for menus that know which recipe was used.
+    fn on_recipe_crafted_by_id(&self, _recipe_id: &str) {}
 
     /// Called when the player takes a brewed potion from a brewing stand potion slot.
     fn on_brewed_potion(&self) {}
@@ -840,7 +852,10 @@ pub trait ScreenHandler: Send + Sync {
                     continue;
                 }
 
-                if !behavior.can_grab_from_slot(index) || !slot.allow_modification(player) {
+                if !slot.can_take_for_pick_all()
+                    || !behavior.can_grab_from_slot(index)
+                    || !slot.allow_modification(player)
+                {
                     continue;
                 }
 
@@ -960,22 +975,22 @@ pub trait ScreenHandler: Send + Sync {
                 let slot = self.get_behaviour().slots[slot_index as usize].clone();
                 let prev_stack = slot.get_cloned_stack();
                 if !prev_stack.is_empty() {
-                    if button == 1 {
-                        // Throw all
-                        while slot
-                            .get_cloned_stack()
-                            .are_items_and_components_equal(&prev_stack)
-                        {
-                            let drop_stack = slot.safe_take(prev_stack.item_count, u8::MAX, player);
-                            if drop_stack.is_empty() {
-                                break;
-                            }
-                            player.drop_item(drop_stack, true);
-                        }
+                    let amount = if button == 0 {
+                        1
                     } else {
-                        let drop_stack = slot.safe_take(1, u8::MAX, player);
-                        if !drop_stack.is_empty() {
-                            player.drop_item(drop_stack, true);
+                        prev_stack.item_count
+                    };
+                    loop {
+                        let taken = slot.safe_take(amount, u8::MAX, player);
+                        if taken.is_empty() {
+                            break;
+                        }
+                        let taken_item = taken.item;
+                        player.drop_item(taken, true);
+                        // A crafting result refills after each take, so throwing all keeps
+                        // crafting until the result runs out or turns into another item.
+                        if button != 1 || slot.get_cloned_stack().item != taken_item {
+                            break;
                         }
                     }
                     if self.window_type().is_none() {

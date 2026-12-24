@@ -46,7 +46,7 @@ use pumpkin_data::screen::WindowType;
 use pumpkin_data::statistic::StatisticCategory;
 use pumpkin_data::tag;
 use pumpkin_data::tag::Taggable;
-use pumpkin_protocol::codec::recipe::{DynamicRecipe, OwnedCraftingRecipe};
+use pumpkin_protocol::codec::recipe::{DynamicRecipe, OwnedCraftingRecipe, OwnedRecipeResult};
 
 /// The result slot in a crafting screen.
 pub struct ResultSlot {
@@ -96,6 +96,14 @@ impl RecipeResult {
             assembled_stack: Some(stack),
             remaining_items,
         }
+    }
+
+    fn from_owned(result: &OwnedRecipeResult) -> Self {
+        result.stack.as_ref().map_or_else(
+            || Self::simple(result.item_id.clone(), result.count, &[]),
+            // Copied for a fresh uid, a plain clone would share the one of the recipe.
+            |stack| Self::from_stack(stack.copy_with_count(stack.item_count), None),
+        )
     }
 
     #[must_use]
@@ -965,11 +973,7 @@ fn recipe_matches(
                     }
                 }
             }
-            matched.then_some(RecipeResult::simple(
-                result.item_id.clone(),
-                result.count,
-                &[],
-            ))
+            matched.then(|| RecipeResult::from_owned(result))
         }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shapeless {
             ingredients,
@@ -993,11 +997,7 @@ fn recipe_matches(
                 }
                 return None;
             }
-            Some(RecipeResult::simple(
-                result.item_id.clone(),
-                result.count,
-                &[],
-            ))
+            Some(RecipeResult::from_owned(result))
         }
     }
 }
@@ -1152,6 +1152,11 @@ impl Slot for ResultSlot {
     fn can_insert(&self, _stack: &ItemStack) -> bool {
         false
     }
+
+    fn can_take_for_pick_all(&self) -> bool {
+        false
+    }
+
     fn get_stack(&self) -> ItemStack {
         self.result
             .lock()
@@ -1551,6 +1556,24 @@ mod tests {
     }
 
     #[test]
+    fn throwing_the_result_crafts_once_and_throwing_all_empties_the_grid() {
+        let (mut handler, _, player) = test_handler();
+        set_slot(&handler, 1, ItemStack::new(3, &Item::OAK_LOG));
+        refresh_result(&handler);
+
+        handler.on_slot_click(0, 0, SlotActionType::Throw, &player);
+        assert_eq!(grid_stack(&handler, 1).item_count, 2);
+
+        handler.on_slot_click(0, 1, SlotActionType::Throw, &player);
+        assert!(grid_stack(&handler, 1).is_empty());
+        let drops = player
+            .drops
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(drops.iter().map(|drop| drop.item_count).sum::<u8>(), 12);
+    }
+
+    #[test]
     fn occupied_input_slot_drops_the_remainder() {
         let (mut handler, player_inventory, player) = test_handler();
         place_cake(&handler);
@@ -1636,7 +1659,7 @@ mod tests {
 
     #[test]
     fn special_crafting_dye_imbue_and_banner() {
-        use pumpkin_data::data_component_impl::BannerPatternLayer;
+        use pumpkin_data::data_component_impl::{BannerPatternHolder, BannerPatternLayer};
 
         // 1. Dye leather armor
         let (handler, _, _) = test_handler();
@@ -1675,7 +1698,9 @@ mod tests {
         let mut patterned_banner = ItemStack::new(1, &Item::ORANGE_BANNER);
         patterned_banner.set_data_component(BannerPatternsImpl {
             layers: vec![BannerPatternLayer {
-                pattern: "minecraft:cross".to_string(),
+                pattern: BannerPatternHolder::Reference(
+                    pumpkin_data::banner_pattern::BannerPattern::Cross,
+                ),
                 color: DyeColor::Black,
             }],
         });

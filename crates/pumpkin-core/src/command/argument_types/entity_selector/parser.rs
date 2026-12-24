@@ -13,8 +13,8 @@ use crate::command::suggestion::SuggestionText;
 use crate::command::suggestion::suggestions::{Suggestions, SuggestionsBuilder};
 use bitflags::bitflags;
 use pumpkin_data::entity::EntityType;
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_data::tag::{RegistryKey, get_registry_key_tags};
+use pumpkin_data::loaded_tags;
+use pumpkin_data::tag::RegistryKey;
 use pumpkin_data::translation;
 use pumpkin_util::GameMode;
 use pumpkin_util::identifier::Identifier;
@@ -577,15 +577,15 @@ impl EntitySelectorParserSuggestions {
                     builder = builder.filter_and_suggest_resources("", types());
                 }
                 if parser.type_option.can_parse_any() {
-                    let mut tags: Vec<&str> =
-                        get_registry_key_tags(CURRENT_MC_VERSION, RegistryKey::EntityType)
-                            .into_iter()
-                            .flat_map(|tags| tags.keys().copied())
-                            .filter(|tag| {
-                                Identifier::parse(tag)
-                                    .is_ok_and(|tag| !parser.type_tags.contains(&tag))
-                            })
-                            .collect();
+                    let loaded = loaded_tags::snapshot();
+                    let mut tags: Vec<&str> = loaded
+                        .all(RegistryKey::EntityType)
+                        .into_iter()
+                        .map(|(tag, _)| tag)
+                        .filter(|tag| {
+                            Identifier::parse(tag).is_ok_and(|tag| !parser.type_tags.contains(&tag))
+                        })
+                        .collect();
                     tags.sort_unstable();
                     for prefix in ["#", "!#"] {
                         builder =

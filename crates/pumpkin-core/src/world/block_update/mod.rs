@@ -40,13 +40,7 @@ impl World {
         }
 
         // Vanilla `Level.setBlock`: no shape updates past the update limit.
-        // TODO: vanilla skips them only for UPDATE_KNOWN_SHAPE (16), not for
-        // UPDATE_MOVE_BY_PISTON (64). Its pistons set the extended base and the finished
-        // block with 67 and moving blocks with 324, all with shape updates, so observers see
-        // them; here MOVED skips those. Fix together with the piston flags.
-        if !flags.intersects(BlockFlags::MOVED | BlockFlags::UPDATE_KNOWN_SHAPE)
-            && updater::shape_limit() > 0
-        {
+        if !flags.contains(BlockFlags::UPDATE_KNOWN_SHAPE) && updater::shape_limit() > 0 {
             let mut neighbour_update_flags = flags;
             neighbour_update_flags.remove(BlockFlags::NOTIFY_NEIGHBORS);
             neighbour_update_flags.remove(BlockFlags::SKIP_DROPS);
@@ -218,7 +212,9 @@ impl World {
 
         if new_state_id != block_state_id {
             if is_air(new_state_id) {
-                let mut break_flags = flags | BlockFlags::NOTIFY_ALL;
+                // Vanilla `Level.destroyBlock` keeps none of the caller's other flags, so a
+                // block a piston knocks off still updates its neighbors.
+                let mut break_flags = BlockFlags::NOTIFY_ALL | (flags & BlockFlags::SKIP_DROPS);
                 if let Some(server) = self.server.upgrade() {
                     let event = server.plugin_manager.fire_blocking(
                         &server,

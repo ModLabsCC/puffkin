@@ -1,9 +1,12 @@
 use super::{
+    TextComponent,
     click::ClickEvent,
     color::{self, Color},
     hover::HoverEvent,
+    nbt_de::TagDeserializer,
 };
-use crate::text::color::ARGBColor;
+use crate::{text::color::ARGBColor, version::JavaMinecraftVersion};
+use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use serde::{Deserialize, Serialize};
 
 /// Represents the styling options for a text component.
@@ -69,6 +72,25 @@ pub struct Style {
 }
 
 impl Style {
+    /// Parses a style from its NBT representation, or says why it is none.
+    pub fn try_from_nbt(tag: &NbtTag) -> Result<Self, serde::de::value::Error> {
+        // Serde would also take the fields in order from a list.
+        if !matches!(tag, NbtTag::Compound(_)) {
+            return Err(serde::de::Error::custom(format!("Not a map: {tag}")));
+        }
+        Self::deserialize(TagDeserializer(tag))
+    }
+
+    /// Converts this style to an NBT compound tag for a specific Minecraft version.
+    #[must_use]
+    pub fn to_nbt_compound_for_version(&self, version: &JavaMinecraftVersion) -> NbtCompound {
+        let mut component = TextComponent::empty();
+        *component.0.style = self.clone();
+        let mut compound = component.to_nbt_compound_for_version(version);
+        compound.child_tags.remove("text");
+        compound
+    }
+
     /// Returns `true` if no styling options are set.
     #[must_use]
     pub const fn is_empty(&self) -> bool {

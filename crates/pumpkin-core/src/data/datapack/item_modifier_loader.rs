@@ -26,7 +26,7 @@ fn load_item_modifiers_recursive<S: std::hash::BuildHasher>(
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        if super::is_subdirectory(&path) {
             load_item_modifiers_recursive(namespace, base_dir, &path, modifiers, loaded);
         } else if path
             .extension()

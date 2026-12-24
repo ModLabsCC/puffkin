@@ -2,11 +2,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use crate::{
+    block::fluid::place_source_water,
     entity::{EntityBase, player::Player, r#type::from_type},
     item::{ItemBehaviour, ItemMetadata},
 };
 use pumpkin_data::{
-    Block, BlockDirection, BlockState, BlockStateId,
+    Block, BlockDirection, BlockId, BlockState, BlockStateId,
+    block_properties::SlabType,
     data_component_impl::{
         BucketEntityDataImpl, CustomNameImpl, EquipmentSlot, SulfurCubeContentImpl,
     },
@@ -30,6 +32,8 @@ use pumpkin_world::{tick::TickPriority, world::BlockFlags};
 use uuid::Uuid;
 
 use crate::world::World;
+
+type SlabProperties = pumpkin_data::block_properties::WhiteWoolSlabLikeProperties;
 
 pub struct EmptyBucketItem;
 pub struct FilledBucketItem;
@@ -365,18 +369,36 @@ fn remove_fluid_pickup(
             let drained_state_id = block
                 .set_waterlogged(target_state_id, false)
                 .unwrap_or(target_state_id);
-            let removed = world
-                .set_block_state_if(
+            world.set_block_state_if(
+                &block_pos,
+                drained_state_id,
+                BlockFlags::NOTIFY_ALL,
+                |state_id| state_id == target_state_id,
+            )?;
+            if block.has_tag(&tag::Block::MINECRAFT_ALL_SIGNS) {
+                // SimpleWaterloggedBlock checks survival after the water is gone.
+                if !world.block_registry.can_place_at(
+                    None,
+                    Some(world),
+                    world.as_ref(),
+                    None,
+                    block,
+                    BlockState::from_id(target_state_id),
                     &block_pos,
-                    drained_state_id,
-                    BlockFlags::NOTIFY_ALL,
-                    |state_id| state_id == target_state_id,
-                )
-                .is_some();
-            if removed {
+                    None,
+                    None,
+                ) {
+                    let _ = world.break_block_if_state(
+                        &block_pos,
+                        drained_state_id,
+                        BlockFlags::NOTIFY_ALL,
+                        None,
+                    );
+                }
+            } else {
                 world.schedule_fluid_tick(&Fluid::WATER, block_pos, 5, TickPriority::Normal);
             }
-            removed
+            true
         }
     };
     removed.then_some(pickup.item())
@@ -425,6 +447,26 @@ fn can_be_replaced_by_fluid(block: &Block, state: &BlockState) -> bool {
         && (state.replaceable() || !state.is_solid())
 }
 
+/// Whether vanilla's block class is a `LiquidBlockContainer`.
+fn is_liquid_container(block: &Block) -> bool {
+    block.is_waterloggable()
+        || matches!(
+            block.id,
+            BlockId::SEAGRASS | BlockId::TALL_SEAGRASS | BlockId::KELP | BlockId::KELP_PLANT
+        )
+}
+
+/// Vanilla `LiquidBlockContainer.canPlaceLiquid` for source water.
+fn can_place_water(player: Option<&Player>, block: &Block, state: &BlockState) -> bool {
+    if block == &Block::BARRIER {
+        return player.is_some_and(|player| player.gamemode.load() == GameMode::Creative);
+    }
+    if block.has_tag(&tag::Block::MINECRAFT_SLABS) {
+        return SlabProperties::from_state_id(state.id).r#type != SlabType::Double;
+    }
+    block.is_waterloggable()
+}
+
 fn allow_player_bucket_empty(
     world: &Arc<World>,
     player: Option<&Player>,
@@ -467,7 +509,7 @@ fn try_place_powder_snow(
     if !target_state.is_air() && !target_state.is_liquid() && !target_state.replaceable() {
         return None;
     }
-    if !allow_player_bucket_empty(world, player, pos, item) {
+    if !allow_player_bucket_empty(world, player, target_pos, item) {
         return None;
     }
     let target_state = world.get_block_state(&target_pos);
@@ -500,96 +542,45 @@ fn try_place_liquid(
     player: Option<&Player>,
 ) -> Option<BlockPos> {
     if item.id == Item::SULFUR_CUBE_BUCKET.id {
-        if !allow_player_bucket_empty(world, player, pos, item) {
-            return None;
-        }
-        return Some(pos.offset(direction.to_offset()));
+        let place_pos = pos.offset(direction.to_offset());
+        return allow_player_bucket_empty(world, player, place_pos, item).then_some(place_pos);
     }
     if item.id == Item::POWDER_SNOW_BUCKET.id {
         return try_place_powder_snow(world, item, pos, direction, player);
     }
 
-    let (block, state) = world.get_block_and_state(&pos);
     let is_water = *bucket_content(item) == Fluid::WATER;
-    let can_waterlog_clicked =
-        is_water && !is_sneaking && block.is_waterloggable() && !block.is_waterlogged(state.id);
-
-    let place_pos = if can_waterlog_clicked {
+    let accepts_content = |pos: &BlockPos| {
+        let (block, state) = world.get_block_and_state(pos);
+        can_be_replaced_by_fluid(block, state)
+            || (is_water && can_place_water(player, block, state))
+    };
+    let fits_clicked = is_water
+        && !is_sneaking
+        && is_liquid_container(world.get_block(&pos))
+        && accepts_content(&pos);
+    let place_pos = if fits_clicked {
         pos
     } else {
         pos.offset(direction.to_offset())
     };
 
+    if !accepts_content(&place_pos)
+        || !allow_player_bucket_empty(world, player, place_pos, item)
+        || !accepts_content(&place_pos)
+    {
+        return None;
+    }
     let (target_block, target_state) = world.get_block_and_state(&place_pos);
-    let can_waterlog_target = is_water
-        && target_block.is_waterloggable()
-        && !target_block.is_waterlogged(target_state.id);
-    let can_replace_target = target_state.is_air()
-        || target_state.is_liquid()
-        || can_be_replaced_by_fluid(target_block, target_state);
-
-    if !can_waterlog_target && !can_replace_target {
-        return None;
-    }
-
-    if !allow_player_bucket_empty(world, player, pos, item) {
-        return None;
-    }
-
-    let (target_block, target_state) = world.get_block_and_state(&place_pos);
-    let can_waterlog_target = is_water
-        && target_block.is_waterloggable()
-        && !target_block.is_waterlogged(target_state.id);
-    let can_replace_target = target_state.is_air()
-        || target_state.is_liquid()
-        || can_be_replaced_by_fluid(target_block, target_state);
-    if !can_waterlog_target && !can_replace_target {
-        return None;
-    }
 
     if bucket_evaporates(item, world, &place_pos) {
         play_bucket_evaporation(world, &place_pos.to_f64());
         return Some(place_pos);
     }
 
-    if can_waterlog_target {
-        let state_id = if target_block.has_tag(&tag::Block::MINECRAFT_CAMPFIRES) {
-            let mut props = pumpkin_data::block_properties::CampfireLikeProperties::from_state_id(
-                target_state.id,
-            );
-            if props.lit {
-                world.play_sound(
-                    Sound::EntityGenericExtinguishFire,
-                    SoundCategory::Blocks,
-                    &place_pos.to_centered_f64(),
-                );
-                world.emit_game_event(GameEvent::BlockChange.name(), place_pos.to_centered_f64());
-                props.lit = false;
-            }
-            props.waterlogged = true;
-            props.to_state_id(target_block)
-        } else if target_block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
-            let mut props = pumpkin_data::block_properties::CandleLikeProperties::from_state_id(
-                target_state.id,
-            );
-            if props.lit {
-                world.play_sound(
-                    Sound::BlockCandleExtinguish,
-                    SoundCategory::Blocks,
-                    &place_pos.to_centered_f64(),
-                );
-                world.emit_game_event(GameEvent::BlockChange.name(), place_pos.to_centered_f64());
-                props.lit = false;
-            }
-            props.waterlogged = true;
-            props.to_state_id(target_block)
-        } else {
-            target_block
-                .set_waterlogged(target_state.id, true)
-                .unwrap_or(target_state.id)
-        };
-        world.set_block_state(&place_pos, state_id, BlockFlags::NOTIFY_ALL);
-        world.schedule_fluid_tick(&Fluid::WATER, place_pos, 5, TickPriority::Normal);
+    // Seagrass, kelp and blocks that already hold water use up the bucket without a change.
+    if is_water && is_liquid_container(target_block) {
+        place_source_water(world, &place_pos, target_state);
         return Some(place_pos);
     }
 
@@ -812,12 +803,18 @@ impl ItemBehaviour for FilledBucketItem {
         }
 
         let pos = hit.block_pos;
+        if world.is_in_spawn_protection(player, &pos) {
+            resync_bucket_hand(player, hand);
+            return;
+        }
         let direction = hit.direction;
         let is_sneaking = player.get_entity().is_sneaking();
 
         let Some(place_pos) =
             try_place_liquid(&world, item, pos, direction, is_sneaking, Some(player))
         else {
+            // The client may already show the empty bucket.
+            resync_bucket_hand(player, hand);
             return;
         };
 
@@ -884,5 +881,113 @@ impl ItemBehaviour for MilkBucketItem {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entity::ai::test_support;
+    use pumpkin_data::dimension::Dimension;
+    use pumpkin_world::chunk::ChunkData;
+
+    #[tokio::test]
+    async fn water_buckets_treat_containers_like_vanilla() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let pos = BlockPos::new(5, 64, 5);
+        world
+            .level
+            .loaded_chunks
+            .insert(pos.chunk_position(), ChunkData::empty_sync(0, 0));
+        let mut double = SlabProperties::default(&Block::OAK_SLAB);
+        double.r#type = SlabType::Double;
+        let double = double.to_state_id(&Block::OAK_SLAB);
+        let seagrass = Block::SEAGRASS.default_state.id;
+        world.set_block_state(
+            &pos.down(),
+            Block::SAND.default_state.id,
+            BlockFlags::empty(),
+        );
+        for (clicked, sneaking, expected) in [
+            (seagrass, false, pos),
+            (seagrass, true, pos.up()),
+            (double, false, pos.up()),
+        ] {
+            world.set_block_state(&pos.up(), BlockStateId::AIR, BlockFlags::empty());
+            world.set_block_state(&pos, clicked, BlockFlags::empty());
+            let placed = try_place_liquid(
+                &world,
+                &Item::COD_BUCKET,
+                pos,
+                BlockDirection::Up,
+                sneaking,
+                None,
+            );
+            assert_eq!(placed, Some(expected));
+            assert_eq!(world.get_block_state_id(&pos), clicked);
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sign_bucket_pickup_rechecks_support() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let pos = BlockPos::new(5, 64, 5);
+        world
+            .level
+            .loaded_chunks
+            .insert(pos.chunk_position(), ChunkData::empty_sync(0, 0));
+        for (sign, support) in [
+            (&Block::OAK_SIGN, pos.down()),
+            (&Block::BIRCH_WALL_SIGN, pos.add(0, 0, 1)),
+            (&Block::POPLAR_HANGING_SIGN, pos.up()),
+            (&Block::WARPED_WALL_HANGING_SIGN, pos.add(1, 0, 0)),
+        ] {
+            world.set_block_state(&support, Block::STONE.default_state.id, BlockFlags::empty());
+            world.set_block_state(&pos, sign.default_state.id, BlockFlags::empty());
+            let fill = || {
+                try_place_liquid(
+                    &world,
+                    &Item::WATER_BUCKET,
+                    pos,
+                    BlockDirection::Up,
+                    false,
+                    None,
+                )
+            };
+            assert_eq!(fill(), Some(pos));
+            assert!(world.get_block_state_id(&pos).is_waterlogged());
+            assert_eq!(try_pickup_fluid_at(&world, pos), Some(&Item::WATER_BUCKET));
+            assert_eq!(world.get_block_state_id(&pos), sign.default_state.id);
+            assert_eq!(fill(), Some(pos));
+            // Suppress shape updates so pickup sees an unsupported sign.
+            world.set_block_state(
+                &support,
+                Block::AIR.default_state.id,
+                BlockFlags::UPDATE_KNOWN_SHAPE,
+            );
+            assert!(world.get_block_state_id(&pos).is_waterlogged());
+            assert_eq!(try_pickup_fluid_at(&world, pos), Some(&Item::WATER_BUCKET));
+            if sign == &Block::WARPED_WALL_HANGING_SIGN {
+                assert_eq!(world.get_block_state_id(&pos), sign.default_state.id);
+            } else {
+                assert!(world.get_block_state(&pos).is_air(), "{}", sign.name);
+            }
+        }
+        let edge = BlockPos::new(5, 64, 15);
+        let wall = &Block::OAK_WALL_SIGN;
+        let wet = wall
+            .set_waterlogged(wall.default_state.id, true)
+            .ok_or("missing waterlogged state")?;
+        world.set_block_state(&edge, wet, BlockFlags::UPDATE_KNOWN_SHAPE);
+        assert!(!world.is_loaded(&edge.add(0, 0, 1)));
+        assert_eq!(try_pickup_fluid_at(&world, edge), Some(&Item::WATER_BUCKET));
+        assert_eq!(world.get_block_state_id(&edge), wall.default_state.id);
+        Ok(())
     }
 }

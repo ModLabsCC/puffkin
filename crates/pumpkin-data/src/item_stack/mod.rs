@@ -3,8 +3,9 @@ use crate::data_component::DataComponent;
 use crate::data_component_impl::{
     BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
     DataComponentImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, IDSet,
-    MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity, RarityImpl, SwingAnimationImpl,
-    ToolImpl, UnbreakableImpl, UseCooldownImpl, get, get_mut, read_data,
+    MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity, RarityImpl,
+    StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl, UseCooldownImpl, get,
+    get_mut, read_data,
 };
 
 use crate::item::Item;
@@ -21,6 +22,22 @@ use std::num::NonZero;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 mod categories;
+
+/// Vanilla `ItemEnchantments.Mutable.upgrade`.
+fn upgrade_enchantment(
+    enchantments: &mut Vec<(&'static Enchantment, i32)>,
+    enchantment: &'static Enchantment,
+    level: i32,
+) {
+    if let Some((_, old_level)) = enchantments
+        .iter_mut()
+        .find(|(existing, _)| *existing == enchantment)
+    {
+        *old_level = max(*old_level, level);
+    } else {
+        enchantments.push((enchantment, level));
+    }
+}
 
 /// The outcome of a [`ItemStack::damage_item`] call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +164,10 @@ impl ItemStack {
 
     #[must_use]
     pub fn get_data_component<T: DataComponentImpl + 'static>(&self) -> Option<&T> {
+        // Vanilla `ItemStack.getPrototype`/`getComponents`: empty stacks expose no components.
+        if self.is_empty() {
+            return None;
+        }
         let to_get_id = &T::get_enum();
         for (id, component) in &self.patch {
             if id == to_get_id {
@@ -168,6 +189,9 @@ impl ItemStack {
         &self,
         to_get_id: DataComponent,
     ) -> Option<&dyn DataComponentImpl> {
+        if self.is_empty() {
+            return None;
+        }
         for (id, component) in &self.patch {
             if *id == to_get_id {
                 return component.as_deref();
@@ -227,6 +251,9 @@ impl ItemStack {
 
     #[must_use]
     pub fn has_data_component(&self, to_get_id: DataComponent) -> bool {
+        if self.is_empty() {
+            return false;
+        }
         for (id, component) in &self.patch {
             if *id == to_get_id {
                 return component.is_some();
@@ -619,11 +646,38 @@ impl ItemStack {
     }
 
     #[must_use]
+    pub fn translated_name(&self) -> pumpkin_util::text::TextComponent {
+        self.get_custom_name()
+            .cloned()
+            .or_else(|| self.named_player_head())
+            .unwrap_or_else(|| self.item.translated_name())
+    }
+
+    #[allow(deprecated, reason = "pumpkin-data cannot depend on pumpkin-macros")]
+    fn named_player_head(&self) -> Option<pumpkin_util::text::TextComponent> {
+        use pumpkin_util::text::TextComponent;
+
+        if self.item != &Item::PLAYER_HEAD {
+            return None;
+        }
+        let profile = self.get_data_component::<crate::data_component_impl::ProfileImpl>()?;
+        let key = crate::translation::java::BLOCK_MINECRAFT_PLAYER_HEAD_NAMED;
+        Some(TextComponent::translate_cross(
+            key,
+            key,
+            [TextComponent::text(profile.name.clone()?)],
+        ))
+    }
+
+    #[must_use]
     pub fn get_hover_name(&self) -> String {
         if let Some(custom_name) =
             self.get_data_component::<crate::data_component_impl::CustomNameImpl>()
         {
             return custom_name.name.clone().get_text();
+        }
+        if let Some(name) = self.named_player_head() {
+            return name.get_text();
         }
         if let Some(item_name) =
             self.get_data_component::<crate::data_component_impl::ItemNameImpl>()
@@ -815,14 +869,13 @@ impl ItemStack {
             return;
         }
         let level = min(level, MAX_ENCHANTMENT_LEVEL);
-        if let Some(data) = self.get_data_component_mut::<EnchantmentsImpl>() {
-            for (enc, old_level) in data.enchantment.to_mut() {
-                if *enc == enchantment {
-                    *old_level = max(*old_level, level);
-                    return;
-                }
+        // Vanilla `EnchantmentHelper.getComponentType`: enchanted books store their enchantments.
+        if self.item == &Item::ENCHANTED_BOOK {
+            if let Some(data) = self.get_data_component_mut::<StoredEnchantmentsImpl>() {
+                upgrade_enchantment(data.enchantment.to_mut(), enchantment, level);
             }
-            data.enchantment.to_mut().push((enchantment, level));
+        } else if let Some(data) = self.get_data_component_mut::<EnchantmentsImpl>() {
+            upgrade_enchantment(data.enchantment.to_mut(), enchantment, level);
         } else {
             self.set_data_component(EnchantmentsImpl {
                 enchantment: Cow::Owned(vec![(enchantment, level)]),
@@ -988,17 +1041,19 @@ impl ItemStack {
 
         // Process any additional data in the components compound
         if let Some(tag) = compound.get_compound("components") {
+            // Vanilla loads the rest of a stack with a component it does not know.
             for (name, data) in &tag.child_tags {
                 if let Some(name) = name.strip_prefix("!") {
-                    let id = DataComponent::try_from_name(name)?;
-                    if id.is_persistent() {
+                    if let Some(id) = DataComponent::try_from_name(name)
+                        && id.is_persistent()
+                    {
                         item_stack.patch.push((id, None));
                     }
-                } else {
-                    let id = DataComponent::try_from_name(name)?;
-                    if id.is_persistent() {
-                        item_stack.patch.push((id, Some(read_data(id, data)?)));
-                    }
+                } else if let Some(id) = DataComponent::try_from_name(name)
+                    && id.is_persistent()
+                    && let Some(value) = read_data(id, data)
+                {
+                    item_stack.patch.push((id, Some(value)));
                 }
             }
         }
@@ -1102,6 +1157,19 @@ mod tests {
     }
 
     #[test]
+    fn unknown_components_do_not_drop_the_stack() {
+        let mut components = NbtCompound::new();
+        components.put_compound("minecraft:hide_additional_tooltip", NbtCompound::new());
+        components.put_int("minecraft:max_stack_size", 1);
+        let mut nbt = stack_nbt(None);
+        nbt.put_compound("components", components);
+
+        let stack = ItemStack::read_item_stack(&nbt).expect("the stack should load");
+        assert_eq!(stack.patch.len(), 1);
+        assert_eq!(stack.get_max_stack_size(), 1);
+    }
+
+    #[test]
     fn count_accepts_any_numeric_tag() {
         let stack = ItemStack::read_item_stack(&stack_nbt(Some(NbtTag::Byte(5))));
         assert_eq!(stack.map(|stack| stack.item_count), Some(5));
@@ -1153,6 +1221,25 @@ mod tests {
         assert!(!used_up.are_items_and_components_equal(&coal));
         assert!(!coal.are_items_and_components_equal(&used_up));
         assert!(used_up.are_items_and_components_equal(ItemStack::EMPTY));
+    }
+
+    /// Vanilla `ItemStack.getComponents()` is empty for an empty stack, whatever id is left on it.
+    #[test]
+    fn consumed_stack_exposes_no_components() {
+        let mut seeds = ItemStack::new(1, &Item::WHEAT_SEEDS);
+        assert!(
+            seeds
+                .get_data_component::<crate::data_component_impl::CompostableImpl>()
+                .is_some()
+        );
+        seeds.decrement(1);
+        assert!(seeds.is_empty());
+        assert!(
+            seeds
+                .get_data_component::<crate::data_component_impl::CompostableImpl>()
+                .is_none()
+        );
+        assert!(!seeds.has_data_component(DataComponent::Compostable));
     }
 
     #[test]

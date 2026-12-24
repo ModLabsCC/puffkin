@@ -8,7 +8,6 @@ use crate::block::entities::jukebox::JukeboxBlockEntity;
 use pumpkin_data::BlockStateId;
 use pumpkin_data::block_properties::{ChestLikeProperties, ChestType, HorizontalFacing};
 use pumpkin_data::block_transformer::{get_unwaxed, get_waxed};
-use pumpkin_data::entity::EntityPose;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::sound::Sound;
 use pumpkin_data::tag::{self, Taggable};
@@ -210,7 +209,7 @@ impl Drop for LootEventDispatch {
 }
 
 /// Vanilla `RandomizableContainer.unpackLootTable`: fills the chest from its pending loot table once.
-fn unpack_loot_table(world: &World, entity: &Arc<dyn BlockEntity>, player: Option<&Player>) {
+pub(crate) fn unpack_loot_table(world: &World, entity: &dyn BlockEntity, player: Option<&Player>) {
     // Fired before the loot lock -> a handler reading this chest would unpack it again.
     // A cancel still clears the key, the chest just stays empty.
     // TODO let `LootGenerateEvent` carry the container, context and generated items so a plugin can edit the loot.
@@ -249,7 +248,7 @@ fn unpack_loot_table(world: &World, entity: &Arc<dyn BlockEntity>, player: Optio
 
 fn generate_chest_loot(
     world: &World,
-    entity: &Arc<dyn BlockEntity>,
+    entity: &dyn BlockEntity,
     player: Option<&Player>,
     loot_key: &str,
     seed: i64,
@@ -284,13 +283,13 @@ pub fn chest_container(
     state_id: BlockStateId,
     entity: &Arc<dyn BlockEntity>,
 ) -> Option<Arc<dyn Inventory>> {
-    unpack_loot_table(world, entity, None);
+    unpack_loot_table(world, entity.as_ref(), None);
     let this = entity.clone().get_container()?;
     let props = ChestLikeProperties::from_state_id(state_id);
     let other = connected_half(world, block, position, props)
         .and_then(|other_pos| world.get_block_entity(&other_pos))
         .and_then(|other| {
-            unpack_loot_table(world, &other, None);
+            unpack_loot_table(world, other.as_ref(), None);
             other.get_container()
         });
     Some(match other {
@@ -317,7 +316,7 @@ fn get_chest_comparator_output(args: &GetComparatorOutputArgs<'_>) -> Option<u8>
     // Vanilla reads every slot through `getItem`, which unpacks pending loot first.
     let second_chest = other_pos.and_then(|other_pos| args.world.get_block_entity(&other_pos));
     for entity in std::iter::once(&first_chest).chain(&second_chest) {
-        unpack_loot_table(args.world, entity, None);
+        unpack_loot_table(args.world, entity.as_ref(), None);
     }
 
     let first_inventory = first_chest.get_inventory()?;
@@ -356,7 +355,7 @@ fn get_chest_screen_handler_factory(
     // Both halves of a double chest are unpacked at once, like vanilla's CompoundContainer.
     if args.player.gamemode.load() != GameMode::Spectator {
         for entity in first_chest.iter().chain(&second) {
-            unpack_loot_table(args.world, entity, Some(args.player));
+            unpack_loot_table(args.world, entity.as_ref(), Some(args.player));
         }
     }
 
@@ -830,7 +829,7 @@ fn compute_chest_props(
     let player_facing = player.get_entity().get_horizontal_facing();
     let chest_facing = player_facing.opposite();
 
-    if player.get_entity().pose.load() == EntityPose::Crouching {
+    if player.get_entity().is_sneaking() {
         let Some(face) = face.to_horizontal_facing() else {
             return (ChestType::Single, chest_facing);
         };
@@ -955,5 +954,51 @@ impl ChestTypeExt for ChestType {
             Self::Left => Self::Right,
             Self::Right => Self::Left,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entity::ai::test_support;
+    use pumpkin_data::{dimension::Dimension, entity::EntityPose};
+    use pumpkin_world::chunk::ChunkData;
+
+    #[tokio::test]
+    async fn shift_extends_a_chest_while_flying() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Builder")?;
+        let chest = BlockPos::new(8, 64, 8);
+        world
+            .level
+            .loaded_chunks
+            .insert(chest.chunk_position(), ChunkData::empty_sync(0, 0));
+        let mut props = ChestLikeProperties::default(&Block::CHEST);
+        props.facing = HorizontalFacing::North;
+        world.set_block_state(
+            &chest,
+            props.to_state_id(&Block::CHEST),
+            BlockFlags::NOTIFY_ALL,
+        );
+        // Looking west, onto the east side of the chest.
+        player.get_entity().set_rotation(90.0, 60.0);
+        let place = || {
+            compute_chest_props(
+                &world,
+                &player,
+                &Block::CHEST,
+                &chest.add(1, 0, 0),
+                BlockDirection::West,
+            )
+        };
+        assert_eq!(place(), (ChestType::Single, HorizontalFacing::East));
+
+        // A flying player keeps the standing pose.
+        player.get_entity().set_sneaking(true);
+        assert_eq!(player.get_entity().pose.load(), EntityPose::Standing);
+        assert_eq!(place(), (ChestType::Right, HorizontalFacing::North));
+        Ok(())
     }
 }

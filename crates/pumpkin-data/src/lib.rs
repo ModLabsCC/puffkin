@@ -260,6 +260,16 @@ pub mod fluid;
 #[path = "generated/block.rs"]
 pub mod block_properties;
 
+#[cfg(feature = "block_set_type")]
+#[rustfmt::skip]
+#[path = "generated/block_set_type.rs"]
+pub mod block_set_type;
+
+#[cfg(feature = "wood_type")]
+#[rustfmt::skip]
+#[path = "generated/wood_type.rs"]
+pub mod wood_type;
+
 #[cfg(feature = "block")]
 #[rustfmt::skip]
 #[path = "generated/infested_blocks.rs"]
@@ -294,6 +304,9 @@ pub mod bedrock_voxel_shape;
 #[rustfmt::skip]
 #[path = "generated/tag.rs"]
 pub mod tag;
+
+#[cfg(feature = "tag")]
+pub mod loaded_tags;
 
 #[cfg(feature = "noise_router")]
 #[rustfmt::skip]

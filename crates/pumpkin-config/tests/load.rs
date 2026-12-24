@@ -50,6 +50,25 @@ fn a_config_with_the_former_name_stays_in_use() -> Result<(), Box<dyn std::error
 }
 
 #[test]
+fn an_update_keeps_the_file_name_and_the_other_values() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let legacy = dir.path().join("pumpkin.toml");
+    fs::write(&legacy, "default_level_name = \"old\"\n")?;
+
+    PumpkinConfig::update(dir.path(), |config| config.basic.white_list = true)?;
+    assert!(!dir.path().join("blazekin.toml").exists());
+    let config = PumpkinConfig::load(dir.path());
+    assert!(config.basic.white_list);
+    assert_eq!(config.basic.default_level_name, "old");
+
+    let invalid = "default_level_name = \"old\"\ntps = \"fast\"\n";
+    fs::write(&legacy, invalid)?;
+    assert!(PumpkinConfig::update(dir.path(), |config| config.basic.white_list = true).is_err());
+    assert_eq!(fs::read_to_string(&legacy)?, invalid);
+    Ok(())
+}
+
+#[test]
 fn invalid_values_do_not_reset_other_fields_in_the_same_table()
 -> Result<(), Box<dyn std::error::Error>> {
     let source = r#"

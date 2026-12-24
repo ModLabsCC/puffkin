@@ -1,7 +1,8 @@
+use std::sync::Arc;
+
 use pumpkin_data::{
     BlockDirection, BlockStateId,
     block_properties::CandleLikeProperties,
-    entity::EntityPose,
     fluid::Fluid,
     game_event::GameEvent,
     sound::{Sound, SoundCategory},
@@ -19,6 +20,7 @@ use crate::{
         can_support_center, registry::BlockActionResult,
     },
     entity::EntityBase,
+    world::World,
 };
 
 #[pumpkin_block_from_tag("minecraft:candles")]
@@ -45,19 +47,10 @@ impl BlockBehaviour for CandleBlock {
 
         if args.item_stack.is_empty() && args.player.may_build() && properties.lit {
             properties.lit = false;
-            args.world.set_block_state(
+            extinguish(
+                args.world,
                 args.position,
                 properties.to_state_id(args.block),
-                BlockFlags::NOTIFY_ALL,
-            );
-            args.world.play_sound(
-                Sound::BlockCandleExtinguish,
-                SoundCategory::Blocks,
-                &args.position.to_centered_f64(),
-            );
-            args.world.emit_game_event(
-                GameEvent::BlockChange.name(),
-                args.position.to_centered_f64(),
             );
             return BlockActionResult::Success;
         }
@@ -88,19 +81,10 @@ impl BlockBehaviour for CandleBlock {
         let mut properties = CandleLikeProperties::from_state_id(current_state.id);
         if properties.lit {
             properties.lit = false;
-            args.world.set_block_state(
+            extinguish(
+                args.world,
                 args.position,
                 properties.to_state_id(args.block),
-                BlockFlags::NOTIFY_ALL,
-            );
-            args.world.play_sound(
-                Sound::BlockCandleExtinguish,
-                SoundCategory::Blocks,
-                &args.position.to_centered_f64(),
-            );
-            args.world.emit_game_event(
-                GameEvent::BlockChange.name(),
-                args.position.to_centered_f64(),
             );
         }
     }
@@ -111,7 +95,7 @@ impl BlockBehaviour for CandleBlock {
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {
         let b = BlockAccessor::get_block(args.world, args.position);
-        args.player.get_entity().pose.load() != EntityPose::Crouching
+        !args.player.get_entity().is_sneaking()
             && CandleLikeProperties::from_state_id(args.state_id).candles < 4
             && args.block.id == b.id
     }
@@ -131,6 +115,14 @@ impl BlockBehaviour for CandleBlock {
         }
         args.state_id
     }
+}
+
+/// Vanilla `AbstractCandleBlock.extinguish`, given the same candle unlit.
+pub(crate) fn extinguish(world: &Arc<World>, position: &BlockPos, unlit: BlockStateId) {
+    world.set_block_state(position, unlit, BlockFlags::NOTIFY_ALL);
+    let center = position.to_centered_f64();
+    world.play_sound(Sound::BlockCandleExtinguish, SoundCategory::Blocks, &center);
+    world.emit_game_event(GameEvent::BlockChange.name(), center);
 }
 
 fn can_place_at(block_accessor: &dyn BlockAccessor, position: &BlockPos) -> bool {

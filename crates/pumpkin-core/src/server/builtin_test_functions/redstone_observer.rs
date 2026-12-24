@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pumpkin_data::{
     Block, BlockStateId,
-    block_properties::{Facing, ObserverLikeProperties, RedstoneWireLikeProperties},
+    block_properties::{
+        Facing, ObserverLikeProperties, RedstoneWireLikeProperties, StickyPistonLikeProperties,
+    },
 };
 use pumpkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use pumpkin_util::{
@@ -140,6 +142,54 @@ pub(super) async fn test_redstone_observer_pulse_length(
                 expect(&test, pulses.len() == 1 && pulses[0].1 == 2, || {
                     format!("expected one 2 tick pulse, got {pulses:?}")
                 })
+            }
+        })
+        .then_succeed();
+    Ok(())
+}
+
+/// Vanilla `PistonBaseBlock.triggerEvent` sends shape updates for the extended base and again
+/// when the base starts to retract.
+pub(super) async fn test_redstone_observer_sees_piston(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(5, 3, 4).await?;
+    test.build_floor(5, 4, &Block::STONE).await?;
+    let power = BlockPos::new(1, 1, 1);
+    let piston_pos = BlockPos::new(2, 1, 1);
+    let observer_pos = BlockPos::new(2, 1, 2);
+    let mut props = StickyPistonLikeProperties::default(&Block::PISTON);
+    props.facing = Facing::East;
+    props.extended = false;
+    let piston = test
+        .world()
+        .rotate_block_state(
+            props.to_state_id(&Block::PISTON),
+            test.placement().rotation(),
+        )
+        .await?;
+    test.set_block(&piston_pos, piston).await?;
+    test.set_block(&observer_pos, observer(&test, Facing::North).await?)
+        .await?;
+    let trace = record_powered(&test, observer_pos);
+
+    test.start_sequence()
+        .then_idle(2)
+        .then_execute(move |test| async move {
+            test.set_block_default(&power, &Block::REDSTONE_BLOCK).await
+        })
+        .then_idle(8)
+        .then_execute(move |test| async move { test.set_air(&power).await })
+        .then_idle(8)
+        .then_execute(move |test| {
+            let trace = snapshot(&trace);
+            async move {
+                let pulses = pulses(&trace);
+                expect(
+                    &test,
+                    pulses.len() == 2 && pulses.iter().all(|p| p.1 == 2),
+                    || format!("expected a 2 tick pulse for each piston move, got {pulses:?}"),
+                )
             }
         })
         .then_succeed();

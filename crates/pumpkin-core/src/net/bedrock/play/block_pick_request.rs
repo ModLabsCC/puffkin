@@ -2,62 +2,21 @@
 use super::*;
 
 impl BedrockClient {
-    #[allow(clippy::too_many_lines)]
     pub fn handle_block_pick_request(&self, player: &Arc<Player>, packet: &SBlockPickRequest) {
         if !player.can_interact_with_block_at(&packet.position, 1.0) {
             return;
         }
 
-        let world = player.world();
-        let block = world.get_block(&packet.position);
-
-        if block.item_id == 0 {
-            return;
-        }
-
-        let Some(item) = pumpkin_data::item::Item::from_id(block.item_id) else {
+        let Some(stack) = player.get_block_pick_result(&packet.position, packet.with_data) else {
             return;
         };
-        let stack = ItemStack::new(1, item);
-
-        let target_hotbar_slot = packet.max_slots as usize;
-        if target_hotbar_slot >= 9 {
+        let creative = player.gamemode.load() == GameMode::Creative;
+        if !player
+            .inventory
+            .pick_item(stack, creative, packet.max_slots as usize)
+        {
             return;
         }
-
-        let slot_with_stack = player.inventory().get_slot_with_stack(&stack);
-
-        if slot_with_stack != -1 {
-            if pumpkin_inventory::player::player_inventory::PlayerInventory::is_valid_hotbar_index(
-                slot_with_stack as usize,
-            ) {
-                if slot_with_stack as usize != target_hotbar_slot {
-                    let target_stack = player.inventory().get_stack(target_hotbar_slot);
-                    let source_stack = player.inventory().get_stack(slot_with_stack as usize);
-                    player
-                        .inventory()
-                        .set_stack(target_hotbar_slot, source_stack);
-                    player
-                        .inventory()
-                        .set_stack(slot_with_stack as usize, target_stack);
-                }
-            } else {
-                let target_stack = player.inventory().get_stack(target_hotbar_slot);
-                let source_stack = player.inventory().get_stack(slot_with_stack as usize);
-                player
-                    .inventory()
-                    .set_stack(target_hotbar_slot, source_stack);
-                player
-                    .inventory
-                    .set_stack(slot_with_stack as usize, target_stack);
-            }
-        } else if player.gamemode.load() == GameMode::Creative {
-            player.inventory.set_stack(target_hotbar_slot, stack);
-        } else {
-            return;
-        }
-
-        player.inventory.set_selected_slot(target_hotbar_slot as u8);
 
         // Send hotbar updates
         player.client.try_enqueue_packet_editioned(

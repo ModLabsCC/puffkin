@@ -337,8 +337,10 @@ impl ArrowEntity {
         }
     }
 
-    pub fn set_velocity_from_rotation(
+    /// Vanilla `Projectile.shootFromRotation`.
+    pub fn shoot_from_rotation(
         &self,
+        shooter: &Entity,
         pitch: f32,
         yaw: f32,
         roll: f32,
@@ -360,6 +362,10 @@ impl ArrowEntity {
             f64::from(speed),
             f64::from(divergence),
         );
+        let velocity = self.entity.velocity.load();
+        self.entity
+            .velocity
+            .store(velocity.add(&super::shooter_movement(shooter)));
     }
 
     pub fn set_velocity(&self, x: f64, y: f64, z: f64, power: f64, uncertainty: f64) {
@@ -696,23 +702,6 @@ impl EntityBase for ArrowEntity {
     }
 
     fn on_hit(&self, hit: ProjectileHit) {
-        let (hit_pos, hit_entity) = match hit {
-            ProjectileHit::Block { hit_pos, .. } => (hit_pos, None),
-            ProjectileHit::Entity {
-                ref entity,
-                hit_pos,
-                ..
-            } => (hit_pos, Some(entity.get_entity().entity_id)),
-        };
-        let hit_event = crate::plugin::api::events::entity::projectile_hit::ProjectileHitEvent::new(
-            self.entity.entity_id,
-            hit_pos,
-            hit_entity,
-        );
-        if let Some(server) = self.entity.world.load().server.upgrade() {
-            server.plugin_manager.fire_blocking(&server, hit_event);
-        }
-
         match hit {
             ProjectileHit::Block {
                 pos,
@@ -1620,6 +1609,111 @@ mod tests {
         assert!(!arrow.flight.is_in_ground());
         assert_eq!(arrow.flight.life.load(Ordering::Relaxed), 0);
         assert_eq!(arrow.flight.in_ground_time.load(Ordering::Relaxed), 599);
+
+        world.level.shutdown().await;
+        Ok(())
+    }
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cancelled_hit_passes_entities_and_keeps_blocks_from_reacting()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::{ArrowPickup, Entity, EntityBase, Ordering, ProjectileHit};
+        use crate::entity::ai::test_support::server;
+        use crate::entity::mob::Mob;
+        use crate::entity::passive::cow::CowEntity;
+        use crate::entity::projectile::{HitOutcome, hit_target_or_deflect_self};
+        use crate::plugin::api::events::EventPriority;
+        use crate::plugin::api::events::entity::projectile_hit::ProjectileHitEvent;
+        use crate::plugin::{BoxFuture, EventRwHandler};
+        use crate::server::Server;
+        use pumpkin_data::Enchantment;
+        use pumpkin_data::data_component_impl::EnchantmentsImpl;
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_data::{Block, BlockDirection};
+        use pumpkin_util::math::position::BlockPos;
+        use pumpkin_util::math::vector3::Vector3;
+        use pumpkin_world::chunk::ChunkData;
+        use pumpkin_world::world::BlockFlags;
+        use std::borrow::Cow;
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicUsize;
+
+        struct CancelHits(AtomicUsize);
+        impl EventRwHandler<ProjectileHitEvent> for CancelHits {
+            fn handle<'a>(
+                &'a self,
+                _: &'a Arc<Server>,
+                event: &'a mut ProjectileHitEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    self.0.fetch_add(1, Ordering::Relaxed);
+                    event.cancelled = true;
+                })
+            }
+        }
+
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let tnt = BlockPos::new(8, 64, 0);
+        world
+            .level
+            .loaded_chunks
+            .insert(tnt.chunk_position(), ChunkData::empty_sync(0, 0));
+        world.set_block_state(&tnt, Block::TNT.default_state.id, BlockFlags::NOTIFY_ALL);
+        let handler = Arc::new(CancelHits(AtomicUsize::new(0)));
+        server
+            .plugin_manager
+            .register_blocking(handler.clone(), EventPriority::Normal, None);
+
+        let cow = |x| {
+            CowEntity::new(Entity::new(
+                world.clone(),
+                Vector3::new(x, 64.0, 0.5),
+                &EntityType::COW,
+            ))
+        };
+        let shooter = cow(0.5);
+        let target = cow(3.5);
+        world.add_entity_silent(target.clone());
+        let mut crossbow = ItemStack::new(1, &Item::CROSSBOW);
+        crossbow.set_data_component(EnchantmentsImpl {
+            enchantment: Cow::Owned(vec![(&Enchantment::PIERCING, 1)]),
+        });
+        let arrow = ArrowEntity::new_shot_with_weapon(
+            Entity::new(
+                world.clone(),
+                Vector3::new(1.5, 64.5, 0.5),
+                &EntityType::ARROW,
+            ),
+            shooter.get_entity(),
+            &ItemStack::new(1, &Item::ARROW),
+            &crossbow,
+            ArrowPickup::Allowed,
+        );
+        arrow.entity.velocity.store(Vector3::new(4.0, 0.0, 0.0));
+        let health = target.get_mob_entity().living_entity.health.load();
+
+        arrow.tick(&arrow, &server);
+        assert_eq!(handler.0.load(Ordering::Relaxed), 1);
+        assert_eq!(target.get_mob_entity().living_entity.health.load(), health);
+        // Shot from the cow at 0.5, it ends up behind the one at 3.5.
+        assert!(arrow.entity.pos.load().x > 4.0);
+
+        arrow.set_on_fire_for(5.0);
+        let hit = ProjectileHit::Block {
+            pos: tnt,
+            face: BlockDirection::West,
+            hit_pos: Vector3::new(8.0, 64.5, 0.5),
+            normal: Vector3::new(-1.0, 0.0, 0.0),
+            world_border: false,
+        };
+        assert_eq!(
+            hit_target_or_deflect_self(&arrow, hit, &server),
+            HitOutcome::Hit
+        );
+        assert_eq!(handler.0.load(Ordering::Relaxed), 2);
+        assert_eq!(world.get_block(&tnt), &Block::TNT);
+        assert!(arrow.flight.is_in_ground());
 
         world.level.shutdown().await;
         Ok(())

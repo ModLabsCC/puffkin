@@ -43,6 +43,9 @@ pub struct LevelData {
     pub difficulty: Difficulty,
     #[serde(default)]
     pub difficulty_locked: bool,
+    /// Vanilla `PrimaryLevelData.initialized`: false until a new world has its spawn.
+    #[serde(rename = "initialized", default = "default_initialized")]
+    pub initialized: bool,
     #[serde(default)]
     pub last_played: i64,
     #[serde(default = "default_level_name")]
@@ -65,6 +68,9 @@ pub struct LevelData {
     pub level_version: i32,
     #[serde(rename = "map_id", default)]
     pub map_id: i32,
+    /// Ticks the world has run (the game time). Unlike `day_time` it never jumps.
+    #[serde(default)]
+    pub time: i64,
 
     /// World border from before every dimension got its own `data/minecraft/world_border.dat`.
     #[serde(skip)]
@@ -85,10 +91,10 @@ pub struct LevelData {
     #[serde(skip_serializing, default)]
     pub day_time: i64,
 
-    /// Remaining ticks of forced-clear weather.
+    /// Weather of the overworld.
     /// Persisted to `data/minecraft/weather.dat`.
-    #[serde(rename = "clearWeatherTime", skip_serializing, default)]
-    pub clear_weather_time: i32,
+    #[serde(skip)]
+    pub weather: data_files::WeatherData,
 
     /// Persisted to `data/minecraft/wandering_trader.dat`.
     #[serde(
@@ -143,6 +149,9 @@ fn default_data_packs() -> DataPacks {
 }
 const fn default_difficulty() -> Difficulty {
     DEFAULT_DIFFICULTY
+}
+const fn default_initialized() -> bool {
+    true
 }
 fn default_level_name() -> String {
     DEFAULT_LEVEL_NAME.to_string()
@@ -544,6 +553,7 @@ impl LevelData {
             data_version: MAXIMUM_SUPPORTED_WORLD_DATA_VERSION,
             difficulty: DEFAULT_DIFFICULTY,
             difficulty_locked: false,
+            initialized: true,
             last_played: -1,
             level_name: DEFAULT_LEVEL_NAME.to_string(),
             spawn_dimension: DEFAULT_SPAWN_DIMENSION.to_string(),
@@ -556,11 +566,12 @@ impl LevelData {
             level_version: MAXIMUM_SUPPORTED_LEVEL_VERSION,
             map_id: 0,
             legacy_world_border: data_files::WorldBorderData::default(),
+            time: 0,
             // fields now in data/minecraft/*.dat
             game_rules: GameRuleRegistry::default(),
             world_gen_settings: WorldGenSettings::new(seed),
             day_time: 0,
-            clear_weather_time: -1,
+            weather: data_files::WeatherData::default(),
             wandering_trader_spawn_delay: data_files::DEFAULT_WANDERING_TRADER_SPAWN_DELAY,
             wandering_trader_spawn_chance: data_files::DEFAULT_WANDERING_TRADER_SPAWN_CHANCE,
         }
@@ -584,6 +595,7 @@ impl LevelData {
         let spawn_pos = generator.find_spawn_position();
         data.spawn_x = spawn_pos.0.x;
         data.spawn_z = spawn_pos.0.z;
+        data.initialized = false;
         data
     }
 
