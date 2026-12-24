@@ -355,7 +355,8 @@ wasmtime = { version = "51.0.1", default-features = false, features = [
     "cache",
     "cranelift",
     "gc",
-    "gc-drc",
+    "gc-copying",
+    "parallel-compilation",
     "threads",
     "std",
 ] }
