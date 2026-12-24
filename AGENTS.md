@@ -1,17 +1,17 @@
-# Working on Blazekin
+# Working on Puffkin
 
-Blazekin is developed entirely with AI. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and the task instructions. The same quality and evidence standards apply to every change.
+Puffkin is developed entirely with AI. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and the task instructions. The same quality and evidence standards apply to every change.
 
 ## Project
 
-Blazekin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. The project is being renamed to Puffkin: name new crates `puffkin-*`, and leave the existing `pumpkin-*` crates as they are until they are renamed together. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
+Puffkin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from Pumpkin any more. [UPSTREAM.md](UPSTREAM.md) says where it left off. Name new crates `puffkin-*`, and leave the existing `pumpkin-*` crates as they are until they are renamed together. The project was called Blazekin until 2026-12-24. That name stays only where running servers, settings and worlds from before need it. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
 
 Things worth knowing before you start:
 
 - The server only speaks the newest Java protocol, `CURRENT_MC_VERSION` in `crates/pumpkin-data/src/generated/packet.rs`. `puffkin-java-multiversion` translates the packets of older clients at the connection, so game code never checks a client's version. A plugin can still translate a version itself. Bedrock has a separate implementation that is still in progress.
 - Game logic (block, item, entity and AI behaviour) runs synchronously inside the tick. Networking, disk I/O, plugins and events are async on Tokio. CPU-heavy work such as chunk generation and lighting runs on Rayon.
 - Chunk loading, world generation, lighting and saves live in `pumpkin-world`.
-- Blazekin deliberately differs from vanilla in a few places. The most important one is that the player's own movement is client authoritative. A change that is correct against the Java code can still break an assumption like that, so check how Blazekin already handles the thing you're touching.
+- Puffkin deliberately differs from vanilla in a few places. The most important one is that the player's own movement is client authoritative. A change that is correct against the Java code can still break an assumption like that, so check how Puffkin already handles the thing you're touching.
 
 ## Layout
 
@@ -26,9 +26,9 @@ Some directories have their own `AGENTS.md` with details for that area. Read it 
 
 ## Skills
 
-Task-specific skills live in `.agents/skills/`. Always read `.agents/skills/blazekin-contributing/SKILL.md` first for any task in this repo, no exceptions, then read any domain skill that applies before changing code:
+Task-specific skills live in `.agents/skills/`. Always read `.agents/skills/puffkin-contributing/SKILL.md` first for any task in this repo, no exceptions, then read any domain skill that applies before changing code:
 
-- `.agents/skills/blazekin-contributing/SKILL.md` covers common pitfalls, testing and review.
+- `.agents/skills/puffkin-contributing/SKILL.md` covers common pitfalls, testing and review.
 - `.agents/skills/pumpkin-mob-parity/SKILL.md`: mob parity workflow, trackers (`references/tracker-format.md`), Brain/Goal AI, mounts and entity islands.
 - `.agents/skills/pumpkin-block-parity/SKILL.md`: block placement, survival, shape/neighbour updates, redstone, block entities and drops.
 - `.agents/skills/pumpkin-item-parity/SKILL.md`: item use paths, data components, hands, durability, dispensers and projectiles.
@@ -55,16 +55,16 @@ Vanilla defines observable behavior and outcomes, not a required internal algori
 - Check who else calls the code you changed. Shared entity, world and networking code has many callers, and a fix that's right for one of them can change the others.
 - Know what the client simulates. The client predicts some state itself, so sending the server's copy back to the same player fights the prediction. Check who vanilla actually sends each update to.
 - Translate values, don't copy the numbers. Flags, levels and enums have Pumpkin equivalents, and they don't always have the same numeric values as vanilla. Look up the Pumpkin constant instead of pasting the Java literal.
-- Check the current Blazekin implementation and related local work before duplicating a feature.
+- Check the current Puffkin implementation and related local work before duplicating a feature.
 
 If you couldn't check part of a port against vanilla, say which part in the PR.
 
 ## Game data and constants
 
-Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `pumpkin-data`, which is generated from the JSON in `assets/`. That JSON is produced by the [Extractor](https://github.com/Pumpkin-MC/Extractor), a Fabric mod that dumps data from the running game. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
+Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `pumpkin-data`, which is generated from the JSON in `assets/`. That JSON came from Pumpkin's Extractor, a Fabric mod that dumps data from the running game. We no longer use it. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
 
 - If the value is in `assets/` but not generated yet, extend `tools/pumpkin-codegen` and regenerate.
-- If extraction needs to change, document the missing data. Keep any extraction work private.
+- If a value is missing from `assets/`, take it from Mojang's [official server jar](#getting-the-source), keep the shape of the JSON that is there, and say in the PR how you got it.
 - Values that vanilla hardcodes as `static final` constants in Java code stay as named Rust constants, using the Java name. Don't try to extract those.
 - Don't guess engine values either, like a world height or a dimension's limits. Datapacks can change them, so read them from where the game defines them.
 
@@ -159,7 +159,7 @@ Read the diff the way a maintainer would. Check three things:
 
 ## Scope
 
-Preserve unrelated work. Keep changes focused and avoid incidental lockfile or generated-file churn. Use the requested branch or base new work on Blazekin main. Check the starting commit before editing.
+Preserve unrelated work. Keep changes focused and avoid incidental lockfile or generated-file churn. Use the requested branch or base new work on Puffkin main. Check the starting commit before editing.
 
 ## Checking your work
 
@@ -226,8 +226,8 @@ ls assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance | grep -i
 grep -rli hopper crates/pumpkin-core/src/server/builtin_test_functions
 
 # Run a selection, then everything
-cargo run --locked --bin blazekin -- --tests "pumpkin:*hopper*" --packs assets/tests/worldgen-datapacks
-cargo run --locked --bin blazekin -- --tests --packs assets/tests/worldgen-datapacks
+cargo run --locked --bin puffkin -- --tests "pumpkin:*hopper*" --packs assets/tests/worldgen-datapacks
+cargo run --locked --bin puffkin -- --tests --packs assets/tests/worldgen-datapacks
 ```
 
 - Each run takes one name or `*` pattern, so use several runs for several patterns. Runs at the same time each need their own `--universe <folder>`, because a run replaces that folder.
@@ -245,6 +245,6 @@ Find the cause and prove the gain with `pumpkin-perf`. [PROFILING.md](PROFILING.
 
 ## GitHub workflow
 
-Work in the private `ModLabsCC/blazekin` repository. Treat Pumpkin as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
+Work in the private `ModLabsCC/puffkin` repository. Treat Pumpkin as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
 
 Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) when opening a PR. Report what changed, checks performed, limitations and any compatibility impact. Do not claim a review, play test or recording that did not happen.

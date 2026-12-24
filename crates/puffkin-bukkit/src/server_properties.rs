@@ -6,9 +6,9 @@ use pumpkin_core::server::Server;
 use pumpkin_util::{text::TextComponent, translation::Locale};
 
 const FILE: &str = "server.properties";
-const HEADER: &str = "# For Bukkit plugins. Blazekin sets the values below from its own config.\n";
+const HEADER: &str = "# For Bukkit plugins. Puffkin sets the values below from its own config.\n";
 
-/// Sets what Blazekin decides and leaves the other lines of a file that is there as they are.
+/// Sets what Puffkin decides and leaves the other lines of a file that is there as they are.
 pub fn write(server: &Server) -> io::Result<()> {
     let old = match fs::read(FILE) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,

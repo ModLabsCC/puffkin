@@ -9,7 +9,7 @@ if [ "$(uname -sm)" != 'Linux x86_64' ]; then
 fi
 
 # Jenkins empties the workspace before each build, so the cache lives outside it.
-cache="$HOME/.cache/blazekin-ci"
+cache="$HOME/.cache/puffkin-ci"
 out="$PWD/target/jenkins"
 mkdir -p "$cache" "$out"
 

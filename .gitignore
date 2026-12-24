@@ -114,6 +114,7 @@ data/*
 /assets/java_multiversion/datapacks/
 
 # project's configurations
+puffkin.toml
 blazekin.toml
 pumpkin.toml
 nethernet-key.der

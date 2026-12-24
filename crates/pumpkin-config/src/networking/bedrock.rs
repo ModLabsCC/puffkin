@@ -155,7 +155,7 @@ impl Default for BedrockConfig {
             view_distance,
             simulation_distance,
             compression: CompressionConfig::default(),
-            motd: "A Blazekin server".to_string(),
+            motd: "A Puffkin server".to_string(),
             username_prefix: String::new(),
             replace_username_spaces: true,
             authentication: BedrockAuthenticationConfig::default(),

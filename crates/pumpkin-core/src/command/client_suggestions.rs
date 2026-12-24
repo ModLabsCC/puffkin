@@ -498,7 +498,7 @@ mod tests {
     };
 
     use arc_swap::ArcSwap;
-    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
     use pumpkin_data::packet::CURRENT_MC_VERSION;
     use pumpkin_protocol::{
         ConnectionState,
@@ -613,14 +613,7 @@ mod tests {
         };
         let mut advanced = AdvancedConfiguration::default();
         advanced.networking.bedrock.online_mode = false;
-        let server = Server::new(
-            basic,
-            advanced,
-            TelemetryConfig::default(),
-            VanillaData::default(),
-            vec![],
-        )
-        .await?;
+        let server = Server::new(basic, advanced, VanillaData::default(), vec![]).await?;
         let world = server.worlds.load().first().cloned().ok_or("No world")?;
         let (transport, peer) = tokio::io::duplex(65536);
         let (read, write) = tokio::io::split(transport);

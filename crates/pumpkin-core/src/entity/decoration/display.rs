@@ -731,7 +731,7 @@ impl EntityBase for BlockDisplayEntity {
                 .ok()
                 .and_then(|entry| BlockStateResolver::resolve_simple(&entry))
                 .map(|state| state.id),
-            // Earlier Blazekin worlds stored the raw registry id.
+            // Earlier Puffkin worlds stored the raw registry id.
             Some(NbtTag::Int(raw)) => display_state_id(*raw),
             _ => None,
         }

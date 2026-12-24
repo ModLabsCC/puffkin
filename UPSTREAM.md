@@ -1,15 +1,15 @@
 # Upstream record
 
-Blazekin started from [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin) and is becoming a hard fork. This file records the last state both projects shared: the last Pumpkin commit, the pull requests Blazekin took over, and what it left behind. It describes 2026-12-24 and is not updated for later Pumpkin changes.
+Puffkin, called Blazekin until 2026-12-24, is a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin). Nothing is merged from Pumpkin any more, and there is no `upstream` remote. This file records the last state both projects shared: the last Pumpkin commit, the pull requests Puffkin took over, and what it left behind. It describes 2026-12-24 and is not updated for later Pumpkin changes.
 
 ## Where we left off
 
 | | Commit | Date |
 | :-- | :-- | :-- |
-| Blazekin started from | [`c0763a5a3c7e804148ee133fef6ce48b6b2dc11c`](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) | 2026-12-22 |
+| Puffkin started from | [`c0763a5a3c7e804148ee133fef6ce48b6b2dc11c`](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) | 2026-12-22 |
 | **Last Pumpkin commit merged** | [`67a5f7408ebb43da3e7695bf2e9dbd81e1a73f3a`](https://github.com/Pumpkin-MC/Pumpkin/commit/67a5f7408ebb43da3e7695bf2e9dbd81e1a73f3a), `fix(datapack): join mcfunction lines ending in backslash` | 2026-12-23 |
-| Merged into Blazekin by | `5573bdf2a9ce40119545cc9af9ca86dde9ec8bc9` | 2026-12-23 |
-| On our `main` since | `8dd31217f835041193ed21a4bbab010abd8c3eaf` (Blazekin pull request 4) | 2026-12-24 |
+| Merged into Puffkin by | `5573bdf2a9ce40119545cc9af9ca86dde9ec8bc9` | 2026-12-23 |
+| On our `main` since | `8dd31217f835041193ed21a4bbab010abd8c3eaf` (Puffkin pull request 4) | 2026-12-24 |
 
 The whole Pumpkin history up to that commit is part of ours, so authors and licenses stay traceable without the Pumpkin repository.
 
@@ -27,7 +27,7 @@ Two useful commands:
 # Find the port of one pull request
 git log --grep "upstream PR 5005)"
 
-# List everything Blazekin added after the last Pumpkin commit
+# List everything Puffkin added after the last Pumpkin commit
 git log --no-merges 67a5f7408..main
 ```
 
@@ -52,7 +52,7 @@ Pumpkin merged these 14 pull requests between our starting point and the last me
 | [5347](https://github.com/Pumpkin-MC/Pumpkin/pull/5347) | fix(block): match vanilla brushing for suspicious sand and gravel | Megalith | `37c8488d3` |
 | [4795](https://github.com/Pumpkin-MC/Pumpkin/pull/4795) | fix(datapack): join mcfunction lines ending in backslash | Ewan Croft | `67a5f7408` |
 
-Blazekin does not print the console art from 5349.
+Puffkin does not print the console art from 5349.
 
 ## Ported pull requests
 
@@ -232,7 +232,7 @@ These ports took only part of the pull request or solve it in another way. The l
 | [4323](https://github.com/Pumpkin-MC/Pumpkin/pull/4323) | fix(text): accept legacy clickEvent and hoverEvent from pre-1.21.5 datapacks | Contradicts vanilla, which reads only `click_event` and `hover_event`. |
 | [4334](https://github.com/Pumpkin-MC/Pumpkin/pull/4334) | fix(item): read styled lore and item names given as SNBT in item arguments | Styled lore and names in item arguments already work here. |
 | [4476](https://github.com/Pumpkin-MC/Pumpkin/pull/4476) | fix(plugin): run wasm scheduled tasks inside the server tick | The tick would wait without limit for every scheduled guest task, so one slow plugin could freeze the server. |
-| [4732](https://github.com/Pumpkin-MC/Pumpkin/pull/4732) | fix(wasm): refresh open plugin GUI windows right after gui.set-item/clear-items | Changes only the v0.1 plugin host, which Blazekin removed. |
+| [4732](https://github.com/Pumpkin-MC/Pumpkin/pull/4732) | fix(wasm): refresh open plugin GUI windows right after gui.set-item/clear-items | Changes only the v0.1 plugin host, which Puffkin removed. |
 | [4738](https://github.com/Pumpkin-MC/Pumpkin/pull/4738) | fix(block): send eyeblossom transform particle with trail options | Already in Pumpkin's `master` through `c4db2ca1f`. |
 | [4739](https://github.com/Pumpkin-MC/Pumpkin/pull/4739) | fix(world): send explosion knockback to players | Built on the 26.3 packet layout. `1d7c099a9` fixes the remaining explosion knockback bug in our own way. |
 | [5047](https://github.com/Pumpkin-MC/Pumpkin/pull/5047) | fix(plugin): avoid blocking runtime workers during event dispatch | The claimed problem does not exist, and the change could deadlock nested plugin calls. |
@@ -244,7 +244,7 @@ These ports took only part of the pull request or solve it in another way. The l
 
 ## Not reviewed in detail
 
-Nobody checked the code of these pull requests against Blazekin or vanilla, so being listed here does not mean that they are wrong.
+Nobody checked the code of these pull requests against Puffkin or vanilla, so being listed here does not mean that they are wrong.
 
 ### Region scheduler
 
@@ -271,7 +271,7 @@ Left out on purpose. It is a large stack of connected pull requests that changes
 
 ### Monitoring
 
-Left out on purpose. Blazekin has its own profiler, see [PROFILING.md](PROFILING.md).
+Left out on purpose. Puffkin has its own profiler, see [PROFILING.md](PROFILING.md).
 
 | Pull request | Title |
 | --: | :-- |
@@ -300,7 +300,7 @@ Left out on purpose. They are drafts, belong to a v0.3 API or generate the whole
 
 ### Overlap with our own work
 
-Blazekin has its own changes in the same area. Compare before taking anything.
+Puffkin has its own changes in the same area. Compare before taking anything.
 
 | Pull request | Title | Ours |
 | --: | :-- | :-- |
@@ -376,9 +376,9 @@ These are the first place to look for more fixes and features.
 
 ## Pumpkin commits after the last merge
 
-Pumpkin's `master` had 12 more commits when this file was written, up to `2abfd3266a6f3f47ec55e1a51ec09024f5e3c10a`. None of them are merged. Blazekin has eight of the changes through its own ports.
+Pumpkin's `master` had 12 more commits when this file was written, up to `2abfd3266a6f3f47ec55e1a51ec09024f5e3c10a`. None of them are merged. Puffkin has eight of the changes through its own ports.
 
-| Pull request | Title | Pumpkin commit | In Blazekin |
+| Pull request | Title | Pumpkin commit | In Puffkin |
 | --: | :-- | :-- | :-- |
 | [5359](https://github.com/Pumpkin-MC/Pumpkin/pull/5359) | fix(nbt): propagate serialization errors to prevent truncated saves | `e3d25c537` | `b7f8ccc62`, with a difference |
 | [5360](https://github.com/Pumpkin-MC/Pumpkin/pull/5360) | fix(world): retry failed region flushes when chunk hashes match | `219fb1a1c` | `4ef0cc7c8` |

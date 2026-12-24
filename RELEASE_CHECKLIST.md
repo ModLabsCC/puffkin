@@ -1,8 +1,8 @@
-# Blazekin release and hosting checklist
+# Puffkin release and hosting checklist
 
 **Checkpoint · 22 December 2026 · Experimental**
 
-Keep this build on disposable worlds or internal copies with a known restore path. Use BlazeFolia for customers who depend on Bukkit, Paper or Folia plugins. Blazekin [runs Bukkit plugins](README.md#bukkit-plugins) with an incomplete API, so test each plugin first. It is the candidate for lightweight SMPs and events using its supported native and Wasm APIs.
+Keep this build on disposable worlds or internal copies with a known restore path. Use BlazeFolia for customers who depend on Bukkit, Paper or Folia plugins. Puffkin [runs Bukkit plugins](README.md#bukkit-plugins) with an incomplete API, so test each plugin first. It is the candidate for lightweight SMPs and events using its supported native and Wasm APIs.
 
 [Hosting measurements](benchmarks/2026-12-22-hosting.md) · [Recorded samples](benchmarks/2026-12-22-hosting.json) · [Reproduction guide](benchmarks/README.md)
 
@@ -32,7 +32,7 @@ The figures above describe local prototypes. The final scheduling thresholds and
 
 ## Checks at this checkpoint
 
-The code at [`138c0eb92`](https://github.com/ModLabsCC/blazekin/commit/138c0eb92c639a6b95e38dea21f2043a2eef2cc6) passed 2,120 release-mode library tests across core (1,449), protocol (225) and world (446). The TNT chain benchmark was ignored by design. The packet test compared individual frames with packed updates at three compression thresholds and checked that queued byte reservations returned to zero.
+The code at [`138c0eb92`](https://github.com/ModLabsCC/puffkin/commit/138c0eb92c639a6b95e38dea21f2043a2eef2cc6) passed 2,120 release-mode library tests across core (1,449), protocol (225) and world (446). The TNT chain benchmark was ignored by design. The packet test compared individual frames with packed updates at three compression thresholds and checked that queued byte reservations returned to zero.
 
 Formatting and Clippy passed for the affected code. Cargo flagged a future Rust incompatibility in `proc-macro-error2` 2.0.1. Two standalone trim tests passed. The dedicated server still needs an end-to-end check of memory recovery under load.
 
@@ -46,7 +46,7 @@ Formatting and Clippy passed for the affected code. Cargo flagged a future Rust 
 - [ ] Interrupt a disposable server during generation and save. Test a full disk and write errors. Restore a backup and document recovery and rollback before opening persistent worlds.
 - [ ] Test real Java clients in survival near the ground, with authentication, encryption, compression, slow connections, packet loss and disconnects mid-batch. Verify no packet reordering, missed observations, leaked pending bytes or stale player tracking.
 - [ ] Exercise native and Wasm plugins that observe, cancel and transform outgoing packets, rewrite legacy versions, change worlds and persist data. Publish a tested version and plugin compatibility matrix.
-- [ ] Review upstream fixes, dependency risks, third-party notices and distribution requirements. Keep private changes inside the private repository.
+- [ ] Review dependency risks, third-party notices and distribution requirements. Keep private changes inside the private repository.
 - [x] Add [versioned vanilla recording, replay and seeded tests](tools/parity/README.md) for circuits, hopper timing, displays and interaction history.
 - [ ] Before release, replay both suites on the candidate and run fresh randomized comparisons. Expand coverage to cross-chunk tick order, restarts and client-visible display metadata.
 
@@ -64,7 +64,7 @@ Formatting and Clippy passed for the affected code. Cargo flagged a future Rust 
 
 ### Before a private pilot
 
-- [ ] **Choose the engine at creation.** Offer a validated Blazekin SMP preset and a separate BlazeFolia preset for Java plugins. Explain world-format and plugin restrictions before creation. Require a tested conversion and backup before switching engines.
+- [ ] **Choose the engine at creation.** Offer a validated Puffkin SMP preset and a separate BlazeFolia preset for Java plugins. Explain world-format and plugin restrictions before creation. Require a tested conversion and backup before switching engines.
 - [ ] **Isolate every tenant.** Give each a separate identity, writable world directory, ports, resource and disk limits. Restrict filesystem and network access. Keep untrusted native plugins off shared hosts.
 - [ ] **Budget for bursts.** Measure cgroup memory, page cache, CPU throttling, save queues and disk latency. Reserve capacity for simultaneous starts and exploration. Use fleet PSS to estimate sharing and cgroup peaks to set individual limits.
 - [ ] **Protect busy neighbors.** Limit concurrent world generation, uploads and restores per node. Queue bursts fairly. Test one noisy tenant alongside latency-sensitive servers and measure the other tenants' p99 tick times.
@@ -81,4 +81,4 @@ Formatting and Clippy passed for the affected code. Cargo flagged a future Rust 
 
 ## Reference ideas
 
-[Horizon](https://github.com/horizon-rust/horizon/blob/HEAD/docs/performance/server-benchmarks.md) helped shape the travel metric. [Soulshale](https://github.com/hthoene/soulshale/blob/HEAD/crates/soulshale-chunk/src/light.rs) and [Calcite](https://github.com/tinuxongit/calcite/blob/HEAD/crates/lighting/src/data_layer.rs) are useful references for uniform light storage. Blazekin already handles uniform light, so profile mixed sections before changing them. [Valence](https://github.com/valence-rs/valence/blob/HEAD/crates/valence_server/src/layer/chunk/loaded.rs) illustrates cached chunk initialization packets. The [Rust server directory](https://dayssincelastrustmcserver.com/) links other implementations to investigate.
+[Horizon](https://github.com/horizon-rust/horizon/blob/HEAD/docs/performance/server-benchmarks.md) helped shape the travel metric. [Soulshale](https://github.com/hthoene/soulshale/blob/HEAD/crates/soulshale-chunk/src/light.rs) and [Calcite](https://github.com/tinuxongit/calcite/blob/HEAD/crates/lighting/src/data_layer.rs) are useful references for uniform light storage. Puffkin already handles uniform light, so profile mixed sections before changing them. [Valence](https://github.com/valence-rs/valence/blob/HEAD/crates/valence_server/src/layer/chunk/loaded.rs) illustrates cached chunk initialization packets. The [Rust server directory](https://dayssincelastrustmcserver.com/) links other implementations to investigate.

@@ -29,7 +29,7 @@ use crate::plugin::loader::PluginLoader;
 use crate::plugin::server::server_command::ServerCommandEvent;
 use crate::server::{Server, ticker::Ticker};
 use plugin::server::server_load::{LoadType, ServerLoadEvent};
-use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
 use pumpkin_data::dimension::Dimension;
 use pumpkin_util::text::TextComponent;
 use pumpkin_util::text::color::{Color, NamedColor};
@@ -71,8 +71,6 @@ pub mod logging;
 pub mod net;
 pub mod plugin;
 pub mod server;
-pub mod telemetry;
-pub mod update_checker;
 pub mod world;
 
 pub struct LoggingConfig {
@@ -336,19 +334,12 @@ impl PumpkinServer {
     pub async fn new(
         basic_config: BasicConfiguration,
         advanced_config: AdvancedConfiguration,
-        telemetry_config: TelemetryConfig,
         vanilla_data: VanillaData,
         plugin_loaders: Vec<Arc<dyn PluginLoader>>,
         standalone: bool,
     ) -> Result<Self, ServerSetupError> {
-        let server = Server::new(
-            basic_config,
-            advanced_config,
-            telemetry_config,
-            vanilla_data,
-            plugin_loaders,
-        )
-        .await?;
+        let server =
+            Server::new(basic_config, advanced_config, vanilla_data, plugin_loaders).await?;
 
         let result = Self::setup(server.clone(), standalone).await;
         if result.is_err() {
@@ -562,8 +553,6 @@ impl PumpkinServer {
             .fire(&self.server, ServerLoadEvent::new(LoadType::Startup))
             .await;
 
-        self.server.start_telemetry();
-        self.server.start_update_checker();
         self.server.management_hub.broadcast_server_started();
 
         #[cfg(target_os = "linux")]

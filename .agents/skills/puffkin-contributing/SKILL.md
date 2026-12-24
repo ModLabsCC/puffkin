@@ -1,17 +1,17 @@
 ---
-name: blazekin-contributing
-description: "Develop and review changes in ModLabsCC/blazekin. Use for code, documentation, performance work, testing, merges and GitHub tasks in the private Blazekin repository."
+name: puffkin-contributing
+description: "Develop and review changes in ModLabsCC/puffkin. Use for code, documentation, performance work, testing, merges and GitHub tasks in the private Puffkin repository."
 ---
 
-# Working on Blazekin
+# Working on Puffkin
 
-Read the root `AGENTS.md` and applicable directory guides. Blazekin uses AI throughout development. Apply the same review and verification standards to all work.
+Read the root `AGENTS.md` and applicable directory guides. Puffkin uses AI throughout development. Apply the same review and verification standards to all work.
 
-Keep changes in private `ModLabsCC/blazekin`. Follow the task authorization for commits, pushes, PRs, reviews and issue updates. Respect branch protections and never publish private code to upstream repositories.
+Keep changes in private `ModLabsCC/puffkin`. Follow the task authorization for commits, pushes, PRs, reviews and issue updates. Respect branch protections and never publish private code to Pumpkin's repositories.
 
 ## Before you start
 
-- Check the working tree and relevant Blazekin issues or branches for conflicting changes. Preserve unrelated work.
+- Check the working tree and relevant Puffkin issues or branches for conflicting changes. Preserve unrelated work.
 - Use the requested base or `origin/main`. Record the starting revision for comparisons.
 - Find the closest existing code that does something similar and follow its structure.
 - For gameplay parity, verify behaviour against the matching vanilla source.
@@ -41,13 +41,13 @@ Parity means the same observable outcome: results, side effects, events, packets
 - **Keep the order.** For every early return, list what already happened before it and compare with where vanilla does each step. Fire events after the checks that can still fail.
 - **Do not add behaviour vanilla does not have.** Extra guards, extra state resets on secondary paths, time budgets, wider searches or "safety" checks are all observable. Leave them out unless the PR explains the bug they fix. Review bot suggestions get the same check: a suggested fix that departs from vanilla is wrong even when it looks safer.
 - **Copy the exact math and geometric bounds.** Same clamping or lack of it, same random distribution, same bit layout, same float width. For collision or support approximations, match the exact axes and margins vanilla tests instead of inflating every axis.
-- **Translate constants.** Flags, enums and levels have Blazekin equivalents with different values. Look them up instead of pasting Java literals.
+- **Translate constants.** Flags, enums and levels have Puffkin equivalents with different values. Look them up instead of pasting Java literals.
 - **Know what the client does.** Check client-side branches in vanilla. Do not send what the client already produces from synced data (in vanilla `Level.addParticle` is a no-op on `ServerLevel` while `ServerLevel.sendParticles` broadcasts; sending client-only particles from the server duplicates them), and remember that missing server logic often shows up as a client correction.
-- **Do implicit work explicitly.** Vanilla calls can have side effects Blazekin's equivalents do not (loading chunks, firing updates). Code that depends on them must do them itself.
+- **Do implicit work explicitly.** Vanilla calls can have side effects Puffkin's equivalents do not (loading chunks, firing updates). Code that depends on them must do them itself.
 
-## Verify Blazekin API semantics before calling
+## Verify Puffkin API semantics before calling
 
-Blazekin helpers do not always match the assumptions their names suggest. Check the implementation before relying on one:
+Puffkin helpers do not always match the assumptions their names suggest. Check the implementation before relying on one:
 
 - **Trait defaults can be silent no-ops.** Before calling a trait method that has a default implementation (for example `EntityBase::get_gravity`), grep all implementations to confirm the concrete types in scope actually override it instead of silently returning `0.0` or `false`.
 - **Unloaded chunks read as air.** `World::get_block_state` returns air for unloaded chunks instead of loading them. Guard with `has_chunks_at` whenever an air result triggers breaking, falling, floating kicks, or spawning.
@@ -59,7 +59,7 @@ Blazekin helpers do not always match the assumptions their names suggest. Check 
 
 ## Shared behaviour belongs in shared code
 
-Before writing behaviour inside one mob, block or item, find where vanilla defines it. If vanilla puts it on a base class, a shared goal, the navigator or the packet handler, put it there in Blazekin, and check what that changes for everything else that uses it. If that is too big for the PR, leave it out and note the gap. Do not add another copy.
+Before writing behaviour inside one mob, block or item, find where vanilla defines it. If vanilla puts it on a base class, a shared goal, the navigator or the packet handler, put it there in Puffkin, and check what that changes for everything else that uses it. If that is too big for the PR, leave it out and note the gap. Do not add another copy.
 
 When two or more types from the same vanilla base class repeat the same overrides, move them into a shared base struct, helper, or trait default instead of copying per type.
 
@@ -84,12 +84,12 @@ Search `pumpkin-core` and `pumpkin-data` before writing any enum, helper, math r
 ## Data, tags and properties
 
 - Gameplay values come from `pumpkin-data`, generated from the extracted vanilla data in `assets/`. If a value is there but not generated, extend the codegen.
-- For missing data, check the [Extractor](https://github.com/Pumpkin-MC/Extractor) and document the extraction needed. Keep changes private.
+- For missing data, follow "Game data and constants" in `AGENTS.md`. Pumpkin's Extractor is no longer used.
 - The one exception is a value that has not changed across many years of versions, belongs to a small closed set, and that vanilla writes as a literal (not something datapacks can change). That can stay a named constant. Say in the PR why it was not extracted.
 - Use the tag or property vanilla checks, never a hand-written list. Hand lists miss members and go stale on the next update.
-- A list built from which Java classes override a method (shapes, sounds per block set, which entities ignore an effect) is per-type data too. Extract it, or put the override on the matching Blazekin type. Never match on ids or name suffixes.
-- If you are about to write a comment saying the generated data lacks something, fix the generator or the Extractor instead of hardcoding the missing part.
-- Java `static final` behaviour constants (not data-driven properties that belong in `assets/` or the Extractor, or values meeting the exception above) stay as named Rust constants with the Java name. Name every literal that repeats or has a vanilla name.
+- A list built from which Java classes override a method (shapes, sounds per block set, which entities ignore an effect) is per-type data too. Extract it, or put the override on the matching Puffkin type. Never match on ids or name suffixes.
+- If you are about to write a comment saying the generated data lacks something, fix the generator or add the data to `assets/` instead of hardcoding the missing part.
+- Java `static final` behaviour constants (not data-driven properties that belong in `assets/`, or values meeting the exception above) stay as named Rust constants with the Java name. Name every literal that repeats or has a vanilla name.
 - No fallbacks that invent data when a lookup fails. Codegen should fail loudly on missing required data.
 - Never edit generated files; fix the generator.
 

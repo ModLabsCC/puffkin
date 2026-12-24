@@ -39,7 +39,8 @@ use crate::{play_java_connection, serve_java_connection, stop_server};
 /// Version of the [`Handover`] layout. Raise it whenever a type in it changes: a server only
 /// hands over to an executable with the same version.
 const HANDOVER_VERSION: u32 = 1;
-/// Names the descriptor of the hand-over file to the next process.
+/// Names the descriptor of the hand-over file to the next process. This, the probe and its answer
+/// keep the name from before Blazekin became Puffkin, so servers can restart across the renaming.
 const HANDOVER_VAR: &str = "BLAZEKIN_HOT_RESTART_FD";
 /// Makes an executable print its hand-over version and exit.
 const PROBE_VAR: &str = "BLAZEKIN_HOT_RESTART_PROBE";
@@ -365,7 +366,7 @@ impl Handover {
         let executable = EXECUTABLE.get().ok_or(io::ErrorKind::NotFound)?;
         // SAFETY: the name is a valid C string.
         let descriptor =
-            unsafe { libc::memfd_create(c"blazekin-hot-restart".as_ptr(), libc::MFD_CLOEXEC) };
+            unsafe { libc::memfd_create(c"puffkin-hot-restart".as_ptr(), libc::MFD_CLOEXEC) };
         if descriptor < 0 {
             return Err(io::Error::last_os_error());
         }

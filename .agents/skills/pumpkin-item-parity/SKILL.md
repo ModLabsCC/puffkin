@@ -1,16 +1,16 @@
 ---
 name: pumpkin-item-parity
-description: "Implement or fix item behaviour in Blazekin to match vanilla: using items in the air, on blocks and on entities, use durations and cooldowns, consumption, durability, data components, dispensers and stats. Use when adding an item, porting an item class, fixing an item bug, or reviewing an item PR."
+description: "Implement or fix item behaviour in Puffkin to match vanilla: using items in the air, on blocks and on entities, use durations and cooldowns, consumption, durability, data components, dispensers and stats. Use when adding an item, porting an item class, fixing an item bug, or reviewing an item PR."
 ---
 
-# Blazekin item parity
+# Puffkin item parity
 
-Read `AGENTS.md` and the `blazekin-contributing` skill first. This skill adds what is specific to items.
+Read `AGENTS.md` and the `puffkin-contributing` skill first. This skill adds what is specific to items.
 
 ## Before you start
 
 - Find the vanilla item class, its superclass chain, and every component the item relies on. In current versions much item behaviour lives in data components (food, consumable, equippable, tool, use cooldown, durability) rather than in the item class.
-- Find the Blazekin counterpart of each vanilla method on `ItemBehaviour` (in `item/mod.rs`) and check where the server calls it: use in the air, use on a block, use on an entity, use ticks, stopping use.
+- Find the Puffkin counterpart of each vanilla method on `ItemBehaviour` (in `item/mod.rs`) and check where the server calls it: use in the air, use on a block, use on an entity, use ticks, stopping use.
 - Look at the closest existing item with similar behaviour and follow its registration and structure.
 - Check whether the behaviour is really the item's, the block's or the entity's in vanilla. Using an item on a block often runs the block's interaction first; using it on an entity often runs the entity's interaction first. Put the logic where vanilla puts it.
 
@@ -28,7 +28,7 @@ Read `AGENTS.md` and the `blazekin-contributing` skill first. This skill adds wh
 
 ## Using up and damaging items
 
-- Follow vanilla for when an item is consumed, when durability is used, and what happens in creative mode. Use Blazekin's shared helpers (`player.damage_held_stack(...)`, not low-level `item_stack.damage_item(...)`) so unbreaking, break effects and stats stay consistent. `damage_held_stack` does not write or sync the hand slot, so write the changed stack back and sync it, or use `damage_item_in_slot` when you want slot sync handled for you.
+- Follow vanilla for when an item is consumed, when durability is used, and what happens in creative mode. Use Puffkin's shared helpers (`player.damage_held_stack(...)`, not low-level `item_stack.damage_item(...)`) so unbreaking, break effects and stats stay consistent. `damage_held_stack` does not write or sync the hand slot, so write the changed stack back and sync it, or use `damage_item_in_slot` when you want slot sync handled for you.
 - When dropping or spawning an item from an entity, use `entity.spawn_at_location(...)` / `spawn_at_location_with_offset(...)` rather than constructing `ItemEntity::new(...)` manually so `ItemSpawnEvent` fires.
 - Check the order: vanilla often uses the item before applying the effect, and keeps it used even when a later step is refused.
 - Partial results (a stack that only partly fits, a bucket filled while others remain) follow vanilla's exact rules for what is kept, given back or dropped.
@@ -62,7 +62,7 @@ Read `AGENTS.md` and the `blazekin-contributing` skill first. This skill adds wh
 
 ## Review
 
-Run the four passes from `blazekin-contributing`. For items, pay extra attention to:
+Run the four passes from `puffkin-contributing`. For items, pay extra attention to:
 
 - Every caller of a shared consume, damage, give-result or interaction helper you changed.
 - Whether the behaviour belongs to the item, the block or the entity in vanilla.

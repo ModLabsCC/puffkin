@@ -59,11 +59,6 @@ pub trait PluginLoader: Send + Sync {
 
     /// Called once per server tick for loaders that run work of their own, like scheduled plugin tasks.
     fn on_tick(&self, _server: &Arc<Server>) {}
-
-    /// Returns the guest binding language or runtime for a loaded plugin, if known.
-    fn binding_language(&self, _data: &(dyn Any + Send + Sync)) -> Option<String> {
-        None
-    }
 }
 
 /// Unified loader error type
@@ -98,12 +93,12 @@ pub enum LoaderError {
     InvalidLoaderData,
 
     #[error(
-        "Plugin was built for an incompatible API version. Please rebuild it against this Blazekin build."
+        "Plugin was built for an incompatible API version. Please rebuild it against this Puffkin build."
     )]
     ApiVersionMissing,
 
     #[error(
-        "Plugin API version mismatch (plugin {plugin_version}, server {server_version}). Please rebuild it against this Blazekin build."
+        "Plugin API version mismatch (plugin {plugin_version}, server {server_version}). Please rebuild it against this Puffkin build."
     )]
     ApiVersionMismatch {
         plugin_version: u32,

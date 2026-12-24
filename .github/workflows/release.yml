@@ -4,10 +4,6 @@ on:
   push:
     tags:
       - "*"
-      - "!nightly"
-      - "!nightly*"
-      - "!canary"
-      - "!canary*"
   workflow_dispatch:
     inputs:
       tag_name:
@@ -70,35 +66,35 @@ jobs:
           mkdir -p dist
           EXT=""
           if [ "${{ runner.os }}" == "Windows" ]; then EXT=".exe"; fi
-          cp "target/release/blazekin$EXT" "dist/pumpkin-${{ matrix.arch }}-${{ runner.os }}$EXT"
+          cp "target/release/puffkin$EXT" "dist/puffkin-${{ matrix.arch }}-${{ runner.os }}$EXT"
           if [ "${{ runner.os }}" == "Windows" ]; then
             mkdir -p symbols
-            cp target/release/blazekin.pdb "symbols/pumpkin-${{ matrix.arch }}-${{ runner.os }}.pdb"
+            cp target/release/puffkin.pdb "symbols/puffkin-${{ matrix.arch }}-${{ runner.os }}.pdb"
           fi
 
       - name: Export Windows symbols
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
         with:
-          name: pumpkin-${{ matrix.arch }}-${{ runner.os }}-symbols
+          name: puffkin-${{ matrix.arch }}-${{ runner.os }}-symbols
           compression-level: 9
-          path: symbols/pumpkin-*
+          path: symbols/puffkin-*
 
       - name: Upload unsigned Windows executable
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
         with:
           name: unsigned-${{ matrix.arch }}-${{ runner.os }}
-          path: dist/pumpkin-*
+          path: dist/puffkin-*
           retention-days: 14
 
       - name: Export executable
         if: runner.os != 'Windows'
         uses: actions/upload-artifact@v7
         with:
-          name: pumpkin-${{ matrix.arch }}-${{ runner.os }}
+          name: puffkin-${{ matrix.arch }}-${{ runner.os }}
           compression-level: 9
-          path: dist/pumpkin-*
+          path: dist/puffkin-*
 
   sign_windows_release:
     name: Sign Windows release
@@ -143,9 +139,9 @@ jobs:
       - name: Export signed executable
         uses: actions/upload-artifact@v7
         with:
-          name: pumpkin-${{ matrix.arch }}-${{ runner.os }}
+          name: puffkin-${{ matrix.arch }}-${{ runner.os }}
           compression-level: 9
-          path: dist/pumpkin-*
+          path: dist/puffkin-*
 
   build_android_release:
     name: Build project in release for Android (AArch64)
@@ -171,13 +167,13 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp "target/aarch64-linux-android/release/blazekin" "dist/pumpkin-aarch64-android"
+          cp "target/aarch64-linux-android/release/puffkin" "dist/puffkin-aarch64-android"
       - name: Export executable
         uses: actions/upload-artifact@v7
         with:
-          name: pumpkin-aarch64-android
+          name: puffkin-aarch64-android
           compression-level: 9
-          path: dist/pumpkin-aarch64-android
+          path: dist/puffkin-aarch64-android
 
   publish_release:
     name: Publish GitHub Release
@@ -210,7 +206,7 @@ jobs:
       - name: Download prebuilt binary artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: "pumpkin-*"
+          pattern: "puffkin-*"
           path: dist/
           merge-multiple: true
 
@@ -218,14 +214,14 @@ jobs:
         shell: bash
         run: |
           cd dist
-          sha256sum pumpkin-* > checksums.sha256
-          b2sum pumpkin-* > checksums.b2
+          sha256sum puffkin-* > checksums.sha256
+          b2sum puffkin-* > checksums.b2
           cat checksums.sha256 checksums.b2
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: dist/pumpkin-*
+          subject-path: dist/puffkin-*
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v4.1.4
@@ -244,7 +240,7 @@ jobs:
           tag_name: ${{ steps.tag.outputs.tag_name }}
           name: Release ${{ steps.tag.outputs.tag_name }}
           files: |
-            dist/pumpkin*
+            dist/puffkin*
             dist/checksums.sha256
             dist/checksums.b2
             dist/checksums.*.sigstore.json

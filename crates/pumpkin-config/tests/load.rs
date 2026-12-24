@@ -8,10 +8,10 @@ fn missing_values_are_written_without_resetting_explicit_settings()
 -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::env::temp_dir().join(format!("pumpkin-config-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&dir)?;
-    let path = dir.join("blazekin.toml");
+    let path = dir.join("puffkin.toml");
     fs::write(
         &path,
-        "default_gamemode = \"Creative\"\nforce_gamemode = true\naccepts-transfers = false\n[telemetry]\nenabled = false\n",
+        "default_gamemode = \"Creative\"\nforce_gamemode = true\naccepts-transfers = false\n",
     )?;
 
     let config = PumpkinConfig::load(&dir);
@@ -21,31 +21,30 @@ fn missing_values_are_written_without_resetting_explicit_settings()
     assert_eq!(config.basic.default_gamemode, GameMode::Creative);
     assert!(config.basic.force_gamemode);
     assert!(!config.basic.accepts_transfers);
-    assert!(!config.telemetry.enabled);
     let reloaded: PumpkinConfig = toml::from_str(&saved)?;
     assert_eq!(reloaded.basic.default_gamemode, GameMode::Creative);
     assert!(reloaded.basic.force_gamemode);
     assert!(!reloaded.basic.accepts_transfers);
-    assert!(!reloaded.telemetry.enabled);
     assert!(saved.contains("default_level_name"));
     Ok(())
 }
 
 #[test]
-fn a_config_with_the_former_name_stays_in_use() -> Result<(), Box<dyn std::error::Error>> {
+fn a_config_with_a_former_name_stays_in_use() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    let legacy = dir.path().join("pumpkin.toml");
-    let current = dir.path().join("blazekin.toml");
-    fs::write(&legacy, "default_level_name = \"old\"\n")?;
+    // Each newer name takes over from the older ones
+    for name in ["pumpkin.toml", "blazekin.toml", "puffkin.toml"] {
+        let path = dir.path().join(name);
+        fs::write(&path, format!("default_level_name = \"{name}\"\n"))?;
 
-    let config = PumpkinConfig::load(dir.path());
-    assert_eq!(config.basic.default_level_name, "old");
-    assert!(!current.exists());
-    assert!(fs::read_to_string(&legacy)?.contains("allow_nether"));
-
-    fs::write(&current, "default_level_name = \"new\"\n")?;
-    let config = PumpkinConfig::load(dir.path());
-    assert_eq!(config.basic.default_level_name, "new");
+        let config = PumpkinConfig::load(dir.path());
+        assert_eq!(config.basic.default_level_name, name);
+        assert!(fs::read_to_string(&path)?.contains("allow_nether"));
+        assert_eq!(
+            dir.path().join("puffkin.toml").exists(),
+            name == "puffkin.toml"
+        );
+    }
     Ok(())
 }
 
@@ -56,7 +55,7 @@ fn an_update_keeps_the_file_name_and_the_other_values() -> Result<(), Box<dyn st
     fs::write(&legacy, "default_level_name = \"old\"\n")?;
 
     PumpkinConfig::update(dir.path(), |config| config.basic.white_list = true)?;
-    assert!(!dir.path().join("blazekin.toml").exists());
+    assert!(!dir.path().join("puffkin.toml").exists());
     let config = PumpkinConfig::load(dir.path());
     assert!(config.basic.white_list);
     assert_eq!(config.basic.default_level_name, "old");
@@ -96,14 +95,10 @@ type = "anvil"
 [world.chunk.compression]
 algorithm = "ZLib"
 level = "six"
-
-[telemetry]
-enabled = "yes"
-interval_secs = 600
 "#;
     let dir = std::env::temp_dir().join(format!("pumpkin-config-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&dir)?;
-    let path = dir.join("blazekin.toml");
+    let path = dir.join("puffkin.toml");
     fs::write(&path, source)?;
     let config = PumpkinConfig::load(&dir);
     let unchanged = fs::read_to_string(&path)?;
@@ -132,8 +127,6 @@ interval_secs = 600
         anvil.compression.algorithm,
         pumpkin_config::chunk::Compression::ZLib
     ));
-    assert!(!config.telemetry.enabled);
-    assert_eq!(config.telemetry.interval_secs, 600);
     assert_eq!(unchanged, source);
     Ok(())
 }

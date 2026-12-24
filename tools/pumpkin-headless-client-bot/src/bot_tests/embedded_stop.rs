@@ -4,7 +4,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use pumpkin_config::TelemetryConfig;
 use pumpkin_core::{
     PumpkinServer, STOP_INTERRUPT,
     data::VanillaData,
@@ -24,15 +23,10 @@ pub async fn run_embedded_stop_test(summary_lines: &mut Vec<String>) -> Result<(
     let (basic_config, mut advanced_config) = harness::test_configs(&temp_dir);
     advanced_config.networking.java.enabled = false;
     advanced_config.player_data.save_player_data = true;
-    let telemetry_config = TelemetryConfig {
-        enabled: false,
-        ..Default::default()
-    };
 
     let pumpkin_server = PumpkinServer::new(
         basic_config,
         advanced_config,
-        telemetry_config,
         VanillaData::default(),
         Vec::new(),
         false,

@@ -428,7 +428,7 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
 
 async def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for name in ["blazekin", "pumpkin", "blazefolia", "mojang"]:
+    for name in ["puffkin", "pumpkin", "blazefolia", "mojang"]:
         p.add_argument(
             "--" + name,
             type=lambda path: Path(path).resolve(strict=True),
@@ -442,8 +442,8 @@ async def main():
     p.add_argument(
         "--engines",
         nargs="+",
-        choices=("blazekin", "pumpkin", "blazefolia"),
-        default=["pumpkin", "blazekin", "blazefolia"],
+        choices=("puffkin", "pumpkin", "blazefolia"),
+        default=["pumpkin", "puffkin", "blazefolia"],
         help="select engines and run order",
     )
     p.add_argument(
@@ -488,7 +488,7 @@ async def main():
             await trial(settings, root, engine, binary, 24, "isolated", seed)
 
     original = Path.cwd()
-    with tempfile.TemporaryDirectory(prefix="blazekin-load-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="puffkin-load-") as tmp:
         root = Path(tmp).resolve()
         try:
             os.chdir(root)

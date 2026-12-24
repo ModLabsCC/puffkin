@@ -53,7 +53,7 @@ impl BedrockClient {
 mod tests {
     use std::sync::Arc;
 
-    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
     use pumpkin_data::dimension::Dimension;
     use pumpkin_protocol::{
         bedrock::server::text::SText, codec::var_uint::VarUInt, packet::Packet, serial::PacketRead,
@@ -89,7 +89,6 @@ mod tests {
                 ..Default::default()
             },
             advanced,
-            TelemetryConfig::default(),
             VanillaData::default(),
             vec![],
         )

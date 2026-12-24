@@ -1,7 +1,7 @@
 # Vanilla parity
 
 Run from the repository root with Python 3.11+ and the project Rust toolchain.
-Rebuild after changing Blazekin. The Python commands use the debug example
+Rebuild after changing Puffkin. The Python commands use the debug example
 in Cargo's target directory or a path supplied with `--binary`.
 
 ```sh
@@ -14,7 +14,7 @@ python3 tools/parity/parity.py replay tools/parity/entities.json
 
 `check` validates the version, recorder sources, case definitions, trace shape
 and digest without launching a server. `quick` also replays both committed
-recordings on Blazekin. Restrict either command with `--suite blocks` or
+recordings on Puffkin. Restrict either command with `--suite blocks` or
 `--suite entities`. Each driver runs in a temporary directory. Replay works
 without Java or a vanilla JAR. Use trusted local inputs and executables.
 
@@ -33,7 +33,7 @@ python3 tools/parity/parity.py record --suite entities --jar "$JAR" --accept-eul
 ```
 
 Fuzz runs 1 to 64 cases per selected suite, with a fresh vanilla reference
-for each batch. On a Blazekin mismatch or driver failure it saves the inputs
+for each batch. On a Puffkin mismatch or driver failure it saves the inputs
 and vanilla observations in `target/parity-failures` or `--failures DIR`.
 Run the printed replay command to reproduce the batch. Keep the report
 with the first differing tick or phase. Reduce the input and add a fixed

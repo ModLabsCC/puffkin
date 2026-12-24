@@ -42,7 +42,7 @@ const DISPLAY_SLOTS: [ScoreboardDisplaySlot; 19] = [
     ScoreboardDisplaySlot::TeamWhite,
 ];
 
-/// `Team.options`, which Blazekin sends as they are.
+/// `Team.options`, which Puffkin sends as they are.
 const FRIENDLY_FIRE: i8 = 1;
 const SEE_FRIENDLY_INVISIBLES: i8 = 2;
 

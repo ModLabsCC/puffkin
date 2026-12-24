@@ -4,7 +4,7 @@ mod entities;
 
 use std::{env, error::Error, fs, path::Path, sync::Arc};
 
-use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
 use pumpkin_core::{block::entities::BlockEntity, data::VanillaData, server::Server, world::World};
 use pumpkin_data::{Block, dimension::Dimension, item::Item, item_stack::ItemStack};
 use pumpkin_util::{
@@ -164,17 +164,7 @@ async fn main() -> Result<()> {
     advanced.networking.bedrock.enabled = false;
     advanced.networking.management.enabled = false;
     advanced.plugins.enabled = false;
-    let server = Server::new(
-        basic,
-        advanced,
-        TelemetryConfig {
-            enabled: false,
-            ..Default::default()
-        },
-        VanillaData::load(),
-        Vec::new(),
-    )
-    .await?;
+    let server = Server::new(basic, advanced, VanillaData::load(), Vec::new()).await?;
     let result = async {
         if args.next().is_some_and(|mode| mode == "entities") {
             entities::replay(&server, &input, Path::new(&output)).await

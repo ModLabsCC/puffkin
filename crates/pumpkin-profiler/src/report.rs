@@ -343,7 +343,7 @@ impl Report {
         writeln!(out, "# Profile: {}\n", self.capture.reason)?;
         writeln!(
             out,
-            "Blazekin {} ({}, {}), Minecraft {}, {} {}, {} CPUs. {:.1} s, {} samples.\n",
+            "Puffkin {} ({}, {}), Minecraft {}, {} {}, {} CPUs. {:.1} s, {} samples.\n",
             self.server.version,
             self.server.commit,
             self.server.build,

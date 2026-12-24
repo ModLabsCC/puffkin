@@ -2,7 +2,7 @@
 
 ## Why
 
-Blazekin needs measurements that say what is slow and what causes it, for people running servers and for AI agents that optimize the code and have to prove a change helped. `/tps` derives TPS from the mean tick time, `/perf` and `/debug` only count ticks, and the hosting benchmarks report totals without causes.
+Puffkin needs measurements that say what is slow and what causes it, for people running servers and for AI agents that optimize the code and have to prove a change helped. `/tps` derives TPS from the mean tick time, `/perf` and `/debug` only count ticks, and the hosting benchmarks report totals without causes.
 
 ## Goals
 

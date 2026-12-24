@@ -231,7 +231,7 @@ def run(cmd, root):
 
 
 def driver(cases, *, jar=None, binary=None, suite="blocks"):
-    with tempfile.TemporaryDirectory(prefix="blazekin-parity-") as directory:
+    with tempfile.TemporaryDirectory(prefix="puffkin-parity-") as directory:
         root = Path(directory)
         (root / "in.json").write_text(json.dumps(cases), encoding="utf-8")
         if jar is not None:
@@ -301,7 +301,7 @@ def compare(cases, expected, actual):
                     "tick": tick,
                     "pos": case["watch"][index],
                     "vanilla": left[index],
-                    "blazekin": right[index],
+                    "puffkin": right[index],
                 }
             )
             break

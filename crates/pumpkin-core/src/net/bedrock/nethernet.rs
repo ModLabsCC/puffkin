@@ -33,7 +33,7 @@ mod scoreboard_tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
     use pumpkin_protocol::bedrock::client::disconnect::CDisconnect;
     use pumpkin_protocol::bedrock::client::remove_objective::CRemoveObjective;
     use pumpkin_protocol::bedrock::client::set_display_objective::CSetDisplayObjective;
@@ -137,7 +137,6 @@ mod scoreboard_tests {
                 ..Default::default()
             },
             AdvancedConfiguration::default(),
-            TelemetryConfig::default(),
             VanillaData::default(),
             Vec::new(),
         )
@@ -337,14 +336,7 @@ mod scoreboard_tests {
         };
         let mut advanced = AdvancedConfiguration::default();
         advanced.networking.bedrock.online_mode = false;
-        let server = Server::new(
-            basic,
-            advanced,
-            TelemetryConfig::default(),
-            VanillaData::default(),
-            Vec::new(),
-        )
-        .await?;
+        let server = Server::new(basic, advanced, VanillaData::default(), Vec::new()).await?;
         let world = server
             .worlds
             .load()

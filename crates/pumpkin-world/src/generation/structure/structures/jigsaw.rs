@@ -69,7 +69,7 @@ pub fn register_dynamic_template_pool_json(
         })
         .collect();
     if elements.len() < element_count {
-        tracing::warn!("Template pool '{id}' loads without the features Blazekin can't place yet");
+        tracing::warn!("Template pool '{id}' loads without the features Puffkin can't place yet");
     }
     let key = if id.contains(':') {
         id.to_string()

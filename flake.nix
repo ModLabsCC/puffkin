@@ -41,7 +41,7 @@
         in
         {
           packages.default = pkgs.rustPlatform.buildRustPackage {
-            pname = "blazekin";
+            pname = "puffkin";
             inherit (workspace-manifest) version;
 
             src = lib.cleanSource ./.;

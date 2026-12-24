@@ -86,7 +86,7 @@ async def fleet(opts, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("engine", choices=["pumpkin", "blazekin", "blazefolia"])
+    parser.add_argument("engine", choices=["pumpkin", "puffkin", "blazefolia"])
     parser.add_argument("binary", type=lambda s: Path(s).resolve(strict=True))
     parser.add_argument("--mojang", type=lambda s: Path(s).resolve(strict=True))
     parser.add_argument("--java", default="java")
@@ -99,7 +99,7 @@ def main():
         parser.error("BlazeFolia needs --accept-eula and --mojang")
     if opts.instances < 1 or not 1 <= opts.port <= 65536 - opts.instances:
         parser.error("invalid instance count or port range")
-    with tempfile.TemporaryDirectory(prefix="blazekin-fleet-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="puffkin-fleet-") as tmp:
         asyncio.run(fleet(opts, Path(tmp)))
 
 

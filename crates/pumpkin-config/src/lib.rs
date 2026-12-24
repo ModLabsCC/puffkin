@@ -44,17 +44,11 @@ pub use plugins::{PluginOverride, PluginsConfig};
 pub use profiler::ProfilerConfig;
 pub use pvp::PVPConfig;
 pub use server_links::ServerLinksConfig;
-pub use telemetry::TelemetryConfig;
-pub use update_checker::UpdateCheckerConfig;
 
+/// Update checker configuration options.
+mod commands;
 /// Profiler configuration options.
 pub mod profiler;
-/// Telemetry configuration options.
-pub mod telemetry;
-/// Update checker configuration options.
-pub mod update_checker;
-
-mod commands;
 
 mod chat;
 /// Chunk loading and saving configuration options.
@@ -90,9 +84,6 @@ pub struct PumpkinConfig {
     /// Advanced and feature-specific configuration settings.
     #[serde(flatten)]
     pub advanced: AdvancedConfiguration,
-    /// Anonymous telemetry configuration settings.
-    #[serde(default)]
-    pub telemetry: TelemetryConfig,
 }
 
 impl<'de> FromToml<'de> for PumpkinConfig {
@@ -100,15 +91,7 @@ impl<'de> FromToml<'de> for PumpkinConfig {
         // The file has two flattened root sections; each reader ignores the other's keys.
         let basic = BasicConfiguration::from_toml(ctx, item)?;
         let advanced = AdvancedConfiguration::from_toml(ctx, item)?;
-        let telemetry = item
-            .table_helper(ctx)?
-            .optional("telemetry")
-            .unwrap_or_default();
-        Ok(Self {
-            basic,
-            advanced,
-            telemetry,
-        })
+        Ok(Self { basic, advanced })
     }
 }
 
@@ -126,17 +109,16 @@ const MIN_VOICE_LOGIN_TIMEOUT: u32 = 100;
 
 impl LoadConfiguration for PumpkinConfig {
     fn get_path() -> &'static Path {
-        Path::new("blazekin.toml")
+        Path::new("puffkin.toml")
     }
 
-    fn get_legacy_path() -> &'static Path {
-        Path::new("pumpkin.toml")
+    fn get_former_paths() -> &'static [&'static str] {
+        &["blazekin.toml", "pumpkin.toml"]
     }
 
     fn validate(&self) {
         self.basic.validate();
         self.advanced.validate();
-        self.telemetry.validate();
 
         let Some(min_vd) = NonZero::new(2) else {
             return;
@@ -267,9 +249,6 @@ pub struct AdvancedConfiguration {
     /// Advancement configuration
     #[toml(default = Self::default().advancement)]
     pub advancement: AdvancementConfig,
-    /// Update checker configuration.
-    #[toml(default = Self::default().update_checker)]
-    pub update_checker: UpdateCheckerConfig,
     /// Profiler and automatic lag captures.
     #[toml(default = Self::default().profiler)]
     pub profiler: ProfilerConfig,
@@ -531,20 +510,23 @@ pub trait LoadConfiguration {
     #[must_use]
     fn resolve_path(config_dir: &Path) -> PathBuf {
         let path = config_dir.join(Self::get_path());
-        // Kept in place, because hosting tools may edit the file under its old name.
-        let legacy_path = config_dir.join(Self::get_legacy_path());
-        if !path.exists() && legacy_path.exists() {
-            legacy_path
-        } else {
-            path
+        if path.exists() {
+            return path;
         }
+        // Kept in place, because hosting tools may edit the file under its old name.
+        Self::get_former_paths()
+            .iter()
+            .map(|former| config_dir.join(former))
+            .find(|former| former.exists())
+            .unwrap_or(path)
     }
 
     /// Returns the path to the configuration file relative to the config directory.
     fn get_path() -> &'static Path;
 
-    /// Returns the former path, which is still used when only that file exists.
-    fn get_legacy_path() -> &'static Path;
+    /// Returns the former paths, newest first. The first one that exists is used while the file at
+    /// [`Self::get_path`] does not.
+    fn get_former_paths() -> &'static [&'static str];
 
     /// Validates the configuration after loading or merging.
     fn validate(&self);
@@ -665,12 +647,6 @@ mod tests {
                 "networking.java.max_players",
             ),
             (
-                "default_gamemode = \"Creative\"\n[telemetry]\nenabled = \"yes\"\n",
-                "enabled = \"yes\"",
-                GameMode::Creative,
-                "telemetry.enabled",
-            ),
-            (
                 "default_gamemode = \"Creative\"\n[logging]\nfile = latest.log\n",
                 "file = latest.log",
                 GameMode::Creative,
@@ -687,12 +663,6 @@ mod tests {
                 "page_max = \"many\"",
                 GameMode::Survival,
                 "networking.java.book_size.page_max",
-            ),
-            (
-                "[update_checker]\nconnect_timeout = \"five seconds\"\n",
-                "connect_timeout = \"five seconds\"",
-                GameMode::Survival,
-                "update_checker.connect_timeout",
             ),
             (
                 "[networking.proxy.haproxy]\nenabled = \"yes\"\n",
@@ -820,6 +790,7 @@ accepts-transfers = false
 allow-flight = true
 initial_enabled_packs = ["vanilla", "minecart_improvements"]
 initial_disabled_packs = ["trade_rebalance"]
+# Older versions had this section
 [update_checker]
 enabled = false
 connect_timeout = 3000
