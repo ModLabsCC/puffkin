@@ -6,6 +6,7 @@ pub use crate::random::hash_block_pos as get_seed;
 pub mod atomic_f32;
 pub mod bit_storage;
 pub mod block_box;
+pub mod block_traversal;
 pub mod boundingbox;
 pub mod bounds;
 pub mod euler_angle;
