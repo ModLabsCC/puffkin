@@ -2,7 +2,7 @@
 
 Blazekin is ModLabsCC's private Rust Minecraft server for small SMPs and multi-tenant hosting. It starts from [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) for Minecraft Java 26.4.1. The original source history and [GPLv3 license](LICENSE) are retained. The first Blazekin changes date to 2026-12-22.
 
-**Experimental.** Test on disposable copies of worlds. Blazekin uses Pumpkin's native and Wasm plugin APIs. Bukkit, Paper and Folia plugins require a separate Java server such as BlazeFolia.
+**Experimental.** Test on disposable copies of worlds. Blazekin uses Pumpkin's native and Wasm plugin APIs. [Bukkit, Spigot and Paper plugins](#bukkit-plugins) run on the Open Bukkit Layer, without a second server. Folia plugins and plugins that need Paper itself require a Java server such as BlazeFolia.
 
 [Release and hosting checklist](RELEASE_CHECKLIST.md) · [Latest hosting measurements](benchmarks/2026-12-22-hosting.md)
 
@@ -78,6 +78,19 @@ These settings have the same name and meaning as in `voicechat-server.properties
 | `enable_groups` | `groups` |
 | `broadcast_range` | Not needed. Voice is sent to everyone within the voice distance. |
 | `threaded_server_support` | Not needed. |
+
+## Bukkit plugins
+
+Put Bukkit, Spigot or Paper plugin jars into `plugins/`. They run on the [Open Bukkit Layer](https://github.com/hthoene/open-bukkit-layer), which implements the plugin API on top of Blazekin inside the same process.
+
+- Java 25 or newer has to be installed, on the `PATH` or in `JAVA_HOME`. The container image has no Java. Without a plugin jar no Java starts and nothing is downloaded.
+- The first start with a plugin jar downloads the layer into `plugins/openbukkit/` and checks its SHA-256. The layer then downloads its libraries. Set `download_layer = false` under `[plugins.bukkit]` in `blazekin.toml` to install it by hand instead, or `enabled = false` to ignore plugin jars.
+- Plugins that use Minecraft's own classes (NMS) need Mojang's server jar, which also has the English texts of translated messages. It is downloaded from Mojang into `plugins/openbukkit/minecraft/`. Set `download_minecraft = false` to go without it.
+- `plugins/openbukkit/config.toml` limits the memory of the Java part with `max-heap` and chooses its garbage collector with `gc`.
+- Plugins read some settings from `server.properties`. Blazekin writes its own values into that file when the first plugin jar loads and leaves the other lines alone. Changing the file does not change the server.
+- Players stay connected through a [restart](#restarts-without-disconnects) with Bukkit plugins too. The plugins start anew and see those players join again.
+- All plugin code runs on one thread of its own, which is the main thread as far as plugins can tell. The tick waits for the events that plugins listen to and for the tasks they schedule.
+- Not every part of the API works yet. Structures, raids, loot tables, mob goals, maps, trading and anvil menus, dialogs, world creation, chunk events and recipes for furnaces and brewing stands do not. A plugin that asks for them gets an error in the log.
 
 ## License & Attribution
 
