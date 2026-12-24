@@ -546,14 +546,6 @@ impl BlockBehaviour for SpeleothemBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let mut props = SpeleothemState::from_state(args.block, args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
 
         if args.direction != BlockDirection::Up && args.direction != BlockDirection::Down {
             return args.state_id;

@@ -5,7 +5,6 @@ use crate::block::{
     OnPlaceArgs, PathComputationType,
 };
 use crate::entity::EntityBase;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, tag};
 use puffkin_macros::puffkin_block;
@@ -13,10 +12,7 @@ use puffkin_util::{
     math::position::BlockPos,
     random::{RandomImpl, get_seed, legacy_rand::LegacyRand},
 };
-use puffkin_world::{
-    tick::TickPriority,
-    world::{BlockAccessor, BlockFlags},
-};
+use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 type SeaPickleProperties = puffkin_data::block_properties::SeaPickleLikeProperties;
 
@@ -117,14 +113,6 @@ impl BlockBehaviour for SeaPickleBlock {
     ) -> BlockStateId {
         if !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position) {
             return Block::AIR.default_state.id;
-        }
-        if SeaPickleProperties::from_state_id(args.state_id).waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
         }
         args.state_id
     }

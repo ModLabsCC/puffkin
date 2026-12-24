@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use puffkin_data::block_properties::DecoratedPotLikeProperties;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::particle::Particle;
 use puffkin_data::sound::{Sound, SoundCategory};
@@ -11,15 +10,13 @@ use puffkin_data::{Block, BlockState, BlockStateId};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
 
 use crate::block::entities::decorated_pot::DecoratedPotBlockEntity;
 use crate::block::registry::BlockActionResult;
 use crate::block::{
-    BlockBehaviour, GetComparatorOutputArgs, GetStateForNeighborUpdateArgs, NormalUseArgs,
-    OnPlaceArgs, OnProjectileHitArgs, OnStateReplacedArgs, OnSyncedBlockEventArgs,
-    PathComputationType, UseWithItemArgs,
+    BlockBehaviour, GetComparatorOutputArgs, NormalUseArgs, OnPlaceArgs, OnProjectileHitArgs,
+    OnStateReplacedArgs, OnSyncedBlockEventArgs, PathComputationType, UseWithItemArgs,
 };
 use crate::entity::player::Player;
 use crate::entity::projectile::{may_break, may_interact};
@@ -71,22 +68,6 @@ impl BlockBehaviour for DecoratedPotBlock {
         props.facing = args.player.living_entity.entity.get_horizontal_facing();
         props.waterlogged = args.replacing.water_source();
         props.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = DecoratedPotLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {

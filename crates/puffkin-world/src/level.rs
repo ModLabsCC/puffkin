@@ -1197,6 +1197,10 @@ impl Level {
 
     async fn fetch_chunk(self: &Arc<Self>, pos: Vector2<i32>) -> Option<SyncChunk> {
         let recv = self.chunk_listener.add_single_chunk_listener(pos);
+        // It may have loaded since the caller looked. Nobody announces it again.
+        if let Some(chunk) = self.read_chunk_sync(&pos, Arc::clone) {
+            return Some(chunk);
+        }
 
         {
             let mut lock = self
@@ -1893,6 +1897,37 @@ mod tests {
         drop(outer);
         assert!(!level.unload_gate().defers(pos));
         level.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn fetching_a_chunk_that_just_loaded_does_not_wait() {
+        let folder = TempDir::new().unwrap();
+        let level = Level::from_root_folder(
+            &LevelConfig::default(),
+            folder.path().to_path_buf(),
+            0,
+            Dimension::OVERWORLD,
+        )
+        .unwrap();
+        let pos = Vector2::new(0, 0);
+        let saved = ChunkData::empty_sync(0, 0);
+        saved.light_populated.store(true, Ordering::Relaxed);
+        saved.mark_dirty(true);
+        level.write_chunks(vec![(pos, saved)]).await;
+        level.chunk_saver.flush_all().await;
+
+        let other_ticket = FetchTicket { level: &level, pos };
+        {
+            let mut loading = level.chunk_loading.lock().unwrap();
+            loading.add_force_ticket(pos);
+            loading.send_change();
+        };
+        level.get_or_fetch_chunk(pos, |_| ()).await;
+        // The other ticket keeps the chunk's level, so nobody announces the chunk again.
+        let fetched = tokio::time::timeout(Duration::from_secs(5), level.fetch_chunk(pos)).await;
+        drop(other_ticket);
+        level.shutdown().await;
+        assert!(matches!(fetched, Ok(Some(_))));
     }
 
     #[tokio::test]

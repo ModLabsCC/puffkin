@@ -4,7 +4,6 @@ use puffkin_data::{
     damage::DamageType,
     data_component_impl::EquipmentSlot,
     effect::StatusEffect,
-    fluid::Fluid,
     game_event::GameEvent,
     recipes::{CookingRecipeKind, get_cooking_recipe_with_ingredient},
     tag::{self, Taggable},
@@ -12,7 +11,6 @@ use puffkin_data::{
 };
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
-use puffkin_world::tick::TickPriority;
 
 use crate::block::entities::campfire::CampfireBlockEntity;
 use crate::entity::projectile::may_interact;
@@ -207,16 +205,6 @@ impl BlockBehaviour for CampfireBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let mut props = CampfireLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            props.lit = false;
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-
         if args.direction == BlockDirection::Down {
             props.signal_fire =
                 is_signal_fire_base_block(args.world.get_block(args.neighbor_position));

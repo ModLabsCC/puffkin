@@ -1,8 +1,6 @@
 use puffkin_data::{
-    BlockDirection, BlockId, BlockStateId, block_properties::MangroveRootsLikeProperties,
-    fluid::Fluid, tag,
+    BlockDirection, BlockId, BlockStateId, block_properties::MangroveRootsLikeProperties, tag,
 };
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
 
 use crate::block::{
@@ -75,14 +73,6 @@ impl BlockBehaviour for CoralPlantBlock {
             && !scan_for_water(args.world, args.position)
         {
             try_schedule_die_tick(args.block, args.world, args.position);
-        }
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
         }
         args.state_id
     }

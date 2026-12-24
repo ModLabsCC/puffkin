@@ -18,15 +18,14 @@ use crate::block::entities::calibrated_sculk_sensor::CalibratedSculkSensorBlockE
 use crate::block::entities::sculk_sensor::SculkSensorBlockEntity;
 use crate::block::{
     BlockBehaviour, BlockMetadata, EmitsRedstonePowerArgs, GetComparatorOutputArgs,
-    GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
-    OnStateReplacedArgs, PathComputationType, PlacedArgs,
+    GetRedstonePowerArgs, OnPlaceArgs, OnScheduledTickArgs, OnStateReplacedArgs,
+    PathComputationType, PlacedArgs,
 };
 use crate::world::World;
 use puffkin_data::block_properties::{
     CalibratedSculkSensorLikeProperties, HorizontalFacing, SculkSensorLikeProperties,
     SculkSensorPhase,
 };
-use puffkin_data::fluid::Fluid;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId};
@@ -277,26 +276,6 @@ impl BlockBehaviour for SculkSensorBlock {
             props.waterlogged = args.replacing.water_source();
             props.to_state_id(args.block)
         }
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let waterlogged = if args.block.id == BlockId::CALIBRATED_SCULK_SENSOR {
-            CalibratedSculkSensorLikeProperties::from_state_id(args.state_id).waterlogged
-        } else {
-            SculkSensorLikeProperties::from_state_id(args.state_id).waterlogged
-        };
-        if waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn on_entity_step(&self, args: OnEntityStepArgs<'_>) {

@@ -12,7 +12,6 @@ use puffkin_data::{
     block_properties::GlowLichenLikeProperties,
 };
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 pub struct MultifaceBlock;
@@ -92,14 +91,6 @@ impl BlockBehaviour for MultifaceBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let old_props = GlowLichenLikeProperties::from_state_id(args.state_id);
-        if old_props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
 
         let mut new_directions = active_directions(old_props);
         let support_state = BlockState::from_id(args.neighbor_state_id);

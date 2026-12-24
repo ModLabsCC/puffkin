@@ -3,9 +3,15 @@ use puffkin_util::math::vector3::Vector3;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 
-use crate::block::{BlockBehaviour, OnNeighborUpdateArgs, PlacedArgs};
+use crate::block::{BlockBehaviour, OnNeighborUpdateArgs, PlacedArgs, drop_loot};
+use crate::item::items::bucket::take_fluid_at;
+use crate::plugin::api::events::block::sponge_absorb::SpongeAbsorbEvent;
+use crate::world::World;
+use crate::world::loot::LootContextParameters;
+use puffkin_data::fluid::Fluid;
 use puffkin_data::particle::Particle;
 use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_data::tag::{self, Taggable};
 use puffkin_data::{Block, BlockDirection, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
@@ -14,84 +20,97 @@ use puffkin_world::world::BlockFlags;
 pub struct SpongeBlock;
 
 impl SpongeBlock {
-    pub fn absorb_water(world: &Arc<crate::world::World>, position: &BlockPos) -> bool {
-        const MAX_DEPTH: u8 = 6;
-        const MAX_COUNT: usize = 64;
-
-        let mut water_blocks = Vec::new();
-        let mut visited = HashSet::new();
-        let mut queue = VecDeque::new();
-
-        queue.push_back((*position, 0));
-        visited.insert(*position);
-
-        'search: while let Some((current_pos, depth)) = queue.pop_front() {
-            for direction in BlockDirection::all() {
-                let next_pos = current_pos.offset(direction.to_offset());
-                if !visited.insert(next_pos) || world.get_block(&next_pos) != &Block::WATER {
-                    continue;
-                }
-
-                water_blocks.push(next_pos);
-                if water_blocks.len() == MAX_COUNT {
-                    break 'search;
-                }
-                if depth + 1 < MAX_DEPTH {
-                    queue.push_back((next_pos, depth + 1));
-                }
-            }
+    /// Vanilla `tryAbsorbWater`.
+    fn try_absorb_water(world: &Arc<World>, position: &BlockPos) {
+        let touches_water = BlockDirection::all().into_iter().any(|direction| {
+            let neighbor = position.offset(direction.to_offset());
+            is_absorbable(world.get_block_state_id(&neighbor))
+        });
+        if !touches_water {
+            return;
         }
-
-        if water_blocks.is_empty() {
-            false
-        } else {
-            let mut event =
-                crate::plugin::api::events::block::sponge_absorb::SpongeAbsorbEvent::new(
-                    world.clone(),
-                    *position,
-                );
-            if let Some(server) = world.server.upgrade() {
-                event = server.plugin_manager.fire_blocking(&server, event);
-            }
-            if event.cancelled || world.get_block(position) != &Block::SPONGE {
-                return false;
-            }
-
-            let mut absorbed = false;
-            for water_pos in &water_blocks {
-                absorbed |= world
-                    .set_block_state_if(
-                        water_pos,
-                        BlockStateId::AIR,
-                        BlockFlags::NOTIFY_ALL,
-                        |state| Block::from_state_id(state) == &Block::WATER,
-                    )
-                    .is_some();
-            }
-            if !absorbed {
-                return false;
-            }
+        let mut event = SpongeAbsorbEvent::new(world.clone(), *position);
+        if let Some(server) = world.server.upgrade() {
+            event = server.plugin_manager.fire_blocking(&server, event);
+        }
+        if event.cancelled || world.get_block(position) != &Block::SPONGE {
+            return;
+        }
+        if remove_water_breadth_first_search(world, position) {
             world.set_block_state(
                 position,
                 Block::WET_SPONGE.default_state.id,
                 BlockFlags::NOTIFY_LISTENERS,
             );
-
             world.play_block_sound(Sound::BlockSpongeAbsorb, SoundCategory::Blocks, *position);
-
-            true
         }
     }
 }
 
+/// Water a sponge takes. A barrier only gives its water to a creative player.
+fn is_absorbable(state_id: BlockStateId) -> bool {
+    Fluid::of_block_state(state_id).has_tag(&tag::Fluid::MINECRAFT_WATER)
+        && state_id.to_block() != &Block::BARRIER
+}
+
+/// Removes one block at a time, so its updates reach the blocks that are still to come.
+fn remove_water_breadth_first_search(world: &Arc<World>, start: &BlockPos) -> bool {
+    const MAX_DEPTH: u8 = 6;
+    /// Includes the sponge itself.
+    const MAX_COUNT: usize = 65;
+
+    let mut nodes = VecDeque::from([(*start, 0)]);
+    let mut visited = HashSet::new();
+    let mut count = 0;
+    while let Some((pos, depth)) = nodes.pop_front() {
+        if !visited.insert(pos) || (pos != *start && !absorb(world, &pos)) {
+            continue;
+        }
+        count += 1;
+        if count >= MAX_COUNT {
+            break;
+        }
+        if depth < MAX_DEPTH {
+            nodes.extend(
+                BlockDirection::all()
+                    .map(|direction| (pos.offset(direction.to_offset()), depth + 1)),
+            );
+        }
+    }
+    count > 1
+}
+
+/// Takes the water out of one block. Returns whether there was any.
+fn absorb(world: &Arc<World>, pos: &BlockPos) -> bool {
+    let state_id = world.get_block_state_id(pos);
+    if !is_absorbable(state_id) {
+        return false;
+    }
+    if take_fluid_at(world, *pos).is_some() {
+        return true;
+    }
+    let block = state_id.to_block();
+    if block != &Block::WATER {
+        // Kelp and seagrass
+        let params = LootContextParameters {
+            world: Some(world),
+            position: Some(pos.to_centered_f64()),
+            block_state: Some(state_id.to_state()),
+            ..Default::default()
+        };
+        drop_loot(world, block, pos, true, &params);
+    }
+    world.set_block_state(pos, BlockStateId::AIR, BlockFlags::NOTIFY_ALL);
+    true
+}
+
 impl BlockBehaviour for SpongeBlock {
     fn placed(&self, args: PlacedArgs<'_>) {
-        // Attempt to absorb water on placement
-        Self::absorb_water(args.world, args.position);
+        Self::try_absorb_water(args.world, args.position);
     }
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
-        Self::absorb_water(args.world, args.position);
+        Self::try_absorb_water(args.world, args.position);
     }
 }
 

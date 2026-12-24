@@ -5,6 +5,7 @@
 //! and mirroring transformations.
 
 use puffkin_data::{Block, BlockState, Mirror, Rotation};
+use puffkin_nbt::tag::NbtTag;
 use tracing::warn;
 
 use super::PaletteEntry;
@@ -108,6 +109,19 @@ impl BlockStateResolver {
     #[must_use]
     pub fn resolve_simple(entry: &PaletteEntry) -> Option<&'static BlockState> {
         Self::resolve(entry, Rotation::None, Mirror::None)
+    }
+
+    /// Vanilla `BlockState.CODEC`: a block name for its default state, or a compound with
+    /// `properties`.
+    #[must_use]
+    pub fn from_nbt(tag: &NbtTag) -> Option<&'static BlockState> {
+        match tag {
+            NbtTag::String(name) => Block::from_name(name).map(|block| block.default_state),
+            NbtTag::Compound(state) => {
+                Self::resolve_simple(&PaletteEntry::from_nbt_compound(state).ok()?)
+            }
+            _ => None,
+        }
     }
 }
 

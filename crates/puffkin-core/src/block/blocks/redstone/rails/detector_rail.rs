@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use puffkin_data::block_properties::RailShapeStraight;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::{Block, BlockDirection, BlockStateId};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::boundingbox::BoundingBox;
@@ -14,7 +13,6 @@ use crate::block::CanPlaceAtArgs;
 use crate::block::EmitsRedstonePowerArgs;
 use crate::block::GetComparatorOutputArgs;
 use crate::block::GetRedstonePowerArgs;
-use crate::block::GetStateForNeighborUpdateArgs;
 use crate::block::OnEntityCollisionArgs;
 use crate::block::OnNeighborUpdateArgs;
 use crate::block::OnPlaceArgs;
@@ -115,21 +113,6 @@ impl BlockBehaviour for DetectorRailBlock {
     fn placed(&self, args: PlacedArgs<'_>) {
         update_flanking_rails_shape(args.world, args.block, args.state_id, args.position);
         self.check_pressed(args.world, args.position, args.block, args.state_id);
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        if RailProperties::new(args.state_id, args.block).is_waterlogged() {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {

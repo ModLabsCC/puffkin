@@ -28,7 +28,7 @@ use puffkin_util::{
     GameMode, Hand,
     math::{position::BlockPos, vector3::Vector3},
 };
-use puffkin_world::{tick::TickPriority, world::BlockFlags};
+use puffkin_world::world::BlockFlags;
 use uuid::Uuid;
 
 use crate::world::World;
@@ -375,9 +375,9 @@ fn remove_fluid_pickup(
                 BlockFlags::NOTIFY_ALL,
                 |state_id| state_id == target_state_id,
             )?;
-            if block.has_tag(&tag::Block::MINECRAFT_ALL_SIGNS) {
-                // SimpleWaterloggedBlock checks survival after the water is gone.
-                if !world.block_registry.can_place_at(
+            // SimpleWaterloggedBlock checks survival after the water is gone.
+            if block.has_tag(&tag::Block::MINECRAFT_ALL_SIGNS)
+                && !world.block_registry.can_place_at(
                     None,
                     Some(world),
                     world.as_ref(),
@@ -387,16 +387,14 @@ fn remove_fluid_pickup(
                     &block_pos,
                     None,
                     None,
-                ) {
-                    let _ = world.break_block_if_state(
-                        &block_pos,
-                        drained_state_id,
-                        BlockFlags::NOTIFY_ALL,
-                        None,
-                    );
-                }
-            } else {
-                world.schedule_fluid_tick(&Fluid::WATER, block_pos, 5, TickPriority::Normal);
+                )
+            {
+                let _ = world.break_block_if_state(
+                    &block_pos,
+                    drained_state_id,
+                    BlockFlags::NOTIFY_ALL,
+                    None,
+                );
             }
             true
         }
@@ -404,12 +402,21 @@ fn remove_fluid_pickup(
     removed.then_some(pickup.item())
 }
 
+/// Vanilla `BucketPickup.pickupBlock` without a user.
+pub(crate) fn take_fluid_at(world: &Arc<World>, block_pos: BlockPos) -> Option<&'static Item> {
+    let (pickup, target_state_id) = identify_fluid_pickup(world, block_pos)?;
+    // Only a creative player's bucket empties a barrier.
+    if target_state_id.to_block() == &Block::BARRIER {
+        return None;
+    }
+    remove_fluid_pickup(world, block_pos, pickup, target_state_id)
+}
+
 pub(crate) fn try_pickup_fluid_at(
     world: &Arc<World>,
     block_pos: BlockPos,
 ) -> Option<&'static Item> {
-    let (pickup, target_state_id) = identify_fluid_pickup(world, block_pos)?;
-    let filled = remove_fluid_pickup(world, block_pos, pickup, target_state_id)?;
+    let filled = take_fluid_at(world, block_pos)?;
     world.play_block_sound(get_fill_sound(filled), SoundCategory::Blocks, block_pos);
     world.emit_game_event(GameEvent::FluidPickup.name(), block_pos.to_centered_f64());
     Some(filled)

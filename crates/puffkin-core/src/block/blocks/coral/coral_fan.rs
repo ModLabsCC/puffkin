@@ -11,11 +11,9 @@ use puffkin_data::{
     block_properties::{
         Facing, HorizontalFacing, LadderLikeProperties, MangroveRootsLikeProperties,
     },
-    fluid::Fluid,
     tag::{self, Taggable},
 };
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 pub struct CoralFanBlock;
@@ -165,14 +163,6 @@ impl BlockBehaviour for CoralFanBlock {
         }
 
         let waterlogged = is_waterlogged(args.block, args.state_id);
-        if waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
         if !is_dead_coral(args.block) && !waterlogged && !scan_for_water(args.world, args.position)
         {
             try_schedule_die_tick(args.block, args.world, args.position);

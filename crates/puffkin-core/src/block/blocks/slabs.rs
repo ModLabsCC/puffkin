@@ -1,13 +1,11 @@
 use puffkin_data::block_properties::SlabType;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::{BlockDirection, BlockState, BlockStateId};
 use puffkin_macros::puffkin_block_from_tag;
-use puffkin_world::tick::TickPriority;
 
 use crate::block::blocks::weathering_copper::change_over_time;
 use crate::block::{
-    BlockBehaviour, BlockIsReplacing, CanUpdateAtArgs, GetStateForNeighborUpdateArgs, OnPlaceArgs,
-    PathComputationType, RandomTickArgs,
+    BlockBehaviour, BlockIsReplacing, CanUpdateAtArgs, OnPlaceArgs, PathComputationType,
+    RandomTickArgs,
 };
 
 type SlabProperties = puffkin_data::block_properties::WhiteWoolSlabLikeProperties;
@@ -36,22 +34,6 @@ impl BlockBehaviour for SlabBlock {
         };
 
         slab_props.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let slab_props = SlabProperties::from_state_id(args.state_id);
-        if slab_props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {

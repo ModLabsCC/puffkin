@@ -6,12 +6,10 @@ use crate::block::{
 };
 use puffkin_data::BlockStateId;
 use puffkin_data::block_properties::{Axis, DoubleBlockHalf, SmallDripleafLikeProperties};
-use puffkin_data::fluid::Fluid;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, tag};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 #[puffkin_block("minecraft:small_dripleaf")]
@@ -93,14 +91,6 @@ impl BlockBehaviour for SmallDripleafBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let props = SmallDripleafLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
 
         if args.direction.to_axis() == Axis::Y
             && (props.half == DoubleBlockHalf::Lower) == (args.direction == BlockDirection::Up)

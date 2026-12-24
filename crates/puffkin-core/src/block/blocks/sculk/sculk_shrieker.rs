@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use crate::block::entities::sculk_shrieker::SculkShriekerBlockEntity;
 use crate::block::{
-    BlockBehaviour, BlockIsReplacing, BlockMetadata, GetStateForNeighborUpdateArgs,
-    OnEntityStepArgs, OnPlaceArgs, OnScheduledTickArgs,
+    BlockBehaviour, BlockIsReplacing, BlockMetadata, OnEntityStepArgs, OnPlaceArgs,
+    OnScheduledTickArgs,
 };
 use crate::entity::EntityBase;
 use crate::entity::mob::warden::WardenEntity;
@@ -16,7 +16,6 @@ use puffkin_data::{
     BlockId, BlockStateId,
     block_properties::SculkShriekerLikeProperties,
     entity::EntityType,
-    fluid::Fluid,
     game_event::GameEvent,
     sound::{Sound, SoundCategory},
     world::WorldEvent,
@@ -216,22 +215,6 @@ impl BlockBehaviour for SculkShriekerBlock {
         props.shrieking = false;
         props.waterlogged = matches!(args.replacing, BlockIsReplacing::Water(_));
         props.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = SculkShriekerLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn on_entity_step(&self, args: OnEntityStepArgs<'_>) {

@@ -724,16 +724,11 @@ impl EntityBase for BlockDisplayEntity {
     fn read_custom_nbt(&self, nbt: &NbtCompound) {
         self.display.read_display_nbt(nbt);
         let state = match nbt.get("block_state") {
-            Some(NbtTag::String(name)) => {
-                Block::from_name(name).map(|block| block.default_state.id)
-            }
-            Some(NbtTag::Compound(tag)) => PaletteEntry::from_nbt_compound(tag)
-                .ok()
-                .and_then(|entry| BlockStateResolver::resolve_simple(&entry))
-                .map(|state| state.id),
             // Earlier Puffkin worlds stored the raw registry id.
             Some(NbtTag::Int(raw)) => display_state_id(*raw),
-            _ => None,
+            state => state
+                .and_then(BlockStateResolver::from_nbt)
+                .map(|state| state.id),
         }
         .unwrap_or(BlockStateId::AIR);
         self.block_state

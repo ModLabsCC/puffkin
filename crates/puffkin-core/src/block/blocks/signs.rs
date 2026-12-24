@@ -16,7 +16,6 @@ use puffkin_data::HorizontalFacingExt;
 use puffkin_data::block_properties::{
     HangingSignProperties, HorizontalFacing, OakWallSignProperties, SignProperties,
 };
-use puffkin_data::fluid::Fluid;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::translation;
 use puffkin_data::{BlockState, game_event::GameEvent};
@@ -32,7 +31,6 @@ use puffkin_util::math::{atan2, degrees_difference_abs, position::BlockPos};
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::click::{ClickEvent, ClickPayload};
 use puffkin_util::text::color::NamedColor;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockAccessor;
 
 use crate::block::BlockBehaviour;
@@ -286,14 +284,6 @@ impl BlockBehaviour for SignBlock {
             && !still_supported(args.world, args.position, args.direction)
         {
             return BlockStateId::AIR;
-        }
-        if args.state_id.is_waterlogged() {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
         }
         args.state_id
     }

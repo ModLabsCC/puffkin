@@ -6,7 +6,7 @@ use crate::{
     world::World,
 };
 use puffkin_data::fluid::Fluid;
-use puffkin_data::{Block, BlockDirection, BlockStateId};
+use puffkin_data::{Block, BlockDirection};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use std::sync::Arc;
@@ -21,9 +21,6 @@ impl FluidMetadata for FlowingWater {
 
 impl FlowingWater {
     fn receive_neighbor_fluids(world: &Arc<World>, block_pos: &BlockPos) -> bool {
-        if world.get_block(block_pos) != &Block::WATER {
-            return true;
-        }
         for dir in BlockDirection::horizontal() {
             if world.get_block(&block_pos.offset(dir.to_offset())) != &Block::BLUE_ICE {
                 continue;
@@ -36,16 +33,8 @@ impl FlowingWater {
 }
 
 impl FluidBehaviour for FlowingWater {
-    fn placed(
-        &self,
-        world: &Arc<World>,
-        fluid: &'static Fluid,
-        state_id: BlockStateId,
-        block_pos: &BlockPos,
-        old_state_id: BlockStateId,
-        _notify: bool,
-    ) {
-        if old_state_id != state_id && Self::receive_neighbor_fluids(world, block_pos) {
+    fn placed(&self, world: &Arc<World>, fluid: &'static Fluid, block_pos: &BlockPos) {
+        if Self::receive_neighbor_fluids(world, block_pos) {
             world.schedule_fluid_tick(
                 fluid,
                 *block_pos,

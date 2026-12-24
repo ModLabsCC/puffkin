@@ -2,12 +2,10 @@ use crate::entity::EntityBase;
 use puffkin_data::block_properties::Half;
 use puffkin_data::block_properties::HorizontalFacing;
 use puffkin_data::block_properties::StairsShape;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, Mirror, Rotation, tag};
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 
 use crate::block::blocks::weathering_copper::change_over_time;
 use crate::block::{
@@ -50,14 +48,6 @@ impl BlockBehaviour for StairBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let mut stair_props = StairsProperties::from_state_id(args.state_id);
-        if stair_props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
 
         if args.direction.is_horizontal() {
             stair_props.shape = compute_stair_shape(

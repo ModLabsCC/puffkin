@@ -6,7 +6,7 @@ use puffkin_data::{
     fluid::{Falling, Fluid, FluidFlow, Level},
 };
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::{tick::TickPriority, world::BlockFlags};
+use puffkin_world::world::BlockFlags;
 use std::sync::Arc;
 
 pub(super) const HORIZONTAL_DIRECTIONS: [BlockDirection; 4] = [
@@ -107,15 +107,13 @@ pub trait FlowingFluid: Send + Sync {
                 );
                 return; // Don't spread if fluid is gone
             };
-            let new_state = new_props.to_state_id(fluid).to_state();
-            if new_state.id != state.id {
-                world.set_block_state(block_pos, new_state.id, BlockFlags::NOTIFY_ALL);
-
-                let tick_delay = self.get_flow_speed(world);
-                world.schedule_fluid_tick(fluid, *block_pos, tick_delay, TickPriority::Normal);
+            // Block levels above 8 are the same falling fluid as level 8.
+            if new_props != props {
+                state = new_props.to_state_id(fluid).to_state();
+                props = new_props;
+                // Placing the new level schedules the next tick.
+                world.set_block_state(block_pos, state.id, BlockFlags::NOTIFY_ALL);
             }
-            state = new_state;
-            props = new_props;
         }
 
         self.spread(world, fluid, block_pos, state, props);

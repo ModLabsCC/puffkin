@@ -170,8 +170,8 @@ use crate::block::blocks::vault::VaultBlock;
 use crate::block::blocks::vine::VineBlock;
 use crate::block::blocks::walls::WallBlock;
 use crate::block::blocks::wither_skull::WitherSkeletonSkullBlock;
-use crate::block::fluid::lava::FlowingLava;
 use crate::block::fluid::water::FlowingWater;
+use crate::block::fluid::{lava::FlowingLava, update_fluid_shape};
 use crate::block::{
     BlockBehaviour, BlockHitResult, BlockMetadata, BlockPlaceContext, BonemealArgs, BounceOnArgs,
     FluidMetadata, GetInsideCollisionShapeArgs, GetScreenHandlerFactoryArgs, OnEntityCollisionArgs,
@@ -961,18 +961,10 @@ impl BlockRegistry {
         }
     }
 
-    pub fn on_placed_fluid(
-        &self,
-        world: &Arc<World>,
-        fluid: &'static Fluid,
-        state_id: BlockStateId,
-        position: &BlockPos,
-        old_state_id: BlockStateId,
-        notify: bool,
-    ) {
+    pub fn on_placed_fluid(&self, world: &Arc<World>, fluid: &'static Fluid, position: &BlockPos) {
         let puffkin_fluid = self.get_puffkin_fluid(fluid.id);
         if let Some(puffkin_fluid) = puffkin_fluid {
-            puffkin_fluid.placed(world, fluid, state_id, position, old_state_id, notify);
+            puffkin_fluid.placed(world, fluid, position);
         }
     }
 
@@ -1114,6 +1106,7 @@ impl BlockRegistry {
         neighbor_location: &BlockPos,
         neighbor_state_id: BlockStateId,
     ) -> BlockStateId {
+        update_fluid_shape(world, position, state_id, neighbor_state_id);
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
             return puffkin_block.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {

@@ -4,7 +4,6 @@ use std::sync::Arc;
 use puffkin_data::HorizontalFacingExt;
 use puffkin_data::block_properties::{AcaciaShelfLikeProperties, HorizontalFacing, SideChainPart};
 use puffkin_data::data_component_impl::{EquipmentSlot, UseEffectsImpl};
-use puffkin_data::fluid::Fluid;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::{Sound, SoundCategory};
@@ -14,15 +13,14 @@ use puffkin_inventory::Inventory;
 use puffkin_inventory::screen_handler::InventoryPlayer;
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
 
 use crate::block::blocks::redstone::block_receives_redstone_power;
 use crate::block::entities::shelf::ShelfBlockEntity;
 use crate::block::registry::BlockActionResult;
 use crate::block::{
-    BlockBehaviour, GetComparatorOutputArgs, GetStateForNeighborUpdateArgs, OnNeighborUpdateArgs,
-    OnPlaceArgs, OnStateReplacedArgs, PathComputationType, PlacedArgs, UseWithItemArgs,
+    BlockBehaviour, GetComparatorOutputArgs, OnNeighborUpdateArgs, OnPlaceArgs,
+    OnStateReplacedArgs, PathComputationType, PlacedArgs, UseWithItemArgs,
 };
 use crate::entity::EntityBase;
 use crate::world::{World, game_event::GameEventContext};
@@ -319,22 +317,6 @@ impl BlockBehaviour for ShelfBlock {
         properties.waterlogged = args.replacing.water_source();
 
         properties.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = AcaciaShelfLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn on_state_placed(&self, args: PlacedArgs<'_>) {

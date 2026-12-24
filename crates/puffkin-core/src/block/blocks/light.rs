@@ -2,18 +2,14 @@ use std::borrow::Cow;
 
 use puffkin_data::block_properties::LightLikeProperties;
 use puffkin_data::data_component_impl::BlockStateImpl;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::{Block, BlockStateId};
 use puffkin_macros::puffkin_block;
 use puffkin_util::{GameMode, PermissionLvl};
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
 
 use crate::block::registry::BlockActionResult;
-use crate::block::{
-    BlockBehaviour, GetStateForNeighborUpdateArgs, NormalUseArgs, OnPlaceArgs, block_item_stack,
-};
+use crate::block::{BlockBehaviour, NormalUseArgs, OnPlaceArgs, block_item_stack};
 
 #[puffkin_block("minecraft:light")]
 pub struct LightBlock;
@@ -53,21 +49,5 @@ impl BlockBehaviour for LightBlock {
             )]),
         });
         Some(stack)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = LightLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 }

@@ -5,13 +5,11 @@ use crate::block::blocks::weathering_copper::{
     get_first, get_next, get_previous, get_weather_state,
 };
 use crate::block::{
-    BlockBehaviour, EmitsRedstonePowerArgs, GetRedstonePowerArgs, GetStateForNeighborUpdateArgs,
-    OnPlaceArgs, OnScheduledTickArgs, OnStateReplacedArgs, PathComputationType, PlacedArgs,
-    RandomTickArgs,
+    BlockBehaviour, EmitsRedstonePowerArgs, GetRedstonePowerArgs, OnPlaceArgs, OnScheduledTickArgs,
+    OnStateReplacedArgs, PathComputationType, PlacedArgs, RandomTickArgs,
 };
 use crate::world::World;
 use puffkin_data::block_properties::LightningRodLikeProperties;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::world::WorldEvent;
 use puffkin_data::{Block, BlockState, BlockStateId, FacingExt};
 use puffkin_macros::puffkin_block_from_tag;
@@ -99,22 +97,6 @@ impl BlockBehaviour for LightningRodBlock {
         props.facing = args.direction.to_facing().opposite();
         props.waterlogged = args.replacing.water_source();
         props.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = LightningRodLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn emits_redstone_power(&self, _args: EmitsRedstonePowerArgs<'_>) -> bool {

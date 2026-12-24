@@ -3,21 +3,19 @@ use std::sync::Arc;
 use puffkin_data::{
     BlockDirection, BlockStateId,
     block_properties::CandleLikeProperties,
-    fluid::Fluid,
     game_event::GameEvent,
     sound::{Sound, SoundCategory},
 };
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockAccessor;
 use puffkin_world::world::BlockFlags;
 
 use crate::{
     block::{
         BlockBehaviour, BlockIsReplacing, CanPlaceAtArgs, CanUpdateAtArgs, ExplodeArgs,
-        GetStateForNeighborUpdateArgs, OnPlaceArgs, OnProjectileHitArgs, UseWithItemArgs,
-        can_support_center, registry::BlockActionResult,
+        OnPlaceArgs, OnProjectileHitArgs, UseWithItemArgs, can_support_center,
+        registry::BlockActionResult,
     },
     entity::EntityBase,
     world::World,
@@ -98,22 +96,6 @@ impl BlockBehaviour for CandleBlock {
         !args.player.get_entity().is_sneaking()
             && CandleLikeProperties::from_state_id(args.state_id).candles < 4
             && args.block.id == b.id
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let properties = CandleLikeProperties::from_state_id(args.state_id);
-        if properties.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 }
 

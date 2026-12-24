@@ -14,9 +14,9 @@ pub mod flowing {
 use crate::entity::EntityBase;
 use crate::world::World;
 use puffkin_data::{
-    BlockState, BlockStateId,
+    Block, BlockState, BlockStateId,
     block_properties::{CampfireLikeProperties, CandleLikeProperties},
-    fluid::Fluid,
+    fluid::{FlowingFluidProperties, Fluid},
     game_event::GameEvent,
     sound::{Sound, SoundCategory},
     tag::{self, Taggable},
@@ -87,17 +87,29 @@ pub(crate) fn place_source_water(world: &Arc<World>, pos: &BlockPos, state: &Blo
     );
 }
 
-pub trait FluidBehaviour: Send + Sync {
-    fn placed(
-        &self,
-        _world: &Arc<World>,
-        _fluid: &'static Fluid,
-        _state_id: BlockStateId,
-        _block_pos: &BlockPos,
-        _old_state_id: BlockStateId,
-        _notify: bool,
-    ) {
+/// Schedules the fluid tick of a shape update: vanilla `LiquidBlock.updateShape` next to a source,
+/// and the `updateShape` of every waterlogged block.
+pub(crate) fn update_fluid_shape(
+    world: &World,
+    pos: &BlockPos,
+    state_id: BlockStateId,
+    neighbor_state_id: BlockStateId,
+) {
+    let is_source = |id| Fluid::fluid_state_of(id).1.is_source;
+    let fluid = Fluid::of_block_state(state_id);
+    let flows = if FlowingFluidProperties::from_state_id(state_id, fluid).is_some() {
+        is_source(state_id) || is_source(neighbor_state_id)
+    } else {
+        state_id.is_waterlogged() || state_id.to_block() == &Block::BUBBLE_COLUMN
+    };
+    if flows {
+        let delay = fluid.flow_in(world.dimension.fast_lava).tick_delay;
+        world.schedule_fluid_tick(fluid, *pos, delay, TickPriority::Normal);
     }
+}
+
+pub trait FluidBehaviour: Send + Sync {
+    fn placed(&self, _world: &Arc<World>, _fluid: &'static Fluid, _block_pos: &BlockPos) {}
 
     fn on_neighbor_update(
         &self,

@@ -46,9 +46,7 @@ impl FallingBlock {
 
     #[must_use]
     pub fn can_solidify(state: &BlockState) -> bool {
-        state.is_waterlogged()
-            || Fluid::from_state_id(state.id)
-                .is_some_and(|f| f.has_tag(&tag::Fluid::MINECRAFT_WATER))
+        Fluid::of_block_state(state.id).has_tag(&tag::Fluid::MINECRAFT_WATER)
     }
 
     #[must_use]
@@ -67,8 +65,12 @@ impl FallingBlock {
     }
 
     #[must_use]
-    pub fn should_solidify(world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        Self::can_solidify(world.get_block_state(pos)) || Self::touches_liquid(world, pos)
+    pub fn should_solidify(
+        world: &dyn BlockAccessor,
+        pos: &BlockPos,
+        replaced: &BlockState,
+    ) -> bool {
+        Self::can_solidify(replaced) || Self::touches_liquid(world, pos)
     }
 
     /// Vanilla `ConcretePowderBlock.concrete`: the block a powder hardens into.
@@ -113,7 +115,11 @@ impl BlockBehaviour for FallingBlock {
         // Vanilla getPlacementState uses shouldSolidify (own position OR neighbors),
         // so powder placed directly into water hardens even without a water neighbor.
         if let Some(concrete) = Self::concrete_of(args.block)
-            && Self::should_solidify(args.world, args.position)
+            && Self::should_solidify(
+                args.world,
+                args.position,
+                args.world.get_block_state(args.position),
+            )
         {
             return concrete.default_state.id;
         }
