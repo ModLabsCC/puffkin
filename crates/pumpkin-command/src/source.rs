@@ -5,6 +5,7 @@ use pumpkin_util::text::TextComponent;
 use std::sync::Arc;
 
 use crate::argument_types::entity_anchor::EntityAnchor;
+use crate::context::command_chain::CommandLimits;
 use crate::errors::command_syntax_error::CommandSyntaxError;
 
 pub trait ReturnValueCallable: Send + Sync {
@@ -84,6 +85,11 @@ pub trait CommandSource: Clone + Send + Sync + 'static {
     /// An error from a callback fails the command.
     fn call_result(&self, _result: ReturnValue) -> Result<(), CommandSyntaxError> {
         Ok(())
+    }
+
+    /// The limits for everything a command of this source runs.
+    fn command_limits(&self) -> CommandLimits {
+        CommandLimits::default()
     }
 
     /// Checks if this command source has the specified permission.
@@ -189,6 +195,10 @@ impl<S: CommandSource> CommandSource for Arc<S> {
 
     fn call_result(&self, result: ReturnValue) -> Result<(), CommandSyntaxError> {
         (**self).call_result(result)
+    }
+
+    fn command_limits(&self) -> CommandLimits {
+        (**self).command_limits()
     }
 
     fn check_block_loaded(&self, pos: &BlockPos) -> Result<(), CommandSyntaxError> {

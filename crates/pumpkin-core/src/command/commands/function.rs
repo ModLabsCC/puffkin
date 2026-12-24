@@ -52,9 +52,6 @@ static ERROR_FUNCTION_INSTANTIATION_FAILURE: CommandErrorType<2> = CommandErrorT
 static ERROR_CHAIN_LIMIT_EXCEEDED: LiteralCommandErrorType =
     LiteralCommandErrorType::new("Maximum number of nested function calls reached");
 
-static ERROR_COMMAND_CHAIN_LIMIT_EXCEEDED: LiteralCommandErrorType =
-    LiteralCommandErrorType::new("Maximum number of commands in a function chain reached");
-
 struct FunctionSuggestionProvider;
 
 impl SuggestionProvider for FunctionSuggestionProvider {
@@ -125,9 +122,7 @@ impl FunctionArguments {
 fn function_error(name: &str, error: FunctionRunError) -> CommandSyntaxError {
     match error {
         FunctionRunError::ChainLimitExceeded => ERROR_CHAIN_LIMIT_EXCEEDED.create_without_context(),
-        FunctionRunError::CommandChainLimitExceeded => {
-            ERROR_COMMAND_CHAIN_LIMIT_EXCEEDED.create_without_context()
-        }
+        FunctionRunError::ChainStopped(error) => *error,
         FunctionRunError::Unknown(_) => {
             ERROR_UNKNOWN_FUNCTION.create_without_context(TextComponent::text(name.to_string()))
         }

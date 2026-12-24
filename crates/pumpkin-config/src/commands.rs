@@ -27,6 +27,11 @@ pub struct CommandsConfig {
     /// The `op` permission level of everyone that is not in the `ops` file.
     #[toml(default = Self::default().default_op_level, with = crate::toml_adapters::serde_value)]
     pub default_op_level: PermissionLvl,
+    /// How many entities one command may summon, together with every command and
+    /// function it runs. A command that needs more is stopped, so that something like
+    /// `execute as @e run execute as @e run summon tnt` does not take the server down.
+    #[toml(default = Self::default().max_summons)]
+    pub max_summons: u32,
     /// Per-command settings, so you can turn individual commands off or change
     /// who is allowed to use them.
     ///
@@ -58,6 +63,7 @@ impl Default for CommandsConfig {
             use_tty: true,
             broadcast_console_to_ops: true,
             default_op_level: PermissionLvl::Zero,
+            max_summons: 1000,
             overrides: HashMap::new(),
         }
     }

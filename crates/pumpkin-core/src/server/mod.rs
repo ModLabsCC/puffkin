@@ -434,8 +434,8 @@ impl Server {
             bedrock_oidc_keys: Arc::new(OnceCell::new()),
             listing,
             branding: CachedBranding::new(),
-            bossbars: std::sync::Mutex::new(CustomBossbars::new()),
-            scoreboard: Arc::default(),
+            bossbars: std::sync::Mutex::new(CustomBossbars::load(&world_path)),
+            scoreboard: Arc::new(std::sync::Mutex::new(Scoreboard::load(&world_path))),
             players: ArcSwap::default(),
             map_manager: Arc::new(MapManager::new(
                 world_path.clone(),
@@ -1041,7 +1041,7 @@ impl Server {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         AnvilLevelInfo::write_spawn(
-            &world.level_info.load(),
+            &self.current_level_data(&world.level_info),
             &world.level.level_folder.root_folder,
         )
     }
@@ -1055,7 +1055,44 @@ impl Server {
                 result = result.and(self.save_world_spawn(world));
             }
         }
-        result
+        result.and(self.save_scoreboard_and_bossbars())
+    }
+
+    fn save_scoreboard_and_bossbars(&self) -> Result<(), WorldInfoError> {
+        let _save = self
+            .metadata_save
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let world_path = self.basic_config.get_world_path();
+        // Copied, so that the tick does not wait for the disk.
+        let scoreboard = self
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let bossbars = self
+            .bossbars
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        scoreboard.save(&world_path).and(bossbars.save(&world_path))
+    }
+
+    /// The settings of `level_info` with the current time and weather of its overworld.
+    fn current_level_data(&self, level_info: &Arc<ArcSwap<LevelData>>) -> LevelData {
+        let mut level_data = (**level_info.load()).clone();
+        if let Some(world) = self.worlds.load().iter().find(|world| {
+            world.dimension == Dimension::OVERWORLD && Arc::ptr_eq(&world.level_info, level_info)
+        }) {
+            level_data.day_time = world.get_time_of_day();
+            level_data.time = world.get_world_age();
+            level_data.weather = world
+                .weather
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .to_data();
+        }
+        level_data
     }
 
     pub fn save_world_info(&self) -> Result<(), WorldInfoError> {
@@ -1063,16 +1100,10 @@ impl Server {
             .metadata_save
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut level_data = (**self.level_info.load()).clone();
-        if let Some(world) = self.worlds.load().iter().find(|world| {
-            world.dimension == Dimension::OVERWORLD
-                && Arc::ptr_eq(&world.level_info, &self.level_info)
-        }) {
-            level_data.day_time = world.get_time_of_day();
-            level_data.time = world.get_world_age();
-        }
-        self.world_info_writer
-            .write_world_info(&level_data, &self.basic_config.get_world_path())
+        self.world_info_writer.write_world_info(
+            &self.current_level_data(&self.level_info),
+            &self.basic_config.get_world_path(),
+        )
     }
 
     /// Turns the whitelist on or off and saves the setting. Returns whether it was on before.
@@ -2212,6 +2243,26 @@ impl Server {
             self.flush_pending_block_updates();
             Self::resume_player_flushes(&suspended);
         });
+        self.autosave_world_info();
+    }
+
+    /// Vanilla `autoSave` for everything but chunks and players, which have their own intervals.
+    /// It also runs while frozen, and `/save-off` does not stop it.
+    fn autosave_world_info(self: &Arc<Self>) {
+        let interval = self.advanced_config.world.autosave_ticks;
+        let tick = self.tick_count.load(Ordering::Relaxed).wrapping_add(1) as u64;
+        if interval == 0 || !tick.is_multiple_of(interval) {
+            return;
+        }
+        let server = self.clone();
+        self.tasks.spawn_blocking_on(
+            move || {
+                if let Err(err) = server.save_all_world_info() {
+                    error!("Failed to autosave world info: {err}");
+                }
+            },
+            &self.runtime,
+        );
     }
 
     /// Vanilla `PlayerList.tick`.
@@ -2479,6 +2530,34 @@ fn world_folder(name: &Path) -> PathBuf {
         }
     }
     folder
+}
+
+#[cfg(test)]
+mod autosave_tests {
+    use std::sync::atomic::Ordering;
+
+    use pumpkin_world::world_info::data_files::read_saved_data;
+
+    use crate::entity::ai::test_support;
+
+    #[tokio::test]
+    async fn world_info_is_saved_on_the_configured_tick() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        server.tasks.close();
+        let interval = server.advanced_config.world.autosave_ticks as i32;
+
+        for (ticks_before, saved) in [(interval - 2, false), (interval - 1, true)] {
+            server.tick_count.store(ticks_before, Ordering::Relaxed);
+            server.autosave_world_info();
+            server.tasks.wait().await;
+            let scoreboard = read_saved_data(folder.path(), "scoreboard.dat")?;
+            assert_eq!(scoreboard.is_some(), saved);
+        }
+        server.shutdown().await;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

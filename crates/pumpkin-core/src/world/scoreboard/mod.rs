@@ -26,8 +26,50 @@ use crate::{
     net::java::JavaClient,
 };
 
+mod save_data;
 #[cfg(test)]
 mod server_tests;
+
+/// `DisplaySlot` by the name that commands and saved data use.
+pub(crate) const DISPLAY_SLOTS: &[(&str, ScoreboardDisplaySlot)] = &[
+    ("list", ScoreboardDisplaySlot::List),
+    ("sidebar", ScoreboardDisplaySlot::Sidebar),
+    ("below_name", ScoreboardDisplaySlot::BelowName),
+    ("sidebar.team.black", ScoreboardDisplaySlot::TeamBlack),
+    (
+        "sidebar.team.dark_blue",
+        ScoreboardDisplaySlot::TeamDarkBlue,
+    ),
+    (
+        "sidebar.team.dark_green",
+        ScoreboardDisplaySlot::TeamDarkGreen,
+    ),
+    (
+        "sidebar.team.dark_aqua",
+        ScoreboardDisplaySlot::TeamDarkAqua,
+    ),
+    ("sidebar.team.dark_red", ScoreboardDisplaySlot::TeamDarkRed),
+    (
+        "sidebar.team.dark_purple",
+        ScoreboardDisplaySlot::TeamDarkPurple,
+    ),
+    ("sidebar.team.gold", ScoreboardDisplaySlot::TeamGold),
+    ("sidebar.team.gray", ScoreboardDisplaySlot::TeamGray),
+    (
+        "sidebar.team.dark_gray",
+        ScoreboardDisplaySlot::TeamDarkGray,
+    ),
+    ("sidebar.team.blue", ScoreboardDisplaySlot::TeamBlue),
+    ("sidebar.team.green", ScoreboardDisplaySlot::TeamGreen),
+    ("sidebar.team.aqua", ScoreboardDisplaySlot::TeamAqua),
+    ("sidebar.team.red", ScoreboardDisplaySlot::TeamRed),
+    (
+        "sidebar.team.light_purple",
+        ScoreboardDisplaySlot::TeamLightPurple,
+    ),
+    ("sidebar.team.yellow", ScoreboardDisplaySlot::TeamYellow),
+    ("sidebar.team.white", ScoreboardDisplaySlot::TeamWhite),
+];
 
 pub trait ScoreboardTarget: Send + Sync {
     fn send_editioned<J: ClientPacket + Sync, B: BClientPacket + Sync>(
@@ -535,20 +577,10 @@ impl Scoreboard {
             return;
         }
 
-        let parameters = TeamParameters {
-            display_name: &team.display_name,
-            options: team.options,
-            nametag_visibility: team.nametag_visibility.to_str(),
-            collision_rule: team.collision_rule.to_str(),
-            color: team.color as i32,
-            player_prefix: &team.player_prefix,
-            player_suffix: &team.player_suffix,
-        };
-
         target.send_je(&CSetPlayerTeam {
             team_name: team.name.clone(),
             method: TeamMethod::Create,
-            parameters: Some(parameters),
+            parameters: Some(team.parameters()),
             players: team.players.clone().into(),
         });
 
@@ -565,20 +597,10 @@ impl Scoreboard {
             return;
         }
 
-        let parameters = TeamParameters {
-            display_name: &team.display_name,
-            options: team.options,
-            nametag_visibility: team.nametag_visibility.to_str(),
-            collision_rule: team.collision_rule.to_str(),
-            color: team.color as i32,
-            player_prefix: &team.player_prefix,
-            player_suffix: &team.player_suffix,
-        };
-
         target.send_je(&CSetPlayerTeam {
             team_name: team.name.clone(),
             method: TeamMethod::Update,
-            parameters: Some(parameters),
+            parameters: Some(team.parameters()),
             players: Box::new([]),
         });
 
@@ -762,19 +784,10 @@ impl Scoreboard {
         }
 
         for team in self.teams.values() {
-            let parameters = TeamParameters {
-                display_name: &team.display_name,
-                options: team.options,
-                nametag_visibility: team.nametag_visibility.to_str(),
-                collision_rule: team.collision_rule.to_str(),
-                color: team.color as i32,
-                player_prefix: &team.player_prefix,
-                player_suffix: &team.player_suffix,
-            };
             let je_packet = CSetPlayerTeam {
                 team_name: team.name.clone(),
                 method: TeamMethod::Create,
-                parameters: Some(parameters),
+                parameters: Some(team.parameters()),
                 players: team.players.clone().into(),
             };
             player.try_send_client_packet(&je_packet);
@@ -800,6 +813,8 @@ pub struct ScoreboardObjective {
     pub render_type: RenderType,
     pub number_format: Option<NumberFormat>,
     pub criterion: String,
+    /// Whether scores show the current name of their holder.
+    pub display_auto_update: bool,
 }
 
 impl ScoreboardObjective {
@@ -817,6 +832,7 @@ impl ScoreboardObjective {
             render_type,
             number_format,
             criterion: criterion.into(),
+            display_auto_update: false,
         }
     }
 }
@@ -869,6 +885,17 @@ impl NameTagVisibility {
             Self::HideForOwnTeam => "hideForOwnTeam",
         }
     }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::Always,
+            Self::Never,
+            Self::HideForOtherTeams,
+            Self::HideForOwnTeam,
+        ]
+        .into_iter()
+        .find(|visibility| visibility.to_str() == name)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -889,6 +916,17 @@ impl CollisionRule {
             Self::PushOwnTeam => "pushOwnTeam",
         }
     }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::Always,
+            Self::Never,
+            Self::PushOtherTeams,
+            Self::PushOwnTeam,
+        ]
+        .into_iter()
+        .find(|rule| rule.to_str() == name)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -897,8 +935,9 @@ pub struct Team {
     pub display_name: TextComponent,
     pub options: i8,
     pub nametag_visibility: NameTagVisibility,
+    pub death_message_visibility: NameTagVisibility,
     pub collision_rule: CollisionRule,
-    pub color: NamedColor,
+    pub color: Option<NamedColor>,
     pub player_prefix: TextComponent,
     pub player_suffix: TextComponent,
     pub players: Vec<String>,
@@ -916,6 +955,19 @@ impl Team {
     #[must_use]
     pub const fn can_see_friendly_invisibles(&self) -> bool {
         self.options & Self::SEE_FRIENDLY_INVISIBLES != 0
+    }
+
+    fn parameters(&self) -> TeamParameters<'_> {
+        TeamParameters {
+            display_name: &self.display_name,
+            options: self.options,
+            nametag_visibility: self.nametag_visibility.to_str(),
+            collision_rule: self.collision_rule.to_str(),
+            // The packet writes a negative color as none.
+            color: self.color.map_or(-1, |color| color as i32),
+            player_prefix: &self.player_prefix,
+            player_suffix: &self.player_suffix,
+        }
     }
 }
 

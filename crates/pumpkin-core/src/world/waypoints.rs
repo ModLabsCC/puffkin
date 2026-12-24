@@ -339,11 +339,10 @@ fn apply_team_colors(world: &World, markers: &mut [Marker]) {
         .scoreboard
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    // A team without a color is stored as white.
     let mut teams = scoreboard
         .get_teams()
         .values()
-        .filter(|team| team.color != NamedColor::White)
+        .filter_map(|team| Some((team, team.color?)))
         .peekable();
     if teams.peek().is_none() {
         return;
@@ -353,11 +352,11 @@ fn apply_team_colors(world: &World, markers: &mut [Marker]) {
         .filter(|marker| marker.state.icon.color.is_none())
         .map(|marker| (marker.scoreboard_name(), &mut marker.state.icon))
         .collect();
-    for team in teams {
-        let color = if team.color == NamedColor::Black {
+    for (team, color) in teams {
+        let color = if color == NamedColor::Black {
             BLACK_TEAM_COLOR
         } else {
-            team.color.to_rgb()
+            color.to_rgb()
         };
         for member in &team.players {
             if let Some(icon) = icons.get_mut(member) {

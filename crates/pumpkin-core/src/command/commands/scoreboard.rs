@@ -17,7 +17,7 @@ use crate::command::resolve_component::get_resolved_component;
 use crate::command::string_reader::StringReader;
 use crate::command::suggestion::suggestions::{Suggestions, SuggestionsBuilder};
 use crate::world::scoreboard::{
-    Scoreboard, ScoreboardObjective, ScoreboardScore, ScoreboardTarget,
+    DISPLAY_SLOTS, Scoreboard, ScoreboardObjective, ScoreboardScore, ScoreboardTarget,
 };
 use pumpkin_data::scoreboard::ScoreboardDisplaySlot;
 use pumpkin_data::translation;
@@ -74,46 +74,6 @@ const DISPLAY_SLOT_ALREADY_SET: CommandErrorType<0> = CommandErrorType::new(
     translation::java::COMMANDS_SCOREBOARD_OBJECTIVES_DISPLAY_ALREADYSET,
     translation::java::COMMANDS_SCOREBOARD_OBJECTIVES_DISPLAY_ALREADYSET,
 );
-
-const DISPLAY_SLOTS: &[(&str, ScoreboardDisplaySlot)] = &[
-    ("list", ScoreboardDisplaySlot::List),
-    ("sidebar", ScoreboardDisplaySlot::Sidebar),
-    ("below_name", ScoreboardDisplaySlot::BelowName),
-    ("sidebar.team.black", ScoreboardDisplaySlot::TeamBlack),
-    (
-        "sidebar.team.dark_blue",
-        ScoreboardDisplaySlot::TeamDarkBlue,
-    ),
-    (
-        "sidebar.team.dark_green",
-        ScoreboardDisplaySlot::TeamDarkGreen,
-    ),
-    (
-        "sidebar.team.dark_aqua",
-        ScoreboardDisplaySlot::TeamDarkAqua,
-    ),
-    ("sidebar.team.dark_red", ScoreboardDisplaySlot::TeamDarkRed),
-    (
-        "sidebar.team.dark_purple",
-        ScoreboardDisplaySlot::TeamDarkPurple,
-    ),
-    ("sidebar.team.gold", ScoreboardDisplaySlot::TeamGold),
-    ("sidebar.team.gray", ScoreboardDisplaySlot::TeamGray),
-    (
-        "sidebar.team.dark_gray",
-        ScoreboardDisplaySlot::TeamDarkGray,
-    ),
-    ("sidebar.team.blue", ScoreboardDisplaySlot::TeamBlue),
-    ("sidebar.team.green", ScoreboardDisplaySlot::TeamGreen),
-    ("sidebar.team.aqua", ScoreboardDisplaySlot::TeamAqua),
-    ("sidebar.team.red", ScoreboardDisplaySlot::TeamRed),
-    (
-        "sidebar.team.light_purple",
-        ScoreboardDisplaySlot::TeamLightPurple,
-    ),
-    ("sidebar.team.yellow", ScoreboardDisplaySlot::TeamYellow),
-    ("sidebar.team.white", ScoreboardDisplaySlot::TeamWhite),
-];
 
 struct ScoreboardSlotArgument;
 

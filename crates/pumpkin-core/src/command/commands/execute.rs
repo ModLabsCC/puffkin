@@ -1651,7 +1651,7 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
         .then(literal("summon").then(
             argument("entity", ENTITY_TYPE_ARGUMENT.clone()).redirect_with_modifier(
                 Redirection::Root,
-                RedirectModifier::Custom(Arc::new(execute_summon_modifier)),
+                RedirectModifier::Summon(Arc::new(execute_summon_modifier)),
             ),
         ))
         .then(

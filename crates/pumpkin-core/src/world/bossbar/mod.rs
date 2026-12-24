@@ -27,6 +27,34 @@ pub enum BossbarColor {
 }
 
 impl BossbarColor {
+    /// The name of vanilla's `BossEvent.BossBarColor`.
+    #[must_use]
+    pub const fn to_str(self) -> &'static str {
+        match self {
+            Self::Pink => "pink",
+            Self::Blue => "blue",
+            Self::Red => "red",
+            Self::Green => "green",
+            Self::Yellow => "yellow",
+            Self::Purple => "purple",
+            Self::White => "white",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::Pink,
+            Self::Blue,
+            Self::Red,
+            Self::Green,
+            Self::Yellow,
+            Self::Purple,
+            Self::White,
+        ]
+        .into_iter()
+        .find(|color| color.to_str() == name)
+    }
+
     #[must_use]
     pub const fn to_bedrock(self) -> u8 {
         match self {
@@ -51,6 +79,30 @@ pub enum BossbarDivisions {
 }
 
 impl BossbarDivisions {
+    /// The name of vanilla's `BossEvent.BossBarOverlay`.
+    #[must_use]
+    pub const fn to_str(self) -> &'static str {
+        match self {
+            Self::NoDivision => "progress",
+            Self::Notches6 => "notched_6",
+            Self::Notches10 => "notched_10",
+            Self::Notches12 => "notched_12",
+            Self::Notches20 => "notched_20",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::NoDivision,
+            Self::Notches6,
+            Self::Notches10,
+            Self::Notches12,
+            Self::Notches20,
+        ]
+        .into_iter()
+        .find(|division| division.to_str() == name)
+    }
+
     #[must_use]
     pub const fn to_bedrock(self) -> u8 {
         match self {

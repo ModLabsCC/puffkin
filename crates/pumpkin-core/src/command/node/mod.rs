@@ -56,6 +56,11 @@ pub trait CommandExecutor: Sync + Send {
     fn reports_result(&self) -> bool {
         true
     }
+
+    /// Whether every run adds an entity to the world. The runs are counted before the first one.
+    fn summons_entity(&self) -> bool {
+        false
+    }
 }
 
 pub struct CommandExecutorAdapter<T>(pub T);
@@ -73,6 +78,10 @@ impl<T: CommandExecutor> pumpkin_command::node::CommandExecutor<CommandSource>
     fn reports_result(&self) -> bool {
         self.0.reports_result()
     }
+
+    fn summons_entity(&self) -> bool {
+        self.0.summons_entity()
+    }
 }
 
 pub struct ArcCommandExecutorAdapter(pub std::sync::Arc<dyn CommandExecutor>);
@@ -87,5 +96,9 @@ impl pumpkin_command::node::CommandExecutor<CommandSource> for ArcCommandExecuto
 
     fn reports_result(&self) -> bool {
         self.0.reports_result()
+    }
+
+    fn summons_entity(&self) -> bool {
+        self.0.summons_entity()
     }
 }

@@ -10,6 +10,7 @@ use std::{
 use aes::cipher::BlockSizeUser;
 use bytes::Bytes;
 pub use codec::var_int::VarInt;
+use pumpkin_nbt::Nbt;
 use pumpkin_util::{
     resource_location::ResourceLocation,
     text::{TextComponent, style::Style},
@@ -342,18 +343,21 @@ pub enum NumberFormat {
 }
 
 impl NumberFormat {
-    pub fn write(&self, write: &mut impl ser::NetworkWriteExt) -> Result<(), ser::WritingError> {
+    pub fn write(
+        &self,
+        write: &mut impl ser::NetworkWriteExt,
+        version: &JavaMinecraftVersion,
+    ) -> Result<(), ser::WritingError> {
         match self {
             Self::Blank => write.write_var_int(&0.into()),
-            Self::Styled(_style) => {
+            Self::Styled(style) => {
                 write.write_var_int(&1.into())?;
-                // TODO: Style write
-                Ok(())
+                let style = Nbt::from(style.to_nbt_compound_for_version(version));
+                write.write_slice(&style.write_unnamed())
             }
             Self::Fixed(text) => {
                 write.write_var_int(&2.into())?;
-                write.write_slice(&text.encode())?;
-                Ok(())
+                write.write_component(text, version)
             }
         }
     }
