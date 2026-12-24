@@ -362,7 +362,7 @@ jobs:
     env:
       # Full LTO with one codegen unit is too slow and memory hungry to run on every push, so these
       # default to no LTO and 16 codegen units. Manual runs can change them through the inputs.
-      # The nightly and release workflows build the shipped binaries with thin LTO.
+      # The release workflow builds the shipped binaries with thin LTO.
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.release_lto || 'off' }}
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.release_codegen_units || '16' }}
     steps:
@@ -418,40 +418,3 @@ jobs:
           name: pumpkin-aarch64-android
           compression-level: 9
           path: dist/pumpkin-aarch64-android
-
-  draft_canary_release:
-    name: Update canary release
-    permissions:
-      contents: write
-    needs: [build_release, build_android_release]
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    steps:
-      - uses: actions/checkout@v7
-      - name: Download prebuilt binary artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: "pumpkin-*"
-          path: dist/
-          merge-multiple: true
-      - name: Generate release notes
-        run: |
-          tree dist/
-          echo "From commit: $(git rev-parse --short HEAD)" > dist/RELEASE.md
-          echo "Generated on: $(date -u +"%Y-%m-%d %H:%M") UTC" >> dist/RELEASE.md
-          echo "" >> dist/RELEASE.md
-          echo "Canary build of master for testing, built without LTO. The fully optimized daily build is the Nightly Build release." >> dist/RELEASE.md
-          cat dist/RELEASE.md
-      - name: Update the canary tag
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag --force canary && git push --force origin tag canary
-      - name: Draft a canary GitHub release
-        uses: softprops/action-gh-release@v3
-        with:
-          prerelease: true
-          files: dist/pumpkin*
-          tag_name: canary
-          name: Canary Build
-          body_path: dist/RELEASE.md

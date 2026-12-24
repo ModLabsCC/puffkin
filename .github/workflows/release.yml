@@ -4,10 +4,6 @@ on:
   push:
     tags:
       - "*"
-      - "!nightly"
-      - "!nightly*"
-      - "!canary"
-      - "!canary*"
   workflow_dispatch:
     inputs:
       tag_name:
