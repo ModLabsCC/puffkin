@@ -207,6 +207,7 @@ pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, wea
 pub use pumpkin_data::environment_attribute::{Activity, MoonPhase};
 
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
+use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
 use crate::plugin::api::events::{Cancellable, Payload};
 use crate::world::natural_spawner::{SpawnState, spawn_for_chunk};
 use crate::world::players::player_touch::{pickup_body, touch_entities};
@@ -474,10 +475,11 @@ pub struct World {
     pending_forced_entity_chunks: std::sync::Mutex<FxHashSet<Vector2<i32>>>,
     pending_entity_chunks: std::sync::Mutex<FxHashSet<Vector2<i32>>>,
     pub forced_chunks: std::sync::Mutex<FxHashSet<Vector2<i32>>>,
-    /// `GameTest` force leases, separate from persistent `/forceload` chunks.
-    pub(crate) game_test_forced_chunks: std::sync::Mutex<FxHashMap<Vector2<i32>, usize>>,
     /// Mode changes temporarily replace the block entity, so the edit lock must outlive it.
     pub(crate) command_block_edit_lock: std::sync::Mutex<()>,
+    /// Chunks kept loaded and ticking by `GameTest`s and plugins and how often each one is held.
+    /// Unlike `/forceload` chunks they aren't saved.
+    held_chunks: std::sync::Mutex<FxHashMap<Vector2<i32>, usize>>,
     /// Block entities indexed by chunk, so ticking only visits the currently
     /// active chunks instead of scanning every loaded block entity each tick.
     pub block_entities:
@@ -718,7 +720,7 @@ impl World {
             pending_forced_entity_chunks: std::sync::Mutex::new(FxHashSet::default()),
             pending_entity_chunks: std::sync::Mutex::new(FxHashSet::default()),
             forced_chunks: std::sync::Mutex::new(forced_chunks),
-            game_test_forced_chunks: std::sync::Mutex::new(FxHashMap::default()),
+            held_chunks: std::sync::Mutex::new(FxHashMap::default()),
             server,
             command_block_edit_lock: std::sync::Mutex::new(()),
             block_entities: DashMap::default(),
@@ -1001,6 +1003,48 @@ impl World {
         }
         true
     }
+    /// Keeps a chunk loaded and ticking until [`Self::release_chunk`], without waiting for it.
+    /// It starts to tick with the next world tick.
+    pub fn hold_chunk(&self, chunk: Vector2<i32>) {
+        let mut held = self
+            .held_chunks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let holders = held.entry(chunk).or_insert(0);
+        *holders += 1;
+        if *holders == 1 {
+            let mut chunk_loading = self
+                .level
+                .chunk_loading
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            chunk_loading.add_force_ticket(chunk);
+            chunk_loading.send_change();
+        }
+    }
+
+    /// Ends one [`Self::hold_chunk`].
+    pub fn release_chunk(&self, chunk: Vector2<i32>) {
+        let mut held = self
+            .held_chunks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match held.get_mut(&chunk) {
+            Some(holders) if *holders > 1 => *holders -= 1,
+            Some(_) => {
+                held.remove(&chunk);
+                let mut chunk_loading = self
+                    .level
+                    .chunk_loading
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                chunk_loading.remove_force_ticket(chunk);
+                chunk_loading.send_change();
+            }
+            None => {}
+        }
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "active chunk tracking combines players and force tickets"
@@ -1017,7 +1061,7 @@ impl World {
             .clone();
         self.collect_portal_chunks(&mut forced_chunks);
         forced_chunks.extend(
-            self.game_test_forced_chunks
+            self.held_chunks
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .keys()
@@ -1168,7 +1212,7 @@ impl World {
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .contains(&pos)
                         || world
-                            .game_test_forced_chunks
+                            .held_chunks
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .contains_key(&pos)
@@ -1269,6 +1313,49 @@ impl World {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("world")
+    }
+
+    /// Moves the world's spawn point and saves it.
+    pub fn set_spawn(
+        self: &Arc<Self>,
+        server: &Arc<Server>,
+        position: BlockPos,
+        yaw: f32,
+        pitch: f32,
+    ) {
+        let current_info = self.level_info.load();
+        let previous_position = BlockPos::new(
+            current_info.spawn_x,
+            current_info.spawn_y,
+            current_info.spawn_z,
+        );
+        let event = SpawnChangeEvent::new(
+            self.clone(),
+            previous_position,
+            current_info.spawn_yaw,
+            current_info.spawn_pitch,
+            position,
+            yaw,
+            pitch,
+        );
+        server.plugin_manager.fire_blocking(server, event);
+
+        let mut new_info = (**current_info).clone();
+        new_info.spawn_dimension = self.dimension.minecraft_name.to_string();
+        new_info.spawn_x = position.0.x;
+        new_info.spawn_y = position.0.y;
+        new_info.spawn_z = position.0.z;
+        new_info.spawn_yaw = yaw;
+        new_info.spawn_pitch = pitch;
+        new_info.initialized = true;
+        self.level_info.store(Arc::new(new_info));
+
+        // Without this the new spawn point only lives in memory - it looks like it "worked" (the
+        // in-session respawn/compass reads the same in-memory value) but silently reverts to the
+        // old one on the next restart, since nothing actually reached level.dat.
+        if let Err(err) = server.save_world_spawn(self) {
+            error!("Failed to save the world spawn: {err}");
+        }
     }
 
     /// Returns the configured shared world spawn block position and rotation.
@@ -6237,9 +6324,13 @@ impl World {
 
         // Vanilla `restartClientLoadTimerAfterRespawn`: invulnerable and still until loaded
         player.set_client_loaded(false);
-        if !keep_inventory {
+        let kept_inventory = player.kept_inventory.take();
+        if !keep_inventory && kept_inventory != Some(true) {
             player.set_experience(0, 0.0, 0);
-            player.inventory.clear();
+            // Whoever logged in dead only has what the death left them
+            if kept_inventory.is_some() {
+                player.inventory.clear();
+            }
         }
 
         player.get_entity().set_pos(position);
@@ -6955,7 +7046,17 @@ impl World {
         Ok(())
     }
 
-    fn broadcast_new_player(&self, player: &Player, except: Option<Uuid>) {
+    /// Puts `player` into the tab list of `viewer`, or takes it out. Bedrock clients keep
+    /// the entry, which holds the skin.
+    pub(crate) fn set_tab_list_entry_shown(player: &Player, viewer: &Player, shown: bool) {
+        if shown {
+            Self::with_tab_list_entry(player, |entry| viewer.try_send_client_packet(entry));
+        } else {
+            viewer.try_send_client_packet(&CRemovePlayerInfo::new(&[player.gameprofile.id]));
+        }
+    }
+
+    fn with_tab_list_entry(player: &Player, send: impl FnOnce(&CPlayerInfoUpdate<'_>)) {
         let profile = &player.gameprofile;
         let properties = profile.properties.load();
         let tab_list_name = player.get_tab_list_name();
@@ -6975,22 +7076,27 @@ impl World {
             uuid: profile.id,
             actions: &actions,
         }];
-        let java = CPlayerInfoUpdate::new(Self::TAB_LIST_ADD_FLAGS, &entry);
-        if let Some(server) = self.server.upgrade() {
-            let players = server.player_list();
-            let recipients = players.iter().filter(|p| Some(p.gameprofile.id) != except);
-            Self::broadcast_java_players(&java, recipients.clone());
-            Self::send_bedrock_tab_list_visibility(&server, player, recipients);
-        } else {
-            Self::broadcast_editioned_to(
-                &java,
-                &player.bedrock_tab_list_update(),
-                self.players
-                    .load()
-                    .iter()
-                    .filter(|p| Some(p.gameprofile.id) != except),
-            );
-        }
+        send(&CPlayerInfoUpdate::new(Self::TAB_LIST_ADD_FLAGS, &entry));
+    }
+
+    fn broadcast_new_player(&self, player: &Player, except: Option<Uuid>) {
+        Self::with_tab_list_entry(player, |java| {
+            if let Some(server) = self.server.upgrade() {
+                let players = server.player_list();
+                let recipients = players.iter().filter(|p| Some(p.gameprofile.id) != except);
+                Self::broadcast_java_players(java, recipients.clone());
+                Self::send_bedrock_tab_list_visibility(&server, player, recipients);
+            } else {
+                Self::broadcast_editioned_to(
+                    java,
+                    &player.bedrock_tab_list_update(),
+                    self.players
+                        .load()
+                        .iter()
+                        .filter(|p| Some(p.gameprofile.id) != except),
+                );
+            }
+        });
     }
 
     /// Starts tracking a player whose tab entry remains present during a dimension change.
@@ -7447,6 +7553,7 @@ impl World {
             ),
             entity.get_entity().pos.load(),
             self.clone(),
+            entity.clone(),
         );
         if let Some(server) = self.server.upgrade() {
             event = server.plugin_manager.fire_blocking(&server, event);
@@ -9018,9 +9125,13 @@ impl World {
         self.spawn_entity(item_entity);
     }
 
-    pub fn strike_lightning(self: &Arc<Self>, pos: Vector3<f64>, effect_only: bool) {
+    /// Returns the bolt's UUID, or `None` when a plugin cancelled the strike.
+    pub fn strike_lightning(
+        self: &Arc<Self>,
+        pos: Vector3<f64>,
+        effect_only: bool,
+    ) -> Option<Uuid> {
         use pumpkin_data::entity::EntityType;
-        use uuid::Uuid;
         let server_ref = self.server.upgrade();
         if let Some(server_ref) = server_ref {
             let mut event =
@@ -9030,16 +9141,13 @@ impl World {
                 );
             event = server_ref.plugin_manager.fire_blocking(&server_ref, event);
             if event.cancelled {
-                return;
+                return None;
             }
         }
 
-        let lightning = crate::entity::r#type::from_type(
-            &EntityType::LIGHTNING_BOLT,
-            pos,
-            self,
-            Uuid::new_v4(),
-        );
+        let id = Uuid::new_v4();
+        let lightning =
+            crate::entity::r#type::from_type(&EntityType::LIGHTNING_BOLT, pos, self, id);
 
         if let Some(bolt) = lightning
             .cast_any()
@@ -9049,6 +9157,7 @@ impl World {
         }
 
         self.spawn_entity(lightning);
+        Some(id)
     }
 
     /* ItemScatterer.java */

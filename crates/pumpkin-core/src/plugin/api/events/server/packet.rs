@@ -2,7 +2,8 @@ use bytes::Bytes;
 use pumpkin_macros::{Event, cancellable};
 use pumpkin_protocol::ConnectionState;
 use pumpkin_util::version::{BedrockMinecraftVersion, JavaMinecraftVersion};
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
+use uuid::Uuid;
 
 use crate::entity::player::Player;
 
@@ -117,6 +118,80 @@ impl JavaConnectionPacketSentEvent {
             packet_id,
             payload,
             extra_packets: Vec::new(),
+            cancelled: false,
+        }
+    }
+}
+
+/// A Java packet from any client before play, in the current format.
+#[cancellable]
+#[derive(Event, Clone)]
+pub struct JavaPendingPacketReceivedEvent {
+    pub connection_id: u64,
+    pub address: SocketAddr,
+    pub version: JavaMinecraftVersion,
+    /// The player's UUID, once the client logged in.
+    pub player: Option<Uuid>,
+    pub state: ConnectionState,
+    pub packet_id: i32,
+    pub payload: Bytes,
+}
+
+impl JavaPendingPacketReceivedEvent {
+    pub const fn new(
+        connection_id: u64,
+        address: SocketAddr,
+        version: JavaMinecraftVersion,
+        player: Option<Uuid>,
+        state: ConnectionState,
+        packet_id: i32,
+        payload: Bytes,
+    ) -> Self {
+        Self {
+            connection_id,
+            address,
+            version,
+            player,
+            state,
+            packet_id,
+            payload,
+            cancelled: false,
+        }
+    }
+}
+
+/// A Java packet to any client before play, in the current format.
+#[cancellable]
+#[derive(Event, Clone)]
+pub struct JavaPendingPacketSentEvent {
+    pub connection_id: u64,
+    pub address: SocketAddr,
+    pub version: JavaMinecraftVersion,
+    /// The player's UUID, once the client logged in.
+    pub player: Option<Uuid>,
+    pub state: ConnectionState,
+    pub packet_id: i32,
+    pub payload: Bytes,
+}
+
+impl JavaPendingPacketSentEvent {
+    pub const fn new(
+        connection_id: u64,
+        address: SocketAddr,
+        version: JavaMinecraftVersion,
+        player: Option<Uuid>,
+        state: ConnectionState,
+        packet_id: i32,
+        payload: Bytes,
+    ) -> Self {
+        Self {
+            connection_id,
+            address,
+            version,
+            player,
+            state,
+            packet_id,
+            payload,
             cancelled: false,
         }
     }

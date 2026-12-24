@@ -2,7 +2,7 @@ use pumpkin_macros::{Event, cancellable};
 use pumpkin_util::math::vector3::Vector3;
 use std::sync::Arc;
 
-use crate::entity::player::Player;
+use crate::{entity::player::Player, world::World};
 
 use super::PlayerEvent;
 
@@ -47,6 +47,9 @@ pub struct PlayerTeleportEvent {
     /// The position to which the player teleported.
     pub to: Vector3<f64>,
 
+    /// The world `to` is in. Changing it has no effect.
+    pub to_world: Arc<World>,
+
     /// The yaw the player ends up with. `None` keeps the player's own view.
     pub yaw: Option<f32>,
 
@@ -64,6 +67,7 @@ impl PlayerTeleportEvent {
     /// - `player`: A reference to the player who teleported.
     /// - `from`: The position from which the player teleported.
     /// - `to`: The position to which the player teleported.
+    /// - `to_world`: The world `to` is in.
     /// - `yaw`: The new yaw, or `None` to keep the view.
     /// - `pitch`: The new pitch, or `None` to keep the view.
     /// - `cause`: Why the player is teleported.
@@ -74,6 +78,7 @@ impl PlayerTeleportEvent {
         player: Arc<Player>,
         from: Vector3<f64>,
         to: Vector3<f64>,
+        to_world: Arc<World>,
         yaw: Option<f32>,
         pitch: Option<f32>,
         cause: TeleportCause,
@@ -82,6 +87,7 @@ impl PlayerTeleportEvent {
             player,
             from,
             to,
+            to_world,
             yaw,
             pitch,
             cause,

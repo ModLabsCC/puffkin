@@ -195,12 +195,8 @@ impl PendingConnection {
         self.finish_login(server, &profile).await
     }
 
-    /// Fires the pre login event and sends the login success packet.
-    pub(super) async fn finish_login(
-        &mut self,
-        server: &Arc<Server>,
-        profile: &GameProfile,
-    ) -> Option<PacketHandlerResult> {
+    /// Fires the pre login event. `false` if a plugin refused the player, who is kicked then.
+    pub(crate) async fn pre_login(&mut self, server: &Arc<Server>, profile: &GameProfile) -> bool {
         let mut pre_login_event =
             crate::plugin::api::events::player::async_player_pre_login::AsyncPlayerPreLoginEvent {
                 player_name: profile.name.clone(),
@@ -212,6 +208,17 @@ impl PendingConnection {
         pre_login_event = server.plugin_manager.fire(server, pre_login_event).await;
         if pre_login_event.cancelled {
             self.kick(pre_login_event.kick_message).await;
+        }
+        !pre_login_event.cancelled
+    }
+
+    /// Fires the pre login event and sends the login success packet.
+    pub(super) async fn finish_login(
+        &mut self,
+        server: &Arc<Server>,
+        profile: &GameProfile,
+    ) -> Option<PacketHandlerResult> {
+        if !self.pre_login(server, profile).await {
             return Some(PacketHandlerResult::Stop);
         }
 

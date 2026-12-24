@@ -162,8 +162,18 @@ impl ToFromWasmEvent for EntityDamageEvent {
             entity_id: data.entity_id,
             damage: data.damage,
             damage_type: from_wit_damage_type(data.damage_type),
+            source: None,
+            cause: None,
             cancelled: data.cancelled,
         }
+    }
+
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        *self = Self {
+            source: self.source,
+            cause: self.cause,
+            ..Self::from_wasm_event(data, state)
+        };
     }
 }
 
@@ -177,11 +187,13 @@ impl ToFromWasmEvent for EntityDeathEvent {
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, _state: &mut PluginHostState) -> Self {
-        Self {
-            entity_id: data.entity_id,
-            dropped_exp: data.dropped_exp,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, _state: &mut PluginHostState) {
+        self.entity_id = data.entity_id;
+        self.dropped_exp = data.dropped_exp;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("the entity only exists on the host, see `apply_wasm_event`")
     }
 }
 
@@ -233,19 +245,16 @@ impl ToFromWasmEvent for EntitySpawnEvent {
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
-        let world = consume_world(state, &data.target_world);
-        Self {
-            entity_id: data.entity_id,
-            entity_type: data.entity_type,
-            position: pumpkin_util::math::vector3::Vector3::new(
-                data.position.0,
-                data.position.1,
-                data.position.2,
-            ),
-            world,
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        self.world = consume_world(state, &data.target_world);
+        self.entity_id = data.entity_id;
+        self.entity_type = data.entity_type;
+        self.position = from_wasm_position(data.position);
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("the entity only exists on the host, see `apply_wasm_event`")
     }
 }
 
@@ -487,8 +496,16 @@ impl ToFromWasmEvent
             entity_id: data.entity_id,
             item_name: data.item_name,
             count: data.count,
+            item: uuid::Uuid::nil(),
             cancelled: data.cancelled,
         }
+    }
+
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        *self = Self {
+            item: self.item,
+            ..Self::from_wasm_event(data, state)
+        };
     }
 }
 

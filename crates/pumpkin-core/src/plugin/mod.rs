@@ -64,7 +64,7 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 20;
+pub const PLUGIN_API_VERSION: u32 = 21;
 
 const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -376,7 +376,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 /// Whether a file claims to be a plugin, by extension.
 fn is_plugin_file(path: &Path) -> bool {
     path.extension().is_some_and(|ext| {
-        ["wasm", "so", "dll", "dylib"]
+        ["wasm", "so", "dll", "dylib", "jar"]
             .iter()
             .any(|known| ext.eq_ignore_ascii_case(known))
     })

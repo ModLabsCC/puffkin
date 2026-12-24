@@ -1,4 +1,4 @@
-use crate::world::World;
+use crate::{entity::EntityBase, world::World};
 use pumpkin_macros::{Event, cancellable};
 use pumpkin_util::math::vector3::Vector3;
 use std::sync::Arc;
@@ -18,6 +18,9 @@ pub struct EntitySpawnEvent {
 
     /// The world in which the entity is spawned.
     pub world: Arc<World>,
+
+    /// The entity, which is not in the world yet.
+    pub entity: Arc<dyn EntityBase>,
 }
 
 impl EntitySpawnEvent {
@@ -27,12 +30,14 @@ impl EntitySpawnEvent {
         entity_type: String,
         position: Vector3<f64>,
         world: Arc<World>,
+        entity: Arc<dyn EntityBase>,
     ) -> Self {
         Self {
             entity_id,
             entity_type,
             position,
             world,
+            entity,
             cancelled: false,
         }
     }

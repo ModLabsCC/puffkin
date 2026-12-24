@@ -528,6 +528,10 @@ async fn resume_player(
     config: PlayerConfig,
     session: Option<Box<PlaySession>>,
 ) {
+    // Plugins load a player's data in this event, and this process has not fired it yet.
+    if !pending.pre_login(&server, &profile).await {
+        return;
+    }
     if session.is_some() {
         pending.resumed = session;
         play_java_connection(server, pending, profile, config).await;

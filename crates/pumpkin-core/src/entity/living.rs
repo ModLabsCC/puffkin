@@ -1,3 +1,4 @@
+use crate::plugin::api::events::entity::entity_death::EntityDeathEvent;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use pumpkin_data::game_event::GameEvent;
 use pumpkin_data::particle::Particle;
@@ -1118,6 +1119,7 @@ impl LivingEntity {
                 self.entity.entity_id,
                 approved.item.registry_key.to_string(),
                 planned,
+                item.get_entity().entity_uuid,
             )
         }) {
             return None;
@@ -1187,6 +1189,7 @@ impl LivingEntity {
                 self.entity.entity_id,
                 item.entity_type.id.to_string(),
                 stack_amount as u8,
+                item.entity_uuid,
             )
         }) {
             return false;
@@ -1428,7 +1431,7 @@ impl LivingEntity {
         // A handler may have changed health, or killed the entity.
         let health = self.health.load();
         if health > 0.0 {
-            self.set_health(health + additional_health);
+            self.set_health(health + event.amount);
         }
     }
 
@@ -3336,9 +3339,21 @@ impl LivingEntity {
                 mob.pre_drop_death_loot();
             }
 
+            // Plugins see the drops before they appear
+            let mut watched = world
+                .server
+                .upgrade()
+                .filter(|server| server.plugin_manager.has_handlers::<EntityDeathEvent>())
+                .map(|server| {
+                    let killer = killer.map(|killer| killer.get_entity().entity_uuid);
+                    let event = EntityDeathEvent::new(dyn_self.clone(), damage_type, killer);
+                    (server, event)
+                });
+
             let should_drop_loot = perished && dyn_self.should_drop_loot();
             if should_drop_loot {
-                self.drop_loot(&*dyn_self, &params);
+                let held_back = watched.as_mut().map(|(_, event)| &mut event.drops);
+                self.drop_loot(&*dyn_self, &params, held_back);
             }
 
             // Award experience
@@ -3348,7 +3363,9 @@ impl LivingEntity {
                 && dyn_self.should_drop_experience()
             {
                 let amount = dyn_self.get_experience_reward(killer);
-                if amount > 0 {
+                if let Some((_, event)) = &mut watched {
+                    event.dropped_exp = amount as i32;
+                } else if amount > 0 {
                     ExperienceOrbEntity::spawn(&world, self.entity.pos.load(), amount);
                 }
             }
@@ -3357,7 +3374,18 @@ impl LivingEntity {
             }
 
             if should_drop_loot && dyn_self.get_player().is_none() {
-                self.drop_equipment(looting_level);
+                let held_back = watched.as_mut().map(|(_, event)| &mut event.drops);
+                self.drop_equipment(looting_level, held_back);
+            }
+            if let Some((server, event)) = watched {
+                let event = server.plugin_manager.fire_blocking(&server, event);
+                for stack in event.drops {
+                    self.entity.spawn_at_location(stack);
+                }
+                if event.dropped_exp > 0 {
+                    let amount = event.dropped_exp as u32;
+                    ExperienceOrbEntity::spawn(&world, self.entity.pos.load(), amount);
+                }
             }
             if perished && let Some(mob) = dyn_self.get_mob() {
                 mob.drop_inventory();
@@ -3400,7 +3428,8 @@ impl LivingEntity {
         }
     }
 
-    fn drop_equipment(&self, looting_level: u32) {
+    /// `held_back` collects the stacks instead of dropping them.
+    fn drop_equipment(&self, looting_level: u32, mut held_back: Option<&mut Vec<ItemStack>>) {
         let world = self.entity.world.load();
         let block_pos = self.entity.block_pos.load();
 
@@ -3458,7 +3487,10 @@ impl LivingEntity {
                 let outer = rng.random_range(0..=inner);
                 item.set_damage((max_damage - outer).max(0));
             }
-            world.drop_stack(&block_pos, item);
+            match &mut held_back {
+                Some(drops) => drops.push(item),
+                None => world.drop_stack(&block_pos, item),
+            }
         }
     }
 
@@ -3475,6 +3507,7 @@ impl LivingEntity {
             let death_message = Self::get_death_message(dyn_self, damage_type, source, cause);
             let mut final_death_message = death_message;
             if let Some(player) = dyn_self.get_player() {
+                let mut keep_inventory = world.level_info.load().game_rules.keep_inventory;
                 if let Some(player_arc) = world.get_player_by_uuid(player.gameprofile.id)
                     && let Some(server) = world.server.upgrade()
                 {
@@ -3483,15 +3516,17 @@ impl LivingEntity {
                             player_arc,
                             final_death_message.clone(),
                             0,
+                            keep_inventory,
                         );
                     event = server.plugin_manager.fire_blocking(&server, event);
                     if event.cancelled {
                         return;
                     }
                     final_death_message = event.death_message;
+                    keep_inventory = event.keep_inventory;
                 }
 
-                player.handle_killed(&final_death_message);
+                player.handle_killed(&final_death_message, keep_inventory);
             }
 
             if show_death_messages && let Some(server) = world.server.upgrade() {
@@ -3602,7 +3637,13 @@ impl LivingEntity {
         }
     }
 
-    fn drop_loot(&self, dyn_self: &dyn EntityBase, params: &LootContextParameters) {
+    /// `held_back` collects the stacks instead of dropping them.
+    fn drop_loot(
+        &self,
+        dyn_self: &dyn EntityBase,
+        params: &LootContextParameters,
+        held_back: Option<&mut Vec<ItemStack>>,
+    ) {
         let mob = dyn_self
             .get_mob()
             .map(crate::entity::mob::Mob::get_mob_entity);
@@ -3625,8 +3666,13 @@ impl LivingEntity {
                 .map(|mob| mob.death_loot_table_seed.load(Relaxed))
                 .filter(|seed| *seed != 0)
                 .unwrap_or_else(rand::random);
-            for stack in crate::world::loot::generate_loot_from_handle(&loot_table, seed, params) {
-                self.entity.spawn_at_location(stack);
+            let stacks = crate::world::loot::generate_loot_from_handle(&loot_table, seed, params);
+            if let Some(drops) = held_back {
+                drops.extend(stacks);
+            } else {
+                for stack in stacks {
+                    self.entity.spawn_at_location(stack);
+                }
             }
         }
     }
@@ -4728,7 +4774,8 @@ impl LivingEntity {
                 self.entity.entity_id,
                 damage_type,
                 amount,
-            );
+            )
+            .dealt_by(source.or(cause), cause.or(source));
         if let Some(server) = event_world.server.upgrade() {
             damage_event = server.plugin_manager.fire_blocking(&server, damage_event);
         }
@@ -5008,14 +5055,6 @@ impl LivingEntity {
                 player.set_health(0.0);
             } else {
                 self.set_health(0.0);
-            }
-            let death_event =
-                crate::plugin::api::events::entity::entity_death::EntityDeathEvent::new(
-                    self.entity.entity_id,
-                    0,
-                );
-            if let Some(server) = world.server.upgrade() {
-                server.plugin_manager.fire_blocking(&server, death_event);
             }
             if took_full_damage {
                 self.play_secondary_hurt_sound(caller, damage_type);
@@ -6184,7 +6223,8 @@ pub(crate) fn prevents_armor_change(stack: &ItemStack) -> bool {
         })
 }
 
-pub(crate) fn prevents_equipment_drop(stack: &ItemStack) -> bool {
+#[must_use]
+pub fn prevents_equipment_drop(stack: &ItemStack) -> bool {
     stack
         .get_data_component::<EnchantmentsImpl>()
         .is_some_and(|enchantments| {

@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use pumpkin_data::damage::DamageType;
 use pumpkin_macros::{Event, cancellable};
+use uuid::Uuid;
 
-use crate::world::World;
+use crate::{entity::EntityBase, world::World};
 
 /// An event that occurs when an entity takes damage.
 #[cancellable]
@@ -19,6 +20,12 @@ pub struct EntityDamageEvent {
 
     /// The damage type.
     pub damage_type: DamageType,
+
+    /// The entity that dealt the damage, such as an arrow.
+    pub source: Option<Uuid>,
+
+    /// The entity responsible for it, such as the arrow's shooter.
+    pub cause: Option<Uuid>,
 }
 
 impl EntityDamageEvent {
@@ -34,7 +41,21 @@ impl EntityDamageEvent {
             entity_id,
             damage: damage_amount,
             damage_type,
+            source: None,
+            cause: None,
             cancelled: false,
         }
+    }
+
+    /// Sets who dealt the damage and who is responsible for it.
+    #[must_use]
+    pub fn dealt_by(
+        mut self,
+        source: Option<&dyn EntityBase>,
+        cause: Option<&dyn EntityBase>,
+    ) -> Self {
+        self.source = source.map(|entity| entity.get_entity().entity_uuid);
+        self.cause = cause.map(|entity| entity.get_entity().entity_uuid);
+        self
     }
 }

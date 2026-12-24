@@ -32,6 +32,17 @@ impl RecipeManager {
         recipes.push(recipe);
     }
 
+    /// Removes the recipe of that id, `false` when there is none.
+    pub fn remove_recipe(&self, id: &str) -> bool {
+        let mut recipes = self
+            .dynamic_recipes
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let before = recipes.len();
+        recipes.retain(|recipe| recipe.recipe_id() != Some(id));
+        recipes.len() != before
+    }
+
     pub fn add_recipes(&self, new_recipes: impl IntoIterator<Item = DynamicRecipe>) {
         let mut recipes = self
             .dynamic_recipes

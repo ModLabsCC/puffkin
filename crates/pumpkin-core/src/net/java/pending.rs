@@ -33,6 +33,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
+use uuid::Uuid;
 
 use crate::{
     entity::player::ChatMode,
@@ -40,7 +41,10 @@ use crate::{
         EncryptionError, GameProfile, PacketHandlerResult, PacketRateLimiter, PlayerConfig,
         can_not_join,
     },
-    plugin::server::packet::{JavaConnectionPacketReceivedEvent, JavaConnectionPacketSentEvent},
+    plugin::server::packet::{
+        JavaConnectionPacketReceivedEvent, JavaConnectionPacketSentEvent,
+        JavaPendingPacketReceivedEvent, JavaPendingPacketSentEvent,
+    },
     server::{
         Server,
         session_key_exchange::{SessionKeyExchange, StreamKeys},
@@ -283,7 +287,10 @@ impl PendingConnection {
             error!("Failed to write packet: {err:?}");
             return;
         }
-        let (payload, extras) = self.translate_outgoing(Bytes::from(packet_buf)).await;
+        let Some(packet) = self.observe_outgoing(Bytes::from(packet_buf)).await else {
+            return;
+        };
+        let (payload, extras) = self.translate_outgoing(packet).await;
         if let Some(payload) = payload
             && let Err(err) = self.network_writer.write_packet(payload).await
         {
@@ -309,6 +316,69 @@ impl PendingConnection {
         framed.write_var_int(&VarInt(packet_id)).ok()?;
         framed.extend_from_slice(payload);
         Some(framed.into())
+    }
+
+    fn logged_in_player(&self) -> Option<Uuid> {
+        let profile = self.gameprofile.as_ref()?;
+        self.login_success_sent.then_some(profile.id)
+    }
+
+    /// `JavaPendingPacketSentEvent`. `None` when cancelled.
+    async fn observe_outgoing(&self, packet: Bytes) -> Option<Bytes> {
+        let Some(server) = self.server.upgrade() else {
+            return Some(packet);
+        };
+        if !server
+            .plugin_manager
+            .has_handlers::<JavaPendingPacketSentEvent>()
+        {
+            return Some(packet);
+        }
+        let mut reader = &packet[..];
+        let Ok(packet_id) = reader.get_var_int() else {
+            return Some(packet);
+        };
+        let event = JavaPendingPacketSentEvent::new(
+            self.id,
+            self.address,
+            self.version.load(),
+            self.logged_in_player(),
+            self.connection_state.load(),
+            packet_id.0,
+            packet.slice(packet.len() - reader.len()..),
+        );
+        let event = server.plugin_manager.fire(&server, event).await;
+        if event.cancelled {
+            return None;
+        }
+        Self::frame_raw_packet(event.packet_id, &event.payload)
+    }
+
+    /// `JavaPendingPacketReceivedEvent`. `None` when cancelled.
+    async fn observe_incoming(&self, packet: RawPacket) -> Option<RawPacket> {
+        let Some(server) = self.server.upgrade() else {
+            return Some(packet);
+        };
+        if !server
+            .plugin_manager
+            .has_handlers::<JavaPendingPacketReceivedEvent>()
+        {
+            return Some(packet);
+        }
+        let event = JavaPendingPacketReceivedEvent::new(
+            self.id,
+            self.address,
+            self.version.load(),
+            self.logged_in_player(),
+            self.connection_state.load(),
+            packet.id,
+            packet.payload,
+        );
+        let event = server.plugin_manager.fire(&server, event).await;
+        (!event.cancelled).then_some(RawPacket {
+            id: event.packet_id,
+            payload: event.payload,
+        })
     }
 
     /// `JavaConnectionPacketSentEvent` with the 26.3 packet. `(None, extras)` when cancelled.
@@ -495,6 +565,9 @@ impl PendingConnection {
         packet: &RawPacket,
     ) -> Result<Option<PacketHandlerResult>, ReadingError> {
         let Some(packet) = self.translate_incoming(packet).await else {
+            return Ok(None);
+        };
+        let Some(packet) = self.observe_incoming(packet).await else {
             return Ok(None);
         };
         let packet = &packet;
