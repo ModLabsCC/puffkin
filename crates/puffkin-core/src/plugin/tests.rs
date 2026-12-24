@@ -719,8 +719,9 @@ async fn hot_reloaded_owner_brings_back_a_child_depending_on_a_later_one() {
     }
 
     manager.hot_reload(&server, &owner).await;
+    // The new loader also retries d on its own, that load can still run
     for name in ["p", "q", "c", "d"] {
-        assert!(manager.is_plugin_active(name), "{name} is not back");
+        eventually(|| manager.is_plugin_active(name)).await;
     }
 }
 

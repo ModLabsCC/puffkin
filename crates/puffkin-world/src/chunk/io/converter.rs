@@ -305,8 +305,12 @@ fn is_legacy_pump_chunk(payload: &[u8]) -> bool {
         && payload.get(4).is_some_and(|&v| v < PUMP_CHUNK_VERSION)
 }
 
+/// Reads every chunk of a region the first time only, because that takes long in a large world.
 fn upgrade_pump_region(path: &Path, region: Vector2<i32>) -> Result<usize, ChunkConversionError> {
     let mut file = PumpFile::open(path, region)?;
+    if file.is_current() {
+        return Ok(0);
+    }
     let mut raw_chunks = Vec::new();
     for index in 0..CHUNK_COUNT {
         if let Some(raw) = file.read_chunk(index)? {
@@ -338,6 +342,7 @@ fn upgrade_pump_region(path: &Path, region: Vector2<i32>) -> Result<usize, Chunk
     if file.has_staged() {
         file.flush(true).map_err(ChunkWritingError::IoError)?;
     }
+    file.mark_current()?;
     Ok(count)
 }
 
@@ -947,8 +952,19 @@ mod tests {
         assert_eq!(parsed.fluid_ticks.to_vec().len(), 1);
         drop(reopened);
 
-        // Second run is a no-op.
+        // Second run is a no-op that doesn't even read the chunks, also after this build saved one.
+        let mut pump = PumpFile::open(&pump_path, region_coords).unwrap();
+        assert!(pump.is_current());
+        let saved = PumpFile::encode_chunk(upgraded_raw, &()).unwrap();
+        pump.stage_chunk(chunk_index + 1, saved);
+        pump.flush(true).unwrap();
+        drop(pump);
         let second = upgrade_pump_world(dir.path()).unwrap();
         assert_eq!(second, ConversionStats::default());
+        assert!(
+            PumpFile::open(&pump_path, region_coords)
+                .unwrap()
+                .is_current()
+        );
     }
 }

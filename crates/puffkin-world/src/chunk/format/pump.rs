@@ -13,7 +13,7 @@ use xxhash_rust::xxh64::xxh64;
 use crate::chunk::{
     ChunkReadingError, ChunkSerializingError, ChunkWritingError,
     format::{
-        MAX_DECOMPRESSED_CHUNK_BYTES,
+        MAX_DECOMPRESSED_CHUNK_BYTES, PUMP_CHUNK_VERSION,
         anvil::{CHUNK_COUNT, SectorBitmap, SingleChunkDataSerializer},
         zstd,
     },
@@ -38,6 +38,10 @@ const SECTOR_BYTES: usize = 256;
 const HEADER_SECTORS: u32 = 33;
 const HEADER_BYTES: usize = HEADER_SECTORS as usize * SECTOR_BYTES;
 
+/// Position of the byte in the superblock that holds [`PumpFile::chunk_version`]. Builds that don't
+/// know it write a zero whenever they save a chunk.
+const CHUNK_VERSION_OFFSET: usize = 16;
+
 const fn sector_count(byte_len: u32) -> u32 {
     byte_len.div_ceil(SECTOR_BYTES as u32)
 }
@@ -58,9 +62,28 @@ pub struct PumpFile {
     used_sectors: SectorBitmap,
     staged: FxHashMap<usize, Bytes>,
     unsynced: bool,
+    /// The lowest payload version a chunk in this file can have, 0 when nobody has looked yet.
+    chunk_version: u8,
 }
 
 impl PumpFile {
+    /// Whether all chunks are known to have the current payload version.
+    pub(crate) const fn is_current(&self) -> bool {
+        self.chunk_version >= PUMP_CHUNK_VERSION
+    }
+
+    /// Remembers in the file that all of its chunks have the current payload version, so the next
+    /// start doesn't have to read them. Only needs to be called after all of them were checked.
+    pub(crate) fn mark_current(&mut self) -> std::io::Result<()> {
+        if self.file_len >= HEADER_BYTES as u64
+            && let Some(file) = &self.file
+        {
+            write_all_at(file, &[PUMP_CHUNK_VERSION], CHUNK_VERSION_OFFSET as u64)?;
+            self.chunk_version = PUMP_CHUNK_VERSION;
+        }
+        Ok(())
+    }
+
     fn flush_with_sync(
         &mut self,
         sync: bool,
@@ -176,6 +199,7 @@ impl PumpFile {
         header.put_slice(&SIGNATURE);
         header.put_i32(self.region.x);
         header.put_i32(self.region.y);
+        header.put_u8(self.chunk_version);
         header.resize(SECTOR_BYTES, 0);
         for index in 0..CHUNK_COUNT {
             header.put_u32(self.offsets[index]);
@@ -228,6 +252,7 @@ impl RegionFile for PumpFile {
             used_sectors: SectorBitmap::default(),
             staged: FxHashMap::default(),
             unsynced: false,
+            chunk_version: 0,
         };
         this.used_sectors.set(0, HEADER_SECTORS, true);
 
@@ -250,6 +275,8 @@ impl RegionFile for PumpFile {
         if header[..SIGNATURE.len()] != SIGNATURE {
             return Err(ChunkReadingError::InvalidHeader);
         }
+        // This build may add chunks of its own version to a file of a newer one
+        this.chunk_version = header[CHUNK_VERSION_OFFSET].min(PUMP_CHUNK_VERSION);
 
         let mut table = &header[SECTOR_BYTES..];
         for index in 0..CHUNK_COUNT {
