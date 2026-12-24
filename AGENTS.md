@@ -4,11 +4,11 @@ Blazekin is developed entirely with AI. Follow [CONTRIBUTING.md](CONTRIBUTING.md
 
 ## Project
 
-Blazekin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the existing crate names, native and Wasm APIs, world formats and upstream attribution. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
+Blazekin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. The project is being renamed to Puffkin: name new crates `puffkin-*`, and leave the existing `pumpkin-*` crates as they are until they are renamed together. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
 
 Things worth knowing before you start:
 
-- Java protocol support targets one version at a time. `CURRENT_MC_VERSION` and `LOWEST_SUPPORTED_MC_VERSION` in `crates/pumpkin-data/src/generated/packet.rs` say which. Older clients are handled by plugins. Bedrock has a separate implementation that is still in progress.
+- The server only speaks the newest Java protocol, `CURRENT_MC_VERSION` in `crates/pumpkin-data/src/generated/packet.rs`. `puffkin-java-multiversion` translates the packets of older clients at the connection, so game code never checks a client's version. A plugin can still translate a version itself. Bedrock has a separate implementation that is still in progress.
 - Game logic (block, item, entity and AI behaviour) runs synchronously inside the tick. Networking, disk I/O, plugins and events are async on Tokio. CPU-heavy work such as chunk generation and lighting runs on Rayon.
 - Chunk loading, world generation, lighting and saves live in `pumpkin-world`.
 - Blazekin deliberately differs from vanilla in a few places. The most important one is that the player's own movement is client authoritative. A change that is correct against the Java code can still break an assumption like that, so check how Blazekin already handles the thing you're touching.
@@ -20,6 +20,7 @@ Crates live in `crates/` and are named after what they do (`pumpkin-world` for c
 Some directories have their own `AGENTS.md` with details for that area. Read it when you work there:
 
 - `crates/pumpkin-protocol/AGENTS.md`: adding and changing packets.
+- `crates/puffkin-java-multiversion/AGENTS.md`: older Java clients.
 - `crates/pumpkin-world/AGENTS.md`: chunk loading, world generation and how to check it against vanilla.
 - `tools/pumpkin-codegen/AGENTS.md`: generators, regenerating and generated-file churn.
 
