@@ -7,6 +7,7 @@ use std::{io::Write, sync::Arc};
 
 use bytes::Bytes;
 use crossbeam::atomic::AtomicCell;
+use puffkin_java_multiversion::{PlayTranslator, play_packet_answer, play_packet_to_current};
 use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_data::translation;
 use pumpkin_protocol::java::server::play::{
@@ -72,7 +73,7 @@ pub mod versions;
 pub use chunk_data::{CChunkData, ChunkLightExt};
 use outgoing::{
     ChunkBatch, ChunkBatchPacket, DISCONNECT_FLUSH_TIMEOUT, OutgoingPacket, PacketGroup, Transform,
-    Transformed, reserve_bytes, run_outgoing_packet_writer, wait_for_write,
+    Transformed, WriterCtx, reserve_bytes, run_outgoing_packet_writer, wait_for_write,
 };
 pub use versions::JavaVersions;
 
@@ -111,13 +112,14 @@ fn frame_packet(packet_id: i32, payload: &[u8]) -> Option<Bytes> {
     Some(framed.into())
 }
 
-fn can_bundle_motion_extras(version: JavaMinecraftVersion, extras: &[Bytes]) -> bool {
+/// `current_format`: whether the extras are current packets, not ones a plugin translated.
+fn can_bundle_motion_extras(current_format: bool, extras: &[Bytes]) -> bool {
     use pumpkin_data::packet::clientbound::play::{
         BUNDLE_DELIMITER, DISCONNECT, START_CONFIGURATION, TRANSFER,
     };
     // Vanilla BundlerInfo limits the contents to 4096 packets including both primaries.
     extras.is_empty()
-        || (version == CURRENT_MC_VERSION
+        || (current_format
             && extras.len() <= 4096 - 2
             && extras.iter().all(|extra| {
                 extra.as_ref().get_var_int().is_ok_and(|id| {
@@ -135,7 +137,8 @@ fn can_bundle_motion_extras(version: JavaMinecraftVersion, extras: &[Bytes]) -> 
 struct OutgoingEvent {
     player: Arc<Player>,
     server: Arc<Server>,
-    current_version: bool,
+    /// Whether the handlers rewrite the packet for an older client.
+    translates: bool,
 }
 
 fn packet_sent_event(player: Arc<Player>, data: &Bytes) -> Option<PacketSentEvent> {
@@ -145,11 +148,7 @@ fn packet_sent_event(player: Arc<Player>, data: &Bytes) -> Option<PacketSentEven
     Some(PacketSentEvent::new_raw(player, packet_id, payload))
 }
 
-fn finish_outgoing_event(
-    data: Bytes,
-    event: PacketSentEvent,
-    current_version: bool,
-) -> Transformed {
+fn finish_outgoing_event(data: Bytes, event: PacketSentEvent, translates: bool) -> Transformed {
     let extras = event
         .extra_packets
         .into_iter()
@@ -157,10 +156,10 @@ fn finish_outgoing_event(
         .collect();
     let packet = if event.cancelled {
         None
-    } else if current_version {
-        Some(data)
-    } else {
+    } else if translates {
         frame_packet(event.packet_id, &event.payload)
+    } else {
+        Some(data)
     };
     Transformed { packet, extras }
 }
@@ -169,9 +168,11 @@ fn finish_outgoing_event(
 pub struct JavaClient {
     pub id: u64,
     /// The protocol the client speaks. Play packets are always encoded/decoded as
-    /// `CURRENT_MC_VERSION`. Older clients are not admitted; the packet events are the hook
-    /// for a plugin that converts them.
+    /// `CURRENT_MC_VERSION` and converted for older clients on their way out and in.
     pub version: AtomicCell<JavaMinecraftVersion>,
+    /// Whether a plugin converts this client's packets in the packet events, instead of the
+    /// server itself.
+    translated_by_plugin: bool,
     /// The client's game profile information. Direct field (lock-free).
     pub gameprofile: GameProfile,
     /// The client's configuration settings. Lock-free `ArcSwap`.
@@ -280,6 +281,7 @@ impl JavaClient {
             outgoing_packet_queue_recv: Some(recv),
             pending_bytes: Arc::new(AtomicUsize::new(0)),
             version: pending.version,
+            translated_by_plugin: pending.translated_by_plugin,
             network_writer: Arc::new(std::sync::Mutex::new(Some(pending.network_writer))),
             network_reader: std::sync::Mutex::new(Some(pending.network_reader)),
             brand: ArcSwap::from_pointee(pending.brand),
@@ -747,17 +749,17 @@ impl JavaClient {
         reserve_bytes(&self.pending_bytes, &self.close_token, self.id, packet_len)
     }
 
-    /// `PacketSentEvent` for clients the multiversion plugin admitted below
-    /// `CURRENT_MC_VERSION`: it gets the 26.3 id + payload and rewrites both.
-    /// A cancelled packet is dropped; the extra packets a handler added are sent either way.
+    /// `PacketSentEvent` for clients a plugin translates for: it gets the current id + payload
+    /// and rewrites both. A cancelled packet is dropped; the extra packets a handler added are
+    /// sent either way.
     ///
-    /// For clients on `CURRENT_MC_VERSION` the event is fired as a read-only observation
+    /// For all other clients the event is fired as a read-only observation
     /// (cancellable) for packets in the play state when `observe` is set, so packet-level
     /// plugins (anti-cheats, protocol libraries) see every outbound packet. `observe` is
     /// `false` for packets a plugin injected itself, to avoid echoing them back.
     fn outgoing_event(&self, observe: bool) -> Option<OutgoingEvent> {
-        let current_version = self.version.load() == CURRENT_MC_VERSION;
-        if current_version
+        let translates = self.translated_by_plugin;
+        if !translates
             && (!observe || !matches!(self.connection_state.load(), ConnectionState::Play))
         {
             return None;
@@ -772,7 +774,7 @@ impl JavaClient {
         Some(OutgoingEvent {
             player,
             server,
-            current_version,
+            translates,
         })
     }
 
@@ -792,7 +794,7 @@ impl JavaClient {
                     .plugin_manager
                     .fire(&outgoing.server, event)
                     .await;
-                finish_outgoing_event(data, event, outgoing.current_version)
+                finish_outgoing_event(data, event, outgoing.translates)
             })
         }))
     }
@@ -817,6 +819,7 @@ impl JavaClient {
             return;
         }
         let version = self.version.load();
+        let current_format = !self.translated_by_plugin;
         let second = power.as_ref().and_then(|_| self.outgoing_transform(true));
         let group = if power.is_some() {
             PacketGroup::Bundle {
@@ -852,7 +855,7 @@ impl JavaClient {
                     // can stay outside the closing delimiter.
                     bundle &= result.packet.is_some()
                         && (!packets.is_empty()
-                            || can_bundle_motion_extras(version, &result.extras));
+                            || can_bundle_motion_extras(current_format, &result.extras));
                     packets.extend(result.packet);
                     bundle_end = packets.len();
                     packets.extend(result.extras.iter().cloned());
@@ -861,12 +864,8 @@ impl JavaClient {
                 if !current() {
                     return Transformed {
                         packet: None,
-                        extras: super::stale_tracking_extras(
-                            version == CURRENT_MC_VERSION,
-                            extras,
-                            filter_stale,
-                        )
-                        .collect(),
+                        extras: super::stale_tracking_extras(current_format, extras, filter_stale)
+                            .collect(),
                     };
                 }
                 if bundle && let Ok(delimiter) = Self::encode_packet(&CBundleDelimiter) {
@@ -1006,12 +1005,12 @@ impl JavaClient {
         self.queue_outgoing(OutgoingPacket::normal(data).with_transform(transform), len)
     }
 
-    /// Only the tracker's no-listener path can batch. Legacy versions still
-    /// take the translation path and packets outside a tick go straight out.
+    /// Only the tracker's no-listener path can batch. Clients a plugin translates for still
+    /// take the event path and packets outside a tick go straight out.
     pub(crate) fn enqueue_tracked_broadcast(&self, data: &Bytes) {
         if let Ok(len) = u8::try_from(data.len())
             && self.suspend_flushing.load(Ordering::Acquire)
-            && self.version.load() == CURRENT_MC_VERSION
+            && !self.translated_by_plugin
         {
             if self.close_token.is_cancelled() {
                 return;
@@ -1046,8 +1045,9 @@ impl JavaClient {
         )
     }
 
-    /// Queues an already-formatted raw Java packet (`packet_id` + client-version `payload`)
-    /// directly onto the wire queue without firing `PacketSentEvent`.
+    /// Queues an already-formatted raw Java packet directly onto the wire queue without firing
+    /// `PacketSentEvent`. It is in the current format, or in the client's if a plugin translates
+    /// for the client.
     /// Use this for packets independent of a tracking event.
     pub fn try_enqueue_raw_packet_direct(&self, packet_id: i32, payload: &[u8]) -> bool {
         if self.close_token.is_cancelled() {
@@ -1061,6 +1061,17 @@ impl JavaClient {
         };
         self.sent_raw_packets.store(true, Ordering::Relaxed);
         self.queue_outgoing(OutgoingPacket::normal(packet_data), packet_len)
+    }
+
+    /// Queues a packet in the format of a client the server translates for.
+    fn enqueue_client_format(&self, packet_id: i32, payload: &[u8]) {
+        let Some(packet) = frame_packet(packet_id, payload) else {
+            return;
+        };
+        let Some(len) = self.reserve_bytes(packet.len()) else {
+            return;
+        };
+        self.queue_outgoing(OutgoingPacket::client_format(packet), len);
     }
 
     // Caller holds the tick lock across the drain and any following packet.
@@ -1313,6 +1324,12 @@ impl JavaClient {
         }
     }
 
+    /// The client's version if the server translates its packets.
+    fn translated_version(&self) -> Option<JavaMinecraftVersion> {
+        let version = self.version.load();
+        (version != CURRENT_MC_VERSION && !self.translated_by_plugin).then_some(version)
+    }
+
     /// Handles an incoming packet, routing it to the appropriate handler based on the current connection state.
     ///
     /// This function takes a `RawPacket` and routes it to the corresponding handler based on the current connection state.
@@ -1341,17 +1358,16 @@ impl JavaClient {
         let in_transform = self.writer_in_transform.clone();
         let detached = self.detached.clone();
         let returned_writer = self.network_writer.clone();
+        let translator = self.translated_version().map(PlayTranslator::new);
         self.spawn_task(async move {
-            let writer = run_outgoing_packet_writer(
-                packet_receiver,
-                writer,
+            let ctx = WriterCtx {
                 close_token,
                 suspend_flushing,
                 pending_bytes,
-                id,
                 in_transform,
-            )
-            .await;
+                id,
+            };
+            let writer = run_outgoing_packet_writer(packet_receiver, writer, translator, ctx).await;
             if detached.load(Ordering::Acquire) {
                 *returned_writer
                     .lock()
@@ -1391,7 +1407,29 @@ impl JavaClient {
         server: &Arc<Server>,
         packet: &RawPacket,
     ) -> Result<(), Box<dyn PumpkinError>> {
-        // The multiversion plugin has converted older clients' packets to 26.3 by now.
+        let translated;
+        let packet = if let Some(client_version) = self.translated_version() {
+            if let Some((id, payload)) =
+                play_packet_answer(packet.id, &packet.payload, client_version)
+            {
+                self.enqueue_client_format(id, &payload);
+            }
+            let entity = &player.living_entity.entity;
+            let rotation = || (entity.yaw.load(), entity.pitch.load());
+            let Some((id, payload)) =
+                play_packet_to_current(packet.id, &packet.payload, client_version, rotation)
+            else {
+                return Ok(());
+            };
+            translated = RawPacket {
+                id,
+                payload: payload.into(),
+            };
+            &translated
+        } else {
+            packet
+        };
+        // Older clients' packets are converted by now, or a plugin does it in the event.
         let version = CURRENT_MC_VERSION;
 
         let event_payload;

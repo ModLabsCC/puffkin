@@ -1105,12 +1105,7 @@ impl Player {
             bedrock_skin.full_id = skin_id;
         }
 
-        let supports_player_loaded = match client.as_ref() {
-            ClientPlatform::Java(client) => client.version.load() >= JavaMinecraftVersion::V_1_21_4,
-            ClientPlatform::Bedrock(_) => true,
-            ClientPlatform::SimulatedPlayer(_) => false,
-        };
-        let initially_loaded = !supports_player_loaded;
+        let initially_loaded = matches!(client.as_ref(), ClientPlatform::SimulatedPlayer(_));
 
         Self {
             living_entity,
@@ -4560,17 +4555,13 @@ impl Player {
     }
 
     #[must_use]
-    pub fn supports_player_loaded(&self) -> bool {
-        match self.client.as_ref() {
-            ClientPlatform::Java(client) => client.version.load() >= JavaMinecraftVersion::V_1_21_4,
-            ClientPlatform::Bedrock(_) => true,
-            ClientPlatform::SimulatedPlayer(_) => false,
-        }
+    pub fn has_loading_client(&self) -> bool {
+        !matches!(self.client.as_ref(), ClientPlatform::SimulatedPlayer(_))
     }
 
     #[must_use]
     pub fn has_client_loaded(&self) -> bool {
-        if !self.supports_player_loaded() {
+        if !self.has_loading_client() {
             return true;
         }
         self.client_loaded.load(Ordering::Relaxed)
@@ -4578,7 +4569,7 @@ impl Player {
     }
 
     pub fn set_client_loaded(&self, loaded: bool) {
-        if !self.supports_player_loaded() {
+        if !self.has_loading_client() {
             self.client_loaded.store(true, Ordering::Relaxed);
             self.client_loaded_timeout.store(0, Ordering::Relaxed);
             return;
@@ -6160,12 +6151,7 @@ impl Player {
                     awaiting.take()
                 };
                 // Clients without teleport confirmation would never clear it.
-                let confirms_teleport = match self.client.as_ref() {
-                    ClientPlatform::Java(c) => c.version.load() >= JavaMinecraftVersion::V_1_9,
-                    ClientPlatform::Bedrock(_) => true,
-                    ClientPlatform::SimulatedPlayer(_) => false,
-                };
-                if confirms_teleport {
+                if !matches!(self.client.as_ref(), ClientPlatform::SimulatedPlayer(_)) {
                     self.is_changing_dimension.store(true, Ordering::Relaxed);
                 }
                 let released_chunks = self.release_watched_chunks(&current_world);
@@ -6308,19 +6294,13 @@ impl Player {
     /// Allocates the next teleport id and records `position` as the teleport the client
     /// has to confirm before its moves count again. Both happen under one lock, so the
     /// pending teleport always belongs to the newest id, as in vanilla `teleport`.
-    /// Java clients before 1.9 have no teleport confirmation and get only the id.
     pub fn start_teleport(&self, position: Vector3<f64>) -> i32 {
         let mut awaiting = self
             .awaiting_teleport
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let teleport_id = self.next_teleport_id();
-        if !matches!(
-            self.client.as_ref(),
-            ClientPlatform::Java(c) if c.version.load() < JavaMinecraftVersion::V_1_9
-        ) {
-            *awaiting = Some((teleport_id.into(), position));
-        }
+        *awaiting = Some((teleport_id.into(), position));
         teleport_id
     }
 
@@ -7508,7 +7488,7 @@ impl Player {
     }
 
     pub fn tick_client_load_timeout(&self) {
-        if !self.supports_player_loaded() {
+        if !self.has_loading_client() {
             return;
         }
         if !self.client_loaded.load(Ordering::Relaxed) {

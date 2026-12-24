@@ -1494,7 +1494,8 @@ interface player {
         /// Sends a Java-specific clientbound packet to the player.
         send-packet: async func(packet: java-packet);
 
-        /// Sends an already-encoded clientbound packet directly to the player without re-observing it.
+        /// Sends an already-encoded clientbound packet of the server's version to the player without
+        /// re-observing it.
         send-raw-packet: func(packet-id: s32, payload: list<u8>);
 
         /// Enqueues already-framed clientbound packet bytes directly without firing `PacketSentEvent`.

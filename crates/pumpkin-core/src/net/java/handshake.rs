@@ -14,8 +14,13 @@ impl PendingConnection {
         let version = handshake.protocol_version.0 as u32;
         self.server_address = handshake.server_address.to_string();
         self.server_port = handshake.server_port;
-        self.version
-            .store(JavaMinecraftVersion::from_protocol(version));
+        let client_version = JavaMinecraftVersion::from_protocol(version);
+        self.version.store(client_version);
+        self.translated_by_plugin = client_version != CURRENT_MC_VERSION
+            && server
+                .plugin_manager
+                .java_versions
+                .is_registered(client_version);
 
         debug!("Handshake: next state is {:?}", &handshake.next_state);
         self.connection_state.store(handshake.next_state);
@@ -32,7 +37,6 @@ impl PendingConnection {
         }
         if self.connection_state.load() != ConnectionState::Status {
             let protocol = version;
-            // A plugin translating this version (see `register_java_versions`) admits it.
             if server
                 .plugin_manager
                 .java_versions

@@ -3403,6 +3403,7 @@ dependencies = [
  "notify",
  "percent-encoding",
  "png",
+ "puffkin-java-multiversion",
  "pumpkin-auth",
  "pumpkin-command",
  "pumpkin-config",

@@ -437,7 +437,7 @@ interface event {
         cancelled: bool
     }
 
-    /// A packet already in the client's format.
+    /// A packet in the server's version, or in the client's when a plugin translates for it.
     record raw-packet {
         packet-id: s32,
         payload: list<u8>,

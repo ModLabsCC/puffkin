@@ -24,7 +24,39 @@ fn accept_teleport(
         .ok_or("Send Teleport confirm, but we did not teleport")
 }
 
+/// How far from its target a move still answers a teleport, squared, as in the 1.8 server.
+const TELEPORT_ANSWER_DISTANCE_SQUARED: f64 = 0.25;
+
 impl JavaClient {
+    /// Clients before 1.9 have no teleport ids and answer with a move to the target.
+    pub(super) fn confirm_teleport_by_move(
+        &self,
+        player: &Player,
+        packet: &SPlayerPositionRotation,
+    ) {
+        if self.version.load() >= JavaMinecraftVersion::V_1_9 {
+            return;
+        }
+        let pending = *player
+            .awaiting_teleport
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some((teleport_id, position)) = pending else {
+            return;
+        };
+        if position.squared_distance_to_vec(&packet.position) < TELEPORT_ANSWER_DISTANCE_SQUARED {
+            self.handle_confirm_teleport(
+                player,
+                &SConfirmTeleport {
+                    teleport_id,
+                    position,
+                    yaw: packet.yaw,
+                    pitch: packet.pitch,
+                },
+            );
+        }
+    }
+
     pub fn handle_confirm_teleport(&self, player: &Player, confirm: &SConfirmTeleport) {
         let result = {
             let mut pending = player
@@ -51,6 +83,11 @@ impl JavaClient {
                         entity.set_rotation(wrap_degrees(confirm.yaw), wrap_degrees(confirm.pitch));
                     }
                     player.is_changing_dimension.store(false, Ordering::Relaxed);
+                    // Older clients send no `PlayerLoaded`, reaching the spawn stands in.
+                    // Until then their moves can still be from the world they left.
+                    if self.version.load() < JavaMinecraftVersion::V_1_21_4 {
+                        player.set_client_loaded(true);
+                    }
                     true
                 }
                 _ => false,
@@ -117,7 +154,7 @@ mod view_tests {
     };
     use pumpkin_protocol::java::packet_decoder::TCPNetworkDecoder;
     use pumpkin_protocol::java::server::play::{
-        SChatMessage, SClientCommand, SConfirmTeleport, SPlayerPosition,
+        SChatMessage, SClientCommand, SConfirmTeleport, SPlayerPosition, SPlayerPositionRotation,
     };
     use pumpkin_protocol::packet::MultiVersionJavaPacket;
     use pumpkin_protocol::ser::{NetworkReadExt, NetworkReadSliceExt};
@@ -126,6 +163,7 @@ mod view_tests {
         GameMode,
         math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
         text::TextComponent,
+        version::JavaMinecraftVersion,
     };
     use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
     use uuid::Uuid;
@@ -965,6 +1003,64 @@ mod view_tests {
         )?;
         assert!(player.awaiting_teleport.lock().unwrap().is_none());
         assert_eq!(player.watched_section.load().center, Vector2::new(62, 62));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_move_to_the_target_confirms_a_teleport_before_1_9() -> TestResult<()> {
+        let (_directory, server, world, player) = java_player().await?;
+        let client = player.client.java().ok_or("not a Java client")?;
+        client.version.store(JavaMinecraftVersion::V_1_8);
+        let start = Vector3::new(0.5, 100.0, 0.5);
+        player.get_entity().set_pos(start);
+        chunker::update_position(&player);
+
+        let target = Vector3::new(1000.5, 100.0, 1000.5);
+        player.teleport(target, None, None, world);
+        let answer = |position| SPlayerPositionRotation {
+            position,
+            yaw: 0.0,
+            pitch: 0.0,
+            collision: 0,
+        };
+        // A move from before the teleport reached the client
+        client.handle_position_rotation(&player, &server, &answer(start));
+        assert!(player.awaiting_teleport.lock().unwrap().is_some());
+        assert_eq!(player.get_entity().pos.load(), target);
+
+        client.handle_position_rotation(&player, &server, &answer(target));
+        assert!(player.awaiting_teleport.lock().unwrap().is_none());
+        assert_eq!(player.watched_section.load().center, Vector2::new(62, 62));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn moves_from_the_left_world_do_not_count_before_1_21_4() -> TestResult<()> {
+        let (_directory, server, world, player) = java_player().await?;
+        let client = player.client.java().ok_or("not a Java client")?;
+        client.version.store(JavaMinecraftVersion::V_1_16_4);
+        let left = Vector3::new(1000.5, 100.0, 1000.5);
+        let arrived = Vector3::new(0.5, 100.0, 0.5);
+        let step = |position| SPlayerPosition {
+            position,
+            collision: 0,
+        };
+
+        // A world change places the player before it can send the teleport.
+        player.set_client_loaded(false);
+        player.get_entity().set_pos(arrived);
+        client.handle_position(&player, &server, &step(left));
+        assert_eq!(player.get_entity().pos.load(), arrived);
+
+        player.teleport(arrived, None, None, world);
+        confirm(
+            &player,
+            player.teleport_id_count.load(Ordering::Relaxed),
+            arrived,
+        )?;
+        let next = Vector3::new(0.75, 100.0, 0.5);
+        client.handle_position(&player, &server, &step(next));
+        assert_eq!(player.get_entity().pos.load(), next);
         Ok(())
     }
 

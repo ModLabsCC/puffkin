@@ -4,7 +4,7 @@ use std::sync::{PoisonError, RwLock};
 use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_util::version::JavaMinecraftVersion;
 
-/// Thread-safe registry for Java Minecraft client versions supported by plugins.
+/// The Java client versions the server admits, and those plugins translate themselves.
 #[derive(Debug, Default)]
 pub struct JavaVersions {
     versions: RwLock<BTreeMap<String, BTreeSet<JavaMinecraftVersion>>>,
@@ -70,21 +70,19 @@ impl JavaVersions {
         guard.values().any(|set| set.contains(&version))
     }
 
-    /// Checks if a client version is admitted by either the server's current version
-    /// or any loaded translation plugin.
+    /// Whether clients of this version can join: the server's own version, an older one it
+    /// translates for, or one a plugin registered.
     #[must_use]
     pub fn admits(&self, version: JavaMinecraftVersion) -> bool {
         if version == JavaMinecraftVersion::Unknown {
             return false;
         }
-        if version == CURRENT_MC_VERSION {
-            return true;
-        }
-        self.is_registered(version)
+        version == CURRENT_MC_VERSION
+            || puffkin_java_multiversion::supports(version)
+            || self.is_registered(version)
     }
 
-    /// Checks if a client protocol number is admitted by either the server's current version
-    /// or any loaded translation plugin.
+    /// [`Self::admits`] for a protocol number.
     #[must_use]
     pub fn admits_protocol(&self, protocol: u32) -> bool {
         let version = JavaMinecraftVersion::from_protocol(protocol);
@@ -114,40 +112,38 @@ mod tests {
     }
 
     #[test]
-    fn admits_registered_version() {
+    fn admits_older_versions_without_a_plugin() {
         let registry = JavaVersions::new();
-        assert!(!registry.admits(JavaMinecraftVersion::V_1_20_2));
-        assert!(
-            !registry.admits_protocol(JavaMinecraftVersion::V_1_20_2.protocol_version() as u32)
-        );
+        for version in [JavaMinecraftVersion::V_1_8, JavaMinecraftVersion::V_1_20_2] {
+            assert!(registry.admits(version));
+            assert!(registry.admits_protocol(version.protocol_version() as u32));
+        }
+        assert!(!registry.admits(JavaMinecraftVersion::Unknown));
+    }
+
+    #[test]
+    fn only_plugins_register_versions() {
+        let registry = JavaVersions::new();
+        assert!(!registry.is_registered(JavaMinecraftVersion::V_1_20_2));
 
         registry.register(
             "multiversion",
             vec![JavaMinecraftVersion::V_1_20_2, JavaMinecraftVersion::V_1_8],
         );
-        assert!(registry.admits(JavaMinecraftVersion::V_1_20_2));
-        assert!(registry.admits(JavaMinecraftVersion::V_1_8));
-        assert!(registry.admits_protocol(JavaMinecraftVersion::V_1_20_2.protocol_version() as u32));
-        assert!(registry.admits_protocol(JavaMinecraftVersion::V_1_8.protocol_version() as u32));
+        assert!(registry.is_registered(JavaMinecraftVersion::V_1_20_2));
+        assert!(registry.is_registered(JavaMinecraftVersion::V_1_8));
 
-        // Unknown is never admitted
-        assert!(!registry.admits(JavaMinecraftVersion::Unknown));
-
-        // Unregister plugin
         registry.unregister("multiversion");
-        assert!(!registry.admits(JavaMinecraftVersion::V_1_20_2));
-        assert!(!registry.admits(JavaMinecraftVersion::V_1_8));
-        assert!(registry.admits(CURRENT_MC_VERSION));
+        assert!(!registry.is_registered(JavaMinecraftVersion::V_1_20_2));
+        assert!(!registry.is_registered(JavaMinecraftVersion::V_1_8));
     }
 
     #[test]
     fn register_replaces_previous_list() {
         let registry = JavaVersions::new();
         registry.register("test_plugin", vec![JavaMinecraftVersion::V_1_8]);
-        assert!(registry.admits(JavaMinecraftVersion::V_1_8));
-
         registry.register("test_plugin", vec![JavaMinecraftVersion::V_1_20_2]);
-        assert!(!registry.admits(JavaMinecraftVersion::V_1_8));
-        assert!(registry.admits(JavaMinecraftVersion::V_1_20_2));
+        assert!(!registry.is_registered(JavaMinecraftVersion::V_1_8));
+        assert!(registry.is_registered(JavaMinecraftVersion::V_1_20_2));
     }
 }

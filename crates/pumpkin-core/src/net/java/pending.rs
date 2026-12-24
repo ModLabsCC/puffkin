@@ -6,6 +6,7 @@ use std::{
 
 use bytes::Bytes;
 use crossbeam::atomic::AtomicCell;
+use puffkin_java_multiversion::{connection_packet_from_current, connection_packet_to_current};
 use pumpkin_config::networking::compression::CompressionInfo;
 use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_protocol::{
@@ -71,6 +72,9 @@ pub struct PendingConnection {
     pub server_address: String,
     pub server_port: u16,
     pub version: AtomicCell<JavaMinecraftVersion>,
+    /// Whether a plugin converts this client's packets in the packet events, instead of the
+    /// server itself.
+    pub translated_by_plugin: bool,
     pub connection_state: AtomicCell<ConnectionState>,
     pub close_token: CancellationToken,
     pub network_writer: TCPNetworkEncoder<BufWriter<JavaWriteHalf>>,
@@ -150,6 +154,7 @@ impl PendingConnection {
             server_address: String::new(),
             server_port: 0,
             version: AtomicCell::new(CURRENT_MC_VERSION),
+            translated_by_plugin: false,
             connection_state: AtomicCell::new(ConnectionState::HandShake),
             close_token: CancellationToken::new(),
             network_writer: TCPNetworkEncoder::new(BufWriter::new(write)),
@@ -246,14 +251,22 @@ impl PendingConnection {
         }
     }
 
-    /// Server for the connection packet events, only for clients below 26.3 after handshake.
+    /// Server for the connection packet events, only for clients a plugin translates.
     fn translating_server(&self) -> Option<Arc<Server>> {
-        if self.version.load() == CURRENT_MC_VERSION
-            || self.connection_state.load() == ConnectionState::HandShake
+        if !self.translated_by_plugin || self.connection_state.load() == ConnectionState::HandShake
         {
             return None;
         }
         self.server.upgrade()
+    }
+
+    /// The client's version if the server translates its packets.
+    fn translated_version(&self) -> Option<JavaMinecraftVersion> {
+        let version = self.version.load();
+        (version != CURRENT_MC_VERSION
+            && !self.translated_by_plugin
+            && self.connection_state.load() != ConnectionState::HandShake)
+            .then_some(version)
     }
 
     /// Clients before 26.4 log in with RSA and a verify token instead of the key exchange.
@@ -271,7 +284,7 @@ impl PendingConnection {
         }
     }
 
-    /// Encoded as `CURRENT_MC_VERSION`. `JavaConnectionPacketSentEvent` can rewrite it.
+    /// Encoded as `CURRENT_MC_VERSION` and translated for older clients.
     pub async fn send_packet_now<P: ClientPacket>(&mut self, packet: &P) {
         self.send_packet_now_as(packet, CURRENT_MC_VERSION).await;
     }
@@ -381,8 +394,17 @@ impl PendingConnection {
         })
     }
 
-    /// `JavaConnectionPacketSentEvent` with the 26.3 packet. `(None, extras)` when cancelled.
+    /// The packet as the client reads it, and what a plugin sends along. The packet is `None` when
+    /// the client has no such packet or a `JavaConnectionPacketSentEvent` was cancelled.
     async fn translate_outgoing(&self, packet_data: Bytes) -> (Option<Bytes>, Vec<Bytes>) {
+        if let Some(version) = self.translated_version() {
+            let mut payload = &packet_data[..];
+            let translated = payload.get_var_int().ok().and_then(|id| {
+                connection_packet_from_current(self.connection_state.load(), id.0, payload, version)
+            });
+            let packet = translated.and_then(|(id, payload)| Self::frame_raw_packet(id, &payload));
+            return (packet, Vec::new());
+        }
         let Some(server) = self.translating_server() else {
             return (Some(packet_data), Vec::new());
         };
@@ -421,9 +443,18 @@ impl PendingConnection {
         )
     }
 
-    /// `JavaConnectionPacketReceivedEvent` with the client's packet; handlers rewrite it to 26.3.
-    /// `None` when cancelled.
+    /// The client's packet in the current format. `None` when the current version has no such
+    /// packet or a `JavaConnectionPacketReceivedEvent` was cancelled.
     async fn translate_incoming(&self, packet: &RawPacket) -> Option<RawPacket> {
+        if let Some(version) = self.translated_version() {
+            let state = self.connection_state.load();
+            let (id, payload) =
+                connection_packet_to_current(state, packet.id, &packet.payload, version)?;
+            return Some(RawPacket {
+                id,
+                payload: payload.into(),
+            });
+        }
         let unchanged = || RawPacket {
             id: packet.id,
             payload: packet.payload.clone(),
