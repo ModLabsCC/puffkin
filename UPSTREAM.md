@@ -376,12 +376,12 @@ These are the first place to look for more fixes and features.
 
 ## Pumpkin commits after the last merge
 
-Pumpkin's `master` had 12 more commits when this file was written, up to `2abfd3266a6f3f47ec55e1a51ec09024f5e3c10a`. None of them are merged. Blazekin has six of the changes through its own ports.
+Pumpkin's `master` had 12 more commits when this file was written, up to `2abfd3266a6f3f47ec55e1a51ec09024f5e3c10a`. None of them are merged. Blazekin has eight of the changes through its own ports.
 
 | Pull request | Title | Pumpkin commit | In Blazekin |
 | --: | :-- | :-- | :-- |
-| [5359](https://github.com/Pumpkin-MC/Pumpkin/pull/5359) | fix(nbt): propagate serialization errors to prevent truncated saves | `e3d25c537` | No |
-| [5360](https://github.com/Pumpkin-MC/Pumpkin/pull/5360) | fix(world): retry failed region flushes when chunk hashes match | `219fb1a1c` | No |
+| [5359](https://github.com/Pumpkin-MC/Pumpkin/pull/5359) | fix(nbt): propagate serialization errors to prevent truncated saves | `e3d25c537` | `b7f8ccc62`, with a difference |
+| [5360](https://github.com/Pumpkin-MC/Pumpkin/pull/5360) | fix(world): retry failed region flushes when chunk hashes match | `219fb1a1c` | `4ef0cc7c8` |
 | [5356](https://github.com/Pumpkin-MC/Pumpkin/pull/5356) | fix(block): match vanilla shelf interactions and powered connections | `00a490d21` | `fc70d9db9`, from an earlier version of the pull request |
 | [5084](https://github.com/Pumpkin-MC/Pumpkin/pull/5084) | perf(entity): skip the vehicle lock for entities that aren't riding | `949954bda` | `facf1d197` |
 | [5339](https://github.com/Pumpkin-MC/Pumpkin/pull/5339) | fix(world): send block events to players within 64 blocks | `698f845fc` | `ecaf0da54` |
@@ -392,3 +392,5 @@ Pumpkin's `master` had 12 more commits when this file was written, up to `2abfd3
 | [4952](https://github.com/Pumpkin-MC/Pumpkin/pull/4952) | fix(world): send the new world's clock when a player changes world | `0d3e25ce7` | `80f40a666` |
 | [5367](https://github.com/Pumpkin-MC/Pumpkin/pull/5367) | fix(ai): treat open doors as open when pathfinding | `d75f02e07` | No |
 | [5346](https://github.com/Pumpkin-MC/Pumpkin/pull/5346) | fix(tests): prevent worker leaks and improve test performance | `2abfd3266` | No |
+
+5359 refuses to save a chunk, player or world file that contains a string over 65,535 bytes. Our port saves an empty string in its place and keeps everything else, like vanilla `NbtIo.write`. Otherwise one such string would stop the file from ever being saved again.

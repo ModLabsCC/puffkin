@@ -133,7 +133,8 @@ impl NetworkItemDescriptor {
         } else {
             (-1i16).write(&mut buf)?;
             (1i8).write(&mut buf)?;
-            buf.write_all(&self.nbt_data.clone().write_bedrock_le())?;
+            let nbt = self.nbt_data.clone().try_write_bedrock_le();
+            buf.write_all(&nbt.map_err(Error::other)?)?;
         }
         write_user_data_strings(&mut buf, &self.place_on_blocks)?;
         write_user_data_strings(&mut buf, &self.destroy_blocks)?;
