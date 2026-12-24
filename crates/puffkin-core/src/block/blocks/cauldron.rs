@@ -7,13 +7,13 @@ use crate::block::{
     OnEntityCollisionArgs, OnScheduledTickArgs, PathComputationType, UseWithItemArgs,
 };
 use crate::entity::EntityBase;
+use crate::entity::block_effects::InsideBlockEffectType;
 use crate::entity::player::Player;
 use crate::item::items::bucket::create_filled_result;
 use crate::item::items::glass_bottle::water_bottle;
 use crate::plugin::block::cauldron_level_change::{CauldronChangeReason, CauldronLevelChangeEvent};
 use crate::world::World;
 use puffkin_data::block_properties::WaterCauldronLikeProperties;
-use puffkin_data::damage::DamageType;
 use puffkin_data::data_component::DataComponent;
 use puffkin_data::data_component_impl::{BannerPatternsImpl, DyedColorImpl, PotionContentsImpl};
 use puffkin_data::game_event::GameEvent;
@@ -131,6 +131,34 @@ fn content_collision_box(block_id: BlockId, state_id: BlockStateId) -> BoundingB
         _ => 4.0 / 16.0,
     };
     BoundingBox::new_array([0.125, 0.25, 0.125], [0.875, max_y, 0.875])
+}
+
+/// Vanilla `LayeredCauldronBlock.handleEntityOnFireInside`. Powder snow melts into water.
+fn lower_cauldron_with_burning_entity(
+    world: &Arc<World>,
+    position: BlockPos,
+    state_id: BlockStateId,
+    entity: &dyn EntityBase,
+) {
+    let level = WaterCauldronLikeProperties::from_state_id(state_id).level;
+    let entity_id = entity.get_entity().entity_id;
+    let entity = world.get_entity_by_id(entity_id).or_else(|| {
+        entity
+            .get_player()
+            .and_then(|_| world.get_player_by_id(entity_id))
+            .map(|player| player as Arc<dyn EntityBase>)
+    });
+    if change_cauldron(
+        world,
+        position,
+        state_id,
+        &Block::WATER_CAULDRON,
+        i32::from(level.saturating_sub(1)),
+        CauldronChangeReason::Extinguish,
+        entity,
+    ) {
+        world.emit_game_event(GameEvent::BlockChange.name(), position.to_centered_f64());
+    }
 }
 
 pub(crate) fn clean_shulker_box_copy(stack: &ItemStack) -> ItemStack {
@@ -624,58 +652,26 @@ impl BlockBehaviour for CauldronBlock {
     }
 
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
-        let content_box =
-            content_collision_box(args.block.id, args.state.id).at_pos(*args.position);
-        let base_entity = args.entity.get_entity();
-        if !base_entity.bounding_box.load().intersects(&content_box) {
-            return;
-        }
-
+        let effects = args.effects;
         match args.block.id {
             BlockId::WATER_CAULDRON | BlockId::POWDER_SNOW_CAULDRON => {
-                if args.entity.is_on_fire() {
-                    let may_interact = args.entity.get_player().is_some()
-                        || args.world.level_info.load().game_rules.mob_griefing;
-                    if may_interact {
-                        let level = WaterCauldronLikeProperties::from_state_id(args.state.id).level;
-                        let entity_arc = args
-                            .world
-                            .get_entity_by_id(base_entity.entity_id)
-                            .or_else(|| {
-                                args.entity
-                                    .get_player()
-                                    .and_then(|p| args.world.get_player_by_id(p.entity_id()))
-                                    .map(|p| p as Arc<dyn EntityBase>)
-                            });
-                        // Powder snow cauldrons melt into a lowered water cauldron when extinguishing fire.
-                        if change_cauldron(
-                            args.world,
-                            *args.position,
-                            args.state.id,
-                            &Block::WATER_CAULDRON,
-                            i32::from(level.saturating_sub(1)),
-                            CauldronChangeReason::Extinguish,
-                            entity_arc,
-                        ) {
-                            args.world.emit_game_event(
-                                GameEvent::BlockChange.name(),
-                                args.position.to_centered_f64(),
-                            );
-                        }
+                let (world, position, state_id) =
+                    (args.world.clone(), *args.position, args.state.id);
+                effects.run_before(InsideBlockEffectType::Extinguish, move |entity| {
+                    let may_interact = entity.get_player().is_some()
+                        || world.level_info.load().game_rules.mob_griefing;
+                    if entity.is_on_fire() && may_interact {
+                        lower_cauldron_with_burning_entity(&world, position, state_id, entity);
                     }
-                }
-                base_entity.extinguish();
+                });
+                effects.apply(InsideBlockEffectType::Extinguish);
             }
             BlockId::LAVA_CAULDRON => {
-                base_entity.set_frozen_ticks(0);
-                if !base_entity.is_fire_immune() {
-                    args.entity.set_on_fire_for(15.0);
-                    if args.entity.damage(args.entity, 4.0, DamageType::LAVA) {
-                        let pitch = 2.0 + rand::rng().random::<f32>() * 0.4;
-                        args.entity
-                            .play_entity_sound(Sound::EntityGenericBurn, 0.4, pitch);
-                    }
-                }
+                effects.apply(InsideBlockEffectType::ClearFreeze);
+                effects.apply(InsideBlockEffectType::LavaIgnite);
+                effects.run_after(InsideBlockEffectType::LavaIgnite, |entity| {
+                    entity.lava_hurt(entity);
+                });
             }
             _ => {}
         }

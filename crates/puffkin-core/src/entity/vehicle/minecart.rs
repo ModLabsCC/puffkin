@@ -597,8 +597,14 @@ impl EntityBase for AbstractMinecart {
             MinecartBehavior::Old => self.tick_old(caller, last_yaw),
             MinecartBehavior::New(behavior) => self.tick_new(caller, behavior),
         }
-        // Lava's ignite, hurt and fall distance halving run in `update_fluid_state`.
-        entity.update_fluid_state(caller);
+        entity.update_fluid_interaction(caller);
+        if entity.touching_lava.load(Ordering::Relaxed) {
+            caller.set_on_fire_for(15.0);
+            caller.lava_hurt(caller);
+            entity
+                .fall_distance
+                .store(entity.fall_distance.load() * 0.5);
+        }
         entity.first_tick.store(false, Ordering::Relaxed);
 
         if entity.is_removed() {
@@ -808,8 +814,17 @@ impl EntityBase for AbstractMinecart {
         match self.behavior {
             // Old movement: block effects follow every move.
             MinecartBehavior::Old => {
+                let old_y = entity.pos.load().y;
                 entity.move_by(caller, mover, motion);
-                entity.apply_effects_from_blocks(caller);
+                self.apply_effects_from_blocks_old(caller);
+                let on_pos = entity.get_on_pos_legacy();
+                entity.update_fall_distance_and_check_fall_damage(
+                    caller,
+                    entity.pos.load().y - old_y,
+                    entity.on_ground.load(Ordering::Relaxed),
+                    entity.world.load().get_block_state(&on_pos),
+                    &on_pos,
+                );
             }
             MinecartBehavior::New(_) => {
                 self.move_new(caller, mover, motion);

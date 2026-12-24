@@ -17,6 +17,7 @@ use puffkin_data::damage::DamageType;
 use puffkin_data::entity::{EntityPose, EntityStatus};
 use puffkin_data::particle::Particle;
 use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_data::{Block, BlockState};
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::vector3::Vector3;
 use std::sync::Arc;
@@ -60,6 +61,18 @@ impl EntityBase for EnderPearlEntity {
 
     fn on_inside_bubble_column(&self, drag_down: bool) {
         bubble_column::push_entity(self.get_entity(), drag_down, false);
+    }
+
+    /// Vanilla `ThrownEnderpearl.onInsideBlock`: the thrower enters an end gateway with the pearl.
+    fn on_inside_block(&self, block: &Block, state: &BlockState, center_inside: &dyn Fn() -> bool) {
+        self.get_entity()
+            .reset_fall_distance_inside(block, center_inside);
+        if block == &Block::END_GATEWAY
+            && let Some(owner) = self.get_owner_entity()
+            && let Some(player) = owner.get_player()
+        {
+            player.on_inside_block(block, state, center_inside);
+        }
     }
 
     fn get_projectile_owner(&self) -> Option<&ProjectileOwner> {

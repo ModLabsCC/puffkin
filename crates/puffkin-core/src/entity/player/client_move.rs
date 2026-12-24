@@ -277,9 +277,10 @@ impl Player {
 
         let pos = target.unwrap_or(last_pos);
         let was_on_ground = entity.on_ground.load(Ordering::Relaxed);
+        let delta = Vector3::new(pos.x - last_pos.x, pos.y - last_pos.y, pos.z - last_pos.z);
+        entity.record_movement(delta, delta);
         entity.set_pos(pos);
 
-        let delta = Vector3::new(pos.x - last_pos.x, pos.y - last_pos.y, pos.z - last_pos.z);
         let distance = last_pos.squared_distance_to_vec(&pos).sqrt();
         let cm = (distance * 100.0) as i32;
         if cm > 0 {
@@ -388,6 +389,7 @@ impl Player {
         let movement = entity.adjust_movement_for_collisions(movement, self);
         let last_pos = entity.pos.load();
         let pos = last_pos + movement;
+        entity.record_movement(movement, movement);
         entity.set_pos(pos);
         self.broadcast_client_move(
             last_pos,

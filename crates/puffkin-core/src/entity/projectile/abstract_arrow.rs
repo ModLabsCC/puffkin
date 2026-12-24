@@ -315,7 +315,7 @@ fn step_move_and_hit<A: AbstractArrow + ?Sized>(
             .first()
             .map_or(block_hit.location, |(_, location)| *location);
         entity.set_pos(next);
-        entity.apply_effects_from_blocks(caller);
+        entity.apply_effects_from_blocks_between(caller, initial, next, true);
 
         if hits.is_empty() {
             if entity.is_alive() && block_hit.is_hit() {

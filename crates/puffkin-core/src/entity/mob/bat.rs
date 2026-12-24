@@ -383,14 +383,22 @@ mod tests {
             &Block::LIGHT_WEIGHTED_PRESSURE_PLATE,
             &pos,
         );
-        bat.mob_entity
-            .living_entity
-            .fall(bat.as_ref(), -10.0, false);
-        let fall_distance = bat.mob_entity.living_entity.entity.fall_distance.load();
+        let entity = bat.get_entity();
+        entity.update_fall_distance_and_check_fall_damage(
+            bat.as_ref(),
+            -10.0,
+            true,
+            Block::STONE.default_state,
+            &pos.down(),
+        );
+        let fall_distance = entity.fall_distance.load();
+        let health = bat.mob_entity.living_entity.health.load();
         world.level.shutdown().await;
         assert_eq!(normal, 0);
         assert_eq!(weighted, 0);
-        assert_eq!(fall_distance, 0.0);
+        // A bat never lands, so it keeps its fall distance without being hurt.
+        assert_eq!(fall_distance, 10.0);
+        assert_eq!(health, bat.mob_entity.living_entity.get_max_health());
         Ok(())
     }
 

@@ -178,6 +178,7 @@ use crate::block::{
     OnEntityStepArgs, OnLandedUponArgs, OnProjectileHitArgs, PathComputationType, block_item_stack,
 };
 use crate::entity::EntityBase;
+use crate::entity::block_effects::InsideBlockEffects;
 use crate::entity::player::Player;
 use crate::server::Server;
 use crate::world::World;
@@ -644,6 +645,7 @@ impl BlockRegistry {
         false
     }
 
+    #[expect(clippy::too_many_arguments)]
     pub fn on_entity_collision(
         &self,
         block: &Block,
@@ -652,6 +654,8 @@ impl BlockRegistry {
         position: &BlockPos,
         state: &BlockState,
         server: &Server,
+        effects: &mut InsideBlockEffects,
+        is_precise: bool,
     ) {
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
@@ -662,6 +666,8 @@ impl BlockRegistry {
                 state,
                 position,
                 entity,
+                effects,
+                is_precise,
             });
         }
     }
@@ -709,10 +715,14 @@ impl BlockRegistry {
         }
     }
 
-    pub fn on_entity_collision_fluid(&self, fluid: &'static Fluid, entity: &dyn EntityBase) {
+    pub fn on_entity_collision_fluid(
+        &self,
+        fluid: &'static Fluid,
+        effects: &mut InsideBlockEffects,
+    ) {
         let puffkin_fluid = self.get_puffkin_fluid(fluid.id);
         if let Some(puffkin_fluid) = puffkin_fluid {
-            puffkin_fluid.on_entity_collision(entity);
+            puffkin_fluid.on_entity_collision(effects);
         }
     }
 
@@ -1257,6 +1267,7 @@ impl BlockRegistry {
         world: &World,
         state: &BlockState,
         position: &BlockPos,
+        entity: &dyn EntityBase,
     ) -> BoundingBox {
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
@@ -1265,6 +1276,7 @@ impl BlockRegistry {
                 block,
                 state,
                 position,
+                entity,
             });
         }
         BoundingBox::full_block()

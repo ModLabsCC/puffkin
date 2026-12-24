@@ -5,6 +5,7 @@ use puffkin_data::BlockStateId;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::{RandomGenerator, get_seed, xoroshiro128::Xoroshiro};
 
+use crate::entity::block_effects::InsideBlockEffects;
 use crate::entity::experience_orb::ExperienceOrbEntity;
 use crate::entity::player::Player;
 use crate::world::World;
@@ -338,6 +339,10 @@ pub struct OnEntityCollisionArgs<'a> {
     pub state: &'a BlockState,
     pub position: &'a BlockPos,
     pub entity: &'a dyn EntityBase,
+    /// Fire, freezing and extinguishing go here, so that they apply in the right order.
+    pub effects: &'a mut InsideBlockEffects,
+    /// Whether the entity ends up in the block or passed all the way through.
+    pub is_precise: bool,
 }
 
 pub struct OnProjectileHitArgs<'a> {
@@ -554,6 +559,7 @@ pub struct GetInsideCollisionShapeArgs<'a> {
     pub block: &'a Block,
     pub state: &'a BlockState,
     pub position: &'a BlockPos,
+    pub entity: &'a dyn EntityBase,
 }
 
 /// A queued block event. Vanilla `BlockEventData`: it only runs if `block` is still at `pos`.

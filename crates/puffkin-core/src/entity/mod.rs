@@ -23,7 +23,6 @@ use player::Player;
 use projectile_deflection::ProjectileDeflection;
 use puffkin_data::BlockState;
 use puffkin_data::biome::Biome;
-use puffkin_data::block_properties::blocks_movement;
 use puffkin_data::block_state::PistonBehavior;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::dimension::Dimension;
@@ -70,7 +69,7 @@ use puffkin_util::math::{
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::hover::HoverEvent;
 use puffkin_util::version::JavaMinecraftVersion;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{
     Arc, Weak,
     atomic::{
@@ -84,6 +83,7 @@ pub mod ageable;
 pub mod ai;
 pub mod area_effect_cloud;
 pub mod attributes;
+pub mod block_effects;
 pub mod boss;
 pub mod bouncy;
 pub mod breath;
@@ -1100,6 +1100,67 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         self.get_entity().is_affected_by_blocks()
     }
 
+    /// Vanilla `onInsideBlock`: called for every block on the way. `center_inside` tells whether
+    /// the entity's position passed through the block's shape.
+    fn on_inside_block(
+        &self,
+        block: &Block,
+        _state: &BlockState,
+        center_inside: &dyn Fn() -> bool,
+    ) {
+        self.get_entity()
+            .reset_fall_distance_inside(block, center_inside);
+    }
+
+    /// How many ticks in fire it takes until the entity burns (vanilla `getFireImmuneTicks`).
+    fn fire_immune_ticks(&self) -> i32 {
+        0
+    }
+
+    /// The hiss of an entity that stopped burning or freezing (vanilla
+    /// `playEntityOnFireExtinguishedSound`).
+    fn play_extinguished_sound(&self) {
+        const COOLDOWN: i32 = 20;
+        let entity = self.get_entity();
+        if entity.extinguish_sound_cooldown.load(Relaxed) > 0 {
+            return;
+        }
+        entity.extinguish_sound_cooldown.store(COOLDOWN, Relaxed);
+        if !entity.is_silent() {
+            let pitch = (rand::random::<f32>() - rand::random::<f32>()).mul_add(0.4, 1.6);
+            entity.world.load().play_sound_fine(
+                Sound::EntityGenericExtinguishFire,
+                self.sound_source(),
+                &entity.pos.load(),
+                0.7,
+                pitch,
+            );
+        }
+    }
+
+    /// Vanilla `shouldPlayLavaHurtSound`.
+    fn should_play_lava_hurt_sound(&self) -> bool {
+        true
+    }
+
+    /// Vanilla `lavaHurt`.
+    fn lava_hurt(&self, caller: &dyn EntityBase) {
+        let entity = self.get_entity();
+        if !entity.is_fire_immune()
+            && caller.damage(caller, 4.0, DamageType::LAVA)
+            && self.should_play_lava_hurt_sound()
+            && !entity.is_silent()
+        {
+            entity.world.load().play_sound_fine(
+                Sound::EntityGenericBurn,
+                self.sound_source(),
+                &entity.pos.load(),
+                0.4,
+                rand::random::<f32>().mul_add(0.4, 2.0),
+            );
+        }
+    }
+
     /// Vanilla `onFlap`.
     fn on_flap(&self) {}
 
@@ -1297,7 +1358,7 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         if entity.fire_ticks.load(Ordering::Relaxed) < ticks as i32 {
             entity.fire_ticks.store(ticks as i32, Ordering::Relaxed);
         }
-        // TODO: defrost
+        entity.set_frozen_ticks(0);
     }
 
     /// Called when a player collides with an entity
@@ -1372,13 +1433,19 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         base.velocity.load()
     }
 
-    /// Vanilla `checkFallDamage` after a move.
-    fn check_fall_damage(&self, caller: &dyn EntityBase, y_motion: f64, on_ground: bool) {
+    /// Vanilla `checkFallDamage`.
+    fn check_fall_damage(
+        &self,
+        caller: &dyn EntityBase,
+        on_ground: bool,
+        on_state: &'static BlockState,
+        on_pos: &BlockPos,
+    ) {
         if let Some(living) = self.get_living_entity() {
-            living.fall(caller, y_motion, on_ground);
+            living.check_fall_damage(caller, on_ground, on_state, on_pos);
         } else {
             self.get_entity()
-                .check_fall_damage(caller, y_motion, on_ground);
+                .check_fall_damage(caller, on_ground, on_state);
         }
     }
 
@@ -1519,19 +1586,10 @@ pub trait EntityBase: Send + Sync + std::any::Any {
 
     /// Puts out the fire, with the hiss if it was burning.
     fn extinguish_fire(&self) {
-        let entity = self.get_entity();
         if self.is_on_fire() {
-            // Played through the world, so silent entities still hiss.
-            let pitch = (rand::random::<f32>() - rand::random::<f32>()).mul_add(0.4, 1.6);
-            entity.world.load().play_sound_fine(
-                Sound::EntityGenericExtinguishFire,
-                self.sound_source(),
-                &entity.pos.load(),
-                0.7,
-                pitch,
-            );
+            self.play_extinguished_sound();
         }
-        entity.extinguish();
+        self.get_entity().extinguish();
     }
 
     fn cast_any(&self) -> &dyn std::any::Any;
@@ -1915,6 +1973,10 @@ pub struct Entity {
     pub touching_water: AtomicBool,
     /// Indicates the fluid height
     pub water_height: AtomicCell<f64>,
+    /// Whether the entity passed through water in its last move, even if it is not in it now.
+    pub touched_water_while_moving: AtomicBool,
+    /// The moves whose blocks still have to be checked, see [`block_effects`].
+    pub movements: std::sync::Mutex<block_effects::RecordedMovements>,
     /// Indicates whether the entity is touching lava
     pub touching_lava: AtomicBool,
     /// Indicates the fluid height
@@ -1945,6 +2007,8 @@ pub struct Entity {
     // Whether the entity is immune to fire (to disable visual fire and fire damage)
     pub fire_immune: AtomicBool,
     pub fire_ticks: AtomicI32,
+    /// Ticks until the entity can hiss again when its fire goes out.
+    pub extinguish_sound_cooldown: AtomicI32,
     pub has_visual_fire: AtomicBool,
     /// The number of ticks the entity has been frozen (in powder snow)
     /// Max is 140 ticks (7 seconds). Increases by 1/tick in powder snow, decreases by 2/tick outside.
@@ -2300,6 +2364,8 @@ impl Entity {
             on_ground: AtomicBool::new(false),
             touching_water: AtomicBool::new(false),
             water_height: AtomicCell::new(0.0),
+            touched_water_while_moving: AtomicBool::new(false),
+            movements: std::sync::Mutex::default(),
             touching_lava: AtomicBool::new(false),
             lava_height: AtomicCell::new(0.0),
             horizontal_collision: AtomicBool::new(false),
@@ -2344,7 +2410,8 @@ impl Entity {
             bedrock_flags: std::sync::atomic::AtomicI64::new(0),
             bedrock_flags_two: std::sync::atomic::AtomicI64::new(0),
             fire_immune: AtomicBool::new(false),
-            fire_ticks: AtomicI32::new(-1),
+            fire_ticks: AtomicI32::new(0),
+            extinguish_sound_cooldown: AtomicI32::new(0),
             has_visual_fire: AtomicBool::new(false),
             frozen_ticks: AtomicI32::new(0),
             is_in_powder_snow: AtomicBool::new(false),
@@ -3442,98 +3509,6 @@ impl Entity {
         self.velocity.store(motion);
     }
 
-    /// Vanilla `applyEffectsFromBlocks`: `stepOn` for the block under the feet, then the blocks
-    /// the entity is inside. Returns whether the eyes are inside a suffocating block.
-    // TODO: vanilla checks the blocks along every move of the tick, not only the final box.
-    pub fn apply_effects_from_blocks(&self, caller: &dyn EntityBase) -> bool {
-        if !caller.is_affected_by_blocks() {
-            return false;
-        }
-
-        let world = self.world.load_full();
-        if self.on_ground.load(Ordering::Relaxed) {
-            let effect_pos = self.get_on_pos_legacy();
-            let (effect_block, effect_state) = world.get_block_and_state(&effect_pos);
-            world.block_registry.on_entity_step(
-                effect_block,
-                &world,
-                caller,
-                &effect_pos,
-                effect_state,
-            );
-        }
-
-        let bounding_box = self.bounding_box.load();
-        let aabb = bounding_box.expand(-1.0e-7, -1.0e-7, -1.0e-7);
-
-        let min = aabb.min_block_pos();
-        let max = aabb.max_block_pos();
-
-        let eye_height = self.get_eye_height();
-        let eye_width = f64::from(self.width()) * 0.8;
-        let mut eye_level_box = aabb;
-        let shrink_x = (aabb.max.x - aabb.min.x - eye_width) / 2.0;
-        let shrink_z = (aabb.max.z - aabb.min.z - eye_width) / 2.0;
-        eye_level_box.min.x += shrink_x;
-        eye_level_box.max.x -= shrink_x;
-        eye_level_box.min.z += shrink_z;
-        eye_level_box.max.z -= shrink_z;
-        eye_level_box.min.y += eye_height;
-        eye_level_box.max.y = eye_level_box.min.y;
-
-        // Vanilla `Entity.isInWall` returns false whenever `noPhysics` is set, even if
-        // `isAffectedByBlocks` still runs block-inside effects (e.g. Vex).
-        let can_suffocate = !self.no_physics.load(Relaxed);
-        let mut suffocating = false;
-
-        for pos in BlockPos::iterate(min, max) {
-            let (block, state) = world.get_block_and_state(&pos);
-            if state.is_air() {
-                continue;
-            }
-
-            if can_suffocate && !suffocating && state.is_suffocating() {
-                World::check_collision(
-                    &bounding_box,
-                    pos,
-                    state,
-                    true,
-                    |collision_shape: &BoundingBox| {
-                        if collision_shape.intersects(&eye_level_box) {
-                            suffocating = true;
-                        }
-                    },
-                );
-            }
-
-            let collision_shape = if block == &Block::POWDER_SNOW {
-                crate::block::blocks::powder_snow::inside_collision_shape_for_entity(caller, &pos)
-            } else {
-                world
-                    .block_registry
-                    .get_inside_collision_shape(block, &world, state, &pos)
-            };
-
-            if bounding_box.intersects(&collision_shape.at_pos(pos)) {
-                if block == &Block::POWDER_SNOW {
-                    self.is_in_powder_snow.store(true, Relaxed);
-                }
-                if let Some(server_arc) = world.server.upgrade() {
-                    world.block_registry.on_entity_collision(
-                        block,
-                        &world,
-                        caller,
-                        &pos,
-                        state,
-                        &server_arc,
-                    );
-                }
-            }
-        }
-
-        suffocating
-    }
-
     pub fn update_last_pos(&self) -> Vector3<f64> {
         let pos = self.pos.load();
         let old = self.last_pos.load();
@@ -3553,22 +3528,11 @@ impl Entity {
             .map_or_else(|| self.velocity.load(), |entity| entity.known_movement())
     }
 
-    // updateWaterState() in yarn
-
-    fn update_fluid_state(&self, caller: &dyn EntityBase) {
-        let world = self.world.load();
-        for fluid in self.update_fluid_interaction(caller) {
-            world
-                .block_registry
-                .on_entity_collision_fluid(fluid, caller);
-        }
-    }
-
     /// Vanilla `Entity.updateFluidInteraction`: fluid flags and current push only, without the
-    /// fluid's `entityInside` effects. Returns the fluids the entity is in.
-    fn update_fluid_interaction(&self, caller: &dyn EntityBase) -> Vec<&'static Fluid> {
+    /// fluid's `entityInside` effects. Returns whether the entity is in a fluid.
+    fn update_fluid_interaction(&self, caller: &dyn EntityBase) -> bool {
         let is_pushed = caller.is_pushed_by_fluids();
-        let mut fluids = BTreeMap::new();
+        self.touched_water_while_moving.store(false, Relaxed);
 
         let water_push = Vector3::default();
 
@@ -3617,8 +3581,6 @@ impl Entity {
                             in_fluid[i] = true;
 
                             if !is_pushed {
-                                fluids.insert(fluid.id, fluid);
-
                                 continue;
                             }
 
@@ -3631,8 +3593,6 @@ impl Entity {
                             fluid_push[i] += fluid_velo;
 
                             fluid_n[i] += 1;
-
-                            fluids.insert(fluid.id, fluid);
                         }
                     }
                 }
@@ -3649,14 +3609,11 @@ impl Entity {
 
         let in_water = in_fluid[0];
 
-        if in_water {
-            self.fall_distance.store(0.0);
-
-            if !self.touching_water.load(Ordering::SeqCst)
-                && !self.first_tick.load(Ordering::Relaxed)
-            {
-                caller.do_water_splash_effect(caller);
-            }
+        if in_water
+            && !self.touching_water.load(Ordering::SeqCst)
+            && !self.first_tick.load(Ordering::Relaxed)
+        {
+            caller.do_water_splash_effect(caller);
         }
 
         self.water_height.store(water_height);
@@ -3667,17 +3624,11 @@ impl Entity {
 
         let in_lava = in_fluid[1];
 
-        // Vanilla halves it once per tick through `isInLava`, which skips the first tick.
-        if in_lava && !self.first_tick.load(Ordering::Relaxed) {
-            self.fall_distance.store(self.fall_distance.load() / 2.0);
-        }
-
         self.lava_height.store(lava_height);
 
         self.touching_lava.store(in_lava, Ordering::SeqCst);
 
-        // BTreeMap auto-sorts water before lava as in vanilla
-        fluids.into_values().collect()
+        in_water || in_lava
     }
 
     fn push_by_fluid(&self, speed: f64, mut push: Vector3<f64>, n: usize) {
@@ -3844,6 +3795,18 @@ impl Entity {
     /// `Player::apply_pushed_move` for pistons and shulkers.
     pub fn move_by(&self, caller: &dyn EntityBase, mover: MoverType, mut motion: Vector3<f64>) {
         if caller.get_player().is_some() {
+            // Vanilla moves the server's copy and puts it back after the tick, which only the
+            // blocks on the way notice.
+            if mover == MoverType::SelfMove && !self.no_physics.load(Ordering::Relaxed) {
+                let colliders = self.get_entity_collisions(
+                    &self.bounding_box.load().stretch(motion).expand_all(1.0e-7),
+                    caller,
+                );
+                let movement = self
+                    .collide_with_entities(motion, caller, &colliders)
+                    .movement;
+                self.record_movement(movement, motion);
+            }
             return;
         }
 
@@ -3878,6 +3841,7 @@ impl Entity {
 
         let final_move = self.adjust_movement_for_collisions(motion, caller);
 
+        self.record_movement(final_move, motion);
         self.move_pos(final_move);
 
         // Vanilla `Mth.equal`: sideways cuts under 1e-5 are not a collision.
@@ -3888,12 +3852,6 @@ impl Entity {
 
         let (effect_pos, effect_block, effect_state) =
             self.get_block_with_y_offset(ON_POS_LEGACY_OFFSET);
-        caller.check_fall_damage(caller, final_move.y, self.on_ground.load(Ordering::SeqCst));
-
-        if self.is_removed() {
-            return;
-        }
-
         if (moved_vertically && vertical_collision) || x_collision || z_collision {
             bouncy::restitute_movement_after_collisions(
                 caller,
@@ -4579,9 +4537,9 @@ impl Entity {
         true
     }
 
-    /// Extinguishes this entity.
+    /// Extinguishes this entity (vanilla `clearFire`).
     pub fn extinguish(&self) {
-        self.fire_ticks.store(0, Ordering::Relaxed);
+        self.fire_ticks.fetch_min(0, Ordering::Relaxed);
     }
 
     /// Maximum freeze ticks (7 seconds at 20 tps)
@@ -4604,8 +4562,8 @@ impl Entity {
             .has_tag(&tag::EntityType::MINECRAFT_IMMUNE_TO_FREEZING)
     }
 
-    /// Mirrors vanilla `LivingEntity#canFreeze`: spectators, entities wearing freeze-immune
-    /// wearables (e.g. leather armor) and burning entities cannot freeze.
+    /// Mirrors vanilla `LivingEntity#canFreeze`: spectators and entities wearing freeze-immune
+    /// wearables (e.g. leather armor) cannot freeze.
     fn can_freeze(&self, caller: &dyn EntityBase) -> bool {
         if caller.get_mob().is_some_and(|mob| !mob.mob_can_freeze()) {
             return false;
@@ -4619,11 +4577,10 @@ impl Entity {
             return false;
         }
 
-        !self.is_freeze_immune() && !self.is_on_fire()
+        !self.is_freeze_immune()
     }
 
     /// Ticks the frozen state of the entity.
-    /// In powder snow and freezeable: `frozen_ticks` increases by 1 (up to `MAX_FROZEN_TICKS`)
     /// Unless freezing in powder snow or from the Freezing effect: `frozen_ticks` decreases by 2
     /// When fully frozen, deals 1 damage (1.5 with the Freezing effect) every 40 ticks
     pub fn tick_frozen(&self, caller: &dyn EntityBase) {
@@ -4632,34 +4589,13 @@ impl Entity {
         let has_freezing_effect = caller
             .get_living_entity()
             .is_some_and(|living| living.has_effect(&StatusEffect::FREEZING));
-        let old_frozen_ticks = self.frozen_ticks.load(Ordering::Relaxed);
-
-        let mut new_frozen_ticks = old_frozen_ticks;
-        if in_powder_snow && can_freeze {
-            new_frozen_ticks = (new_frozen_ticks + 1).min(Self::MAX_FROZEN_TICKS);
-        }
         if !can_freeze || !in_powder_snow && !has_freezing_effect {
-            new_frozen_ticks = (new_frozen_ticks - 2).max(0);
-        }
-
-        // Only update and send metadata if the value changed
-        if new_frozen_ticks != old_frozen_ticks {
-            self.frozen_ticks.store(new_frozen_ticks, Ordering::Relaxed);
-            let mut bedrock_meta = SyncedActorDataList::new();
-            bedrock_meta.set(
-                entity_data_key::FREEZING_EFFECT_STRENGTH,
-                MetadataValue::Float(new_frozen_ticks as f32),
-            );
-            self.set_synced_data(
-                tracked_data::entity::DATA_TICKS_FROZEN,
-                VarInt(new_frozen_ticks),
-            );
-            self.send_bedrock_actor_data(&bedrock_meta);
+            self.set_frozen_ticks(self.get_frozen_ticks() - 2);
         }
 
         // Vanilla parity: full-freeze damage is tick-phase based.
         if can_freeze
-            && new_frozen_ticks >= Self::MAX_FROZEN_TICKS
+            && self.get_frozen_ticks() >= Self::MAX_FROZEN_TICKS
             && self.tick_count.load(Ordering::Relaxed) % Self::FREEZE_DAMAGE_INTERVAL == 0
         {
             let world = self.world.load_full();
@@ -4686,7 +4622,9 @@ impl Entity {
     /// Sets the number of ticks the entity has been frozen.
     pub fn set_frozen_ticks(&self, ticks: i32) {
         let new_frozen_ticks = ticks.clamp(0, Self::MAX_FROZEN_TICKS);
-        self.frozen_ticks.store(new_frozen_ticks, Ordering::Relaxed);
+        if self.frozen_ticks.swap(new_frozen_ticks, Ordering::Relaxed) == new_frozen_ticks {
+            return;
+        }
         let mut bedrock_meta = SyncedActorDataList::new();
         bedrock_meta.set(
             entity_data_key::FREEZING_EFFECT_STRENGTH,
@@ -4822,10 +4760,14 @@ impl Entity {
     }
 
     pub fn is_in_water_or_rain(&self) -> bool {
+        self.is_in_water() || self.is_in_rain()
+    }
+
+    /// Vanilla `isInRain`: rain on the feet or on the top of the entity.
+    pub fn is_in_rain(&self) -> bool {
         let world = self.world.load();
         let pos = self.block_pos.load();
-        self.is_in_water()
-            || world.is_raining_at(&pos)
+        world.is_raining_at(&pos)
             || world.is_raining_at(&BlockPos::new(
                 pos.0.x,
                 self.bounding_box.load().max.y.floor() as i32,
@@ -5556,55 +5498,6 @@ impl Entity {
         self.invulnerable.store(invulnerable, Relaxed);
     }
 
-    pub fn check_block_collision(entity: &dyn EntityBase, server: &Server) {
-        let aabb = entity.get_entity().bounding_box.load();
-        let blockpos = BlockPos::new(
-            (aabb.min.x + 0.001).floor() as i32,
-            (aabb.min.y + 0.001).floor() as i32,
-            (aabb.min.z + 0.001).floor() as i32,
-        );
-        let blockpos1 = BlockPos::new(
-            (aabb.max.x - 0.001).floor() as i32,
-            (aabb.max.y - 0.001).floor() as i32,
-            (aabb.max.z - 0.001).floor() as i32,
-        );
-        let world = entity.get_entity().world.load();
-
-        for x in blockpos.0.x..=blockpos1.0.x {
-            for y in blockpos.0.y..=blockpos1.0.y {
-                for z in blockpos.0.z..=blockpos1.0.z {
-                    let pos = BlockPos::new(x, y, z);
-                    let (block, state) = world.get_block_and_state(&pos);
-                    let block_outlines = state.get_block_outline_shapes_at(&pos);
-
-                    if state.outline_shapes.is_empty() {
-                        world
-                            .block_registry
-                            .on_entity_collision(block, &world, entity, &pos, state, server);
-                        let fluid = world.get_fluid(&pos);
-                        world
-                            .block_registry
-                            .on_entity_collision_fluid(fluid, entity);
-                        continue;
-                    }
-                    for outline in block_outlines {
-                        let outline_aabb = outline.at_pos(pos);
-                        if outline_aabb.intersects(&aabb) {
-                            world
-                                .block_registry
-                                .on_entity_collision(block, &world, entity, &pos, state, server);
-                            let fluid = world.get_fluid(&pos);
-                            world
-                                .block_registry
-                                .on_entity_collision_fluid(fluid, entity);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// Fires `EntityTeleportEvent`, then teleports to the position the plugins left.
     /// Returns that position, or `None` if a plugin cancelled it or the move to
     /// another world failed.
@@ -5717,6 +5610,7 @@ impl Entity {
         if let Some(pitch) = pitch {
             self.set_pitch(pitch);
         }
+        self.forget_movement();
         // Update cache so we don't send rubberbanding deltas
         self.last_sent_pos.store(position);
         // TODO: use `puffkin_util::math::pack_degrees`.
@@ -5987,38 +5881,27 @@ impl Entity {
                     .is_some_and(|behavior| behavior.affected_by_blocks_without_physics()))
     }
 
+    /// Vanilla `Entity.isInWall`.
     #[must_use]
     pub fn is_in_wall(&self) -> bool {
+        const CHECK_HEIGHT: f64 = 1.0e-6;
         if self.no_physics.load(Ordering::Relaxed) {
             return false;
         }
 
+        let half_width = f64::from(self.entity_dimension.load().width * 0.8) / 2.0;
+        let half_size = Vector3::new(half_width, CHECK_HEIGHT / 2.0, half_width);
         let eye_pos = self.get_eye_pos();
-        let half_width = (f64::from(self.entity_dimension.load().width) * 0.8) / 2.0;
-        let eye_bb = BoundingBox::new(
-            Vector3::new(eye_pos.x - half_width, eye_pos.y, eye_pos.z - half_width),
-            Vector3::new(
-                eye_pos.x + half_width,
-                eye_pos.y + 1.0e-6,
-                eye_pos.z + half_width,
-            ),
-        );
-        let min = eye_bb.min_block_pos();
-        let max = eye_bb.max_block_pos();
+        let eye_box = BoundingBox::new(eye_pos - half_size, eye_pos + half_size);
         let world = self.world.load();
-
-        for pos in BlockPos::iterate(min, max) {
-            let (block, state) = world.get_block_and_state(&pos);
-            if state.is_air() {
-                continue;
-            }
-
-            if blocks_movement(state, block.id) && state.is_full_cube() {
-                return true;
-            }
-        }
-
-        false
+        BlockPos::iterate(eye_box.min_block_pos(), eye_box.max_block_pos()).any(|pos| {
+            let state = world.get_block_state(&pos);
+            !state.is_air()
+                && state.is_suffocating()
+                && state
+                    .get_block_collision_shapes_at(&pos)
+                    .any(|shape| shape.at_pos(pos).intersects(&eye_box))
+        })
     }
 
     pub const LEASH_SNAP_DISTANCE: f64 = 12.0;
@@ -6726,27 +6609,27 @@ impl Entity {
     }
 
     /// Vanilla `Entity.checkFallDamage`.
-    pub fn check_fall_damage(&self, caller: &dyn EntityBase, y_motion: f64, on_ground: bool) {
-        if !self.is_in_water() && y_motion < 0.0 {
-            self.fall_distance
-                .store(self.fall_distance.load() - f64::from(y_motion as f32));
-        }
+    pub fn check_fall_damage(
+        &self,
+        caller: &dyn EntityBase,
+        on_ground: bool,
+        on_state: &'static BlockState,
+    ) {
         if !on_ground {
             return;
         }
-        let fall_distance = self.fall_distance.swap(0.0);
+        let fall_distance = self.fall_distance.load();
         if fall_distance > 0.0 {
-            self.land_on_block(caller, fall_distance);
+            let world = self.world.load_full();
+            world.block_registry.on_landed_upon(
+                on_state.id.to_block(),
+                &world,
+                fall_distance,
+                caller,
+            );
+            self.emit_hit_ground(caller, &world, on_state);
         }
-    }
-
-    fn land_on_block(&self, caller: &dyn EntityBase, fall_distance: f64) {
-        let world = self.world.load_full();
-        let (block, state) = world.get_block_and_state(&self.get_on_pos_legacy());
-        world
-            .block_registry
-            .on_landed_upon(block, &world, fall_distance, caller);
-        self.emit_hit_ground(caller, &world, state);
+        self.fall_distance.store(0.0);
     }
 
     fn emit_hit_ground(&self, caller: &dyn EntityBase, world: &World, state: &BlockState) {
@@ -7862,7 +7745,8 @@ impl Entity {
         self.is_in_powder_snow.store(false, Ordering::Relaxed);
 
         self.tick_portal(caller);
-        self.update_fluid_state(caller);
+        self.extinguish_sound_cooldown.fetch_sub(1, Relaxed);
+        self.update_fluid_interaction(caller);
         self.check_out_of_world(caller);
         let fire_ticks = self.fire_ticks.load(Ordering::Relaxed);
 
@@ -7870,10 +7754,7 @@ impl Entity {
         let is_immune = self.is_fire_immune();
         if fire_ticks > 0 {
             if is_immune {
-                self.fire_ticks.store(fire_ticks - 4, Ordering::Relaxed);
-                if self.fire_ticks.load(Ordering::Relaxed) < 0 {
-                    self.extinguish();
-                }
+                self.extinguish();
             } else {
                 // lava deals its own damage.
                 if fire_ticks % 20 == 0 && !self.touching_lava.load(Ordering::SeqCst) {

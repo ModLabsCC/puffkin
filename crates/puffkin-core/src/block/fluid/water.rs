@@ -2,7 +2,7 @@ use super::flowing_trait::FlowingFluid;
 use super::form_from_fluid;
 use crate::{
     block::{FluidMetadata, fluid::FluidBehaviour},
-    entity::EntityBase,
+    entity::block_effects::{InsideBlockEffectType, InsideBlockEffects},
     world::World,
 };
 use puffkin_data::fluid::Fluid;
@@ -68,8 +68,8 @@ impl FluidBehaviour for FlowingWater {
         }
     }
 
-    fn on_entity_collision(&self, entity: &dyn EntityBase) {
-        entity.get_entity().extinguish();
+    fn on_entity_collision(&self, effects: &mut InsideBlockEffects) {
+        effects.apply(InsideBlockEffectType::Extinguish);
     }
 }
 

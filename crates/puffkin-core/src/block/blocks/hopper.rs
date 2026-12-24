@@ -2,9 +2,10 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use crate::block::blocks::redstone::block_receives_redstone_power;
+use crate::block::entities::hopper::HopperBlockEntity;
 use crate::block::{
-    GetComparatorOutputArgs, GetScreenHandlerFactoryArgs, OnNeighborUpdateArgs, OnPlaceArgs,
-    PathComputationType, PlacedArgs,
+    GetComparatorOutputArgs, GetScreenHandlerFactoryArgs, OnEntityCollisionArgs,
+    OnNeighborUpdateArgs, OnPlaceArgs, PathComputationType, PlacedArgs,
 };
 use crate::block::{
     registry::BlockActionResult,
@@ -116,6 +117,14 @@ impl BlockBehaviour for HopperBlock {
             args.world.get_block_state_id(args.position),
             args.block,
         );
+    }
+
+    fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
+        if let Some(entity) = args.world.get_block_entity(args.position)
+            && let Some(hopper) = entity.as_any().downcast_ref::<HopperBlockEntity>()
+        {
+            hopper.entity_inside(args.block, args.state, args.world, args.entity);
+        }
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {

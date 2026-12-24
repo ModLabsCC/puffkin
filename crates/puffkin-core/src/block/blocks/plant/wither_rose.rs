@@ -3,7 +3,6 @@ use puffkin_data::BlockStateId;
 use puffkin_data::{
     damage::DamageType,
     effect::StatusEffect,
-    entity::EntityType,
     tag::{self, Taggable},
 };
 use puffkin_macros::puffkin_block;
@@ -30,19 +29,13 @@ impl WitherRoseBlock {
 
 impl BlockBehaviour for WitherRoseBlock {
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
-        if let Some(living_entity) = args.entity.get_living_entity() {
-            if args.world.level_info.load().difficulty == Difficulty::Peaceful {
-                return;
-            }
-            if !living_entity
+        if args.world.level_info.load().difficulty != Difficulty::Peaceful
+            && let Some(living_entity) = args.entity.get_living_entity()
+            && !args
                 .entity
-                .is_invulnerable_to(&DamageType::WITHER, None)
-                && living_entity.entity.entity_type != &EntityType::WITHER
-                && living_entity.entity.entity_type != &EntityType::WITHER_SKELETON
-                && args.entity.damage(args.entity, 1.0, DamageType::WITHER)
-            {
-                living_entity.add_effect(Self::bee_interaction_effect());
-            }
+                .is_invulnerable_to(&DamageType::WITHER, None, None)
+        {
+            living_entity.add_effect(Self::bee_interaction_effect());
         }
     }
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {

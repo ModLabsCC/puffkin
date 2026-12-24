@@ -187,7 +187,10 @@ fn bubble_column_velocity(
 /// Pushes an entity in a bubble column. One at the top of the column gets the stronger push.
 pub fn entity_inside(world: &World, pos: &BlockPos, state: BlockStateId, entity: &dyn EntityBase) {
     let drag_down = kind_from_state(state) == BubbleColumnKind::Downward;
-    if world.get_block(&pos.up()) == &Block::AIR {
+    let above = world.get_block_state(&pos.up());
+    let nothing_above = above.get_block_collision_shapes().next().is_none()
+        && Fluid::fluid_state_of(above.id).0.id == Fluid::EMPTY.id;
+    if nothing_above {
         entity.on_above_bubble_column(drag_down, pos);
     } else {
         entity.on_inside_bubble_column(drag_down);
@@ -240,16 +243,16 @@ pub fn send_bubble_column_particles(world: &World, pos: &BlockPos) {
 
 impl BlockBehaviour for BubbleColumnBlock {
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
-        {
-            if args.block != &Block::BUBBLE_COLUMN {
-                return;
-            }
+        if args.block != &Block::BUBBLE_COLUMN {
+            return;
+        }
 
+        if args.is_precise {
             entity_inside(args.world, args.position, args.state.id, args.entity);
+        }
 
-            if let Some(player) = args.entity.get_player() {
-                player.breath_manager.reset(player);
-            }
+        if let Some(player) = args.entity.get_player() {
+            player.breath_manager.reset(player);
         }
     }
 

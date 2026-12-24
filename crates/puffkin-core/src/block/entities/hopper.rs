@@ -15,7 +15,7 @@ use puffkin_data::block_properties::{
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag;
 use puffkin_data::tag::Taggable;
-use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId};
+use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId};
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
@@ -128,7 +128,7 @@ impl BlockEntity for HopperBlockEntity {
             && let Some(entity) = world.get_block_entity(&self.position)
             && let Some(hopper) = entity.as_any().downcast_ref::<Self>()
         {
-            hopper.try_move_items(properties, world);
+            hopper.try_move_items(properties, world, || hopper.suck_in_items(world));
         }
     }
 
@@ -404,13 +404,40 @@ impl HopperBlockEntity {
         Self::put_back(source, slot, one_item).map_or(Ok(false), Err)
     }
 
-    fn try_move_items(&self, state: HopperLikeProperties, world: &Arc<World>) {
+    /// Vanilla `HopperBlockEntity.entityInside`: takes an item that touches the hopper's bowl.
+    pub fn entity_inside(
+        &self,
+        block: &Block,
+        state: &BlockState,
+        world: &Arc<World>,
+        entity: &dyn EntityBase,
+    ) {
+        let Some(properties) = hopper_properties(block.id, state.id) else {
+            return;
+        };
+        if let Some(item) = entity.get_item_entity()
+            && entity
+                .get_entity()
+                .bounding_box
+                .load()
+                .intersects(&SUCK_AABB.at_pos(self.position))
+        {
+            self.try_move_items(properties, world, || self.pick_up(world, item));
+        }
+    }
+
+    fn try_move_items(
+        &self,
+        state: HopperLikeProperties,
+        world: &Arc<World>,
+        take: impl FnOnce() -> bool,
+    ) {
         // Emptiness before the cooldown check, so a just inserted item isn't ejected this tick.
         let has_items = !self.is_empty();
         if self.cooldown_time.load(Ordering::Relaxed) <= 0 && state.enabled {
             let mut success = has_items && self.eject_items(world, state.facing);
             if !self.inventory_full() {
-                success |= self.suck_in_items(world);
+                success |= take();
             }
             if success {
                 // Vanilla `setCooldown(8)`: overrides a cooldown an insert set during this move.
@@ -495,30 +522,35 @@ impl HopperBlockEntity {
                 let Some(item_entity) = entity_base.get_item_entity() else {
                     continue;
                 };
-                let (is_empty, item_id) = {
-                    let stack = item_entity
-                        .get_item_stack()
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    (stack.is_empty(), stack.item.registry_key)
-                };
-                if is_empty
-                    || world.cancelled_by_plugin(|| {
-                        InventoryPickupItemEvent::new(
-                            self.position,
-                            item_entity.get_entity().entity_id,
-                            item_id.to_string(),
-                        )
-                    })
-                {
-                    continue;
-                }
-                if Self::pickup_item_entity(self, item_entity) {
+                if self.pick_up(world, item_entity) {
                     return true;
                 }
             }
         }
         false
+    }
+
+    /// Moves an item from the world into this hopper, true once all of it moved.
+    fn pick_up(&self, world: &Arc<World>, item_entity: &ItemEntity) -> bool {
+        let (is_empty, item_id) = {
+            let stack = item_entity
+                .get_item_stack()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (stack.is_empty(), stack.item.registry_key)
+        };
+        if is_empty
+            || world.cancelled_by_plugin(|| {
+                InventoryPickupItemEvent::new(
+                    self.position,
+                    item_entity.get_entity().entity_id,
+                    item_id.to_string(),
+                )
+            })
+        {
+            return false;
+        }
+        Self::pickup_item_entity(self, item_entity)
     }
 
     /// Vanilla `removeItem(slot, 1)`. `None` when the slot no longer holds `approved`.
