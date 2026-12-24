@@ -62,7 +62,7 @@ impl ServerPlayerData {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .on_closed(player.as_ref());
-        player.on_handled_screen_closed();
+        player.end_handled_screen();
 
         self.extract_data_and_save_player(player)
     }

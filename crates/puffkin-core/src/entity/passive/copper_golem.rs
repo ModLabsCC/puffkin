@@ -3,9 +3,7 @@ use std::sync::{
     atomic::{AtomicI32, AtomicI64, Ordering},
 };
 
-use puffkin_data::block_properties::{
-    ChestLikeProperties, ChestType, CopperGolemPose, CopperGolemStatueLikeProperties,
-};
+use puffkin_data::block_properties::{CopperGolemPose, CopperGolemStatueLikeProperties};
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
 use puffkin_data::item::Item;
@@ -27,6 +25,7 @@ use uuid::Uuid;
 use crate::block::blocks::chests;
 use crate::block::blocks::weathering_copper::WeatherState;
 use crate::block::entities::copper_golem_statue::CopperGolemStatueBlockEntity;
+use crate::block::viewer::update_container_viewers;
 use crate::entity::{
     Entity, EntityBase,
     ai::{
@@ -184,8 +183,11 @@ impl CopperGolemEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .replace((pos, container));
-        if let Some((_, previous)) = previous {
+        let world = self.get_entity().world.load();
+        update_container_viewers(&world, &pos);
+        if let Some((previous_pos, previous)) = previous {
             previous.on_close();
+            update_container_viewers(&world, &previous_pos);
         }
     }
 
@@ -195,8 +197,9 @@ impl CopperGolemEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
-        if let Some((_, container)) = opened {
+        if let Some((pos, container)) = opened {
             container.on_close();
+            update_container_viewers(&self.get_entity().world.load(), &pos);
         }
     }
 
@@ -216,15 +219,7 @@ impl CopperGolemEntity {
         }
         let world = self.get_entity().world.load();
         let (block, state_id) = world.get_block_and_state_id(&opened);
-        if block != &Block::CHEST
-            && block != &Block::TRAPPED_CHEST
-            && !block.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS)
-        {
-            return false;
-        }
-        let props = ChestLikeProperties::from_state_id(state_id);
-        props.r#type != ChestType::Single
-            && chests::connected_half(&world, block, &opened, props) == Some(*pos)
+        chests::halves(&world, block, &opened, state_id).contains(pos)
     }
 
     #[must_use]

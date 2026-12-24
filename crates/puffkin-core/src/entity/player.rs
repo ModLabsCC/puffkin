@@ -376,6 +376,7 @@ use puffkin_world::world::BlockFlags;
 use crate::block;
 use crate::block::blocks::bed::BedBlock;
 use crate::block::blocks::straw_bed::StrawBedBlock;
+use crate::block::viewer::update_container_viewers;
 use crate::command::context::command_source::CommandSource;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::{CommandSender, client_suggestions};
@@ -1753,7 +1754,7 @@ impl Player {
     /// Removes the [`Player`] out of the current [`World`].
     pub async fn remove(self: &Arc<Self>) {
         if self.has_open_container() {
-            self.on_handled_screen_closed();
+            self.end_handled_screen();
         }
 
         let vehicle = self.living_entity.entity.get_vehicle();
@@ -8669,6 +8670,16 @@ impl Player {
     }
 
     pub fn on_handled_screen_closed(&self) {
+        let container_pos = self.open_container_pos.load();
+        self.end_handled_screen();
+        if let Some(pos) = container_pos {
+            update_container_viewers(&self.world(), &pos);
+        }
+    }
+
+    /// Ends the open screen of a player who leaves. This happens outside the tick, so the
+    /// container only notices in its own next tick.
+    pub(crate) fn end_handled_screen(&self) {
         // Also restores the outer screen when a plugin handler panics.
         struct ClosingScreen<'a>(&'a AtomicUsize, usize);
         impl Drop for ClosingScreen<'_> {
@@ -8888,6 +8899,9 @@ impl Player {
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = screen_handler;
             self.open_container_pos.store(block_pos);
             self.open_container_block.store(block);
+            if let Some(pos) = block_pos {
+                update_container_viewers(&world, &pos);
+            }
             Some(sync_id)
         } else {
             if self.is_spectator() {

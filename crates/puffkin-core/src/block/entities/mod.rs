@@ -81,6 +81,8 @@ pub trait BlockEntity: Any + Send + Sync {
         false
     }
     fn tick(&self, _world: &Arc<World>) {}
+    /// Reacts to a changed number of viewers: sounds, game events and the lid.
+    fn update_viewers(&self, _world: &Arc<World>) {}
     fn game_event_listener(&self) -> Option<&dyn crate::world::game_event::GameEventListener> {
         None
     }

@@ -174,6 +174,28 @@ pub(crate) fn connected_half(
     Some(position.offset(direction.to_offset()))
 }
 
+/// `position`, together with the other half if a double chest is there, in the order of vanilla's
+/// `CompoundContainer`.
+pub(crate) fn halves(
+    world: &World,
+    block: &Block,
+    position: &BlockPos,
+    state_id: BlockStateId,
+) -> Vec<BlockPos> {
+    if block != &Block::CHEST
+        && block != &Block::TRAPPED_CHEST
+        && !block.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS)
+    {
+        return vec![*position];
+    }
+    let props = ChestLikeProperties::from_state_id(state_id);
+    match connected_half(world, block, position, props) {
+        Some(other) if props.r#type == ChestType::Right => vec![*position, other],
+        Some(other) => vec![other, *position],
+        None => vec![*position],
+    }
+}
+
 /// Vanilla `CompoundContainer` order: the `RIGHT` half comes first.
 fn combine_halves(
     chest_type: ChestType,

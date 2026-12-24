@@ -92,6 +92,10 @@ macro_rules! impl_block_entity_for_chest {
             }
 
             fn tick(&self, world: &Arc<$crate::world::World>) {
+                self.update_viewers(world);
+            }
+
+            fn update_viewers(&self, world: &Arc<$crate::world::World>) {
                 $crate::block::viewer::ViewerCountTrackerExt::update_viewer_count::<$struct_name>(
                     &self.viewers,
                     self,

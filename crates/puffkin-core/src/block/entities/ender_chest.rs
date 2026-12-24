@@ -49,6 +49,10 @@ impl BlockEntity for EnderChestBlockEntity {
     }
 
     fn tick(&self, world: &Arc<World>) {
+        self.update_viewers(world);
+    }
+
+    fn update_viewers(&self, world: &Arc<World>) {
         self.viewers
             .update_viewer_count::<Self>(self, world, &self.position);
     }
