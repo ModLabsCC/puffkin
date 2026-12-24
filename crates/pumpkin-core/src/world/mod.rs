@@ -65,6 +65,7 @@ use crate::{
     command::client_suggestions,
     entity::{
         Entity, EntityBase, RemovalReason,
+        attributes::send_all_attributes_for_living,
         player::Player,
         r#type::{load_entity_from_nbt, load_static_entity_from_nbt, self_and_passengers},
     },
@@ -5717,6 +5718,7 @@ impl World {
         player
             .living_entity
             .send_current_equipment_attribute_modifiers();
+        send_all_attributes_for_living(&player.living_entity);
 
         // TODO: send `CUpdateRecipes` here and on a reload, like vanilla `PlayerList`: the client
         // lists the stonecutter recipes from it.
@@ -6272,6 +6274,7 @@ impl World {
                 pumpkin_data::data_component_impl::EquipmentSlot::MAIN_HAND,
                 player.inventory.held_item(),
             )]);
+        send_all_attributes_for_living(&player.living_entity);
 
         // Load chunks and send world info FIRST (before teleport packet)
         target_world.send_world_info(player);
