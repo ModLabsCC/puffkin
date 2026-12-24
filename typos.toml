@@ -2,7 +2,11 @@
 extend-exclude = ["assets/", "crates/pumpkin-data/src/generated"]
 
 [default]
-extend-ignore-re = ["TF46N7AVRJ5PNOUJONAKO5PN3BP7JGB3UTQMBK7S"]
+extend-ignore-re = [
+    "TF46N7AVRJ5PNOUJONAKO5PN3BP7JGB3UTQMBK7S",
+    # Commit hashes in documentation
+    "`[0-9a-f]{9,40}`",
+]
 
 [default.extend-words]
 handled = "handled"
