@@ -350,6 +350,30 @@ fn generate_phase_modules(
         );
     }
 
+    let mut names = BTreeMap::<&str, BTreeMap<i32, &str>>::new();
+    for (phase, data) in &versions[&LATEST_VERSION].0 {
+        let packets = if is_serverbound {
+            &data.serverbound
+        } else {
+            &data.clientbound
+        };
+        let phase = if phase == "configuration" {
+            "config"
+        } else {
+            phase
+        };
+        let names = names.entry(phase).or_default();
+        names.extend(
+            packets
+                .iter()
+                .map(|(name, info)| (info.protocol_id, name.as_str())),
+        );
+        assert!(
+            names.keys().copied().eq(0..names.len() as i32),
+            "the packet ids of {phase} have gaps"
+        );
+    }
+
     let mut output = TokenStream::new();
     let expected_phases = vec!["handshake", "status", "login", "config", "play"];
 
@@ -381,8 +405,11 @@ fn generate_phase_modules(
             }
         }
 
+        let names = names.get(phase_name).into_iter().flat_map(BTreeMap::values);
         output.extend(quote! {
             pub mod #phase_ident {
+                /// The packets' names by id.
+                pub const NAMES: &[&str] = &[#(#names),*];
                 #consts_ts
             }
         });
