@@ -18,7 +18,7 @@ use crate::{
     chunk::{
         ChunkEntityData, ChunkReadingError, ChunkSerializingError,
         format::anvil::{SingleChunkDataSerializer, WORLD_DATA_VERSION},
-        io::{Dirtiable, file_manager::PathFromLevelFolder},
+        io::{Dirtiable, converter::ChunkConversionError, file_manager::PathFromLevelFolder},
     },
     generation::section_coords,
     level::LevelFolder,
@@ -110,7 +110,7 @@ impl SingleChunkDataSerializer for ChunkData {
 
     #[inline]
     fn to_bytes(&self) -> Result<Bytes, ChunkSerializingError> {
-        Ok(self.internal_to_bytes())
+        self.internal_to_bytes()
     }
 
     #[inline]
@@ -1127,12 +1127,15 @@ impl ChunkData {
         Ok(())
     }
 
-    pub fn internal_to_bytes(&self) -> Bytes {
+    pub fn internal_to_bytes(&self) -> Result<Bytes, ChunkSerializingError> {
         self.to_anvil_bytes(crate::biome::custom::name)
     }
 
     #[allow(clippy::too_many_lines)]
-    fn to_anvil_bytes(&self, biome_name: impl Fn(u8) -> Option<Box<str>>) -> Bytes {
+    fn to_anvil_bytes(
+        &self,
+        biome_name: impl Fn(u8) -> Option<Box<str>>,
+    ) -> Result<Bytes, ChunkSerializingError> {
         use pumpkin_nbt::tag::NbtTag;
 
         fn extract_light_ref(light: Option<&LightContainer>) -> Option<&[u8]> {
@@ -1367,7 +1370,7 @@ impl ChunkData {
         }
 
         let nbt = pumpkin_nbt::Nbt::from(root_compound);
-        nbt.write()
+        nbt.try_write().map_err(Into::into)
     }
 
     pub fn internal_to_pump_bytes(&self) -> Result<Bytes, ChunkSerializingError> {
@@ -1623,20 +1626,12 @@ impl ChunkData {
         }
 
         out.put_u32(block_entities_nbt.len() as u32);
-        for entity_comp in block_entities_nbt {
-            let bytes = pumpkin_nbt::Nbt::new(String::new(), entity_comp).write_unnamed();
-            out.put_u32(bytes.len() as u32);
-            out.extend_from_slice(&bytes);
-        }
-
-        if has_custom {
-            let bytes = pumpkin_nbt::Nbt::new(String::new(), custom_data.clone()).write_unnamed();
-            out.put_u32(bytes.len() as u32);
-            out.extend_from_slice(&bytes);
-        }
-
-        if has_preserved {
-            let bytes = pumpkin_nbt::Nbt::new(String::new(), preserved_tags).write_unnamed();
+        for compound in block_entities_nbt
+            .into_iter()
+            .chain(has_custom.then(|| custom_data.clone()))
+            .chain(has_preserved.then_some(preserved_tags))
+        {
+            let bytes = pumpkin_nbt::Nbt::from(compound).try_write_unnamed_with_fallback()?;
             out.put_u32(bytes.len() as u32);
             out.extend_from_slice(&bytes);
         }
@@ -1660,13 +1655,16 @@ impl ChunkData {
     pub(crate) fn pump_to_anvil_bytes(
         chunk_data: &[u8],
         position: Vector2<i32>,
-    ) -> Result<Bytes, ChunkParsingError> {
+    ) -> Result<Bytes, ChunkConversionError> {
         let mut names = std::collections::HashMap::new();
         let chunk = Self::decode_pump(chunk_data, position, |id, name| {
             names.insert(id, Box::<str>::from(name));
             Some(id)
-        })?;
-        Ok(chunk.to_anvil_bytes(|id| names.get(&id).cloned()))
+        })
+        .map_err(ChunkReadingError::ParsingError)?;
+        chunk
+            .to_anvil_bytes(|id| names.get(&id).cloned())
+            .map_err(Into::into)
     }
 
     /// Upgrades a legacy `PCHK` v1/v2/v3 payload to v4 while preserving custom biome names
@@ -1674,15 +1672,16 @@ impl ChunkData {
     pub(crate) fn upgrade_pump_chunk_bytes(
         chunk_data: &[u8],
         position: Vector2<i32>,
-    ) -> Result<Bytes, ChunkParsingError> {
+    ) -> Result<Bytes, ChunkConversionError> {
         let mut names = std::collections::HashMap::new();
         let chunk = Self::decode_pump(chunk_data, position, |id, name| {
             names.insert(id, Box::<str>::from(name));
             Some(id)
-        })?;
+        })
+        .map_err(ChunkReadingError::ParsingError)?;
         chunk
             .to_pump_bytes_with_custom_biomes(|id| names.get(&id).cloned())
-            .map_err(|err| ChunkParsingError::ErrorDeserializingChunk(err.to_string()))
+            .map_err(Into::into)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -2242,7 +2241,7 @@ impl SingleChunkDataSerializer for ChunkEntityData {
 
     #[inline]
     fn to_bytes(&self) -> Result<Bytes, ChunkSerializingError> {
-        Ok(self.internal_to_bytes())
+        self.internal_to_bytes()
     }
 
     #[inline]
@@ -2333,7 +2332,7 @@ impl ChunkEntityData {
         })
     }
 
-    fn internal_to_bytes(&self) -> Bytes {
+    fn internal_to_bytes(&self) -> Result<Bytes, ChunkSerializingError> {
         let mut root = NbtCompound::new();
         root.put_int("DataVersion", WORLD_DATA_VERSION);
         root.put(
@@ -2350,7 +2349,7 @@ impl ChunkEntityData {
         root.put_list("Entities", entities_tag);
 
         let nbt = pumpkin_nbt::Nbt::from(root);
-        nbt.write()
+        nbt.try_write().map_err(Into::into)
     }
 }
 
@@ -3548,6 +3547,41 @@ mod tests {
     }
 
     #[test]
+    fn chunk_writers_empty_oversized_strings() {
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_custom_data("plugin", "text", NbtTag::String("x".repeat(65_536).into()));
+        chunk.set_custom_data("plugin", "after", NbtTag::Int(7));
+        let mut entity = NbtCompound::new();
+        entity.put_string("text", "x".repeat(65_536));
+        entity.put_int("after", 7);
+        let entities = ChunkEntityData {
+            x: 0,
+            z: 0,
+            data: vec![entity].into(),
+            live: false.into(),
+            dirty: true.into(),
+            read_failed: false.into(),
+        };
+        for bytes in [chunk.to_bytes(), chunk.to_pump_bytes()] {
+            let saved = ChunkData::from_bytes(&bytes.expect("chunk saves"), Vector2::new(0, 0))
+                .expect("chunk loads");
+            assert_eq!(
+                saved.get_custom_data("plugin", "text"),
+                Some(NbtTag::String("".into()))
+            );
+            assert_eq!(
+                saved.get_custom_data("plugin", "after"),
+                Some(NbtTag::Int(7))
+            );
+        }
+        let bytes = entities.to_bytes().expect("entities save");
+        let saved = ChunkEntityData::from_bytes(&bytes, Vector2::new(0, 0)).expect("entities load");
+        let saved = saved.data.lock().expect("entity data");
+        assert_eq!(saved[0].get_string("text"), Some(""));
+        assert_eq!(saved[0].get_int("after"), Some(7));
+    }
+
+    #[test]
     fn saved_ticks_outside_the_chunk_are_dropped() {
         // Vanilla `SavedTick.filterTickListForChunk`; x = 32 is chunk (2, 0).
         let chunk = ChunkData::empty_sync(0, 0);
@@ -3557,7 +3591,7 @@ mod tests {
                 .schedule_tick(&observer_tick(x, 64), 0, order);
         }
         let pump = chunk.internal_to_pump_bytes().expect("chunk saves");
-        let anvil = chunk.internal_to_bytes();
+        let anvil = chunk.internal_to_bytes().expect("chunk saves");
         for bytes in [&pump[..], &anvil[..]] {
             let reloaded =
                 ChunkData::internal_from_bytes(bytes, Vector2::new(0, 0)).expect("chunk loads");

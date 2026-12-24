@@ -2,7 +2,7 @@
 //!
 //! The crate supports the standard Java Edition representation, unnamed network
 //! NBT, Bedrock network NBT, and gzip-compressed NBT. Data is handled directly
-//! via [`Nbt`], [`NbtCompound`], and [`NbtTag`].
+//! via [`Nbt`], [`NbtCompound`], and [`tag::NbtTag`].
 
 #![deny(clippy::unwrap_used)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
@@ -17,7 +17,6 @@ use deserializer::NbtReadHelper;
 use serializer::{
     NbtWriteHelper, NbtWriteHelperBedrock, NbtWriteHelperBedrockLe, NbtWriteHelperJava,
 };
-use tag::NbtTag;
 use thiserror::Error;
 
 /// CESU-8 string conversion helpers.
@@ -166,83 +165,99 @@ impl Nbt {
         })
     }
 
-    /// Serializes this document using the Java Edition NBT representation.
-    #[must_use]
-    pub fn write(self) -> Bytes {
-        let mut bytes = Vec::new();
-        let mut writer = NbtWriteHelperJava::new(&mut bytes);
-        if writer.write_u8(COMPOUND_ID).is_ok()
-            && NbtTag::String(self.name.into())
-                .serialize_data(&mut writer)
-                .is_ok()
-        {
-            let _ = self.root_tag.serialize_content(&mut writer);
-        }
-
-        bytes.into()
+    fn write_named(self, writer: &mut impl NbtWriteHelper) -> Result<(), Error> {
+        writer.write_u8(COMPOUND_ID)?;
+        writer.write_string(&self.name)?;
+        self.root_tag.serialize_content(writer)
     }
 
-    /// Serializes this document using the Bedrock network NBT representation.
+    /// Serializes a named Java Edition document, the representation used on disk.
+    ///
+    /// Strings that are too long become empty, so they don't keep the rest from being saved.
+    pub fn try_write(self) -> Result<Bytes, Error> {
+        let mut bytes = Vec::new();
+        self.write_named(&mut NbtWriteHelperJava::with_string_fallback(&mut bytes))?;
+        Ok(bytes.into())
+    }
+
+    /// Serializes a named Bedrock network document.
+    pub fn try_write_bedrock(self) -> Result<Bytes, Error> {
+        let mut bytes = Vec::new();
+        self.write_named(&mut NbtWriteHelperBedrock::new(&mut bytes))?;
+        Ok(bytes.into())
+    }
+
+    fn write_nameless(self, writer: &mut impl NbtWriteHelper) -> Result<(), Error> {
+        writer.write_u8(COMPOUND_ID)?;
+        self.root_tag.serialize_content(writer)
+    }
+
+    /// Serializes a Java Edition document without the root compound's name, for packets.
+    ///
+    /// Fails if a string is too long.
+    pub fn try_write_unnamed(self) -> Result<Bytes, Error> {
+        let mut bytes = Vec::new();
+        self.write_nameless(&mut NbtWriteHelperJava::new(&mut bytes))?;
+        Ok(bytes.into())
+    }
+
+    /// Serializes a Java Edition document without the root compound's name, for storage.
+    ///
+    /// Strings that are too long become empty, as in [`Self::try_write`].
+    pub fn try_write_unnamed_with_fallback(self) -> Result<Bytes, Error> {
+        let mut bytes = Vec::new();
+        self.write_nameless(&mut NbtWriteHelperJava::with_string_fallback(&mut bytes))?;
+        Ok(bytes.into())
+    }
+
+    /// Returns an empty compound on failure. Use [`Self::try_write`] for persistence.
+    #[must_use]
+    pub fn write(self) -> Bytes {
+        self.try_write().unwrap_or_else(|error| {
+            tracing::error!("Failed to serialize Java NBT: {error}");
+            Bytes::from_static(&[COMPOUND_ID, 0, 0, END_ID])
+        })
+    }
+
+    /// Returns an empty compound on failure. Use [`Self::try_write_bedrock`] to handle errors.
     #[must_use]
     pub fn write_bedrock(self) -> Bytes {
-        let mut bytes = Vec::new();
-        let mut writer = NbtWriteHelperBedrock::new(&mut bytes);
-        if writer.write_u8(COMPOUND_ID).is_ok()
-            && NbtTag::String(self.name.into())
-                .serialize_data(&mut writer)
-                .is_ok()
-        {
-            let _ = self.root_tag.serialize_content(&mut writer);
-        }
+        self.try_write_bedrock().unwrap_or_else(|error| {
+            tracing::error!("Failed to serialize Bedrock NBT: {error}");
+            Bytes::from_static(&[COMPOUND_ID, 0, END_ID])
+        })
+    }
 
-        bytes.into()
+    /// Returns an empty compound on failure. Use [`Self::try_write_unnamed_with_fallback`] for
+    /// persistence.
+    #[must_use]
+    pub fn write_unnamed(self) -> Bytes {
+        self.try_write_unnamed().unwrap_or_else(|error| {
+            tracing::error!("Failed to serialize unnamed Java NBT: {error}");
+            Bytes::from_static(&[COMPOUND_ID, END_ID])
+        })
     }
 
     /// Writes this document in the Java Edition representation.
-    pub fn write_to_writer<W: Write>(self, mut writer: W) -> Result<(), io::Error> {
-        writer.write_all(&self.write())?;
-        Ok(())
+    pub fn write_to_writer<W: Write>(self, mut writer: W) -> io::Result<()> {
+        writer.write_all(&self.try_write().map_err(io::Error::other)?)
     }
 
     /// Writes this document in the Bedrock network representation.
-    pub fn write_to_writer_bedrock<W: Write>(self, mut writer: W) -> Result<(), io::Error> {
-        writer.write_all(&self.write_bedrock())?;
-        Ok(())
+    pub fn write_to_writer_bedrock<W: Write>(self, mut writer: W) -> io::Result<()> {
+        writer.write_all(&self.try_write_bedrock().map_err(io::Error::other)?)
     }
 
     /// Serializes this document using the fixed-width NBT representation of Bedrock item data.
-    #[must_use]
-    pub fn write_bedrock_le(self) -> Bytes {
+    pub fn try_write_bedrock_le(self) -> Result<Bytes, Error> {
         let mut bytes = Vec::new();
-        let mut writer = NbtWriteHelperBedrockLe::new(&mut bytes);
-        if writer.write_u8(COMPOUND_ID).is_ok()
-            && NbtTag::String(self.name.into())
-                .serialize_data(&mut writer)
-                .is_ok()
-        {
-            let _ = self.root_tag.serialize_content(&mut writer);
-        }
-
-        bytes.into()
-    }
-
-    /// Serializes this document without the root compound's name.
-    #[must_use]
-    pub fn write_unnamed(self) -> Bytes {
-        let mut bytes = Vec::new();
-        let mut writer = NbtWriteHelperJava::new(&mut bytes);
-
-        if writer.write_u8(COMPOUND_ID).is_ok() {
-            let _ = self.root_tag.serialize_content(&mut writer);
-        }
-
-        bytes.into()
+        self.write_named(&mut NbtWriteHelperBedrockLe::new(&mut bytes))?;
+        Ok(bytes.into())
     }
 
     /// Writes this document without the root compound's name.
-    pub fn write_unnamed_to_writer<W: Write>(self, mut writer: W) -> Result<(), io::Error> {
-        writer.write_all(&self.write_unnamed())?;
-        Ok(())
+    pub fn write_unnamed_to_writer<W: Write>(self, mut writer: W) -> io::Result<()> {
+        writer.write_all(&self.try_write_unnamed().map_err(io::Error::other)?)
     }
 }
 
@@ -273,5 +288,60 @@ where
 impl AsMut<NbtCompound> for Nbt {
     fn as_mut(&mut self) -> &mut NbtCompound {
         &mut self.root_tag
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use crate::{
+        Error, Nbt, NbtCompound,
+        deserializer::{NbtReadHelperBedrock, NbtReadHelperJava},
+    };
+
+    #[test]
+    fn modified_utf8_limit_and_bedrock_write() {
+        // 10_922 4-byte emojis encode to 65_532 Modified UTF-8 bytes.
+        let at_limit = format!("{}{}", "\u{1F600}".repeat(10_922), "aaa");
+        let mut ok_root = NbtCompound::new();
+        ok_root.put_string("text", at_limit.clone());
+        let bytes = Nbt::from(ok_root).try_write().unwrap();
+        let mut reader = NbtReadHelperJava::new(Cursor::new(bytes.as_ref()));
+        assert_eq!(
+            Nbt::read(&mut reader).unwrap().get_string("text"),
+            Some(at_limit.as_str())
+        );
+
+        // Vanilla `NbtIo.write` empties the string and keeps the rest, `writeAnyTag` fails.
+        let mut over_root = NbtCompound::new();
+        over_root.put_string("text", format!("{at_limit}a"));
+        over_root.put_int("after", 7);
+        assert!(matches!(
+            Nbt::from(over_root.clone()).try_write_unnamed(),
+            Err(Error::LargeLength(65_536))
+        ));
+        let named = Nbt::from(over_root.clone()).try_write().unwrap();
+        let mut reader = NbtReadHelperJava::new(Cursor::new(named.as_ref()));
+        let named = Nbt::read(&mut reader).unwrap();
+        let unnamed = Nbt::from(over_root)
+            .try_write_unnamed_with_fallback()
+            .unwrap();
+        let mut reader = NbtReadHelperJava::new(Cursor::new(unnamed.as_ref()));
+        let unnamed = Nbt::read_unnamed(&mut reader).unwrap();
+        for saved in [named, unnamed] {
+            assert_eq!(saved.get_string("text"), Some(""));
+            assert_eq!(saved.get_int("after"), Some(7));
+        }
+
+        let long_bedrock = "x".repeat(70_000);
+        let mut bedrock_root = NbtCompound::new();
+        bedrock_root.put_string("text", long_bedrock.clone());
+        let bedrock_bytes = Nbt::from(bedrock_root).try_write_bedrock().unwrap();
+        let mut bedrock_reader = NbtReadHelperBedrock::new(Cursor::new(bedrock_bytes.as_ref()));
+        assert_eq!(
+            Nbt::read(&mut bedrock_reader).unwrap().get_string("text"),
+            Some(long_bedrock.as_str())
+        );
     }
 }

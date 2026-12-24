@@ -314,7 +314,13 @@ impl ChunkCaptured for Captured {
             None if main_thread::is_current() => main_thread::wait(saved),
             None => runtime.block_on(saved),
         };
-        Ok(chunk.map(|chunk| chunk.internal_to_bytes().to_vec()))
+        chunk
+            .map(|chunk| chunk.internal_to_bytes().map(|bytes| bytes.to_vec()))
+            .transpose()
+            .map_err(|error| {
+                tracing::error!("Failed to serialize a chunk for a plugin: {error}");
+                status::ERROR
+            })
     }
 }
 

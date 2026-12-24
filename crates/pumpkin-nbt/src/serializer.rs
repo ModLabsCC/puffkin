@@ -59,12 +59,25 @@ pub trait NbtWriteHelper {
 /// Writes Java Edition NBT primitives using big-endian numeric encoding.
 pub struct NbtWriteHelperJava<W: Write> {
     writer: W,
+    string_fallback: bool,
 }
 
 impl<W: Write> NbtWriteHelperJava<W> {
     /// Creates a Java Edition writer over `w`.
     pub const fn new(w: W) -> Self {
-        Self { writer: w }
+        Self {
+            writer: w,
+            string_fallback: false,
+        }
+    }
+
+    /// Creates a writer that replaces strings over the length limit with empty ones, like
+    /// vanilla `NbtIo.StringFallbackDataOutput`.
+    pub const fn with_string_fallback(w: W) -> Self {
+        Self {
+            writer: w,
+            string_fallback: true,
+        }
     }
 }
 
@@ -91,6 +104,10 @@ impl<W: Write> NbtWriteHelper for NbtWriteHelperJava<W> {
         let java_string = crate::cesu8::to_java_cesu8(value);
         let len = java_string.len();
         if len > u16::MAX as usize {
+            if self.string_fallback {
+                tracing::error!("Saved an empty string instead of one with {len} bytes");
+                return self.write_string_len(0);
+            }
             return Err(Error::LargeLength(len));
         }
 
