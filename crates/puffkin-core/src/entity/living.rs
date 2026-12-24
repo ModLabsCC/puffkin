@@ -57,7 +57,7 @@ use puffkin_data::fluid::Fluid;
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
 use puffkin_data::item_stack::{DamageResult, ItemStack};
 use puffkin_data::sound::SoundCategory;
-use puffkin_data::{Block, Enchantment};
+use puffkin_data::{Block, BlockState, Enchantment};
 use puffkin_data::{damage::DamageType, sound::Sound};
 use puffkin_inventory::entity_equipment::EntityEquipment;
 use puffkin_nbt::compound::NbtCompound;
@@ -428,9 +428,6 @@ impl LivingEntity {
             _ => current_pos,
         }
     }
-
-    const PREVENT_AREA_FALL_DAMAGE_BLOCKS: [&'static Block; 3] =
-        [&Block::COBWEB, &Block::LADDER, &Block::POWDER_SNOW];
 
     fn hurt_sound_for_entity(entity_type: &'static EntityType) -> Sound {
         entity_type.hurt_sound.unwrap_or(Sound::EntityGenericHurt)
@@ -2175,15 +2172,6 @@ impl LivingEntity {
             .cloned()
     }
 
-    pub fn is_in_fall_damage_resetting(&self) -> (bool, &Block) {
-        let block_pos = self.entity.block_pos.load();
-        let block = self.entity.world.load().get_block(&block_pos);
-        (
-            block.has_tag(&tag::Block::MINECRAFT_FALL_DAMAGE_RESETTING),
-            block,
-        )
-    }
-
     // Check if the entity is in water
     pub fn is_in_water(&self) -> bool {
         self.entity.touching_water.load(Ordering::Relaxed)
@@ -2192,72 +2180,6 @@ impl LivingEntity {
     // Check if the entity is in powder snow
     pub fn is_in_powder_snow(&self) -> bool {
         self.entity.is_in_powder_snow.load(Ordering::Relaxed)
-    }
-
-    pub fn should_prevent_fall_damage(&self) -> bool {
-        let (prevents, block) = self.is_in_fall_damage_resetting();
-
-        if block == &Block::SCAFFOLDING && !self.entity.is_sneaking() {
-            return false;
-        }
-
-        if block == &Block::WATER {
-            return true;
-        }
-
-        if self.entity.entity_type == &EntityType::PLAYER {
-            if block == &Block::END_GATEWAY || block == &Block::END_PORTAL {
-                return true;
-            }
-
-            if block == &Block::NETHER_PORTAL {
-                let world = self.entity.world.load();
-                let level_info = world.level_info.load();
-
-                return level_info.game_rules.players_nether_portal_default_delay == 0;
-            }
-        }
-
-        prevents
-    }
-
-    pub fn should_prevent_fall_damage_in_area(&self) -> bool {
-        let world = self.entity.world.load();
-        let block_pos = self.entity.block_pos.load().down();
-        let entity_pos = self.entity.pos.load();
-
-        let min = BlockPos(Vector3::new(
-            block_pos.0.x - 1,
-            block_pos.0.y,
-            block_pos.0.z - 1,
-        ));
-        let max = BlockPos(Vector3::new(
-            block_pos.0.x + 1,
-            block_pos.0.y,
-            block_pos.0.z + 1,
-        ));
-        let pos_iter = BlockPos::iterate(min, max);
-
-        // FIXME: it seems the java server checks all blocks around with a raycast and check if miss or hit,
-        // then added to a collision checker to handle in the tick handler
-        for pos in pos_iter {
-            let block = world.get_block(&pos);
-
-            if Self::PREVENT_AREA_FALL_DAMAGE_BLOCKS.contains(&block) {
-                let block_center = Vector3::new(
-                    f64::from(pos.0.x) + 0.5,
-                    f64::from(pos.0.y) + 0.5,
-                    f64::from(pos.0.z) + 0.5,
-                );
-                let distance = entity_pos.squared_distance_to_vec(&block_center);
-
-                // Fetch safe fall distance from attribute
-                let safe_distance = self.get_attribute_value(&Attributes::SAFE_FALL_DISTANCE);
-                return distance.sqrt() <= safe_distance * safe_distance;
-            }
-        }
-
-        false
     }
 
     pub fn is_immune_to_fall_damage(&self) -> bool {
@@ -2405,11 +2327,7 @@ impl LivingEntity {
             self.travel(caller);
         }
 
-        let suffocating = self.entity.apply_effects_from_blocks(caller);
-
-        if suffocating && self.entity.pose.load() != EntityPose::Sleeping {
-            caller.damage(caller, 1.0, DamageType::IN_WALL);
-        }
+        self.entity.apply_effects_from_blocks(caller);
 
         self.push_entities(caller);
 
@@ -2968,58 +2886,37 @@ impl LivingEntity {
             .map_or(0.0, |effect| 0.1 * (f32::from(effect.amplifier) + 1.0))
     }
 
-    pub fn fall(&self, caller: &dyn EntityBase, height_difference: f64, ground: bool) {
+    /// Vanilla `checkFallDamage`.
+    pub fn check_fall_damage(
+        &self,
+        caller: &dyn EntityBase,
+        on_ground: bool,
+        on_state: &'static BlockState,
+        on_pos: &BlockPos,
+    ) {
         if caller
             .get_mob()
             .is_some_and(|mob| !mob.should_check_fall_damage())
         {
             return;
         }
-        if !ground && height_difference >= 0.0 {
-            return;
-        }
-        let reset = self.should_prevent_fall_damage();
-        let prevent_fall_damage = reset || self.should_prevent_fall_damage_in_area();
-        // Vanilla `Entity.checkFallDamage` counts the landing move too.
-        if height_difference < 0.0 {
-            if !prevent_fall_damage {
-                let distance = self.entity.fall_distance.load();
-                self.entity
-                    .fall_distance
-                    .store(distance - f64::from(height_difference as f32));
-            } else if !ground {
-                self.entity.fall_distance.store(0.0);
+        let fall_distance = self.entity.fall_distance.load();
+        if on_ground && fall_distance > 0.0 {
+            self.on_changed_block(caller, *on_pos);
+            if let Some(player) = caller.get_player() {
+                let current_y = self.entity.pos.load().y;
+                player.trigger_advancement(
+                    crate::entity::player::advancement::trigger::AdvancementTrigger::FallFromHeight {
+                        distance_y: fall_distance,
+                        from_y: current_y + fall_distance,
+                        to_y: current_y,
+                    },
+                );
             }
         }
-        if ground {
-            let fall_distance = self.entity.fall_distance.swap(0.0);
-            if fall_distance > 0.0 {
-                self.on_changed_block(caller, self.entity.block_pos.load());
-                if let Some(player) = caller.get_player() {
-                    let current_y = self.entity.pos.load().y;
-                    player.trigger_advancement(
-                        crate::entity::player::advancement::trigger::AdvancementTrigger::FallFromHeight {
-                            distance_y: fall_distance,
-                            from_y: current_y + fall_distance,
-                            to_y: current_y,
-                        },
-                    );
-                }
-            }
-            // Vanilla `fallOn` runs for creative players and fall immune mobs too (farmland,
-            // turtle eggs); `cause_fall_damage` filters the damage itself
-            if !prevent_fall_damage && fall_distance > 0.0 {
-                self.entity.land_on_block(caller, fall_distance);
-            } else if !reset
-                && prevent_fall_damage
-                && (fall_distance > 0.0 || height_difference < 0.0)
-            {
-                // Nearby climbable blocks suppress damage even on a solid landing.
-                let world = self.entity.world.load_full();
-                let state = world.get_block_state(&self.entity.get_on_pos_legacy());
-                self.entity.emit_hit_ground(caller, &world, state);
-            }
-        }
+        // Vanilla `fallOn` runs for creative players and fall immune mobs too (farmland,
+        // turtle eggs); `cause_fall_damage` filters the damage itself
+        self.entity.check_fall_damage(caller, on_ground, on_state);
     }
 
     /// Applies fall damage through the mob's override when it has one.
@@ -5289,6 +5186,13 @@ impl EntityBase for LivingEntity {
 
         let pre_tick_pos = self.entity.last_pos.load();
         self.entity.tick(caller, server);
+        // Vanilla `LivingEntity.isInWall`: sleeping entities are never in a wall.
+        if self.is_alive()
+            && self.entity.pose.load() != EntityPose::Sleeping
+            && self.entity.is_in_wall()
+        {
+            caller.damage(caller, 1.0, DamageType::IN_WALL);
+        }
         self.tick_last_hurt_by_mob();
         if let Some(mob) = caller.get_mob() {
             mob.tick_ambient_sound();
@@ -5356,15 +5260,7 @@ impl EntityBase for LivingEntity {
                 }
             }
 
-            let suffocating = self.entity.apply_effects_from_blocks(caller);
-            // Vanilla `LivingEntity.isInWall`: sleeping entities are never in a wall.
-            if suffocating
-                && !caller
-                    .get_player()
-                    .is_some_and(super::player::Player::is_sleeping)
-            {
-                caller.damage(caller, 1.0, DamageType::IN_WALL);
-            }
+            self.entity.apply_effects_from_blocks(caller);
 
             // Players push from `World::tick` once all players ticked
             self.entity.tick_frozen(caller);
@@ -7637,11 +7533,21 @@ mod fall_damage_tests {
                 Vector3::new(0.5, 64.0 + height, 0.5),
                 &EntityType::ZOMBIE,
             ));
+            let fall = |movement_y, on_ground| {
+                let ground = BlockPos::new(0, 63, 0);
+                living.entity.update_fall_distance_and_check_fall_damage(
+                    &living,
+                    movement_y,
+                    on_ground,
+                    world.get_block_state(&ground),
+                    &ground,
+                );
+            };
             living.entity.set_pos(Vector3::new(0.5, 65.5, 0.5));
-            living.fall(&living, 1.5 - height, false);
+            fall(1.5 - height, false);
             assert_eq!(living.entity.fall_distance.load(), height - 1.5);
             living.entity.set_pos(Vector3::new(0.5, 64.0, 0.5));
-            living.fall(&living, -1.5, true);
+            fall(-1.5, true);
             assert_eq!(living.health.load(), expected_health, "{height}");
             assert_eq!(living.entity.fall_distance.load(), 0.0);
         }

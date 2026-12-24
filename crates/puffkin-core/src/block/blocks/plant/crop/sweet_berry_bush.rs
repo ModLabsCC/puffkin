@@ -27,6 +27,10 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 use rand::RngExt;
 
+const STUCK_SPEED: Vector3<f64> = Vector3::new(0.8f32 as f64, 0.75, 0.8f32 as f64);
+/// Slower entities are not hurt by the thorns.
+const MIN_HURTING_MOVEMENT: f64 = 0.003f32 as f64;
+
 #[puffkin_block("minecraft:sweet_berry_bush")]
 pub struct SweetBerryBushBlock;
 
@@ -152,32 +156,26 @@ impl BlockBehaviour for SweetBerryBushBlock {
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
         let entity = args.entity.get_entity();
 
-        let living_entity_opt = args.entity.get_living_entity();
-        let Some(living_entity) = living_entity_opt else {
-            return;
-        };
-        if entity.entity_type == &EntityType::FOX || entity.entity_type == &EntityType::BEE {
+        if args.entity.get_living_entity().is_none()
+            || entity.entity_type == &EntityType::FOX
+            || entity.entity_type == &EntityType::BEE
+        {
             return;
         }
-        entity.slow_movement(args.state, Vector3::new(0.8, 0.75, 0.8));
-        let mov = if living_entity.is_player() {
-            living_entity.get_movement()
+        entity.slow_movement(args.state, STUCK_SPEED);
+        if NetherWartLikeProperties::from_state_id(args.state.id).age == 0 {
+            return;
+        }
+
+        let movement = if args.entity.is_client_authoritative() {
+            args.entity.known_movement()
         } else {
             entity.last_pos.load() - entity.pos.load()
         };
-
-        let state_id = args.world.get_block_state_id(args.position);
-        let props = NetherWartLikeProperties::from_state_id(state_id);
-        if props.age == 0 {
-            return;
+        if movement.x.abs() >= MIN_HURTING_MOVEMENT || movement.z.abs() >= MIN_HURTING_MOVEMENT {
+            args.entity
+                .damage(args.entity, 1.0, DamageType::SWEET_BERRY_BUSH);
         }
-
-        if mov.horizontal_length_squared() <= 0.0 || (mov.x.abs() < 0.003 && mov.z.abs() < 0.003) {
-            return;
-        }
-
-        args.entity
-            .damage(args.entity, 1.0, DamageType::SWEET_BERRY_BUSH);
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {

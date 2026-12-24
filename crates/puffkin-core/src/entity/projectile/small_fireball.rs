@@ -44,6 +44,8 @@ impl SmallFireballEntity {
 }
 
 impl EntityBase for SmallFireballEntity {
+    fn play_extinguished_sound(&self) {}
+
     fn get_projectile_owner(&self) -> Option<&ProjectileOwner> {
         Some(&self.thrown.owner)
     }

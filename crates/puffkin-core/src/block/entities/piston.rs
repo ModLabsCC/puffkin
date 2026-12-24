@@ -215,8 +215,11 @@ impl PistonBlockEntity {
         movement: BlockDirection,
     ) {
         NOCLIP.set(Some(piston_direction));
+        let base = entity.get_entity();
+        let previous_pos = base.pos.load();
         entity.move_by(entity, MoverType::Piston, Self::dir_vec(movement, delta));
-        entity.get_entity().apply_effects_from_blocks(entity);
+        base.apply_effects_from_blocks_between(entity, previous_pos, base.pos.load(), true);
+        base.remove_latest_movement_recording();
         NOCLIP.set(None);
     }
 

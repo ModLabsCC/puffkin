@@ -84,6 +84,15 @@ pub(super) fn known_movement(movement: Vector3<f64>) -> Vector3<f64> {
 }
 
 impl AbstractMinecart {
+    /// Vanilla `AbstractMinecart.applyEffectsFromBlocks` without the new movement: only the
+    /// blocks at the cart's position.
+    pub(super) fn apply_effects_from_blocks_old(&self, caller: &dyn EntityBase) {
+        let entity = &self.vehicle.entity;
+        let position = entity.pos.load();
+        entity.apply_effects_from_blocks_between(caller, position, position, true);
+        entity.clear_movement_this_tick();
+    }
+
     /// Vanilla `OldMinecartBehavior.tick` (server side).
     pub(super) fn tick_old(&self, caller: &dyn EntityBase, last_yaw: f32) {
         let entity = &self.vehicle.entity;
@@ -100,7 +109,7 @@ impl AbstractMinecart {
         } else {
             self.come_off_track(caller);
         }
-        entity.apply_effects_from_blocks(caller);
+        self.apply_effects_from_blocks_old(caller);
         self.update_rotation(last_yaw);
         self.push_and_pickup_entities_old(caller, &world);
     }

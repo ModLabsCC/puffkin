@@ -318,8 +318,6 @@ impl AbstractMinecart {
 
             if step_length > EPSILON || iteration.first_iteration {
                 // Vanilla applies the block effects twice per step.
-                // TODO: vanilla `applyEffectsFromBlocks` also runs `stepOn` and the fire checks,
-                // `apply_effects_from_blocks` only the inside-block effects.
                 entity.apply_effects_from_blocks(caller);
                 entity.apply_effects_from_blocks(caller);
             }

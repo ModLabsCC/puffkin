@@ -220,6 +220,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:minecart_dismounts_beside_its_motion", rails::test_minecart_dismounts_beside_its_motion);
         register_test_function("puffkin:minecart_carries_chest_boat_to_hopper", rails::test_minecart_carries_chest_boat_to_hopper);
         register_test_function("puffkin:tripwire_entity_collision", tripwire::test_tripwire_entity_collision);
+        register_test_function("puffkin:tripwire_notices_a_fast_entity", tripwire::test_tripwire_notices_a_fast_entity);
         register_test_function("puffkin:tripwire_cut_with_shears", tripwire::test_tripwire_cut_with_shears);
         register_test_function("puffkin:tripwire_hook_removal", tripwire::test_tripwire_hook_removal);
         register_test_function("puffkin:snow_golem_pattern_spawns", golems::test_snow_golem_pattern_spawns);
@@ -283,6 +284,7 @@ pub fn ensure_builtin_test_functions_registered() {
 
         // buttons_levers_plates_variants
         register_test_function("puffkin:oak_button_30_tick_pulse", buttons_levers_plates_variants::test_oak_button_30_tick_pulse);
+        register_test_function("puffkin:arrow_beside_a_button_does_not_press_it", buttons_levers_plates_variants::test_arrow_beside_a_button_does_not_press_it);
         register_test_function("puffkin:polished_blackstone_button_20_tick_pulse", buttons_levers_plates_variants::test_polished_blackstone_button_20_tick_pulse);
         register_test_function("puffkin:button_floor_and_ceiling_power", buttons_levers_plates_variants::test_stone_button_floor_mount_strong_power);
         register_test_function("puffkin:button_wall_strong_powers_behind_block", buttons_levers_plates_variants::test_stone_button_wall_mount_strong_power);
@@ -339,6 +341,7 @@ pub fn ensure_builtin_test_functions_registered() {
 
         // containers_and_hoppers_extended
         register_test_function("puffkin:hopper_pulls_item_entity_from_above", containers_and_hoppers_extended::test_hopper_pulls_item_entity_from_above);
+        register_test_function("puffkin:hopper_takes_an_item_from_its_bowl", containers_and_hoppers_extended::test_hopper_takes_an_item_from_its_bowl);
         register_test_function("puffkin:hopper_pulls_from_chest_above", containers_and_hoppers_extended::test_hopper_pulls_from_chest_above);
         register_test_function("puffkin:hopper_pushes_sideways_into_barrel", containers_and_hoppers_extended::test_hopper_pushes_sideways_into_barrel);
         register_test_function("puffkin:hopper_chain_three_hoppers_to_chest", containers_and_hoppers_extended::test_hopper_chain_three_hoppers_to_chest);

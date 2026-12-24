@@ -10,7 +10,6 @@ use crate::server::Server;
 use crate::world::game_event::GameEventContext;
 use crate::world::{Explosion, World};
 
-use puffkin_data::Block;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::CustomNameImpl;
 use puffkin_data::entity::EntityType;
@@ -19,6 +18,7 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::translation;
+use puffkin_data::{Block, BlockState};
 use puffkin_inventory::Inventory;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::client::set_actor_data::{
@@ -538,25 +538,18 @@ impl EntityBase for BoatEntity {
         crate::entity::dismount_helper::boat_dismount_location(&self.vehicle.entity, passenger)
     }
 
-    /// Vanilla `AbstractBoat.checkFallDamage`: no `fallOn`, water below stops the fall.
-    fn check_fall_damage(&self, caller: &dyn EntityBase, y_motion: f64, on_ground: bool) {
+    /// Vanilla `AbstractBoat.checkFallDamage`: no `fallOn`.
+    fn check_fall_damage(
+        &self,
+        caller: &dyn EntityBase,
+        on_ground: bool,
+        _on_state: &'static BlockState,
+        _on_pos: &BlockPos,
+    ) {
         let entity = &self.vehicle.entity;
         self.last_yd.store(entity.velocity.load().y);
-        if caller.is_passenger() {
-            return;
-        }
-        if on_ground {
+        if on_ground && !caller.is_passenger() {
             entity.fall_distance.store(0.0);
-            return;
-        }
-        let water_below = entity.world.load().fluid_state_has_tag(
-            &entity.block_pos.load().down(),
-            &puffkin_data::tag::Fluid::MINECRAFT_WATER,
-        );
-        if !water_below && y_motion < 0.0 {
-            entity
-                .fall_distance
-                .store(entity.fall_distance.load() - f64::from(y_motion as f32));
         }
     }
 
@@ -631,7 +624,12 @@ impl EntityBase for BoatEntity {
         }
         // Vanilla applies the block effects twice per tick.
         entity.apply_effects_from_blocks(caller);
-        entity.apply_effects_from_blocks(caller);
+        entity.apply_effects_from_blocks_between(
+            caller,
+            entity.last_pos.load(),
+            entity.pos.load(),
+            false,
+        );
         self.push_and_pickup_entities(caller);
 
         let underwater = self.ticks_underwater.load();

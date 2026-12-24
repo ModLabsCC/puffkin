@@ -2,13 +2,15 @@ use super::flowing_trait::FlowingFluid;
 use super::form_from_fluid;
 use crate::{
     block::{FluidMetadata, blocks::fire::FireBlockBase, fluid::FluidBehaviour},
-    entity::EntityBase,
+    entity::{
+        EntityBase,
+        block_effects::{InsideBlockEffectType, InsideBlockEffects},
+    },
     world::World,
 };
 use puffkin_data::fluid::FlowingFluidProperties;
 use puffkin_data::{
     Block, BlockDirection, BlockState,
-    damage::DamageType,
     fluid::Fluid,
     tag::{self, Taggable},
     world::WorldEvent,
@@ -158,14 +160,12 @@ impl FluidBehaviour for FlowingLava {
         }
     }
 
-    fn on_entity_collision(&self, entity: &dyn EntityBase) {
-        let base_entity = entity.get_entity();
-        if !base_entity.is_fire_immune() {
-            entity.set_on_fire_for(15.0);
-
-            // Also apply lava damage
-            base_entity.damage(entity, 4.0, DamageType::LAVA);
-        }
+    fn on_entity_collision(&self, effects: &mut InsideBlockEffects) {
+        effects.apply(InsideBlockEffectType::ClearFreeze);
+        effects.apply(InsideBlockEffectType::LavaIgnite);
+        effects.run_after(InsideBlockEffectType::LavaIgnite, |entity| {
+            entity.lava_hurt(entity);
+        });
     }
 
     fn random_tick(&self, _fluid: &'static Fluid, world: &Arc<World>, block_pos: &BlockPos) {

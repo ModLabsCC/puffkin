@@ -21,6 +21,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:allay_interaction" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/allay_interaction.json"
         )),
+        "puffkin:arrow_beside_a_button_does_not_press_it" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/arrow_beside_a_button_does_not_press_it.json"
+        )),
         "puffkin:arrow_falls_onto_block_below" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/arrow_falls_onto_block_below.json"
         )),
@@ -356,6 +359,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:hopper_pushes_sideways_into_barrel" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hopper_pushes_sideways_into_barrel.json"
+        )),
+        "puffkin:hopper_takes_an_item_from_its_bowl" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hopper_takes_an_item_from_its_bowl.json"
         )),
         "puffkin:hopper_transfers_to_chest" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/hopper_transfers_to_chest.json"
@@ -966,6 +972,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:tripwire_hook_removal" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/tripwire_hook_removal.json"
         )),
+        "puffkin:tripwire_notices_a_fast_entity" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/tripwire_notices_a_fast_entity.json"
+        )),
         "puffkin:villager_stays_when_player_is_far" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/villager_stays_when_player_is_far.json"
         )),
@@ -1074,6 +1083,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:activator_rail_deenergizes_beyond_8_blocks",
         "puffkin:activator_rail_propagation",
         "puffkin:allay_interaction",
+        "puffkin:arrow_beside_a_button_does_not_press_it",
         "puffkin:arrow_falls_onto_block_below",
         "puffkin:auto_command_block_executes_without_redstone",
         "puffkin:bamboo_crimson_warped_doors_redstone",
@@ -1186,6 +1196,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:hopper_pulls_from_chest_above",
         "puffkin:hopper_pulls_item_entity_from_above",
         "puffkin:hopper_pushes_sideways_into_barrel",
+        "puffkin:hopper_takes_an_item_from_its_bowl",
         "puffkin:hopper_transfers_to_chest",
         "puffkin:hopper_unlocks_when_redstone_removed",
         "puffkin:impulse_command_block_setblock_on_power",
@@ -1389,6 +1400,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:tripwire_cut_with_shears",
         "puffkin:tripwire_entity_collision",
         "puffkin:tripwire_hook_removal",
+        "puffkin:tripwire_notices_a_fast_entity",
         "puffkin:villager_stays_when_player_is_far",
         "puffkin:vindicator_ignores_baby_villager",
         "puffkin:vindicator_ignores_dropped_items",

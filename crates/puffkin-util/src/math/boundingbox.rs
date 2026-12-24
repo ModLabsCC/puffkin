@@ -3,7 +3,7 @@ use crate::math::vector3::Axis;
 use super::{position::BlockPos, vector3::Vector3};
 
 /// Represents an axis-aligned bounding box in 3D space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoundingBox {
     /// The minimum corner of the box.
     pub min: Vector3<f64>,
@@ -539,6 +539,20 @@ impl BoundingBox {
             }
         }
         hit.then(|| from.add(&(to.sub(&from) * scale)))
+    }
+
+    /// Whether this box touches `shape` on its way along `vector` (`AABB.collidedAlongVector`).
+    #[must_use]
+    pub fn collided_along_vector(&self, vector: Vector3<f64>, shape: &Self) -> bool {
+        let from = self.get_center();
+        let to = from + vector;
+        let size = self.max - self.min;
+        let inflated = shape.expand(
+            size.x * 0.5 - 1.0e-7,
+            size.y * 0.5 - 1.0e-7,
+            size.z * 0.5 - 1.0e-7,
+        );
+        inflated.contains(to) || inflated.contains(from) || inflated.clip(from, to).is_some()
     }
 
     fn clip_point(

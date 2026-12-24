@@ -76,7 +76,7 @@ impl JavaClient {
             self.send_vehicle_position(vehicle_entity);
             return;
         }
-        let old_y = old_pos.y;
+        vehicle_entity.record_movement(pos - old_pos, pos - old_pos);
         vehicle_entity.set_pos(pos);
         // Vanilla `handlePlayerKnownMovement`: the driver moves as its vehicle did.
         entity.movement.store(pos - old_pos);
@@ -85,7 +85,14 @@ impl JavaClient {
             .on_ground
             .store(packet.on_ground, Ordering::Relaxed);
         vehicle_entity.emit_client_movement(vehicle.as_ref(), pos - old_pos);
-        vehicle.check_fall_damage(vehicle.as_ref(), pos.y - old_y, packet.on_ground);
+        let on_pos = vehicle_entity.get_on_pos_legacy();
+        vehicle_entity.update_fall_distance_and_check_fall_damage(
+            vehicle.as_ref(),
+            pos.y - old_pos.y,
+            packet.on_ground,
+            vehicle_entity.world.load().get_block_state(&on_pos),
+            &on_pos,
+        );
 
         let world = player.world();
         self.update_vehicle_floating(server, &world, vehicle.as_ref());

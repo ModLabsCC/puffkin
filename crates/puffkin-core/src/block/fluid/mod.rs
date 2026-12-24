@@ -11,7 +11,7 @@ pub mod flowing {
     pub use super::physics::*;
 }
 
-use crate::entity::EntityBase;
+use crate::entity::block_effects::InsideBlockEffects;
 use crate::world::World;
 use puffkin_data::{
     Block, BlockState, BlockStateId,
@@ -120,7 +120,7 @@ pub trait FluidBehaviour: Send + Sync {
     ) {
     }
 
-    fn on_entity_collision(&self, _entity: &dyn EntityBase) {}
+    fn on_entity_collision(&self, _effects: &mut InsideBlockEffects) {}
 
     fn on_scheduled_tick(
         &self,

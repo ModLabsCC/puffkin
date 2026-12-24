@@ -3,6 +3,7 @@ use std::sync::Arc;
 use puffkin_data::{
     Block,
     block_properties::{HorizontalFacing, TripwireHookLikeProperties, TripwireLikeProperties},
+    entity::EntityType,
     item::Item,
     item_stack::ItemStack,
 };
@@ -13,6 +14,10 @@ use puffkin_util::{
 };
 
 use super::redstone_computers::rotated;
+use crate::{
+    entity::{Entity, decoration::armor_stand::ArmorStandEntity},
+    server::server_test_manager::server_world,
+};
 
 const WEST_HOOK: BlockPos = BlockPos::new(1, 1, 2);
 const WIRE: BlockPos = BlockPos::new(2, 1, 2);
@@ -72,6 +77,31 @@ pub(super) async fn test_tripwire_entity_collision(test: GameTestContext) -> Gam
             "Expected tripwire and both tripwire hooks to become powered on entity collision",
         )
     })?;
+    Ok(())
+}
+
+/// The entity starts and ends its tick outside the string.
+pub(super) async fn test_tripwire_notices_a_fast_entity(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    build_tripwire(&test).await?;
+    test.set_block_default(&BlockPos::new(2, 1, 4), &Block::STONE)
+        .await?;
+    let world = server_world(&test)?;
+    let start = test.absolute_vec(Vector3::new(2.5, 1.0, 0.5));
+    let end = test.absolute_vec(Vector3::new(2.5, 1.0, 3.5));
+    let stand = Entity::new(world.clone(), start, &EntityType::ARMOR_STAND);
+    stand.set_velocity(end - start);
+    test.assert_true(
+        world.spawn_entity(Arc::new(ArmorStandEntity::new(stand))),
+        "Could not spawn the armor stand",
+    )?;
+    test.run_after_delay(3, |test| async move {
+        let wire = TripwireLikeProperties::from_state_id(test.block_state_id(&WIRE).await);
+        test.assert_true(wire.powered, "The armor stand passed the string unnoticed")?;
+        test.succeed();
+        Ok(())
+    });
     Ok(())
 }
 

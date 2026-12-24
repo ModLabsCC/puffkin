@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
+use crate::entity::block_effects::passes_through;
 use crate::entity::passive::abstract_horse::player_jump_pending_scale;
 use crate::plugin::api::events::enchantment::{EnchantItemEvent, PrepareItemEnchantEvent};
 use crate::world::scoreboard::{BedrockScoreboard, Scoreboard};
@@ -32,6 +33,7 @@ use crossbeam::channel::Receiver;
 use crossbeam::queue::SegQueue;
 type PendingKills = SegQueue<advancement::trigger::AdvancementTrigger>;
 use puffkin_data::dimension::Dimension;
+use puffkin_data::fluid::Fluid;
 use puffkin_inventory::Inventory;
 use puffkin_inventory::player::ender_chest_inventory::EnderChestInventory;
 use puffkin_protocol::RawPacket;
@@ -56,6 +58,7 @@ use puffkin_protocol::bedrock::client::{
 use puffkin_protocol::bedrock::network_item::bedrock_enchantment_id;
 use puffkin_protocol::bedrock::server::respawn::{RespawnState, SRespawn as SBedrockRespawn};
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
+use puffkin_util::math::block_traversal::for_each_block_intersected_between;
 use puffkin_util::translation::Locale;
 use puffkin_util::version::JavaMinecraftVersion;
 use puffkin_world::chunk::ChunkData;
@@ -4510,7 +4513,16 @@ impl Player {
                 .store(false, Ordering::Relaxed);
         }
         // Fall damage comes with the move packet, the glide wall damage with the tick after it
-        self.living_entity.fall(self, movement.y, on_ground);
+        if movement.y < 0.0 {
+            self.reset_fall_distance_on_the_way(self.living_entity.entity.pos.load() - movement);
+        }
+        let on_pos = self.living_entity.entity.get_on_pos_legacy();
+        let on_state = self.world().get_block_state(&on_pos);
+        self.living_entity
+            .entity
+            .update_fall_distance_and_check_fall_damage(
+                self, movement.y, on_ground, on_state, &on_pos,
+            );
         if horizontal_collision && self.living_entity.entity.is_fall_flying() {
             self.handle_fall_flying_collision(
                 last_move.horizontal_length(),
@@ -5906,11 +5918,61 @@ impl Player {
         }
     }
 
-    pub(crate) fn on_inside_end_portal(&self, block: &Block) {
-        self.trigger_advancement(advancement::trigger::AdvancementTrigger::EnterBlock {
-            block_id: format!("minecraft:{}", block.name),
+    /// Vanilla `isFallDamageResettingPortal`.
+    fn is_fall_damage_resetting_portal(&self, block: &Block) -> bool {
+        block == &Block::END_PORTAL
+            || block == &Block::END_GATEWAY
+            || block == &Block::NETHER_PORTAL
+                && self
+                    .world()
+                    .level_info
+                    .load()
+                    .game_rules
+                    .players_nether_portal_default_delay
+                    == 0
+    }
+
+    /// Vanilla `fallDamageResettingHack`: the fall damage of a client's move is dealt before the
+    /// blocks on its way are checked, so the ones that stop a fall count here already.
+    fn reset_fall_distance_on_the_way(&self, from: Vector3<f64>) {
+        let entity = self.get_entity();
+        let to = entity.pos.load();
+        let bounding_box = entity.bounding_box.load();
+        let world = self.world();
+        for_each_block_intersected_between(from, to, &bounding_box, |pos, _| {
+            let (block, state) = world.get_block_and_state(&pos);
+            if state.is_air() {
+                return true;
+            }
+            if self.is_fall_damage_resetting_portal(block)
+                || block.has_tag(&tag::Block::MINECRAFT_FALL_DAMAGE_RESETTING)
+                    && passes_through(
+                        &world
+                            .block_registry
+                            .get_inside_collision_shape(block, &world, state, &pos, self)
+                            .at_pos(pos),
+                        from,
+                        to,
+                    )
+            {
+                entity.fall_distance.store(0.0);
+            }
+            let (fluid, fluid_state) = Fluid::fluid_state_of(state.id);
+            if fluid.matches_type(&Fluid::WATER) {
+                let mut water = BoundingBox::from_block(&pos);
+                let height = world.get_fluid_height(&pos, fluid, &fluid_state);
+                water.max.y = water.min.y + f64::from(height);
+                if bounding_box
+                    .shift(from - to)
+                    .collided_along_vector(to - from, &water)
+                {
+                    entity
+                        .touched_water_while_moving
+                        .store(true, Ordering::Relaxed);
+                }
+            }
+            true
         });
-        self.living_entity.entity.fall_distance.store(0.0);
     }
 
     /// Vanilla `EndPortalBlock.entityInside` -> `ServerPlayer.showEndCredits`: the first
@@ -6221,7 +6283,7 @@ impl Player {
 
                 player.get_entity().set_pos(position);
                 player.get_entity().set_rotation(yaw, pitch);
-                player.get_entity().last_pos.store(position);
+                player.get_entity().forget_movement();
 
                 // Registered after positioning, so spawns carry the new position.
                 new_world.add_arriving_player(&player);
@@ -6476,6 +6538,7 @@ impl Player {
         self.living_entity.entity.cancel_gateway();
         let teleport_id = self.start_teleport(position);
         self.living_entity.entity.set_pos(position);
+        self.living_entity.entity.forget_movement();
         let entity = &self.living_entity.entity;
         let (new_yaw, new_pitch) = (
             yaw.unwrap_or_else(|| entity.yaw.load()),
@@ -6526,6 +6589,7 @@ impl Player {
         let position = entity.pos.load() + offset;
         let teleport_id = self.start_teleport(position);
         entity.set_pos(position);
+        entity.forget_movement();
         match self.client.as_ref() {
             ClientPlatform::Java(client) => {
                 client.reset_flying_ticks();
@@ -10086,6 +10150,28 @@ impl EntityBase for Player {
         };
         if entity.fire_ticks.load(Ordering::Relaxed) < ticks as i32 {
             entity.fire_ticks.store(ticks as i32, Ordering::Relaxed);
+        }
+        entity.set_frozen_ticks(0);
+    }
+
+    fn fire_immune_ticks(&self) -> i32 {
+        20
+    }
+
+    /// Vanilla `ServerPlayer.onInsideBlock`.
+    fn on_inside_block(
+        &self,
+        block: &Block,
+        _state: &BlockState,
+        center_inside: &dyn Fn() -> bool,
+    ) {
+        self.trigger_advancement(advancement::trigger::AdvancementTrigger::EnterBlock {
+            block_id: format!("minecraft:{}", block.name),
+        });
+        let entity = &self.living_entity.entity;
+        entity.reset_fall_distance_inside(block, center_inside);
+        if self.is_fall_damage_resetting_portal(block) {
+            entity.fall_distance.store(0.0);
         }
     }
 

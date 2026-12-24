@@ -2550,7 +2550,15 @@ async fn landing_is_heard_once_across_sections_unless_the_support_dampens_it() -
     }
     for (block, anger) in [(&Block::WHITE_WOOL, 0), (&Block::STONE, 35)] {
         world.set_block_state(&pos, block.default_state.id, BlockFlags::NOTIFY_ALL);
-        source.check_fall_damage(source.as_ref(), -1.0, true);
+        source
+            .get_entity()
+            .update_fall_distance_and_check_fall_damage(
+                source.as_ref(),
+                -1.0,
+                true,
+                block.default_state,
+                &pos,
+            );
         for _ in 0..5 {
             advance_listener(&first, &world);
             second.tick_listener();

@@ -2629,7 +2629,7 @@ impl World {
         self.broadcast_particle_in_range(&packet);
     }
 
-    fn broadcast_particle_in_range(&self, packet: &CParticle<'_>) {
+    pub(crate) fn broadcast_particle_in_range(&self, packet: &CParticle<'_>) {
         let radius: f64 = if packet.force_spawn { 512.0 } else { 32.0 };
         let players = self.players.load();
         Self::broadcast_java_players(

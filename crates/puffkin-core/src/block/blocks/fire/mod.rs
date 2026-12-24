@@ -14,10 +14,10 @@ use soul_fire::SoulFireBlock;
 use crate::block::blocks::fire::fire::FireBlock;
 use crate::block::{BlockBehaviour, CanPlaceAtArgs, OnEntityCollisionArgs, PlacedArgs};
 use crate::entity::EntityBase;
+use crate::entity::block_effects::InsideBlockEffectType;
 use crate::world::World;
 use crate::world::portal::nether::NetherPortal;
 use puffkin_data::damage::DamageType;
-use puffkin_data::entity::EntityType;
 use std::sync::atomic::Ordering;
 
 #[expect(clippy::module_inception)]
@@ -154,32 +154,33 @@ impl FireBlockBase {
     }
 
     /// Shared fire collision behavior used by `fire` and `soul_fire`.
-    pub fn apply_fire_collision(args: &OnEntityCollisionArgs<'_>, extra_damage_for_living: bool) {
-        let base_entity = args.entity.get_entity();
-        if !base_entity.is_fire_immune() {
-            let ticks = base_entity.fire_ticks.load(Ordering::Relaxed);
-
-            // Timer logic
-            if ticks < 0 {
-                base_entity.fire_ticks.store(ticks + 1, Ordering::Relaxed);
-            } else if base_entity.entity_type == &EntityType::PLAYER {
-                let rnd_ticks = rand::rng().random_range(1..3);
-                base_entity
-                    .fire_ticks
-                    .store(ticks + rnd_ticks, Ordering::Relaxed);
+    /// Vanilla `BaseFireBlock.entityInside`.
+    pub fn apply_fire_collision(args: OnEntityCollisionArgs<'_>, damage: f32) {
+        let effects = args.effects;
+        effects.apply(InsideBlockEffectType::ClearFreeze);
+        effects.apply(InsideBlockEffectType::FireIgnite);
+        effects.run_after(InsideBlockEffectType::FireIgnite, move |entity| {
+            if !entity.get_entity().is_fire_immune() {
+                entity.damage(entity, damage, DamageType::IN_FIRE);
             }
+        });
+    }
 
-            // Apply fire ticks
-            if base_entity.fire_ticks.load(Ordering::Relaxed) >= 0 {
-                args.entity.set_on_fire_for(8.0);
-            }
-
-            // Regular fire vs soul fire damage
-            if extra_damage_for_living {
-                base_entity.damage(args.entity, 2.0, DamageType::IN_FIRE);
-            } else {
-                base_entity.damage(args.entity, 1.0, DamageType::IN_FIRE);
-            }
+    /// Vanilla `BaseFireBlock.fireIgnite`.
+    pub fn fire_ignite(entity: &dyn EntityBase) {
+        let base = entity.get_entity();
+        if base.is_fire_immune() {
+            return;
+        }
+        let ticks = base.fire_ticks.load(Ordering::Relaxed);
+        if ticks < 0 {
+            base.fire_ticks.store(ticks + 1, Ordering::Relaxed);
+        } else if entity.get_player().is_some() {
+            let added = rand::rng().random_range(1..3);
+            base.fire_ticks.store(ticks + added, Ordering::Relaxed);
+        }
+        if base.fire_ticks.load(Ordering::Relaxed) >= 0 {
+            entity.set_on_fire_for(8.0);
         }
     }
 }

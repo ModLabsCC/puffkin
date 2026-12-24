@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use puffkin_data::Block;
 use puffkin_data::BlockDirection;
+use puffkin_data::BlockState;
 use puffkin_data::BlockStateId;
 use puffkin_data::HorizontalFacingExt;
 use puffkin_data::block_properties::AttachFace;
@@ -9,7 +10,6 @@ use puffkin_data::game_event::GameEvent;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::{tag, tag::Taggable};
 use puffkin_macros::puffkin_block_from_tag;
-use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
@@ -25,7 +25,6 @@ use crate::block::{
     OnScheduledTickArgs, OnStateReplacedArgs,
 };
 use crate::entity::EntityBase;
-use crate::entity::player::Player;
 use crate::entity::projectile::abstract_arrow::is_abstract_arrow;
 use crate::world::World;
 use crate::world::game_event::GameEventContext;
@@ -38,6 +37,26 @@ fn can_be_activated_by_arrows(block: &Block) -> bool {
     block
         .block_set_type
         .is_some_and(|set_type| set_type.can_button_be_activated_by_arrows)
+}
+
+/// The first arrow in the button's shape, if arrows can press the button.
+fn arrow_on_button(
+    world: &World,
+    position: &BlockPos,
+    block: &Block,
+    state: &BlockState,
+) -> Option<Arc<dyn EntityBase>> {
+    if !can_be_activated_by_arrows(block) {
+        return None;
+    }
+    let shape = state
+        .get_block_outline_shapes_at(position)
+        .reduce(|bounds, shape| bounds.minmax(&shape))?
+        .at_pos(*position);
+    world
+        .get_entities_at_box(&shape)
+        .into_iter()
+        .find(|entity| is_abstract_arrow(entity.get_entity().entity_type))
 }
 
 fn get_sound(block: &Block, on: bool) -> Option<Sound> {
@@ -55,7 +74,7 @@ pub struct ButtonBlock;
 
 impl BlockBehaviour for ButtonBlock {
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
-        if Self::press(args.world, args.position, Some(args.player)) {
+        if Self::press(args.world, args.position, Some(args.player.as_ref())) {
             BlockActionResult::Success
         } else {
             BlockActionResult::Consume
@@ -69,11 +88,10 @@ impl BlockBehaviour for ButtonBlock {
     }
 
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
-        if can_be_activated_by_arrows(args.block) {
-            let entity_type = args.entity.get_entity().entity_type;
-            if is_abstract_arrow(entity_type) {
-                Self::press(args.world, args.position, None);
-            }
+        if !ButtonLikeProperties::from_state_id(args.state.id).powered
+            && let Some(arrow) = arrow_on_button(args.world, args.position, args.block, args.state)
+        {
+            Self::press(args.world, args.position, Some(arrow.as_ref()));
         }
     }
 
@@ -81,17 +99,7 @@ impl BlockBehaviour for ButtonBlock {
         let state = args.world.get_block_state(args.position);
         let mut props = ButtonLikeProperties::from_state_id(state.id);
         if props.powered {
-            let stay_pressed = if can_be_activated_by_arrows(args.block) {
-                let aabb = BoundingBox::from_block(args.position);
-                args.world
-                    .get_entities_at_box(&aabb)
-                    .iter()
-                    .any(|e| is_abstract_arrow(e.get_entity().entity_type))
-            } else {
-                false
-            };
-
-            if stay_pressed {
+            if arrow_on_button(args.world, args.position, args.block, state).is_some() {
                 args.world.schedule_block_tick(
                     args.block,
                     *args.position,
@@ -180,7 +188,11 @@ impl ButtonBlock {
     /// pressed, so callers can tell the two cases apart the way vanilla's
     /// `ButtonBlock::useWithoutItem` does. The client of a pressing `player` plays the
     /// click itself.
-    pub(crate) fn press(world: &Arc<World>, block_pos: &BlockPos, player: Option<&Player>) -> bool {
+    pub(crate) fn press(
+        world: &Arc<World>,
+        block_pos: &BlockPos,
+        source: Option<&dyn EntityBase>,
+    ) -> bool {
         let (block, state) = world.get_block_and_state_id(block_pos);
         if !block.has_tag(&tag::Block::MINECRAFT_BUTTONS) {
             return false;
@@ -207,7 +219,7 @@ impl ButtonBlock {
         let delay = if is_stone_button(block) { 20 } else { 30 };
         world.schedule_block_tick(block, *block_pos, delay, TickPriority::Normal);
         if let Some(sound) = get_sound(block, true) {
-            if let Some(player) = player {
+            if let Some(player) = source.and_then(EntityBase::get_player) {
                 world.play_block_sound_expect(player, sound, SoundCategory::Blocks, *block_pos);
             } else {
                 world.play_block_sound(sound, SoundCategory::Blocks, *block_pos);
@@ -216,7 +228,7 @@ impl ButtonBlock {
         world.emit_game_event_with_context(
             GameEvent::BlockActivate.name(),
             block_pos.to_centered_f64(),
-            &GameEventContext::new(player.map(|player| player as &dyn EntityBase), None),
+            &GameEventContext::new(source, None),
         );
 
         true

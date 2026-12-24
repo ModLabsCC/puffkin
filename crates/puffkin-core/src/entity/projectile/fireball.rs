@@ -111,6 +111,8 @@ impl EntityBase for FireballEntity {
         super::is_redirectable(self.get_entity())
     }
 
+    fn play_extinguished_sound(&self) {}
+
     fn get_projectile_owner(&self) -> Option<&ProjectileOwner> {
         Some(&self.thrown.owner)
     }
