@@ -22,7 +22,7 @@ pub async fn run_world_border_test(
         .worldborder
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .new_diameter;
+        .size;
     let to = from - 1000.0;
     let source = CommandSender::Console.into_source(server);
     server
