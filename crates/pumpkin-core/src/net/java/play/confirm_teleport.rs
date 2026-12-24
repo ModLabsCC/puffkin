@@ -99,7 +99,7 @@ mod tests {
 mod view_tests {
     use std::sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     };
 
     use arc_swap::ArcSwap;
@@ -147,6 +147,7 @@ mod view_tests {
                 player::{
                     player_change_world::PlayerChangeWorldEvent, player_leave::PlayerLeaveEvent,
                 },
+                world::chunk_send::ChunkSend,
             },
             server::packet::PacketSentEvent,
         },
@@ -962,6 +963,26 @@ mod view_tests {
         )?;
         assert!(player.awaiting_teleport.lock().unwrap().is_none());
         assert_eq!(player.watched_section.load().center, Vector2::new(62, 62));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_teleport_during_a_respawn_decides_where_the_player_ends_up() -> TestResult<()> {
+        let (_directory, server, world, player) = java_player().await?;
+        let target = Vector3::new(1000.5, 100.0, 1000.5);
+        let teleported = AtomicBool::new(false);
+        let subject = player.clone();
+        listen(&server, move |_: &mut ChunkSend| {
+            if !teleported.swap(true, Ordering::Relaxed) {
+                subject.teleport(target, None, None, world.clone());
+            }
+        });
+
+        player.living_entity.health.store(0.0);
+        assert!(player.respawn_after_death().await);
+        let pending = *player.awaiting_teleport.lock().unwrap();
+        assert_eq!(pending.map(|(_, position)| position), Some(target));
+        assert_eq!(player.get_entity().pos.load(), target);
         Ok(())
     }
 
