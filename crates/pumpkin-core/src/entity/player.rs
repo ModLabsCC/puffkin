@@ -4585,6 +4585,10 @@ impl Player {
         }
         if !loaded {
             self.client_loaded_timeout.store(60, Ordering::Relaxed);
+            // Its moves do not count until then, so it could not show that it stopped floating.
+            if let ClientPlatform::Java(client) = self.client.as_ref() {
+                client.reset_flying_ticks();
+            }
         }
         self.client_loaded.store(loaded, Ordering::Relaxed);
     }
