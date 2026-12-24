@@ -2793,7 +2793,7 @@ impl pumpkin::plugin::world::HostWorldBorder for PluginHostState {
 
     fn get_diameter(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<f64> {
         let border_res = self.get(&border)?;
-        Ok(border_res.worldborder.lock_ignore_poison().new_diameter)
+        Ok(border_res.worldborder.lock_ignore_poison().size)
     }
 
     fn get_size(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<f64> {
@@ -2832,12 +2832,12 @@ impl pumpkin::plugin::world::HostWorldBorder for PluginHostState {
 
     fn get_target_diameter(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<f64> {
         let border_res = self.get(&border)?;
-        Ok(border_res.worldborder.lock_ignore_poison().new_diameter)
+        Ok(border_res.worldborder.lock_ignore_poison().lerp_target())
     }
 
     fn get_target_speed(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<i64> {
         let border_res = self.get(&border)?;
-        Ok(border_res.worldborder.lock_ignore_poison().speed)
+        Ok(border_res.worldborder.lock_ignore_poison().lerp_time())
     }
 
     fn get_warning_distance(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<i32> {
@@ -2892,9 +2892,7 @@ impl pumpkin::plugin::world::HostWorldBorder for PluginHostState {
 
     fn get_damage_buffer(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<f64> {
         let border_res = self.get(&border)?;
-        Ok(f64::from(
-            border_res.worldborder.lock_ignore_poison().buffer,
-        ))
+        Ok(border_res.worldborder.lock_ignore_poison().buffer)
     }
 
     fn set_damage_buffer(
@@ -2906,15 +2904,13 @@ impl pumpkin::plugin::world::HostWorldBorder for PluginHostState {
         border_res
             .worldborder
             .lock_ignore_poison()
-            .set_damage_buffer(buffer as f32);
+            .set_damage_buffer(buffer);
         Ok(())
     }
 
     fn get_damage_amount(&mut self, border: Resource<WitWorldBorder>) -> wasmtime::Result<f64> {
         let border_res = self.get(&border)?;
-        Ok(f64::from(
-            border_res.worldborder.lock_ignore_poison().damage_per_block,
-        ))
+        Ok(border_res.worldborder.lock_ignore_poison().damage_per_block)
     }
 
     fn set_damage_amount(
@@ -2926,7 +2922,7 @@ impl pumpkin::plugin::world::HostWorldBorder for PluginHostState {
         border_res
             .worldborder
             .lock_ignore_poison()
-            .set_damage_per_block(damage as f32);
+            .set_damage_per_block(damage);
         Ok(())
     }
 

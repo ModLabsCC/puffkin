@@ -3508,6 +3508,57 @@ async fn dragon_fight_periodic_autosave() -> Result<(), Box<dyn std::error::Erro
 }
 
 #[tokio::test]
+async fn world_border_survives_a_reload_after_autosave() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::entity::ai::test_support::world_in_dimension;
+    use pumpkin_data::dimension::Dimension;
+    use pumpkin_world::world_info::data_files::minecraft_data_dir;
+
+    let folder = tempfile::tempdir()?;
+    let world = world_in_dimension(&folder, Dimension::THE_NETHER);
+    let saved = {
+        let mut border = world
+            .worldborder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        border.set_center(&world, 100.5, -200.25);
+        border.set_diameter(&world, 500.0, None);
+        border.set_diameter(&world, 250.0, Some(100));
+        border.set_damage_per_block(1.5);
+        border.set_damage_buffer(2.0);
+        border.set_warning_delay(&world, 400);
+        border.set_warning_distance(&world, 12);
+        border.to_data()
+    };
+    world
+        .level_time
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .world_age = world.level.autosave_ticks as i64 - 1;
+    world.tick_environment();
+
+    let path = minecraft_data_dir(&world.level.level_folder.dim_folder).join("world_border.dat");
+    wait_until(std::time::Duration::from_secs(5), || path.exists()).await?;
+    world.level.shutdown().await;
+
+    let reloaded = world_in_dimension(&folder, Dimension::THE_NETHER);
+    let border = reloaded
+        .worldborder
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .to_data();
+    assert_eq!((border.size, border.lerp_time), (497.5, 99));
+    assert_eq!(
+        border,
+        pumpkin_world::world_info::data_files::WorldBorderData {
+            size: 497.5,
+            lerp_time: 99,
+            ..saved
+        }
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn autosave_writes_loaded_entities_to_disk() -> Result<(), Box<dyn std::error::Error>> {
     use crate::entity::{
         Entity, EntityBase, ai::test_support::world as test_world, passive::cow::CowEntity,

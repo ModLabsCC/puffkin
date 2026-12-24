@@ -4,7 +4,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use pumpkin_data::game_rules::{GameRule, GameRuleRegistry, GameRuleValue};
+use pumpkin_data::{
+    dimension::Dimension,
+    game_rules::{GameRule, GameRuleRegistry, GameRuleValue},
+};
 use pumpkin_nbt::{
     Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava,
     nbt_compress::read_gzip_compound_tag, tag::NbtTag,
@@ -21,6 +24,7 @@ use crate::world_info::{
 const FORCED_TICKET_LEVEL: i32 = 31;
 const CHUNK_TICKETS_FILE: &str = "chunk_tickets.dat";
 const RAIDS_FILE: &str = "raids.dat";
+const WORLD_BORDER_FILE: &str = "world_border.dat";
 const MAP_INDEX_FILE: &str = "maps/last_id.dat";
 pub const NO_MAP_ID: i32 = -1;
 pub const MAP_COLORS_LEN: usize = 128 * 128;
@@ -1323,6 +1327,129 @@ pub fn write_raids(dimension_folder: &Path, data: &RaidsData) -> Result<(), Worl
     write_saved_data(dimension_folder, RAIDS_FILE, inner)
 }
 
+/// World border of one dimension, vanilla `WorldBorder.Settings`.
+#[derive(Clone, PartialEq, Debug)]
+pub struct WorldBorderData {
+    pub center_x: f64,
+    pub center_z: f64,
+    pub damage_per_block: f64,
+    pub safe_zone: f64,
+    pub warning_blocks: i32,
+    /// In ticks.
+    pub warning_time: i32,
+    pub size: f64,
+    /// Ticks until the border reaches `lerp_target`, or 0 if it does not move.
+    pub lerp_time: i64,
+    pub lerp_target: f64,
+}
+
+impl Default for WorldBorderData {
+    fn default() -> Self {
+        Self {
+            center_x: 0.0,
+            center_z: 0.0,
+            damage_per_block: 0.2,
+            safe_zone: 5.0,
+            warning_blocks: 5,
+            warning_time: 300,
+            size: Self::MAX_SIZE,
+            lerp_time: 0,
+            lerp_target: 0.0,
+        }
+    }
+}
+
+impl WorldBorderData {
+    /// Vanilla `WorldBorder.MAX_SIZE`.
+    pub const MAX_SIZE: f64 = 59_999_968.0;
+    /// Vanilla `WorldBorder.MAX_CENTER_COORDINATE`.
+    pub const MAX_CENTER_COORDINATE: f64 = 2.999_998_4E7;
+
+    /// Vanilla `WorldBorder.Settings.CODEC`, which rejects the whole border if a field is invalid.
+    pub(super) fn from_nbt(data: &NbtCompound) -> Option<Self> {
+        let center = |key| {
+            data.get_numeric_double(key)
+                .filter(|center| center.abs() <= Self::MAX_CENTER_COORDINATE)
+        };
+        Some(Self {
+            center_x: center("center_x")?,
+            center_z: center("center_z")?,
+            damage_per_block: data.get_numeric_double("damage_per_block")?,
+            safe_zone: data.get_numeric_double("safe_zone")?,
+            warning_blocks: data.get_numeric_int("warning_blocks")?,
+            warning_time: data.get_numeric_int("warning_time")?,
+            size: data.get_numeric_double("size")?,
+            lerp_time: data.get_numeric_double("lerp_time")? as i64,
+            lerp_target: data.get_numeric_double("lerp_target")?,
+        })
+    }
+
+    /// The part of a border from `level.dat` that vanilla's `LevelDatToSavedDataFileFix` gives to
+    /// `dimension`.
+    fn split_for(&self, dimension: &Dimension) -> Self {
+        let name = dimension.minecraft_name;
+        let divider = if name == Dimension::THE_NETHER.minecraft_name {
+            8.0
+        } else if name == Dimension::OVERWORLD.minecraft_name
+            || name == Dimension::THE_END.minecraft_name
+        {
+            1.0
+        } else {
+            return Self::default();
+        };
+        Self {
+            center_x: self.center_x / divider,
+            center_z: self.center_z / divider,
+            ..self.clone()
+        }
+    }
+}
+
+/// Reads the world border of one dimension from `data/minecraft/world_border.dat`.
+///
+/// Without that file, the dimension takes over its part of `legacy`, the border from `level.dat`.
+#[must_use]
+pub fn read_world_border(
+    dimension_folder: &Path,
+    dimension: &Dimension,
+    legacy: &WorldBorderData,
+) -> WorldBorderData {
+    read_saved_data(dimension_folder, WORLD_BORDER_FILE)
+        .and_then(|data| {
+            let Some(data) = data else {
+                return Ok(legacy.split_for(dimension));
+            };
+            WorldBorderData::from_nbt(&data).ok_or_else(|| {
+                WorldInfoError::DeserializationError("missing or invalid field".into())
+            })
+        })
+        .unwrap_or_else(|error| {
+            warn!(
+                "Failed to load the world border in {}: {error}",
+                dimension_folder.display()
+            );
+            WorldBorderData::default()
+        })
+}
+
+/// Saves the world border of one dimension to `data/minecraft/world_border.dat`.
+pub fn write_world_border(
+    dimension_folder: &Path,
+    border: &WorldBorderData,
+) -> Result<(), WorldInfoError> {
+    let mut inner = NbtCompound::new();
+    inner.put_double("center_x", border.center_x);
+    inner.put_double("center_z", border.center_z);
+    inner.put_double("damage_per_block", border.damage_per_block);
+    inner.put_double("safe_zone", border.safe_zone);
+    inner.put_int("warning_blocks", border.warning_blocks);
+    inner.put_int("warning_time", border.warning_time);
+    inner.put_double("size", border.size);
+    inner.put_long("lerp_time", border.lerp_time);
+    inner.put_double("lerp_target", border.lerp_target);
+    write_saved_data(dimension_folder, WORLD_BORDER_FILE, inner)
+}
+
 pub fn write_saved_data(
     dimension_folder: &Path,
     name: &str,
@@ -1359,6 +1486,57 @@ pub fn write_saved_data(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Vanilla 26.4.1 wrote these values while the border was moving.
+    #[test]
+    fn world_border_dat_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let mut vanilla = NbtCompound::new();
+        vanilla.put_double("center_x", 100.5);
+        vanilla.put_double("center_z", -200.25);
+        vanilla.put_double("damage_per_block", 0.300_000_011_920_928_96);
+        vanilla.put_double("safe_zone", 2.5);
+        vanilla.put_int("warning_blocks", 12);
+        vanilla.put_int("warning_time", 400);
+        vanilla.put_double("size", 714.271_428_571_428_5);
+        vanilla.put_long("lerp_time", 4);
+        vanilla.put_double("lerp_target", 333.3);
+        write_saved_data(dir.path(), WORLD_BORDER_FILE, vanilla.clone())?;
+
+        let read = || {
+            read_world_border(
+                dir.path(),
+                &Dimension::OVERWORLD,
+                &WorldBorderData::default(),
+            )
+        };
+        let border = read();
+        assert_eq!(
+            border,
+            WorldBorderData {
+                center_x: 100.5,
+                center_z: -200.25,
+                damage_per_block: f64::from(0.3f32),
+                safe_zone: 2.5,
+                warning_blocks: 12,
+                warning_time: 400,
+                size: 714.271_428_571_428_5,
+                lerp_time: 4,
+                lerp_target: 333.3,
+            }
+        );
+        write_world_border(dir.path(), &border)?;
+        assert_eq!(
+            read_saved_data(dir.path(), WORLD_BORDER_FILE)?.as_ref(),
+            Some(&vanilla)
+        );
+
+        // Like in vanilla, one bad field resets the whole border.
+        vanilla.put_double("center_x", 3.0E7);
+        write_saved_data(dir.path(), WORLD_BORDER_FILE, vanilla)?;
+        assert_eq!(read(), WorldBorderData::default());
+        Ok(())
+    }
 
     #[test]
     fn unreadable_saved_data_is_kept_aside() -> Result<(), Box<dyn std::error::Error>> {

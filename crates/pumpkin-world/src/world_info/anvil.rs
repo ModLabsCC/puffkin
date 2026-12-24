@@ -18,11 +18,11 @@ use crate::world_info::{
     DataPacks, MAXIMUM_SUPPORTED_LEVEL_VERSION, MAXIMUM_SUPPORTED_WORLD_DATA_VERSION,
     MINIMUM_SUPPORTED_LEVEL_VERSION, MINIMUM_SUPPORTED_WORLD_DATA_VERSION, WorldVersion,
     data_files::{
-        WeatherData, find_overworld_data_file, minecraft_data_dir, read_game_rules,
-        read_wandering_trader, read_weather, read_world_clocks, read_world_gen_settings,
-        write_game_rules, write_random_sequences_stub, write_scheduled_events_stub,
-        write_stopwatches_stub, write_wandering_trader, write_weather, write_world_clocks,
-        write_world_gen_settings,
+        WeatherData, WorldBorderData, find_overworld_data_file, minecraft_data_dir,
+        read_game_rules, read_wandering_trader, read_weather, read_world_clocks,
+        read_world_gen_settings, write_game_rules, write_random_sequences_stub,
+        write_scheduled_events_stub, write_stopwatches_stub, write_wandering_trader, write_weather,
+        write_world_clocks, write_world_gen_settings,
     },
     default_data_packs,
 };
@@ -159,33 +159,31 @@ fn put_world_gen_settings_seed(data: &mut NbtCompound, seed: i64) {
     data.put_compound(WORLD_GEN_SETTINGS_TAG, world_gen_settings);
 }
 
-fn update_world_border_from_nbt(level_data: &mut LevelData, data: &NbtCompound) {
-    if let Some(border_center_x) = data.get_double("BorderCenterX") {
-        level_data.border_center_x = border_center_x;
+fn legacy_world_border_from_nbt(data: &NbtCompound) -> WorldBorderData {
+    // Left by an upgrade to 1.21.9 or later if no server has loaded the world since.
+    if let Some(border) = data.get_compound("world_border") {
+        return WorldBorderData::from_nbt(border).unwrap_or_default();
     }
-    if let Some(border_center_z) = data.get_double("BorderCenterZ") {
-        level_data.border_center_z = border_center_z;
-    }
-    if let Some(border_damage_per_block) = data.get_double("BorderDamagePerBlock") {
-        level_data.border_damage_per_block = border_damage_per_block;
-    }
-    if let Some(border_size) = data.get_double("BorderSize") {
-        level_data.border_size = border_size;
-    }
-    if let Some(border_safe_zone) = data.get_double("BorderSafeZone") {
-        level_data.border_safe_zone = border_safe_zone;
-    }
-    if let Some(border_size_lerp_target) = data.get_double("BorderSizeLerpTarget") {
-        level_data.border_size_lerp_target = border_size_lerp_target;
-    }
-    if let Some(border_size_lerp_time) = data.get_long("BorderSizeLerpTime") {
-        level_data.border_size_lerp_time = border_size_lerp_time;
-    }
-    if let Some(border_warning_blocks) = data.get_double("BorderWarningBlocks") {
-        level_data.border_warning_blocks = border_warning_blocks;
-    }
-    if let Some(border_warning_time) = data.get_double("BorderWarningTime") {
-        level_data.border_warning_time = border_warning_time;
+    let default = WorldBorderData::default();
+    let double = |key, default| data.get_numeric_double(key).unwrap_or(default);
+    WorldBorderData {
+        center_x: double("BorderCenterX", default.center_x),
+        center_z: double("BorderCenterZ", default.center_z),
+        damage_per_block: double("BorderDamagePerBlock", default.damage_per_block),
+        safe_zone: double("BorderSafeZone", default.safe_zone),
+        warning_blocks: data
+            .get_numeric_int("BorderWarningBlocks")
+            .unwrap_or(default.warning_blocks),
+        // In seconds. Vanilla copies the number as ticks, but every older Blazekin world has it.
+        warning_time: data
+            .get_numeric_int("BorderWarningTime")
+            .map_or(default.warning_time, |seconds| seconds.saturating_mul(20)),
+        // Blazekin used to write 60000000 by default.
+        size: double("BorderSize", default.size).min(WorldBorderData::MAX_SIZE),
+        lerp_time: data
+            .get_long("BorderSizeLerpTime")
+            .unwrap_or(default.lerp_time),
+        lerp_target: double("BorderSizeLerpTarget", default.lerp_target),
     }
 }
 
@@ -234,7 +232,7 @@ fn update_spawn_from_nbt(level_data: &mut LevelData, data: &NbtCompound) {
 fn level_data_from_nbt(data: &NbtCompound, seed: i64) -> LevelData {
     let mut level_data = LevelData::default(Seed(seed as u64));
 
-    update_world_border_from_nbt(&mut level_data, data);
+    level_data.legacy_world_border = legacy_world_border_from_nbt(data);
     update_spawn_from_nbt(&mut level_data, data);
 
     if let Some(allow_commands) = data.get_bool("allowCommands") {
@@ -320,15 +318,6 @@ fn level_data_from_nbt(data: &NbtCompound, seed: i64) -> LevelData {
 
 fn level_data_to_nbt(info: &LevelData, data: &mut NbtCompound) {
     data.put_bool("allowCommands", info.allow_commands);
-    data.put_double("BorderCenterX", info.border_center_x);
-    data.put_double("BorderCenterZ", info.border_center_z);
-    data.put_double("BorderDamagePerBlock", info.border_damage_per_block);
-    data.put_double("BorderSize", info.border_size);
-    data.put_double("BorderSafeZone", info.border_safe_zone);
-    data.put_double("BorderSizeLerpTarget", info.border_size_lerp_target);
-    data.put_long("BorderSizeLerpTime", info.border_size_lerp_time);
-    data.put_double("BorderWarningBlocks", info.border_warning_blocks);
-    data.put_double("BorderWarningTime", info.border_warning_time);
     data.put_compound("DataPacks", data_packs_to_nbt(&info.data_packs));
     data.put_list("enabled_features", strings_to_nbt(&info.enabled_features));
     data.put_int("DataVersion", info.data_version);
@@ -654,7 +643,7 @@ pub struct LevelDat {
 #[cfg(test)]
 mod test {
 
-    use pumpkin_data::game_rules::GameRuleRegistry;
+    use pumpkin_data::{dimension::Dimension, game_rules::GameRuleRegistry};
     use pumpkin_nbt::{
         compound::NbtCompound,
         nbt_compress::{read_gzip_compound_tag, write_gzip_compound_tag},
@@ -947,8 +936,8 @@ mod test {
         assert_eq!(data.level_name, CONVERTED_LEVEL_NAME);
         assert_eq!(data.difficulty, Difficulty::Hard);
         assert!(data.allow_commands);
-        assert_eq!(data.border_size, 1024.0);
-        assert_eq!(data.border_safe_zone, 5.0);
+        assert_eq!(data.legacy_world_border.size, 1024.0);
+        assert_eq!(data.legacy_world_border.safe_zone, 5.0);
         assert_eq!(data.day_time, 5000);
         assert_eq!((data.weather.raining, data.weather.rain_time), (true, 6000));
         assert_eq!(data.data_version, MAXIMUM_SUPPORTED_WORLD_DATA_VERSION);
@@ -1084,6 +1073,79 @@ mod test {
         assert_eq!(reloaded.world_gen_settings.seed, 8_675_309);
     }
 
+    /// Compared with what vanilla 26.4.1 writes for the same `level.dat`, except that vanilla
+    /// leaves the warning time of the older keys at 15.
+    #[test]
+    fn level_dat_border_is_split_over_dimensions() -> Result<(), WorldInfoError> {
+        let mut old_keys = NbtCompound::new();
+        old_keys.put_double("BorderCenterX", 800.0);
+        old_keys.put_double("BorderCenterZ", -1600.0);
+        old_keys.put_double("BorderDamagePerBlock", 0.5);
+        old_keys.put_double("BorderSafeZone", 3.0);
+        old_keys.put_double("BorderSize", 1000.0);
+        old_keys.put_double("BorderSizeLerpTarget", 500.0);
+        old_keys.put_long("BorderSizeLerpTime", 60_000);
+        old_keys.put_double("BorderWarningBlocks", 7.0);
+        old_keys.put_double("BorderWarningTime", 15.0);
+
+        let mut border = NbtCompound::new();
+        border.put_double("center_x", 800.0);
+        border.put_double("center_z", -1600.0);
+        border.put_double("damage_per_block", 0.5);
+        border.put_double("safe_zone", 3.0);
+        border.put_double("size", 1000.0);
+        border.put_double("lerp_target", 500.0);
+        border.put_long("lerp_time", 60_000);
+        border.put_int("warning_blocks", 7);
+        border.put_int("warning_time", 15);
+        let mut new_key = NbtCompound::new();
+        new_key.put_compound("world_border", border);
+
+        for (keys, warning_time) in [(old_keys, 300), (new_key, 15)] {
+            let directory = TempDir::new()?;
+            let mut root = converted_level_dat(Some(1));
+            let mut data = root.get_compound("Data").unwrap().clone();
+            data.merge(&keys);
+            root.put_compound("Data", data);
+            write_level_dat(directory.path(), root);
+            let legacy = AnvilLevelInfo
+                .read_world_info(directory.path())?
+                .legacy_world_border;
+
+            let expected = |center_x, center_z| data_files::WorldBorderData {
+                center_x,
+                center_z,
+                damage_per_block: 0.5,
+                safe_zone: 3.0,
+                warning_blocks: 7,
+                warning_time,
+                size: 1000.0,
+                lerp_time: 60_000,
+                lerp_target: 500.0,
+            };
+            for (dimension, border) in [
+                (Dimension::OVERWORLD, expected(800.0, -1600.0)),
+                (Dimension::THE_NETHER, expected(100.0, -200.0)),
+                (Dimension::THE_END, expected(800.0, -1600.0)),
+                (
+                    Dimension::OVERWORLD_CAVES,
+                    data_files::WorldBorderData::default(),
+                ),
+            ] {
+                let read = || data_files::read_world_border(directory.path(), &dimension, &legacy);
+                assert_eq!(read(), border, "{}", dimension.minecraft_name);
+            }
+
+            let saved = data_files::WorldBorderData::default();
+            data_files::write_world_border(directory.path(), &saved)?;
+            assert_eq!(
+                data_files::read_world_border(directory.path(), &Dimension::OVERWORLD, &legacy),
+                saved
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn round_trip_level_dat() {
         let temp_dir = TempDir::new().unwrap();
@@ -1097,8 +1159,6 @@ mod test {
         original.spawn_dimension = "minecraft:the_end".to_string();
         original.spawn_y = 64;
         original.spawn_yaw = 45.0;
-        original.border_size = 2048.0;
-        original.border_center_x = 8.0;
         original.day_time = 12_345;
         original.time = 987_654;
         original
@@ -1127,8 +1187,6 @@ mod test {
         assert_eq!(data.get_int("SpawnY"), Some(64));
         assert_eq!(data.get_int("SpawnZ"), Some(-32));
         assert_eq!(data.get_float("SpawnAngle"), Some(45.0));
-        assert_eq!(data.get_double("BorderSize"), Some(2048.0));
-        assert_eq!(data.get_double("BorderCenterX"), Some(8.0));
         assert_eq!(data.get_long("Time"), Some(987_654));
         assert!(data.get_long("LastPlayed").is_some_and(|played| played > 0));
 
@@ -1165,15 +1223,7 @@ mod test {
     static LEVEL_DAT: LazyLock<LevelDat> = LazyLock::new(|| LevelDat {
         data: LevelData {
             allow_commands: true,
-            border_center_x: 0.0,
-            border_center_z: 0.0,
-            border_damage_per_block: 0.2,
-            border_size: 59_999_968.0,
-            border_safe_zone: 5.0,
-            border_size_lerp_target: 59_999_968.0,
-            border_size_lerp_time: 0,
-            border_warning_blocks: 5.0,
-            border_warning_time: 15.0,
+            legacy_world_border: data_files::WorldBorderData::default(),
             weather: data_files::WeatherData::default(),
             wandering_trader_spawn_delay: 24_000,
             wandering_trader_spawn_chance: 25,
