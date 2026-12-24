@@ -14,7 +14,8 @@ use puffkin_world::world::BlockFlags;
 use crate::block::registry::BlockActionResult;
 use crate::block::{
     BlockBehaviour, BrokenArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, NormalUseArgs,
-    OnPlaceArgs, OnStateReplacedArgs, PathComputationType, PlacedArgs,
+    OnPlaceArgs, OnStateReplacedArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
+    blocks::bed::place_head,
 };
 use crate::entity::{EntityBase, player::Player};
 use crate::world::World;
@@ -89,20 +90,10 @@ impl BlockBehaviour for StrawBedBlock {
     fn placed(&self, args: PlacedArgs<'_>) {
         let bed_entity = BedBlockEntity::new(*args.position);
         args.world.add_block_entity(Arc::new(bed_entity));
+    }
 
-        let mut bed_head_props = BedProperties::default(args.block);
-        bed_head_props.facing = BedProperties::from_state_id(args.state_id).facing;
-        bed_head_props.part = BedPart::Head;
-
-        let bed_head_pos = args.position.offset(bed_head_props.facing.to_offset());
-        args.world.set_block_state(
-            &bed_head_pos,
-            bed_head_props.to_state_id(args.block),
-            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK,
-        );
-
-        let bed_head_entity = BedBlockEntity::new(bed_head_pos);
-        args.world.add_block_entity(Arc::new(bed_head_entity));
+    fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
+        place_head(&args);
     }
 
     fn broken(&self, args: BrokenArgs<'_>) {

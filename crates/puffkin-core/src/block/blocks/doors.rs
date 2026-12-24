@@ -25,7 +25,7 @@ use crate::block::OnNeighborUpdateArgs;
 use crate::block::OnPlaceArgs;
 use crate::block::OnStateReplacedArgs;
 use crate::block::PathComputationType;
-use crate::block::PlacedArgs;
+use crate::block::PlayerPlacedArgs;
 use crate::block::RandomTickArgs;
 use crate::block::blocks::redstone::block_receives_redstone_power;
 use crate::block::blocks::weathering_copper::change_over_time;
@@ -251,17 +251,14 @@ impl BlockBehaviour for DoorBlock {
                 .replaceable()
     }
 
-    fn placed(&self, args: PlacedArgs<'_>) {
-        {
-            let mut door_props = DoorProperties::from_state_id(args.state_id);
-            door_props.half = DoubleBlockHalf::Upper;
-
-            args.world.set_block_state(
-                &args.position.offset(BlockDirection::Up.to_offset()),
-                door_props.to_state_id(args.block),
-                BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK,
-            );
-        }
+    fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
+        let mut door_props = DoorProperties::from_state_id(args.state_id);
+        door_props.half = DoubleBlockHalf::Upper;
+        args.world.set_block_state(
+            &args.position.up(),
+            door_props.to_state_id(args.block),
+            BlockFlags::NOTIFY_ALL,
+        );
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
