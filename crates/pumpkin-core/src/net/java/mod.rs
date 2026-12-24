@@ -563,8 +563,9 @@ impl JavaClient {
         }
     }
 
-    /// Sends chunks and reports a chunk as delivered once the writer confirms it.
-    pub async fn send_chunks(&self, chunks: &[SyncChunk]) -> ChunkSendOutcome {
+    /// Sends chunks and reports a chunk as delivered once the writer confirms it. With an
+    /// `epoch`, chunks are deferred once the player's `chunk_send_epoch` moved on.
+    pub async fn send_chunks(&self, chunks: &[SyncChunk], epoch: Option<u32>) -> ChunkSendOutcome {
         let mut outcome = ChunkSendOutcome::default();
         // A handler calling back into this client cannot wait for its own writer. Checked
         // before `ChunkSend` and the encoding, which the retry would repeat. Unreported
@@ -630,7 +631,10 @@ impl JavaClient {
         }
 
         let uses_chunk_batches = self.version.load() >= JavaMinecraftVersion::V_1_20_2;
-        if let Err(failure) = self.begin_chunk_send(uses_chunk_batches).await {
+        let begun = self
+            .begin_chunk_send(uses_chunk_batches, player, epoch)
+            .await;
+        if let Err(failure) = begun {
             outcome
                 .failed
                 .extend(serialized.into_iter().map(|(pos, data)| {
@@ -652,7 +656,10 @@ impl JavaClient {
                 outcome.failed.push((pos, DeliveryFailure::Unencodable));
                 continue;
             };
-            match self.send_tracked_chunk_packet(chunk_data).await {
+            match self
+                .send_tracked_chunk_packet(chunk_data, player, epoch)
+                .await
+            {
                 Ok(()) => outcome.sent.push(pos),
                 Err(failure) => outcome.failed.push((pos, failure)),
             }
@@ -666,22 +673,43 @@ impl JavaClient {
         outcome
     }
 
-    async fn begin_chunk_send(&self, uses_chunk_batches: bool) -> Result<(), DeliveryFailure> {
+    async fn begin_chunk_send(
+        &self,
+        uses_chunk_batches: bool,
+        player: &Player,
+        epoch: Option<u32>,
+    ) -> Result<(), DeliveryFailure> {
         if !uses_chunk_batches {
             return Ok(());
         }
         let start = self
             .serialize_packet(&CChunkBatchStart)
             .map_err(|_| DeliveryFailure::Deferred)?;
-        self.send_tracked_chunk_packet(start).await
+        self.send_tracked_chunk_packet(start, player, epoch).await
     }
 
-    async fn send_tracked_chunk_packet(&self, data: Bytes) -> Result<(), DeliveryFailure> {
+    async fn send_tracked_chunk_packet(
+        &self,
+        data: Bytes,
+        player: &Player,
+        epoch: Option<u32>,
+    ) -> Result<(), DeliveryFailure> {
         // The center chunk needs writer confirmation even without packet handlers.
-        if self
-            .send_and_wait(data, OutgoingPacket::high_priority, false)
-            .await
-        {
+        let queued = {
+            // Checked and queued under the sender lock: a world change resets the sender under
+            // it before queueing `CRespawn`, so no old-world chunk can land behind that packet
+            let _sender = epoch.map(|_| {
+                player
+                    .chunk_sender
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+            });
+            if epoch.is_some_and(|epoch| player.chunk_send_epoch.load(Ordering::Relaxed) != epoch) {
+                return Err(DeliveryFailure::Deferred);
+            }
+            self.queue_for_write(data, OutgoingPacket::high_priority)
+        };
+        if self.wait_for_queued(queued, false).await {
             Ok(())
         } else if self.is_closed() {
             Err(DeliveryFailure::Deferred)
@@ -1202,18 +1230,33 @@ impl JavaClient {
         make: fn(Bytes, oneshot::Sender<bool>) -> OutgoingPacket,
         reentrant: bool,
     ) -> bool {
-        let Some((packet, packet_len, transform)) = self.reserve_pending_bytes(packet, true) else {
-            return false;
-        };
+        let queued = self.queue_for_write(packet, make);
+        self.wait_for_queued(queued, reentrant).await
+    }
 
+    /// The first half of [`Self::send_and_wait`]. `None` when the packet was dropped.
+    fn queue_for_write(
+        &self,
+        packet: Bytes,
+        make: fn(Bytes, oneshot::Sender<bool>) -> OutgoingPacket,
+    ) -> Option<oneshot::Receiver<bool>> {
+        let (packet, packet_len, transform) = self.reserve_pending_bytes(packet, true)?;
         let (completion_tx, completion_rx) = oneshot::channel();
-        if !self.queue_outgoing(
+        self.queue_outgoing(
             make(packet, completion_tx).with_transform(transform),
             packet_len,
-        ) {
-            return false;
-        }
+        )
+        .then_some(completion_rx)
+    }
 
+    async fn wait_for_queued(
+        &self,
+        queued: Option<oneshot::Receiver<bool>>,
+        reentrant: bool,
+    ) -> bool {
+        let Some(completion_rx) = queued else {
+            return false;
+        };
         let written = wait_for_write(reentrant, completion_rx).await;
         if written.is_err() && !self.close_token.is_cancelled() {
             // The outgoing packet task dropped before confirming the write.
@@ -2059,6 +2102,27 @@ mod tests {
         handler.cancel_chunk.store(false, Ordering::Relaxed);
         timeout(deadline, world.send_center_chunk(&player)).await?;
         assert!(player.chunk_sender.lock().unwrap().is_chunk_sent(&center));
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn chunks_of_a_left_world_are_not_sent() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, _peer) = java_sound_recipient(&server, &world, "LeftWorldTest")?;
+        let client = player.client.java().ok_or("Expected Java client")?;
+        let chunks = [ChunkData::empty_sync(0, 0)];
+        let deadline = Duration::from_secs(3);
+
+        // As a world change does while the chunk is still loading
+        let left = player.chunk_send_epoch.fetch_add(1, Ordering::Relaxed);
+        let outcome = timeout(deadline, client.send_chunks(&chunks, Some(left))).await?;
+        assert!(outcome.sent.is_empty());
+
+        let outcome = timeout(deadline, client.send_chunks(&chunks, Some(left + 1))).await?;
+        assert_eq!(outcome.sent, [Vector2::new(0, 0)]);
         server.shutdown().await;
         Ok(())
     }

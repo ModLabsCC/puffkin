@@ -7147,7 +7147,7 @@ impl World {
         // A cancelled or deferred center send keeps the chunk pending. The batch path
         // fires `ChunkSend` again and parks the chunk for a later retry if cancelled there.
         if java_client
-            .send_chunks(&[chunk])
+            .send_chunks(&[chunk], Some(epoch))
             .await
             .sent
             .contains(&center_chunk)
