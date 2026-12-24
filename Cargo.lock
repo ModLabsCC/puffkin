@@ -3317,13 +3317,17 @@ dependencies = [
  "pumpkin-util",
  "quote",
  "rayon",
+ "reqwest",
+ "rustls",
  "semver",
  "serde",
  "serde_json",
  "serde_repr",
  "syn 3.0.10",
+ "toml",
  "uuid",
  "wit-encoder",
+ "zip",
 ]
 
 [[package]]

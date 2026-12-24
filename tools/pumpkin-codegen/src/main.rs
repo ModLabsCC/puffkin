@@ -69,6 +69,7 @@ mod game_version;
 mod infested_blocks;
 mod instrument;
 mod item;
+mod java_multiversion;
 mod jukebox_song;
 pub mod loot_table;
 mod map_color;
@@ -274,6 +275,11 @@ pub fn main() {
     let filters: Vec<String> = std::env::args().skip(1).collect();
     if filters.iter().any(|f| f == "wit") {
         wit::v0_2::main();
+        return;
+    }
+    // Needs Mojang's older server jars and Java, so it only runs when asked for.
+    if filters.iter().any(|f| f == "java-multiversion") {
+        java_multiversion::main();
         return;
     }
     let build_functions: Vec<_> = if filters.is_empty() {
