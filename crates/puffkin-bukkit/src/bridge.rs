@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// The server software's name, as plugins read it.
-pub const BRAND: &str = "Blazekin";
+pub const BRAND: &str = "Puffkin";
 
 pub struct Bridge {
     this: Weak<Self>,

@@ -548,7 +548,7 @@ impl Forward for BlockPlaceEvent {
     }
 }
 
-/// What will reduce the damage. Blazekin works that out later, so only what is known by then is
+/// What will reduce the damage. Puffkin works that out later, so only what is known by then is
 /// told.
 fn reductions(living: Option<&LivingEntity>) -> DamageReductions {
     let helmet = living.is_some_and(|living| {

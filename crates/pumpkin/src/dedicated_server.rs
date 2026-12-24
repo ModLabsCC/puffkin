@@ -72,10 +72,10 @@ pub async fn run(options: DedicatedServerOptions) {
     crate::banner::log(config.advanced.logging.color);
     if cfg!(debug_assertions) {
         warn!(
-            "Blazekin is running an unoptimized debug build. Do not use this build for performance testing; run `cargo run --release` or use a release binary."
+            "Puffkin is running an unoptimized debug build. Do not use this build for performance testing; run `cargo run --release` or use a release binary."
         );
     }
-    warn!("Blazekin is experimental. Back up your worlds before use.");
+    warn!("Puffkin is experimental. Back up your worlds before use.");
 
     let world_dir = exec_dir.join(config.basic.get_world_path());
     if options.force_upgrade {

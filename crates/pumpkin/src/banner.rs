@@ -106,7 +106,7 @@ fn lines(palette: Palette) -> Vec<String> {
     let details = [
         String::new(),
         format!(
-            "{}Blazekin{} {}",
+            "{}Puffkin{} {}",
             palette.color(b'f', false),
             palette.code(RESET),
             env!("CARGO_PKG_VERSION")

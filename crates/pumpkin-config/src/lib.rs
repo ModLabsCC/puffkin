@@ -109,11 +109,11 @@ const MIN_VOICE_LOGIN_TIMEOUT: u32 = 100;
 
 impl LoadConfiguration for PumpkinConfig {
     fn get_path() -> &'static Path {
-        Path::new("blazekin.toml")
+        Path::new("puffkin.toml")
     }
 
-    fn get_legacy_path() -> &'static Path {
-        Path::new("pumpkin.toml")
+    fn get_former_paths() -> &'static [&'static str] {
+        &["blazekin.toml", "pumpkin.toml"]
     }
 
     fn validate(&self) {
@@ -510,20 +510,23 @@ pub trait LoadConfiguration {
     #[must_use]
     fn resolve_path(config_dir: &Path) -> PathBuf {
         let path = config_dir.join(Self::get_path());
-        // Kept in place, because hosting tools may edit the file under its old name.
-        let legacy_path = config_dir.join(Self::get_legacy_path());
-        if !path.exists() && legacy_path.exists() {
-            legacy_path
-        } else {
-            path
+        if path.exists() {
+            return path;
         }
+        // Kept in place, because hosting tools may edit the file under its old name.
+        Self::get_former_paths()
+            .iter()
+            .map(|former| config_dir.join(former))
+            .find(|former| former.exists())
+            .unwrap_or(path)
     }
 
     /// Returns the path to the configuration file relative to the config directory.
     fn get_path() -> &'static Path;
 
-    /// Returns the former path, which is still used when only that file exists.
-    fn get_legacy_path() -> &'static Path;
+    /// Returns the former paths, newest first. The first one that exists is used while the file at
+    /// [`Self::get_path`] does not.
+    fn get_former_paths() -> &'static [&'static str];
 
     /// Validates the configuration after loading or merging.
     fn validate(&self);

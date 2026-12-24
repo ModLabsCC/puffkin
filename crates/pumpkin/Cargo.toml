@@ -6,15 +6,15 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-# Only the executable is renamed. The package keeps its upstream name so upstream changes still merge.
+# The package is renamed together with the other `pumpkin-*` crates.
 [[bin]]
-name = "blazekin"
+name = "puffkin"
 path = "src/main.rs"
 
 [package.metadata.tauri-winres]
 # FileDescription is handled as the Program name by Windows!
-FileDescription = "Blazekin"
-OriginalFilename = "blazekin.exe"
+FileDescription = "Puffkin"
+OriginalFilename = "puffkin.exe"
 LegalCopyright = "Copyright © 2026 Aleksander Medvedev"
 
 [dependencies]

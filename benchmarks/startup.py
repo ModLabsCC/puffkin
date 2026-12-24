@@ -18,7 +18,7 @@ async def startup(opts, root):
     data = []
     for i in range(10):
         for engine in (
-            ["pumpkin", "blazekin"] if i % 2 == 0 else ["blazekin", "pumpkin"]
+            ["pumpkin", "puffkin"] if i % 2 == 0 else ["puffkin", "pumpkin"]
         ):
             folder = root / f"start-{engine}-{i}"
             folder.mkdir()
@@ -62,10 +62,10 @@ async def startup(opts, root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ["pumpkin", "blazekin"]:
+    for name in ["pumpkin", "puffkin"]:
         parser.add_argument(name, type=lambda v: Path(v).resolve(strict=True))
     parser.add_argument("--cpus", default="0-1")
     parser.add_argument("--port", type=int, default=26986)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="blazekin-status-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="puffkin-status-") as tmp:
         asyncio.run(startup(args, Path(tmp)))

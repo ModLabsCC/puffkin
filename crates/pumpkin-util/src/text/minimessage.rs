@@ -646,8 +646,8 @@ mod tests {
 
     #[test]
     fn text_without_tags_is_one_component() {
-        let parsed = TextComponent::from_mini_message("§aA Blazekin server\nJoin us");
-        assert_eq!(parsed, TextComponent::text("§aA Blazekin server\nJoin us"));
+        let parsed = TextComponent::from_mini_message("§aA Puffkin server\nJoin us");
+        assert_eq!(parsed, TextComponent::text("§aA Puffkin server\nJoin us"));
     }
 
     #[test]

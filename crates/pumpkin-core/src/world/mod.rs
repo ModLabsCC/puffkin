@@ -5114,7 +5114,7 @@ impl World {
             yaw,
             level_settings,
             level_id: String::new(),
-            level_name: "Blazekin world".to_string(),
+            level_name: "Puffkin world".to_string(),
             premium_world_template_id: String::new(),
             is_trial: false,
             // Vanilla rewind window so a tick-tagged `SetActorMotion` can replay a jump
@@ -5142,7 +5142,7 @@ impl World {
             // TODO Make this unique
             multiplayer_correlation_id: Uuid::default().to_string(),
             enable_itemstack_net_manager: true,
-            server_version: "Blazekin Rust Server".to_string(),
+            server_version: "Puffkin Rust Server".to_string(),
             compound_id: 10,
             compound_len: VarUInt(0),
             compound_end: 0,

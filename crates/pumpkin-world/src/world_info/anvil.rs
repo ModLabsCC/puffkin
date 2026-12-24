@@ -174,11 +174,11 @@ fn legacy_world_border_from_nbt(data: &NbtCompound) -> WorldBorderData {
         warning_blocks: data
             .get_numeric_int("BorderWarningBlocks")
             .unwrap_or(default.warning_blocks),
-        // In seconds. Vanilla copies the number as ticks, but every older Blazekin world has it.
+        // In seconds. Vanilla copies the number as ticks, but every older Puffkin world has it.
         warning_time: data
             .get_numeric_int("BorderWarningTime")
             .map_or(default.warning_time, |seconds| seconds.saturating_mul(20)),
-        // Blazekin used to write 60000000 by default.
+        // Puffkin used to write 60000000 by default.
         size: double("BorderSize", default.size).min(WorldBorderData::MAX_SIZE),
         lerp_time: data
             .get_long("BorderSizeLerpTime")

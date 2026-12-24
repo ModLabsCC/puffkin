@@ -1181,7 +1181,7 @@ impl DatapackManager {
                     selected.push(pack.id.clone());
                 }
             } else if is_world_archive_pack(world_path, id) {
-                warn!("Can't load data pack {id}, Blazekin only loads folder packs");
+                warn!("Can't load data pack {id}, Puffkin only loads folder packs");
                 selected.push(id.clone());
             } else if !Self::is_embedded_pack(id) {
                 warn!("Missing data pack {id}");

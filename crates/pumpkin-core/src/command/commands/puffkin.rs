@@ -14,8 +14,8 @@ use crate::command::context::command_context::CommandContext;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
 
-const DESCRIPTION: &str = "Display information about Blazekin.";
-const PERMISSION: &str = "pumpkin:command.blazekin";
+const DESCRIPTION: &str = "Display information about Puffkin.";
+const PERMISSION: &str = "pumpkin:command.puffkin";
 const CONTRIBUTORS_URL: &str = "https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors";
 const CARGO_PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -94,7 +94,7 @@ impl CommandExecutor for Executor {
                     url: Cow::from(CONTRIBUTORS_URL),
                 })
                 .hover_event(HoverEvent::show_text(TextComponent::text(
-                    "Click to see who built Pumpkin, which Blazekin started from",
+                    "Click to see who built Pumpkin, which Puffkin started from",
                 )))
                 .color_named(NamedColor::Yellow)
                 .bold()
@@ -115,7 +115,7 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
     ));
 
     dispatcher.register_with_aliases(
-        command("blazekin", DESCRIPTION)
+        command("puffkin", DESCRIPTION)
             .requires(PERMISSION)
             .executes(Executor),
         &["version"],

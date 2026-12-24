@@ -8,7 +8,7 @@ fn missing_values_are_written_without_resetting_explicit_settings()
 -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::env::temp_dir().join(format!("pumpkin-config-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&dir)?;
-    let path = dir.join("blazekin.toml");
+    let path = dir.join("puffkin.toml");
     fs::write(
         &path,
         "default_gamemode = \"Creative\"\nforce_gamemode = true\naccepts-transfers = false\n",
@@ -30,20 +30,21 @@ fn missing_values_are_written_without_resetting_explicit_settings()
 }
 
 #[test]
-fn a_config_with_the_former_name_stays_in_use() -> Result<(), Box<dyn std::error::Error>> {
+fn a_config_with_a_former_name_stays_in_use() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    let legacy = dir.path().join("pumpkin.toml");
-    let current = dir.path().join("blazekin.toml");
-    fs::write(&legacy, "default_level_name = \"old\"\n")?;
+    // Each newer name takes over from the older ones
+    for name in ["pumpkin.toml", "blazekin.toml", "puffkin.toml"] {
+        let path = dir.path().join(name);
+        fs::write(&path, format!("default_level_name = \"{name}\"\n"))?;
 
-    let config = PumpkinConfig::load(dir.path());
-    assert_eq!(config.basic.default_level_name, "old");
-    assert!(!current.exists());
-    assert!(fs::read_to_string(&legacy)?.contains("allow_nether"));
-
-    fs::write(&current, "default_level_name = \"new\"\n")?;
-    let config = PumpkinConfig::load(dir.path());
-    assert_eq!(config.basic.default_level_name, "new");
+        let config = PumpkinConfig::load(dir.path());
+        assert_eq!(config.basic.default_level_name, name);
+        assert!(fs::read_to_string(&path)?.contains("allow_nether"));
+        assert_eq!(
+            dir.path().join("puffkin.toml").exists(),
+            name == "puffkin.toml"
+        );
+    }
     Ok(())
 }
 
@@ -54,7 +55,7 @@ fn an_update_keeps_the_file_name_and_the_other_values() -> Result<(), Box<dyn st
     fs::write(&legacy, "default_level_name = \"old\"\n")?;
 
     PumpkinConfig::update(dir.path(), |config| config.basic.white_list = true)?;
-    assert!(!dir.path().join("blazekin.toml").exists());
+    assert!(!dir.path().join("puffkin.toml").exists());
     let config = PumpkinConfig::load(dir.path());
     assert!(config.basic.white_list);
     assert_eq!(config.basic.default_level_name, "old");
@@ -97,7 +98,7 @@ level = "six"
 "#;
     let dir = std::env::temp_dir().join(format!("pumpkin-config-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&dir)?;
-    let path = dir.join("blazekin.toml");
+    let path = dir.join("puffkin.toml");
     fs::write(&path, source)?;
     let config = PumpkinConfig::load(&dir);
     let unchanged = fs::read_to_string(&path)?;

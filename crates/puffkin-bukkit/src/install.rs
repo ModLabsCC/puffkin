@@ -17,7 +17,9 @@ const RELEASES: &str = "https://github.com/hthoene/open-bukkit-layer/releases/do
 /// The layer's folder, in the release and in the plugins folder.
 pub const FOLDER: &str = "openbukkit";
 /// Names the version this host installed. A layer without it is the admin's own and stays as it is.
-const MARKER: &str = ".installed-by-blazekin";
+const MARKER: &str = ".installed-by-puffkin";
+/// The marker's name from before Blazekin became Puffkin.
+const FORMER_MARKER: &str = ".installed-by-blazekin";
 const MAX_DOWNLOAD: usize = 256 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_mins(5);
 
@@ -61,10 +63,17 @@ const fn release() -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// The version this host installed into the layer's folder.
+fn installed_version(layer: &Path) -> Option<String> {
+    [MARKER, FORMER_MARKER]
+        .iter()
+        .find_map(|marker| fs::read_to_string(layer.join(marker)).ok())
+}
+
 /// Makes sure the layer is in `plugins`, downloading it when `download` allows.
 pub async fn ensure(plugins: &Path, download: bool) -> Result<(), String> {
     let layer = plugins.join(FOLDER);
-    let installed = fs::read_to_string(layer.join(MARKER)).ok();
+    let installed = installed_version(&layer);
     let present = layer.join("plugin.toml").is_file();
     if present && installed.as_deref().is_none_or(|v| v.trim() == VERSION) {
         return Ok(());
@@ -97,7 +106,7 @@ pub async fn ensure(plugins: &Path, download: bool) -> Result<(), String> {
 pub async fn fetch(url: &str) -> Result<Vec<u8>, String> {
     let failed = |e: reqwest::Error| format!("{url}: {e}");
     let client = reqwest::Client::builder()
-        .user_agent("Blazekin")
+        .user_agent("Puffkin")
         .timeout(TIMEOUT)
         .build()
         .map_err(failed)?;
@@ -216,6 +225,16 @@ mod tests {
         assert_eq!(read("plugin.toml"), "new");
         assert_eq!(read("compat/a.jar"), "a");
         assert_eq!(read(MARKER), VERSION);
+    }
+
+    #[test]
+    fn a_layer_from_before_the_renaming_is_still_known() {
+        let layer = tempfile::tempdir().unwrap();
+        assert_eq!(installed_version(layer.path()), None);
+        fs::write(layer.path().join(FORMER_MARKER), "old").unwrap();
+        assert_eq!(installed_version(layer.path()).as_deref(), Some("old"));
+        fs::write(layer.path().join(MARKER), "new").unwrap();
+        assert_eq!(installed_version(layer.path()).as_deref(), Some("new"));
     }
 
     #[test]

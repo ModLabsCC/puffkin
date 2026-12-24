@@ -56,12 +56,12 @@ public final class RunningServer implements Server {
     }
 
     public String getName() {
-        return "Blazekin - Paper-compatible";
+        return "Puffkin - Paper-compatible";
     }
 
     public String getVersion() {
         String version = wit.server.Server.getMinecraftVersion(handle());
-        return version + "-blazekin (MC: " + version + ")";
+        return version + "-puffkin (MC: " + version + ")";
     }
 
     public String getMinecraftVersion() {

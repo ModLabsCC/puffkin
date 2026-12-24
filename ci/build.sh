@@ -14,7 +14,7 @@ export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 
 # Builds of different branches share the cache, so only one may run at a time.
 exec 9>/cache/lock
-flock --nonblock 9 || { echo 'Waiting for another Blazekin build'; flock 9; }
+flock --nonblock 9 || { echo 'Waiting for another Puffkin build'; flock 9; }
 
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --no-self-update --profile minimal \
     --component clippy,rustfmt --target wasm32-wasip3
@@ -47,7 +47,7 @@ cargo clippy --locked --workspace --all-features --test recipe_matching
 printf '%s\n' "$datapack" > .git/datapack
 cargo test --locked --workspace --no-run --test recipe_matching
 
-cargo build --locked --release --jobs 6 -p pumpkin --bin blazekin > /tmp/release.log 2>&1 &
+cargo build --locked --release --jobs 6 -p pumpkin --bin puffkin > /tmp/release.log 2>&1 &
 release=$!
 cargo clippy --locked --workspace --all-targets --all-features --keep-going
 cargo nextest run --locked --workspace --profile ci --no-run
@@ -64,6 +64,6 @@ cargo nextest run --locked --workspace --profile ci || tests=failed
 cp target/nextest/ci/junit.xml /out/
 [ "$tests" = passed ]
 
-install -m 755 "$CARGO_TARGET_DIR/release/blazekin" /out/blazekin-X64-Linux
+install -m 755 "$CARGO_TARGET_DIR/release/puffkin" /out/puffkin-X64-Linux
 cd /out
-sha256sum blazekin-X64-Linux > blazekin-X64-Linux.sha256
+sha256sum puffkin-X64-Linux > puffkin-X64-Linux.sha256

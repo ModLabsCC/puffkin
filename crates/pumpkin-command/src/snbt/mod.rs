@@ -99,7 +99,7 @@ impl SnbtParser<'_, '_> {
                     translation::java::COMMAND_FAILED,
                     translation::java::COMMAND_FAILED
                 );
-                tracing::error!("Failed to parse SNBT, while having zero errors to report (report this to Blazekin): {}", reader.string());
+                tracing::error!("Failed to parse SNBT, while having zero errors to report (report this to Puffkin): {}", reader.string());
                 PARSING_FAILED_WITHOUT_ERRORS.create(reader)
             }
         })

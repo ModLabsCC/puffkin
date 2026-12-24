@@ -153,7 +153,7 @@ impl Forward for BlockFromToEvent {
 
 impl Forward for BlockIgniteEvent {
     fn forward(&mut self, bridge: &Bridge) {
-        // Blazekin only fires it for players
+        // Puffkin only fires it for players
         let Some(player) = &self.player else { return };
         let mut fired = GameEvent {
             kind: event::BLOCK_IGNITE,

@@ -384,7 +384,7 @@ async def fleet(opts, root):
 async def main():
     scenarios = {"towns": towns, "explore": explorer_run, "fleet": fleet}
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("engine", choices=("pumpkin", "blazekin", "blazefolia"))
+    p.add_argument("engine", choices=("pumpkin", "puffkin", "blazefolia"))
     p.add_argument("binary", type=lambda s: Path(s).resolve(strict=True))
     p.add_argument("--scenario", nargs="+", choices=scenarios, default=list(scenarios))
     p.add_argument("--mojang", type=lambda s: Path(s).resolve(strict=True))
@@ -414,7 +414,7 @@ async def main():
         p.error("use distinct scenarios, at least ten seconds and four usable ports")
     original = Path.cwd()
     for name in opts.scenario:
-        with tempfile.TemporaryDirectory(prefix=f"blazekin-{name}-") as tmp:
+        with tempfile.TemporaryDirectory(prefix=f"puffkin-{name}-") as tmp:
             root = Path(tmp).resolve()
             try:
                 os.chdir(root)

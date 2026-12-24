@@ -245,7 +245,7 @@ fn built_in(registry: &str) -> Option<Vec<Cow<'static, str>>> {
 
 /// Whether the server added this entry to a registry for itself. Plugins that use Minecraft's own
 /// classes only run when both have the same entries.
-fn is_blazekins(entry: &str) -> bool {
+fn is_puffkins(entry: &str) -> bool {
     entry == "minecraft:raw" || entry.starts_with("pumpkin:")
 }
 
@@ -392,7 +392,7 @@ impl api::DataGlobal for GameServer {
         }
         for entry in entries {
             let name = convert::qualified(&entry.entry_id);
-            if !is_blazekins(&name) {
+            if !is_puffkins(&name) {
                 out(&Str::new(&name));
             }
         }

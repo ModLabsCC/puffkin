@@ -93,12 +93,12 @@ pub enum LoaderError {
     InvalidLoaderData,
 
     #[error(
-        "Plugin was built for an incompatible API version. Please rebuild it against this Blazekin build."
+        "Plugin was built for an incompatible API version. Please rebuild it against this Puffkin build."
     )]
     ApiVersionMissing,
 
     #[error(
-        "Plugin API version mismatch (plugin {plugin_version}, server {server_version}). Please rebuild it against this Blazekin build."
+        "Plugin API version mismatch (plugin {plugin_version}, server {server_version}). Please rebuild it against this Puffkin build."
     )]
     ApiVersionMismatch {
         plugin_version: u32,

@@ -145,7 +145,7 @@ mod tests {
     #[test]
     fn source_paths_do_not_reveal_the_build_machine() {
         assert_eq!(
-            shorten(r"C:\Users\someone\src\blazekin\crates\pumpkin-core\src\lib.rs"),
+            shorten(r"C:\Users\someone\src\puffkin\crates\pumpkin-core\src\lib.rs"),
             "crates/pumpkin-core/src/lib.rs"
         );
         assert_eq!(

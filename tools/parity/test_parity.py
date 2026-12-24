@@ -38,7 +38,7 @@ class ParityTests(unittest.TestCase):
             [("hopper_lock", 2), ("lamp_delay", 4)],
         )
         self.assertEqual(failures[0]["pos"], [7, 1, 7])
-        self.assertEqual(failures[0]["blazekin"][1], 2)
+        self.assertEqual(failures[0]["puffkin"][1], 2)
 
     def test_truncation_cannot_pass(self):
         for level in range(4):

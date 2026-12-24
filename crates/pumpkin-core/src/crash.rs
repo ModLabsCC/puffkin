@@ -125,7 +125,7 @@ impl CrashReport {
 
         error!(
             "{}",
-            TextComponent::text("Blazekin has encountered a panic!")
+            TextComponent::text("Puffkin has encountered a panic!")
                 .color(RED)
                 .bold()
                 .to_pretty_console()
@@ -187,7 +187,7 @@ impl CrashReport {
     pub fn generate_file_content(&self) -> String {
         let mut output = String::new();
 
-        writeln_output!(&mut output, "====== Blazekin Crash Report ======");
+        writeln_output!(&mut output, "====== Puffkin Crash Report ======");
         writeln_output!(&mut output);
         writeln_output!(&mut output, "Time: {}", self.utc_time);
         writeln_output!(
@@ -213,7 +213,7 @@ impl CrashReport {
 
         writeln_output!(
             &mut output,
-            "Blazekin Version: {}",
+            "Puffkin Version: {}",
             Self::get_pumpkin_version()
         );
         writeln_output!(&mut output, "Minecraft Version: {}", CURRENT_MC_VERSION);

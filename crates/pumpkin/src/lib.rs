@@ -21,7 +21,7 @@ pub struct GameTestOptions {
 }
 
 #[derive(Parser)]
-#[command(name = "blazekin")]
+#[command(name = "puffkin")]
 struct GameTestArgs {
     /// The path to the test server world. Only empty or marked `GameTest` folders are replaced.
     #[arg(long, default_value = "gametestserver")]
@@ -49,7 +49,7 @@ struct GameTestArgs {
 
 /// Holds the recognised options for dedicated startup.
 #[derive(Debug, Eq, Parser, PartialEq)]
-#[command(name = "blazekin")]
+#[command(name = "puffkin")]
 pub struct DedicatedServerOptions {
     #[arg(long = "convert-world")]
     pub convert_world: Option<String>,
@@ -63,7 +63,7 @@ fn parse_dedicated_args(
     args: Vec<String>,
     mut warn_unknown: impl FnMut(&str),
 ) -> Result<DedicatedServerOptions, clap::Error> {
-    let mut known = vec!["blazekin".to_string()];
+    let mut known = vec!["puffkin".to_string()];
     let mut args = args.into_iter().peekable();
     while let Some(arg) = args.next() {
         let (flag, inline_value) = arg
@@ -98,8 +98,7 @@ pub fn parse_startup_command(
         return parse_dedicated_args(args, warn_unknown).map(StartupCommand::DedicatedServer);
     }
 
-    let options =
-        GameTestArgs::try_parse_from(std::iter::once("blazekin".to_string()).chain(args))?;
+    let options = GameTestArgs::try_parse_from(std::iter::once("puffkin".to_string()).chain(args))?;
     Ok(StartupCommand::GameTestServer(GameTestOptions {
         universe: options.universe,
         report: options.report,
