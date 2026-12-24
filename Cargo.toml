@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/puffkin-java-multiversion",
     "crates/pumpkin",
     "crates/pumpkin-core",
     "crates/pumpkin-api-macros",
@@ -254,6 +255,7 @@ phf = { version = "0.14.0", default-features = false, features = ["std"] }
 proc-macro2 = { version = "1.0", default-features = false, features = [
     "proc-macro",
 ] }
+puffkin-java-multiversion = { path = "crates/puffkin-java-multiversion", default-features = false }
 pumpkin-auth = { path = "crates/pumpkin-auth", default-features = false }
 pumpkin-codecs = { path = "crates/pumpkin-codecs", default-features = false }
 puffkin-bukkit = { path = "crates/puffkin-bukkit", default-features = false }
