@@ -11247,6 +11247,10 @@ impl BlockAccessor for World {
             .unwrap_or(Block::AIR.default_state.id);
         BlockState::from_id_with_block(id)
     }
+
+    fn moving_piston_collision_shapes(&self, position: &BlockPos) -> Vec<BoundingBox> {
+        self.moving_piston_collision_shapes(position)
+    }
 }
 
 fn bedrock_block_breaking_rate(speed: f32) -> i32 {

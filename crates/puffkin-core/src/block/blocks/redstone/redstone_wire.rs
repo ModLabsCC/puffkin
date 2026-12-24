@@ -16,7 +16,7 @@ use crate::block::registry::BlockActionResult;
 use crate::block::{
     BlockBehaviour, CanPlaceAtArgs, EmitsRedstonePowerArgs, GetRedstonePowerArgs,
     GetStateForNeighborUpdateArgs, NormalUseArgs, OnNeighborUpdateArgs, OnPlaceArgs,
-    OnStateReplacedArgs, PlacedArgs, PrepareArgs,
+    OnStateReplacedArgs, PlacedArgs, PrepareArgs, is_face_sturdy,
 };
 use crate::world::World;
 
@@ -67,7 +67,12 @@ impl BlockBehaviour for RedstoneWireBlock {
     ) -> BlockStateId {
         if args.direction == BlockDirection::Down {
             let (below_block, below_state) = args.world.get_block_and_state(args.neighbor_position);
-            if !can_survive_on(below_block, below_state) {
+            if !can_survive_on(
+                args.world.as_ref(),
+                args.neighbor_position,
+                below_block,
+                below_state,
+            ) {
                 return Block::AIR.default_state.id;
             }
             return args.state_id;
@@ -454,11 +459,11 @@ fn get_connecting_side(
     let (relative_block, relative_state) = world.get_block_and_state(&relative_pos);
 
     if can_connect_up {
-        let is_placeable_above =
-            is_trapdoor(relative_block) || can_survive_on(relative_block, relative_state);
+        let is_placeable_above = is_trapdoor(relative_block)
+            || can_survive_on(world, &relative_pos, relative_block, relative_state);
         let (above_block, above_state) = world.get_block_and_state(&relative_pos.up());
         if is_placeable_above && should_connect_to(world, above_block, above_state, None) {
-            if relative_state.is_side_solid(direction.opposite()) {
+            if is_face_sturdy(world, &relative_pos, relative_state, direction.opposite()) {
                 return WireConnection::Up;
             }
             return WireConnection::Side;
@@ -507,11 +512,16 @@ fn is_trapdoor(block: &Block) -> bool {
 fn can_survive(world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
     let below = pos.down();
     let (below_block, below_state) = world.get_block_and_state(&below);
-    can_survive_on(below_block, below_state)
+    can_survive_on(world, &below, below_block, below_state)
 }
 
-fn can_survive_on(relative_block: &Block, relative_state: &BlockState) -> bool {
-    relative_state.is_side_solid(BlockDirection::Up) || relative_block == &Block::HOPPER
+fn can_survive_on(
+    world: &dyn BlockAccessor,
+    below: &BlockPos,
+    block: &Block,
+    state: &BlockState,
+) -> bool {
+    is_face_sturdy(world, below, state, BlockDirection::Up) || block == &Block::HOPPER
 }
 
 #[must_use]

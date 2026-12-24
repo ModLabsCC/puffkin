@@ -14,7 +14,10 @@ use puffkin_world::{
 };
 
 use crate::{
-    block::{GetRedstonePowerArgs, OnNeighborUpdateArgs, OnStateReplacedArgs, PlayerPlacedArgs},
+    block::{
+        GetRedstonePowerArgs, OnNeighborUpdateArgs, OnStateReplacedArgs, PlayerPlacedArgs,
+        is_face_sturdy,
+    },
     entity::player::Player,
     world::World,
 };
@@ -39,11 +42,11 @@ pub trait RedstoneGateBlock<T: Send + Sync + BlockProperties + RedstoneGateBlock
 
     fn can_place_above(
         &self,
-        _world: &dyn BlockAccessor,
-        _pos: BlockPos,
+        world: &dyn BlockAccessor,
+        pos: BlockPos,
         state: &BlockState,
     ) -> bool {
-        state.is_side_solid(BlockDirection::Up)
+        is_face_sturdy(world, &pos, state, BlockDirection::Up)
     }
 
     fn get_weak_redstone_power(&self, args: GetRedstonePowerArgs<'_>) -> u8

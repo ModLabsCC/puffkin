@@ -751,6 +751,9 @@ impl BlockIsReplacing {
     }
 }
 
+/// Tolerance of vanilla's `Shapes`.
+const SHAPE_EPSILON: f64 = 1.0e-7;
+
 /// Vanilla `Block.isExceptionForConnection`.
 #[must_use]
 pub fn is_exception_for_connection(block: &Block) -> bool {
@@ -763,7 +766,38 @@ pub fn is_exception_for_connection(block: &Block) -> bool {
         || block.has_tag(&tag::Block::MINECRAFT_SHULKER_BOXES)
 }
 
-/// Vanilla `Block.canSupportCenter`.
+/// Vanilla `BlockState.isFaceSturdy` for the `state` at `pos`. That of a block that a piston moves
+/// depends on how far it has come.
+#[must_use]
+pub fn is_face_sturdy(
+    block_accessor: &dyn BlockAccessor,
+    pos: &BlockPos,
+    state: &BlockState,
+    direction: BlockDirection,
+) -> bool {
+    state.is_side_solid(direction)
+        || Block::from_state_id(state.id) == &Block::MOVING_PISTON
+            && BlockState::collision_shape_is_face_full(
+                block_accessor
+                    .moving_piston_collision_shapes(pos)
+                    .into_iter(),
+                direction,
+            )
+}
+
+/// Whether one of the `boxes` covers the pixel at `cell_x` and `cell_z`, seen from above.
+fn covers_pixel(boxes: &[BoundingBox], cell_x: i32, cell_z: i32) -> bool {
+    let x = f64::from(cell_x) / 16.0;
+    let z = f64::from(cell_z) / 16.0;
+    boxes.iter().any(|shape| {
+        shape.min.x <= x + SHAPE_EPSILON
+            && shape.max.x >= x + 1.0 / 16.0 - SHAPE_EPSILON
+            && shape.min.z <= z + SHAPE_EPSILON
+            && shape.max.z >= z + 1.0 / 16.0 - SHAPE_EPSILON
+    })
+}
+
+/// Vanilla `Block.canSupportCenter`, for the top and the bottom face.
 #[must_use]
 pub fn can_support_center(
     block_accessor: &dyn BlockAccessor,
@@ -776,13 +810,25 @@ pub fn can_support_center(
     {
         return false;
     }
+    if block == &Block::MOVING_PISTON {
+        let mut shapes = block_accessor.moving_piston_collision_shapes(pos);
+        if direction == BlockDirection::Down {
+            shapes.retain(|shape| shape.min.y <= SHAPE_EPSILON && shape.max.y > SHAPE_EPSILON);
+        } else {
+            shapes.retain(reaches_top);
+        }
+        return (7..9).all(|x| (7..9).all(|z| covers_pixel(&shapes, x, z)));
+    }
     state.is_center_solid(direction)
+}
+
+fn reaches_top(shape: &BoundingBox) -> bool {
+    shape.min.y < 1.0 - SHAPE_EPSILON && shape.max.y >= 1.0 - SHAPE_EPSILON
 }
 
 /// Vanilla `Block.canSupportRigidBlock`: the outer 2 pixels of the top face are solid.
 #[must_use]
 pub fn can_support_rigid_block(block_accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-    const EPS: f64 = 1.0e-7;
     let (block, state) = block_accessor.get_block_and_state(pos);
     if state.is_side_solid(BlockDirection::Up) {
         return true;
@@ -791,35 +837,20 @@ pub fn can_support_rigid_block(block_accessor: &dyn BlockAccessor, pos: &BlockPo
     if block.has_tag(&tag::Block::MINECRAFT_LEAVES) || block == &Block::CHORUS_FLOWER {
         return false;
     }
-    let top_boxes: Vec<_> = state
-        .get_block_collision_shapes()
-        .filter(|s| s.max.y >= 1.0 - EPS)
-        .collect();
+    let mut top_boxes = if block == &Block::MOVING_PISTON {
+        block_accessor.moving_piston_collision_shapes(pos)
+    } else {
+        state.get_block_collision_shapes().collect()
+    };
+    top_boxes.retain(reaches_top);
     if top_boxes.is_empty() {
         return false;
     }
     // Check that the union of top-face collision boxes covers the outer 2-pixel rim.
-    for cell_x in 0..16 {
-        let x0 = f64::from(cell_x) / 16.0;
-        let x1 = f64::from(cell_x + 1) / 16.0;
-        for cell_z in 0..16 {
-            if (2..14).contains(&cell_x) && (2..14).contains(&cell_z) {
-                continue;
-            }
-            let z0 = f64::from(cell_z) / 16.0;
-            let z1 = f64::from(cell_z + 1) / 16.0;
-            let covered = top_boxes.iter().any(|s| {
-                s.min.x <= x0 + EPS
-                    && s.max.x >= x1 - EPS
-                    && s.min.z <= z0 + EPS
-                    && s.max.z >= z1 - EPS
-            });
-            if !covered {
-                return false;
-            }
-        }
-    }
-    true
+    (0..16).all(|x| {
+        (0..16)
+            .all(|z| (2..14).contains(&x) && (2..14).contains(&z) || covers_pixel(&top_boxes, x, z))
+    })
 }
 
 /// Vanilla `AbstractContainerMenu.getRedstoneSignalFromBlockEntity`: read a block
