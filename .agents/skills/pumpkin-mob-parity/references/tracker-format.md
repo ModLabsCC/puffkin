@@ -1,6 +1,6 @@
 # Mob parity tracker format
 
-Use `[TRACKER] Mob Vanilla Parity: <Mob>` for private Blazekin tracker issues.
+Use `[TRACKER] Mob Vanilla Parity: <Mob>` for private Puffkin tracker issues.
 
 Follow the task authorization for issue updates. A local checklist is sufficient when no issue is requested.
 
@@ -53,7 +53,7 @@ Vanilla class: `net.minecraft.world.entity.<package>.<Class>`
 
 - One checkbox per observable behaviour, in vanilla terms, with Java names in backticks.
 - Put the exact numbers vanilla uses (priorities, speeds, ranges, chances, tick counts, dimensions) in the item, so it can be checked without reopening the Java.
-- Name inherited behaviour by the class that owns it, because the fix usually belongs on the shared Blazekin type.
+- Name inherited behaviour by the class that owns it, because the fix usually belongs on the shared Puffkin type.
 - Goals: one item per goal registration with priority, class and arguments. Brain mobs: one item per activity and behaviour, with priorities and memories.
 - Synced data: one item per accessor with type and default. NBT: one item per key with type and read default.
 - Tick an item only after checking it in current `main`. Everything else stays open, including things that "probably work".

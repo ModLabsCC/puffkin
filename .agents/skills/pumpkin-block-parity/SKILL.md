@@ -1,37 +1,37 @@
 ---
 name: pumpkin-block-parity
-description: "Implement or fix block behaviour in Blazekin to match vanilla: placement and survival rules, shape and neighbour updates, ticks, interactions, redstone, block entities and drops. Use when adding a block, porting a block class, fixing a block bug, or reviewing a block PR."
+description: "Implement or fix block behaviour in Puffkin to match vanilla: placement and survival rules, shape and neighbour updates, ticks, interactions, redstone, block entities and drops. Use when adding a block, porting a block class, fixing a block bug, or reviewing a block PR."
 ---
 
-# Blazekin block parity
+# Puffkin block parity
 
-Read `AGENTS.md` and the `blazekin-contributing` skill first. This skill adds what is specific to blocks.
+Read `AGENTS.md` and the `puffkin-contributing` skill first. This skill adds what is specific to blocks.
 
 ## Before you start
 
 - Find the vanilla block class and its whole superclass chain. Block behaviour is spread across many small overrides (placement, survival, shape updates, ticks, use, removal, entity contact), and a port that covers only the method from the bug report is usually half done.
-- Find the Blazekin counterpart of each vanilla override on `BlockBehaviour` (in `block/mod.rs`) and check where Blazekin calls it. The names differ from vanilla and some hooks run from more paths than their name suggests.
-- Look at the closest existing block in Blazekin with similar behaviour and follow its registration and structure (`AGENTS.md` lists where blocks and block entities are wired up).
+- Find the Puffkin counterpart of each vanilla override on `BlockBehaviour` (in `block/mod.rs`) and check where Puffkin calls it. The names differ from vanilla and some hooks run from more paths than their name suggests.
+- Look at the closest existing block in Puffkin with similar behaviour and follow its registration and structure (`AGENTS.md` lists where blocks and block entities are wired up).
 - Check whether the block already shares an implementation with others (a block family, a tag-driven behaviour, a shared helper). Extend that instead of adding a separate block.
 
 ## Data first
 
 - Block properties, states, shapes, tags, hardness, loot tables and sounds come from `pumpkin-data`. Do not hardcode them.
 - Use the tags and properties vanilla checks. Survival and placement rules in vanilla are usually a support shape or a tag, and a hand-written list of block types always misses members.
-- If vanilla reads a block property that Blazekin does not extract yet, add it to the Extractor (an access widener or reflection reaches private block settings) and generate it. Hardcode it as a named constant only when the value has stayed the same for years and only a few blocks set it, and say so in the PR.
+- If vanilla reads a block property that Puffkin does not extract yet, add it to `assets/` as described in "Game data and constants" in `AGENTS.md` and generate it. Hardcode it as a named constant only when the value has stayed the same for years and only a few blocks set it, and say so in the PR.
 - State properties are generated per block family. Use the generated property types instead of decoding state ids by hand.
 
 ## Placement and survival
 
-- Port the placement state and the survival check separately, the way vanilla does. Placement decides the initial state; survival decides whether the block can stay. Check whether vanilla branches on clicking a replaceable block (`!context.replacingClickedOnBlock()`, mapped to `OnPlaceArgs::replacing` / `BlockIsReplacing` in Blazekin) when computing facing or half.
+- Port the placement state and the survival check separately, the way vanilla does. Placement decides the initial state; survival decides whether the block can stay. Check whether vanilla branches on clicking a replaceable block (`!context.replacingClickedOnBlock()`, mapped to `OnPlaceArgs::replacing` / `BlockIsReplacing` in Puffkin) when computing facing or half.
 - Survival checks are not only used at placement. The same check usually runs again when a neighbour changes, where the surrounding blocks (including the block itself) are different. Make sure the check is correct in both situations.
-- Support rules compare against the support shape of the neighbouring face. Use Blazekin's face and center support helpers rather than listing block types.
+- Support rules compare against the support shape of the neighbouring face. Use Puffkin's face and center support helpers rather than listing block types.
 - Replacement rules (what a placed block, a fluid or a bucket may replace) follow vanilla's replaceable and solidity checks, not a list of exceptions.
 - Guard neighbour reads across chunk boundaries with `has_chunks_at` when an air result would trigger breaking, spreading or spawning, because `World::get_block_state` returns air for unloaded chunks.
 
 ## Updates and flags
 
-- Shape updates and neighbour updates are different mechanisms in vanilla. Port each to the matching Blazekin hook, and keep the order vanilla uses when both happen.
+- Shape updates and neighbour updates are different mechanisms in vanilla. Port each to the matching Puffkin hook, and keep the order vanilla uses when both happen.
 - Vanilla's `affectNeighborsAfterRemoval` (comparator updates and cleanup on any removal: player break, explosion, tool transform, `/setblock`) maps to `on_state_replaced`, not `broken()` (which only runs when a player breaks the block).
 - `BlockFlags` values do not match vanilla's bit values one to one. Translate vanilla's flags by meaning, not by number. Getting a flag wrong silently changes drops, neighbour updates or client sync.
 - Scheduled ticks and random ticks are separate. Keep the delays vanilla uses, and reschedule where vanilla reschedules, including after an action that can be cancelled.
@@ -75,7 +75,7 @@ Read `AGENTS.md` and the `blazekin-contributing` skill first. This skill adds wh
 
 ## Review
 
-Run the four passes from `blazekin-contributing`. For blocks, pay extra attention to:
+Run the four passes from `puffkin-contributing`. For blocks, pay extra attention to:
 
 - Every place the changed hook is called from, not just placement.
 - Shared helpers for support, replacement or flags: every other block that uses them.

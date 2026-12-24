@@ -1,6 +1,6 @@
 # Profiling
 
-Blazekin has a built-in profiler. It says how the server is doing, what uses the time and memory, and on which thread, in which world and in which part of the tick. Reports stay on the machine.
+Puffkin has a built-in profiler. It says how the server is doing, what uses the time and memory, and on which thread, in which world and in which part of the tick. Reports stay on the machine.
 
 ## On a running server
 
@@ -20,7 +20,7 @@ All commands need operator level 4 or the permission `pumpkin:command.profiler`.
 
 Each recording writes three files to `profiles/`: an HTML page with a flame graph, a Markdown summary and JSON for tools.
 
-The server also records a profile by itself when ticks take longer than the tick rate allows for five seconds. These files end in `-lag`. The `[profiler]` section of `blazekin.toml` turns this off or changes its length, the pause between two recordings and how many are kept.
+The server also records a profile by itself when ticks take longer than the tick rate allows for five seconds. These files end in `-lag`. The `[profiler]` section of `puffkin.toml` turns this off or changes its length, the pause between two recordings and how many are kept.
 
 ## Automated runs
 
@@ -30,10 +30,10 @@ The server also records a profile by itself when ticks take longer than the tick
 export CARGO_PROFILE_PROFILING_LTO=false CARGO_PROFILE_PROFILING_CODEGEN_UNITS=16
 cargo build --profile profiling -p pumpkin
 cargo run --release -p pumpkin-perf -- run \
-  --server target/profiling/blazekin --workload mobs
+  --server target/profiling/puffkin --workload mobs
 ```
 
-On Windows the binary is `target/profiling/blazekin.exe`.
+On Windows the binary is `target/profiling/puffkin.exe`.
 
 | Workload | Load |
 | --- | --- |
@@ -49,8 +49,8 @@ To find out whether a change helped, build both versions with the same profile a
 
 ```sh
 cargo run --release -p pumpkin-perf -- compare \
-  --base ../before/target/profiling/blazekin \
-  --candidate target/profiling/blazekin --workload mobs
+  --base ../before/target/profiling/puffkin \
+  --candidate target/profiling/puffkin --workload mobs
 ```
 
 This alternates the builds, six runs each by default, and takes about eight minutes. Keep the machine idle. Both builds must include `/profiler`.
@@ -70,4 +70,4 @@ The command exits with an error and lists the reasons when a result is not valid
 
 Sampling works on Windows and Linux with x86-64 and on Linux with arm64. Other systems have all commands except the sampled recordings.
 
-Windows keeps function names in a separate file. For a downloaded release, put the matching `.pdb` next to the server and name it `blazekin.pdb`. The report says when names are missing. Loading this file for the first report takes a few seconds and keeps up to about 1 GiB of RAM in use until the server restarts.
+Windows keeps function names in a separate file. For a downloaded release, put the matching `.pdb` next to the server and name it `puffkin.pdb`. The report says when names are missing. Loading this file for the first report takes a few seconds and keeps up to about 1 GiB of RAM in use until the server restarts.

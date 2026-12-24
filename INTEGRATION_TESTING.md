@@ -1,8 +1,8 @@
-# Testing Blazekin
+# Testing Puffkin
 
 ## Vanilla parity checks
 
-For changes to mechanics, start with a small deterministic scenario. This workflow draws on [Soulshale's parity tests](https://github.com/hthoene/soulshale/blob/f904556d085647f86f3bb1dbb3856ea5908ca675/docs/development.md#parity-tests). Blazekin's [recorder and replay runner](tools/parity/README.md) compares block ticks, inventory transfers, text displays, item displays, block displays and interaction entities with vanilla. The fixed cases run without Java after building the Rust example.
+For changes to mechanics, start with a small deterministic scenario. This workflow draws on [Soulshale's parity tests](https://github.com/hthoene/soulshale/blob/f904556d085647f86f3bb1dbb3856ea5908ca675/docs/development.md#parity-tests). Puffkin's [recorder and replay runner](tools/parity/README.md) compares block ticks, inventory transfers, text displays, item displays, block displays and interaction entities with vanilla. The fixed cases run without Java after building the Rust example.
 
 ```sh
 cargo build --locked -p pumpkin-core --example parity_replay
@@ -24,12 +24,12 @@ cargo test --locked -p pumpkin-world --lib no_blend_no_beard_surface_13579_minus
 **Gameplay.** The [activator rail test](crates/pumpkin-core/src/server/builtin_test_functions/rails_and_fluids_extended.rs) places ten rails and powers the first. After one idle tick it expects the ninth rail to be powered and the tenth to be off. This tests the distance boundary. A change to propagation timing also needs observations before and after that check.
 
 ```sh
-cargo run --locked --bin blazekin -- --tests pumpkin:activator_rail_deenergizes_beyond_8_blocks --verify
+cargo run --locked --bin puffkin -- --tests pumpkin:activator_rail_deenergizes_beyond_8_blocks --verify
 ```
 
 ### Compare a new scenario
 
-1. Record the vanilla version, dimension, seed, starting state and input schedule. Match difficulty, gamerules and loaded chunks. Use a disposable world. Keep the reference independent of Blazekin.
+1. Record the vanilla version, dimension, seed, starting state and input schedule. Match difficulty, gamerules and loaded chunks. Use a disposable world. Keep the reference independent of Puffkin.
 2. Apply the same inputs to the reference, starting revision and candidate. For timing changes, align tick zero with the first input and compare ordered events and state after each tick. For persistence, repeat after saving and reopening.
 3. At the first difference, retain the input, tick, expected value and actual value. Reduce the case to a focused regression test. Repeat nondeterministic cases before attributing a difference to the change.
 4. Record the source version and scenario alongside new reference data. Recapture from vanilla when inputs or the target version change. Review differences before updating expectations.
@@ -46,7 +46,7 @@ Minecraft has a built-in GameTest system. It places a test structure in the worl
 
 Block based tests use redstone and test blocks inside a saved structure. [This video on test blocks](https://www.youtube.com/watch?v=6elLSg0y7X4) shows the in-game controls.
 
-1. Join a Blazekin server as an operator in Creative mode. Run `/test create pumpkin:redstone_example 5 4 5` to make a test area and a test instance block. Build the behavior you want to check inside the area.
+1. Join a Puffkin server as an operator in Creative mode. Run `/test create pumpkin:redstone_example 5 4 5` to make a test area and a test instance block. Build the behavior you want to check inside the area.
 2. Get test blocks with `/give @s minecraft:test_block`. Place exactly one in **START** mode. It emits a one-tick redstone pulse when the test begins. Wire the expected outcome to a test block in **ACCEPT** mode and any incorrect outcome to one in **FAIL** mode. A **LOG** block can record a message when powered. Set each block's mode and optional message in its in-game screen. Include at least one ACCEPT block; the test times out if none receives power.
 3. Use the test instance block's **Save** action. It writes `pumpkin:redstone_example` to `<world>/generated/pumpkin/structure/redstone_example.nbt`. Copy that file to `assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/structure/redstone_example.nbt`.
 4. Create `assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance/redstone_example.json`:
@@ -128,15 +128,15 @@ cargo run --locked -p pumpkin-codegen -- test_instance test_environment test_fun
 If you changed Rust code, run `cargo fmt --all` and the affected crates' Clippy and test checks. Build the server and run the new GameTest from the repository root, using its test instance ID:
 
 ```bash
-cargo run --bin blazekin -- --tests "pumpkin:stone_example"
+cargo run --bin puffkin -- --tests "pumpkin:stone_example"
 ```
 
-For the block based example, run `cargo run --bin blazekin -- --tests "pumpkin:redstone_example"`. You can also run `/test run pumpkin:redstone_example` in a server.
+For the block based example, run `cargo run --bin puffkin -- --tests "pumpkin:redstone_example"`. You can also run `/test run pumpkin:redstone_example` in a server.
 
 Use `*` in a selector to run a group of tests. For example, this command runs tests whose IDs start with `pumpkin:redstone_`:
 
 ```bash
-cargo run --bin blazekin -- --tests "pumpkin:redstone_*" --packs assets/tests/worldgen-datapacks
+cargo run --bin puffkin -- --tests "pumpkin:redstone_*" --packs assets/tests/worldgen-datapacks
 ```
 
 The `--packs` folder holds a datapack that gives the tests an empty world. Without it, the server generates terrain around every test and large runs take many times longer.
@@ -144,7 +144,7 @@ The `--packs` folder holds a datapack that gives the tests an empty world. Witho
 A test marked `manual_only`, such as the `pumpkin:redstone_observer_clock_bench` benchmark, only runs when it is selected by its full ID. Run all tests that are not marked `manual_only` by leaving the selector empty:
 
 ```bash
-cargo run --bin blazekin -- --tests --packs assets/tests/worldgen-datapacks
+cargo run --bin puffkin -- --tests --packs assets/tests/worldgen-datapacks
 ```
 
 You can also run `/test run pumpkin:stone_example` in a server.
@@ -155,11 +155,11 @@ You can also run `/test run pumpkin:stone_example` in a server.
 
 ### Why can't the server find my test?
 
-The test instance data is embedded in the Blazekin binary through code generation. If you add or change a test instance JSON file or a saved structure, regenerate the data and rebuild the server. Check that the JSON file name matches the test ID in the command. For a block based test, check that `structure` matches the NBT path and that the saved structure contains START and ACCEPT blocks. For a function test, check that `function` matches the registered function ID.
+The test instance data is embedded in the Puffkin binary through code generation. If you add or change a test instance JSON file or a saved structure, regenerate the data and rebuild the server. Check that the JSON file name matches the test ID in the command. For a block based test, check that `structure` matches the NBT path and that the saved structure contains START and ACCEPT blocks. For a function test, check that `function` matches the registered function ID.
 
 ```bash
 cargo run --locked -p pumpkin-codegen -- test_instance test_environment test_function structure_template
-cargo build --bin blazekin
+cargo build --bin puffkin
 ```
 
 ### When must I regenerate the test data?

@@ -1,11 +1,11 @@
-# Contributing to Blazekin
+# Contributing to Puffkin
 
-ModLabsCC develops Blazekin entirely with AI. Agents can take a change from investigation through implementation, testing and review. We evaluate each change on correctness, performance, compatibility and evidence. No separate authorship labels, model declarations or manual handoff are required.
+ModLabsCC develops Puffkin entirely with AI. Agents can take a change from investigation through implementation, testing and review. We evaluate each change on correctness, performance, compatibility and evidence. No separate authorship labels, model declarations or manual handoff are required.
 
 ## Workflow
 
-1. Read [AGENTS.md](AGENTS.md) and the [Blazekin development skill](.agents/skills/blazekin-contributing/SKILL.md). Check the current branch and preserve unrelated edits.
-2. Keep code, discussions and reports in the private Blazekin repository. Use `origin/main` as the default base. Pumpkin is a reference for inherited code and comparative benchmarks.
+1. Read [AGENTS.md](AGENTS.md) and the [Puffkin development skill](.agents/skills/puffkin-contributing/SKILL.md). Check the current branch and preserve unrelated edits.
+2. Keep code, discussions and reports in the private Puffkin repository. Use `origin/main` as the default base. Pumpkin is a reference for inherited code and comparative benchmarks.
 3. Make focused changes. Use signed, scoped conventional commits. Push, open a PR or update issues only as authorized by the task. Follow repository permissions and branch protections.
 4. Report what changed, how it was verified and which risks remain. Distinguish automated tests, bot sessions and real-client observations. Include relevant captures when available.
 
@@ -20,7 +20,7 @@ For performance changes, use [reproducible benchmarks](benchmarks/README.md). In
 
 ### Mob AI
 
-Mob AI uses goals, selectors, navigation and movement controls, or the Brain's sensors, memories and behaviors. Start with the closest existing implementation and check the official source for the Minecraft version Blazekin targets, including superclass methods and navigation or control overrides. Preserve vanilla's behavior, ordering and side effects. The Rust implementation does not have to use the same internal design as Java.
+Mob AI uses goals, selectors, navigation and movement controls, or the Brain's sensors, memories and behaviors. Start with the closest existing implementation and check the official source for the Minecraft version Puffkin targets, including superclass methods and navigation or control overrides. Preserve vanilla's behavior, ordering and side effects. The Rust implementation does not have to use the same internal design as Java.
 
 #### Behavior and lifecycle
 
