@@ -91,6 +91,9 @@ pub struct BukkitConfig {
     /// Whether to load `.jar` plugins. Java only starts when there is at least one.
     #[toml(default = Self::default().enabled)]
     pub enabled: bool,
+    /// Whether to run `.jar` plugins without Java when all of them can be converted to Wasm.
+    #[toml(default = Self::default().convert)]
+    pub convert: bool,
     /// Whether to download the Open Bukkit Layer into `plugins/openbukkit` when a `.jar` plugin needs it.
     #[toml(default = Self::default().download_layer)]
     pub download_layer: bool,
@@ -104,6 +107,7 @@ impl Default for BukkitConfig {
     fn default() -> Self {
         Self {
             enabled: true,
+            convert: true,
             download_layer: true,
             download_minecraft: true,
         }

@@ -10,6 +10,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+puffkin-jar.workspace = true
 pumpkin-command.workspace = true
 pumpkin-config.workspace = true
 pumpkin-core.workspace = true
@@ -18,6 +19,7 @@ pumpkin-inventory.workspace = true
 pumpkin-nbt.workspace = true
 pumpkin-protocol = { workspace = true, features = ["default"] }
 pumpkin-util.workspace = true
+pumpkin-wasm-host.workspace = true
 pumpkin-world.workspace = true
 soulshale-abi.workspace = true
 soulshale-nbt.workspace = true
@@ -27,6 +29,7 @@ arc-swap.workspace = true
 bytes.workspace = true
 flate2.workspace = true
 log.workspace = true
+rayon.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

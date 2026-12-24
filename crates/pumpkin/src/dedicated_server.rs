@@ -138,6 +138,7 @@ pub async fn run(options: DedicatedServerOptions) {
     let native_wit_loader = Arc::new(wasm_loader.native_wit_loader());
     let bukkit_loader = Arc::new(BukkitPluginLoader::new(
         config.advanced.plugins.bukkit.clone(),
+        Arc::clone(&wasm_loader),
     ));
     let plugin_loaders: Vec<Arc<dyn PluginLoader>> =
         vec![wasm_loader, native_wit_loader, bukkit_loader];

@@ -1,0 +1,69 @@
+5
+
+7
+Lazy static 
+java.lang.ExceptionInInitializerError java.lang.NumberFormatException
+java.lang.NoClassDefFoundError java.lang.ExceptionInInitializerErrorCould not initialize class Language$Bad
+Base.a Base.init Base() hook0 Derived.b Derived() 
+2 3 defaultbasederived
+6
+
+Other+NamedNamed
+9zz
+6
+0 0fr0r01fe2f3fe -101
+545 0fe1fr1r12f3fe -101
+883 0fe1fe2fr2r23fe 1001
+662 0fe1fe2f3fr3r3 2003
+867 0fe1fe2f3fe 3001
+549 0fe1fe2f3fe 3021
+650 0fe1fe2f3fe -101
+740 0f 1201
+740 0fe1fe2f3fe -101
+740 0fe1fe2f3early -101
+740 0fe1fe2f3fe -101
+740 0fe1fe2f3fe -101
+java.lang.RuntimeException: body 1java.lang.IllegalStateException: closing
+opena openbad body closebad closea 
+280 6
+5
+PLUS+13Language$Op$1Language$Op
+TIMES*42Language$Op$2Language$Op
+locked 
+Mixed[b=1, c=c, d=2.5, f=1.5, l=1099511627776, z=true, s=s, a=null] 1605144830 truefalseEmpty[]0true
+66 [3, 12, 3]2
+c -128 -25536trued100
+-1
+20deep10esb13default44t
+4.5
+true
+true
+5.0
+int1
+long2
+number3
+number4
+char99
+strings
+null!
+array1
+op+
+num3
+number3
+number4
+true
+p
+t
+t
+1
+2
+3
+4
+6
+true
+cast
+npe
+npe2
+java.lang.NegativeArraySizeException: -1
+falsefalse337591231c4
+642853071429

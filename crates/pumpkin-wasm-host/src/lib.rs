@@ -238,26 +238,29 @@ impl PluginLoader for NativeWitPluginLoader {
     }
 }
 
-impl PluginLoader for WasmPluginLoader {
-    fn load<'a>(&'a self, path: &'a Path) -> PluginLoadFuture<'a> {
-        Box::pin(async {
-            let path = path.to_owned();
+impl WasmPluginLoader {
+    /// Loads a plugin the server made itself, from the file at `path`.
+    pub fn load_made<'a>(&'a self, path: &'a Path, bytes: &'a [u8]) -> PluginLoadFuture<'a> {
+        self.load_bytes(path, bytes, false)
+    }
 
+    fn load_bytes<'a>(
+        &'a self,
+        path: &'a Path,
+        bytes: &'a [u8],
+        verify_signature: bool,
+    ) -> PluginLoadFuture<'a> {
+        Box::pin(async move {
             let spawner = Arc::new(TokioSpawner::new(tokio::runtime::Handle::current()));
             let runtime = PluginRuntime::new(
-                &path,
+                path,
                 self.legacy_sync_reentry.clone(),
                 Arc::clone(&self.task_scheduler),
                 spawner,
             )
             .map_err(|error| LoaderError::WasmInitializationError(Box::new(error)))?;
-            let bytes = tokio::fs::read(&path).await.map_err(|error| {
-                LoaderError::WasmInitializationError(Box::new(PluginInitError::FileReadFailed(
-                    error,
-                )))
-            })?;
             let (plugin, metadata) = runtime
-                .init_plugin(&path, &bytes, self.verify_signatures)
+                .init_plugin(path, bytes, verify_signature)
                 .await
                 .map_err(|error| LoaderError::WasmInitializationError(Box::new(error)))?;
 
@@ -269,9 +272,22 @@ impl PluginLoader for WasmPluginLoader {
             Ok((
                 Arc::new(WasmPluginHandle(plugin)) as Arc<dyn CorePlugin>,
                 metadata,
-                Box::new(HashedPluginData::new(&bytes, Box::new(language)))
+                Box::new(HashedPluginData::new(bytes, Box::new(language)))
                     as Box<dyn Any + Send + Sync>,
             ))
+        })
+    }
+}
+
+impl PluginLoader for WasmPluginLoader {
+    fn load<'a>(&'a self, path: &'a Path) -> PluginLoadFuture<'a> {
+        Box::pin(async move {
+            let bytes = tokio::fs::read(path).await.map_err(|error| {
+                LoaderError::WasmInitializationError(Box::new(PluginInitError::FileReadFailed(
+                    error,
+                )))
+            })?;
+            self.load_bytes(path, &bytes, self.verify_signatures).await
         })
     }
 

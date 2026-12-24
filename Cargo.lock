@@ -3177,6 +3177,7 @@ dependencies = [
  "flate2",
  "libc",
  "log",
+ "puffkin-jar",
  "pumpkin-command",
  "pumpkin-config",
  "pumpkin-core",
@@ -3185,7 +3186,9 @@ dependencies = [
  "pumpkin-nbt",
  "pumpkin-protocol",
  "pumpkin-util",
+ "pumpkin-wasm-host",
  "pumpkin-world",
+ "rayon",
  "reqwest",
  "serde",
  "serde_json",
@@ -3199,6 +3202,18 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+ "zip",
+]
+
+[[package]]
+name = "puffkin-jar"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "flate2",
+ "wasm-encoder 0.264.0",
+ "wasmtime",
+ "wit-component 0.264.0",
+ "wit-parser 0.264.0",
  "zip",
 ]
 
@@ -5783,6 +5798,7 @@ dependencies = [
  "once_cell",
  "postcard",
  "pulley-interpreter",
+ "rayon",
  "rustix",
  "semver",
  "serde",

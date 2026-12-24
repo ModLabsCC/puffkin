@@ -1,7 +1,8 @@
 //! Runs Bukkit, Spigot and Paper plugins on the Open Bukkit Layer.
 //!
 //! The layer is one native plugin that starts a Java runtime and implements the Bukkit API on the
-//! server functions this crate provides. Nothing is started without a `.jar` plugin.
+//! server functions this crate provides. Nothing is started without a `.jar` plugin, or when all of
+//! them can be converted to Wasm.
 
 use std::{
     any::Any,
@@ -17,9 +18,10 @@ use pumpkin_core::plugin::{
     Context, Plugin, PluginFuture, PluginMetadata,
     loader::{LoaderError, PluginLoadFuture, PluginLoader, PluginUnloadFuture},
 };
+use pumpkin_wasm_host::WasmPluginLoader;
 use tokio::sync::Mutex;
 
-use crate::{bridge::Bridge, manifest::Manifest};
+use crate::{bridge::Bridge, converted::Converted, manifest::Manifest};
 
 mod access;
 mod advancements;
@@ -30,6 +32,7 @@ mod chunks;
 mod client;
 mod commands;
 mod convert;
+mod converted;
 mod data_values;
 mod dispatch;
 mod drafts;
@@ -58,21 +61,59 @@ mod world;
 mod world_events;
 mod worlds;
 
-/// Loads `.jar` plugins. They share one Java runtime, which their first `on_load` starts.
+/// Loads `.jar` plugins. They share one Java runtime, which their first `on_load` starts, unless
+/// all of them run converted.
 pub struct BukkitPluginLoader {
     layer: Arc<Layer>,
+    wasm: Arc<WasmPluginLoader>,
+    /// Set by the first jar, for all of them.
+    converted: Mutex<Option<Converted>>,
+    /// Whether a jar was loaded for Java.
+    needs_java: AtomicBool,
 }
 
 impl BukkitPluginLoader {
     #[must_use]
-    pub fn new(config: BukkitConfig) -> Self {
+    pub fn new(config: BukkitConfig, wasm: Arc<WasmPluginLoader>) -> Self {
         Self {
+            wasm,
+            converted: Mutex::new(None),
+            needs_java: AtomicBool::new(false),
             layer: Arc::new(Layer {
                 config,
                 state: Mutex::new(State::Idle),
             }),
         }
     }
+}
+
+impl BukkitPluginLoader {
+    /// The jar as a Wasm plugin, or nothing when the jars run on Java.
+    async fn convert(&self, jar: &Path) -> Result<Option<Vec<u8>>, LoaderError> {
+        let mut converted = self.converted.lock().await;
+        let old = converted.take();
+        let jar = jar.to_owned();
+        let work = move || {
+            let jar = match converted::full_path(&jar) {
+                Ok(jar) => jar,
+                Err(e) => return (old, Err(e.to_string())),
+            };
+            let mut converted = old.unwrap_or_else(|| Converted::folder_of(&jar));
+            let wasm = converted.take(&jar);
+            (Some(converted), wasm)
+        };
+        let (new, wasm) = tokio::task::spawn_blocking(work)
+            .await
+            .map_err(|e| LoaderError::RuntimeError(e.to_string()))?;
+        *converted = new;
+        drop(converted);
+        wasm.map_err(LoaderError::RuntimeError)
+    }
+}
+
+fn is_jar(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("jar"))
 }
 
 struct Layer {
@@ -144,6 +185,12 @@ impl PluginLoader for BukkitPluginLoader {
                     "Bukkit plugins are off (plugins.bukkit.enabled)".into(),
                 ));
             }
+            if self.layer.config.convert
+                && let Some(wasm) = self.convert(path).await?
+            {
+                return self.wasm.load_made(path, &wasm).await;
+            }
+            self.needs_java.store(true, Ordering::Relaxed);
             let jar = path.to_owned();
             let manifest = tokio::task::spawn_blocking(move || Manifest::read(&jar))
                 .await
@@ -170,8 +217,7 @@ impl PluginLoader for BukkitPluginLoader {
     }
 
     fn can_load(&self, path: &Path) -> bool {
-        path.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("jar"))
+        is_jar(path)
     }
 
     fn unload(&self, _data: Box<dyn Any + Send + Sync>) -> PluginUnloadFuture<'_> {
@@ -180,7 +226,7 @@ impl PluginLoader for BukkitPluginLoader {
 
     /// A process can start Java only once.
     fn can_unload(&self) -> bool {
-        false
+        !self.needs_java.load(Ordering::Relaxed)
     }
 }
 

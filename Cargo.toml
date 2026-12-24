@@ -6,6 +6,7 @@ members = [
     "crates/pumpkin-api-macros",
     "crates/pumpkin-auth",
     "crates/puffkin-bukkit",
+    "crates/puffkin-jar",
     "crates/pumpkin-codecs",
     "crates/pumpkin-command",
     "crates/pumpkin-config",
@@ -256,6 +257,7 @@ proc-macro2 = { version = "1.0", default-features = false, features = [
 pumpkin-auth = { path = "crates/pumpkin-auth", default-features = false }
 pumpkin-codecs = { path = "crates/pumpkin-codecs", default-features = false }
 puffkin-bukkit = { path = "crates/puffkin-bukkit", default-features = false }
+puffkin-jar = { path = "crates/puffkin-jar", default-features = false }
 pumpkin-command = { path = "crates/pumpkin-command", default-features = false }
 pumpkin-config = { path = "crates/pumpkin-config", default-features = false }
 pumpkin-core = { path = "crates/pumpkin-core", default-features = false }
@@ -355,7 +357,8 @@ wasmtime = { version = "51.0.1", default-features = false, features = [
     "cache",
     "cranelift",
     "gc",
-    "gc-drc",
+    "gc-copying",
+    "parallel-compilation",
     "threads",
     "std",
 ] }

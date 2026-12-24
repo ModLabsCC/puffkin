@@ -1,0 +1,368 @@
+0|||||true|0|||-||||!
+0 0 0 true truetruetrue 0 0 -1-1-1
+-1 -1 -1 false falsefalsefalse -1 -1 -1-1-1
+-1 -11 -11 false falsefalsefalse -1 -1 -1-1-1
+-1 -10 -10 false falsefalsefalse -1 -1 -1-1-1
+-1 -12 -12 false falsefalsefalse -1 -1 -1-1-1
+-1 -8 -8 false falsefalsefalse -1 -1 -1-1-1
+-1 -10 -10 false falsefalsefalse -1 -1 -1-1-1
+-1 -12 -12 false falsefalsefalse -1 -1 -1-1-1
+-1 -6 -6 false falsefalsefalse -1 -1 -1-1-1
+-1 -3 -3 false falsefalsefalse -1 -1 -1-1-1
+-1 -15 -15 false falsefalsefalse -1 -1 -1-1-1
+-1 -6 -6 false falsefalsefalse -1 -1 -1-1-1
+-1 -3 -3 false falsefalsefalse -1 -1 -1-1-1
+-1 -7 -7 false falsefalsefalse -1 -1 -1-1-1
+
+1|A|a|a|a|false|97|X|<a>|-a-|a|a|aaa|a!
+1 1 1 false truetruetrue 0 1 -10-1
+0 0 0 true truetruetrue 0 0 -10-1
+1 25 -7 false falsefalsefalse -1 -1 -10-1
+1 65 65 false falsefalsefalse -1 -1 -10-1
+-1 -99 -131 false falsefalsefalse -1 -1 -10-1
+-1 -816 -848 false falsefalsefalse -1 -1 -10-1
+-1 -207 -8 false falsefalsefalse -1 -1 -10-1
+-1 -4 -4 false falsefalsefalse -1 -1 -10-1
+-1 -5 -5 false falsefalsefalse -1 -1 -10-1
+-1 -2 -2 false falsefalsefalse -1 -1 -10-1
+1 12 -20 false falsefalsefalse -1 -1 -10-1
+-1 -8098 -8098 false falsefalsefalse -1 -1 -10-1
+1 97 97 false falsefalsefalse -1 -1 -10-1
+-1 -64160 -64160 false falsefalsefalse -1 -1 -10-1
+2L---ltrue
+11|HELLO WORLD|hello world|Hello World|Hello World|false|-862545276|Hello World|Hello World|-H-e-l-l-o- -W-o-r-l-d-|Hello World|dlroW olleH|Hello WorldHello WorldHello World|Hello World!
+1 11 11 false truetruetrue 0 11 -1-1-1
+-1 -25 7 false falsefalsefalse -1 -1 -1-1-1
+0 0 0 true truetruetrue 0 0 -1-1-1
+1 40 72 false falsefalsefalse -1 -1 -1-1-1
+-1 -124 -124 false falsefalsefalse -1 -1 -1-1-1
+-1 -841 -841 false falsefalsefalse -1 -1 -1-1-1
+-1 -232 -1 false falsefalsefalse -1 -1 -1-1-1
+-1 -29 3 false falsefalsefalse -1 -1 -1-1-1
+-1 -25 7 false falsefalsefalse -1 -1 -1-1-1
+-1 -25 7 false falsefalsefalse -1 -1 -1-1-1
+-1 -13 -13 false falsefalsefalse -1 -1 -1-1-1
+-1 -8123 -8091 false falsefalsefalse -1 -1 -1-1-1
+1 72 104 false falsefalsefalse -1 -1 -1-1-1
+-1 -64185 -64153 false falsefalsefalse -1 -1 -1-1-1
+1L--U-true2L---ltrue2L---ltrue2L---ltrue2L---ltrue12--W--false1L--U-true2L---ltrue2L---ltrue2L---ltrue2L---ltrue
+10|  PADDED\u0009
+|  padded\u0009
+|padded|padded|false|1070679985|  pXdded\u0009
+|  p<a>dded\u0009
+|- - -p-a-d-d-e-d-\u0009-
+-|  padded\u0009
+|
+\u0009deddap  |  padded\u0009
+  padded\u0009
+  padded\u0009
+|  padded\u0009
+!
+1 10 10 false truetruetrue 0 10 33-1
+-1 -65 -65 false truefalsefalse 3 3 33-1
+-1 -40 -72 false falsefalsefalse -1 -1 33-1
+0 0 0 true truetruetrue 0 0 33-1
+-1 -164 -196 false falsefalsefalse -1 -1 33-1
+-1 -881 -913 false falsefalsefalse -1 -1 33-1
+-1 -272 -73 false falsefalsefalse -1 -1 33-1
+-1 -69 -69 false falsefalsefalse -1 -1 33-1
+-1 -65 -65 false falsefalsefalse -1 -1 33-1
+-1 -65 -65 false falsefalsefalse -1 -1 33-1
+-1 -53 -85 false falsefalsefalse -1 -1 33-1
+-1 -8163 -8163 false falsefalsefalse -1 -1 33-1
+1 32 32 false falsefalsefalse -1 -1 33-1
+-1 -64225 -64225 false falsefalsefalse -1 -1 33-1
+12--W--false12--W--false2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue15--W--false15--W--false
+12|\u00c4\u00d6\u00dc STRASSE \u02bcN|\u00e4\u00f6\u00fc stra\u00dfe \u0149|\u00c4\u00d6\u00dc stra\u00dfe \u0149|\u00c4\u00d6\u00dc stra\u00dfe \u0149|false|1033592885|\u00c4\u00d6\u00dc strX\u00dfe \u0149|\u00c4\u00d6\u00dc str<a>\u00dfe \u0149|-\u00c4-\u00d6-\u00dc- -s-t-r-a-\u00df-e- -\u0149-|\u00c4\u00d6\u00dc stra\u00dfe \u0149|\u0149 e\u00dfarts \u00dc\u00d6\u00c4|\u00c4\u00d6\u00dc stra\u00dfe \u0149\u00c4\u00d6\u00dc stra\u00dfe \u0149\u00c4\u00d6\u00dc stra\u00dfe \u0149|\u00c4\u00d6\u00dc stra\u00dfe \u0149!
+1 12 12 false truetruetrue 0 12 7-1-1
+1 99 131 false truefalsefalse 7 7 7-1-1
+1 124 124 false falsefalsefalse -1 -1 7-1-1
+1 164 196 false falsefalsefalse -1 -1 7-1-1
+0 0 0 true truetruetrue 0 0 7-1-1
+-1 -717 -717 false falsefalsefalse -1 -1 7-1-1
+-1 -108 123 false falsefalsefalse -1 -1 7-1-1
+1 95 127 false falsefalsefalse -1 -1 7-1-1
+1 99 131 false falsefalsefalse -1 -1 7-1-1
+1 99 131 false falsefalsefalse -1 -1 7-1-1
+1 111 111 false falsefalsefalse -1 -1 7-1-1
+-1 -7999 -7967 false falsefalsefalse -1 -1 7-1-1
+1 196 228 false falsefalsefalse -1 -1 7-1-1
+-1 -64061 -64029 false falsefalsefalse -1 -1 7-1-1
+1L--U-true1L--U-true1L--U-true12--W--false2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue12--W--false2L---ltrue
+8|\u0391\u03a3 \u0391\u03a3\u0391 \u03a3|\u03b1\u03c2 \u03b1\u03c3\u03b1 \u03c3|\u0391\u03a3 \u0391\u03a3\u0391 \u03a3|\u0391\u03a3 \u0391\u03a3\u0391 \u03a3|false|1173097460|\u0391\u03a3 \u0391\u03a3\u0391 \u03a3|\u0391\u03a3 \u0391\u03a3\u0391 \u03a3|-\u0391-\u03a3- -\u0391-\u03a3-\u0391- -\u03a3-|\u0391\u03a3 \u0391\u03a3\u0391 \u03a3|\u03a3 \u0391\u03a3\u0391 \u03a3\u0391|\u0391\u03a3 \u0391\u03a3\u0391 \u03a3\u0391\u03a3 \u0391\u03a3\u0391 \u03a3\u0391\u03a3 \u0391\u03a3\u0391 \u03a3|\u0391\u03a3 \u0391\u03a3\u0391 \u03a3!
+1 8 8 false truetruetrue 0 8 -1-1-1
+1 816 848 false falsefalsefalse -1 -1 -1-1-1
+1 841 841 false falsefalsefalse -1 -1 -1-1-1
+1 881 913 false falsefalsefalse -1 -1 -1-1-1
+1 717 717 false falsefalsefalse -1 -1 -1-1-1
+0 0 0 true truetruetrue 0 0 -1-1-1
+1 609 840 false falsefalsefalse -1 -1 -1-1-1
+1 812 844 false falsefalsefalse -1 -1 -1-1-1
+1 816 848 false falsefalsefalse -1 -1 -1-1-1
+1 816 848 false falsefalsefalse -1 -1 -1-1-1
+1 828 828 false falsefalsefalse -1 -1 -1-1-1
+-1 -7282 -7250 false falsefalsefalse -1 -1 -1-1-1
+1 913 945 false falsefalsefalse -1 -1 -1-1-1
+-1 -63344 -63312 false falsefalsefalse -1 -1 -1-1-1
+1L--U-true1L--U-true12--W--false1L--U-true1L--U-true1L--U-true12--W--false1L--U-true
+10|\u0130STANBUL I|i\u0307stanbul \u0131|\u0130stanbul \u0131|\u0130stanbul \u0131|false|-1870014324|\u0130stXnbul \u0131|\u0130st<a>nbul \u0131|-\u0130-s-t-a-n-b-u-l- -\u0131-|\u0130stanbul \u0131|\u0131 lubnats\u0130|\u0130stanbul \u0131\u0130stanbul \u0131\u0130stanbul \u0131|\u0130stanbul \u0131!
+1 10 10 false truetruetrue 0 10 33-1
+1 207 8 false truefalsefalse 3 3 33-1
+1 232 1 false falsefalsefalse -1 -1 33-1
+1 272 73 false falsefalsefalse -1 -1 33-1
+1 108 -123 false falsefalsefalse -1 -1 33-1
+-1 -609 -840 false falsefalsefalse -1 -1 33-1
+0 0 0 true truetruetrue 0 0 33-1
+1 203 4 false falsefalsefalse -1 -1 33-1
+1 207 8 false falsefalsefalse -1 -1 33-1
+1 207 8 false falsefalsefalse -1 -1 33-1
+1 219 -12 false falsefalsefalse -1 -1 33-1
+-1 -7891 -8090 false falsefalsefalse -1 -1 33-1
+1 304 105 false falsefalsefalse -1 -1 33-1
+-1 -63953 -64152 false falsefalsefalse -1 -1 33-1
+1L--U-true2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue12--W--false2L---ltrue
+12|EMOJI \ud83d\ude00 POP|emoji \ud83d\ude00 pop|emoji \ud83d\ude00 pop|emoji \ud83d\ude00 pop|false|773263150|emoji \ud83d\ude00 pop|emoji \ud83d\ude00 pop|-e-m-o-j-i- -\ud83d-\ude00- -p-o-p-|emoji \ud83d\ude00 pop|pop \ud83d\ude00 ijome|emoji \ud83d\ude00 popemoji \ud83d\ude00 popemoji \ud83d\ude00 pop|emoji \ud83d\ude00 pop!
+1 12 12 false truetruetrue 0 12 -1-16
+1 4 4 false falsefalsefalse -1 -1 -1-16
+1 29 -3 false falsefalsefalse -1 -1 -1-16
+1 69 69 false falsefalsefalse -1 -1 -1-16
+-1 -95 -127 false falsefalsefalse -1 -1 -1-16
+-1 -812 -844 false falsefalsefalse -1 -1 -1-16
+-1 -203 -4 false falsefalsefalse -1 -1 -1-16
+0 0 0 true truetruetrue 0 0 -1-16
+1 4 4 false falsefalsefalse -1 -1 -1-16
+1 4 4 false falsefalsefalse -1 -1 -1-16
+1 16 -16 false falsefalsefalse -1 -1 -1-16
+-1 -8094 -8094 false falsefalsefalse -1 -1 -1-16
+1 101 101 false falsefalsefalse -1 -1 -1-16
+-1 -64156 -64156 false falsefalsefalse -1 -1 -1-16
+2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue12--W--false19-----false19-----false12--W--false2L---ltrue2L---ltrue2L---ltrue
+6|A,B,,C|a,b,,c|a,b,,c|a,b,,c|false|-1474341460|X,b,,c|<a>,b,,c|-a-,-b-,-,-c-|a,b,,c|c,,b,a|a,b,,ca,b,,ca,b,,c|a,b,,c!
+1 6 6 false truetruetrue 0 6 -10-1
+1 5 5 false truetruefalse 0 0 -10-1
+1 25 -7 false falsefalsefalse -1 -1 -10-1
+1 65 65 false falsefalsefalse -1 -1 -10-1
+-1 -99 -131 false falsefalsefalse -1 -1 -10-1
+-1 -816 -848 false falsefalsefalse -1 -1 -10-1
+-1 -207 -8 false falsefalsefalse -1 -1 -10-1
+-1 -4 -4 false falsefalsefalse -1 -1 -10-1
+0 0 0 true truetruetrue 0 0 -10-1
+-1 -53 -53 false falsefalsefalse -1 -1 -10-1
+1 12 -20 false falsefalsefalse -1 -1 -10-1
+-1 -8098 -8098 false falsefalsefalse -1 -1 -10-1
+1 97 97 false falsefalsefalse -1 -1 -10-1
+-1 -64160 -64160 false falsefalsefalse -1 -1 -10-1
+2L---ltrue24-----false2L---ltrue24-----false24-----false2L---ltrue
+3|AAA|aaa|aaa|aaa|false|96321|XXX|<a><a><a>|-a-a-a-|ba|aaa|aaaaaaaaa|aaa!
+1 3 3 false truetruetrue 0 3 22-1
+1 2 2 false truetruetrue 0 2 22-1
+1 25 -7 false falsefalsefalse -1 -1 22-1
+1 65 65 false falsefalsefalse -1 -1 22-1
+-1 -99 -131 false falsefalsefalse -1 -1 22-1
+-1 -816 -848 false falsefalsefalse -1 -1 22-1
+-1 -207 -8 false falsefalsefalse -1 -1 22-1
+-1 -4 -4 false falsefalsefalse -1 -1 22-1
+1 53 53 false falsefalsefalse -1 -1 22-1
+0 0 0 true truetruetrue 0 0 22-1
+1 12 -20 false falsefalsefalse -1 -1 22-1
+-1 -8098 -8098 false falsefalsefalse -1 -1 22-1
+1 97 97 false falsefalsefalse -1 -1 22-1
+-1 -64160 -64160 false falsefalsefalse -1 -1 22-1
+2L---ltrue2L---ltrue2L---ltrue
+15|UPPER LOWER 123|upper lower 123|UPPER lower 123|UPPER lower 123|false|581064309|UPPER lower 123|UPPER lower 123|-U-P-P-E-R- -l-o-w-e-r- -1-2-3-|UPPER lower 123|321 rewol REPPU|UPPER lower 123UPPER lower 123UPPER lower 123|UPPER lower 123!
+1 15 15 false truetruetrue 0 15 -1-1-1
+-1 -12 20 false falsefalsefalse -1 -1 -1-1-1
+1 13 13 false falsefalsefalse -1 -1 -1-1-1
+1 53 85 false falsefalsefalse -1 -1 -1-1-1
+-1 -111 -111 false falsefalsefalse -1 -1 -1-1-1
+-1 -828 -828 false falsefalsefalse -1 -1 -1-1-1
+-1 -219 12 false falsefalsefalse -1 -1 -1-1-1
+-1 -16 16 false falsefalsefalse -1 -1 -1-1-1
+-1 -12 20 false falsefalsefalse -1 -1 -1-1-1
+-1 -12 20 false falsefalsefalse -1 -1 -1-1-1
+0 0 0 true truetruetrue 0 0 -1-1-1
+-1 -8110 -8078 false falsefalsefalse -1 -1 -1-1-1
+1 85 117 false falsefalsefalse -1 -1 -1-1-1
+-1 -64172 -64140 false falsefalsefalse -1 -1 -1-1-1
+1L--U-true1L--U-true1L--U-true1L--U-true1L--U-true12--W--false2L---ltrue2L---ltrue2L---ltrue2L---ltrue2L---ltrue12--W--false9-D---true9-D---true9-D---true
+6|\u2003WIDE\u00a0|\u2003wide\u00a0|\u2003wide\u00a0|wide\u00a0|false|-1494182390|\u2003wide\u00a0|\u2003wide\u00a0|-\u2003-w-i-d-e-\u00a0-|\u2003wide\u00a0|\u00a0ediw\u2003|\u2003wide\u00a0\u2003wide\u00a0\u2003wide\u00a0|\u2003wide\u00a0!
+1 6 6 false truetruetrue 0 6 -1-1-1
+1 8098 8098 false falsefalsefalse -1 -1 -1-1-1
+1 8123 8091 false falsefalsefalse -1 -1 -1-1-1
+1 8163 8163 false falsefalsefalse -1 -1 -1-1-1
+1 7999 7967 false falsefalsefalse -1 -1 -1-1-1
+1 7282 7250 false falsefalsefalse -1 -1 -1-1-1
+1 7891 8090 false falsefalsefalse -1 -1 -1-1-1
+1 8094 8094 false falsefalsefalse -1 -1 -1-1-1
+1 8098 8098 false falsefalsefalse -1 -1 -1-1-1
+1 8098 8098 false falsefalsefalse -1 -1 -1-1-1
+1 8110 8078 false falsefalsefalse -1 -1 -1-1-1
+0 0 0 true truetruetrue 0 0 -1-1-1
+1 8195 8195 false falsefalsefalse -1 -1 -1-1-1
+-1 -56062 -56062 false falsefalsefalse -1 -1 -1-1-1
+12--W--false2L---ltrue2L---ltrue2L---ltrue2L---ltrue12-----false
+3|\u0000\u0001\u0002|\u0000\u0001\u0002||\u0000\u0001\u0002|false|33|\u0000\u0001\u0002|\u0000\u0001\u0002|-\u0000-\u0001-\u0002-|\u0000\u0001\u0002|\u0002\u0001\u0000|\u0000\u0001\u0002\u0000\u0001\u0002\u0000\u0001\u0002|\u0000\u0001\u0002!
+1 3 3 false truetruetrue 0 3 -1-1-1
+-1 -97 -97 false falsefalsefalse -1 -1 -1-1-1
+-1 -72 -104 false falsefalsefalse -1 -1 -1-1-1
+-1 -32 -32 false falsefalsefalse -1 -1 -1-1-1
+-1 -196 -228 false falsefalsefalse -1 -1 -1-1-1
+-1 -913 -945 false falsefalsefalse -1 -1 -1-1-1
+-1 -304 -105 false falsefalsefalse -1 -1 -1-1-1
+-1 -101 -101 false falsefalsefalse -1 -1 -1-1-1
+-1 -97 -97 false falsefalsefalse -1 -1 -1-1-1
+-1 -97 -97 false falsefalsefalse -1 -1 -1-1-1
+-1 -85 -117 false falsefalsefalse -1 -1 -1-1-1
+-1 -8195 -8195 false falsefalsefalse -1 -1 -1-1-1
+0 0 0 true truetruetrue 0 0 -1-1-1
+-1 -64257 -64257 false falsefalsefalse -1 -1 -1-1-1
+15-----false15-----false15-----false
+7|FI \u01c4 \u01c4 \u1c90|\ufb01 \u01c6 \u01c6 \u10d0|\ufb01 \u01c6 \u01c5 \u10d0|\ufb01 \u01c6 \u01c5 \u10d0|false|1085079036|\ufb01 \u01c6 \u01c5 \u10d0|\ufb01 \u01c6 \u01c5 \u10d0|-\ufb01- -\u01c6- -\u01c5- -\u10d0-|\ufb01 \u01c6 \u01c5 \u10d0|\u10d0 \u01c5 \u01c6 \ufb01|\ufb01 \u01c6 \u01c5 \u10d0\ufb01 \u01c6 \u01c5 \u10d0\ufb01 \u01c6 \u01c5 \u10d0|\ufb01 \u01c6 \u01c5 \u10d0!
+1 7 7 false truetruetrue 0 7 -1-1-1
+1 64160 64160 false falsefalsefalse -1 -1 -1-1-1
+1 64185 64153 false falsefalsefalse -1 -1 -1-1-1
+1 64225 64225 false falsefalsefalse -1 -1 -1-1-1
+1 64061 64029 false falsefalsefalse -1 -1 -1-1-1
+1 63344 63312 false falsefalsefalse -1 -1 -1-1-1
+1 63953 64152 false falsefalsefalse -1 -1 -1-1-1
+1 64156 64156 false falsefalsefalse -1 -1 -1-1-1
+1 64160 64160 false falsefalsefalse -1 -1 -1-1-1
+1 64160 64160 false falsefalsefalse -1 -1 -1-1-1
+1 64172 64140 false falsefalsefalse -1 -1 -1-1-1
+1 56062 56062 false falsefalsefalse -1 -1 -1-1-1
+1 64257 64257 false falsefalsefalse -1 -1 -1-1-1
+0 0 0 true truetruetrue 0 0 -1-1-1
+2L---ltrue12--W--false2L---ltrue12--W--false3L----true12--W--false2L---ltrue
+sub java.lang.StringIndexOutOfBoundsException: Range [2, 1) out of bounds for length 3
+sub2 java.lang.StringIndexOutOfBoundsException: Range [4, 3) out of bounds for length 3
+sub3 bc
+char java.lang.StringIndexOutOfBoundsException: Index 3 out of bounds for length 3
+char2 java.lang.StringIndexOutOfBoundsException: Index -1 out of bounds for length 3
+repeat java.lang.IllegalArgumentException: count is negative: -1
+join a, bx-null
+sb ZZuebc1.5c5null
+sb2 java.lang.StringIndexOutOfBoundsException: Index 3 out of bounds for length 3
+sb3 a
+sb4 axc\u0000\u0000|52
+sb5 java.lang.StringIndexOutOfBoundsException: Range [9, 3) out of bounds for length 3
+sb6 java.lang.StringIndexOutOfBoundsException: Index 5 out of bounds for length 3
+append elxnull
+append2 java.lang.IndexOutOfBoundsException: Range [3, 1) out of bounds for length 5
+int 0 0
+long 0 0
+byte 0 0
+hex 0 0
+double 0 0.0
+int -5 -5
+long -5 -5
+byte -5 -5
+hex -5 -5
+double -5 -5.0
+int +7 7
+long +7 7
+byte +7 7
+hex +7 7
+double +7 7.0
+int 2147483647 2147483647
+long 2147483647 2147483647
+byte 2147483647 java.lang.NumberFormatException: Value out of range. Value:"2147483647" Radix:10
+hex 2147483647 java.lang.NumberFormatException: For input string: "2147483647" under radix 16
+double 2147483647 2.147483647E9
+int 2147483648 java.lang.NumberFormatException: For input string: "2147483648"
+long 2147483648 2147483648
+byte 2147483648 java.lang.NumberFormatException: For input string: "2147483648"
+hex 2147483648 java.lang.NumberFormatException: For input string: "2147483648" under radix 16
+double 2147483648 2.147483648E9
+int -2147483648 -2147483648
+long -2147483648 -2147483648
+byte -2147483648 java.lang.NumberFormatException: Value out of range. Value:"-2147483648" Radix:10
+hex -2147483648 java.lang.NumberFormatException: For input string: "-2147483648" under radix 16
+double -2147483648 -2.147483648E9
+int  java.lang.NumberFormatException: For input string: ""
+long  java.lang.NumberFormatException: For input string: ""
+byte  java.lang.NumberFormatException: For input string: ""
+hex  java.lang.NumberFormatException: For input string: "" under radix 16
+double  java.lang.NumberFormatException: empty String
+int - java.lang.NumberFormatException: For input string: "-"
+long - java.lang.NumberFormatException: For input string: "-"
+byte - java.lang.NumberFormatException: For input string: "-"
+hex - java.lang.NumberFormatException: For input string: "-" under radix 16
+double - java.lang.NumberFormatException: For input string: "-"
+int 1  java.lang.NumberFormatException: For input string: "1 "
+long 1  java.lang.NumberFormatException: For input string: "1 "
+byte 1  java.lang.NumberFormatException: For input string: "1 "
+hex 1  java.lang.NumberFormatException: For input string: "1 " under radix 16
+double 1  1.0
+int 0x1 java.lang.NumberFormatException: For input string: "0x1"
+long 0x1 java.lang.NumberFormatException: For input string: "0x1"
+byte 0x1 java.lang.NumberFormatException: For input string: "0x1"
+hex 0x1 java.lang.NumberFormatException: For input string: "0x1" under radix 16
+double 0x1 java.lang.NumberFormatException: For input string: "0x1"
+int \u0663 3
+long \u0663 3
+byte \u0663 3
+hex \u0663 3
+double \u0663 java.lang.NumberFormatException: For input string: "\u0663"
+int 9223372036854775807 java.lang.NumberFormatException: For input string: "9223372036854775807"
+long 9223372036854775807 9223372036854775807
+byte 9223372036854775807 java.lang.NumberFormatException: For input string: "9223372036854775807"
+hex 9223372036854775807 java.lang.NumberFormatException: For input string: "9223372036854775807" under radix 16
+double 9223372036854775807 9.223372036854776E18
+int -9223372036854775808 java.lang.NumberFormatException: For input string: "-9223372036854775808"
+long -9223372036854775808 -9223372036854775808
+byte -9223372036854775808 java.lang.NumberFormatException: For input string: "-9223372036854775808"
+hex -9223372036854775808 java.lang.NumberFormatException: For input string: "-9223372036854775808" under radix 16
+double -9223372036854775808 -9.223372036854776E18
+int 9223372036854775808 java.lang.NumberFormatException: For input string: "9223372036854775808"
+long 9223372036854775808 java.lang.NumberFormatException: For input string: "9223372036854775808"
+byte 9223372036854775808 java.lang.NumberFormatException: For input string: "9223372036854775808"
+hex 9223372036854775808 java.lang.NumberFormatException: For input string: "9223372036854775808" under radix 16
+double 9223372036854775808 9.223372036854776E18
+int null java.lang.NumberFormatException: Cannot parse null string
+long null java.lang.NumberFormatException: Cannot parse null string
+byte null java.lang.NumberFormatException: Cannot parse null string
+hex null java.lang.NumberFormatException: Cannot parse null string
+int 1.5 java.lang.NumberFormatException: For input string: "1.5"
+long 1.5 java.lang.NumberFormatException: For input string: "1.5"
+byte 1.5 java.lang.NumberFormatException: For input string: "1.5"
+hex 1.5 java.lang.NumberFormatException: For input string: "1.5" under radix 16
+double 1.5 1.5
+-2.000802392037309E-24 88.258385 694.24 9018696937790626762 wsywt8
+3.639188885513806E-120 714.1112 915.92 -338626776287101534 -206051482
+-1.9310242290272195E-94 826.49347 922.48 492517388825895558 k5sqs7
+-4.892080522577317E-90 897.47406 171.0 -8861539591678998771 25992594
+5.971909828251319E177 783.82367 312.16 1598844844132223951 590906191
+7.23439250889181E-244 292.41443 150.89 -2330016217193302684 13242412220300
+2.5610708049656906E-166 358.89978 395.78 -4993034361442571163 -434130252341
+7.608116897660198E-192 339.6765 414.32 5219507268955192680 1f3d80da
+1.842755856178954E248 917.12744 776.85 7692368149292570886 -1100101000111110111110000100001
+5.223561249820216E-217 118.14582 334.71 -6752814186483657769 2hb17g89
+-1506543943
+0 0 0.0 0.0 0.0 0.0 0.0 0 0 0.0 0.0 0.0 0.0 0 0 \u00000
+0 0 -0.0 -0.0 -0.0 0.0 -0.0 0 0 -0.0 -0.0 -0.0 -0.0 -2147483648 -1 \u00000
+1 1 0.0 1.0 0.0 0.5 1.0 0 0 0.5 0.7071067811865476 0.5 0.0 1071644672 1 \u00000
+2 2 1.0 2.0 2.0 1.5 1.0 1 1 1.5 1.224744871391589 1.5 0.0 1073217536 1 \u00011
+3 3 2.0 3.0 2.0 2.5 1.0 2 2 2.5 1.5811388300841898 2.5 0.0 1074003968 1 \u00022
+0 0 -1.0 -0.0 -0.0 0.5 -1.0 0 0 -0.5 NaN -0.0 -0.5 -1075838976 -1 \u00000
+-1 -1 -2.0 -1.0 -2.0 1.5 -1.0 -1 -1 -1.5 NaN -0.0 -1.5 -1074266112 -1 \uffff-1
+-2 -2 -3.0 -2.0 -2.0 2.5 -1.0 -2 -2 -2.5 NaN -0.0 -2.5 -1073479680 -1 \ufffe-2
+1000000000000000000 2147483647 1.0E18 1.0E18 1.0E18 1.0E18 1.0 2147483647 1000000000000000000 1.0E18 1.0E9 1.0E18 0.0 618989933 1 \uffff-1
+0 1 0.0 1.0 0.0 0.49999999999999994 1.0 0 0 0.5 0.7071067811865475 0.49999999999999994 0.0 -1071644672 1 \u00000
+0 0 NaN NaN NaN NaN NaN 0 0 NaN NaN NaN NaN 2146959360 1 \u00000
+-9223372036854775808 -2147483648 -Infinity -Infinity -Infinity Infinity -1.0 -2147483648 -9223372036854775808 -Infinity NaN -0.0 -Infinity -1048576 -1 \u00000
+4503599627370498 2147483647 4.503599627370498E15 4.503599627370498E15 4.503599627370498E15 4.503599627370498E15 1.0 2147483647 4503599627370498 4.5035996E15 6.710886400000001E7 4.503599627370498E15 0.0 1127219202 1 \uffff-1
+0 0 0.0 1.0 0.0 1.0E-9 1.0 0 0 1.0E-9 3.1622776601683795E-5 1.0E-9 0.0 -700974946 1 \u00000
+0 0 0 0 0 32 64 0 0 0 0 0 0 0 0 -1 0 0 000
+1 1 1 1 1 31 0 1 1 16777216 1 -1 0 0 2 -1 32 1 111
+ffffffff 11111111111111111111111111111111 37777777777 ffffffffffffffff 32 0 0 -2147483648 1 -1 4 0 -1 536870911 -2 1 -1 1 -1-165535
+7 111 7 7 3 29 0 4 1 117440512 2 -3 0 0 14 1 224 7 777
+fffffff9 11111111111111111111111111111001 37777777771 fffffffffffffff9 30 0 0 -2147483648 1 -100663297 3 2 -1 536870911 -14 1 -193 7 -7-765529
+ff 11111111 377 ff 8 24 0 128 1 -16777216 0 -85 31 31 510 1 8160 255 -1255255
+7fffffff 1111111111111111111111111111111 17777777777 7fffffff 31 1 0 1073741824 1 -129 2 -715827883 268435455 268435455 -2 1 -17 2147483647 -1-165535
+80000000 10000000000000000000000000000000 20000000000 ffffffff80000000 1 0 31 -2147483648 -2147483648 128 2 715827882 -268435456 268435456 0 1 16 -2147483648 000
+exact java.lang.ArithmeticException: integer overflow
+exact2 java.lang.ArithmeticException: integer overflow
+true
+b
+true
+\ud83d\ude00A35b\uffff
