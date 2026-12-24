@@ -3203,6 +3203,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-jar"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "flate2",
+ "wasm-encoder 0.264.0",
+ "wasmtime",
+ "wit-component 0.264.0",
+ "wit-parser 0.264.0",
+ "zip",
+]
+
+[[package]]
 name = "pulley-interpreter"
 version = "51.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

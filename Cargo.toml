@@ -6,6 +6,7 @@ members = [
     "crates/pumpkin-api-macros",
     "crates/pumpkin-auth",
     "crates/puffkin-bukkit",
+    "crates/puffkin-jar",
     "crates/pumpkin-codecs",
     "crates/pumpkin-command",
     "crates/pumpkin-config",

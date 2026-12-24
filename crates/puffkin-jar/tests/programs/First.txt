@@ -1,0 +1,34 @@
+Hello 1c23.54.25truenull
+161970
+Circle 12.566370614359172 Circle[radius=2.0] false -1
+box Box 12.0 Box[width=3, height=4] true 7
+RED 0 plain Color 1
+GREEN 1 special Color 2
+BLUE 2 plain Color 3
+BLUE
+finally 0
+ok 0
+finally 1
+caught java.lang.IllegalStateException: one
+finally 2
+cast
+finally 3
+23
+finally 4
+caught java.lang.ArithmeticException: / by zero
+finally 5
+outside java.lang.ArrayIndexOutOfBoundsException
+finally 6
+outside java.lang.NullPointerException
+finally 7
+ok 7
+5000
+1177699121296 878082192 147212390162 -36803097541 -296 -112 30864 a
+2147483647 0 -1 1.5 -1.5 Infinity 0.1 0.10000000149011612 33.333333333333336
+int 42
+2
+3
+lambda int 42
+BEEF
+9
+-2147483648 -9223372036854775808 -2147483648 0 -2147483648 ffffffffffffffff
