@@ -1994,7 +1994,10 @@ impl pumpkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
     ) -> wasmtime::Result<()> {
         let world = accessor.with(|mut host| world_from_state(host.get(), &world))?;
         let pos = super::events::from_wasm_position(pos);
-        run_blocking(accessor, move || world.strike_lightning(pos, effect_only)).await
+        run_blocking(accessor, move || {
+            world.strike_lightning(pos, effect_only);
+        })
+        .await
     }
 
     async fn save(

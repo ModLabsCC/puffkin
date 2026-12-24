@@ -254,8 +254,18 @@ impl ToFromWasmEvent for InventoryClickEvent {
             clicked_item: None, // We don't change clicked_item from WASM
             cursor: None,       // We don't change cursor from WASM
             hotbar_button: data.hotbar_button,
+            is_drag_step: false,
             cancelled: data.cancelled,
         }
+    }
+
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        *self = Self {
+            clicked_item: self.clicked_item.take(),
+            cursor: self.cursor.take(),
+            is_drag_step: self.is_drag_step,
+            ..Self::from_wasm_event(data, state)
+        };
     }
 }
 
@@ -538,8 +548,10 @@ impl ToFromWasmEvent for PlayerTeleportEvent {
     }
 
     fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
+        let player = consume_player(state, &data.player);
         Self {
-            player: consume_player(state, &data.player),
+            to_world: player.world(),
+            player,
             from: from_wasm_position(data.from_position),
             to: from_wasm_position(data.to_position),
             yaw: None,
@@ -551,6 +563,7 @@ impl ToFromWasmEvent for PlayerTeleportEvent {
 
     fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
         *self = Self {
+            to_world: self.to_world.clone(),
             yaw: self.yaw,
             pitch: self.pitch,
             cause: self.cause,
@@ -1031,6 +1044,7 @@ impl ToFromWasmEvent for PlayerInteractEntityEvent {
             target,
             action: from_wasm_entity_interaction_action(data.action),
             target_position: None,
+            hand: pumpkin_util::Hand::Right,
             sneaking: data.sneaking,
             cancelled: data.cancelled,
         }
@@ -1109,13 +1123,15 @@ impl ToFromWasmEvent
         }
     }
 
-    fn from_wasm_event(data: Self::Wit, state: &mut PluginHostState) -> Self {
-        Self {
-            player: consume_player(state, &data.player),
-            item_name: data.item_name,
-            count: data.count,
-            cancelled: data.cancelled,
-        }
+    fn apply_wasm_event(&mut self, data: Self::Wit, state: &mut PluginHostState) {
+        self.player = consume_player(state, &data.player);
+        self.item_name = data.item_name;
+        self.count = data.count;
+        self.cancelled = data.cancelled;
+    }
+
+    fn from_wasm_event(_data: Self::Wit, _state: &mut PluginHostState) -> Self {
+        panic!("the item only exists on the host, see `apply_wasm_event`")
     }
 }
 

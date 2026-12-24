@@ -62,6 +62,11 @@ pub fn build() -> TokenStream {
         let fields = fields.iter().map(|kind| format_ident!("{kind}"));
         quote! { #(Self::#names)|* => &[#(ParticleField::#fields),*], }
     });
+    let option_names = options.iter().filter(|p| !p.fields.is_empty()).map(|p| {
+        let name = format_ident!("{}", p.name.to_pascal_case());
+        let fields = p.fields.iter().map(|field| &field.name);
+        quote! { Self::#name => &[#(#fields),*], }
+    });
     let defaults = options.iter().filter_map(|p| {
         let bytes = p.default_options.as_ref()?;
         let name = format_ident!("{}", p.name.to_pascal_case());
@@ -134,6 +139,15 @@ pub fn build() -> TokenStream {
             pub const fn option_fields(self) -> &'static [ParticleField] {
                 match self {
                     #(#layouts)*
+                }
+            }
+
+            /// The names `/particle` has for the [`Self::option_fields`], in their order.
+            #[must_use]
+            pub const fn option_names(self) -> &'static [&'static str] {
+                match self {
+                    #(#option_names)*
+                    _ => &[],
                 }
             }
 

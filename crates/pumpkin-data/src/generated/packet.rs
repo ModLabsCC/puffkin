@@ -35,15 +35,28 @@ impl From<i32> for PacketId {
 }
 pub mod serverbound {
     pub mod handshake {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &["minecraft:intention"];
         pub const INTENTION: super::super::PacketId = super::super::PacketId(0i32);
         pub const HANDSHAKE: super::super::PacketId = INTENTION;
         pub const HANDSHAKING: super::super::PacketId = INTENTION;
     }
     pub mod status {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &["minecraft:status_request", "minecraft:ping_request"];
         pub const PING_REQUEST: super::super::PacketId = super::super::PacketId(1i32);
         pub const STATUS_REQUEST: super::super::PacketId = super::super::PacketId(0i32);
     }
     pub mod login {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &[
+            "minecraft:hello",
+            "minecraft:key",
+            "minecraft:custom_query_answer",
+            "minecraft:login_acknowledged",
+            "minecraft:cookie_response",
+            "minecraft:options_applied",
+        ];
         pub const COOKIE_RESPONSE: super::super::PacketId = super::super::PacketId(4i32);
         pub const CUSTOM_QUERY_ANSWER: super::super::PacketId = super::super::PacketId(2i32);
         pub const HELLO: super::super::PacketId = super::super::PacketId(0i32);
@@ -55,6 +68,19 @@ pub mod serverbound {
         pub const LOGIN_PLUGIN_RESPONSE: super::super::PacketId = CUSTOM_QUERY_ANSWER;
     }
     pub mod config {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &[
+            "minecraft:client_information",
+            "minecraft:cookie_response",
+            "minecraft:custom_payload",
+            "minecraft:finish_configuration",
+            "minecraft:keep_alive",
+            "minecraft:pong",
+            "minecraft:resource_pack",
+            "minecraft:select_known_packs",
+            "minecraft:custom_click_action",
+            "minecraft:accept_code_of_conduct",
+        ];
         pub const ACCEPT_CODE_OF_CONDUCT: super::super::PacketId = super::super::PacketId(9i32);
         pub const CLIENT_INFORMATION: super::super::PacketId = super::super::PacketId(0i32);
         pub const COOKIE_RESPONSE: super::super::PacketId = super::super::PacketId(1i32);
@@ -67,6 +93,78 @@ pub mod serverbound {
         pub const SELECT_KNOWN_PACKS: super::super::PacketId = super::super::PacketId(7i32);
     }
     pub mod play {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &[
+            "minecraft:accept_teleportation",
+            "minecraft:attack",
+            "minecraft:block_entity_tag_query",
+            "minecraft:bundle_item_selected",
+            "minecraft:change_difficulty",
+            "minecraft:change_game_mode",
+            "minecraft:chat_ack",
+            "minecraft:chat_command",
+            "minecraft:chat_command_signed",
+            "minecraft:chat",
+            "minecraft:chat_session_update",
+            "minecraft:chunk_batch_received",
+            "minecraft:client_command",
+            "minecraft:client_tick_end",
+            "minecraft:client_information",
+            "minecraft:command_suggestion",
+            "minecraft:configuration_acknowledged",
+            "minecraft:container_button_click",
+            "minecraft:container_click",
+            "minecraft:container_close",
+            "minecraft:container_slot_state_changed",
+            "minecraft:cookie_response",
+            "minecraft:custom_payload",
+            "minecraft:debug_subscription_request",
+            "minecraft:edit_book",
+            "minecraft:entity_tag_query",
+            "minecraft:interact",
+            "minecraft:jigsaw_generate",
+            "minecraft:keep_alive",
+            "minecraft:lock_difficulty",
+            "minecraft:move_player_pos",
+            "minecraft:move_player_pos_rot",
+            "minecraft:move_player_rot",
+            "minecraft:move_player_status_only",
+            "minecraft:move_vehicle",
+            "minecraft:paddle_boat",
+            "minecraft:pick_item_from_block",
+            "minecraft:pick_item_from_entity",
+            "minecraft:ping_request",
+            "minecraft:place_recipe",
+            "minecraft:player_abilities",
+            "minecraft:player_action",
+            "minecraft:player_command",
+            "minecraft:player_input",
+            "minecraft:player_loaded",
+            "minecraft:pong",
+            "minecraft:punch",
+            "minecraft:recipe_book_change_settings",
+            "minecraft:recipe_book_seen_recipe",
+            "minecraft:rename_item",
+            "minecraft:resource_pack",
+            "minecraft:seen_advancements",
+            "minecraft:select_trade",
+            "minecraft:set_beacon",
+            "minecraft:set_carried_item",
+            "minecraft:set_command_block",
+            "minecraft:set_command_minecart",
+            "minecraft:set_creative_mode_slot",
+            "minecraft:set_game_rule",
+            "minecraft:set_jigsaw_block",
+            "minecraft:set_structure_block",
+            "minecraft:set_test_block",
+            "minecraft:sign_update",
+            "minecraft:spectator_action",
+            "minecraft:teleport_to_entity",
+            "minecraft:test_instance_block_action",
+            "minecraft:use_item_on",
+            "minecraft:use_item",
+            "minecraft:custom_click_action",
+        ];
         pub const ACCEPT_TELEPORTATION: super::super::PacketId = super::super::PacketId(0i32);
         pub const ATTACK: super::super::PacketId = super::super::PacketId(1i32);
         pub const BLOCK_ENTITY_TAG_QUERY: super::super::PacketId = super::super::PacketId(2i32);
@@ -169,12 +267,27 @@ pub mod serverbound {
     }
 }
 pub mod clientbound {
-    pub mod handshake {}
+    pub mod handshake {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &[];
+    }
     pub mod status {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &["minecraft:status_response", "minecraft:pong_response"];
         pub const PONG_RESPONSE: super::super::PacketId = super::super::PacketId(1i32);
         pub const STATUS_RESPONSE: super::super::PacketId = super::super::PacketId(0i32);
     }
     pub mod login {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &[
+            "minecraft:login_disconnect",
+            "minecraft:key",
+            "minecraft:login_finished",
+            "minecraft:setup_compression",
+            "minecraft:custom_query",
+            "minecraft:cookie_request",
+            "minecraft:apply_options",
+        ];
         pub const APPLY_OPTIONS: super::super::PacketId = super::super::PacketId(6i32);
         pub const COOKIE_REQUEST: super::super::PacketId = super::super::PacketId(5i32);
         pub const CUSTOM_QUERY: super::super::PacketId = super::super::PacketId(4i32);
@@ -187,6 +300,31 @@ pub mod clientbound {
         pub const LOGIN_PLUGIN_REQUEST: super::super::PacketId = CUSTOM_QUERY;
     }
     pub mod config {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &[
+            "minecraft:cookie_request",
+            "minecraft:custom_payload",
+            "minecraft:disconnect",
+            "minecraft:finish_configuration",
+            "minecraft:keep_alive",
+            "minecraft:ping",
+            "minecraft:reset_chat",
+            "minecraft:registry_data",
+            "minecraft:resource_pack_pop",
+            "minecraft:resource_pack_push",
+            "minecraft:post_effects",
+            "minecraft:store_cookie",
+            "minecraft:transfer",
+            "minecraft:update_enabled_features",
+            "minecraft:update_tags",
+            "minecraft:select_known_packs",
+            "minecraft:custom_report_details",
+            "minecraft:server_links",
+            "minecraft:clear_dialog",
+            "minecraft:show_dialog",
+            "minecraft:code_of_conduct",
+            "minecraft:commands",
+        ];
         pub const CLEAR_DIALOG: super::super::PacketId = super::super::PacketId(18i32);
         pub const CODE_OF_CONDUCT: super::super::PacketId = super::super::PacketId(20i32);
         pub const COMMANDS: super::super::PacketId = super::super::PacketId(21i32);
@@ -211,6 +349,154 @@ pub mod clientbound {
         pub const UPDATE_TAGS: super::super::PacketId = super::super::PacketId(14i32);
     }
     pub mod play {
+        #[doc = r" The packets' names by id."]
+        pub const NAMES: &[&str] = &[
+            "minecraft:bundle_delimiter",
+            "minecraft:add_entity",
+            "minecraft:add_entity_motion",
+            "minecraft:animate",
+            "minecraft:award_stats",
+            "minecraft:block_changed_ack",
+            "minecraft:block_destruction",
+            "minecraft:block_entity_data",
+            "minecraft:block_event",
+            "minecraft:block_update",
+            "minecraft:boss_event",
+            "minecraft:change_difficulty",
+            "minecraft:chunk_batch_finished",
+            "minecraft:chunk_batch_start",
+            "minecraft:chunks_biomes",
+            "minecraft:clear_titles",
+            "minecraft:command_suggestions",
+            "minecraft:commands",
+            "minecraft:container_close",
+            "minecraft:container_set_content",
+            "minecraft:container_set_data",
+            "minecraft:container_set_slot",
+            "minecraft:cookie_request",
+            "minecraft:cooldown",
+            "minecraft:custom_chat_completions",
+            "minecraft:custom_payload",
+            "minecraft:damage_event",
+            "minecraft:debug/block_value",
+            "minecraft:debug/chunk_value",
+            "minecraft:debug/entity_value",
+            "minecraft:debug/event",
+            "minecraft:debug_sample",
+            "minecraft:delete_chat",
+            "minecraft:disconnect",
+            "minecraft:disguised_chat",
+            "minecraft:entity_event",
+            "minecraft:entity_position_sync",
+            "minecraft:explode",
+            "minecraft:add_transient_block",
+            "minecraft:forget_level_chunk",
+            "minecraft:game_event",
+            "minecraft:game_rule_values",
+            "minecraft:game_test_highlight_pos",
+            "minecraft:mount_screen_open",
+            "minecraft:hurt_animation",
+            "minecraft:initialize_border",
+            "minecraft:keep_alive",
+            "minecraft:level_chunk_with_light",
+            "minecraft:level_event",
+            "minecraft:level_particles",
+            "minecraft:light_update",
+            "minecraft:login",
+            "minecraft:low_disk_space_warning",
+            "minecraft:map_item_data",
+            "minecraft:merchant_offers",
+            "minecraft:move_entity_pos",
+            "minecraft:move_entity_pos_rot",
+            "minecraft:move_minecart_along_track",
+            "minecraft:move_entity_rot",
+            "minecraft:move_vehicle",
+            "minecraft:open_book",
+            "minecraft:open_screen",
+            "minecraft:open_sign_editor",
+            "minecraft:ping",
+            "minecraft:pong_response",
+            "minecraft:place_ghost_recipe",
+            "minecraft:player_abilities",
+            "minecraft:player_chat",
+            "minecraft:player_combat_end",
+            "minecraft:player_combat_enter",
+            "minecraft:player_combat_kill",
+            "minecraft:player_info_remove",
+            "minecraft:player_info_update",
+            "minecraft:player_look_at",
+            "minecraft:player_position",
+            "minecraft:player_rotation",
+            "minecraft:recipe_book_add",
+            "minecraft:recipe_book_remove",
+            "minecraft:recipe_book_settings",
+            "minecraft:remove_entities",
+            "minecraft:remove_mob_effect",
+            "minecraft:reset_score",
+            "minecraft:resource_pack_pop",
+            "minecraft:resource_pack_push",
+            "minecraft:post_effects",
+            "minecraft:respawn",
+            "minecraft:rotate_head",
+            "minecraft:section_blocks_update",
+            "minecraft:select_advancements_tab",
+            "minecraft:server_data",
+            "minecraft:set_action_bar_text",
+            "minecraft:set_border_center",
+            "minecraft:set_border_lerp_size",
+            "minecraft:set_border_size",
+            "minecraft:set_border_warning_delay",
+            "minecraft:set_border_warning_distance",
+            "minecraft:set_camera",
+            "minecraft:set_chunk_cache_center",
+            "minecraft:set_chunk_cache_radius",
+            "minecraft:set_cursor_item",
+            "minecraft:set_default_spawn_position",
+            "minecraft:set_display_objective",
+            "minecraft:set_entity_data",
+            "minecraft:set_entity_link",
+            "minecraft:set_entity_motion",
+            "minecraft:set_equipment",
+            "minecraft:set_experience",
+            "minecraft:set_health",
+            "minecraft:set_held_slot",
+            "minecraft:set_objective",
+            "minecraft:set_passengers",
+            "minecraft:set_player_inventory",
+            "minecraft:set_player_team",
+            "minecraft:set_score",
+            "minecraft:set_simulation_distance",
+            "minecraft:set_subtitle_text",
+            "minecraft:set_time",
+            "minecraft:set_title_text",
+            "minecraft:set_titles_animation",
+            "minecraft:sound_entity",
+            "minecraft:sound",
+            "minecraft:start_configuration",
+            "minecraft:stop_sound",
+            "minecraft:store_cookie",
+            "minecraft:swing_animation",
+            "minecraft:system_chat",
+            "minecraft:tab_list",
+            "minecraft:tag_query",
+            "minecraft:take_item_entity",
+            "minecraft:teleport_entity",
+            "minecraft:test_instance_block_status",
+            "minecraft:ticking_state",
+            "minecraft:ticking_step",
+            "minecraft:transfer",
+            "minecraft:update_advancements",
+            "minecraft:update_attributes",
+            "minecraft:update_mob_effect",
+            "minecraft:update_recipes",
+            "minecraft:update_tags",
+            "minecraft:projectile_power",
+            "minecraft:custom_report_details",
+            "minecraft:server_links",
+            "minecraft:waypoint",
+            "minecraft:clear_dialog",
+            "minecraft:show_dialog",
+        ];
         pub const ADD_ENTITY: super::super::PacketId = super::super::PacketId(1i32);
         pub const ADD_ENTITY_MOTION: super::super::PacketId = super::super::PacketId(2i32);
         pub const ADD_TRANSIENT_BLOCK: super::super::PacketId = super::super::PacketId(38i32);

@@ -709,11 +709,11 @@ impl TrackedEntity {
     }
 
     fn broadcast_to_player(&self, player: &Player) -> bool {
-        self.entity.get_player().is_none_or(|target_player| {
-            player.can_see(&target_player.gameprofile.id)
-                && (player.gamemode.load() == GameMode::Spectator
-                    || target_player.gamemode.load() != GameMode::Spectator)
-        })
+        player.can_see(&self.entity.get_entity().entity_uuid)
+            && self.entity.get_player().is_none_or(|target_player| {
+                player.gamemode.load() == GameMode::Spectator
+                    || target_player.gamemode.load() != GameMode::Spectator
+            })
     }
 
     pub fn update_player(&self, player: &Arc<Player>, _world: &World) {
@@ -2103,6 +2103,13 @@ impl EntityTracker {
 
         if let Some((_, tracked)) = self.entity_map.remove(&entity_id) {
             tracked.broadcast_removed(world);
+        }
+    }
+
+    /// Pairs `entity` with `player` or removes it there after its visibility changed.
+    pub fn update_viewer(&self, player: &Arc<Player>, entity: &dyn EntityBase, world: &World) {
+        if let Some(tracked) = self.get_tracked_entity(entity.get_entity().entity_id) {
+            tracked.update_player(player, world);
         }
     }
 

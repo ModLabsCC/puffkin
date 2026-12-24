@@ -22,7 +22,7 @@ fn apply_sign_text(
     let Some(raw_text) = text_comp.get_string("Text") else {
         return;
     };
-    let lines = parse_bedrock_sign_lines(raw_text);
+    let mut lines = parse_bedrock_sign_lines(raw_text);
     let event_lines = lines.iter().map(ToString::to_string).collect();
     let mut event = crate::plugin::api::events::block::sign_change::SignChangeEvent::new(
         world.clone(),
@@ -36,6 +36,9 @@ fn apply_sign_text(
     }
     if event.cancelled {
         return;
+    }
+    for (line, changed) in lines.iter_mut().zip(event.lines) {
+        *line = changed.into();
     }
 
     let sign_text = sign_entity.get_text(is_front);

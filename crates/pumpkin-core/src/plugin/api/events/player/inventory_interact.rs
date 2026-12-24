@@ -35,6 +35,9 @@ pub struct InventoryClickEvent {
 
     /// If the `ClickType` is `NUMBER_KEY`, this field will return the index of the pressed key (0-8).
     pub hotbar_button: i32,
+
+    /// Whether this is a step of dragging the cursor's stack over slots.
+    pub is_drag_step: bool,
 }
 
 impl InventoryClickEvent {
@@ -64,6 +67,7 @@ impl InventoryClickEvent {
         clicked_item: Option<ItemStack>,
         cursor: Option<ItemStack>,
         hotbar_button: i32,
+        is_drag_step: bool,
     ) -> Self {
         Self {
             player: Arc::clone(player),
@@ -74,6 +78,7 @@ impl InventoryClickEvent {
             clicked_item,
             cursor,
             hotbar_button,
+            is_drag_step,
             cancelled: false,
         }
     }

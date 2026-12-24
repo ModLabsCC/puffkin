@@ -389,7 +389,7 @@ impl EntityBase for ExperienceOrbEntity {
         amount: f32,
         damage_type: DamageType,
         _position: Option<Vector3<f64>>,
-        _source: Option<&dyn EntityBase>,
+        source: Option<&dyn EntityBase>,
         cause: Option<&dyn EntityBase>,
     ) -> bool {
         if self.entity.is_invulnerable_to(&damage_type, cause) {
@@ -402,7 +402,8 @@ impl EntityBase for ExperienceOrbEntity {
             self.entity.entity_id,
             damage_type,
             amount,
-        );
+        )
+        .dealt_by(source, cause);
         if let Some(server) = event_world.server.upgrade() {
             event = server.plugin_manager.fire_blocking(&server, event);
         }

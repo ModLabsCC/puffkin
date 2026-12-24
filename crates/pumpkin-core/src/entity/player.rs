@@ -385,6 +385,7 @@ use crate::plugin::player::exp_change::PlayerExpChangeEvent;
 use crate::plugin::player::inventory_interact::InventoryClickEvent;
 use crate::plugin::player::item_held::PlayerItemHeldEvent;
 use crate::plugin::player::player_change_world::PlayerChangeWorldEvent;
+use crate::plugin::player::player_chat::PlayerChatEvent;
 use crate::plugin::player::player_gamemode_change::PlayerGamemodeChangeEvent;
 use crate::plugin::player::player_permission_check::PlayerPermissionCheckEvent;
 use crate::plugin::player::player_teleport::{PlayerTeleportEvent, TeleportCause};
@@ -722,6 +723,9 @@ pub struct Player {
     pub respawn_point: std::sync::Mutex<Option<RespawnPoint>>,
     /// The player's last death location (vanilla `ServerPlayer.lastDeathLocation`).
     pub last_death_location: std::sync::Mutex<Option<(ResourceLocation, BlockPos)>>,
+    /// Whether the death before the next respawn left the inventory and the experience. None
+    /// for a player who logged in dead.
+    pub kept_inventory: AtomicCell<Option<bool>>,
     /// The player's sleep status
     pub sleeping_since: AtomicCell<Option<u8>>,
     /// Head position of the bed the player is currently sleeping in.
@@ -854,7 +858,10 @@ pub struct Player {
     pub custom_scoreboard: std::sync::Mutex<Option<CustomScoreboard>>,
     pub compass_target: AtomicCell<Option<pumpkin_util::math::position::BlockPos>>,
     pub respawn_location: AtomicCell<Option<pumpkin_util::math::position::BlockPos>>,
-    pub hidden_players: Mutex<std::collections::HashSet<uuid::Uuid>>,
+    /// Entities a plugin hid from this player, players included.
+    hidden_entities: Mutex<std::collections::HashSet<uuid::Uuid>>,
+    /// Whether `hidden_entities` has any, for the entity tracker's many checks.
+    hides_entities: AtomicBool,
     pub advancements: Arc<Mutex<PlayerAdvancement>>,
     pending_kills: tokio::sync::RwLock<PendingKills>,
     /// Held during a respawn, so that only one runs at a time.
@@ -1157,6 +1164,7 @@ impl Player {
             // TODO: Send the CPlayerSpawnPosition packet when the client connects with proper values
             respawn_point: std::sync::Mutex::new(None),
             last_death_location: std::sync::Mutex::new(None),
+            kept_inventory: AtomicCell::new(None),
             sleeping_since: AtomicCell::new(None),
             sleeping_bed_pos: AtomicCell::new(None),
             sleeping_ignored: AtomicBool::new(false),
@@ -1233,7 +1241,8 @@ impl Player {
             custom_scoreboard: std::sync::Mutex::new(None),
             compass_target: AtomicCell::new(None),
             respawn_location: AtomicCell::new(None),
-            hidden_players: Mutex::new(std::collections::HashSet::new()),
+            hidden_entities: Mutex::new(std::collections::HashSet::new()),
+            hides_entities: AtomicBool::new(false),
             fishing_bobber: AtomicI32::new(-1),
             bedrock_skin: ArcSwap::new(Arc::new(bedrock_skin)),
             seen_credits: AtomicBool::new(false),
@@ -3328,7 +3337,7 @@ impl Player {
                 world.clone(),
                 player_arc,
                 location,
-                lines.map(str::to_owned).into(),
+                lines.iter().map(ToString::to_string).collect(),
                 is_front_text,
             );
             let event = if let Some(server) = world.server.upgrade() {
@@ -5463,10 +5472,7 @@ impl Player {
             return;
         }
         let other_id = other.gameprofile.id;
-        self.hidden_players
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(other_id);
+        self.mark_entity_hidden(other_id, true);
         if let Some(tracked) = other
             .world()
             .entity_tracker
@@ -5480,10 +5486,7 @@ impl Player {
     /// Reverts [`Self::hide_player`] and spawns `other` again if it is in range.
     pub fn show_player(self: &Arc<Self>, other: &Arc<Self>) {
         let other_id = other.gameprofile.id;
-        self.hidden_players
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&other_id);
+        self.mark_entity_hidden(other_id, false);
         let world = other.world();
         // The tracker does not check that the viewer is in its world.
         if Arc::ptr_eq(&world, &self.world())
@@ -5492,6 +5495,119 @@ impl Player {
             tracked.update_player(self, &world);
         }
         self.update_voice_visibility(other_id);
+    }
+
+    /// Hides an entity from this player or shows it again. A hidden player also leaves
+    /// this player's tab list and voice chat.
+    pub fn set_entity_hidden(&self, id: uuid::Uuid, hidden: bool) {
+        if !self.mark_entity_hidden(id, hidden) {
+            return;
+        }
+        let world = self.world();
+        if let Some(server) = world.server.upgrade()
+            && let Some(other) = server.get_player_by_uuid(id)
+        {
+            // The client drops the spawn of a player its tab list doesn't have
+            World::set_tab_list_entry_shown(&other, self, !hidden);
+        }
+        if let Some(viewer) = world.get_player_by_uuid(self.gameprofile.id)
+            && let Some(entity) = world.get_entity_by_uuid(id)
+        {
+            world
+                .entity_tracker
+                .update_viewer(&viewer, entity.as_ref(), &world);
+        }
+        self.update_voice_visibility(id);
+    }
+
+    /// Shows everyone the player anew after its profile, such as the skin, changed. Its own
+    /// client keeps the old skin until it changes worlds.
+    pub fn show_profile_again(self: &Arc<Self>) {
+        let world = self.world();
+        let Some(server) = world.server.upgrade() else {
+            return;
+        };
+        for viewer in server.get_all_players() {
+            if viewer.can_see(&self.gameprofile.id) {
+                World::set_tab_list_entry_shown(self, &viewer, false);
+                World::set_tab_list_entry_shown(self, &viewer, true);
+            }
+        }
+        let entity: Arc<dyn EntityBase> = self.clone();
+        world.entity_tracker.respawn_entity(&entity, &world);
+    }
+
+    /// Tells the player's own client everything about the player and its world again. With
+    /// `respawn` the client creates the player anew, which then has the current skin.
+    pub fn refresh_client(self: &Arc<Self>, respawn: bool) {
+        let ClientPlatform::Java(client) = self.client.as_ref() else {
+            return;
+        };
+        let world = self.world();
+        if respawn {
+            self.try_send_client_packet(&CRespawn::new(
+                self.spawn_data(&world),
+                CRespawn::KEEP_ALL_DATA,
+            ));
+            self.try_send_client_packet(&CGameEvent::new(GameEvent::StartWaitingChunks, 0.0));
+            let (yaw, pitch) = self.rotation();
+            self.send_teleport(
+                self.position(),
+                Some(yaw),
+                Some(pitch),
+                TeleportCause::Unknown,
+            );
+            self.get_entity().refresh_synced_data();
+        }
+        world
+            .worldborder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .init_client(client);
+        self.send_time(&world);
+        self.send_difficulty_update();
+        self.send_abilities_update();
+        self.send_permission_lvl_update();
+        self.send_health();
+        self.last_sent_xp.store(-1, Ordering::Relaxed);
+        self.send_active_effects();
+        self.sync_inventory_to_client();
+    }
+
+    /// What a client needs to know of `world` and the player to appear in it.
+    fn spawn_data(&self, world: &World) -> PlayerSpawnData {
+        let gamemode = self.gamemode.load();
+        PlayerSpawnData::new(
+            world.dimension.clone(),
+            biome::hash_seed(world.level.seed.0),
+            gamemode as u8,
+            self.previous_gamemode.load().unwrap_or(gamemode) as i8,
+            false,
+            world.is_flat(),
+            self.last_death_location
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone(),
+            VarInt(self.get_entity().portal_cooldown.load(Ordering::Relaxed) as i32),
+            world.sea_level.into(),
+        )
+        .with_world_name(world.world_key())
+    }
+
+    /// Like [`Self::set_entity_hidden`] without telling the client. Returns whether it changed.
+    pub fn mark_entity_hidden(&self, id: uuid::Uuid, hidden: bool) -> bool {
+        let mut entities = self
+            .hidden_entities
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let changed = if hidden {
+            entities.insert(id)
+        } else {
+            entities.remove(&id)
+        };
+        self.hides_entities
+            .store(!entities.is_empty(), Ordering::Relaxed);
+        changed
     }
 
     fn update_voice_visibility(&self, other_id: uuid::Uuid) {
@@ -5503,11 +5619,12 @@ impl Player {
     }
 
     pub fn can_see(&self, other_id: &uuid::Uuid) -> bool {
-        !self
-            .hidden_players
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(other_id)
+        !self.hides_entities.load(Ordering::Relaxed)
+            || !self
+                .hidden_entities
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contains(other_id)
     }
 
     pub fn can_see_player(&self, other_id: &uuid::Uuid) -> bool {
@@ -5978,7 +6095,7 @@ impl Player {
 
                 // Fired before anything moves, so a cancel leaves the player where they are.
                 let Some((position, yaw, pitch)) =
-                    self.fire_teleport_event(position, yaw, pitch, cause)
+                    self.fire_teleport_event(position, yaw, pitch, cause, &new_world)
                 else {
                     return false;
                 };
@@ -6051,26 +6168,10 @@ impl Player {
                 }
                 self.living_entity.entity.set_world(new_world.clone());
 
-                let last_death_location = self
-                    .last_death_location
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clone();
                 match self.client.as_ref() {
                     ClientPlatform::Java(java) => {
                         let packet = CRespawn::new(
-                            PlayerSpawnData::new(
-                                new_world.dimension.clone(),
-                                biome::hash_seed(new_world.level.seed.0), // seed
-                                self.gamemode.load() as u8,
-                                self.previous_gamemode.load().unwrap_or(self.gamemode.load()) as i8,
-                                false,
-                                new_world.is_flat(),
-                                last_death_location,
-                                VarInt(self.get_entity().portal_cooldown.load(Ordering::Relaxed) as i32),
-                                new_world.sea_level.into(),
-                            )
-                            .with_world_name(new_world.world_key()),
+                            self.spawn_data(&new_world),
                             CRespawn::KEEP_ALL_DATA,
                         );
                         if let Ok(data) = java.serialize_packet(&packet) {
@@ -6314,6 +6415,7 @@ impl Player {
         yaw: Option<f32>,
         pitch: Option<f32>,
         cause: TeleportCause,
+        to_world: &Arc<World>,
     ) -> Option<(Vector3<f64>, Option<f32>, Option<f32>)> {
         let world = self.world();
         if let Some(server) = world.server.upgrade()
@@ -6324,6 +6426,7 @@ impl Player {
                 player: player_arc,
                 from: self.living_entity.entity.pos.load(),
                 to: position,
+                to_world: to_world.clone(),
                 yaw,
                 pitch,
                 cause,
@@ -6360,7 +6463,8 @@ impl Player {
         pitch: Option<f32>,
         cause: TeleportCause,
     ) -> bool {
-        let Some((position, yaw, pitch)) = self.fire_teleport_event(position, yaw, pitch, cause)
+        let Some((position, yaw, pitch)) =
+            self.fire_teleport_event(position, yaw, pitch, cause, &self.world())
         else {
             return false;
         };
@@ -7409,7 +7513,7 @@ impl Player {
         );
     }
 
-    pub fn handle_killed(&self, death_msg: &TextComponent) {
+    pub fn handle_killed(&self, death_msg: &TextComponent, keep_inventory: bool) {
         self.release_shoulders();
         self.trigger_advancement(
             crate::entity::player::advancement::trigger::AdvancementTrigger::PlayerKilled,
@@ -7426,8 +7530,7 @@ impl Player {
             BlockPos::floored_v(self.position()),
         ));
 
-        let keep_inventory = { self.world().level_info.load().game_rules.keep_inventory };
-
+        self.kept_inventory.store(Some(keep_inventory));
         if !keep_inventory {
             let (main_inv, equipment) = {
                 let inventory = self.inventory();
@@ -7716,17 +7819,20 @@ impl Player {
     }
 
     pub fn drop_item(&self, item_stack: ItemStack) {
-        self.increment_stat(
-            statistics::StatisticCategory::Dropped,
-            item_stack.item.id as i32,
-            item_stack.item_count as i32,
-        );
-        self.increment_custom_stat(
-            statistics::CustomStatistic::Drop,
-            item_stack.item_count as i32,
-        );
-        let item = self.create_dropped_item(item_stack);
-        self.world().spawn_entity(Arc::new(item));
+        self.spawn_dropped_item(Arc::new(self.create_dropped_item(item_stack)));
+    }
+
+    fn spawn_dropped_item(&self, item: Arc<ItemEntity>) {
+        let (id, count) = {
+            let stack = item
+                .get_item_stack()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (stack.item.id as i32, stack.item_count as i32)
+        };
+        self.increment_stat(statistics::StatisticCategory::Dropped, id, count);
+        self.increment_custom_stat(statistics::CustomStatistic::Drop, count);
+        self.world().spawn_entity(item);
     }
 
     fn create_dropped_item(&self, item_stack: ItemStack) -> ItemEntity {
@@ -7784,6 +7890,7 @@ impl Player {
 
         let drop_amount = if drop_stack { item_stack.item_count } else { 1 };
         let dropped_stack = item_stack.copy_with_count(drop_amount);
+        let dropped = Arc::new(self.create_dropped_item(dropped_stack.clone()));
 
         if let Some(server) = self.world().server.upgrade()
             && let Some(player_arc) = self.world().get_player_by_uuid(self.gameprofile.id)
@@ -7793,6 +7900,7 @@ impl Player {
                     player_arc,
                     dropped_stack.item.registry_key.to_string(),
                     dropped_stack.item_count,
+                    dropped.clone(),
                 );
             event = server.plugin_manager.fire_blocking(&server, event);
             if event.cancelled {
@@ -7804,7 +7912,10 @@ impl Player {
         let updated_stack = item_stack.clone();
         self.inventory().set_held_item(updated_stack.clone());
 
-        self.drop_item(dropped_stack);
+        // A plugin may have taken the item for itself
+        if !dropped.get_entity().is_removed() {
+            self.spawn_dropped_item(dropped);
+        }
 
         let inv: Arc<dyn Inventory> = self.inventory.clone();
         let screen_binding = self
@@ -7854,6 +7965,20 @@ impl Player {
         target_name: Option<&TextComponent>,
     ) {
         tracked.send_to_player(self, filtered, chat_type, sender_name, target_name);
+    }
+
+    /// Says `message` in chat as an unsigned message, on behalf of a plugin.
+    pub async fn chat(self: &Arc<Self>, server: &Arc<Server>, message: String) {
+        send_cancellable! {{
+            server;
+            PlayerChatEvent::new(self.clone(), message, vec![], None);
+
+            'after: {
+                tracing::info!("<chat> {}: {}", self.gameprofile.name, event.message);
+                let (message, decorated) = server.decorate_chat(self, event.message);
+                server.broadcast_unsigned_chat(self, message, decorated);
+            }
+        }}
     }
 
     pub fn send_system_message(&self, text: &TextComponent) {
@@ -8914,6 +9039,7 @@ impl Player {
 
         let slot = packet.slot;
         let raw_slot = slot; // For now raw_slot == slot, as we don't have separate view/inventory indexing yet
+        let is_drag_step = packet.mode == SlotActionType::QuickCraft;
         let hotbar_button = if matches!(packet.mode, SlotActionType::Swap) {
             packet.button
         } else {
@@ -8968,6 +9094,7 @@ impl Player {
                     None,
                     cursor_item,
                     i32::from(hotbar_button),
+                    is_drag_step,
                 );
                 'after: {}
                 'cancelled: {}
@@ -8987,6 +9114,7 @@ impl Player {
                     clicked_item,
                     cursor_item,
                     i32::from(hotbar_button),
+                    is_drag_step,
                 );
                 event.cancelled = true;
                 server.plugin_manager.fire_blocking(server, event);
@@ -9042,6 +9170,7 @@ impl Player {
                 clicked_item.clone(),
                 cursor_item,
                 i32::from(hotbar_button),
+                is_drag_step,
             );
             'after: {}
             'cancelled: {
@@ -9161,6 +9290,7 @@ impl Player {
             let mut drag_event =
                 crate::plugin::api::events::inventory::inventory_drag::InventoryDragEvent::new(
                     self.clone(),
+                    packet.button,
                 );
             if let Some(server) = self.world().server.upgrade() {
                 drag_event = server.plugin_manager.fire_blocking(&server, drag_event);
@@ -9829,7 +9959,8 @@ impl EntityBase for Player {
     fn teleport_relative(&self, offset: Vector3<f64>) {
         let target = self.living_entity.entity.pos.load() + offset;
         let cause = TeleportCause::Unknown;
-        let Some((position, yaw, pitch)) = self.fire_teleport_event(target, None, None, cause)
+        let Some((position, yaw, pitch)) =
+            self.fire_teleport_event(target, None, None, cause, &self.world())
         else {
             return;
         };
@@ -9851,7 +9982,8 @@ impl EntityBase for Player {
     ) -> Option<Vector3<f64>> {
         if Arc::ptr_eq(&world, &self.world()) {
             // Same world
-            let (position, yaw, pitch) = self.fire_teleport_event(position, yaw, pitch, cause)?;
+            let (position, yaw, pitch) =
+                self.fire_teleport_event(position, yaw, pitch, cause, &world)?;
             // Vanilla `ServerPlayer.teleportTo`.
             if self.is_sleeping() {
                 self.stop_sleep_in_bed(true, true);

@@ -4,6 +4,7 @@ use std::{
     time::Instant,
 };
 
+use puffkin_bukkit::BukkitPluginLoader;
 use pumpkin::DedicatedServerOptions;
 use pumpkin_config::{LoadConfiguration, PumpkinConfig};
 use pumpkin_core::{
@@ -135,7 +136,11 @@ pub async fn run(options: DedicatedServerOptions) {
         config.advanced.plugins.verify_signatures,
     ));
     let native_wit_loader = Arc::new(wasm_loader.native_wit_loader());
-    let plugin_loaders: Vec<Arc<dyn PluginLoader>> = vec![wasm_loader, native_wit_loader];
+    let bukkit_loader = Arc::new(BukkitPluginLoader::new(
+        config.advanced.plugins.bukkit.clone(),
+    ));
+    let plugin_loaders: Vec<Arc<dyn PluginLoader>> =
+        vec![wasm_loader, native_wit_loader, bukkit_loader];
 
     let pumpkin_server = PumpkinServer::new(
         config.basic,

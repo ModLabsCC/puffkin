@@ -1,6 +1,5 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use pumpkin_data::world::RAW;
 
 /// Whether the player's messages are signed. A client that never sent its key can't sign, such as
 /// a Bedrock player behind a proxy; vanilla accepts its messages unsigned too, unless
@@ -63,32 +62,12 @@ impl JavaClient {
 
             'after: {
                 info!("<chat> {}: {}", gameprofile.name, event.message);
-
-                let config = &server.advanced_config;
-
-                let message = match seasonal_events::modify_chat_message(&event.message, config) {
-                    Some(m) => m,
-                    None => event.message.clone(),
-                };
-
-                let decorated_message = TextComponent::chat_decorated(
-                    &config.chat.format,
-                    &gameprofile.name,
-                    &message,
-                );
+                let (message, decorated_message) = server.decorate_chat(player, event.message);
 
                 if signs_chat(server, player) {
                     player.world().broadcast_secure_player_chat(player, &chat_message, &decorated_message);
                 } else {
-                    let outgoing = crate::net::chat::PlayerChatMessage::system(message).with_unsigned_content(decorated_message);
-                    server.broadcast_chat_message(
-                        &outgoing,
-                        Player::is_text_filtering_enabled,
-                        Some(player),
-                        (RAW + 1).into(),
-                        &TextComponent::empty(),
-                        None,
-                    );
+                    server.broadcast_unsigned_chat(player, message, decorated_message);
                 }
             }
         }}

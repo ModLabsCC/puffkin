@@ -4,7 +4,7 @@ Blazekin is developed entirely with AI. Follow [CONTRIBUTING.md](CONTRIBUTING.md
 
 ## Project
 
-Blazekin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the existing crate names, native and Wasm APIs, world formats and upstream attribution. Bukkit and Fabric plugins require other runtimes.
+Blazekin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the existing crate names, native and Wasm APIs, world formats and upstream attribution. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. Fabric mods require another runtime.
 
 Things worth knowing before you start:
 

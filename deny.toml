@@ -32,4 +32,5 @@ wildcards = "allow"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# crates.io only has older releases of the Soulshale host crate
+allow-git = ["https://github.com/hthoene/soulshale"]

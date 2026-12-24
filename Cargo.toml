@@ -5,6 +5,7 @@ members = [
     "crates/pumpkin-core",
     "crates/pumpkin-api-macros",
     "crates/pumpkin-auth",
+    "crates/puffkin-bukkit",
     "crates/pumpkin-codecs",
     "crates/pumpkin-command",
     "crates/pumpkin-config",
@@ -254,6 +255,7 @@ proc-macro2 = { version = "1.0", default-features = false, features = [
 ] }
 pumpkin-auth = { path = "crates/pumpkin-auth", default-features = false }
 pumpkin-codecs = { path = "crates/pumpkin-codecs", default-features = false }
+puffkin-bukkit = { path = "crates/puffkin-bukkit", default-features = false }
 pumpkin-command = { path = "crates/pumpkin-command", default-features = false }
 pumpkin-config = { path = "crates/pumpkin-config", default-features = false }
 pumpkin-core = { path = "crates/pumpkin-core", default-features = false }
@@ -332,6 +334,13 @@ reqwest = { version = "0.13.5", default-features = false, features = [
 notify = { version = "9.0.0", default-features = false, features = [
     "macos_fsevent",
 ] }
+
+# Open Bukkit Layer host. crates.io only has releases older than the layer needs.
+soulshale-abi = { git = "https://github.com/hthoene/soulshale", rev = "341fb4674125955acccc991b64ddb0de20367c42", default-features = false }
+soulshale-nbt = { git = "https://github.com/hthoene/soulshale", rev = "341fb4674125955acccc991b64ddb0de20367c42", default-features = false }
+soulshale-plugin-host = { git = "https://github.com/hthoene/soulshale", rev = "341fb4674125955acccc991b64ddb0de20367c42", default-features = false }
+log = { version = "0.4", default-features = false, features = ["std"] }
+tar = { version = "0.4.47", default-features = false }
 
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 xxhash-rust = { version = "0.8", default-features = false, features = [

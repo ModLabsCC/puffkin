@@ -2,7 +2,7 @@
 
 **Checkpoint · 22 December 2026 · Experimental**
 
-Keep this build on disposable worlds or internal copies with a known restore path. Use BlazeFolia for customers who need Bukkit, Paper or Folia plugins. Blazekin is the candidate for lightweight SMPs and events using its supported native and Wasm APIs.
+Keep this build on disposable worlds or internal copies with a known restore path. Use BlazeFolia for customers who depend on Bukkit, Paper or Folia plugins. Blazekin [runs Bukkit plugins](README.md#bukkit-plugins) with an incomplete API, so test each plugin first. It is the candidate for lightweight SMPs and events using its supported native and Wasm APIs.
 
 [Hosting measurements](benchmarks/2026-12-22-hosting.md) · [Recorded samples](benchmarks/2026-12-22-hosting.json) · [Reproduction guide](benchmarks/README.md)
 

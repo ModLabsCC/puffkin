@@ -282,6 +282,37 @@ impl Particle {
             ],
         }
     }
+    #[doc = r" The names `/particle` has for the [`Self::option_fields`], in their order."]
+    #[must_use]
+    pub const fn option_names(self) -> &'static [&'static str] {
+        match self {
+            Self::Block => &["block_state"],
+            Self::BlockMarker => &["block_state"],
+            Self::Geyser => &["water_blocks"],
+            Self::GeyserBase => &["water_blocks", "burst_impulse_base"],
+            Self::GeyserPoof => &["water_blocks", "burst_impulse_base"],
+            Self::GeyserPlume => &["water_blocks"],
+            Self::DragonBreath => &["power"],
+            Self::Dust => &["color", "scale"],
+            Self::DustColorTransition => &["from_color", "to_color", "scale"],
+            Self::Effect => &["color", "power"],
+            Self::EntityEffect => &["color"],
+            Self::FallingDust => &["block_state"],
+            Self::TintedLeaves => &["color"],
+            Self::SculkCharge => &["roll"],
+            Self::Flash => &["color"],
+            Self::InstantEffect => &["color", "power"],
+            Self::Item => &["item"],
+            Self::Vibration => &["destination", "arrival_in_ticks"],
+            Self::Trail => &["target", "color", "duration"],
+            Self::CurrentDown => &["radius"],
+            Self::BubbleColumnUp => &["pop_chance"],
+            Self::Shriek => &["delay"],
+            Self::DustPillar => &["block_state"],
+            Self::BlockCrumble => &["block_state"],
+            _ => &[],
+        }
+    }
     #[doc = r" Options encoded by the vanilla codec for an empty argument compound."]
     #[must_use]
     pub const fn default_options(self) -> Option<&'static [u8]> {

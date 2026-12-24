@@ -50,16 +50,14 @@ impl<'a> CChunkData<'a> {
     }
 }
 
-impl ClientPacket for CChunkData<'_> {
-    fn write_packet_data(
+impl CChunkData<'_> {
+    /// Writes vanilla's `ClientboundLevelChunkPacketData`: the packet without position and light.
+    pub fn write_chunk_data(
         &self,
-        mut write: impl Write,
+        write: &mut impl Write,
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
         let chunk = self.chunk;
-        write.write_i32_be(chunk.x)?;
-        write.write_i32_be(chunk.z)?;
-
         {
             let heightmaps = chunk
                 .heightmap
@@ -121,13 +119,9 @@ impl ClientPacket for CChunkData<'_> {
         write.write_slice(&sections_buf)?;
 
         write.write_slice(&entities_buf)?;
-
-        // Same masks as LIGHT_UPDATE, see `light::sky_light_masks`.
-        light::write_chunk_light(chunk, self.has_skylight, &mut write, *version)
+        Ok(())
     }
-}
 
-impl CChunkData<'_> {
     fn write_block_entities(
         &self,
         mut write: impl Write,
@@ -194,6 +188,22 @@ impl CChunkData<'_> {
             }
         }
         Ok(trials)
+    }
+}
+
+impl ClientPacket for CChunkData<'_> {
+    fn write_packet_data(
+        &self,
+        mut write: impl Write,
+        version: &JavaMinecraftVersion,
+    ) -> Result<(), WritingError> {
+        let chunk = self.chunk;
+        write.write_i32_be(chunk.x)?;
+        write.write_i32_be(chunk.z)?;
+        self.write_chunk_data(&mut write, version)?;
+
+        // Same masks as LIGHT_UPDATE, see `light::sky_light_masks`.
+        light::write_chunk_light(chunk, self.has_skylight, &mut write, *version)
     }
 }
 

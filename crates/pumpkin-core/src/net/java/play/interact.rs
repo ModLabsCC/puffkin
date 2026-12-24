@@ -50,6 +50,8 @@ impl JavaClient {
                     action,
                     interact.target_position,
                     sneaking,
+                    Hand::from_packet_id(interact.hand.map_or(0, |hand| hand.0))
+                        .unwrap_or(Hand::Right),
                 );
 
                 'after: {

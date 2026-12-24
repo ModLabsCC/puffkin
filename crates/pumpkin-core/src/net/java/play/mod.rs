@@ -29,7 +29,7 @@ use crate::plugin::player::player_interact_unknown_entity_event::PlayerInteractU
 
 use crate::block::entities::command_block::CommandBlockEntity;
 use crate::block::entities::jigsaw_block::JigsawBlockEntity;
-use crate::server::{Server, seasonal_events};
+use crate::server::Server;
 use crate::world::{BlockBreakingProgress, World, chunker};
 use pumpkin_data::block_properties::CommandBlockLikeProperties;
 use pumpkin_data::data_component::DataComponent;

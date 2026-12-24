@@ -40,6 +40,11 @@ impl ServerPlayerData {
         }
     }
 
+    #[must_use]
+    pub fn storage(&self) -> &PlayerDataStorage {
+        &self.storage
+    }
+
     /// Handles a player leaving the server.
     ///
     /// This function saves player data when they disconnect.

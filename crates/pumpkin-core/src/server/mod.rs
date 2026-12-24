@@ -29,6 +29,7 @@ use key_store::KeyStore;
 use pumpkin_config::{
     AdvancedConfiguration, BasicConfiguration, LoadConfiguration, PumpkinConfig, TelemetryConfig,
 };
+use pumpkin_data::world::RAW;
 use pumpkin_data::{dimension::Dimension, translation};
 use pumpkin_profiler::scope::{self, Phase, Tag, WorldId};
 use pumpkin_util::permission::PermissionManager;
@@ -1140,7 +1141,11 @@ impl Server {
         self.datapack_manager
             .load_all(&world_path, &enabled_packs, &self.recipe_manager);
         self.broadcast_tags();
+        self.send_recipes();
+    }
 
+    /// Sends every player the recipe book again after the added recipes changed.
+    pub fn send_recipes(&self) {
         let dynamic_recipes = self.recipe_manager.get_dynamic_recipes_internal();
         let update_recipes = recipe::encode_update_recipes(&dynamic_recipes).ok();
         for player in self.player_list() {
@@ -1888,6 +1893,38 @@ impl Server {
             chat_type,
             sender_name,
             target_name,
+        );
+    }
+
+    /// The text of a player's chat message as the server's chat settings change it, bare and
+    /// in the configured format.
+    pub(crate) fn decorate_chat(
+        &self,
+        player: &Player,
+        message: String,
+    ) -> (String, TextComponent) {
+        let config = &self.advanced_config;
+        let message = seasonal_events::modify_chat_message(&message, config).unwrap_or(message);
+        let decorated =
+            TextComponent::chat_decorated(&config.chat.format, &player.gameprofile.name, &message);
+        (message, decorated)
+    }
+
+    pub(crate) fn broadcast_unsigned_chat(
+        self: &Arc<Self>,
+        player: &Arc<Player>,
+        message: String,
+        decorated: TextComponent,
+    ) {
+        let outgoing =
+            crate::net::chat::PlayerChatMessage::system(message).with_unsigned_content(decorated);
+        self.broadcast_chat_message(
+            &outgoing,
+            Player::is_text_filtering_enabled,
+            Some(player),
+            (RAW + 1).into(),
+            &TextComponent::empty(),
+            None,
         );
     }
 
