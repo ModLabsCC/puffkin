@@ -187,6 +187,8 @@ fn deserialize_consume_effect(
         2 => Ok(ConsumeEffect::ClearAllEffects),
         3 => {
             let diameter = seq.get_f32()?;
+            // TODO: `directional_particles`, which core does not model
+            seq.get_bool()?;
             Ok(ConsumeEffect::TeleportRandomly(diameter))
         }
         4 => {
@@ -226,7 +228,10 @@ fn serialize_consume_effect(
         }
         ConsumeEffect::RemoveEffects(idset) => serialize_idset(idset, seq)?,
         ConsumeEffect::ClearAllEffects => (),
-        ConsumeEffect::TeleportRandomly(diameter) => seq.write_f32(*diameter)?,
+        ConsumeEffect::TeleportRandomly(diameter) => {
+            seq.write_f32(*diameter)?;
+            seq.write_bool(true)?; // `directional_particles`, vanilla's default
+        }
         ConsumeEffect::PlaySound(id_or) => {
             crate::IdOr::<crate::SoundEvent>::write(&data_to_proto_sound(id_or), seq, |w, e| {
                 w.write_string(&e.sound_name)?;
