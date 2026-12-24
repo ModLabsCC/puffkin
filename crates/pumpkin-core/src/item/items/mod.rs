@@ -39,6 +39,7 @@ pub mod on_a_stick;
 pub mod place_on_water;
 pub mod potions;
 pub mod projectile_weapon;
+pub mod scaffolding;
 pub mod shears;
 pub mod shield;
 pub mod shovel;
@@ -67,12 +68,13 @@ use crate::item::items::goat_horn::GoatHornItem;
 use crate::item::items::hanging_entity::HangingEntityItem;
 use crate::item::items::knowledge_book::{DiscFragmentItem, KnowledgeBookItem};
 use crate::item::items::lead::LeadItem;
-use crate::item::items::map::MapItem;
+use crate::item::items::map::{FilledMapItem, MapItem};
 
 use crate::item::items::minecart::MinecartItem;
 use crate::item::items::name_tag::NameTagItem;
 use crate::item::items::on_a_stick::{CarrotOnAStickItem, WarpedFungusOnAStickItem};
 use crate::item::items::place_on_water::PlaceOnWaterBlockItem;
+use crate::item::items::scaffolding::ScaffoldingBlockItem;
 use crate::item::items::shears::ShearsItem;
 use crate::item::items::shield::ShieldItem;
 use crate::item::items::spawn_egg::SpawnEggItem;
@@ -152,6 +154,7 @@ pub fn default_registry() -> Arc<ItemRegistry> {
     manager.register(FireChargeItem);
     manager.register(DyeItem);
     manager.register(MapItem);
+    manager.register(FilledMapItem);
     manager.register(FireworkRocketItem);
     manager.register(InkSacItem);
     manager.register(GlowingInkSacItem);
@@ -166,6 +169,7 @@ pub fn default_registry() -> Arc<ItemRegistry> {
     manager.register(LeadItem);
     manager.register(HangingEntityItem);
     manager.register(PlaceOnWaterBlockItem);
+    manager.register(ScaffoldingBlockItem);
     manager.register(KnowledgeBookItem);
     manager.register(DiscFragmentItem);
     manager.register(ShieldItem);

@@ -1,8 +1,10 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use pumpkin_protocol::java::server::play::SSpectateEntity;
 use pumpkin_util::GameMode;
+
+/// Extra reach vanilla allows for a target that moved since the click.
+const INTERACTION_RANGE_BUFFER: f64 = 3.0;
 
 impl JavaClient {
     pub fn handle_spectate_entity(&self, player: &Arc<Player>, packet: &SSpectateEntity) {
@@ -20,22 +22,21 @@ impl JavaClient {
         };
 
         let world = player.world();
-        // TODO: vanilla setCamera checks world border, 3.0 interaction range and isPickable,
-        // acts only on a camera change and keeps the player's own yaw/pitch
-        if let Some(target) = world.get_entity_or_part(target_id) {
-            let target_pos = target.get_entity().pos.load();
-            let target_yaw = target.get_entity().yaw.load();
-            let target_pitch = target.get_entity().pitch.load();
-            let target_id = target.get_entity().entity_id;
-
-            if player.request_teleport_to(
-                target_pos,
-                Some(target_yaw),
-                Some(target_pitch),
-                TeleportCause::Spectate,
-            ) {
-                player.set_camera_entity_id(target_id);
-            }
+        let Some(target) = world.get_entity_or_part(target_id) else {
+            return;
+        };
+        let entity = target.get_entity();
+        let block_pos = entity.block_pos.load().0;
+        let in_border = world
+            .worldborder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(f64::from(block_pos.x), f64::from(block_pos.z));
+        if in_border
+            && player.can_interact_with_entity(target.as_ref(), INTERACTION_RANGE_BUFFER)
+            && target.can_hit()
+        {
+            player.set_camera(entity);
         }
     }
 }

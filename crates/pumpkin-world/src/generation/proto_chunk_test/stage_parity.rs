@@ -818,7 +818,10 @@ fn sculk_patch_ancient_city_spreads_into_neighboring_chunks() {
         piece::StructurePieceType,
         structures::{
             StructurePiece, StructurePiecesCollector,
-            jigsaw::{JigsawProjection, PoolElement, PoolElementKind, PoolElementStructurePiece},
+            jigsaw::{
+                JigsawProjection, PoolElement, PoolElementKind, PoolElementStructurePiece,
+                PoolFeature,
+            },
             jigsaw_placement::LiquidSettings,
         },
     };
@@ -843,7 +846,9 @@ fn sculk_patch_ancient_city_spreads_into_neighboring_chunks() {
             element: std::sync::Arc::new(PoolElement {
                 weight: 1,
                 projection: JigsawProjection::Rigid,
-                kind: PoolElementKind::Feature(PlacedFeature::SculkPatchAncientCity),
+                kind: PoolElementKind::Feature(PoolFeature::Placed(
+                    PlacedFeature::SculkPatchAncientCity,
+                )),
             }),
             pos: BlockPos::new(0, 0, origin_z),
             rotation: Rotation::None,

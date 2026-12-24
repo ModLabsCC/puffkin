@@ -489,3 +489,12 @@ fn arrays() {
         []
     );
 }
+
+/// Unlimited nesting would overflow the stack and abort the server.
+#[test]
+fn deep_nesting_is_an_error() {
+    for (open, close) in [("a(", ")"), ("[", "]"), ("{a:", "}")] {
+        let nested = open.repeat(100_000) + &close.repeat(100_000);
+        assert!(parse(&nested).is_err(), "{open}");
+    }
+}

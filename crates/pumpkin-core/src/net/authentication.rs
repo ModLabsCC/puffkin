@@ -1,6 +1,7 @@
 use std::{collections::HashMap, net::IpAddr, sync::Arc};
 
 use base64::{Engine, engine::general_purpose};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use pumpkin_config::{AuthenticationConfig, networking::auth::TextureConfig};
 use pumpkin_protocol::Property;
 use reqwest::{StatusCode, Url};
@@ -51,6 +52,9 @@ pub struct MojangPublicKeys {
     pub authentication_keys: Option<Vec<JsonPublicKey>>,
 }
 
+/// Everything a username may contain that could change the URL it is placed in.
+const USERNAME_ESCAPES: &AsciiSet = &NON_ALPHANUMERIC.remove(b'_');
+
 const MOJANG_AUTHENTICATION_URL: &str = "https://sessionserver.mojang.com/session/minecraft/hasJoined?username={username}&serverId={server_hash}";
 const MOJANG_PREVENT_PROXY_AUTHENTICATION_URL: &str = "https://sessionserver.mojang.com/session/minecraft/hasJoined?username={username}&serverId={server_hash}&ip={ip}";
 const MOJANG_SERVICES_URL: &str = "https://api.minecraftservices.com/";
@@ -72,10 +76,18 @@ fn create_client(auth_config: &AuthenticationConfig) -> reqwest::Client {
         .unwrap_or_default()
 }
 
+/// Fills the `{username}` placeholder of a URL template.
+///
+/// Clients choose the name. Unescaped, a `#` would cut off the `serverId` that proves the
+/// client owns the session, and a `&` would add query parameters.
+fn fill_username(url_template: &str, username: &str) -> String {
+    let escaped = utf8_percent_encode(username, USERNAME_ESCAPES).to_string();
+    url_template.replace("{username}", &escaped)
+}
+
 /// Fills the `{username}`, `{server_hash}` and `{ip}` placeholders of an auth URL template.
 fn format_auth_url(url_template: &str, username: &str, server_hash: &str, ip: &IpAddr) -> String {
-    url_template
-        .replace("{username}", username)
+    fill_username(url_template, username)
         .replace("{server_hash}", server_hash)
         .replace("{ip}", &ip.to_string())
 }
@@ -301,7 +313,7 @@ pub async fn lookup_profile_by_name(
     let mut last_unknown_status = None;
 
     for url_template in candidate_urls {
-        let address = url_template.replace("{username}", name);
+        let address = fill_username(url_template, name);
 
         let response = match client.get(&address).send().await {
             Ok(resp) => resp,
@@ -565,6 +577,20 @@ mod tests {
         assert_eq!(
             formatted,
             "https://auth.example.com/hasJoined?username=Player1&serverId=hash123&ip=127.0.0.1"
+        );
+    }
+
+    #[test]
+    fn username_cannot_change_the_auth_url() {
+        let formatted = super::format_auth_url(
+            "https://auth.example.com/hasJoined?username={username}&serverId={server_hash}",
+            "a_b&ip=1#",
+            "hash123",
+            &"127.0.0.1".parse().unwrap(),
+        );
+        assert_eq!(
+            formatted,
+            "https://auth.example.com/hasJoined?username=a_b%26ip%3D1%23&serverId=hash123"
         );
     }
 

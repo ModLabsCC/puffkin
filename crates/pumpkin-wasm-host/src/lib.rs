@@ -28,6 +28,7 @@ use pumpkin_core::{
 use crate::bindings::PluginPre;
 pub use crate::bindings::pumpkin;
 
+use tokio::runtime::Handle;
 use wasmtime::component::{Accessor, HasSelf, InstancePre, Linker, Resource};
 use wasmtime::{Engine, Store};
 
@@ -677,6 +678,17 @@ pub(crate) async fn run_blocking<R: Send + 'static>(
         .await
 }
 
+/// Runs a guest callback for synchronous server code.
+///
+/// Simulation, worldgen and console threads have not entered a Tokio runtime.
+pub(crate) fn block_on_callback<F: Future>(runtime: &Handle, callback: F) -> F::Output {
+    if Handle::try_current().is_ok() {
+        tokio::task::block_in_place(|| runtime.block_on(callback))
+    } else {
+        runtime.block_on(callback)
+    }
+}
+
 /// Awaits host work with the active guest call's chain and root admission
 ///
 /// Use this when the operation can call back into plugins so callbacks stay in the same chain
@@ -1250,6 +1262,19 @@ mod tests {
                 }
             ))
         ));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn callbacks_run_with_and_without_an_entered_runtime() {
+        async fn callback() -> u32 {
+            tokio::spawn(async { 42 }).await.expect("spawned task")
+        }
+
+        let runtime = tokio::runtime::Handle::current();
+        assert_eq!(super::block_on_callback(&runtime, callback()), 42);
+        let simulation_thread =
+            std::thread::spawn(move || super::block_on_callback(&runtime, callback()));
+        assert_eq!(simulation_thread.join().expect("callback"), 42);
     }
 
     #[test]

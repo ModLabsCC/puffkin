@@ -1781,7 +1781,7 @@ pub(crate) fn game_event_listener_links(
     links.extend(
         world
             .entity_index
-            .listeners(world.entities.load_full(), area)
+            .listeners(&world.entities, area)
             .map(|other| other.get_entity().entity_id),
     );
 }
@@ -2743,6 +2743,11 @@ pub trait Mob: EntityBase + Send + Sync {
     fn on_die(&self, _source: Option<&dyn EntityBase>) {}
 
     fn get_preferred_weapon_type(&self) -> Option<&'static pumpkin_data::tag::Tag> {
+        None
+    }
+
+    /// The stack in a slot of the mob's own inventory, `None` when it has no such slot.
+    fn get_inventory_slot(&self, _slot: usize) -> Option<ItemStack> {
         None
     }
 
@@ -3842,8 +3847,10 @@ impl<T: Mob + Send + 'static> EntityBase for T {
 
     fn init_data_tracker(&self) {
         self.mob_init_data_tracker();
-        let world = self.get_mob_entity().living_entity.entity.world.load();
-        crate::entity::mob::equipment::equip_mob_on_spawn(self as &dyn EntityBase, &world);
+        // Vanilla picks up the spawn equipment in the first tick's `detectEquipmentUpdates`.
+        self.get_mob_entity()
+            .living_entity
+            .apply_current_equipment_attribute_modifiers();
     }
 
     fn set_variant_name(&self, name: &str) {
@@ -4944,20 +4951,15 @@ mod lifecycle_tests {
             Vector3::new(0.0, 64.0, 0.0),
             &EntityType::OAK_BOAT,
         )));
-        *cow.get_entity()
-            .vehicle
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::downgrade(&boat));
+        cow.get_entity().set_vehicle(Some(Arc::downgrade(&boat)));
         let boat_controls = run_controlled_goals(&*cow);
         let chest_boat: Arc<dyn EntityBase> = Arc::new(BoatEntity::new(Entity::new(
             world.clone(),
             Vector3::new(0.0, 64.0, 0.0),
             &EntityType::OAK_CHEST_BOAT,
         )));
-        *cow.get_entity()
-            .vehicle
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::downgrade(&chest_boat));
+        cow.get_entity()
+            .set_vehicle(Some(Arc::downgrade(&chest_boat)));
         let chest_boat_controls = run_controlled_goals(&*cow);
         world.level.shutdown().await;
         assert_eq!(boat_controls, [true, true, false]);
@@ -4985,11 +4987,9 @@ mod lifecycle_tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(rider.clone());
         let cow_base: Arc<dyn EntityBase> = cow.clone();
-        *rider
+        rider
             .get_entity()
-            .vehicle
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::downgrade(&cow_base));
+            .set_vehicle(Some(Arc::downgrade(&cow_base)));
         rider.get_mob_entity().steered().navigator().set_progress(
             crate::entity::ai::pathfinder::NavigatorGoal::new(
                 Vector3::new(0.0, 64.0, 0.0),

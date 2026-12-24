@@ -19,8 +19,8 @@ use rustc_hash::FxHashSet;
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
 use crate::command::argument_types::resource_key::BIOME_REGISTRY;
 use crate::command::argument_types::resource_or_tag::{
-    POI_REGISTRY, ResourceOrTag, ResourceOrTagArgument, ResourceOrTagKeyArgument,
-    STRUCTURE_REGISTRY,
+    ERROR_UNKNOWN_RESOURCE, ERROR_UNKNOWN_TAG, POI_REGISTRY, ResourceOrTag, ResourceOrTagArgument,
+    ResourceOrTagKeyArgument, STRUCTURE_REGISTRY,
 };
 use crate::command::context::command_context::CommandContext;
 use crate::command::errors::error_types::{CommandErrorType, LiteralCommandErrorType};
@@ -47,11 +47,6 @@ const BIOME_SEARCH_VERTICAL_STEP: i32 = 64;
 
 /// The POI search radius in blocks, matching vanilla's `LocateCommand`.
 const POI_SEARCH_RADIUS: i32 = 256;
-
-static STRUCTURE_INVALID_ERROR_TYPE: CommandErrorType<1> = CommandErrorType::new(
-    translation::java::COMMANDS_LOCATE_STRUCTURE_INVALID,
-    translation::java::COMMANDS_LOCATE_STRUCTURE_INVALID,
-);
 
 static STRUCTURE_NOT_FOUND_ERROR_TYPE: CommandErrorType<1> = CommandErrorType::new(
     translation::java::COMMANDS_LOCATE_STRUCTURE_NOT_FOUND,
@@ -132,12 +127,8 @@ fn wanted_structures(searched: &ResourceOrTag) -> Option<Vec<StructureKeys>> {
             .flatten()
             .map(|key| vec![key]),
         ResourceOrTag::Tag(id) => {
-            tag::get_tag_values(RegistryKey::WorldgenStructure, &id.to_string()).map(|names| {
-                names
-                    .iter()
-                    .filter_map(|name| StructureKeys::from_name(name))
-                    .collect()
-            })
+            tag::get_tag_values(RegistryKey::WorldgenStructure, &id.to_string())
+                .map(|names| names.iter().filter_map(StructureKeys::from_name).collect())
         }
     }
 }
@@ -193,8 +184,14 @@ impl CommandExecutor for LocateStructureExecutor {
         let searched = context.get_argument::<ResourceOrTag>(ARG_STRUCTURE)?;
 
         let Some(wanted) = wanted_structures(searched) else {
-            return Err(STRUCTURE_INVALID_ERROR_TYPE
-                .create_without_context(TextComponent::text(searched.printable())));
+            let (error, id) = match searched {
+                ResourceOrTag::Resource(id) => (&ERROR_UNKNOWN_RESOURCE, id),
+                ResourceOrTag::Tag(id) => (&ERROR_UNKNOWN_TAG, id),
+            };
+            return Err(error.create_without_context(
+                TextComponent::text(id.to_string()),
+                TextComponent::text(STRUCTURE_REGISTRY.to_string()),
+            ));
         };
 
         // A structure is located through the placement of the set that holds
@@ -296,9 +293,9 @@ impl CommandExecutor for LocateBiomeExecutor {
                 .collect(),
             ResourceOrTag::Tag(id) => {
                 tag::get_tag_values(RegistryKey::WorldgenBiome, &id.to_string())
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|name| Biome::from_name(name))
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(Biome::from_name)
                     .map(|biome| biome.id)
                     .collect()
             }
@@ -356,11 +353,11 @@ impl CommandExecutor for LocatePoiExecutor {
             ResourceOrTag::Resource(id) => std::iter::once(id.to_string()).collect(),
             ResourceOrTag::Tag(id) => {
                 tag::get_tag_values(RegistryKey::PointOfInterestType, &id.to_string())
-                    .into_iter()
-                    .flatten()
+                    .unwrap_or_default()
+                    .iter()
                     .map(|name| {
                         if name.contains(':') {
-                            (*name).to_string()
+                            name.to_string()
                         } else {
                             format!("minecraft:{name}")
                         }

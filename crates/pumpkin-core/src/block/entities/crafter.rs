@@ -1,5 +1,7 @@
 use crate::block::entities::BlockEntity;
+use crate::block::entities::BlockEntityChanges;
 use crate::world::World;
+use pumpkin_data::Block;
 use pumpkin_data::block_properties::CrafterLikeProperties;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::crafting::recipes::RecipeInputInventory;
@@ -22,8 +24,7 @@ pub struct CrafterBlockEntity {
     pub disabled_slots: RwLock<[bool; Self::INVENTORY_SIZE]>,
     pub crafting_ticks_remaining: AtomicI32,
     pub triggered: AtomicBool,
-    pub dirty: AtomicBool,
-    pub comparator_dirty: AtomicBool,
+    pub changes: BlockEntityChanges,
     pub metadata: super::ContainerMetadata,
 }
 
@@ -71,8 +72,7 @@ impl BlockEntity for CrafterBlockEntity {
                 nbt.get_int("triggered")
                     .map_or_else(|| nbt.get_bool("triggered").unwrap_or(false), |t| t != 0),
             ),
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
             metadata: super::ContainerMetadata::from_nbt(nbt),
         };
 
@@ -109,13 +109,16 @@ impl BlockEntity for CrafterBlockEntity {
             let next = remaining - 1;
             self.crafting_ticks_remaining.store(next, Ordering::Relaxed);
             if next == 0 {
-                let state = world.get_block_state(&self.position);
+                let (block, state) = world.get_block_and_state(&self.position);
+                if block != &Block::CRAFTER {
+                    return;
+                }
                 let mut props = CrafterLikeProperties::from_state_id(state.id);
                 if props.crafting {
                     props.crafting = false;
                     world.set_block_state(
                         &self.position,
-                        props.to_state_id(state.id.to_block()),
+                        props.to_state_id(block),
                         BlockFlags::NOTIFY_ALL,
                     );
                 }
@@ -135,20 +138,8 @@ impl BlockEntity for CrafterBlockEntity {
         Some(self)
     }
 
-    fn is_comparator_dirty(&self) -> bool {
-        self.comparator_dirty.load(Ordering::Relaxed)
-    }
-
-    fn clear_comparator_dirty(&self) {
-        self.comparator_dirty.store(false, Ordering::Relaxed);
-    }
-
-    fn is_dirty(&self) -> bool {
-        self.dirty.load(Ordering::Relaxed)
-    }
-
-    fn clear_dirty(&self) {
-        self.dirty.store(false, Ordering::Relaxed);
+    fn changes(&self) -> Option<&BlockEntityChanges> {
+        Some(&self.changes)
     }
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
@@ -173,6 +164,14 @@ impl BlockEntity for CrafterBlockEntity {
             nbt.put("disabled_slots", NbtTag::IntArray(disabled_vec));
         }
         Some(nbt)
+    }
+
+    fn sends_saved_update_tag() -> bool {
+        false
+    }
+
+    fn update_packet_nbt(&self) -> Option<NbtCompound> {
+        None
     }
 
     fn bedrock_block_actor_data(
@@ -244,8 +243,7 @@ impl CrafterBlockEntity {
             disabled_slots: RwLock::new([false; Self::INVENTORY_SIZE]),
             crafting_ticks_remaining: AtomicI32::new(0),
             triggered: AtomicBool::new(false),
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
             metadata: super::ContainerMetadata::default(),
         }
     }
@@ -432,8 +430,7 @@ impl Inventory for CrafterBlockEntity {
     }
 
     fn mark_dirty(&self) {
-        self.dirty.store(true, Ordering::Relaxed);
-        self.comparator_dirty.store(true, Ordering::Relaxed);
+        self.changes.mark_changed();
     }
 
     fn as_any(&self) -> &dyn Any {

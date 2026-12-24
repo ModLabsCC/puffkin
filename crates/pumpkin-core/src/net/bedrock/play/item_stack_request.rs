@@ -5,11 +5,17 @@ use pumpkin_inventory::mount_screen_handler::MountScreenHandler;
 use pumpkin_inventory::{
     anvil::anvil_screen_handler::AnvilScreenHandler, beacon_screen_handler::BeaconScreenHandler,
     cartography_table_screen_handler::CartographyTableScreenHandler,
+    enchanting::enchanting_screen_handler::EnchantingTableScreenHandler,
     grindstone_screen_handler::GrindstoneScreenHandler, loom_screen_handler::LoomScreenHandler,
     smithing_table_screen_handler::SmithingTableScreenHandler,
     stonecutter_screen_handler::StonecutterScreenHandler,
 };
 use pumpkin_protocol::bedrock::server::item_stack_request::ItemStackRequestSlotInfo;
+
+/// First recipe network id of the enchanting options, above all crafting recipes.
+pub(crate) const ENCHANT_OPTION_NETWORK_ID: u32 = 100_000;
+const ENCHANTING_INPUT_SLOT: u8 = 14;
+const ENCHANTING_MATERIAL_SLOT: u8 = 15;
 
 fn can_insert_stack(handler: &dyn ScreenHandler, index: usize, stack: &ItemStack) -> bool {
     let slot = &handler.get_behaviour().slots[index];
@@ -86,6 +92,7 @@ impl BedrockClient {
             for mut request in packet.requests {
                 let mut created_item: Option<ItemStack> = None;
                 let mut crafting_inputs_consumed = false;
+                let mut enchanted = false;
                 let mut updates = Vec::new();
                 let mut result = 0u8; // 0 = Success, 1 = Error
 
@@ -115,20 +122,15 @@ impl BedrockClient {
                             let index = (creative_item_id.0.saturating_sub(1)) as usize;
                             if index < pumpkin_data::bedrock_creative::CREATIVE_ENTRIES.len() {
                                 let entry = pumpkin_data::bedrock_creative::CREATIVE_ENTRIES[index];
-                                if let Some(mapping) =
-                                    pumpkin_data::item::JavaToBedrockItemMapping::from_bedrock(
-                                        entry.item_id,
-                                        entry.item_aux_value,
-                                    )
+                                if let Some(mut stack) =
+                                    stack_from_bedrock(entry.item_id, entry.item_aux_value)
                                 {
                                     // Bedrock `repetitions` represents how many stacks to create; use the item's max stack size
-                                    let max_stack =
-                                        ItemStack::static_new_java(1, mapping.java_item)
-                                            .get_max_stack_size();
-                                    let count = ((max_stack as u16) * (repetitions as u16))
+                                    let max_stack = stack.get_max_stack_size();
+                                    stack.item_count = ((max_stack as u16) * (repetitions as u16))
                                         .min(u8::MAX as u16)
                                         as u8;
-                                    created_item = Some(ItemStack::new(count, mapping.java_item));
+                                    created_item = Some(stack);
                                 } else {
                                     tracing::warn!(
                                         "Failed to map bedrock item id {} and data {} to Java item",
@@ -158,6 +160,27 @@ impl BedrockClient {
                             source,
                             destination,
                         } => {
+                            // Selecting an option leaves the enchanted item in the input slot.
+                            let source = if enchanted
+                                && source.container_name.container_name
+                                    == ContainerName::CreatedOutput
+                            {
+                                if destination.container_name.container_name
+                                    == ContainerName::EnchantingInput
+                                {
+                                    continue;
+                                }
+                                ItemStackRequestSlotInfo {
+                                    container_name: FullContainerName {
+                                        container_name: ContainerName::EnchantingInput,
+                                        dynamic_id: None,
+                                    },
+                                    slot_id: ENCHANTING_INPUT_SLOT,
+                                    stack_id: source.stack_id,
+                                }
+                            } else {
+                                source
+                            };
                             if source.container_name.container_name
                                 == destination.container_name.container_name
                                 && source.slot_id == destination.slot_id
@@ -438,6 +461,15 @@ impl BedrockClient {
                                 // Bedrock subsequently takes the CreatedOutput result.
                                 continue;
                             }
+                            if enchanted
+                                && matches!(
+                                    source.container_name.container_name,
+                                    ContainerName::EnchantingInput
+                                        | ContainerName::EnchantingMaterial
+                                )
+                            {
+                                continue;
+                            }
                             if crafting_inputs_consumed
                                 && source.container_name.container_name
                                     == ContainerName::CraftingInput
@@ -545,11 +577,10 @@ impl BedrockClient {
                                     result = 1;
                                     break;
                                 }
-                                let available = handler.get_available_recipes(&input_stack);
-                                let server = player.world().server.upgrade();
+                                let available = handler.recipes_for_input();
                                 let recipe_idx =
                                     crate::net::bedrock::recipe::stonecutter_output_for_recipe_id(
-                                        server.as_deref().map(|s| s.recipe_manager.as_ref()),
+                                        &self.stonecutter_recipes.load(),
                                         recipe_id.0,
                                     )
                                     .and_then(|(out_id, out_aux)| {
@@ -622,14 +653,14 @@ impl BedrockClient {
                             if screen_handler.window_type()
                                 == Some(pumpkin_data::screen::WindowType::Enchantment)
                             {
-                                let button_id = if recipe_id.0 < 3 {
-                                    recipe_id.0 as i32
-                                } else {
-                                    recipe_id.0.saturating_sub(1) as i32
-                                };
-                                if (0..3).contains(&button_id)
-                                    && screen_handler.on_button_click(player.as_ref(), button_id)
-                                {
+                                enchanted = recipe_id
+                                    .0
+                                    .checked_sub(ENCHANT_OPTION_NETWORK_ID)
+                                    .is_some_and(|button| {
+                                        screen_handler
+                                            .on_button_click(player.as_ref(), button as i32)
+                                    });
+                                if enchanted {
                                     let enchanted_item =
                                         screen_handler.get_behaviour().slots[0].get_cloned_stack();
                                     let lapis_item =
@@ -640,7 +671,7 @@ impl BedrockClient {
                                             container_name: ContainerName::EnchantingInput,
                                             dynamic_id: None,
                                         },
-                                        0,
+                                        ENCHANTING_INPUT_SLOT,
                                         &enchanted_item,
                                     );
                                     record_update(
@@ -649,7 +680,7 @@ impl BedrockClient {
                                             container_name: ContainerName::EnchantingMaterial,
                                             dynamic_id: None,
                                         },
-                                        1,
+                                        ENCHANTING_MATERIAL_SLOT,
                                         &lapis_item,
                                     );
                                 } else {
@@ -846,6 +877,7 @@ impl BedrockClient {
                                     .as_any_mut()
                                     .downcast_mut::<LoomScreenHandler>()
                             {
+                                // TODO: reject patterns that are not in `selectable_patterns`.
                                 loom.select_pattern(&pattern_id);
                                 let result_stack = loom.output_inventory.get_stack(0);
                                 record_preview_update(
@@ -960,7 +992,7 @@ impl BedrockClient {
     }
 }
 
-/// Whether an equipment or beacon payment slot is unavailable on the open screen.
+/// Whether a player inventory, equipment or beacon payment slot is unavailable on the open screen.
 /// Such requests are rejected whole, before any stack changes.
 fn touches_unroutable_slot(
     screen_handler: &dyn ScreenHandler,
@@ -988,7 +1020,12 @@ fn touches_unroutable_slot(
         let name = slot.container_name.container_name;
         matches!(
             name,
-            ContainerName::Armor | ContainerName::Offhand | ContainerName::BeaconPayment
+            ContainerName::HotBar
+                | ContainerName::Inventory
+                | ContainerName::CombinedHotBarAndInventory
+                | ContainerName::Armor
+                | ContainerName::Offhand
+                | ContainerName::BeaconPayment
         ) && map_bedrock_container_slot(screen_handler, name, slot.slot_id).is_none()
     })
 }
@@ -1004,11 +1041,10 @@ pub(crate) fn map_bedrock_container_slot(
         .downcast_ref::<MountScreenHandler>()
         .and_then(|mount| mount.bedrock_equip_slot);
     let is_player_screen = screen_handler.window_type().is_none() && mount_equip_slot.is_none();
-    let container_slots = screen_handler
-        .get_behaviour()
-        .slots
-        .len()
-        .saturating_sub(PlayerInventory::MAIN_SIZE);
+    let slot_count = screen_handler.get_behaviour().slots.len();
+    let container_slots = slot_count.saturating_sub(PlayerInventory::MAIN_SIZE);
+    // Some screens, such as the lectern, have no player inventory slots.
+    let inventory_slot = |slot: usize| (slot_count >= PlayerInventory::MAIN_SIZE).then_some(slot);
 
     if let Some(equip_slot) = mount_equip_slot {
         match container_name {
@@ -1024,25 +1060,21 @@ pub(crate) fn map_bedrock_container_slot(
     }
 
     match container_name {
-        ContainerName::HotBar => {
-            if is_player_screen {
-                Some(36 + slot_id as usize)
-            } else {
-                Some(container_slots + 27 + slot_id as usize)
-            }
-        }
-        ContainerName::Inventory | ContainerName::CombinedHotBarAndInventory => {
+        ContainerName::HotBar if !PlayerInventory::is_valid_hotbar_index(slot_id as usize) => None,
+        ContainerName::HotBar
+        | ContainerName::Inventory
+        | ContainerName::CombinedHotBarAndInventory => {
             if slot_id < 9 {
                 if is_player_screen {
-                    Some(36 + slot_id as usize)
+                    inventory_slot(36 + slot_id as usize)
                 } else {
-                    Some(container_slots + 27 + slot_id as usize)
+                    inventory_slot(container_slots + 27 + slot_id as usize)
                 }
             } else if slot_id < 36 {
                 if is_player_screen {
-                    Some(slot_id as usize)
+                    inventory_slot(slot_id as usize)
                 } else {
-                    Some(container_slots + (slot_id - 9) as usize)
+                    inventory_slot(container_slots + (slot_id - 9) as usize)
                 }
             } else {
                 None
@@ -1636,6 +1668,21 @@ fn refresh_specialized_screen_results(
         return;
     };
     match window_type {
+        WindowType::Enchantment => {
+            let inputs_changed = updates.iter().any(|update| {
+                matches!(
+                    update.container_name.container_name,
+                    ContainerName::EnchantingInput | ContainerName::EnchantingMaterial
+                )
+            });
+            if inputs_changed
+                && let Some(enchanting) = screen_handler
+                    .as_any_mut()
+                    .downcast_mut::<EnchantingTableScreenHandler>()
+            {
+                enchanting.update_enchantments(player);
+            }
+        }
         WindowType::Anvil => {
             if let Some(anvil) = screen_handler
                 .as_any_mut()
@@ -1759,6 +1806,14 @@ mod tests {
         assert_eq!(
             map_bedrock_container_slot(&handler, ContainerName::CraftingInput, 40),
             Some(9)
+        );
+        assert_eq!(
+            map_bedrock_container_slot(&handler, ContainerName::HotBar, 8),
+            Some(45)
+        );
+        assert_eq!(
+            map_bedrock_container_slot(&handler, ContainerName::HotBar, 9),
+            None
         );
     }
 

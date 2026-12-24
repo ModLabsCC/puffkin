@@ -5,21 +5,25 @@ pub mod registry;
 use std::any::Any;
 use std::sync::Arc;
 
+use crate::block::BlockPlaceContext;
+use crate::block::placement::PlacementTarget;
 use crate::block::registry::BlockActionResult;
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
 use crate::server::Server;
+use crate::world::World;
 use pumpkin_data::Block;
 use pumpkin_data::BlockDirection;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
+use pumpkin_data::tag::{self, Taggable};
 use pumpkin_util::Hand;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
 
 pub(crate) fn record_item_use(player: &Player, item: &Item) {
-    // FishingRodItem awards the statistic only when casting.
-    if item.id != Item::FISHING_ROD.id {
+    // Rods and filled maps award the statistic only after a successful cast or banner use.
+    if item.id != Item::FISHING_ROD.id && !item.has_tag(&tag::Item::MINECRAFT_CLONABLE_MAPS) {
         player.increment_stat(
             pumpkin_data::statistic::StatisticCategory::Used,
             i32::from(item.id),
@@ -74,6 +78,21 @@ pub trait ItemBehaviour: Send + Sync {
         BlockActionResult::Pass
     }
 
+    #[expect(clippy::too_many_arguments)]
+    fn use_on_block_with_hand(
+        &self,
+        stack: &mut ItemStack,
+        player: &Player,
+        location: BlockPos,
+        face: BlockDirection,
+        cursor_pos: Vector3<f32>,
+        block: &Block,
+        server: &Server,
+        _hand: Hand,
+    ) -> BlockActionResult {
+        self.use_on_block(stack, player, location, face, cursor_pos, block, server)
+    }
+
     fn use_on_entity(
         &self,
         _item: &mut ItemStack,
@@ -102,6 +121,23 @@ pub trait ItemBehaviour: Send + Sync {
     }
 
     fn can_mine(&self, _player: &Player) -> bool {
+        true
+    }
+
+    /// Vanilla `BlockItem.updatePlacementContext`: moves the block of this item to another
+    /// position. `None` cancels the placement.
+    fn update_placement_context(
+        &self,
+        _world: &World,
+        _player: &Player,
+        _place_context: &BlockPlaceContext,
+        target: PlacementTarget,
+    ) -> Option<PlacementTarget> {
+        Some(target)
+    }
+
+    /// Vanilla `BlockItem.mustSurvive`: whether the placed block has to be able to survive where it goes.
+    fn must_survive(&self) -> bool {
         true
     }
 

@@ -281,7 +281,11 @@ impl BedrockClient {
                     } else {
                         let mut stack = held_item;
                         // TODO: vanilla ItemStack.useOn awards ITEM_USED after Item.useOn, only on a successful item interaction
-                        if !stack.is_empty() {
+                        if !stack.is_empty()
+                            && server
+                                .item_registry
+                                .should_record_use_on(stack.item, || block)
+                        {
                             crate::item::record_item_use(player, stack.item);
                             stack = player.inventory().held_item();
                         }
@@ -314,6 +318,7 @@ impl BedrockClient {
                                         clicked_pos: data.block_position,
                                         clicked_face: face,
                                         cursor_pos: data.click_position,
+                                        inside_block: false,
                                     };
 
                                     if let Ok(Some(_)) = server.block_registry.place_block(
@@ -374,7 +379,8 @@ impl BedrockClient {
                         held = client_stack;
                         player.inventory().set_stack_in_hand(hand, held.clone());
                     }
-                    if !held.is_empty() {
+                    // Food and drinks count once they are used up.
+                    if !held.is_empty() && held.get_data_component::<ConsumableImpl>().is_none() {
                         crate::item::record_item_use(player, held.item);
                     }
 

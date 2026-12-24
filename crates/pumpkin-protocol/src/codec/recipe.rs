@@ -1,7 +1,7 @@
 use pumpkin_data::recipes::RecipeCategoryTypes;
 
-use pumpkin_data::item::Item;
 use pumpkin_data::tag::Taggable;
+use pumpkin_data::{item::Item, item_stack::ItemStack};
 
 #[derive(Clone, Debug)]
 pub enum OwnedRecipeIngredient {
@@ -14,24 +14,31 @@ impl OwnedRecipeIngredient {
     #[must_use]
     pub fn match_item(&self, item: &Item) -> bool {
         match self {
-            Self::Simple(id) => {
-                let name = format!("minecraft:{}", item.registry_key);
-                name == *id
-            }
+            Self::Simple(id) => id.strip_prefix("minecraft:").unwrap_or(id) == item.registry_key,
             Self::Tagged(tag) => item.is_tagged_with(tag).unwrap_or(false),
-            Self::OneOf(ids) => {
-                let name = format!("minecraft:{}", item.registry_key);
-                ids.contains(&name)
-            }
+            Self::OneOf(ids) => ids
+                .iter()
+                .any(|id| id.strip_prefix("minecraft:").unwrap_or(id) == item.registry_key),
         }
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct OwnedRecipeResult {
     pub item_id: String,
     pub count: u8,
-    // TODO: Add components/enchantments if needed for the display result
+    /// The whole result, for recipes that set data components on it.
+    pub stack: Option<ItemStack>,
+}
+
+impl std::fmt::Debug for OwnedRecipeResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OwnedRecipeResult")
+            .field("item_id", &self.item_id)
+            .field("count", &self.count)
+            .field("has_stack", &self.stack.is_some())
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -91,13 +98,26 @@ pub struct OwnedStonecutterRecipe {
     pub result: OwnedRecipeResult,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct OwnedSmithingTransformRecipe {
     pub recipe_id: String,
-    pub template: OwnedRecipeIngredient,
+    pub template: Option<OwnedRecipeIngredient>,
     pub base: OwnedRecipeIngredient,
-    pub addition: OwnedRecipeIngredient,
-    pub result: OwnedRecipeResult,
+    pub addition: Option<OwnedRecipeIngredient>,
+    pub result: ItemStack,
+}
+
+impl std::fmt::Debug for OwnedSmithingTransformRecipe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OwnedSmithingTransformRecipe")
+            .field("recipe_id", &self.recipe_id)
+            .field("template", &self.template)
+            .field("base", &self.base)
+            .field("addition", &self.addition)
+            .field("result_item", &self.result.item.registry_key)
+            .field("result_count", &self.result.item_count)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -106,7 +126,7 @@ pub struct OwnedSmithingTrimRecipe {
     pub template: OwnedRecipeIngredient,
     pub base: OwnedRecipeIngredient,
     pub addition: OwnedRecipeIngredient,
-    pub pattern: String,
+    pub pattern: pumpkin_data::trim_pattern::TrimPattern,
 }
 
 #[derive(Clone, Debug)]

@@ -16,6 +16,7 @@ use pumpkin_world::world_info::data_files::{RaidSaveEntry, RaidsData};
 
 use crate::entity::EntityBase;
 use crate::entity::mob::raider::create_ominous_banner;
+use crate::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
 use crate::entity::player::Player;
 use crate::entity::r#type::from_type;
 use crate::world::World;
@@ -484,20 +485,19 @@ impl Raid {
 
                 if let Some(mob) = entity_base.get_mob()
                     && let Some(raider) = mob.as_raider()
+                    && !leader_set
+                    && raider.can_be_leader()
                 {
-                    if !leader_set && raider.can_be_leader() {
-                        raider.set_patrol_leader(true);
-                        mob.get_mob_entity().set_item_slot_and_drop_when_killed(
-                            &EquipmentSlot::HEAD,
-                            create_ominous_banner(),
-                        );
-                        self.group_to_leader_map.insert(group_number, uuid);
-                        leader_set = true;
-                    }
-                    raider.apply_raid_buffs(self, group_number, false);
+                    raider.set_patrol_leader(true);
+                    mob.get_mob_entity().set_item_slot_and_drop_when_killed(
+                        &EquipmentSlot::HEAD,
+                        create_ominous_banner(),
+                    );
+                    self.group_to_leader_map.insert(group_number, uuid);
+                    leader_set = true;
                 }
 
-                self.join_raid(group_number, uuid, &entity_base);
+                self.join_new_raider(group_number, uuid, &entity_base, world);
                 world.spawn_entity_non_save(entity_base.clone());
 
                 if *raider_type.entity_type() == EntityType::RAVAGER {
@@ -516,12 +516,7 @@ impl Raid {
                     if let Some(riding_type) = riding_type {
                         let rider_uuid = Uuid::new_v4();
                         let rider_base = from_type(riding_type, spawn_pos, world, rider_uuid);
-                        if let Some(mob) = rider_base.get_mob()
-                            && let Some(raider) = mob.as_raider()
-                        {
-                            raider.apply_raid_buffs(self, group_number, false);
-                        }
-                        self.join_raid(group_number, rider_uuid, &rider_base);
+                        self.join_new_raider(group_number, rider_uuid, &rider_base, world);
                         world.spawn_entity_non_save(rider_base.clone());
                         entity_base
                             .get_entity()
@@ -534,6 +529,21 @@ impl Raid {
         self.wave_spawn_pos = None;
         self.groups_spawned += 1;
         self.update_bossbar(world);
+    }
+
+    /// Vanilla `Raid.joinRaid` for a raider that is about to be spawned.
+    fn join_new_raider(
+        &mut self,
+        wave: i32,
+        uuid: Uuid,
+        entity_base: &Arc<dyn EntityBase>,
+        world: &Arc<World>,
+    ) {
+        self.join_raid(wave, uuid, entity_base);
+        finalize_spawn(entity_base, world, EntitySpawnReason::Event, None);
+        if let Some(raider) = entity_base.get_mob().and_then(|mob| mob.as_raider()) {
+            raider.apply_raid_buffs(self, wave, false);
+        }
     }
 
     /// Vanilla `Raid.joinRaid` for a raider that is, or is about to be, in the world.

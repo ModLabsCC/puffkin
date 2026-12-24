@@ -295,7 +295,7 @@ fn write_flag(tag: &mut NbtCompound, key: &str, value: bool, default: bool) {
 }
 
 fn read_component(tag: &NbtCompound, key: &str) -> Option<TextComponent> {
-    TextComponent::try_from_nbt(tag.get(key)?).ok()
+    TextComponent::try_from_nbt(tag.get(key)?)
 }
 
 fn component_tag(component: &TextComponent) -> NbtTag {

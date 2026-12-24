@@ -1,5 +1,5 @@
+use crate::block::entities::BlockEntityChanges;
 use std::any::Any;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use crossbeam::atomic::AtomicCell;
@@ -15,7 +15,6 @@ use pumpkin_data::tag::{self, Taggable};
 use pumpkin_data::world::WorldEvent;
 use pumpkin_inventory::window_property::PropertyDelegate;
 use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_nbt::tag::NbtTag;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::world::BlockFlags;
@@ -62,8 +61,7 @@ pub struct JukeboxBlockEntity {
     item: Mutex<ItemStack>,
     song_player: Mutex<SongPlayer>,
     playlist_position: AtomicCell<Option<i32>>,
-    dirty: AtomicBool,
-    comparator_dirty: AtomicBool,
+    changes: BlockEntityChanges,
 }
 
 impl BlockEntity for JukeboxBlockEntity {
@@ -102,8 +100,7 @@ impl BlockEntity for JukeboxBlockEntity {
             item: Mutex::new(item),
             song_player: Mutex::new(song_player),
             playlist_position: AtomicCell::new(nbt.get_int(PLAYLIST_POSITION_NBT_KEY)),
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
         }
     }
 
@@ -143,34 +140,12 @@ impl BlockEntity for JukeboxBlockEntity {
         }
     }
 
-    fn is_comparator_dirty(&self) -> bool {
-        self.comparator_dirty.load(Ordering::Relaxed)
+    fn sends_saved_update_tag() -> bool {
+        false
     }
 
-    fn clear_comparator_dirty(&self) {
-        self.comparator_dirty.store(false, Ordering::Relaxed);
-    }
-
-    fn is_dirty(&self) -> bool {
-        self.dirty.load(Ordering::Relaxed)
-    }
-
-    fn clear_dirty(&self) {
-        self.dirty.store(false, Ordering::Relaxed);
-    }
-
-    fn chunk_data_nbt(&self) -> Option<NbtCompound> {
-        let mut nbt = NbtCompound::new();
-        if let Ok(record) = self.item.try_lock()
-            && let Some(record_nbt) = record.to_nbt()
-        {
-            nbt.put(RECORD_ITEM_NBT_KEY, NbtTag::Compound(record_nbt));
-        }
-        nbt.put_long(
-            TICKS_SINCE_SONG_STARTED_NBT_KEY,
-            self.song_player().ticks_since_song_started as i64,
-        );
-        Some(nbt)
+    fn changes(&self) -> Option<&BlockEntityChanges> {
+        Some(&self.changes)
     }
 
     fn bedrock_block_actor_data(
@@ -233,8 +208,7 @@ impl JukeboxBlockEntity {
             item: Mutex::new(ItemStack::EMPTY.clone()),
             song_player: Mutex::new(SongPlayer::default()),
             playlist_position: AtomicCell::new(None),
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
         }
     }
 
@@ -382,7 +356,7 @@ impl JukeboxBlockEntity {
 
     fn spawn_music_particles(&self, world: &Arc<World>) {
         let y: f32 = 1.2 + if self.should_loop(world) { 1.0 } else { 0.0 };
-        let pos = self.position.to_f64().add_raw(0.5, f64::from(y), 0.5);
+        let pos = self.position.to_f64().add_raw(0.0, f64::from(y), 0.0);
         let random_color = rand::rng().random_range(0..4) as f32 / 24.0;
         world.spawn_particle(
             pos,
@@ -416,13 +390,13 @@ impl JukeboxBlockEntity {
         self.remove_the_item(world);
         let pos = self.position;
         let item_pos = if Self::is_in_playlist_mode(world, &pos) {
-            pos.to_f64().add_raw(0.5, f64::from(2.2f32), 0.5)
+            pos.to_f64().add_raw(0.0, f64::from(2.2f32), 0.0)
         } else {
             let mut rng = rand::rng();
             pos.to_f64().add_raw(
-                0.5 + rng.random_range(-0.35..0.35),
+                rng.random_range(-0.35..0.35),
                 1.01,
-                0.5 + rng.random_range(-0.35..0.35),
+                rng.random_range(-0.35..0.35),
             )
         };
         let entity = Entity::new(world.clone(), item_pos, &EntityType::ITEM);
@@ -486,8 +460,7 @@ impl JukeboxBlockEntity {
     }
 
     fn mark_dirty(&self) {
-        self.dirty.store(true, Ordering::Relaxed);
-        self.comparator_dirty.store(true, Ordering::Relaxed);
+        self.changes.mark_changed();
     }
 }
 
@@ -602,8 +575,7 @@ impl Inventory for JukeboxBlockEntity {
     }
 
     fn mark_dirty(&self) {
-        self.dirty.store(true, Ordering::Relaxed);
-        self.comparator_dirty.store(true, Ordering::Relaxed);
+        self.changes.mark_changed();
     }
 
     fn as_any(&self) -> &dyn Any {

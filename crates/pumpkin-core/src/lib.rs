@@ -30,6 +30,7 @@ use crate::plugin::server::server_command::ServerCommandEvent;
 use crate::server::{Server, ticker::Ticker};
 use plugin::server::server_load::{LoadType, ServerLoadEvent};
 use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_data::dimension::Dimension;
 use pumpkin_util::text::TextComponent;
 use pumpkin_util::text::color::{Color, NamedColor};
 use pumpkin_world::world_info::WorldInfoError;
@@ -268,14 +269,11 @@ async fn play_java_connection(
         profile,
         Some(config),
     ) {
+        let mut placed = false;
         if let ClientPlatform::Java(client) = player.client.as_ref() {
             client.set_player(player.clone());
-        }
-        world
-            .spawn_java_player(&server.basic_config, &player, &server)
-            .await;
-
-        if let ClientPlatform::Java(client) = player.client.as_ref() {
+            let spawn = world.spawn_java_player(&server.basic_config, &player, &server);
+            placed = client.await_spawn(&player, &server, spawn).await;
             client.progress_player_packets(&player, &server).await;
 
             // Close when done
@@ -283,7 +281,9 @@ async fn play_java_connection(
             client.await_tasks().await;
         }
         player.remove().await;
-        player.save_on_disconnect(&server).await;
+        if placed {
+            player.save_on_disconnect(&server).await;
+        }
         // Unregister last: a login that waits for this player to disappear (see
         // `receive_velocity_plugin_response`) must then read the final saved data.
         server.remove_player(&player);
@@ -530,6 +530,12 @@ impl PumpkinServer {
     }
 
     pub async fn start(&self) {
+        // The plugins have replaced the world generators by now, so the first chunks are theirs.
+        self.server
+            .get_world_from_dimension(&Dimension::OVERWORLD)
+            .set_initial_spawn()
+            .await;
+
         // Console input belongs to the process, so an embedded server leaves it to the host
         if self.standalone
             && self.server.advanced_config.commands.use_console

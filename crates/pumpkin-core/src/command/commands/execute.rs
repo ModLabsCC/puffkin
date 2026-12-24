@@ -13,33 +13,46 @@
     clippy::struct_excessive_bools
 )]
 
+use crate::block::entities::BlockEntity;
 use crate::command::argument_builder::{
-    ArgumentBuilder, RequiredArgumentBuilder, argument, command, literal,
+    ArgumentBuilder, LiteralArgumentBuilder, RequiredArgumentBuilder, argument, command, literal,
 };
 use crate::command::argument_types::argument_type::JavaClientArgumentType;
 use crate::command::argument_types::block_predicate::BlockPredicateArgumentType;
 use crate::command::argument_types::client_parsed::ClientParsed;
-use crate::command::argument_types::coordinates::block_pos::BlockPosArgumentType;
+use crate::command::argument_types::coordinates::block_pos::{
+    BlockPosArgumentType, NOT_LOADED_ERROR_TYPE,
+};
 use crate::command::argument_types::coordinates::rotation::RotationArgumentType;
 use crate::command::argument_types::coordinates::swizzle::SwizzleArgumentType;
 use crate::command::argument_types::coordinates::vec3::Vec3ArgumentType;
-use crate::command::argument_types::core::string::StringArgumentType;
+use crate::command::argument_types::core::double::DoubleArgumentType;
 use crate::command::argument_types::entity::EntityArgumentType;
 use crate::command::argument_types::entity_anchor::{EntityAnchorArgumentType, EntityAnchorExt};
+use crate::command::argument_types::heightmap::HeightmapArgumentType;
 use crate::command::argument_types::identifier::IdentifierArgumentType;
+use crate::command::argument_types::item_predicate::ItemPredicateArgumentType;
+use crate::command::argument_types::loot_predicate::LootPredicateArgumentType;
 use crate::command::argument_types::nbt_path::{NbtPath, NbtPathArgumentType};
-use crate::command::argument_types::objective::ObjectiveArgumentType;
+use crate::command::argument_types::objective::{ObjectiveArgumentType, criterion_is_read_only};
 use crate::command::argument_types::range::{FloatRangeArgumentType, IntRangeArgumentType};
 use crate::command::argument_types::resource::{ENTITY_TYPE_ARGUMENT, ResourceArgument};
 use crate::command::argument_types::resource_key::{
     BIOME_REGISTRY, DIMENSION_REGISTRY, ResourceKeyArgument,
 };
 use crate::command::argument_types::resource_or_tag::{ResourceOrTag, ResourceOrTagArgument};
-use crate::command::argument_types::score_holder::ScoreHolderArgumentType;
+use crate::command::argument_types::score_holder::{ResolvedScoreHolder, ScoreHolderArgumentType};
+use crate::command::argument_types::slot::SlotsArgumentType;
+use crate::command::commands::bossbar::{BossbarIdArgumentType, ERROR_UNKNOWN_BOSSBAR};
 use crate::command::commands::data::{
-    BlockDataAccessor, DataAccessor, EntityDataAccessor, StorageDataAccessor,
+    BlockDataAccessor, DataAccessor, EntityDataAccessor, StorageDataAccessor, TargetKind,
+    make_target_arg,
 };
+use crate::command::commands::item::get_slot_item;
 use crate::command::context::command_context::CommandContext;
+use crate::command::context::command_source::{
+    ResultValueTaker, ReturnValue, ReturnValueCallable, ReturnValueCallback,
+};
 use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::errors::error_types::CommandErrorType;
 use crate::command::node::attached::{CommandNodeId, NodeId};
@@ -51,8 +64,13 @@ use crate::command::node::{
 use crate::entity::EntityBase;
 use crate::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
 use crate::entity::r#type::from_type;
-use crate::world::scoreboard::Scoreboard;
+use crate::server::Server;
+use crate::world::World;
+use crate::world::loot::LootContextParameters;
+use crate::world::scoreboard::{NoTarget, Scoreboard, ScoreboardObjective, ScoreboardTarget};
 use crate::world::stopwatches::Stopwatches;
+use pumpkin_data::command_registry::context_key_set;
+use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::translation;
 use pumpkin_nbt::tag::NbtTag;
 use pumpkin_util::PermissionLvl;
@@ -61,6 +79,7 @@ use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector2::Vector2;
 use pumpkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use pumpkin_util::text::TextComponent;
+use pumpkin_util::text::hover::HoverEvent;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -78,6 +97,11 @@ const ERROR_CONDITIONAL_FAILED: CommandErrorType<0> = CommandErrorType::new(
 const ERROR_CONDITIONAL_FAILED_COUNT: CommandErrorType<1> = CommandErrorType::new(
     translation::java::COMMANDS_EXECUTE_CONDITIONAL_FAIL_COUNT,
     translation::java::COMMANDS_EXECUTE_CONDITIONAL_FAIL_COUNT,
+);
+
+const ERROR_SOURCE_NOT_A_CONTAINER: CommandErrorType<3> = CommandErrorType::new(
+    translation::java::COMMANDS_ITEM_SOURCE_NOT_A_CONTAINER,
+    translation::java::COMMANDS_ITEM_SOURCE_NOT_A_CONTAINER,
 );
 
 fn execute_as_modifier(context: &CommandContext) -> crate::command::node::RedirectModifierResult {
@@ -119,9 +143,7 @@ fn execute_in_modifier(context: &CommandContext) -> crate::command::node::Redire
     let dimension_name = dimension_key.identifier.to_string();
     let server = context.server();
     let worlds = server.worlds.load();
-    let target_world = worlds
-        .iter()
-        .find(|w| w.dimension.minecraft_name == dimension_name);
+    let target_world = worlds.iter().find(|w| w.world_key() == dimension_name);
 
     target_world.map_or_else(
         || Err(ERROR_INVALID_DIMENSION.create_without_context(TextComponent::text(dimension_name))),
@@ -158,15 +180,14 @@ fn execute_positioned_as_modifier(
 fn execute_positioned_over_modifier(
     context: &CommandContext,
 ) -> crate::command::node::RedirectModifierResult {
+    let height_map = HeightmapArgumentType::get(context, "heightmap")?;
     let mut source = context.source.as_ref().clone();
     let pos = source.position;
-    let block_x = pos.x.floor() as i32;
-    let block_z = pos.z.floor() as i32;
-
-    if let Some(ref world) = source.world {
-        let top_y = world.get_top_block(Vector2::new(block_x, block_z));
-        source.position.y = (top_y + 1) as f64;
-    }
+    let height = source
+        .world()
+        .get_height(height_map, pos.x.floor() as i32, pos.z.floor() as i32)
+        .ok_or_else(|| NOT_LOADED_ERROR_TYPE.create_without_context())?;
+    source.position.y = f64::from(height);
     Ok(vec![Arc::new(source)])
 }
 
@@ -355,7 +376,7 @@ fn execute_if_dimension_modifier(
     let dimension_name = dimension_key.identifier.to_string();
 
     if let Some(ref world) = context.source.world
-        && world.dimension.minecraft_name == dimension_name
+        && world.world_key() == dimension_name
     {
         return Ok(vec![context.source.clone()]);
     }
@@ -374,7 +395,7 @@ fn execute_unless_dimension_modifier(
     let dimension_name = dimension_key.identifier.to_string();
 
     if let Some(ref world) = context.source.world {
-        if world.dimension.minecraft_name != dimension_name {
+        if world.world_key() != dimension_name {
             return Ok(vec![context.source.clone()]);
         }
     } else {
@@ -443,6 +464,302 @@ fn get_score(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     get_score_value(&scoreboard, target, objective)
+}
+
+const READ_ONLY_SCORE: &str = "Cannot modify read-only score";
+
+const READ_ONLY_STORE_ERROR: CommandErrorType<0> = CommandErrorType::new(
+    translation::java::COMMAND_FAILED,
+    translation::java::COMMAND_FAILED,
+);
+
+struct StoreScore {
+    world: Arc<World>,
+    targets: Vec<ResolvedScoreHolder>,
+    objective: ScoreboardObjective,
+    store_result: bool,
+}
+
+impl ReturnValueCallable for StoreScore {
+    fn call(&self, result: ReturnValue) -> Result<(), CommandSyntaxError> {
+        let value = stored_amount(result, self.store_result);
+        let mut scoreboard = self
+            .world
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        write_stored_score(
+            &mut scoreboard,
+            self.world.as_ref(),
+            &self.targets,
+            &self.objective,
+            value,
+        )
+    }
+}
+
+fn stored_amount(result: ReturnValue, store_result: bool) -> i32 {
+    if store_result {
+        result.result_value()
+    } else {
+        i32::from(result.success_value())
+    }
+}
+
+fn write_stored_score(
+    scoreboard: &mut Scoreboard,
+    target: &impl ScoreboardTarget,
+    targets: &[ResolvedScoreHolder],
+    objective: &ScoreboardObjective,
+    value: i32,
+) -> Result<(), CommandSyntaxError> {
+    let exists = scoreboard.get_objective(&objective.name).is_some();
+    if criterion_is_read_only(&objective.criterion) {
+        // Vanilla creates the first holder's score before it finds out that it cannot be set.
+        if exists
+            && let Some(holder) = targets.first()
+            && scoreboard
+                .get_score(&holder.name, &objective.name)
+                .is_none()
+        {
+            scoreboard.set_score_value(&NoTarget, &holder.name, &objective.name, 0);
+        }
+        return Err(read_only_store_error());
+    }
+    // The command may have removed the objective, vanilla then keeps a score nobody can see.
+    if exists {
+        for holder in targets {
+            scoreboard.set_score_value(target, &holder.name, &objective.name, value);
+        }
+    }
+    Ok(())
+}
+
+fn read_only_store_error() -> CommandSyntaxError {
+    #[expect(
+        deprecated,
+        reason = "vanilla reports command.failed and puts this text on the hover"
+    )]
+    let message = TextComponent::translate(translation::java::COMMAND_FAILED, Vec::new())
+        .hover_event(HoverEvent::show_text(TextComponent::text(READ_ONLY_SCORE)));
+    CommandSyntaxError::create_without_context(&READ_ONLY_STORE_ERROR, message)
+}
+
+fn store_score(context: &CommandContext, store_result: bool) -> RedirectModifierResult {
+    let targets = ScoreHolderArgumentType::get_score_holders(context, "targets")?;
+    let objective_name = ObjectiveArgumentType::get(context, "objective")?;
+    let world = context.source.world().clone();
+    let objective = {
+        let scoreboard = world
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        ObjectiveArgumentType::objective_or_error(&scoreboard, objective_name)?.clone()
+    };
+
+    let callback: ReturnValueCallback = Arc::new(StoreScore {
+        world,
+        targets,
+        objective,
+        store_result,
+    });
+    let source = context
+        .source
+        .as_ref()
+        .clone()
+        .merge_command_result_taker(&ResultValueTaker(vec![callback]));
+    Ok(vec![Arc::new(source)])
+}
+
+fn score_store(store_result: bool) -> LiteralArgumentBuilder {
+    literal("score").then(argument("targets", ScoreHolderArgumentType::Multiple).then(
+        argument("objective", ObjectiveArgumentType).redirect_with_modifier(
+            Redirection::Root,
+            RedirectModifier::Custom(Arc::new(move |context| store_score(context, store_result))),
+        ),
+    ))
+}
+
+struct StoreBossbar {
+    server: Arc<Server>,
+    id: String,
+    store_into_value: bool,
+    store_result: bool,
+}
+
+impl ReturnValueCallable for StoreBossbar {
+    fn call(&self, result: ReturnValue) -> Result<(), CommandSyntaxError> {
+        let value = stored_amount(result, self.store_result);
+        let mut bossbars = self
+            .server
+            .bossbars
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // A removed boss bar or an unchanged value is not an error in vanilla either.
+        let _ = if self.store_into_value {
+            bossbars.update_value(&self.server, self.id.clone(), value)
+        } else {
+            bossbars.update_max(&self.server, self.id.clone(), value)
+        };
+        Ok(())
+    }
+}
+
+fn store_bossbar(
+    context: &CommandContext,
+    store_into_value: bool,
+    store_result: bool,
+) -> RedirectModifierResult {
+    let id = BossbarIdArgumentType::get(context, "id")?;
+    let server = context.source.server().clone();
+    let exists = server
+        .bossbars
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .has_bossbar(&id);
+    if !exists {
+        return Err(ERROR_UNKNOWN_BOSSBAR.create_without_context(TextComponent::text(id)));
+    }
+
+    let callback: ReturnValueCallback = Arc::new(StoreBossbar {
+        server,
+        id,
+        store_into_value,
+        store_result,
+    });
+    let source = context
+        .source
+        .as_ref()
+        .clone()
+        .merge_command_result_taker(&ResultValueTaker(vec![callback]));
+    Ok(vec![Arc::new(source)])
+}
+
+fn bossbar_store(store_result: bool) -> LiteralArgumentBuilder {
+    let target = |store_into_value: bool| {
+        RedirectModifier::Custom(Arc::new(move |context| {
+            store_bossbar(context, store_into_value, store_result)
+        }))
+    };
+    literal("bossbar").then(
+        argument("id", BossbarIdArgumentType)
+            .then(literal("value").redirect_with_modifier(Redirection::Root, target(true)))
+            .then(literal("max").redirect_with_modifier(Redirection::Root, target(false))),
+    )
+}
+
+#[derive(Clone, Copy)]
+enum StoreNumberType {
+    Int,
+    Float,
+    Short,
+    Long,
+    Double,
+    Byte,
+}
+
+impl StoreNumberType {
+    const ALL: [(Self, &'static str); 6] = [
+        (Self::Int, "int"),
+        (Self::Float, "float"),
+        (Self::Short, "short"),
+        (Self::Long, "long"),
+        (Self::Double, "double"),
+        (Self::Byte, "byte"),
+    ];
+
+    /// Mirrors the per-type constructors in vanilla's `ExecuteCommand.wrapStores`.
+    fn create_tag(self, value: i32, scale: f64) -> NbtTag {
+        let scaled = f64::from(value) * scale;
+        match self {
+            Self::Int => NbtTag::Int(scaled as i32),
+            Self::Float => NbtTag::Float(scaled as f32),
+            // Java narrows double to short/byte through int, so these wrap instead of saturating.
+            Self::Short => NbtTag::Short((scaled as i32) as i16),
+            Self::Long => NbtTag::Long(scaled as i64),
+            Self::Double => NbtTag::Double(scaled),
+            Self::Byte => NbtTag::Byte((scaled as i32) as i8),
+        }
+    }
+}
+
+struct StoreData {
+    accessor: Arc<dyn DataAccessor>,
+    path: NbtPath,
+    number_type: StoreNumberType,
+    scale: f64,
+    store_result: bool,
+}
+
+impl ReturnValueCallable for StoreData {
+    fn call(&self, result: ReturnValue) -> Result<(), CommandSyntaxError> {
+        let value = stored_amount(result, self.store_result);
+        // Vanilla swallows every syntax error raised while writing the stored value.
+        let _ = (|| {
+            let mut root = NbtTag::Compound(self.accessor.get_data()?);
+            self.path
+                .set(&mut root, self.number_type.create_tag(value, self.scale))?;
+            if let NbtTag::Compound(data) = root {
+                self.accessor.set_data(&data)?;
+            }
+            Ok::<(), CommandSyntaxError>(())
+        })();
+        Ok(())
+    }
+}
+
+fn store_data(
+    context: &CommandContext,
+    target_kind: TargetKind,
+    number_type: StoreNumberType,
+    store_result: bool,
+) -> RedirectModifierResult {
+    let accessor: Arc<dyn DataAccessor> = Arc::from(target_kind.access(context, "target")?);
+    let path = NbtPathArgumentType::get(context, "path")?.clone();
+    let scale = DoubleArgumentType::get(context, "scale")?;
+
+    let callback: ReturnValueCallback = Arc::new(StoreData {
+        accessor,
+        path,
+        number_type,
+        scale,
+        store_result,
+    });
+    let source = context
+        .source
+        .as_ref()
+        .clone()
+        .merge_command_result_taker(&ResultValueTaker(vec![callback]));
+    Ok(vec![Arc::new(source)])
+}
+
+fn data_store(
+    target_kind: TargetKind,
+    name: &'static str,
+    store_result: bool,
+) -> LiteralArgumentBuilder {
+    let mut path = argument("path", NbtPathArgumentType);
+    for (number_type, type_name) in StoreNumberType::ALL {
+        path = path.then(literal(type_name).then(
+            argument("scale", DoubleArgumentType::any()).redirect_with_modifier(
+                Redirection::Root,
+                RedirectModifier::Custom(Arc::new(move |context| {
+                    store_data(context, target_kind, number_type, store_result)
+                })),
+            ),
+        ));
+    }
+    literal(name).then(make_target_arg(target_kind, "target").then(path))
+}
+
+fn store_targets(store_result: bool) -> LiteralArgumentBuilder {
+    let mode = if store_result { "result" } else { "success" };
+    literal(mode)
+        .then(score_store(store_result))
+        .then(bossbar_store(store_result))
+        .then(data_store(TargetKind::Entity, "entity", store_result))
+        .then(data_store(TargetKind::Block, "block", store_result))
+        .then(data_store(TargetKind::Storage, "storage", store_result))
 }
 
 struct ConditionalExecutor(fn(&CommandContext) -> RedirectModifierResult);
@@ -514,6 +831,102 @@ fn add_conditional(
             RedirectModifier::Custom(Arc::new(modifier)),
         )
         .executes(ConditionalExecutor(modifier))
+}
+
+/// The number of matching items in `stacks`, `None` when there is none, like `countItems`.
+fn count_items(
+    context: &CommandContext,
+    stacks: impl Iterator<Item = ItemStack>,
+) -> Result<Option<i32>, CommandSyntaxError> {
+    let predicate = ItemPredicateArgumentType::get(context, "item_predicate")?;
+    let count = stacks
+        .filter(|stack| !stack.is_empty() && predicate.test(stack))
+        .map(|stack| i32::from(stack.item_count))
+        .sum::<i32>();
+    Ok((count > 0).then_some(count))
+}
+
+fn count_block_items(context: &CommandContext) -> Result<Option<i32>, CommandSyntaxError> {
+    let pos = BlockPosArgumentType::get_loaded_block_pos(context, "source")?;
+    let slots = SlotsArgumentType::get(context, "slots")?;
+    let inventory = context
+        .source
+        .world()
+        .get_block_entity(&pos)
+        .and_then(BlockEntity::get_inventory)
+        .ok_or_else(|| {
+            ERROR_SOURCE_NOT_A_CONTAINER.create_without_context(
+                TextComponent::text(pos.0.x.to_string()),
+                TextComponent::text(pos.0.y.to_string()),
+                TextComponent::text(pos.0.z.to_string()),
+            )
+        })?;
+    count_items(
+        context,
+        slots
+            .iter()
+            .filter(|slot| **slot < inventory.size())
+            .map(|slot| inventory.get_stack(*slot)),
+    )
+}
+
+fn count_entity_items(context: &CommandContext) -> Result<Option<i32>, CommandSyntaxError> {
+    let targets = EntityArgumentType::get_entities(context, "source")?;
+    let slots = SlotsArgumentType::get(context, "slots")?;
+    count_items(
+        context,
+        targets.iter().flat_map(|target| {
+            slots
+                .iter()
+                .filter_map(move |slot| get_slot_item(target.as_ref(), *slot))
+        }),
+    )
+}
+
+fn items_slots_node(
+    expected: bool,
+    count: fn(&CommandContext) -> Result<Option<i32>, CommandSyntaxError>,
+) -> RequiredArgumentBuilder {
+    argument(
+        "slots",
+        ClientParsed::new(
+            SlotsArgumentType,
+            JavaClientArgumentType::SlotSource {
+                context: context_key_set::COMMAND_SLOT_SOURCE,
+            },
+        ),
+    )
+    .then(
+        argument("item_predicate", ItemPredicateArgumentType)
+            .fork(
+                Redirection::Root,
+                RedirectModifier::Custom(Arc::new(move |context: &CommandContext| {
+                    if count(context)?.is_some() == expected {
+                        Ok(vec![context.source.clone()])
+                    } else {
+                        Ok(vec![])
+                    }
+                })),
+            )
+            .executes(NumericConditionalExecutor { expected, count }),
+    )
+}
+
+/// The `items` condition, `expected` is false for `unless`.
+fn items_condition(expected: bool) -> LiteralArgumentBuilder {
+    literal("items")
+        .then(
+            literal("entity").then(
+                argument("source", EntityArgumentType::Entities)
+                    .then(items_slots_node(expected, count_entity_items)),
+            ),
+        )
+        .then(
+            literal("block").then(
+                argument("source", BlockPosArgumentType)
+                    .then(items_slots_node(expected, count_block_items)),
+            ),
+        )
 }
 
 fn execute_if_score_matches_modifier(
@@ -938,6 +1351,33 @@ fn execute_unless_stopwatch_modifier(
     }
 }
 
+fn check_predicate(context: &CommandContext) -> Result<bool, CommandSyntaxError> {
+    let world = context.world();
+    LootPredicateArgumentType::get(context, "predicate")?.test(&LootContextParameters {
+        world: Some(world),
+        position: Some(context.source.position),
+        this_entity: context.source.entity.as_deref(),
+        world_time: world.level_info.load().day_time as u64,
+        ..Default::default()
+    })
+}
+
+fn execute_if_predicate_modifier(context: &CommandContext) -> RedirectModifierResult {
+    Ok(if check_predicate(context)? {
+        vec![context.source.clone()]
+    } else {
+        vec![]
+    })
+}
+
+fn execute_unless_predicate_modifier(context: &CommandContext) -> RedirectModifierResult {
+    Ok(if check_predicate(context)? {
+        vec![]
+    } else {
+        vec![context.source.clone()]
+    })
+}
+
 fn execute_summon_modifier(
     context: &CommandContext,
 ) -> crate::command::node::RedirectModifierResult {
@@ -1151,21 +1591,12 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                         RedirectModifier::Custom(Arc::new(execute_positioned_as_modifier)),
                     )),
                 )
-                .then(
-                    literal("over").then(
-                        argument(
-                            "heightmap",
-                            ClientParsed::new(
-                                StringArgumentType::SingleWord,
-                                JavaClientArgumentType::Heightmap,
-                            ),
-                        )
-                        .redirect_with_modifier(
-                            Redirection::Root,
-                            RedirectModifier::Custom(Arc::new(execute_positioned_over_modifier)),
-                        ),
+                .then(literal("over").then(
+                    argument("heightmap", HeightmapArgumentType).redirect_with_modifier(
+                        Redirection::Root,
+                        RedirectModifier::Custom(Arc::new(execute_positioned_over_modifier)),
                     ),
-                )
+                ))
                 .then(
                     argument("pos", Vec3ArgumentType::Default).redirect_with_modifier(
                         Redirection::Root,
@@ -1467,7 +1898,12 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                                 .executes(ConditionalExecutor(execute_if_stopwatch_modifier)),
                         ),
                     ),
-                ),
+                )
+                .then(literal("predicate").then(add_conditional(
+                    argument("predicate", LootPredicateArgumentType),
+                    execute_if_predicate_modifier,
+                )))
+                .then(items_condition(true)),
         )
         .then(
             literal("unless")
@@ -1684,7 +2120,17 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
                                 .executes(ConditionalExecutor(execute_unless_stopwatch_modifier)),
                         ),
                     ),
-                ),
+                )
+                .then(literal("predicate").then(add_conditional(
+                    argument("predicate", LootPredicateArgumentType),
+                    execute_unless_predicate_modifier,
+                )))
+                .then(items_condition(false)),
+        )
+        .then(
+            literal("store")
+                .then(store_targets(true))
+                .then(store_targets(false)),
         );
 
     let execute_node_id = dispatcher.register(builder);
@@ -1712,8 +2158,193 @@ fn set_redirects_to_execute(tree: &mut Tree, parent: NodeId, execute_id: Command
 mod tests {
     use super::*;
     use crate::command::CommandSource;
-    use crate::world::scoreboard::{NoTarget, ScoreboardObjective};
     use pumpkin_protocol::java::client::play::RenderType;
+    use pumpkin_protocol::{BClientPacket, ClientPacket};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingTarget(AtomicUsize);
+
+    impl ScoreboardTarget for CountingTarget {
+        fn send_je<J: ClientPacket + Sync>(&self, _je_packet: &J) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+
+        fn send_bedrock<B: BClientPacket + Sync>(&self, _be_packet: &B) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    fn objective(name: &str, criterion: &str) -> ScoreboardObjective {
+        ScoreboardObjective::new(
+            name,
+            TextComponent::text(name.to_string()),
+            RenderType::Integer,
+            None,
+            criterion,
+        )
+    }
+
+    fn resolved_holder(name: &str) -> ResolvedScoreHolder {
+        ResolvedScoreHolder {
+            name: name.to_string(),
+            display_name: TextComponent::text(name.to_string()),
+        }
+    }
+
+    #[test]
+    fn store_modes_keep_command_result_separate_from_success() {
+        for (result, expected_result, expected_success) in [
+            (ReturnValue::Success(42), 42, 1),
+            (ReturnValue::Success(0), 0, 1),
+            (ReturnValue::Success(-7), -7, 1),
+            (ReturnValue::Failure, 0, 0),
+        ] {
+            assert_eq!(stored_amount(result, true), expected_result);
+            assert_eq!(stored_amount(result, false), expected_success);
+        }
+    }
+
+    #[test]
+    fn store_score_registers_result_and_success_syntax() {
+        let mut dispatcher = CommandDispatcher::new();
+        let registry = PermissionRegistry::default();
+        register(&mut dispatcher, &registry);
+        crate::command::commands::time::register(&mut dispatcher, &registry);
+        let source = Arc::new(CommandSource::dummy());
+
+        for mode in ["result", "success"] {
+            let input =
+                format!("execute store {mode} score holder objective run time query daytime");
+            let parsed = dispatcher.parse_input(&input, &source);
+            assert!(parsed.errors.is_empty(), "{input}: {:?}", parsed.errors);
+            assert_eq!(parsed.reader.remaining_length(), 0, "{input}");
+            assert!(
+                parsed
+                    .context
+                    .build(&input)
+                    .get_last_child()
+                    .command
+                    .is_some(),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn store_data_and_bossbar_register_every_target_syntax() {
+        let mut dispatcher = CommandDispatcher::new();
+        let registry = PermissionRegistry::default();
+        register(&mut dispatcher, &registry);
+        crate::command::commands::time::register(&mut dispatcher, &registry);
+        let source = Arc::new(CommandSource::dummy());
+
+        for target in [
+            "storage minecraft:test path.to.value int 1",
+            "storage minecraft:test path byte 0.5",
+            "block 0 64 0 Items[0].count short -2.5",
+            "entity @s Health float 1",
+            "bossbar minecraft:test value",
+            "bossbar minecraft:test max",
+        ] {
+            let input = format!("execute store result {target} run time query daytime");
+            let parsed = dispatcher.parse_input(&input, &source);
+            assert!(parsed.errors.is_empty(), "{input}: {:?}", parsed.errors);
+            assert_eq!(parsed.reader.remaining_length(), 0, "{input}");
+        }
+    }
+
+    #[test]
+    fn store_number_types_narrow_like_java_casts() {
+        assert_eq!(
+            StoreNumberType::Short.create_tag(40000, 1.0),
+            NbtTag::Short(-25536)
+        );
+        assert_eq!(
+            StoreNumberType::Byte.create_tag(200, 1.0),
+            NbtTag::Byte(-56)
+        );
+        assert_eq!(StoreNumberType::Int.create_tag(7, 0.5), NbtTag::Int(3));
+        assert_eq!(StoreNumberType::Int.create_tag(-7, 0.5), NbtTag::Int(-3));
+        assert_eq!(
+            StoreNumberType::Double.create_tag(3, 0.1),
+            NbtTag::Double(3.0 * 0.1)
+        );
+        assert_eq!(
+            StoreNumberType::Long.create_tag(i32::MAX, 4.0),
+            NbtTag::Long(i64::from(i32::MAX) * 4)
+        );
+    }
+
+    #[test]
+    fn score_store_writes_result_values_to_every_resolved_holder() {
+        let mut scoreboard = Scoreboard::new();
+        scoreboard.add_objective(&NoTarget, objective("dummy", "dummy"));
+        let holders = [resolved_holder("first"), resolved_holder("second")];
+        let objective = scoreboard.get_objective("dummy").unwrap().clone();
+
+        for value in [42, 0, -7] {
+            write_stored_score(&mut scoreboard, &NoTarget, &holders, &objective, value).unwrap();
+            for holder in &holders {
+                assert_eq!(
+                    scoreboard
+                        .get_score(&holder.name, "dummy")
+                        .map(|score| score.value.0),
+                    Some(value)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn readonly_score_store_inserts_only_the_first_missing_zero_and_fails() {
+        let mut scoreboard = Scoreboard::new();
+        scoreboard.add_objective(&NoTarget, objective("health", "health"));
+        scoreboard.add_objective(&NoTarget, objective("dummy", "dummy"));
+        let holders = [resolved_holder("missing"), resolved_holder("later")];
+        let target = CountingTarget(AtomicUsize::new(0));
+        let health = scoreboard.get_objective("health").unwrap().clone();
+
+        let error =
+            write_stored_score(&mut scoreboard, &target, &holders, &health, 42).unwrap_err();
+        assert!(error.is(&READ_ONLY_STORE_ERROR));
+        assert_eq!(
+            scoreboard.get_score("missing", "health").map(|s| s.value.0),
+            Some(0)
+        );
+        assert_eq!(scoreboard.get_score("later", "health"), None);
+        assert_eq!(target.0.load(Ordering::Relaxed), 0);
+
+        scoreboard.set_score_value(&NoTarget, "existing", "health", 7);
+        let error = write_stored_score(
+            &mut scoreboard,
+            &target,
+            &[resolved_holder("existing"), resolved_holder("later")],
+            &health,
+            42,
+        )
+        .unwrap_err();
+        assert!(error.is(&READ_ONLY_STORE_ERROR));
+        assert_eq!(
+            scoreboard
+                .get_score("existing", "health")
+                .map(|s| s.value.0),
+            Some(7)
+        );
+        assert_eq!(scoreboard.get_score("later", "health"), None);
+        assert_eq!(target.0.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn score_store_ignores_an_objective_the_command_removed() {
+        let mut scoreboard = Scoreboard::new();
+        scoreboard.add_objective(&NoTarget, objective("dummy", "dummy"));
+        let captured = scoreboard.get_objective("dummy").unwrap().clone();
+        let holders = [resolved_holder("holder")];
+        scoreboard.remove_objective(&NoTarget, "dummy");
+
+        write_stored_score(&mut scoreboard, &NoTarget, &holders, &captured, 42).unwrap();
+        assert_eq!(scoreboard.get_score("holder", "dummy"), None);
+    }
 
     #[test]
     fn score_lookup_distinguishes_missing_objectives_and_scores() {
@@ -1794,5 +2425,56 @@ mod tests {
                 assert!(!result.errors.is_empty(), "{input}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn positioned_over_reads_the_given_heightmap() {
+        let folder = tempfile::tempdir().unwrap();
+        let world = crate::entity::ai::test_support::world(&folder);
+        let chunk = pumpkin_world::chunk::ChunkData::empty_sync(0, 0);
+        for (x, y, block) in [
+            (2, 63, pumpkin_data::Block::STONE),
+            (2, 70, pumpkin_data::Block::OAK_LEAVES),
+            (3, 60, pumpkin_data::Block::STONE),
+            (3, 62, pumpkin_data::Block::WATER),
+        ] {
+            chunk.set_block_absolute_y(x, y, 4, block.default_state.id);
+        }
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+
+        let mut dispatcher = CommandDispatcher::new();
+        register(&mut dispatcher, &PermissionRegistry::default());
+        let surface = |heightmap: &str, x: f64| {
+            let mut source = CommandSource::dummy();
+            source.world = Some(world.clone());
+            source.position = pumpkin_util::math::vector3::Vector3::new(x, -100.0, 4.5);
+            let input = format!("execute positioned over {heightmap}");
+            let parsed = dispatcher.parse_input(&input, &Arc::new(source));
+            assert!(parsed.errors.is_empty(), "{input}: {:?}", parsed.errors);
+            let context = parsed.context.build(&input);
+            let mut last = &context;
+            while let Some(child) = &last.child {
+                last = child;
+            }
+            execute_positioned_over_modifier(last)
+                .ok()
+                .map(|sources| sources[0].position.y)
+        };
+
+        assert_eq!(surface("world_surface", 2.5), Some(71.0));
+        assert_eq!(surface("motion_blocking_no_leaves", 2.5), Some(64.0));
+        assert_eq!(surface("motion_blocking", 3.5), Some(63.0));
+        assert_eq!(surface("ocean_floor", 3.5), Some(61.0));
+        assert_eq!(
+            surface("world_surface", 1.5),
+            Some(f64::from(world.dimension.min_y))
+        );
+        assert_eq!(surface("world_surface", 100.5), None);
+
+        let source = Arc::new(CommandSource::dummy());
+        let worldgen = "execute positioned over ocean_floor_wg";
+        assert!(!dispatcher.parse_input(worldgen, &source).errors.is_empty());
+
+        world.level.shutdown().await;
     }
 }

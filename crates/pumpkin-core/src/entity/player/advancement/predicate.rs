@@ -2,11 +2,14 @@ use std::sync::Arc;
 
 use pumpkin_data::{
     damage::DamageType,
+    data_component::DataComponent,
     data_component_impl::EquipmentSlot,
-    tag::{self, RegistryKey, Taggable, get_tag_values},
+    item::Item,
+    tag::{self, RegistryKey, Taggable, get_tag_ids, get_tag_values},
 };
 use pumpkin_util::math::boundingbox::BoundingBox;
 use pumpkin_util::math::vector3::Vector3;
+use rustc_hash::FxHashSet;
 use serde_json::Value;
 
 use crate::entity::EntityBase;
@@ -270,11 +273,54 @@ pub struct InventorySlotsPredicate {
 /// Strongly-typed condition for `minecraft:inventory_changed`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct InventoryChangedPredicate {
-    pub items: Vec<ItemPredicate>,
-    pub slots: Option<InventorySlotsPredicate>,
+    items: Vec<ItemPredicate>,
+    slots: Option<InventorySlotsPredicate>,
+    /// The items each entry of `items` accepts, `None` for any item.
+    item_ids: Vec<Option<Box<[ItemIds]>>>,
+}
+
+/// An entry of an item matcher. The members of a tag are looked up on each test, because these
+/// predicates are read before the tags of their data pack load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ItemIds {
+    Item(u16),
+    Tag(Box<str>),
+}
+
+impl ItemIds {
+    fn contains_any(&self, items: &FxHashSet<u16>) -> bool {
+        match self {
+            Self::Item(id) => items.contains(id),
+            Self::Tag(tag) => get_tag_ids(RegistryKey::Item, tag)
+                .is_some_and(|ids| ids.iter().any(|id| items.contains(id))),
+        }
+    }
 }
 
 impl InventoryChangedPredicate {
+    #[must_use]
+    pub fn new(items: Vec<ItemPredicate>, slots: Option<InventorySlotsPredicate>) -> Self {
+        let item_ids = items
+            .iter()
+            .map(|item| item.items.as_ref().and_then(resolve_item_ids))
+            .collect();
+        Self {
+            items,
+            slots,
+            item_ids,
+        }
+    }
+
+    /// Whether the inventory holds an item for every entry, without looking at counts, slots and
+    /// components. Nearly all listeners fail here, so this runs before [`Self::matches`].
+    #[must_use]
+    pub fn may_match(&self, held_items: &FxHashSet<u16>) -> bool {
+        self.item_ids
+            .iter()
+            .flatten()
+            .all(|entries| entries.iter().any(|entry| entry.contains_any(held_items)))
+    }
+
     #[must_use]
     pub fn matches(
         &self,
@@ -334,8 +380,23 @@ impl InventoryChangedPredicate {
             }
         }
 
-        Self { items, slots }
+        Self::new(items, slots)
     }
+}
+
+/// The items and tags that `matcher` accepts, `None` when it accepts any or an unknown item.
+fn resolve_item_ids(matcher: &TagOrIdMatcher) -> Option<Box<[ItemIds]>> {
+    if matcher.patterns.is_empty() {
+        return None;
+    }
+    matcher
+        .patterns
+        .iter()
+        .map(|pattern| match pattern.strip_prefix('#') {
+            Some(tag) => Some(ItemIds::Tag(tag.into())),
+            None => Some(ItemIds::Item(Item::from_registry_key(pattern)?.id)),
+        })
+        .collect()
 }
 
 /// Strongly-typed location condition.
@@ -670,10 +731,25 @@ pub struct EntityPredicate {
     pub looking_at: Option<TagOrIdMatcher>,
     pub feet_item: Option<TagOrIdMatcher>,
     pub safe_armor_disallowed: Option<bool>,
+    /// Data components and their expected string values, such as an animal's variant.
+    pub components: Vec<(String, String)>,
     /// The terms of a condition list, all of which must match as well.
     pub all_of: Vec<Self>,
     /// The terms of an `any_of` condition, at least one of which must match as well.
     pub any_of: Option<Vec<Self>>,
+}
+
+/// The type a `passenger` condition in `value` asks for, any type if it names none.
+fn passenger_type_of(value: &Value) -> Option<TagOrIdMatcher> {
+    let passenger = value
+        .get("minecraft:passenger")
+        .or_else(|| value.get("passenger"))?
+        .as_object()?;
+    let entity_type = passenger
+        .get("minecraft:entity_type")
+        .or_else(|| passenger.get("type"))
+        .and_then(TagOrIdMatcher::from_value);
+    Some(entity_type.unwrap_or_default())
 }
 
 impl EntityPredicate {
@@ -727,7 +803,7 @@ impl EntityPredicate {
         {
             return false;
         }
-        true
+        self.components.is_empty()
     }
 
     /// Whether this predicate, or any term it must also match, rejects piglin-safe armor.
@@ -840,7 +916,21 @@ impl EntityPredicate {
         {
             return false;
         }
-        true
+        self.components.is_empty()
+    }
+
+    /// Vanilla `EntityExactDataComponentsPredicate.matches`.
+    fn matches_components(&self, entity: &dyn EntityBase) -> bool {
+        self.components.iter().all(|(component, expected)| {
+            DataComponent::try_from_name(component)
+                .and_then(|component| entity.get_component(component))
+                .is_some_and(|actual| {
+                    actual
+                        .write_data()
+                        .extract_string()
+                        .is_some_and(|actual| matches_id(expected, actual))
+                })
+        })
     }
 
     fn matches_equipment(&self, living: Option<&LivingEntity>) -> bool {
@@ -933,7 +1023,7 @@ impl EntityPredicate {
                 return false;
             }
         }
-        if !self.matches_equipment(living) {
+        if !self.matches_equipment(living) || !self.matches_components(entity) {
             return false;
         }
         if let Some(types) = &self.looking_at {
@@ -993,18 +1083,6 @@ impl EntityPredicate {
             .and_then(|f| f.get("is_baby"))
             .and_then(Value::as_bool);
 
-        let passenger_type_of = |value: &Value| {
-            value
-                .get("minecraft:passenger")
-                .or_else(|| value.get("passenger"))
-                .and_then(Value::as_object)
-                .map(|p| {
-                    p.get("minecraft:entity_type")
-                        .or_else(|| p.get("type"))
-                        .and_then(TagOrIdMatcher::from_value)
-                        .unwrap_or_default()
-                })
-        };
         let (vehicle_type, passenger_type) = map
             .get("minecraft:vehicle")
             .or_else(|| map.get("vehicle"))
@@ -1042,6 +1120,20 @@ impl EntityPredicate {
             && (val_str.contains("inverted") || val_str.contains("minecraft:inverted")))
         .then_some(true);
 
+        let components = map
+            .get("minecraft:components")
+            .or_else(|| map.get("components"))
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(component, value)| {
+                let value = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), ToString::to_string);
+                (component.clone(), value)
+            })
+            .collect();
+
         Self {
             entity_type,
             distance_horizontal,
@@ -1054,6 +1146,7 @@ impl EntityPredicate {
             looking_at,
             feet_item,
             safe_armor_disallowed,
+            components,
             all_of: Vec::new(),
             any_of: None,
         }
@@ -1890,7 +1983,7 @@ impl From<pumpkin_data::advancement_data::AdvancementCondition> for CriterionCon
                         },
                     ),
                 });
-                Self::InventoryChanged(InventoryChangedPredicate { items, slots })
+                Self::InventoryChanged(InventoryChangedPredicate::new(items, slots))
             }
             AC::RecipeUnlocked(r) => Self::RecipeUnlocked(RecipePredicate {
                 recipes: vec![r.to_string()],
@@ -2310,6 +2403,11 @@ fn from_entity_condition(e: &pumpkin_data::advancement_data::EntityCondition) ->
         looking_at,
         feet_item,
         safe_armor_disallowed: e.safe_armor_disallowed,
+        components: e
+            .components
+            .iter()
+            .map(|(component, value)| ((*component).to_string(), (*value).to_string()))
+            .collect(),
         all_of: Vec::new(),
         any_of: None,
     }
@@ -3081,6 +3179,38 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn whole_pack_only_counts_wolves_of_the_variant() -> Result<(), std::io::Error> {
+        use crate::entity::Entity;
+        use crate::entity::ai::test_support::world;
+        use crate::entity::passive::horse::HorseEntity;
+        use crate::entity::passive::wolf::WolfEntity;
+        use pumpkin_data::advancement::Advancement;
+        use pumpkin_data::entity::EntityType;
+        use pumpkin_data::wolf_variant::WolfVariant;
+
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let pos = Vector3::new(0.5, 64.0, 0.5);
+        let wolf = WolfEntity::new(Entity::new(world.clone(), pos, &EntityType::WOLF));
+        wolf.set_variant(WolfVariant::Ashen);
+        let horse = HorseEntity::new(Entity::new(world, pos, &EntityType::HORSE));
+
+        for criterion in Advancement::HUSBANDRY_WHOLE_PACK.criteria_definitions {
+            let CriterionConditions::TameAnimal(variant) =
+                CriterionConditions::from(criterion.conditions)
+            else {
+                panic!("Expected TameAnimal variant");
+            };
+            assert_eq!(
+                variant.matches_entity(wolf.as_ref(), pos),
+                criterion.name == "minecraft:ashen"
+            );
+            assert!(!variant.matches_entity(horse.as_ref(), pos));
+        }
+        Ok(())
+    }
+
     #[test]
     fn typed_criterion_conditions_parsing() {
         let cond = CriterionConditions::parse(
@@ -3093,6 +3223,8 @@ mod tests {
                 assert!(pred.matches(&inv, 0, 35, 1));
                 let inv_wood = [("oak_planks", 2, &[][..])];
                 assert!(!pred.matches(&inv_wood, 0, 35, 1));
+                assert!(pred.may_match(&FxHashSet::from_iter([Item::DIAMOND.id])));
+                assert!(!pred.may_match(&FxHashSet::from_iter([Item::OAK_PLANKS.id])));
             }
             _ => panic!("Expected InventoryChanged variant"),
         }

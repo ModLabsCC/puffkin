@@ -22,11 +22,9 @@ impl JavaClient {
                 };
                 let hardcore = server.basic_config.hardcore;
                 server.spawn_task(async move {
-                    player_c
-                        .world()
-                        .clone()
-                        .respawn_player(&player_c, false)
-                        .await;
+                    if !player_c.respawn_after_death().await {
+                        return;
+                    }
                     if hardcore {
                         player_c.set_gamemode(GameMode::Spectator);
                     }

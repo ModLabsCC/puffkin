@@ -1,18 +1,28 @@
+use std::sync::Arc;
+
 use pumpkin_data::{
     Block,
     block_properties::{HorizontalFacing, TripwireHookLikeProperties, TripwireLikeProperties},
+    item::Item,
+    item_stack::ItemStack,
 };
 use pumpkin_gametest::{GameTestContext, GameTestResult};
-use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
+use pumpkin_util::{
+    GameMode, Hand, PermissionLvl,
+    math::{position::BlockPos, vector3::Vector3},
+};
 
-pub(super) async fn test_tripwire_entity_collision(test: GameTestContext) -> GameTestResult<()> {
+use super::redstone_computers::rotated;
+
+const WEST_HOOK: BlockPos = BlockPos::new(1, 1, 2);
+const WIRE: BlockPos = BlockPos::new(2, 1, 2);
+const EAST_HOOK: BlockPos = BlockPos::new(3, 1, 2);
+
+async fn build_tripwire(test: &GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
     let west_wall = BlockPos::new(0, 1, 2);
-    let west_hook = BlockPos::new(1, 1, 2);
-    let wire_pos = BlockPos::new(2, 1, 2);
-    let east_hook = BlockPos::new(3, 1, 2);
     let east_wall = BlockPos::new(4, 1, 2);
 
     test.set_block_default(&west_wall, &Block::STONE).await?;
@@ -20,40 +30,122 @@ pub(super) async fn test_tripwire_entity_collision(test: GameTestContext) -> Gam
 
     let mut west_hook_props = TripwireHookLikeProperties::default(&Block::TRIPWIRE_HOOK);
     west_hook_props.facing = HorizontalFacing::East;
-    test.set_block(
-        &west_hook,
-        west_hook_props.to_state_id(&Block::TRIPWIRE_HOOK),
-    )
-    .await?;
+    let west_hook = west_hook_props.to_state_id(&Block::TRIPWIRE_HOOK);
+    test.set_block(&WEST_HOOK, rotated(test, west_hook).await?)
+        .await?;
 
     let mut east_hook_props = TripwireHookLikeProperties::default(&Block::TRIPWIRE_HOOK);
     east_hook_props.facing = HorizontalFacing::West;
-    test.set_block(
-        &east_hook,
-        east_hook_props.to_state_id(&Block::TRIPWIRE_HOOK),
-    )
-    .await?;
+    let east_hook = east_hook_props.to_state_id(&Block::TRIPWIRE_HOOK);
+    test.set_block(&EAST_HOOK, rotated(test, east_hook).await?)
+        .await?;
 
     let mut wire_props = TripwireLikeProperties::default(&Block::TRIPWIRE);
     wire_props.east = true;
     wire_props.west = true;
-    test.set_block(&wire_pos, wire_props.to_state_id(&Block::TRIPWIRE))
-        .await?;
+    let wire = wire_props.to_state_id(&Block::TRIPWIRE);
+    test.set_block(&WIRE, rotated(test, wire).await?).await
+}
 
+async fn hook(
+    test: &GameTestContext,
+    position: &BlockPos,
+) -> GameTestResult<TripwireHookLikeProperties> {
+    test.assert_block_present(position, &Block::TRIPWIRE_HOOK)
+        .await?;
+    Ok(TripwireHookLikeProperties::from_state_id(
+        test.block_state_id(position).await,
+    ))
+}
+
+pub(super) async fn test_tripwire_entity_collision(test: GameTestContext) -> GameTestResult<()> {
+    build_tripwire(&test).await?;
     test.spawn_entity("minecraft:armor_stand", Vector3::new(2.5, 1.0, 2.5))
         .await?;
 
     test.succeed_when(move |test| async move {
-        let wire_state =
-            TripwireLikeProperties::from_state_id(test.block_state_id(&wire_pos).await);
-        let west_state =
-            TripwireHookLikeProperties::from_state_id(test.block_state_id(&west_hook).await);
-        let east_state =
-            TripwireHookLikeProperties::from_state_id(test.block_state_id(&east_hook).await);
+        let wire_state = TripwireLikeProperties::from_state_id(test.block_state_id(&WIRE).await);
+        let west_state = hook(&test, &WEST_HOOK).await?;
+        let east_state = hook(&test, &EAST_HOOK).await?;
         test.assert_true(
             wire_state.powered && west_state.powered && east_state.powered,
             "Expected tripwire and both tripwire hooks to become powered on entity collision",
         )
     })?;
+    Ok(())
+}
+
+/// Cutting the string with shears must not set the hooks off; breaking it any other way does.
+pub(super) async fn test_tripwire_cut_with_shears(test: GameTestContext) -> GameTestResult<()> {
+    build_tripwire(&test).await?;
+    let cutter = test
+        .spawn_simulated_player("Cutter", Vector3::new(2.5, 1.0, 0.5), GameMode::Survival)
+        .await?;
+    cutter.set_permission_level(PermissionLvl::Four)?;
+    cutter.set_held_item(Hand::Right, ItemStack::new(1, &Item::SHEARS))?;
+
+    test.assert_true(
+        cutter.break_block(&test.absolute_pos(&WIRE))?,
+        "Cutting the tripwire failed",
+    )?;
+    let west_state = hook(&test, &WEST_HOOK).await?;
+    let east_state = hook(&test, &EAST_HOOK).await?;
+    test.assert_true(
+        !west_state.powered && !east_state.powered,
+        "Cutting the tripwire with shears set off its hooks",
+    )?;
+    test.assert_block_present(&WIRE, &Block::AIR).await?;
+    test.assert_true(
+        cutter.held_item(Hand::Right).get_damage() == 1,
+        "Shears did not wear out on tripwire",
+    )?;
+
+    build_tripwire(&test).await?;
+    cutter.set_held_item(Hand::Right, ItemStack::EMPTY.clone())?;
+    test.assert_true(
+        cutter.break_block(&test.absolute_pos(&WIRE))?,
+        "Breaking the tripwire failed",
+    )?;
+    let west_state = hook(&test, &WEST_HOOK).await?;
+    let east_state = hook(&test, &EAST_HOOK).await?;
+    test.assert_true(
+        west_state.powered && east_state.powered,
+        "Breaking the tripwire by hand did not set off its hooks",
+    )?;
+    test.succeed();
+    Ok(())
+}
+
+/// Taking one hook away releases the hook at the other end of the wire.
+pub(super) async fn test_tripwire_hook_removal(test: GameTestContext) -> GameTestResult<()> {
+    build_tripwire(&test).await?;
+    let breaker = Arc::new(
+        test.spawn_simulated_player("Breaker", Vector3::new(2.5, 1.0, 0.5), GameMode::Survival)
+            .await?,
+    );
+    test.spawn_entity("minecraft:armor_stand", Vector3::new(2.5, 1.0, 2.5))
+        .await?;
+
+    test.run_after_delay(5, move |test| {
+        let breaker = breaker.clone();
+        async move {
+            let east_state = hook(&test, &EAST_HOOK).await?;
+            test.assert_true(
+                east_state.attached && east_state.powered,
+                "The armor stand did not set off the tripwire",
+            )?;
+            test.assert_true(
+                breaker.break_block(&test.absolute_pos(&WEST_HOOK))?,
+                "Breaking the tripwire hook failed",
+            )?;
+            let east_state = hook(&test, &EAST_HOOK).await?;
+            test.assert_true(
+                !east_state.attached && !east_state.powered,
+                "The other hook stayed attached to a wire that ends in nothing",
+            )?;
+            test.succeed();
+            Ok(())
+        }
+    });
     Ok(())
 }

@@ -27,7 +27,8 @@ use pumpkin_protocol::java::server::play::{
 };
 use pumpkin_protocol::packet::MultiVersionJavaPacket;
 use pumpkin_protocol::{
-    ClientPacket, ConnectionState, PacketDecodeError, RawPacket, ServerPacket,
+    ClientPacket, ConnectionState, MAX_PACKET_DATA_SIZE, PacketDecodeError, RawPacket,
+    ServerPacket,
     codec::var_int::VarInt,
     java::{
         client::{config::CConfigDisconnect, login::CLoginDisconnect, play::CBundleDelimiter},
@@ -98,6 +99,9 @@ use crate::plugin::api::events::world::chunk_send::ChunkSend;
 use crate::plugin::player::player_custom_payload::PlayerCustomPayloadEvent;
 use crate::plugin::server::packet::PacketSentEvent;
 use crate::{error::PumpkinError, server::Server};
+
+/// How long a player may take to enter the world. Clients give up earlier if they get no packet.
+const SPAWN_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
 
 /// Packet id followed by its payload, as the outgoing writer expects it.
 fn frame_packet(packet_id: i32, payload: &[u8]) -> Option<Bytes> {
@@ -368,6 +372,87 @@ impl JavaClient {
         self.player.store(Arc::new(Some(player)));
     }
 
+    /// Runs the spawn of a joining player and reads ahead, so a client that leaves or stops
+    /// answering meanwhile is noticed. The player handles the packets after the spawn.
+    pub(crate) async fn await_spawn(
+        &self,
+        player: &Player,
+        server: &Server,
+        spawn: impl Future<Output = bool>,
+    ) -> bool {
+        let Some(mut network_reader) = self
+            .network_reader
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        else {
+            return spawn.await;
+        };
+        let spawn_timeout = tokio::time::sleep(SPAWN_TIMEOUT);
+        tokio::pin!(spawn, spawn_timeout);
+        let mut read_ahead = Vec::new();
+        let mut read_ahead_bytes = 0;
+
+        // Closing the connection ends every wait of the spawn, so it is never dropped halfway.
+        let placed = loop {
+            let open = !self.is_closed();
+            tokio::select! {
+                biased;
+                placed = &mut spawn => break placed,
+                () = &mut spawn_timeout, if open => {
+                    self.try_kick(&pumpkin_macros::translate_cross!(translation::java::DISCONNECT_TIMEOUT, translation::bedrock::DISCONNECT_TIMEOUT));
+                }
+                packet = self.get_packet_with_reader(&mut network_reader),
+                    if open && read_ahead_bytes < MAX_PACKET_DATA_SIZE =>
+                {
+                    if let Some(packet) = packet
+                        && self.accept_packet(server).await
+                    {
+                        read_ahead_bytes += size_of::<RawPacket>() + packet.payload.len();
+                        read_ahead.push(packet);
+                    } else {
+                        self.close();
+                    }
+                }
+            }
+        };
+
+        for packet in read_ahead {
+            player.inbound_packets.push(packet);
+        }
+        self.last_packet_time.store(Instant::now());
+        *self
+            .network_reader
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(network_reader);
+        placed
+    }
+
+    /// Counts a received packet. Kicks the client and returns `false` if it sent too many.
+    async fn accept_packet(&self, server: &Server) -> bool {
+        self.last_packet_time.store(Instant::now());
+        if self.packet_limiter.check_packet() {
+            return true;
+        }
+        warn!(
+            "Client {} ({}) exceeded packet rate limit (rate: {}/s)",
+            self.id,
+            self.gameprofile.name,
+            self.packet_limiter.max_rate()
+        );
+        self.kick(TextComponent::text(
+            server
+                .advanced_config
+                .networking
+                .java
+                .packet_limiter
+                .kick_message
+                .clone(),
+        ))
+        .await;
+        false
+    }
+
     pub async fn progress_player_packets(&self, player: &Arc<Player>, server: &Arc<Server>) {
         let Some(mut network_reader) = self
             .network_reader
@@ -439,25 +524,7 @@ impl JavaClient {
                     let Some(packet) = packet_opt else {
                         break;
                     };
-                    self.last_packet_time.store(Instant::now());
-
-                    if !self.packet_limiter.check_packet() {
-                        warn!(
-                            "Client {} ({}) exceeded packet rate limit (rate: {}/s)",
-                            self.id,
-                            self.gameprofile.name,
-                            self.packet_limiter.max_rate()
-                        );
-                        self.kick(TextComponent::text(
-                            server
-                                .advanced_config
-                                .networking
-                                .java
-                                .packet_limiter
-                                .kick_message
-                                .clone(),
-                        ))
-                        .await;
+                    if !self.accept_packet(server).await {
                         break;
                     }
 
@@ -1916,6 +1983,27 @@ mod tests {
             handler.resume.notify_one();
             ready?;
         }
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_client_that_leaves_during_the_spawn_ends_it()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (player, peer) = java_sound_recipient(&server, &world, "SpawnTest")?;
+        let client = player.client.java().ok_or("Expected Java client")?;
+
+        drop(peer);
+        // Like a chunk that never arrives.
+        let spawn = async {
+            client.await_close_interrupt().await;
+            false
+        };
+        let spawn = client.await_spawn(&player, &server, spawn);
+        assert!(!timeout(Duration::from_secs(3), spawn).await?);
         server.shutdown().await;
         Ok(())
     }

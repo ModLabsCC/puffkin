@@ -2,7 +2,7 @@ use crate::generation::structure::placement::StructureStartLookup;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use pumpkin_data::block_properties::is_air;
-use pumpkin_data::chunk::DoublePerlinNoiseParameters;
+use pumpkin_data::chunk::{ChunkStatus, DoublePerlinNoiseParameters};
 use pumpkin_data::fluid::{Fluid, FluidState};
 use pumpkin_data::structures::{
     Structure, StructureKeys, StructurePlacementType, StructureSet, WeightedEntry,
@@ -36,7 +36,7 @@ use super::{
 };
 use crate::biome::BiomeSupplier;
 use crate::chunk::format::LightContainer;
-use crate::chunk::palette::BlockPalette;
+use crate::chunk::palette::{BlockPalette, SectionBiomePalette};
 use crate::chunk::{ChunkData, ChunkHeightmapType, ChunkHeightmaps, ChunkLight, ChunkSections};
 use crate::chunk_system::{StagedChunkEnum, generation_cache::SurfaceBiomeNeighborhood};
 use crate::generation::generator::StructureContext;
@@ -65,6 +65,7 @@ use crate::{
     generation::{biome, positions::chunk_pos},
     world::{BlockAccessor, WorldPortalExt},
 };
+use pumpkin_data::loaded_tags::Ids;
 use pumpkin_data::tag::get_tag_ids;
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_nbt::tag::NbtTag;
@@ -172,6 +173,8 @@ pub struct ProtoChunk {
     pub(crate) emitter_sections: SectionMask,
     feature_writes: Option<VanillaFeatureWrites>,
     pub flat_biome_map: Box<[u8]>,
+    /// Per-block biomes of a finished chunk that is only back here to be relit.
+    pub(crate) block_biome_sections: Option<Box<[SectionBiomePalette]>>,
     pub flat_surface_height_map: [i16; CHUNK_AREA],
     pub flat_ocean_floor_height_map: [i16; CHUNK_AREA],
     pub flat_surface_wg_height_map: [i16; CHUNK_AREA],
@@ -192,6 +195,8 @@ pub struct ProtoChunk {
     pub pending_block_entities: Vec<NbtCompound>,
     pending_structure_entities: Vec<NbtCompound>,
     pending_template_entities: Vec<(NbtCompound, bool)>,
+    /// The block ticks of a loaded chunk that is generated further. Generation adds none.
+    pub block_ticks: Vec<ScheduledTick<&'static Block>>,
     pub fluid_ticks: Vec<ScheduledTick<&'static Fluid>>,
     pub sky_light_height: u32,
     /// `PumpkinCustomData` carried through generation so a chunk that is loaded, demoted
@@ -508,6 +513,7 @@ impl ProtoChunk {
                     * biome_coords::from_block(height as i32) as usize
             ]
             .into_boxed_slice(),
+            block_biome_sections: None,
             flat_surface_height_map: default_heightmap,
             flat_ocean_floor_height_map: default_heightmap,
             flat_surface_wg_height_map: unprimed_wg_heightmap,
@@ -534,6 +540,7 @@ impl ProtoChunk {
             pending_block_entities: Vec::new(),
             pending_structure_entities: Vec::new(),
             pending_template_entities: Vec::new(),
+            block_ticks: Vec::new(),
             fluid_ticks: Vec::new(),
             sky_light_height: 0,
             custom_data: NbtCompound::new(),
@@ -604,6 +611,29 @@ impl ProtoChunk {
             .collect();
 
         proto_chunk.copy_sections_from(&chunk_data.section);
+        proto_chunk.block_ticks = chunk_data.block_ticks.to_vec();
+        proto_chunk.fluid_ticks = chunk_data.fluid_ticks.to_vec();
+        // Before its biomes stage a chunk has none to keep. From then on nothing replaces them.
+        let has_biomes = !matches!(
+            chunk_data.status,
+            ChunkStatus::Empty
+                | ChunkStatus::StructureStarts
+                | ChunkStatus::StructureReferences
+                | ChunkStatus::NoiseBiomes
+        );
+        if has_biomes && chunk_data.section.min_y == i32::from(proto_chunk.bottom_y()) {
+            // An official chunk can end with a light-only section above the world, which has
+            // no biomes worth keeping.
+            let sections = usize::from(proto_chunk.height()) / BlockPalette::SIZE;
+            proto_chunk.block_biome_sections = chunk_data
+                .section
+                .block_biome_sections
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .as_ref()
+                .and_then(|stored| stored.get(..sections))
+                .map(Box::from);
+        }
 
         let mut saved_stage = StagedChunkEnum::from(chunk_data.status);
         if saved_stage == StagedChunkEnum::Noise {
@@ -1596,17 +1626,27 @@ impl ProtoChunk {
                     if block_y > air_above_y && densities.density[index] <= 0.0 {
                         continue;
                     }
-                    let block_state = noise_sampler
-                        .sample_block_state(
+                    let (block_state, schedule_fluid_update) = noise_sampler
+                        .sample_block_state_with_fluid_update(
                             ore_random_deriver,
                             &Vector3::new(block_x, block_y, block_z),
                             densities.density[index],
                             densities.vein_sample(index).as_ref(),
                             surface_height_estimate_sampler,
-                        )
-                        .unwrap_or(generator.default_block);
+                        );
+                    let block_state = block_state.unwrap_or(generator.default_block);
                     if block_state.id != BlockStateId::AIR {
                         self.set_block_state(block_x, block_y, block_z, block_state);
+                        // Vanilla post-processes aquifer fluids that may flow.
+                        if schedule_fluid_update && block_state.is_liquid() {
+                            super::carver::schedule_fluid_tick_for_state(
+                                self,
+                                block_x,
+                                block_y,
+                                block_z,
+                                block_state,
+                            );
+                        }
                     }
                 }
             }
@@ -2072,14 +2112,14 @@ impl ProtoChunk {
     pub fn get_allowed_biomes(set: &StructureSet) -> Vec<u16> {
         let mut allowed_biomes = Vec::new();
         for entry in set.structures {
-            allowed_biomes.extend_from_slice(Self::structure_biomes(entry.structure));
+            allowed_biomes.extend_from_slice(&Self::structure_biomes(entry.structure));
         }
         allowed_biomes
     }
 
     /// The biomes a structure may start in (vanilla `Structure.biomes()`).
     #[must_use]
-    pub fn structure_biomes(key: StructureKeys) -> &'static [u16] {
+    pub fn structure_biomes(key: StructureKeys) -> Ids {
         let structure = Structure::get(&key);
         get_tag_ids(
             RegistryKey::WorldgenBiome,

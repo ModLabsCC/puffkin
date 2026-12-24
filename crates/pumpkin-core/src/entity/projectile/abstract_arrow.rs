@@ -36,7 +36,7 @@ pub struct ArrowFlight {
     pub shake_time: AtomicU8,
     /// The block the arrow is stuck in, it falls once that block changes.
     pub last_state: AtomicCell<Option<BlockStateId>>,
-    /// Entities a piercing arrow already went through.
+    /// Entities the arrow already went through.
     pub pierced: Mutex<Vec<i32>>,
     /// Snapshots of pierced entities that died from a hit on this arrow's flight.
     pub pierced_and_killed: Mutex<Vec<KilledArrowVictim>>,
@@ -73,6 +73,14 @@ impl ArrowFlight {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&entity.entity_id)
+    }
+
+    /// Keeps the arrow from hitting the entity again on this flight.
+    fn pass_through(&self, entity_id: i32) {
+        self.pierced
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(entity_id);
     }
 
     pub fn reset_pierced(&self) {
@@ -335,14 +343,19 @@ fn step_move_and_hit<A: AbstractArrow + ?Sized>(
         }
         let mut deflected = false;
         for (target, location) in hits {
+            let target_id = target.get_entity().entity_id;
             let hit = ProjectileHit::Entity {
                 entity: target,
                 hit_pos: location,
                 normal: entity.velocity.load().normalize() * -1.0,
             };
-            if hit_target_or_deflect_self(caller, hit, server) == HitOutcome::Deflected {
-                deflected = true;
-                break;
+            match hit_target_or_deflect_self(caller, hit, server) {
+                HitOutcome::Hit => {}
+                HitOutcome::Deflected => {
+                    deflected = true;
+                    break;
+                }
+                HitOutcome::Ignored => arrow.flight().pass_through(target_id),
             }
             if !entity.is_alive() {
                 break;
@@ -453,5 +466,13 @@ pub fn get_entity_hit_result(
         .load()
         .expand_towards(delta.x, delta.y, delta.z)
         .expand_all(1.0);
-    super::nearest_entity_hit(projectile, &world, &search_box, from, to, can_hit)
+    super::nearest_entity_hit(
+        projectile,
+        &world,
+        &search_box,
+        from,
+        to,
+        super::compute_margin(projectile),
+        can_hit,
+    )
 }

@@ -6,12 +6,15 @@ use crossbeam::atomic::AtomicCell;
 use pumpkin_inventory::screen_handler::ScreenHandler;
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_world::data::player_data::{PlayerDataError, PlayerDataStorage};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 use tracing::{debug, error};
+use uuid::Uuid;
 
 /// Helper for managing player data in the server context.
 ///
@@ -21,6 +24,9 @@ pub struct ServerPlayerData {
     storage: Arc<PlayerDataStorage>,
     save_interval: Duration,
     last_save: AtomicCell<Instant>,
+    /// Periodic snapshots that still have to be written. Every save holds the lock while it
+    /// writes, so an older snapshot cannot replace newer data.
+    pending_snapshots: Arc<Mutex<BTreeMap<Uuid, NbtCompound>>>,
 }
 
 impl ServerPlayerData {
@@ -30,6 +36,7 @@ impl ServerPlayerData {
             storage: Arc::new(PlayerDataStorage::new(data_path, enabled)),
             save_interval,
             last_save: AtomicCell::new(Instant::now()),
+            pending_snapshots: Arc::default(),
         }
     }
 
@@ -55,6 +62,17 @@ impl ServerPlayerData {
         self.extract_data_and_save_player(player)
     }
 
+    fn snapshot(player: &Player) -> NbtCompound {
+        let has_position = player.has_played_before.load(Ordering::Acquire);
+        let mut nbt = NbtCompound::new();
+        player.write_nbt(&mut nbt);
+        // A player who leaves before the join placed them starts at the world spawn next time.
+        if !has_position {
+            nbt.child_tags.remove("Pos");
+        }
+        nbt
+    }
+
     /// Performs periodic maintenance tasks.
     ///
     /// This function is called synchronously on the server tick loop to check
@@ -67,32 +85,45 @@ impl ServerPlayerData {
         let should_save = now.duration_since(last_save) >= self.save_interval;
 
         if should_save && self.storage.is_save_enabled() {
+            // Locked before the first snapshot, so a player who disconnects meanwhile saves after
+            // it. While another save writes to disk, the next tick tries again.
+            let mut pending = match self.pending_snapshots.try_lock() {
+                Ok(pending) => pending,
+                Err(TryLockError::Poisoned(error)) => error.into_inner(),
+                Err(TryLockError::WouldBlock) => return,
+            };
             self.last_save.store(now);
             // Snapshot all online players periodically across all worlds
-            let mut snapshots = Vec::new();
             for world in server.worlds.load().iter() {
                 for player in world.players.load().iter() {
                     if !player.client.should_persist_player_data() {
                         continue;
                     }
-                    let mut nbt = NbtCompound::new();
-                    player.write_nbt(&mut nbt);
-                    snapshots.push((player.gameprofile.id, nbt));
+                    pending.insert(player.gameprofile.id, Self::snapshot(player));
                 }
             }
 
-            if snapshots.is_empty() {
+            if pending.is_empty() {
                 return;
             }
+            drop(pending);
 
+            let pending_snapshots = self.pending_snapshots.clone();
             let storage = self.storage.clone();
             // The tick runs on a simulation thread with no Tokio context, so use the
             // server's runtime handle instead of `tokio::task::spawn_blocking`.
             server.runtime.spawn_blocking(move || {
-                for (uuid, nbt) in snapshots {
+                loop {
+                    let mut pending = pending_snapshots
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    let Some((uuid, nbt)) = pending.pop_first() else {
+                        break;
+                    };
                     if let Err(e) = storage.save_player_data(&uuid, nbt) {
                         error!("Failed to save player data for {uuid}: {e}");
                     }
+                    drop(pending);
                 }
                 debug!("Periodic player data save completed");
             });
@@ -177,23 +208,55 @@ impl ServerPlayerData {
         }
 
         let uuid = player.gameprofile.id;
-        let mut nbt = NbtCompound::new();
-        player.write_nbt(&mut nbt);
-
-        self.storage.save_player_data(&uuid, nbt)?;
-        Ok(())
+        let mut pending = self
+            .pending_snapshots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let nbt = Self::snapshot(player);
+        pending.remove(&uuid);
+        let result = self.storage.save_player_data(&uuid, nbt);
+        drop(pending);
+        result
     }
 }
 
 #[cfg(test)]
 mod test {
     use crate::data::player_server::ServerPlayerData;
+    use pumpkin_data::dimension::Dimension;
     use pumpkin_nbt::compound::NbtCompound;
-    use pumpkin_world::data::player_data::PlayerDataStorage;
+    use pumpkin_world::data::player_data::{PlayerDataError, PlayerDataStorage};
     use std::time::Duration;
     use std::time::Instant;
     use tempfile::tempdir;
     use uuid::Uuid;
+
+    #[tokio::test]
+    async fn logout_in_a_disabled_dimension_joins_at_the_world_spawn()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempdir()?;
+        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let uuid = Uuid::new_v4();
+        let mut saved = NbtCompound::new();
+        saved.put_string(
+            "Dimension",
+            Dimension::THE_NETHER.minecraft_name.to_string(),
+        );
+        saved.put_list("Pos", vec![100.0.into(), 50.0.into(), 100.0.into()]);
+        saved.put_int("XpLevel", 17);
+        server
+            .player_data_storage
+            .storage
+            .save_player_data(&uuid, saved)?;
+
+        let (world, data) = server.load_player_world(&uuid).ok_or("missing world")?;
+        let data = data.ok_or("missing player data")?;
+        assert_eq!(world.dimension, Dimension::OVERWORLD);
+        assert!(!data.has("Pos"));
+        assert_eq!(data.get_int("XpLevel"), Some(17));
+        server.shutdown().await;
+        Ok(())
+    }
 
     #[tokio::test]
     async fn player_data_storage_new() {
@@ -280,6 +343,79 @@ mod test {
         let (load_success, empty_nbt) = storage.load_player_data(&uuid).unwrap();
         assert!(!load_success);
         assert_eq!(empty_nbt.child_tags.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn player_data_storage_loads_previous_save_when_data_file_is_corrupt() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().to_path_buf();
+        let storage = PlayerDataStorage::new(path.clone(), true);
+        let uuid = Uuid::new_v4();
+
+        for level in [1, 2] {
+            let mut nbt = NbtCompound::new();
+            nbt.put_int("level", level);
+            storage.save_player_data(&uuid, nbt).unwrap();
+        }
+        std::fs::write(storage.get_player_data_path(&uuid), b"torn write").unwrap();
+
+        let (success, loaded_data) = storage.load_player_data(&uuid).unwrap();
+        assert!(success);
+        assert_eq!(loaded_data.get_int("level").unwrap(), 1);
+        assert!(!storage.get_player_data_path(&uuid).exists());
+
+        let corrupted_copies = std::fs::read_dir(&path)
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(&format!("{uuid}_corrupted_"))
+            })
+            .count();
+        assert_eq!(corrupted_copies, 1);
+
+        // Saving after a fallback load must keep the readable `.dat_old` intact.
+        let mut nbt = NbtCompound::new();
+        nbt.put_int("level", 3);
+        storage.save_player_data(&uuid, nbt).unwrap();
+        std::fs::remove_file(storage.get_player_data_path(&uuid)).unwrap();
+        let (success, fallback_data) = storage.load_player_data(&uuid).unwrap();
+        assert!(success);
+        assert_eq!(fallback_data.get_int("level").unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn player_data_storage_does_not_quarantine_on_io_error() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().to_path_buf();
+        let storage = PlayerDataStorage::new(path.clone(), true);
+        let uuid = Uuid::new_v4();
+
+        // A directory at the data path triggers an OS I/O error on read across all platforms.
+        let data_path = storage.get_player_data_path(&uuid);
+        std::fs::create_dir(&data_path).unwrap();
+
+        assert!(matches!(
+            storage.load_player_data(&uuid),
+            Err(PlayerDataError::Io(_))
+        ));
+        assert!(data_path.exists());
+
+        let corrupted_copies = std::fs::read_dir(&path)
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(&format!("{uuid}_corrupted_"))
+            })
+            .count();
+        assert_eq!(corrupted_copies, 0);
     }
 
     #[tokio::test]

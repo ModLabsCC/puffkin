@@ -1,6 +1,18 @@
+use std::borrow::Cow;
+
 use pumpkin_data::{
-    Block, Enchantment, block_properties::OakTrapdoorLikeProperties, entity::EntityType,
-    item::Item, item_stack::ItemStack,
+    Block, BlockDirection, Enchantment,
+    block_properties::{
+        CampfireLikeProperties, CandleCakeProperties, CandleLikeProperties,
+        OakTrapdoorLikeProperties, RespawnAnchorLikeProperties,
+    },
+    data_component::DataComponent,
+    data_component_impl::{PaintingVariantImpl, PotionContentsImpl},
+    entity::EntityType,
+    item::Item,
+    item_stack::ItemStack,
+    painting_variant::PaintingVariant,
+    potion::Potion,
 };
 use pumpkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use pumpkin_util::{
@@ -8,8 +20,11 @@ use pumpkin_util::{
     math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
 };
 
-use crate::entity::EntityBase;
+use crate::entity::decoration::painting::PaintingEntity;
+use crate::entity::projectile::{ProjectileHit, splash_potion::SplashPotionEntity};
+use crate::entity::{Entity, EntityBase};
 use crate::server::server_test_manager::server_world;
+use crate::world::BlockFlags;
 
 pub(super) async fn test_world_block_use_and_break(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
@@ -121,6 +136,92 @@ pub(super) async fn test_shulker_box_open_blocked(test: GameTestContext) -> Game
             Ok(())
         }
     })?;
+    Ok(())
+}
+
+/// A thrown water bottle puts out the block it hits and what is around the hit face.
+pub(super) async fn test_water_potion_douses_fires(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(5, 4, 5).await?;
+    test.build_floor(5, 5, &Block::NETHERRACK).await?;
+    let campfire = BlockPos::new(2, 1, 2);
+    let [candle, cake, fire] = [(1, 2), (2, 1), (3, 2)].map(|(x, z)| BlockPos::new(x, 2, z));
+    for position in [candle, cake, fire] {
+        test.set_block_default(&position.down(), &Block::NETHERRACK)
+            .await?;
+    }
+    let mut candle_props = CandleLikeProperties::default(&Block::CANDLE);
+    candle_props.lit = true;
+    let mut cake_props = CandleCakeProperties::default(&Block::CANDLE_CAKE);
+    cake_props.lit = true;
+    test.set_block(&candle, candle_props.to_state_id(&Block::CANDLE))
+        .await?;
+    test.set_block(&cake, cake_props.to_state_id(&Block::CANDLE_CAKE))
+        .await?;
+    test.set_block_default(&fire, &Block::FIRE).await?;
+    test.set_block_default(&campfire, &Block::CAMPFIRE).await?;
+
+    let world = server_world(&test)?;
+    let hit = test.absolute_pos(&campfire);
+    let hit_pos = hit.to_centered_f64();
+    let potion = SplashPotionEntity::new(Entity::new(world, hit_pos, &EntityType::SPLASH_POTION));
+    potion.set_item_stack(ItemStack::new_with_component(
+        1,
+        &Item::SPLASH_POTION,
+        vec![(
+            DataComponent::PotionContents,
+            Some(Box::new(PotionContentsImpl {
+                potion_id: Some(i32::from(Potion::WATER.id)),
+                custom_color: None,
+                custom_effects: Vec::new(),
+                custom_name: None,
+            })),
+        )],
+    ));
+    potion.on_hit(ProjectileHit::Block {
+        pos: hit,
+        face: BlockDirection::Up,
+        hit_pos,
+        normal: Vector3::new(0.0, 1.0, 0.0),
+        world_border: false,
+    });
+
+    let lit = [
+        CampfireLikeProperties::from_state_id(test.block_state_id(&campfire).await).lit,
+        CandleLikeProperties::from_state_id(test.block_state_id(&candle).await).lit,
+        CandleCakeProperties::from_state_id(test.block_state_id(&cake).await).lit,
+    ];
+    test.assert_true(lit == [false; 3], format!("Still lit: {lit:?}"))?;
+    test.assert_block_present(&fire, &Block::AIR).await?;
+    test.succeed();
+    Ok(())
+}
+
+/// The blast leaves fire in the open air around it, not only where it broke blocks.
+pub(super) async fn test_respawn_anchor_explosion_leaves_fire(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(9, 5, 9).await?;
+    let anchor = BlockPos::new(4, 1, 4);
+    test.execute_command(&anchor, "fill ~-4 ~-1 ~-4 ~4 ~3 ~4 bedrock hollow")
+        .await?;
+    let mut props = RespawnAnchorLikeProperties::default(&Block::RESPAWN_ANCHOR);
+    props.charges = 1;
+    test.set_block(&anchor, props.to_state_id(&Block::RESPAWN_ANCHOR))
+        .await?;
+    let player = test
+        .spawn_simulated_player("Anchor", Vector3::new(2.5, 1.0, 4.5), GameMode::Creative)
+        .await?;
+    player.use_block(&test.absolute_pos(&anchor), Hand::Right)?;
+
+    let mut fires = 0;
+    for x in 1..8 {
+        for z in 1..8 {
+            let state = test.block_state_id(&BlockPos::new(x, 1, z)).await;
+            fires += usize::from(state.to_block() == &Block::FIRE);
+        }
+    }
+    test.assert_true(fires > 0, "The respawn anchor explosion left no fire")?;
+    test.succeed();
     Ok(())
 }
 
@@ -498,5 +599,162 @@ pub(super) async fn test_beacon_payment(test: GameTestContext) -> GameTestResult
                 .await
         })
         .then_succeed();
+    Ok(())
+}
+
+pub(super) async fn test_spawner_egg_and_mining(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(5, 4, 5).await?;
+    test.build_floor(5, 5, &Block::STONE).await?;
+    let pos = BlockPos::new(2, 1, 2);
+    let absolute = test.absolute_pos(&pos);
+    let miner = test
+        .spawn_simulated_player(
+            "SpawnerMiner",
+            Vector3::new(1.5, 1.0, 2.5),
+            GameMode::Survival,
+        )
+        .await?;
+    miner.set_permission_level(PermissionLvl::Four)?;
+    let world = server_world(&test)?;
+    let player = world
+        .get_player_by_id(miner.entity_id())
+        .ok_or_else(|| test.fail("Missing miner"))?;
+
+    test.set_block_default(&pos, &Block::SPAWNER).await?;
+    miner.set_held_item(Hand::Right, ItemStack::new(2, &Item::PIG_SPAWN_EGG))?;
+    miner.use_block(&absolute, Hand::Right)?;
+    let nbt = world
+        .get_block_entity_nbt(&absolute)
+        .ok_or_else(|| test.fail("Missing spawner"))?;
+    test.assert_true(
+        nbt.get_compound("SpawnData")
+            .and_then(|data| data.get_compound("entity"))
+            .and_then(|tag| tag.get_string("id"))
+            == Some("minecraft:pig")
+            && miner.held_item(Hand::Right).item_count == 1,
+        "Using an egg should change the spawner and consume one egg",
+    )?;
+    test.assert_true(
+        player.break_block(&world, &absolute),
+        "Mining without a pickaxe failed",
+    )?;
+    test.assert_entity_not_present("minecraft:experience_orb")
+        .await?;
+
+    test.set_block_default(&pos, &Block::SPAWNER).await?;
+    let mut pickaxe = ItemStack::new(1, &Item::IRON_PICKAXE);
+    pickaxe.add_enchantment(&Enchantment::SILK_TOUCH, 1);
+    miner.set_held_item(Hand::Right, pickaxe)?;
+    test.assert_true(
+        player.break_block(&world, &absolute),
+        "Silk Touch mining failed",
+    )?;
+    test.assert_entity_present("minecraft:experience_orb")
+        .await?;
+    test.assert_item_entity_count("minecraft:spawner", &pos, 1.0, 0)
+        .await?;
+    test.succeed();
+    Ok(())
+}
+
+fn painting_with_variant(variant: &'static str) -> ItemStack {
+    let mut stack = ItemStack::new(1, &Item::PAINTING);
+    stack.set_data_component(PaintingVariantImpl {
+        value: Cow::Borrowed(variant),
+    });
+    stack
+}
+
+pub(super) async fn test_painting_placement_uses_item_variant(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(13, 6, 13).await?;
+    test.build_floor(13, 13, &Block::STONE).await?;
+    let world = server_world(&test)?;
+    let center = test.absolute_pos(&BlockPos::new(6, 2, 6));
+    let stone = Block::STONE.default_state.id;
+    for dx in -2..=1 {
+        for dy in -1..=2 {
+            world.set_block_state(
+                &center.offset(Vector3::new(dx, dy, 0)),
+                stone,
+                BlockFlags::NOTIFY_ALL,
+            );
+        }
+    }
+    let too_small = center.offset(Vector3::new(5, 0, 0));
+    let unresolved = center.offset(Vector3::new(-5, 0, 0));
+    world.set_block_state(&too_small, stone, BlockFlags::NOTIFY_ALL);
+    world.set_block_state(&unresolved, stone, BlockFlags::NOTIFY_ALL);
+
+    let paintings = || {
+        let center = center.to_f64();
+        world
+            .get_entities_at_box(&BoundingBox::new(
+                center.add(&Vector3::new(-7.0, -2.0, -7.0)),
+                center.add(&Vector3::new(7.0, 5.0, 7.0)),
+            ))
+            .into_iter()
+            .filter(|entity| entity.get_entity().entity_type == &EntityType::PAINTING)
+            .collect::<Vec<_>>()
+    };
+
+    let player = test
+        .spawn_simulated_player(
+            "PaintingTester",
+            Vector3::new(1.5, 1.0, 1.5),
+            GameMode::Survival,
+        )
+        .await?;
+
+    player.set_held_item(Hand::Right, painting_with_variant("minecraft:kebab"))?;
+    player.use_block(&center, Hand::Right)?;
+    let placed = paintings();
+    test.assert_true(
+        placed.len() == 1,
+        format!(
+            "Expected one painting on the 4x4 wall, found {}",
+            placed.len()
+        ),
+    )?;
+    let painting = placed[0]
+        .cast_any()
+        .downcast_ref::<PaintingEntity>()
+        .ok_or_else(|| GameTestError::World("Placed entity is not a painting".to_string()))?;
+    test.assert_true(
+        painting.variant() == PaintingVariant::Kebab,
+        "Placed painting did not take the item's variant",
+    )?;
+    let pos = painting.entity.pos.load();
+    let expected = Vector3::new(
+        f64::from(center.0.x) + 0.5,
+        f64::from(center.0.y) + 0.5,
+        f64::from(center.0.z) - 0.031_25,
+    );
+    test.assert_true(
+        (pos.x - expected.x).abs() < 1e-6
+            && (pos.y - expected.y).abs() < 1e-6
+            && (pos.z - expected.z).abs() < 1e-6,
+        format!("1x1 painting was not centred on its wall block: {pos:?}, expected {expected:?}"),
+    )?;
+
+    player.set_held_item(Hand::Right, painting_with_variant("minecraft:pointer"))?;
+    player.use_block(&too_small, Hand::Right)?;
+    test.assert_true(
+        paintings().len() == 1,
+        "A 4x4 painting was placed on a single support block",
+    )?;
+
+    player.set_held_item(Hand::Right, painting_with_variant("pumpkin:missing"))?;
+    player.use_block(&unresolved, Hand::Right)?;
+    test.assert_true(
+        paintings().len() == 1,
+        "A painting was placed for an unresolved variant",
+    )?;
+    test.assert_true(
+        player.held_item(Hand::Right).item_count == 1,
+        "An unresolved painting variant consumed the item",
+    )?;
+    test.succeed();
     Ok(())
 }

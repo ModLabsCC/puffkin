@@ -24,7 +24,7 @@ use tokio::signal::windows;
 use pumpkin_core::{
     CRASH_REPORT, SERVER_IS_STOPPING, SHOULD_STOP,
     build_info::{Commit, set_commit},
-    crash::{CrashReport, FullBacktrace},
+    crash::{CrashReport, FullBacktrace, log_worker_panic},
     stop_or_exit_server, stop_server,
 };
 
@@ -101,6 +101,7 @@ fn initialize_runtime() {
     // Initialize global Rayon thread pool with named worker threads
     let _ = rayon::ThreadPoolBuilder::new()
         .thread_name(|i| format!("Rayon-Worker-{i}"))
+        .panic_handler(|payload| log_worker_panic(&*payload))
         .build_global();
 
     // Set the panic handler.

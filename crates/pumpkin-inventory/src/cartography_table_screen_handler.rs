@@ -392,6 +392,10 @@ impl Slot for CartographyResultSlot {
         false
     }
 
+    fn can_take_for_pick_all(&self) -> bool {
+        false
+    }
+
     fn on_take_item(&self, player: &dyn InventoryPlayer, stack: &ItemStack) {
         self.input_inventory.remove_stack_specific(0, 1);
         self.input_inventory.remove_stack_specific(1, 1);

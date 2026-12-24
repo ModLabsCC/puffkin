@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::entity::{Entity, EntityBase, RemovalReason, living::LivingEntity};
 use crate::world::{Explosion, ExplosionInteraction, dragon_fight::DragonFight};
 use crate::{
-    block::blocks::fire::{FireBlockBase, fire::FireBlock},
+    block::blocks::fire::FireBlockBase,
     entity::{
         ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag},
         boss::ender_dragon::EnderDragonEntity,
@@ -91,8 +91,7 @@ impl EntityBase for EndCrystalEntity {
         let world = self.entity.world.load();
         let pos = self.entity.block_pos.load();
         if world.dragon_fight.is_some() && world.get_block_state(&pos).is_air() {
-            let block = FireBlockBase::get_fire_type(&world, &pos);
-            let fire = FireBlock.get_state_for_position(&world, &block, &pos);
+            let fire = FireBlockBase::get_state(&world, &pos);
             world.set_block_state(&pos, fire, BlockFlags::NOTIFY_ALL);
         }
     }

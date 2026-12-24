@@ -8,7 +8,6 @@ use pumpkin_inventory::Inventory;
 use pumpkin_inventory::player::player_inventory::PlayerInventory;
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use pumpkin_util::{GameMode, Hand, PermissionLvl};
-use pumpkin_world::world::BlockFlags;
 
 use crate::block::{BlockHitResult, BlockPlaceContext, registry::BlockActionResult};
 use crate::entity::{
@@ -73,6 +72,11 @@ impl SimulatedPlayer {
     #[must_use]
     pub fn gamemode(&self) -> GameMode {
         self.player.gamemode.load()
+    }
+
+    #[must_use]
+    pub fn experience_level(&self) -> i32 {
+        self.player.experience_level.load(Ordering::Relaxed)
     }
 
     pub fn set_gamemode(&self, mode: GameMode) -> SimulatedPlayerResult<()> {
@@ -253,7 +257,7 @@ impl SimulatedPlayer {
         } else if held.is_empty() || !in_world() {
             false
         } else {
-            let item_result = server.item_registry.use_on_block(
+            let item_result = server.item_registry.use_on_block_with_hand(
                 &mut held,
                 &self.player,
                 *position,
@@ -261,6 +265,7 @@ impl SimulatedPlayer {
                 cursor_pos,
                 block,
                 &server,
+                hand,
             );
             if in_world()
                 && should_try_block_placement(&item_result)
@@ -270,6 +275,7 @@ impl SimulatedPlayer {
                     clicked_pos: *position,
                     clicked_face: face,
                     cursor_pos,
+                    inside_block: false,
                 };
                 let placed = server
                     .block_registry
@@ -296,24 +302,9 @@ impl SimulatedPlayer {
         }
     }
 
-    pub fn break_block(&self, position: &BlockPos) -> SimulatedPlayerResult<bool> {
-        let world = self.player.world();
-        let server = self
-            .server
-            .upgrade()
-            .ok_or_else(|| "Server stopped".to_string())?;
-        let (block, state) = world.get_block_and_state(position);
-        let broken = world.break_block(
-            position,
-            Some(&self.player),
-            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_DROPS,
-        );
-        if broken.is_some() {
-            server
-                .block_registry
-                .broken(&world, block, &self.player, position, &server, state);
-        }
-        Ok(broken.is_some())
+    #[must_use]
+    pub fn break_block(&self, position: &BlockPos) -> bool {
+        self.player.break_block(&self.player.world(), position)
     }
 
     pub fn set_sprinting(&self, sprinting: bool) -> SimulatedPlayerResult<()> {
@@ -334,6 +325,7 @@ impl SimulatedPlayer {
         &self,
         position: pumpkin_util::math::vector3::Vector3<f64>,
     ) -> SimulatedPlayerResult<()> {
+        self.player.get_entity().cancel_gateway();
         self.player.get_entity().set_pos(position);
         Ok(())
     }

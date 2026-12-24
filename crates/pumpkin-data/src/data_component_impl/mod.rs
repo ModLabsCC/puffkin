@@ -132,12 +132,44 @@ macro_rules! default_impl {
 
 pub fn get_str_hash(val: &str) -> u32 {
     let mut digest = Digest::new();
-    digest.update(&[12u8]);
-    digest.update(&(val.len() as u32).to_le_bytes());
-    let byte = val.as_bytes();
-    for i in byte {
-        digest.update(&[*i, 0u8]);
+    digest.update(&[12]);
+    // HashOps.createString writes the Java string length and UTF-16 code units.
+    let len = if val.is_ascii() {
+        val.len()
+    } else {
+        val.encode_utf16().count()
+    };
+    digest.update(&(len as u32).to_le_bytes());
+    for unit in val.encode_utf16() {
+        digest.update(&unit.to_le_bytes());
     }
+    digest.finalize() as u32
+}
+
+pub fn get_map_hash<'a>(fields: impl IntoIterator<Item = (&'a str, u32)>) -> u32 {
+    // HashOps orders entries by unsigned key hash, then value hash.
+    let mut entries: Vec<_> = fields
+        .into_iter()
+        .map(|(key, value)| (get_str_hash(key), value))
+        .collect();
+    entries.sort_unstable();
+    let mut digest = Digest::new();
+    digest.update(&[2]);
+    for (key, value) in entries {
+        digest.update(&key.to_le_bytes());
+        digest.update(&value.to_le_bytes());
+    }
+    digest.update(&[3]);
+    digest.finalize() as u32
+}
+
+pub fn get_list_hash(hashes: impl IntoIterator<Item = u32>) -> u32 {
+    let mut digest = Digest::new();
+    digest.update(&[4]);
+    for value in hashes {
+        digest.update(&value.to_le_bytes());
+    }
+    digest.update(&[5]);
     digest.finalize() as u32
 }
 
@@ -685,11 +717,7 @@ pub enum EntityTypeOrTag {
 impl std::hash::Hash for EntityTypeOrTag {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         match self {
-            Self::Tag(tag) => {
-                for x in tag.0 {
-                    x.hash(state);
-                }
-            }
+            Self::Tag(tag) => tag.name().hash(state),
             Self::Single(entity_type) => {
                 entity_type.id.hash(state);
             }
@@ -709,7 +737,7 @@ pub mod book;
 pub mod combat;
 pub mod entity_variant;
 pub mod food;
-mod item_predicate;
+pub mod item_predicate;
 pub mod utility;
 
 // Re-export all component implementations
@@ -1094,6 +1122,18 @@ mod tests {
             },
             CustomModelDataImpl::read_data,
         );
+    }
+
+    #[test]
+    fn custom_model_data_reads_any_number_and_color_vectors() {
+        let red = [1.0, 0.0, 0.0].map(NbtTag::Double).to_vec();
+        let mut compound = NbtCompound::new();
+        compound.put_list("floats", vec![NbtTag::Int(1), NbtTag::Double(2.5)]);
+        compound.put_list("colors", vec![NbtTag::Int(0x00FF00), NbtTag::List(red)]);
+
+        let parsed = CustomModelDataImpl::read_data(&NbtTag::Compound(compound)).unwrap();
+        assert_eq!(parsed.floats, [1.0, 2.5]);
+        assert_eq!(parsed.colors, [0x00FF00, 0xFFFF_0000u32 as i32]);
     }
 
     #[test]

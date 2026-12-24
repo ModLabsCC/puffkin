@@ -442,7 +442,7 @@ impl VoiceLoop {
                             && datagram.starts_with(&query::MAGIC.to_be_bytes())
                         {
                             if accepts_query(query_handler.address, from) {
-                                query_handler.handle(datagram.to_vec(), from);
+                                query_handler.handle(datagram.to_vec(), from).await;
                             }
                         } else {
                             self.handle_datagram(datagram, from).await;

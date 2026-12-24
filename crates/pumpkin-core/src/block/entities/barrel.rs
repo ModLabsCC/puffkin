@@ -1,3 +1,4 @@
+use crate::block::entities::BlockEntityChanges;
 use pumpkin_data::block_properties::{BarrelLikeProperties, BlockProperties};
 use pumpkin_data::sound::{Sound, SoundCategory};
 use pumpkin_data::{Block, FacingExt, item_stack::ItemStack};
@@ -7,15 +8,11 @@ use pumpkin_util::math::vector3::Vector3;
 use pumpkin_util::random::xoroshiro128::Xoroshiro;
 use pumpkin_util::random::{RandomImpl, get_seed};
 use std::any::Any;
-use std::sync::RwLock;
-use std::{
-    array::from_fn,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Mutex, RwLock, Weak};
+use std::{array::from_fn, sync::Arc};
 
+use crate::block::blocks::chests::unpack_loot_table;
 use crate::block::viewer::{ViewerCountListener, ViewerCountTracker, ViewerCountTrackerExt};
 use crate::world::{BlockFlags, World};
 use pumpkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
@@ -25,12 +22,14 @@ use super::BlockEntity;
 pub struct BarrelBlockEntity {
     pub position: BlockPos,
     pub items: RwLock<[ItemStack; Self::INVENTORY_SIZE]>,
-    pub dirty: AtomicBool,
-    pub comparator_dirty: AtomicBool,
+    pub changes: BlockEntityChanges,
 
     // Viewer
     viewers: ViewerCountTracker,
     pub metadata: super::ContainerMetadata,
+    loot_table: Mutex<Option<String>>,
+    loot_table_seed: AtomicI64,
+    world: RwLock<Weak<World>>,
 }
 
 impl BlockEntity for BarrelBlockEntity {
@@ -49,30 +48,51 @@ impl BlockEntity for BarrelBlockEntity {
         let mut barrel = Self {
             position,
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
             viewers: ViewerCountTracker::new(),
             metadata: super::ContainerMetadata::from_nbt(nbt),
+            loot_table: Mutex::new(nbt.get_string("LootTable").map(str::to_owned)),
+            loot_table_seed: AtomicI64::new(nbt.get_long("LootTableSeed").unwrap_or(0)),
+            world: RwLock::new(Weak::new()),
         };
 
-        pumpkin_inventory::sync_read_items_from_nbt(
-            nbt,
-            barrel
-                .items
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        if !barrel.has_loot_table() {
+            pumpkin_inventory::sync_read_items_from_nbt(
+                nbt,
+                barrel
+                    .items
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+        }
 
         barrel
     }
 
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        self.write_inventory_nbt(nbt, true);
+        if let Some(key) = self.loot_table_key() {
+            nbt.put_string("LootTable", key);
+            let seed = self.loot_table_seed.load(Ordering::Relaxed);
+            if seed != 0 {
+                nbt.put_long("LootTableSeed", seed);
+            }
+        } else {
+            self.write_inventory_nbt(nbt, true);
+        }
         self.metadata.write_nbt(nbt);
     }
 
     fn apply_item_components(&self, stack: &ItemStack) {
         self.metadata.apply_item_components(stack);
+        if let Some(loot) =
+            stack.get_data_component::<pumpkin_data::data_component_impl::ContainerLootImpl>()
+        {
+            self.loot_table_seed.store(loot.seed, Ordering::Relaxed);
+            *self
+                .loot_table
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(loot.loot_table.clone());
+        }
         let mut items = self
             .items
             .write()
@@ -86,6 +106,12 @@ impl BlockEntity for BarrelBlockEntity {
 
     fn collect_pick_item_components(&self, stack: &mut ItemStack) {
         self.metadata.collect_item_components(stack);
+        if let Some(loot_table) = self.loot_table_key() {
+            stack.set_data_component(pumpkin_data::data_component_impl::ContainerLootImpl {
+                loot_table,
+                seed: self.loot_table_seed.load(Ordering::Relaxed),
+            });
+        }
         let items = self
             .items
             .read()
@@ -105,6 +131,46 @@ impl BlockEntity for BarrelBlockEntity {
         true
     }
 
+    fn set_world(&self, world: Weak<World>) {
+        *self
+            .world
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = world;
+    }
+
+    fn loot_table_key(&self) -> Option<String> {
+        self.loot_table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn has_loot_table(&self) -> bool {
+        self.loot_table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+    }
+
+    fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> Vec<ItemStack>) {
+        if crate::world::loot::unpack_loot_into_slots(
+            &self.loot_table,
+            self.loot_table_seed.load(Ordering::Relaxed),
+            &self.items,
+            generate,
+        )
+        .is_some()
+        {
+            self.mark_dirty();
+        }
+    }
+
+    fn on_block_replaced(self: Arc<Self>, world: &Arc<World>, position: &BlockPos) {
+        unpack_loot_table(world, self.as_ref(), None);
+        let inventory: Arc<dyn Inventory> = self;
+        world.scatter_inventory(position, &inventory);
+    }
+
     fn tick(&self, world: &Arc<World>) {
         self.viewers
             .update_viewer_count::<Self>(self, world, &self.position);
@@ -114,28 +180,26 @@ impl BlockEntity for BarrelBlockEntity {
         Some(self)
     }
 
-    fn is_comparator_dirty(&self) -> bool {
-        self.comparator_dirty.load(Ordering::Relaxed)
-    }
-
-    fn clear_comparator_dirty(&self) {
-        self.comparator_dirty.store(false, Ordering::Relaxed);
-    }
-
-    fn is_dirty(&self) -> bool {
-        self.dirty.load(Ordering::Relaxed)
-    }
-
-    fn clear_dirty(&self) {
-        self.dirty.store(false, Ordering::Relaxed);
+    fn changes(&self) -> Option<&BlockEntityChanges> {
+        Some(&self.changes)
     }
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         let mut nbt = NbtCompound::new();
-        if let Ok(guard) = self.items.try_read() {
+        if !self.has_loot_table()
+            && let Ok(guard) = self.items.try_read()
+        {
             sync_write_items_to_nbt(&*guard, &mut nbt);
         }
         Some(nbt)
+    }
+
+    fn sends_saved_update_tag() -> bool {
+        false
+    }
+
+    fn update_packet_nbt(&self) -> Option<NbtCompound> {
+        None
     }
 
     fn bedrock_block_actor_data(
@@ -175,10 +239,26 @@ impl BarrelBlockEntity {
         Self {
             position,
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
-            dirty: AtomicBool::new(false),
-            comparator_dirty: AtomicBool::new(false),
+            changes: BlockEntityChanges::new(),
             viewers: ViewerCountTracker::new(),
             metadata: super::ContainerMetadata::default(),
+            loot_table: Mutex::new(None),
+            loot_table_seed: AtomicI64::new(0),
+            world: RwLock::new(Weak::new()),
+        }
+    }
+
+    fn unpack_on_access(&self) {
+        if !self.has_loot_table() {
+            return;
+        }
+        let world = self
+            .world
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .upgrade();
+        if let Some(world) = world {
+            unpack_loot_table(&world, self, None);
         }
     }
 
@@ -228,6 +308,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn is_empty(&self) -> bool {
+        self.unpack_on_access();
         let items = self
             .items
             .read()
@@ -236,6 +317,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn get_stack(&self, slot: usize) -> ItemStack {
+        self.unpack_on_access();
         let items = self
             .items
             .read()
@@ -244,6 +326,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn remove_stack(&self, slot: usize) -> ItemStack {
+        self.unpack_on_access();
         let mut items = self
             .items
             .write()
@@ -254,6 +337,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack {
+        self.unpack_on_access();
         let mut items = self
             .items
             .write()
@@ -268,6 +352,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn set_stack(&self, slot: usize, stack: ItemStack) {
+        self.unpack_on_access();
         let mut items = self
             .items
             .write()
@@ -277,6 +362,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
+        self.unpack_on_access();
         pumpkin_inventory::update_locked_stack(&self.items, slot, update)
     }
 
@@ -289,8 +375,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn mark_dirty(&self) {
-        self.dirty.store(true, Ordering::Relaxed);
-        self.comparator_dirty.store(true, Ordering::Relaxed);
+        self.changes.mark_changed();
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -306,5 +391,88 @@ impl Clearable for BarrelBlockEntity {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         items.fill_with(|| ItemStack::EMPTY.clone());
         self.mark_dirty();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_data::item::Item;
+
+    #[test]
+    fn deferred_loot_is_saved_and_generated_once() {
+        let pos = BlockPos::new(0, 64, 0);
+        let mut original = NbtCompound::new();
+        original.put_string(
+            "LootTable",
+            "minecraft:barrels/abandoned_camp_barrel".to_string(),
+        );
+        original.put_long("LootTableSeed", 42);
+        let barrel = BarrelBlockEntity::from_nbt(&original, pos);
+        assert!(barrel.has_loot_table());
+        let mut picked = ItemStack::new(1, &Item::BARREL);
+        barrel.collect_pick_item_components(&mut picked);
+        let loot = picked
+            .get_data_component::<pumpkin_data::data_component_impl::ContainerLootImpl>()
+            .expect("pending loot on picked barrel");
+        assert_eq!(loot.loot_table, "minecraft:barrels/abandoned_camp_barrel");
+        assert_eq!(loot.seed, 42);
+
+        let mut saved = NbtCompound::new();
+        barrel.write_nbt(&mut saved);
+        assert_eq!(
+            saved.get_string("LootTable"),
+            Some("minecraft:barrels/abandoned_camp_barrel")
+        );
+        assert_eq!(saved.get_long("LootTableSeed"), Some(42));
+        let barrel = BarrelBlockEntity::from_nbt(&saved, pos);
+        let mut calls = 0;
+        barrel.unpack_loot_table_with(&mut |key, seed| {
+            calls += 1;
+            assert_eq!(key, "minecraft:barrels/abandoned_camp_barrel");
+            assert_eq!(seed, 42);
+            vec![ItemStack::new(1, &Item::DIAMOND)]
+        });
+        barrel.unpack_loot_table_with(&mut |_, _| {
+            calls += 1;
+            Vec::new()
+        });
+        assert_eq!(calls, 1);
+        assert!(!barrel.has_loot_table());
+        assert!(
+            (0..BarrelBlockEntity::INVENTORY_SIZE)
+                .any(|slot| barrel.get_stack(slot).item.id == Item::DIAMOND.id)
+        );
+
+        let mut saved = NbtCompound::new();
+        barrel.write_nbt(&mut saved);
+        assert!(saved.get_string("LootTable").is_none());
+        let loaded = BarrelBlockEntity::from_nbt(&saved, pos);
+        assert!(
+            (0..BarrelBlockEntity::INVENTORY_SIZE)
+                .any(|slot| loaded.get_stack(slot).item.id == Item::DIAMOND.id)
+        );
+    }
+
+    #[tokio::test]
+    async fn accessing_a_barrel_generates_abandoned_camp_loot() {
+        let folder = tempfile::tempdir().expect("test directory");
+        let world = crate::entity::ai::test_support::world(&folder);
+        let mut nbt = NbtCompound::new();
+        nbt.put_string(
+            "LootTable",
+            "minecraft:barrels/abandoned_camp_barrel".to_string(),
+        );
+        nbt.put_long("LootTableSeed", 42);
+        let barrel = BarrelBlockEntity::from_nbt(&nbt, BlockPos::new(0, 64, 0));
+        barrel.set_world(Arc::downgrade(&world));
+
+        // Hoppers and other inventory consumers read slots without opening a menu.
+        let _ = barrel.get_stack(0);
+        assert!(!barrel.has_loot_table());
+        assert!(
+            (0..BarrelBlockEntity::INVENTORY_SIZE).any(|slot| !barrel.get_stack(slot).is_empty())
+        );
+        world.level.shutdown().await;
     }
 }

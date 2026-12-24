@@ -48,7 +48,7 @@ impl PlayerInventory {
     /// Size of the main inventory (36 slots: 27 storage + 9 hotbar).
     pub const MAIN_SIZE: usize = 36;
     /// Size of the hotbar (9 slots).
-    const HOTBAR_SIZE: usize = 9;
+    pub const HOTBAR_SIZE: usize = 9;
     /// Slot index for the off-hand (40).
     pub const OFF_HAND_SLOT: usize = 40;
 
@@ -376,30 +376,40 @@ impl PlayerInventory {
         -1
     }
 
-    /// Finds an empty hotbar slot to swap an item to.
+    /// Finds a slot to swap an item to within the first `hotbar_slots` slots.
     ///
     /// First looks for empty slots, then slots without enchantments.
-    fn get_swappable_hotbar_slot(&self) -> usize {
+    fn get_swappable_hotbar_slot(&self, hotbar_slots: usize) -> usize {
         let inv = self
             .main_inventory
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let selected_slot = self.get_selected_slot() as usize;
-        for i in 0..Self::HOTBAR_SIZE {
-            let check_index = (i + selected_slot) % 9;
-            if inv[check_index].is_empty() {
-                return check_index;
-            }
-        }
+        let selected_slot = self.get_selected_slot() as usize % hotbar_slots;
+        let slots = || (0..hotbar_slots).map(move |i| (i + selected_slot) % hotbar_slots);
+        slots()
+            .find(|slot| inv[*slot].is_empty())
+            .or_else(|| slots().find(|slot| !inv[*slot].has_enchantments()))
+            .unwrap_or(selected_slot)
+    }
 
-        selected_slot
+    /// Vanilla `ServerGamePacketListenerImpl.tryPickItem`, limited to the first `hotbar_slots`
+    /// slots. Returns whether the player now holds the item.
+    pub fn pick_item(&self, stack: ItemStack, creative: bool, hotbar_slots: usize) -> bool {
+        let hotbar_slots = hotbar_slots.clamp(1, Self::HOTBAR_SIZE);
+        match usize::try_from(self.get_slot_with_stack(&stack)) {
+            Ok(slot) if slot < hotbar_slots => self.set_selected_slot(slot as u8),
+            Ok(slot) => self.swap_slot_with_hotbar(slot, hotbar_slots),
+            Err(_) if creative => self.swap_stack_with_hotbar(stack, hotbar_slots),
+            Err(_) => return false,
+        }
+        true
     }
 
     /// Swaps an item stack with an item on the hotbar.
     ///
     /// Finds an empty hotbar slot and places the stack there.
-    pub fn swap_stack_with_hotbar(&self, stack: ItemStack) {
-        let swappable = self.get_swappable_hotbar_slot();
+    fn swap_stack_with_hotbar(&self, stack: ItemStack, hotbar_slots: usize) {
+        let swappable = self.get_swappable_hotbar_slot(hotbar_slots);
         self.set_selected_slot(swappable as u8);
         let selected = self.get_selected_slot() as usize;
         let mut inv = self
@@ -417,8 +427,8 @@ impl PlayerInventory {
     }
 
     /// Swaps the items at two slot indices.
-    pub fn swap_slot_with_hotbar(&self, slot: usize) {
-        let swappable = self.get_swappable_hotbar_slot();
+    fn swap_slot_with_hotbar(&self, slot: usize, hotbar_slots: usize) {
+        let swappable = self.get_swappable_hotbar_slot(hotbar_slots);
         self.set_selected_slot(swappable as u8);
         let selected = self.get_selected_slot() as usize;
         let mut inv = self
@@ -460,6 +470,38 @@ impl PlayerInventory {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .put(slot_type, stack);
         }
+    }
+
+    /// Applies a pending update only if the slot still matches the pre-event stack.
+    #[must_use]
+    pub fn replace_slot_if_unchanged(
+        &self,
+        slot: usize,
+        expected: &ItemStack,
+        updated: ItemStack,
+    ) -> bool {
+        if slot < Self::MAIN_SIZE {
+            let mut inv = self
+                .main_inventory
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !inv[slot].are_equal(expected) {
+                return false;
+            }
+            inv[slot] = updated;
+        } else if let Some(slot_type) = self.equipment_slots.get(&slot) {
+            let mut equipment = self
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !equipment.get(slot_type).are_equal(expected) {
+                return false;
+            }
+            equipment.put(slot_type, updated);
+        } else {
+            return false;
+        }
+        true
     }
 
     /// Gives a stack to the player or drops it if inventory is full.
@@ -665,6 +707,46 @@ mod tests {
         let equipment_slots = Arc::new(build_equipment_slots());
         let entity_equipment = Arc::new(Mutex::new(EntityEquipment::new()));
         PlayerInventory::new(entity_equipment, equipment_slots)
+    }
+
+    #[test]
+    fn picked_items_stay_within_the_usable_hotbar_slots() {
+        let inventory = create_test_inventory();
+        for slot in 0..3 {
+            inventory.set_slot(slot, ItemStack::new(1, &Item::DIRT));
+        }
+        inventory.set_slot(8, ItemStack::new(1, &Item::ARROW));
+        inventory.set_selected_slot(8);
+
+        assert!(inventory.pick_item(ItemStack::new(1, &Item::ARROW), false, 3));
+        let selected = inventory.get_selected_slot() as usize;
+        assert!(selected < 3);
+        assert_eq!(inventory.get_slot(selected).item.id, Item::ARROW.id);
+        assert_eq!(inventory.get_slot(8).item.id, Item::DIRT.id);
+
+        assert!(!inventory.pick_item(ItemStack::new(1, &Item::STONE), false, 3));
+        assert!(inventory.pick_item(ItemStack::new(1, &Item::STONE), true, 3));
+        assert_eq!(inventory.get_slot(selected).item.id, Item::STONE.id);
+        assert_eq!(inventory.get_slot(3).item.id, Item::ARROW.id);
+    }
+
+    #[test]
+    fn slot_damage_preserves_listener_edits() {
+        let inventory = create_test_inventory();
+        let original = ItemStack::new(1, &Item::BRUSH);
+        let mut edited = original.clone();
+        edited.set_damage(5);
+        for slot in [0, PlayerInventory::OFF_HAND_SLOT] {
+            inventory.set_slot(slot, edited.clone());
+            assert!(!inventory.replace_slot_if_unchanged(
+                slot,
+                &original,
+                ItemStack::EMPTY.clone()
+            ));
+            assert_eq!(inventory.get_slot(slot).get_damage(), 5);
+            assert!(inventory.replace_slot_if_unchanged(slot, &edited, ItemStack::EMPTY.clone()));
+            assert!(inventory.get_slot(slot).is_empty());
+        }
     }
 
     #[test]

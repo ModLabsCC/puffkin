@@ -301,7 +301,7 @@ impl pumpkin::plugin::command::HostCommandSender for PluginHostState {
             pumpkin_core::command::CommandSender::Player(player) => {
                 Ok(CommandSenderType::Player(self.add(player)?))
             }
-            pumpkin_core::command::CommandSender::CommandBlock(block_entity, world) => Ok(
+            pumpkin_core::command::CommandSender::CommandBlock(block_entity, world, _) => Ok(
                 CommandSenderType::CommandBlock((self.add(block_entity)?, self.add(world)?)),
             ),
             pumpkin_core::command::CommandSender::Dummy => Ok(CommandSenderType::Dummy),
@@ -642,6 +642,17 @@ impl pumpkin::plugin::command::HostCommandNode for PluginHostState {
         Err(wasmtime::Error::msg(
             "require_with_handler_id not implemented",
         ))
+    }
+
+    fn require_permission(
+        &mut self,
+        node: Resource<CommandNode>,
+        permission: String,
+    ) -> wasmtime::Result<()> {
+        let resource = self.get_mut(&node)?;
+        let builder = std::mem::replace(resource, WasmCommandNode::Literal(literal("")));
+        *resource = builder.requires(permission);
+        Ok(())
     }
 
     fn drop(&mut self, rep: Resource<CommandNode>) -> wasmtime::Result<()> {

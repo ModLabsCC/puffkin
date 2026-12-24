@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use crossbeam::atomic::AtomicCell;
-use pumpkin_data::block_properties::{PistonHeadLikeProperties, PistonType};
+use pumpkin_data::block_properties::{PistonHeadLikeProperties, PistonType, is_air};
 use pumpkin_data::block_state::PistonBehavior;
 use pumpkin_data::{Block, BlockDirection, BlockState, FacingExt};
 use pumpkin_nbt::compound::NbtCompound;
@@ -392,15 +392,16 @@ impl PistonBlockEntity {
             self.current_progress.store(1.0);
             self.last_progress.store(1.0);
             let pos = self.position;
-            let finished = world.finish_moving_block(&pos, BlockFlags::NOTIFY_ALL, || {
-                if self.source {
+            let placed = world.finish_moving_block(&pos, || {
+                let state = if self.source {
                     Block::AIR.default_state.id
                 } else {
                     world.update_from_neighbor_shapes(self.pushed_block_state.id, &pos)
-                }
+                };
+                (state, BlockFlags::NOTIFY_ALL)
             });
-            if finished {
-                world.update_neighbors(&pos, None);
+            if let Some(placed) = placed {
+                world.update_neighbor(&pos, placed.to_block());
             }
         }
     }
@@ -442,16 +443,30 @@ impl BlockEntity for PistonBlockEntity {
         self.last_progress.store(current_progress);
         if current_progress >= 1.0 {
             let pos = self.position;
-            let pushed = self.pushed_block_state;
-            if pushed.is_air() {
-                let flags = BlockFlags::FORCE_STATE | BlockFlags::MOVED;
-                world.finish_moving_block(&pos, flags, || pushed.id);
-            } else {
-                let flags = BlockFlags::NOTIFY_ALL | BlockFlags::MOVED;
-                if world.finish_moving_block(&pos, flags, || {
-                    world.update_from_neighbor_shapes(pushed.id, &pos)
-                }) {
-                    world.update_neighbors(&pos, None);
+            let pushed = self.pushed_block_state.id;
+            let mut survives = true;
+            let placed = world.finish_moving_block(&pos, || {
+                let new_state = world.update_from_neighbor_shapes(pushed, &pos);
+                survives = !is_air(new_state);
+                if survives {
+                    let new_state = new_state
+                        .to_block()
+                        .set_waterlogged(new_state, false)
+                        .unwrap_or(new_state);
+                    (new_state, BlockFlags::NOTIFY_ALL | BlockFlags::MOVED)
+                } else {
+                    // Placed first, so the block that can't stay here breaks with its drops.
+                    let flags = BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK
+                        | BlockFlags::MOVED
+                        | BlockFlags::UPDATE_KNOWN_SHAPE;
+                    (pushed, flags)
+                }
+            });
+            if let Some(placed) = placed {
+                if survives {
+                    world.update_neighbor(&pos, placed.to_block());
+                } else {
+                    world.break_block_if_state(&pos, pushed, BlockFlags::NOTIFY_ALL, None);
                 }
             }
             return;

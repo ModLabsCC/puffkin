@@ -31,7 +31,6 @@ use uuid::Uuid;
 
 use crate::entity::{Entity, player::Player};
 use crate::net::java::hand_over::{HandedConnection, PlaySession};
-use crate::net::java::login::known_packs::synced_tags;
 use crate::net::java::{JavaClient, pending::PendingConnection};
 use crate::net::{GameProfile, PacketRateLimiter, PlayerConfig};
 use crate::server::Server;
@@ -225,13 +224,15 @@ fn configuration_fingerprint(server: &Server) -> String {
     hash.update(serde_json::to_vec(resource_pack).unwrap_or_default());
     for world in server.worlds.load().iter() {
         hash.update(world.dimension.minecraft_name);
+        hash.update(world.world_key());
         hash.update(world.level.seed.0.to_le_bytes());
     }
     for feature in server.get_enabled_features() {
         hash_bytes(&mut hash, feature.as_bytes());
     }
     // Datapack registries are in another order in every process, which clients do not notice.
-    let mut registries = server.datapack_manager.get_all_synced_registries();
+    let synced = server.datapack_manager.synced_registries();
+    let mut registries: Vec<_> = synced.registries().iter().collect();
     registries.sort_unstable_by(|a, b| a.registry_id.cmp(&b.registry_id));
     for registry in registries {
         hash_bytes(&mut hash, registry.registry_id.as_bytes());
@@ -242,8 +243,8 @@ fn configuration_fingerprint(server: &Server) -> String {
             }
         }
     }
-    if let Ok(tags) = JavaClient::encode_packet(&CUpdateTags::new(&synced_tags(CURRENT_MC_VERSION)))
-    {
+    let tags = pumpkin_data::loaded_tags::snapshot();
+    if let Ok(tags) = JavaClient::encode_packet(&CUpdateTags::new(&tags)) {
         hash.update(tags);
     }
     hex::encode(hash.finalize())

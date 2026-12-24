@@ -9,12 +9,12 @@ use crate::entity::decoration::painting::PaintingEntity;
 use crate::entity::player::Player;
 use crate::item::{ItemBehaviour, ItemMetadata};
 use crate::server::Server;
+use crate::world::World;
 use pumpkin_data::data_component_impl::PaintingVariantImpl;
 use pumpkin_data::entity::EntityType;
 use pumpkin_data::game_event::GameEvent;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
-use pumpkin_data::painting_variant::PaintingVariant;
 use pumpkin_data::sound::{Sound, SoundCategory};
 use pumpkin_data::{Block, BlockDirection};
 use pumpkin_util::math::boundingbox::BoundingBox;
@@ -22,6 +22,45 @@ use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
 
 pub struct HangingEntityItem;
+
+fn create_painting(
+    world: &Arc<World>,
+    item: &ItemStack,
+    player: &Player,
+    location: BlockPos,
+    face: BlockDirection,
+) -> Option<Arc<PaintingEntity>> {
+    if let Some(comp) = item.get_data_component::<PaintingVariantImpl>() {
+        PaintingEntity::dimensions_for(world, &comp.value)?;
+    }
+    let (variant, chosen) = PaintingEntity::choose_variant(world, location, face)?;
+    let entity = Entity::new(
+        world.clone(),
+        PaintingEntity::calculate_center_pos(location, face, chosen.0, chosen.1),
+        &EntityType::PAINTING,
+    );
+    entity
+        .data
+        .store(i32::from(face.to_index()), Ordering::Relaxed);
+    let painting = Arc::new(PaintingEntity::new_with_variant(entity, variant, chosen));
+    crate::item::items::spawn_egg::apply_entity_variant(item, painting.as_ref(), Some(player));
+    let (width, height) = painting.dimensions();
+    let facing = painting.facing();
+    if (width, height) != chosen || facing != face {
+        let support = location
+            .offset(face.to_offset())
+            .offset(facing.opposite().to_offset());
+        if !PaintingEntity::painting_fits(world, support, facing, width, height) {
+            return None;
+        }
+        painting
+            .entity
+            .set_pos(PaintingEntity::calculate_center_pos(
+                support, facing, width, height,
+            ));
+    }
+    Some(painting)
+}
 
 impl ItemMetadata for HangingEntityItem {
     fn ids() -> Box<[u16]> {
@@ -57,39 +96,10 @@ impl ItemBehaviour for HangingEntityItem {
             if face == BlockDirection::Up || face == BlockDirection::Down {
                 return BlockActionResult::Fail;
             }
-
-            let variant = if let Some(comp) = item.get_data_component::<PaintingVariantImpl>() {
-                if let Some(v) = PaintingVariant::from_name(&comp.value) {
-                    if !PaintingEntity::painting_fits(&world, location, face, v) {
-                        return BlockActionResult::Consume;
-                    }
-                    v
-                } else {
-                    return BlockActionResult::Consume;
-                }
-            } else {
-                let Some(v) = PaintingEntity::choose_variant(&world, location, face) else {
-                    return BlockActionResult::Consume;
-                };
-                v
+            let Some(painting) = create_painting(&world, item, player, location, face) else {
+                return BlockActionResult::Consume;
             };
-
-            let spawn_pos = PaintingEntity::calculate_center_pos(
-                location,
-                face,
-                variant.width(),
-                variant.height(),
-            );
-            let entity = Entity::new(world.clone(), spawn_pos, &EntityType::PAINTING);
-            entity
-                .data
-                .store(i32::from(face.to_index()), Ordering::Relaxed);
-            let painting = Arc::new(PaintingEntity::new_with_variant(entity, variant));
-            crate::item::items::spawn_egg::apply_entity_variant(
-                item,
-                painting.as_ref(),
-                Some(player),
-            );
+            let spawn_pos = painting.entity.pos.load();
             world.play_sound(
                 Sound::EntityPaintingPlace,
                 SoundCategory::Blocks,
@@ -101,13 +111,6 @@ impl ItemBehaviour for HangingEntityItem {
             if !world.is_in_build_limit(target_pos) {
                 return BlockActionResult::Fail;
             }
-            let (support_block, support_state) = world.get_block_and_state(&location);
-            let is_diode = face.is_horizontal()
-                && (support_block == &Block::REPEATER || support_block == &Block::COMPARATOR);
-            if !support_state.is_side_solid(face) && !support_state.is_solid() && !is_diode {
-                return BlockActionResult::Consume;
-            }
-
             let entity_type = if item.item.id == Item::GLOW_ITEM_FRAME.id {
                 &EntityType::GLOW_ITEM_FRAME
             } else {
@@ -139,6 +142,9 @@ impl ItemBehaviour for HangingEntityItem {
             let frame = ItemFrameEntity::new(entity);
             crate::item::items::spawn_egg::apply_entity_variant(item, &frame, Some(player));
             frame.set_facing(face);
+            if frame.survives() != Some(true) {
+                return BlockActionResult::Consume;
+            }
             let sound = frame.get_place_sound();
             let frame_arc = Arc::new(frame);
             world.play_sound(sound, SoundCategory::Blocks, &frame_pos);

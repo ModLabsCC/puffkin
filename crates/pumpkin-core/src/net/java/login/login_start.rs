@@ -51,7 +51,7 @@ impl PendingConnection {
             ) {
                 Ok((_ip, profile)) => {
                     self.gameprofile = Some(profile.clone());
-                    self.finish_login(server, &profile).await
+                    self.finish_proxy_login(server, &profile).await
                 }
                 Err(error) => {
                     self.kick(TextComponent::text(error.to_string())).await;

@@ -314,6 +314,7 @@ impl HostContainerBlockEntity for PluginHostState {
         if removed.is_empty() {
             Ok(None)
         } else {
+            inventory.mark_dirty();
             Ok(Some(self.add(Arc::new(tokio::sync::Mutex::new(removed)))?))
         }
     }
@@ -321,6 +322,7 @@ impl HostContainerBlockEntity for PluginHostState {
     fn clear(&mut self, res: Resource<ContainerBlockEntity>) -> wasmtime::Result<()> {
         let inventory = self.get(&res)?.inventory.clone();
         inventory.clear();
+        inventory.mark_dirty();
         Ok(())
     }
 
@@ -356,7 +358,11 @@ impl HostCommandBlockEntity for PluginHostState {
     }
 
     fn last_output(&mut self, res: Resource<CommandBlockEntity>) -> wasmtime::Result<String> {
-        Ok(self.get(&res)?.last_output.lock_ignore_poison().clone())
+        Ok(self
+            .get(&res)?
+            .get_last_output()
+            .map(pumpkin_util::text::TextComponent::get_text)
+            .unwrap_or_default())
     }
 
     fn track_output(&mut self, res: Resource<CommandBlockEntity>) -> wasmtime::Result<bool> {
@@ -836,10 +842,8 @@ impl HostBannerBlockEntity for PluginHostState {
     ) -> wasmtime::Result<Option<String>> {
         Ok(self
             .get(&res)?
-            .custom_name
-            .try_lock()
-            .ok()
-            .and_then(|g| g.clone()))
+            .get_custom_name()
+            .map(pumpkin_util::text::TextComponent::get_text))
     }
 
     fn drop(&mut self, rep: Resource<BannerBlockEntity>) -> wasmtime::Result<()> {
@@ -1304,12 +1308,7 @@ impl HostSkullBlockEntity for PluginHostState {
         &mut self,
         res: Resource<SkullBlockEntity>,
     ) -> wasmtime::Result<Option<String>> {
-        Ok(self
-            .get(&res)?
-            .note_block_sound
-            .try_lock()
-            .ok()
-            .and_then(|g| g.clone()))
+        Ok(self.get(&res)?.note_block_sound())
     }
 
     fn drop(&mut self, rep: Resource<SkullBlockEntity>) -> wasmtime::Result<()> {

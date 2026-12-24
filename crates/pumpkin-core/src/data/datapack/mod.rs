@@ -7,6 +7,8 @@ pub mod dynamic_registry_manager;
 pub mod function_loader;
 pub mod item_modifier_loader;
 pub mod loot_table_loader;
+mod macro_function;
+pub mod number_provider;
 pub mod predicate_loader;
 pub mod recipe_loader;
 pub mod slot_source_loader;
@@ -15,8 +17,8 @@ pub mod tag_loader;
 pub mod test_loader;
 pub mod trade_loader;
 
-use std::cell::Cell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::Read;
@@ -26,25 +28,30 @@ use pumpkin_world::world_info::{
     DEFAULT_ENABLED_DATA_PACK, Dimensions, GeneratorSettings, LevelData, WorldInfoError,
     feature_flags,
 };
-use std::sync::{Arc, RwLock};
-use tracing::{info, warn};
+use std::sync::{Arc, Mutex, RwLock};
+use tracing::{debug, info, warn};
 
 use pumpkin_data::damage::DamageType;
 use pumpkin_data::registry::RegistryEntryData;
 use pumpkin_nbt::tag::NbtTag;
-use pumpkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag};
+use pumpkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag_with_limit};
 use pumpkin_protocol::codec::recipe::DynamicRecipe;
+use pumpkin_protocol::codec::synced_registries::SyncedRegistries;
 use pumpkin_util::loot_table::DynamicLootTable;
+use pumpkin_util::text::TextComponent;
+use pumpkin_world::generation::structure::template::MAX_STRUCTURE_ARRAY_LENGTH;
 
 use crate::command::context::command_chain::CommandChain;
-use crate::command::context::command_source::CommandSource;
+use crate::command::context::command_source::{CommandSource, ResultValueTaker, ReturnValue};
 use crate::command::errors::command_syntax_error::CommandSyntaxError;
+use crate::command::node::dispatcher::{CommandDispatcher, ParsingResult};
 use crate::server::Server;
 use crate::server::recipe::RecipeManager;
 use crate::world::loot::LootTableHandle;
 
 use self::context_provider_loader::ContextProviderRegistry;
 use self::damage_type_loader::{DamageTypeDefinition, DamageTypeEntry, DamageTypeRegistry};
+use self::macro_function::FunctionLine;
 use self::test_loader::{
     TestInstance, TestInstanceRegistry, load_test_instances_from_dir, to_registry_entry,
 };
@@ -91,6 +98,8 @@ pub enum DatapackEnablePosition {
 pub struct DatapackManager {
     loaded_packs: RwLock<Vec<LoadedDatapack>>,
     functions: RwLock<HashMap<String, Arc<[String]>>>,
+    /// The functions with a broken line that was logged already.
+    broken_functions: Mutex<HashSet<String>>,
     function_tags: RwLock<HashMap<String, Vec<String>>>,
     test_instances: RwLock<TestInstanceRegistry>,
     context_int_providers: RwLock<ContextProviderRegistry>,
@@ -104,7 +113,8 @@ pub struct DatapackManager {
     predicates: RwLock<HashMap<String, serde_json::Value>>,
     item_modifiers: RwLock<HashMap<String, serde_json::Value>>,
     slot_sources: RwLock<HashMap<String, serde_json::Value>>,
-    tags: RwLock<HashMap<String, HashMap<String, tag_loader::DynamicTagEntry>>>,
+    /// What clients get during configuration, once the first one joined.
+    synced_registries: Mutex<Option<Arc<SyncedRegistries>>>,
 }
 
 fn share_function_bodies(
@@ -136,6 +146,11 @@ pub enum FunctionRunError {
     ChainLimitExceeded,
     /// The command chain this function belongs to reached one of its limits.
     ChainStopped(Box<CommandSyntaxError>),
+    /// The macros of `function` do not work with the given arguments.
+    Instantiation {
+        function: String,
+        reason: Box<TextComponent>,
+    },
 }
 
 impl fmt::Display for FunctionRunError {
@@ -147,15 +162,16 @@ impl fmt::Display for FunctionRunError {
                 "Maximum number of nested function calls reached ({MAX_FUNCTION_CHAIN_DEPTH})"
             ),
             Self::ChainStopped(error) => f.write_str(&error.message.clone().get_text()),
+            Self::Instantiation { reason, .. } => f.write_str(&reason.clone().get_text()),
         }
     }
 }
 
 /// Counts nested function entries on this thread; the guard releases its level on drop.
-struct FunctionChainGuard;
+pub(crate) struct FunctionChainGuard;
 
 impl FunctionChainGuard {
-    fn enter() -> Result<Self, FunctionRunError> {
+    pub(crate) fn enter() -> Result<Self, FunctionRunError> {
         FUNCTION_CHAIN_DEPTH.with(|depth| {
             if depth.get() >= MAX_FUNCTION_CHAIN_DEPTH {
                 FUNCTION_CHAIN_HIT_DEPTH_LIMIT.with(|hit| hit.set(true));
@@ -182,10 +198,77 @@ impl Drop for FunctionChainGuard {
     }
 }
 
-/// True while inside a nested function call; nested calls must not report their own result.
-#[must_use]
-pub fn is_nested_function_call() -> bool {
-    FUNCTION_CHAIN_DEPTH.with(Cell::get) > 0
+/// A running function, vanilla's `Frame`.
+#[derive(Clone, Copy, Default)]
+struct FunctionFrame {
+    /// The lines after the current one do not run anymore.
+    discarded: bool,
+    result: Option<ReturnValue>,
+}
+
+thread_local! {
+    /// The functions this thread is running, the innermost last.
+    static FUNCTION_FRAMES: RefCell<Vec<FunctionFrame>> = const { RefCell::new(Vec::new()) };
+}
+
+struct FunctionFrameGuard;
+
+impl FunctionFrameGuard {
+    fn enter() -> Self {
+        FUNCTION_FRAMES.with_borrow_mut(|frames| frames.push(FunctionFrame::default()));
+        Self
+    }
+}
+
+impl Drop for FunctionFrameGuard {
+    fn drop(&mut self) {
+        FUNCTION_FRAMES.with_borrow_mut(Vec::pop);
+    }
+}
+
+fn log_failed_line(function: &str, error: CommandSyntaxError) {
+    debug!("Function {function}: {}", error.message.get_text());
+}
+
+fn function_frame() -> FunctionFrame {
+    FUNCTION_FRAMES
+        .with_borrow(|frames| frames.last().copied())
+        .unwrap_or_default()
+}
+
+/// Makes the current line the last one of the running function, if there is one.
+pub(crate) fn discard_function_frame() {
+    FUNCTION_FRAMES.with_borrow_mut(|frames| {
+        if let Some(frame) = frames.last_mut() {
+            frame.discarded = true;
+        }
+    });
+}
+
+/// Ends the running function with `value`. Only the first value of a line counts.
+pub(crate) fn return_from_function(value: ReturnValue) {
+    FUNCTION_FRAMES.with_borrow_mut(|frames| {
+        if let Some(frame) = frames.last_mut() {
+            frame.discarded = true;
+            frame.result.get_or_insert(value);
+        }
+    });
+}
+
+/// Whether the running function returns what the current line does, vanilla's
+/// `ChainModifiers.isReturn`.
+pub(crate) fn is_returning_from_function() -> bool {
+    function_frame().discarded
+}
+
+/// The id and the lines of a function.
+pub(crate) type ResolvedFunction = (String, Arc<[String]>);
+
+/// How a function ran.
+pub(crate) struct FunctionCall {
+    executed: usize,
+    /// `None` if the function ended without `return`.
+    pub(crate) result: Option<ReturnValue>,
 }
 
 impl Default for DatapackManager {
@@ -200,6 +283,7 @@ impl DatapackManager {
         Self {
             loaded_packs: RwLock::new(Vec::new()),
             functions: RwLock::new(HashMap::new()),
+            broken_functions: Mutex::new(HashSet::new()),
             function_tags: RwLock::new(HashMap::new()),
             test_instances: RwLock::new(HashMap::new()),
             context_int_providers: RwLock::new(HashMap::new()),
@@ -217,7 +301,7 @@ impl DatapackManager {
             predicates: RwLock::new(HashMap::new()),
             item_modifiers: RwLock::new(HashMap::new()),
             slot_sources: RwLock::new(HashMap::new()),
-            tags: RwLock::new(HashMap::new()),
+            synced_registries: Mutex::new(None),
         }
     }
 
@@ -247,7 +331,6 @@ impl DatapackManager {
         if function_count > 0 {
             info!("Loaded {function_count} function(s)");
         }
-        let mut all_function_tags: HashMap<String, Vec<String>> = HashMap::new();
         let mut all_test_instances: TestInstanceRegistry = HashMap::new();
         let mut all_context_int_providers: ContextProviderRegistry = HashMap::new();
         let mut all_context_float_providers: ContextProviderRegistry = HashMap::new();
@@ -288,13 +371,11 @@ impl DatapackManager {
         let mut all_predicates: HashMap<String, serde_json::Value> = HashMap::new();
         let mut all_item_modifiers: HashMap<String, serde_json::Value> = HashMap::new();
         let mut all_slot_sources: HashMap<String, serde_json::Value> = HashMap::new();
-        let mut all_tags: HashMap<String, HashMap<String, tag_loader::DynamicTagEntry>> =
-            HashMap::new();
+        let mut pack_tags = tag_loader::PackTags::default();
 
         let mut acc = PackContentAccumulators {
             recipes: &mut all_recipes,
             functions: &mut all_functions,
-            function_tags: &mut all_function_tags,
             test_instances: &mut all_test_instances,
             damage_types: &mut all_damage_type_defs,
             context_int_providers: &mut all_context_int_providers,
@@ -307,7 +388,7 @@ impl DatapackManager {
             predicates: &mut all_predicates,
             item_modifiers: &mut all_item_modifiers,
             slot_sources: &mut all_slot_sources,
-            tags: &mut all_tags,
+            tags: &mut pack_tags,
         };
 
         load_enabled_packs(
@@ -319,16 +400,20 @@ impl DatapackManager {
 
         let damage_type_registry = build_damage_type_registry(all_damage_type_defs);
 
-        recipe_manager.set_recipes(all_recipes);
         *self
             .loaded_packs
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = loaded_packs_vec;
+        let all_function_tags = pack_tags.resolve_functions(|id| all_functions.contains_key(id));
         let all_functions = share_function_bodies(all_functions);
         *self
             .functions
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = all_functions;
+        self.broken_functions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         *self
             .function_tags
             .write()
@@ -370,6 +455,10 @@ impl DatapackManager {
         ) {
             tracing::error!("Failed to load dynamic registries (biome limit is 256): {err:?}");
         }
+        pumpkin_data::loaded_tags::load(pack_tags.resolve(&self.dynamic_registry_manager));
+        recipe_loader::resolve_smithing_tags(&mut all_recipes);
+        recipe_manager.set_recipes(all_recipes);
+
         *self
             .loot_tables
             .write()
@@ -395,10 +484,11 @@ impl DatapackManager {
             .slot_sources
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = all_slot_sources;
+        // The test instances may have changed.
         *self
-            .tags
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = all_tags;
+            .synced_registries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     #[must_use]
@@ -482,38 +572,6 @@ impl DatapackManager {
         let mut names: Vec<_> = guard.keys().cloned().collect();
         names.sort_unstable();
         names
-    }
-
-    #[must_use]
-    pub fn get_tag_values(&self, category: &str, tag_id: &str) -> Option<Vec<String>> {
-        let guard = self
-            .tags
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let cat_map = guard.get(category)?;
-        let full_id = if tag_id.contains(':') {
-            tag_id.to_string()
-        } else {
-            format!("minecraft:{tag_id}")
-        };
-        cat_map
-            .get(&full_id)
-            .or_else(|| cat_map.get(tag_id))
-            .map(|e| e.values.clone())
-    }
-
-    #[must_use]
-    pub fn get_tags_for_category(&self, category: &str) -> HashMap<String, Vec<String>> {
-        let guard = self
-            .tags
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard.get(category).map_or_else(HashMap::new, |cat_map| {
-            cat_map
-                .iter()
-                .map(|(k, v)| (k.clone(), v.values.clone()))
-                .collect()
-        })
     }
 
     pub fn get_advancement(
@@ -903,65 +961,27 @@ impl DatapackManager {
             .contains_entry(registry_id, entry_id)
     }
 
+    /// The registries as sent to clients. No entries can be registered after the first call.
     #[must_use]
-    pub fn get_all_synced_registries(&self) -> Vec<pumpkin_data::registry::Registry> {
-        let mut registries = self
-            .dynamic_registry_manager
-            .get_synced_registries_for_client();
-        if let Some(test_instances) = registries
-            .iter_mut()
-            .find(|registry| registry.registry_id == "minecraft:test_instance")
-        {
-            test_instances.registry_entries = self.get_test_instance_registry_entries();
-        }
-        registries
-    }
-
-    #[must_use]
-    pub fn is_in_tag(&self, category: &str, tag_id: &str, entry_id: &str) -> bool {
-        let guard = self
-            .tags
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let category = category.strip_prefix("minecraft:").unwrap_or(category);
-        if let Some(cat_tags) = guard.get(category) {
-            let tag_id = tag_id.strip_prefix('#').unwrap_or(tag_id);
-            let full_tag = if tag_id.contains(':') {
-                tag_id.to_string()
-            } else {
-                format!("minecraft:{tag_id}")
-            };
-            if let Some(tag_entry) = cat_tags.get(&full_tag).or_else(|| cat_tags.get(tag_id)) {
-                let full_entry = if entry_id.contains(':') {
-                    entry_id.to_string()
-                } else {
-                    format!("minecraft:{entry_id}")
-                };
-                return tag_entry
-                    .values
-                    .iter()
-                    .any(|v| v == &full_entry || v == entry_id);
-            }
-        }
-        false
-    }
-
-    #[must_use]
-    pub fn get_tag_entries(&self, category: &str, tag_id: &str) -> Option<Vec<String>> {
-        let guard = self
-            .tags
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let category = category.strip_prefix("minecraft:").unwrap_or(category);
-        let cat_tags = guard.get(category)?;
-        let tag_id = tag_id.strip_prefix('#').unwrap_or(tag_id);
-        let full_tag = if tag_id.contains(':') {
-            tag_id.to_string()
-        } else {
-            format!("minecraft:{tag_id}")
-        };
-        let tag_entry = cat_tags.get(&full_tag).or_else(|| cat_tags.get(tag_id))?;
-        Some(tag_entry.values.clone())
+    pub fn synced_registries(&self) -> Arc<SyncedRegistries> {
+        self.synced_registries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_or_insert_with(|| {
+                let mut registries = self
+                    .dynamic_registry_manager
+                    .get_synced_registries_for_client();
+                if let Some(test_instances) = registries
+                    .iter_mut()
+                    .find(|registry| registry.registry_id == "minecraft:test_instance")
+                {
+                    test_instances.registry_entries = self.get_test_instance_registry_entries();
+                }
+                let registries = Arc::new(SyncedRegistries::new(registries));
+                SyncedRegistries::set_server(registries.clone());
+                registries
+            })
+            .clone()
     }
 
     #[must_use]
@@ -1258,9 +1278,10 @@ impl DatapackManager {
                 let file = fs::File::open(&candidate).map_err(|error| {
                     format!("Failed to open structure '{display_path}': {error}")
                 })?;
-                return read_gzip_compound_tag(file).map_err(|error| {
-                    format!("Failed to parse structure '{display_path}': {error}")
-                });
+                return read_gzip_compound_tag_with_limit(file, MAX_STRUCTURE_ARRAY_LENGTH)
+                    .map_err(|error| {
+                        format!("Failed to parse structure '{display_path}': {error}")
+                    });
             }
             // Runtime datapacks override embedded resources.
             for root in pack_roots {
@@ -1277,9 +1298,10 @@ impl DatapackManager {
                             format!("Failed to open structure '{display_path}': {error}")
                         })?;
 
-                        return read_gzip_compound_tag(file).map_err(|error| {
-                            format!("Failed to parse structure '{display_path}': {error}")
-                        });
+                        return read_gzip_compound_tag_with_limit(file, MAX_STRUCTURE_ARRAY_LENGTH)
+                            .map_err(|error| {
+                                format!("Failed to parse structure '{display_path}': {error}")
+                            });
                     }
                 }
             }
@@ -1347,7 +1369,8 @@ impl DatapackManager {
         names
     }
 
-    /// Runs every line of a function or function tag; also the single place chains are bounded.
+    /// Runs a function or function tag for the server and counts the lines that ran. A tag leaves
+    /// out functions that need arguments, like vanilla's `ServerFunctionManager.execute`.
     pub fn execute_function(
         &self,
         server: &Arc<Server>,
@@ -1355,46 +1378,148 @@ impl DatapackManager {
         name: &str,
     ) -> Result<usize, FunctionRunError> {
         let _chain = CommandChain::enter(source);
-        let Ok(_guard) = FunctionChainGuard::enter() else {
-            return Err(FunctionRunError::ChainLimitExceeded);
-        };
+        let _depth = FunctionChainGuard::enter()?;
+        let source = Self::function_source(source);
 
-        self.visit_function_lines(name, |line| {
-            server
-                .command_dispatcher
-                .load()
-                .handle_command(source, line);
+        let mut executed = 0;
+        for function in &self.resolve_functions(name)? {
+            match self.call_function(server, &source, function, None) {
+                Ok(call) => executed += call.executed,
+                Err(FunctionRunError::Instantiation { .. }) if name.starts_with('#') => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(executed)
+    }
+
+    /// The source of the lines in a function, vanilla's `FunctionCommand.modifySenderForExecution`.
+    /// Only `return` reports a result to the callbacks of whoever runs the function.
+    pub(crate) fn function_source(source: &CommandSource) -> CommandSource {
+        source
+            .clone()
+            .with_silent()
+            .with_command_result_taker(ResultValueTaker::new())
+    }
+
+    /// Runs one function with `arguments` for its macros.
+    pub(crate) fn call_function(
+        &self,
+        server: &Server,
+        source: &CommandSource,
+        (id, lines): &ResolvedFunction,
+        arguments: Option<&NbtCompound>,
+    ) -> Result<FunctionCall, FunctionRunError> {
+        let dispatcher = server.command_dispatcher.load();
+        let lines = macro_function::instantiate(&dispatcher, source, id, lines, arguments)
+            .map_err(|reason| FunctionRunError::Instantiation {
+                function: id.clone(),
+                reason: Box::new(reason),
+            })?;
+
+        // Functions nest inside this closure, so it keeps nothing big on the stack.
+        Self::run_lines(lines, |line| {
+            let Some(parsed) = self.parse_line(&dispatcher, source, id, line) else {
+                return false;
+            };
+            match dispatcher.execute(*parsed) {
+                Ok(_) => true,
+                Err(error) => {
+                    log_failed_line(id, error);
+                    false
+                }
+            }
         })
     }
 
+    fn parse_line<'a>(
+        &self,
+        dispatcher: &'a CommandDispatcher,
+        source: &CommandSource,
+        function: &str,
+        line: FunctionLine<'a>,
+    ) -> Option<Box<ParsingResult<'a, CommandSource>>> {
+        match line {
+            FunctionLine::Plain(line) => match dispatcher.parse_command(line, source) {
+                Ok(parsed) => Some(Box::new(parsed)),
+                Err(error) => {
+                    self.report_broken_line(function, line, error);
+                    None
+                }
+            },
+            FunctionLine::Macro(parsed) => Some(parsed),
+        }
+    }
+
+    /// Logs the first broken line of a function once, as the function may run every tick.
+    fn report_broken_line(&self, function: &str, line: &str, error: CommandSyntaxError) {
+        let is_new = self
+            .broken_functions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(function.to_string());
+        if is_new {
+            warn!(
+                "Function {function} skips the line '{line}': {}",
+                error.message.get_text()
+            );
+        }
+    }
+
+    /// Runs the lines of a function until one returns from it or the chain reaches a limit.
+    /// `run` says whether the line succeeded.
+    fn run_lines<L>(
+        lines: impl IntoIterator<Item = L>,
+        mut run: impl FnMut(L) -> bool,
+    ) -> Result<FunctionCall, FunctionRunError> {
+        let _frame = FunctionFrameGuard::enter();
+        let mut executed = 0;
+        for line in lines {
+            if let Some(error) = Self::boundary_limit() {
+                return Err(error);
+            }
+            let succeeded = run(line);
+            executed += 1;
+            if let Some(error) = Self::boundary_limit() {
+                return Err(error);
+            }
+
+            let frame = function_frame();
+            if frame.discarded {
+                // Vanilla's `FallthroughTask`: `return run` of something that had no result fails.
+                let result = frame
+                    .result
+                    .or_else(|| succeeded.then_some(ReturnValue::Failure));
+                return Ok(FunctionCall { executed, result });
+            }
+        }
+        Ok(FunctionCall {
+            executed,
+            result: None,
+        })
+    }
+
+    #[cfg(test)]
     fn visit_function_lines(
         &self,
         name: &str,
         mut visit: impl FnMut(&str),
     ) -> Result<usize, FunctionRunError> {
-        let mut total_executed = 0;
-        for lines in self.find_functions(name)? {
-            if let Some(error) = Self::boundary_limit() {
-                return Err(error);
-            }
-            for line in lines.iter() {
-                if let Some(error) = Self::boundary_limit() {
-                    return Err(error);
-                }
+        let mut executed = 0;
+        for (_, lines) in self.resolve_functions(name)? {
+            executed += Self::run_lines(lines.iter(), |line| {
                 visit(line);
-                total_executed += 1;
-                if let Some(error) = Self::boundary_limit() {
-                    return Err(error);
-                }
-            }
+                true
+            })?
+            .executed;
         }
-
-        Ok(total_executed)
+        Ok(executed)
     }
 
-    /// Finds the function `name`, or every function of the tag. Separate from the recursion in
-    /// [`Self::visit_function_lines`], where each local costs stack on every nested call.
-    fn find_functions(&self, name: &str) -> Result<Vec<Arc<[String]>>, FunctionRunError> {
+    /// The functions a name or `#tag` stands for.
+    pub(crate) fn resolve_functions(
+        &self,
+        name: &str,
+    ) -> Result<Vec<ResolvedFunction>, FunctionRunError> {
         let (functions_to_run, is_tag) = if let Some(tag_name) = name.strip_prefix('#') {
             let tags = self
                 .function_tags
@@ -1416,7 +1541,7 @@ impl DatapackManager {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut functions = Vec::with_capacity(functions_to_run.len());
         for fn_id in functions_to_run {
-            let Some(lines) = all_fns.get(&fn_id) else {
+            let Some(lines) = all_fns.get(&fn_id).cloned() else {
                 if !is_tag {
                     return Err(FunctionRunError::Unknown(format!(
                         "Unknown function: {fn_id}"
@@ -1424,7 +1549,7 @@ impl DatapackManager {
                 }
                 continue;
             };
-            functions.push(Arc::clone(lines));
+            functions.push((fn_id, lines));
         }
         Ok(functions)
     }
@@ -1723,7 +1848,7 @@ impl DatapackManager {
             tracing::error!("Failed to save world info: {err}");
         }
 
-        server.reload_datapacks(server);
+        server.reload_datapacks();
         Ok(())
     }
 
@@ -1768,12 +1893,12 @@ impl DatapackManager {
             tracing::error!("Failed to save world info: {err}");
         }
 
-        server.reload_datapacks(server);
+        server.reload_datapacks();
         Ok(())
     }
 
     pub fn reload(server: &Arc<Server>) -> Result<(), String> {
-        server.reload_datapacks(server);
+        server.reload_datapacks();
         Ok(())
     }
 
@@ -1835,9 +1960,9 @@ fn build_damage_type_registry(
         let Some(def) = all_damage_type_defs.remove(&id) else {
             continue;
         };
-        let path = id.split_once(':').map_or(id.as_str(), |(_, p)| p);
-        let numeric_id = pumpkin_data::damage::DamageType::from_name(path)
-            .or_else(|| pumpkin_data::damage::DamageType::from_name(&id))
+        let numeric_id = id
+            .strip_prefix("minecraft:")
+            .and_then(pumpkin_data::damage::DamageType::from_name)
             .map_or_else(
                 || {
                     let nid = next_custom_id;
@@ -1885,7 +2010,6 @@ fn register_command_damage_types(registry: &DamageTypeRegistry) {
 struct PackContentAccumulators<'a> {
     recipes: &'a mut Vec<DynamicRecipe>,
     functions: &'a mut HashMap<String, Vec<String>>,
-    function_tags: &'a mut HashMap<String, Vec<String>>,
     test_instances: &'a mut TestInstanceRegistry,
     damage_types: &'a mut HashMap<String, DamageTypeDefinition>,
     context_int_providers: &'a mut ContextProviderRegistry,
@@ -1898,7 +2022,7 @@ struct PackContentAccumulators<'a> {
     predicates: &'a mut HashMap<String, serde_json::Value>,
     item_modifiers: &'a mut HashMap<String, serde_json::Value>,
     slot_sources: &'a mut HashMap<String, serde_json::Value>,
-    tags: &'a mut HashMap<String, HashMap<String, tag_loader::DynamicTagEntry>>,
+    tags: &'a mut tag_loader::PackTags,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -1981,6 +2105,8 @@ fn world_pack_dirs(datapacks_dir: &Path) -> Vec<(String, PathBuf)> {
 /// overrides an earlier one like in vanilla `MultiPackResourceManager`.
 // TODO: recipes don't follow that yet: every pack's recipes are appended and lookups take the
 // first match, so an earlier pack wins a duplicate recipe id.
+// TODO: read and parse the packs in parallel and merge them in pack order; #4694 parallelizes
+// startup and data pack loading.
 fn load_enabled_packs(
     datapacks_dir: &Path,
     enabled_packs: &[String],
@@ -2011,7 +2137,7 @@ fn load_enabled_packs(
         };
 
         let (description, pack_format, known_packs) = read_pack_mcmeta(&pack_path);
-        let counts = load_pack_contents(&pack_path, acc);
+        let counts = load_pack_contents(&pack_path, id, acc);
         info!(
             "Loaded {kind} '{name}': {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} tag(s)",
             counts.recipes,
@@ -2049,6 +2175,7 @@ fn load_enabled_packs(
 #[allow(clippy::too_many_lines)]
 fn load_pack_contents(
     pack_path: &Path,
+    source: &str,
     acc: &mut PackContentAccumulators<'_>,
 ) -> PackContentCounts {
     let data_dir = pack_path.join("data");
@@ -2081,21 +2208,18 @@ fn load_pack_contents(
             for fn_sub in ["function", "functions"] {
                 let fn_dir = ns_path.join(fn_sub);
                 if fn_dir.is_dir() {
-                    let before = acc.functions.len();
-                    function_loader::load_functions_from_dir(&namespace, &fn_dir, acc.functions);
-                    counts.functions += acc.functions.len() - before;
+                    counts.functions += function_loader::load_functions_from_dir(
+                        &namespace,
+                        &fn_dir,
+                        acc.functions,
+                    );
                 }
             }
 
             // Load tags
             let tags_dir = ns_path.join("tags");
             if tags_dir.is_dir() {
-                function_loader::load_function_tags_from_dir(
-                    &namespace,
-                    &tags_dir,
-                    acc.function_tags,
-                );
-                counts.tags += tag_loader::load_tags_from_dir(&namespace, &tags_dir, acc.tags);
+                counts.tags += acc.tags.load_dir(&namespace, &tags_dir, source);
             }
             // Load game test instances
             let test_instance_dir = ns_path.join("test_instance");
@@ -2340,6 +2464,12 @@ fn read_json_file(path: impl AsRef<Path>) -> std::io::Result<String> {
     let mut json = fs::read_to_string(path)?;
     strip_json_bom(&mut json);
     Ok(json)
+}
+
+/// Whether a recursive loader enters `path`. Like vanilla `PathPackResources.listPath` it doesn't
+/// follow symbolic links, which could lead back to a parent folder.
+fn is_subdirectory(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
 }
 
 // Gson's `JsonReader` skips one leading byte order mark.
@@ -2760,7 +2890,7 @@ fn load_recipes_recursive(
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        if is_subdirectory(&path) {
             load_recipes_recursive(namespace, base_dir, &path, all_recipes, count);
         } else if path
             .extension()
@@ -3104,6 +3234,75 @@ mod tests {
         assert_eq!(error, FunctionRunError::ChainLimitExceeded);
     }
 
+    #[tokio::test]
+    async fn functions_report_what_they_return() {
+        use crate::command::context::command_source::{
+            ResultValueTaker, ReturnValue, ReturnValueCallable,
+        };
+        use crate::command::errors::command_syntax_error::CommandSyntaxError;
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Default)]
+        struct Recorder(Mutex<Vec<ReturnValue>>);
+
+        impl ReturnValueCallable for Recorder {
+            fn call(&self, value: ReturnValue) -> Result<(), CommandSyntaxError> {
+                self.0.lock().unwrap().push(value);
+                Ok(())
+            }
+        }
+
+        let world_dir = tempfile::tempdir().expect("tempdir");
+        let server = test_server(world_dir.path()).await;
+        for (name, lines) in [
+            ("test:value", vec!["return 7", "return 8"]),
+            ("test:none", vec!["say x"]),
+            ("test:fail", vec!["return fail", "return 1"]),
+            ("test:run", vec!["return run function test:value"]),
+            ("test:run_none", vec!["return run function test:none"]),
+            (
+                "test:run_no_source",
+                vec!["return run execute if entity @e[type=pig] run say x"],
+            ),
+            ("test:macro", vec!["$return $(value)"]),
+        ] {
+            server
+                .datapack_manager
+                .functions
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(
+                    name.to_string(),
+                    lines.into_iter().map(str::to_string).collect(),
+                );
+        }
+
+        for (command, expected) in [
+            ("function test:value", vec![ReturnValue::Success(7)]),
+            ("function test:none", vec![]),
+            ("function test:fail", vec![ReturnValue::Failure]),
+            ("function test:run", vec![ReturnValue::Success(7)]),
+            ("function test:run_none", vec![ReturnValue::Failure]),
+            ("function test:run_no_source", vec![ReturnValue::Failure]),
+            (
+                "function test:macro {value:4}",
+                vec![ReturnValue::Success(4)],
+            ),
+            ("function test:macro", vec![ReturnValue::Failure]),
+        ] {
+            let recorder = Arc::new(Recorder::default());
+            let source = crate::command::CommandSender::Console
+                .into_source(&server)
+                .with_command_result_taker(ResultValueTaker(vec![recorder.clone()]));
+            // A failed command reports through the recorder as well.
+            let _ = server
+                .command_dispatcher
+                .load()
+                .execute_input(command, &source);
+            assert_eq!(*recorder.0.lock().unwrap(), expected, "{command}");
+        }
+    }
+
     #[test]
     fn read_pack_mcmeta_parses_known_packs() {
         let temp_dir = tempfile::tempdir().expect("tempdir");
@@ -3342,7 +3541,6 @@ mod tests {
 
         let mut recipes = Vec::new();
         let mut functions = std::collections::HashMap::new();
-        let mut function_tags = std::collections::HashMap::new();
         let mut test_instances = std::collections::HashMap::new();
         let mut damage_types = std::collections::HashMap::new();
         let mut context_int_providers = std::collections::HashMap::new();
@@ -3355,11 +3553,10 @@ mod tests {
         let mut predicates = std::collections::HashMap::new();
         let mut item_modifiers = std::collections::HashMap::new();
         let mut slot_sources = std::collections::HashMap::new();
-        let mut tags = std::collections::HashMap::new();
+        let mut tags = super::tag_loader::PackTags::default();
         let mut acc = super::PackContentAccumulators {
             recipes: &mut recipes,
             functions: &mut functions,
-            function_tags: &mut function_tags,
             test_instances: &mut test_instances,
             damage_types: &mut damage_types,
             context_int_providers: &mut context_int_providers,
@@ -3385,6 +3582,60 @@ mod tests {
             dimensions["minecraft:overworld"]["generator"]["settings"]["features"].as_bool(),
             Some(true)
         );
+    }
+
+    #[test]
+    fn smithing_datapack_item_tags_reach_matching_and_property_sets() {
+        use pumpkin_data::item::Item;
+        use pumpkin_inventory::crafting::recipe_property_set::RecipePropertySet;
+        use pumpkin_protocol::codec::recipe::DynamicRecipe;
+
+        let world = tempfile::tempdir().unwrap();
+        let pack = world.path().join("datapacks/smithing");
+        let data = pack.join("data/test");
+        std::fs::create_dir_all(data.join("tags/item")).unwrap();
+        std::fs::create_dir_all(data.join("recipe")).unwrap();
+        std::fs::write(pack.join("pack.mcmeta"), r#"{"pack":{"description":""}}"#).unwrap();
+        std::fs::write(
+            data.join("tags/item/nested.json"),
+            r#"{"values":["minecraft:stick",{"id":"test:absent","required":false}]}"#,
+        )
+        .unwrap();
+        let tag_file = data.join("tags/item/base.json");
+        std::fs::write(
+            &tag_file,
+            r##"{"values":["#test:nested","minecraft:apple"]}"##,
+        )
+        .unwrap();
+        std::fs::write(data.join("recipe/custom.json"), r##"{"type":"smithing_transform","base":"#test:base","result":{"id":"minecraft:gold_ingot"}}"##).unwrap();
+
+        let manager = DatapackManager::new();
+        let recipes = super::RecipeManager::new();
+        let enabled = ["file/smithing".to_owned()];
+        let check = |expected: &[&Item], missing: &Item| {
+            manager.load_all(world.path(), &enabled, &recipes);
+            let dynamic = recipes.get_dynamic_recipes_internal();
+            let Some(DynamicRecipe::SmithingTransform(recipe)) = dynamic.first() else {
+                panic!("custom smithing recipe was discarded");
+            };
+            let bases = RecipePropertySet::SmithingBase.items(&dynamic);
+            for item in expected {
+                assert!(recipe.base.match_item(item));
+                assert!(bases.contains(&item.id));
+            }
+            assert!(!recipe.base.match_item(missing));
+            assert!(!bases.contains(&missing.id));
+        };
+        check(&[&Item::STICK, &Item::APPLE], &Item::CARROT);
+        std::fs::write(
+            &tag_file,
+            r#"{"replace":true,"values":["minecraft:carrot"]}"#,
+        )
+        .unwrap();
+        check(&[&Item::CARROT], &Item::STICK);
+        std::fs::write(&tag_file, r#"{"values":["test:missing"]}"#).unwrap();
+        manager.load_all(world.path(), &enabled, &recipes);
+        assert!(recipes.get_dynamic_recipes_internal().is_empty());
     }
 
     #[test]
@@ -3436,7 +3687,6 @@ mod tests {
 
         let mut recipes = Vec::new();
         let mut functions = std::collections::HashMap::new();
-        let mut function_tags = std::collections::HashMap::new();
         let mut test_instances = std::collections::HashMap::new();
         let mut damage_types = std::collections::HashMap::new();
         let mut context_int_providers = std::collections::HashMap::new();
@@ -3448,12 +3698,11 @@ mod tests {
         let mut predicates = std::collections::HashMap::new();
         let mut item_modifiers = std::collections::HashMap::new();
         let mut slot_sources = std::collections::HashMap::new();
-        let mut tags = std::collections::HashMap::new();
+        let mut tags = super::tag_loader::PackTags::default();
 
         let mut acc = super::PackContentAccumulators {
             recipes: &mut recipes,
             functions: &mut functions,
-            function_tags: &mut function_tags,
             test_instances: &mut test_instances,
             damage_types: &mut damage_types,
             context_int_providers: &mut context_int_providers,
@@ -3469,7 +3718,7 @@ mod tests {
             tags: &mut tags,
         };
 
-        let counts = super::load_pack_contents(&datapack_path, &mut acc);
+        let counts = super::load_pack_contents(&datapack_path, "vanilla", &mut acc);
         assert_eq!(counts.recipes, 2107, "all vanilla recipes must load");
         assert_eq!(
             counts.loot_tables, 1473,
@@ -3521,7 +3770,6 @@ mod tests {
         {
             let mut recipes = Vec::new();
             let mut functions = std::collections::HashMap::new();
-            let mut function_tags = std::collections::HashMap::new();
             let mut test_instances = std::collections::HashMap::new();
             let mut damage_types = std::collections::HashMap::new();
             let mut context_int_providers = std::collections::HashMap::new();
@@ -3533,12 +3781,11 @@ mod tests {
             let mut predicates = std::collections::HashMap::new();
             let mut item_modifiers = std::collections::HashMap::new();
             let mut slot_sources = std::collections::HashMap::new();
-            let mut tags = std::collections::HashMap::new();
+            let mut tags = super::tag_loader::PackTags::default();
 
             let mut acc = super::PackContentAccumulators {
                 recipes: &mut recipes,
                 functions: &mut functions,
-                function_tags: &mut function_tags,
                 test_instances: &mut test_instances,
                 damage_types: &mut damage_types,
                 context_int_providers: &mut context_int_providers,
@@ -3554,7 +3801,7 @@ mod tests {
                 tags: &mut tags,
             };
 
-            let counts = super::load_pack_contents(&pack_path, &mut acc);
+            let counts = super::load_pack_contents(&pack_path, "trade_rebalance", &mut acc);
             assert!(counts.trades > 0, "trade rebalance must load trades");
             assert!(
                 counts.trade_tags > 0,
@@ -3577,7 +3824,8 @@ mod tests {
                 .len()
                 >= 30
         );
-        let synced = manager.get_all_synced_registries();
+        let synced = manager.synced_registries();
+        let synced = synced.registries();
         assert!(
             synced
                 .iter()

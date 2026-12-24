@@ -102,7 +102,7 @@ fn transcode_payload(
     match dst_format {
         RegionFormat::Pump => {
             if !payload.starts_with(&PUMP_CHUNK_MAGIC) {
-                match ChunkData::internal_from_bytes(&payload, chunk_pos) {
+                match ChunkData::from_bytes_offline(&payload, chunk_pos) {
                     Ok(chunk) => {
                         return chunk.internal_to_pump_bytes().map_err(|err| {
                             ChunkWritingError::ChunkSerializingError(err.to_string()).into()
@@ -425,7 +425,7 @@ fn force_upgrade_region_file<R: RegionFile>(
                 ChunkData::upgrade_pump_chunk_bytes(&payload, chunk_pos)
                     .map_err(ChunkReadingError::ParsingError)?
             } else {
-                let chunk = ChunkData::internal_from_bytes(&payload, chunk_pos)
+                let chunk = ChunkData::from_bytes_offline(&payload, chunk_pos)
                     .map_err(ChunkReadingError::ParsingError)?;
                 if is_pump {
                     chunk.internal_to_pump_bytes().map_err(|err| {
@@ -745,6 +745,7 @@ mod tests {
             sky_light_height_cache: AtomicU32::new(0),
             preserved_tags: Mutex::new(NbtCompound::default()),
             structure_spawn_bounds: arc_swap::ArcSwapOption::empty(),
+            read_failed: AtomicBool::new(false),
         };
         chunk.set_custom_data("test_ns", "flag", NbtTag::Int(99));
         // A root tag Pumpkin does not model, like vanilla's `carving_mask`.

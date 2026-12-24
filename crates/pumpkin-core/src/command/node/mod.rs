@@ -52,6 +52,11 @@ pub trait CommandExecutor: Sync + Send {
     /// Executes this executor for a command.
     fn execute(&self, context: &CommandContext) -> pumpkin_command::node::CommandExecutorResult;
 
+    /// See [`pumpkin_command::node::CommandExecutor::reports_result`].
+    fn reports_result(&self) -> bool {
+        true
+    }
+
     /// Whether every run adds an entity to the world. The runs are counted before the first one.
     fn summons_entity(&self) -> bool {
         false
@@ -70,6 +75,10 @@ impl<T: CommandExecutor> pumpkin_command::node::CommandExecutor<CommandSource>
         self.0.execute(context)
     }
 
+    fn reports_result(&self) -> bool {
+        self.0.reports_result()
+    }
+
     fn summons_entity(&self) -> bool {
         self.0.summons_entity()
     }
@@ -83,6 +92,10 @@ impl pumpkin_command::node::CommandExecutor<CommandSource> for ArcCommandExecuto
         context: &pumpkin_command::context::command_context::CommandContext<'_, CommandSource>,
     ) -> pumpkin_command::node::CommandExecutorResult {
         self.0.execute(context)
+    }
+
+    fn reports_result(&self) -> bool {
+        self.0.reports_result()
     }
 
     fn summons_entity(&self) -> bool {

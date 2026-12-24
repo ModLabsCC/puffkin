@@ -3,9 +3,9 @@ use crate::context::string_range::StringRange;
 use crate::errors::command_syntax_error::CommandSyntaxError;
 use crate::errors::error_types::DISPATCHER_PARSE_EXCEPTION;
 use crate::node::attached::NodeId;
-use crate::node::dispatcher::{CommandDispatcher, ResultConsumer};
+use crate::node::dispatcher::{CommandDispatcher, EmptyResultConsumer, ResultConsumer};
 use crate::node::tree::Tree;
-use crate::node::{Command, RedirectModifier};
+use crate::node::{Command, CommandExecutorResult, RedirectModifier};
 use crate::source::{CommandSource, DummySource, ReturnValue};
 use pumpkin_util::text::TextComponent;
 use rustc_hash::FxHashMap;
@@ -244,7 +244,7 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
         let mut result = source_modifier.sources(&context_to_use);
 
         if result.is_err() {
-            result_consumer.on_command_completion(&context_to_use, ReturnValue::Failure);
+            result_consumer.on_command_completion(&context_to_use, ReturnValue::Failure)?;
             if forked_mode {
                 result = Ok(vec![]);
             }
@@ -266,16 +266,32 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
     ) -> Result<i32, CommandSyntaxError> {
         let context_to_use = executable.with_source(source.clone());
 
-        let mut result = executable.command.as_ref().map_or_else(
-            || panic!("Expected `executable` to be executable"),
-            |command| command.execute(&context_to_use),
-        );
+        let command = executable
+            .command
+            .as_ref()
+            .expect("Expected `executable` to be executable");
+        let result = command.execute(&context_to_use);
+        Self::report_result(&context_to_use, result, result_consumer, forked_mode)
+    }
 
+    /// Separate from [`Self::run_executable`], so commands that run other commands need less stack.
+    fn report_result(
+        context: &CommandContext<'a, S>,
+        mut result: CommandExecutorResult,
+        result_consumer: &dyn ResultConsumer<S>,
+        forked_mode: bool,
+    ) -> CommandExecutorResult {
         if let Ok(result) = result {
-            result_consumer.on_command_completion(&context_to_use, ReturnValue::Success(result));
+            if context
+                .command
+                .as_ref()
+                .is_some_and(|command| command.reports_result())
+            {
+                result_consumer.on_command_completion(context, ReturnValue::Success(result))?;
+            }
             Ok(if forked_mode { 1 } else { result })
         } else {
-            result_consumer.on_command_completion(&context_to_use, ReturnValue::Failure);
+            result_consumer.on_command_completion(context, ReturnValue::Failure)?;
             if forked_mode {
                 result = Ok(0);
             }
@@ -290,17 +306,18 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
         result_consumer: &dyn ResultConsumer<S>,
     ) -> Result<i32, CommandSyntaxError> {
         let _chain = CommandChain::enter(source);
-        let (sources, forked_mode) = self.expand_sources(source, result_consumer)?;
+        let (sources, forked_mode) = self.expand_sources(source)?;
 
         let mut result = 0;
         for execution_source in sources {
-            CommandChain::count_command()?;
-            result += Self::run_executable(
-                &self.execute,
-                &execution_source,
-                result_consumer,
-                forked_mode,
-            )?;
+            result += CommandChain::count_command().and_then(|()| {
+                Self::run_executable(
+                    &self.execute,
+                    &execution_source,
+                    result_consumer,
+                    forked_mode,
+                )
+            })?;
         }
 
         Ok(result)
@@ -310,28 +327,29 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
     ///
     /// Nested functions recurse through [`Self::execute_all`]. Keeping this work out of it keeps
     /// the stack small that every level of nesting needs.
-    fn expand_sources(
-        &self,
-        source: &Arc<S>,
-        result_consumer: &dyn ResultConsumer<S>,
-    ) -> Result<(Vec<Arc<S>>, bool), CommandSyntaxError> {
+    fn expand_sources(&self, source: &Arc<S>) -> Result<(Vec<Arc<S>>, bool), CommandSyntaxError> {
         let mut forked_mode = false;
+        let mut returns = false;
         let mut current_sources: Vec<Arc<S>> = vec![source.clone()];
 
         for modifier in &self.modifiers {
             forked_mode |= modifier.forks;
-            if matches!(modifier.modifier, RedirectModifier::KeepSource) {
-                continue;
-            }
-            CommandChain::count_command()?;
-            if matches!(modifier.modifier, RedirectModifier::Summon(_)) {
-                CommandChain::reserve_summons(current_sources.len())?;
+            match modifier.modifier {
+                RedirectModifier::KeepSource => continue,
+                // Vanilla does not count it either.
+                RedirectModifier::Return(_) => returns = true,
+                RedirectModifier::Custom(_) => CommandChain::count_command()?,
+                RedirectModifier::Summon(_) => {
+                    CommandChain::count_command()?;
+                    CommandChain::reserve_summons(current_sources.len())?;
+                }
             }
 
             let mut next_sources = Vec::new();
             for source in current_sources {
+                // Vanilla's BuildContexts only reports results for executed commands.
                 let mut to_add =
-                    Self::run_modifier(modifier, &source, result_consumer, forked_mode)?;
+                    Self::run_modifier(modifier, &source, &EmptyResultConsumer, forked_mode)?;
                 CommandChain::check_forks(next_sources.len() + to_add.len())?;
                 next_sources.append(&mut to_add);
             }
@@ -339,6 +357,9 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
                 return Ok((next_sources, forked_mode));
             }
             current_sources = next_sources;
+        }
+        if returns {
+            current_sources.truncate(1);
         }
 
         // Refuses the command before its first run if all of its runs together summon too much.
@@ -657,6 +678,144 @@ mod test {
             .expect("The context should have properly flattened, as it has a command to execute");
 
         assert_eq!(chain.execute_all(&source, &EmptyResultConsumer), Ok(10));
+    }
+
+    #[test]
+    fn result_callbacks_only_observe_executed_commands() {
+        use crate::argument_builder::command;
+        use crate::errors::error_types::DISPATCHER_UNKNOWN_ARGUMENT;
+        use crate::source::{ResultValueTaker, ReturnValue, ReturnValueCallable};
+        use std::sync::Mutex;
+
+        #[derive(Default)]
+        struct Results(Mutex<Vec<ReturnValue>>);
+        impl ReturnValueCallable for Results {
+            fn call(&self, result: ReturnValue) -> Result<(), CommandSyntaxError> {
+                self.0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(result);
+                Ok(())
+            }
+        }
+
+        let mut dispatcher = CommandDispatcher::new();
+        dispatcher.register(command("finish", "").executes(|_: &CommandContext| Ok(0)));
+        dispatcher.register(command("value", "").executes(|_: &CommandContext| Ok(7)));
+        dispatcher.register(command("fail", "").executes(|_: &CommandContext| {
+            Err(DISPATCHER_UNKNOWN_ARGUMENT.create_without_context())
+        }));
+        for forked in [false, true] {
+            let name = if forked { "fork" } else { "redirect" };
+            let modifier = RedirectModifier::Custom(Arc::new(|_: &CommandContext| {
+                Err(DISPATCHER_UNKNOWN_ARGUMENT.create_without_context())
+            }));
+            let builder = command(name, "");
+            dispatcher.register(if forked {
+                builder.fork(Redirection::Root, modifier)
+            } else {
+                builder.redirect_with_modifier(Redirection::Root, modifier)
+            });
+        }
+        dispatcher.register(command("fork-success", "").fork(
+            Redirection::Root,
+            RedirectModifier::Custom(Arc::new(|context: &CommandContext| {
+                Ok(vec![context.source.clone()])
+            })),
+        ));
+        let results = Arc::new(Results::default());
+        let source = DummySource {
+            command_result_taker: ResultValueTaker(vec![results.clone()]),
+            ..DummySource::dummy()
+        };
+        assert!(
+            dispatcher
+                .execute_input("redirect finish", &source)
+                .is_err()
+        );
+        assert_eq!(dispatcher.execute_input("fork finish", &source), Ok(0));
+        assert!(
+            results
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_empty()
+        );
+        assert_eq!(dispatcher.execute_input("finish", &source), Ok(0));
+        assert!(dispatcher.execute_input("fail", &source).is_err());
+        assert_eq!(
+            dispatcher.execute_input("fork-success value", &source),
+            Ok(1)
+        );
+        assert_eq!(
+            *results
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            vec![
+                ReturnValue::Success(0),
+                ReturnValue::Failure,
+                ReturnValue::Success(7)
+            ]
+        );
+    }
+
+    #[test]
+    fn callback_error_stops_callbacks_without_reexecuting_command() {
+        use crate::argument_builder::command;
+        use crate::errors::error_types::DISPATCHER_UNKNOWN_ARGUMENT;
+        use crate::source::{ResultValueTaker, ReturnValue, ReturnValueCallable};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct CounterCallback {
+            calls: Arc<AtomicUsize>,
+            fail: bool,
+        }
+        impl ReturnValueCallable for CounterCallback {
+            fn call(&self, _result: ReturnValue) -> Result<(), CommandSyntaxError> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                if self.fail {
+                    Err(DISPATCHER_UNKNOWN_ARGUMENT.create_without_context())
+                } else {
+                    Ok(())
+                }
+            }
+        }
+
+        let executor_calls = Arc::new(AtomicUsize::new(0));
+        let executor_calls_clone = executor_calls.clone();
+        let mut dispatcher = CommandDispatcher::new();
+        dispatcher.register(command("run", "").executes(move |_: &CommandContext| {
+            executor_calls_clone.fetch_add(1, Ordering::SeqCst);
+            Ok(0)
+        }));
+        dispatcher.register(command("fork-run", "").fork(
+            Redirection::Root,
+            RedirectModifier::Custom(Arc::new(|context: &CommandContext| {
+                Ok(vec![context.source.clone(), context.source.clone()])
+            })),
+        ));
+
+        let failing_calls = Arc::new(AtomicUsize::new(0));
+        let later_calls = Arc::new(AtomicUsize::new(0));
+        let source = DummySource {
+            command_result_taker: ResultValueTaker(vec![
+                Arc::new(CounterCallback {
+                    calls: failing_calls.clone(),
+                    fail: true,
+                }),
+                Arc::new(CounterCallback {
+                    calls: later_calls.clone(),
+                    fail: false,
+                }),
+            ]),
+            ..DummySource::dummy()
+        };
+
+        assert!(dispatcher.execute_input("fork-run run", &source).is_err());
+        assert_eq!(executor_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(failing_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(later_calls.load(Ordering::SeqCst), 0);
     }
 
     #[test]

@@ -1,4 +1,3 @@
-use pumpkin_data::sound::Sound;
 use pumpkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId};
 use pumpkin_util::math::position::BlockPos;
 
@@ -123,13 +122,6 @@ impl PressurePlate for WeightedPressurePlateBlock {
         let mut props = PressurePlateProps::from_state_id(state.id);
         props.power = output;
         props.to_state_id(block)
-    }
-
-    fn click_sounds(&self, _block: &Block) -> (Sound, Sound) {
-        (
-            Sound::BlockMetalPressurePlateClickOn,
-            Sound::BlockMetalPressurePlateClickOff,
-        )
     }
 
     fn tick_rate(&self) -> u8 {

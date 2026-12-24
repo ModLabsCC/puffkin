@@ -1,10 +1,11 @@
 use crate::block::blocks::plant::PlantBlockBase;
 use crate::block::{
     BlockBehaviour, BlockMetadata, BonemealArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
-    OnPlaceArgs, OnScheduledTickArgs, RandomTickArgs,
+    OnPlaceArgs, OnScheduledTickArgs, RandomTickArgs, block_item_stack,
 };
 use crate::world::World;
 use pumpkin_data::block_properties::TwistingVinesProperties;
+use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::{Block, BlockDirection, BlockId, BlockStateId};
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::tick::TickPriority;
@@ -67,6 +68,10 @@ impl BlockBehaviour for TwistingVinesBlock {
         } else {
             Block::TWISTING_VINES_PLANT.default_state.id
         }
+    }
+
+    fn get_clone_item_stack(&self, _block: &Block, _state_id: BlockStateId) -> Option<ItemStack> {
+        block_item_stack(&Block::TWISTING_VINES)
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {

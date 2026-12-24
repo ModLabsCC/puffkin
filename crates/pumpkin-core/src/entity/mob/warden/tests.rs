@@ -389,7 +389,7 @@ impl EventRwHandler<EntitySpawnEvent> for SpawnOrder {
         event: &'a mut EntitySpawnEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if event.entity_type == EntityType::WARDEN.id.to_string() {
+            if event.entity_type == "minecraft:warden" {
                 self.spawning
                     .store(self.emerging.load(Ordering::Relaxed), Ordering::Relaxed);
             }
@@ -2628,6 +2628,7 @@ async fn warden_hears_only_a_committed_placement() -> TestResult {
         clicked_pos: support,
         clicked_face: BlockDirection::Up,
         cursor_pos: Vector3::new(0.5, 1.0, 0.5),
+        inside_block: false,
     };
     for (placed, expected) in [(false, &Block::DIRT), (true, &Block::STONE)] {
         let result = server

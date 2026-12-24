@@ -154,15 +154,11 @@ pub trait TamableAnimal: Animal {
     fn tame(&self, player_id: Uuid) {
         self.set_tame(true);
         self.set_owner(Some(player_id));
-        let mob_entity = self.get_mob_entity();
-        let entity = &mob_entity.living_entity.entity;
-        let world = entity.world.load();
-        if let Some(player) = world.get_player_by_uuid(player_id) {
-            player.trigger_advancement(
-                crate::entity::player::advancement::trigger::AdvancementTrigger::TameAnimal {
-                    entity_type: format!("minecraft:{}", entity.entity_type.resource_name),
-                },
-            );
+        let world = self.get_entity().world.load();
+        if let Some(player) = world.get_player_by_uuid(player_id)
+            && let Some(animal) = self.get_mob()
+        {
+            player.trigger_tame_animal(animal);
         }
     }
 

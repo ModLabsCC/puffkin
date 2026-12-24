@@ -272,6 +272,9 @@ fn level_data_from_nbt(data: &NbtCompound, seed: i64) -> LevelData {
             level_data.difficulty_locked = difficulty_locked;
         }
     }
+    if let Some(initialized) = data.get_bool("initialized") {
+        level_data.initialized = initialized;
+    }
     if let Some(last_played) = data.get_long("LastPlayed") {
         level_data.last_played = last_played;
     }
@@ -286,6 +289,9 @@ fn level_data_from_nbt(data: &NbtCompound, seed: i64) -> LevelData {
     }
     if let Some(map_id) = data.get_int("map_id") {
         level_data.map_id = map_id;
+    }
+    if let Some(time) = data.get_long("Time") {
+        level_data.time = time;
     }
     if let Some(day_time) = data
         .get_compound("world_clocks")
@@ -348,10 +354,13 @@ fn level_data_to_nbt(info: &LevelData, data: &mut NbtCompound) {
     put_spawn(info, data);
     data.put_compound("Version", world_version_to_nbt(&info.world_version));
     data.put_int("version", info.level_version);
+    data.put_long("Time", info.time);
     put_world_gen_settings_seed(data, info.world_gen_settings.seed);
 }
 
 fn put_spawn(info: &LevelData, data: &mut NbtCompound) {
+    data.put_bool("initialized", info.initialized);
+
     // 26.2 spawn
     let mut spawn_comp = data.get_compound("spawn").cloned().unwrap_or_default();
     spawn_comp.put_string("dimension", info.spawn_dimension.clone());
@@ -1083,6 +1092,7 @@ mod test {
         original.level_name = "Round Trip".to_string();
         original.difficulty = Difficulty::Easy;
         original.difficulty_locked = true;
+        original.initialized = false;
         original.set_pos(16, -32);
         original.spawn_dimension = "minecraft:the_end".to_string();
         original.spawn_y = 64;
@@ -1090,6 +1100,7 @@ mod test {
         original.border_size = 2048.0;
         original.border_center_x = 8.0;
         original.day_time = 12_345;
+        original.time = 987_654;
         original
             .enabled_features
             .push("minecraft:minecart_improvements".to_string());
@@ -1118,6 +1129,7 @@ mod test {
         assert_eq!(data.get_float("SpawnAngle"), Some(45.0));
         assert_eq!(data.get_double("BorderSize"), Some(2048.0));
         assert_eq!(data.get_double("BorderCenterX"), Some(8.0));
+        assert_eq!(data.get_long("Time"), Some(987_654));
         assert!(data.get_long("LastPlayed").is_some_and(|played| played > 0));
 
         let version = data.get_compound("Version").unwrap();
@@ -1179,6 +1191,7 @@ mod test {
             day_time: 1727,
             difficulty: Difficulty::Normal,
             difficulty_locked: false,
+            initialized: true,
             game_rules: GameRuleRegistry {
                 block_explosion_drop_decay: true,
                 command_block_output: true,
@@ -1226,6 +1239,7 @@ mod test {
                 series: "main".to_string(),
             },
             map_id: 0,
+            time: 0,
         },
     });
 
@@ -1328,6 +1342,20 @@ mod test {
         } else {
             panic!("Expected Compound generator settings");
         }
+    }
+
+    #[test]
+    fn a_saved_spawn_is_not_searched_again() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = TempDir::new()?;
+        let mut level_data = LEVEL_DAT.data.clone();
+        level_data.initialized = false;
+        AnvilLevelInfo.write_world_info(&level_data, directory.path())?;
+
+        level_data.initialized = true;
+        AnvilLevelInfo::write_spawn(&level_data, directory.path())?;
+        let loaded = AnvilLevelInfo.read_world_info(directory.path())?;
+        assert!(loaded.initialized);
+        Ok(())
     }
 
     #[test]

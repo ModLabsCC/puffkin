@@ -64,7 +64,7 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Bump this whenever the public plugin API or any event layout changes in a way
 /// that makes old binary plugins incompatible.
-pub const PLUGIN_API_VERSION: u32 = 18;
+pub const PLUGIN_API_VERSION: u32 = 19;
 
 const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
@@ -275,6 +275,14 @@ where
 /// A type alias for a map of event handlers, where the key is a static string
 /// and the value is a vector of dynamic event handlers.
 pub type HandlerMap = HashMap<&'static str, Vec<Arc<dyn DynEventHandler>>>;
+
+/// Inserts `handler` in call order: from `Lowest` to `Highest` priority, and in registration
+/// order within one priority.
+fn insert_handler(handlers: &mut Vec<Arc<dyn DynEventHandler>>, handler: Arc<dyn DynEventHandler>) {
+    // `EventPriority` derives `Highest < Lowest`, so the list is sorted descending.
+    let index = handlers.partition_point(|other| other.get_priority() >= handler.get_priority());
+    handlers.insert(index, handler);
+}
 
 /// Plugin loading state
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2393,10 +2401,7 @@ impl PluginManager {
                 return Arc::clone(handlers);
             }
             let mut new_handlers = (**handlers).clone();
-            new_handlers
-                .entry(event_type)
-                .or_default()
-                .push(handler.clone());
+            insert_handler(new_handlers.entry(event_type).or_default(), handler.clone());
             Arc::new(new_handlers)
         });
     }

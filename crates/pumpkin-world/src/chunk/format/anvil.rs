@@ -15,6 +15,7 @@ use tracing::warn;
 use crate::chunk::{
     ChunkParsingError, ChunkReadingError, ChunkSerializingError, ChunkWritingError,
     CompressionError,
+    format::MAX_DECOMPRESSED_CHUNK_BYTES,
     io::{Dirtiable, RegionFile, read_exact_at, write_all_at, write_file_atomically},
 };
 
@@ -74,9 +75,17 @@ impl Compression {
     const CUSTOM_ID: u8 = 127;
 
     fn decompress_data(self, compressed_data: &[u8]) -> Result<Box<[u8]>, CompressionError> {
-        fn decode<R: std::io::Read>(mut reader: R, capacity: usize) -> std::io::Result<Box<[u8]>> {
+        fn decode<R: std::io::Read>(reader: R, capacity: usize) -> std::io::Result<Box<[u8]>> {
             let mut buf = Vec::with_capacity(capacity);
-            reader.read_to_end(&mut buf)?;
+            let read = reader
+                .take(MAX_DECOMPRESSED_CHUNK_BYTES as u64 + 1)
+                .read_to_end(&mut buf)?;
+            if read > MAX_DECOMPRESSED_CHUNK_BYTES {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "decompressed chunk exceeds limit",
+                ));
+            }
             Ok(buf.into_boxed_slice())
         }
 

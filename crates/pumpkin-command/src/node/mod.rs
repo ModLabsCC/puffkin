@@ -34,6 +34,13 @@ pub trait CommandExecutor<S: CommandSource = DummySource>: Sync + Send {
     /// Executes this executor for a command.
     fn execute(&self, context: &CommandContext<S>) -> CommandExecutorResult;
 
+    /// Whether a successful result goes to the callbacks of the source.
+    ///
+    /// Commands that call them on their own return `false`, like vanilla's `CustomCommandExecutor`s.
+    fn reports_result(&self) -> bool {
+        true
+    }
+
     /// Whether every run adds an entity to the world. The runs are counted before the first one.
     fn summons_entity(&self) -> bool {
         false
@@ -69,6 +76,10 @@ pub enum RedirectModifier<S: CommandSource = DummySource> {
     /// custom behavior.
     Custom(Arc<RedirectModifierExecutor<S>>),
 
+    /// Like [`Self::Custom`], but the command only runs for the first of all sources,
+    /// as `return run` can only return one result.
+    Return(Arc<RedirectModifierExecutor<S>>),
+
     /// Like [`Self::Custom`], but adds an entity to the world for every source.
     /// The entities are counted before the first one.
     Summon(Arc<RedirectModifierExecutor<S>>),
@@ -80,7 +91,9 @@ impl<S: CommandSource> RedirectModifier<S> {
     pub fn sources(&self, command_context: &CommandContext<S>) -> RedirectModifierResult<S> {
         match self {
             Self::KeepSource => Ok(vec![command_context.source.clone()]),
-            Self::Custom(function) | Self::Summon(function) => function(command_context),
+            Self::Custom(function) | Self::Return(function) | Self::Summon(function) => {
+                function(command_context)
+            }
         }
     }
 }

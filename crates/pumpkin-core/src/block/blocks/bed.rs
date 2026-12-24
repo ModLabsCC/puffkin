@@ -14,7 +14,6 @@ use pumpkin_util::GameMode;
 use pumpkin_util::math::boundingbox::BoundingBox;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
-use pumpkin_util::math::wrap_degrees;
 use pumpkin_world::world::BlockFlags;
 
 use crate::block::registry::BlockActionResult;
@@ -232,7 +231,8 @@ impl BedBlock {
                 bed_head_pos.to_centered_f64(),
                 world.get_block_interaction(ExplosionInteraction::Block),
             )
-            .with_damage_type(DamageType::BAD_RESPAWN_POINT);
+            .with_damage_type(DamageType::BAD_RESPAWN_POINT)
+            .with_fire(true);
             world.run_explosion(&explosion);
 
             return BlockActionResult::SuccessServer;
@@ -316,7 +316,7 @@ impl BedBlock {
         // Set respawn point
         if can_set_spawn
             && player.set_respawn_point(
-                world.dimension.clone(),
+                world,
                 bed_head_pos,
                 player.get_entity().yaw.load(),
                 player.get_entity().pitch.load(),
@@ -412,8 +412,7 @@ impl BedBlock {
             entity.yaw.load(),
         )
         .unwrap_or_else(|| bed_pos.up().to_f64().add_raw(0.0, STAND_UP_HEIGHT, 0.0));
-        let look_direction = bed_pos.to_f64().sub(&stand_up).normalize();
-        let yaw = wrap_degrees(look_direction.z.atan2(look_direction.x).to_degrees() as f32 - 90.0);
+        let yaw = dismount_helper::look_at_yaw(stand_up, bed_pos);
         entity.set_pos(stand_up);
         entity.set_rotation(yaw, 0.0);
     }

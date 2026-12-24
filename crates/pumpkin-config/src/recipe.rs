@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 #[toml(ignore_unknown_fields, recoverable)]
 pub struct RecipeConfig {
-    /// Whether recipes are sent to clients, enabling the recipe book.
+    /// Whether recipe book recipes are sent to clients. Menus get their recipes either way.
     #[toml(default = Self::default().send_recipes)]
     pub send_recipes: bool,
 }

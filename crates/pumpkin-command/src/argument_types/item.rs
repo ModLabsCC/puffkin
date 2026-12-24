@@ -3,6 +3,7 @@ use pumpkin_data::data_component_impl::{DataComponentImpl, read_data};
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::translation;
+use pumpkin_nbt::tag::NbtTag;
 use pumpkin_util::identifier::Identifier;
 use pumpkin_util::text::TextComponent;
 
@@ -57,19 +58,7 @@ fn read_components(reader: &mut StringReader) -> Result<ComponentPatch, CommandS
         } else {
             reader.skip_whitespace();
             reader.expect('=')?;
-            reader.skip_whitespace();
-            let start = reader.cursor();
-            let tag = SnbtParser::parse_for_commands(reader)?;
-            let end = reader.cursor();
-            let value = read_data(component, &tag).ok_or_else(|| {
-                reader.set_cursor(start);
-                ERROR_MALFORMED_COMPONENT.create(
-                    reader,
-                    TextComponent::text(component.to_name()),
-                    TextComponent::text(reader.string()[start..end].to_string()),
-                )
-            })?;
-            patch.push((component, Some(value)));
+            patch.push((component, Some(read_component_value(reader, component)?)));
         }
         reader.skip_whitespace();
         if reader.peek() != Some(',') {
@@ -83,6 +72,42 @@ fn read_components(reader: &mut StringReader) -> Result<ComponentPatch, CommandS
     }
     reader.expect(']')?;
     Ok(patch)
+}
+
+pub(super) fn read_component_value(
+    reader: &mut StringReader,
+    component: DataComponent,
+) -> Result<Box<dyn DataComponentImpl>, CommandSyntaxError> {
+    reader.skip_whitespace();
+    let start = reader.cursor();
+    let mut tag = SnbtParser::parse_for_commands(reader)?;
+    let end = reader.cursor();
+    if component == DataComponent::CustomData {
+        tag = parse_custom_data(tag);
+    }
+    read_data(component, &tag).ok_or_else(|| {
+        reader.set_cursor(start);
+        ERROR_MALFORMED_COMPONENT.create(
+            reader,
+            TextComponent::text(component.to_name()),
+            TextComponent::text(reader.string()[start..end].to_string()),
+        )
+    })
+}
+
+/// `CustomData.CODEC` also reads a compound written as an SNBT string.
+pub(super) fn parse_custom_data(tag: NbtTag) -> NbtTag {
+    if let NbtTag::String(snbt) = &tag {
+        let mut snbt = StringReader::new(snbt.to_string());
+        let parsed = SnbtParser::parse_for_commands(&mut snbt);
+        snbt.skip_whitespace();
+        if let Ok(parsed) = parsed
+            && !snbt.can_read_char()
+        {
+            return parsed;
+        }
+    }
+    tag
 }
 
 fn read_component_type(reader: &mut StringReader) -> Result<DataComponent, CommandSyntaxError> {
@@ -157,6 +182,7 @@ impl ItemStackArgumentType {
 mod test {
     use super::*;
     use crate::source::DummySource;
+    use pumpkin_data::data_component_impl::{CustomDataImpl, CustomNameImpl};
 
     fn parse(input: &str) -> Result<ItemStack, CommandSyntaxError> {
         ArgumentType::<DummySource>::parse(&ItemStackArgumentType, &mut StringReader::new(input))
@@ -176,6 +202,23 @@ mod test {
         assert!(parse("salmon_spawn_egg[not/a_component=1]").is_err());
         assert!(parse("salmon_spawn_egg[salmon/size=\"large\",").is_err());
         assert!(parse("salmon_spawn_egg[%]").is_err());
+    }
+
+    #[test]
+    fn styled_names_and_custom_data_strings_parse() {
+        let stack = parse(
+            "paper[lore=[{text:\"a\",color:\"red\"}],custom_name={text:\"Named\",italic:false}]",
+        )
+        .unwrap();
+        assert_eq!(stack.patch.len(), 2);
+        let name = stack.get_data_component::<CustomNameImpl>().unwrap();
+        assert_eq!(name.name.clone().get_text(), "Named");
+        assert_eq!(name.name.0.style.italic, Some(false));
+
+        let stack = parse("paper[custom_data=\"{a:1}\"]").unwrap();
+        let custom_data = stack.get_data_component::<CustomDataImpl>().unwrap();
+        assert_eq!(custom_data.data.get_int("a"), Some(1));
+        assert!(parse("paper[custom_data=\"{a:1}{b:2}\"]").is_err());
     }
 
     #[test]

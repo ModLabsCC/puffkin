@@ -1,12 +1,8 @@
 use std::sync::Arc;
 
 use pumpkin_data::{
-    Block, BlockDirection, BlockState, BlockStateId,
-    block_properties::CandleCakeProperties,
-    game_event::GameEvent,
-    item::Item,
-    item_stack::ItemStack,
-    sound::{Sound, SoundCategory},
+    Block, BlockDirection, BlockState, BlockStateId, block_properties::CandleCakeProperties,
+    item::Item, item_stack::ItemStack,
 };
 use pumpkin_macros::pumpkin_block_from_tag;
 use pumpkin_util::math::position::BlockPos;
@@ -17,7 +13,10 @@ use crate::{
         BlockBehaviour, CanPlaceAtArgs, ExplodeArgs, GetComparatorOutputArgs,
         GetStateForNeighborUpdateArgs, NormalUseArgs, OnProjectileHitArgs, PathComputationType,
         UseWithItemArgs,
-        blocks::cake::{CakeBlock, FULL_CAKE_SIGNAL},
+        blocks::{
+            cake::{CakeBlock, FULL_CAKE_SIGNAL},
+            candles::extinguish,
+        },
         registry::BlockActionResult,
     },
     entity::player::Player,
@@ -93,19 +92,10 @@ impl BlockBehaviour for CandleCakeBlock {
         let mut properties = CandleCakeProperties::from_state_id(state_id);
         if args.hit.cursor_pos.y > 0.5 && args.item_stack.is_empty() && properties.lit {
             properties.lit = false;
-            args.world.set_block_state(
+            extinguish(
+                args.world,
                 args.position,
                 properties.to_state_id(args.block),
-                BlockFlags::NOTIFY_ALL,
-            );
-            args.world.play_sound(
-                Sound::BlockCandleExtinguish,
-                SoundCategory::Blocks,
-                &args.position.to_centered_f64(),
-            );
-            args.world.emit_game_event(
-                GameEvent::BlockChange.name(),
-                args.position.to_centered_f64(),
             );
             return BlockActionResult::Success;
         }
@@ -139,19 +129,10 @@ impl BlockBehaviour for CandleCakeBlock {
         let mut properties = CandleCakeProperties::from_state_id(current_state.id);
         if properties.lit {
             properties.lit = false;
-            args.world.set_block_state(
+            extinguish(
+                args.world,
                 args.position,
                 properties.to_state_id(args.block),
-                BlockFlags::NOTIFY_ALL,
-            );
-            args.world.play_sound(
-                Sound::BlockCandleExtinguish,
-                SoundCategory::Blocks,
-                &args.position.to_centered_f64(),
-            );
-            args.world.emit_game_event(
-                GameEvent::BlockChange.name(),
-                args.position.to_centered_f64(),
             );
         }
     }

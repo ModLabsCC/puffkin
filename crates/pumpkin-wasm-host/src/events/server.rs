@@ -785,7 +785,6 @@ mod tests {
             J::V_26_1,
             J::V_26_2,
             J::V_26_3,
-            J::V_26_4,
             J::V_26_4_1,
             J::Unknown,
         ];
@@ -794,6 +793,9 @@ mod tests {
             let round_trip = crate::player::from_wasm_java_version(wasm_v);
             assert_eq!(round_trip, v, "Failed bijection for version {v:?}");
         }
+        // Plugins see both as `v-26-4`, so it comes back as the version the server speaks.
+        let wasm_v = crate::player::to_wasm_java_version(J::V_26_4);
+        assert_eq!(crate::player::from_wasm_java_version(wasm_v), J::V_26_4_1);
     }
 
     #[test]
