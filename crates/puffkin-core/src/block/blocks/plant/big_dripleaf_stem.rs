@@ -7,7 +7,6 @@ use crate::block::{
 };
 use crate::world::World;
 use puffkin_data::block_properties::{HorizontalFacing, LadderLikeProperties};
-use puffkin_data::fluid::Fluid;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockStateId, tag};
 use puffkin_macros::puffkin_block;
@@ -77,15 +76,6 @@ impl BlockBehaviour for BigDripleafStemBlock {
         {
             args.world
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
-        }
-        let props = BigDripleafStemLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
         }
         args.state_id
     }

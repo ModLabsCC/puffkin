@@ -1,16 +1,12 @@
 use std::sync::Arc;
 
 use puffkin_data::{
-    Block, BlockStateId, block_properties::MangrovePropaguleLikeProperties, fluid::Fluid, tag,
-    tag::Taggable,
+    Block, BlockStateId, block_properties::MangrovePropaguleLikeProperties, tag, tag::Taggable,
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::{RandomGenerator, xoroshiro128::Xoroshiro};
-use puffkin_world::{
-    tick::TickPriority,
-    world::{BlockAccessor, BlockFlags},
-};
+use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 use crate::block::blocks::plant::tree_grower::TreeGrower;
 use crate::block::{
@@ -111,14 +107,6 @@ impl BlockBehaviour for MangrovePropaguleBlock {
         let props = MangrovePropaguleLikeProperties::from_state_id(args.state_id);
         if !Self::can_survive(args.world, args.position, &props) {
             return Block::AIR.default_state.id;
-        }
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
         }
         args.state_id
     }

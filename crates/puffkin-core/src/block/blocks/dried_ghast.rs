@@ -2,7 +2,6 @@ use puffkin_data::{
     BlockState, BlockStateId,
     block_properties::{DriedGhastLikeProperties, HorizontalFacing},
     entity::EntityType,
-    fluid::Fluid,
     sound::{Sound, SoundCategory},
 };
 use puffkin_macros::puffkin_block;
@@ -12,8 +11,8 @@ use uuid::Uuid;
 
 use crate::{
     block::{
-        BlockBehaviour, GetStateForNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
-        PathComputationType, PlayerPlacedArgs, RandomTickArgs,
+        BlockBehaviour, OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlayerPlacedArgs,
+        RandomTickArgs,
     },
     entity::{EntityBase, r#type::from_type},
 };
@@ -50,22 +49,6 @@ impl BlockBehaviour for DriedGhastBlock {
         };
         args.world
             .play_sound(sound, SoundCategory::Blocks, &args.position.to_f64());
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = DriedGhastLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {

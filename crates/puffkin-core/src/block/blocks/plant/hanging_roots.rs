@@ -1,9 +1,7 @@
 use puffkin_data::block_properties::MangroveRootsLikeProperties as HangingRootsLikeProperties;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::{Block, BlockDirection, BlockStateId};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockAccessor;
 
 use crate::block::{BlockBehaviour, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnPlaceArgs};
@@ -37,16 +35,6 @@ impl BlockBehaviour for HangingRootsBlock {
     ) -> BlockStateId {
         if args.direction == BlockDirection::Up && !Self::can_survive(args.world, args.position) {
             return Block::AIR.default_state.id;
-        }
-
-        let props = HangingRootsLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
         }
 
         args.state_id

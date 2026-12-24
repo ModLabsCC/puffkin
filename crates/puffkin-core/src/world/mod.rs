@@ -8176,7 +8176,7 @@ impl World {
         }
     }
 
-    /// Runs the placed callbacks for a block and its fluid, like vanilla `BlockState.onPlace`.
+    /// Runs the placed callbacks for a block and its liquid, like vanilla `BlockState.onPlace`.
     pub(crate) fn on_block_placed(
         self: &Arc<Self>,
         position: &BlockPos,
@@ -8193,18 +8193,9 @@ impl World {
             replaced_block_state_id,
             moved,
         );
-        if new_block == replaced_block_state_id.to_block() {
-            return;
+        if let Some(fluid) = Fluid::from_state_id(block_state_id) {
+            self.block_registry.on_placed_fluid(self, fluid, position);
         }
-        let new_fluid = self.get_fluid(position);
-        self.block_registry.on_placed_fluid(
-            self,
-            new_fluid,
-            block_state_id,
-            position,
-            replaced_block_state_id,
-            moved,
-        );
     }
 
     pub fn break_block(

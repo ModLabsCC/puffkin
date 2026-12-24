@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use puffkin_data::{
     Block, BlockDirection, BlockId, BlockStateId, FacingExt,
-    block_properties::IceCrystalLikeProperties, fluid::Fluid, sound::Sound, sound::SoundCategory,
+    block_properties::IceCrystalLikeProperties, sound::Sound, sound::SoundCategory,
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::{tick::TickPriority, world::BlockFlags};
+use puffkin_world::world::BlockFlags;
 use rand::RngExt;
 
 use crate::block::{
@@ -80,15 +80,6 @@ impl BlockBehaviour for AmethystClusterBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        let props = IceCrystalLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
         WallMountedBlock::get_state_for_neighbor_update(self, args)
     }
 

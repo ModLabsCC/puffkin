@@ -1,5 +1,4 @@
 use puffkin_data::block_properties::ScaffoldingLikeProperties;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::boundingbox::BoundingBox;
@@ -110,15 +109,6 @@ impl BlockBehaviour for ScaffoldingBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        let props = ScaffoldingLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
         args.world.schedule_block_tick(
             args.block,
             *args.position,

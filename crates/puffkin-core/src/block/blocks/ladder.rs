@@ -4,12 +4,10 @@ use crate::block::{
 use crate::entity::EntityBase;
 use puffkin_data::BlockStateId;
 use puffkin_data::block_properties::{Facing, LadderLikeProperties};
-use puffkin_data::fluid::Fluid;
 use puffkin_data::{Block, BlockDirection, FacingExt, HorizontalFacingExt};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockAccessor;
 
 #[puffkin_block("minecraft:ladder")]
@@ -100,14 +98,6 @@ impl BlockBehaviour for LadderBlock {
             )
         {
             return BlockStateId::AIR;
-        }
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
         }
         args.state_id
     }

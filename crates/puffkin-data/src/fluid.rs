@@ -243,7 +243,12 @@ impl FlowingFluidProperties {
         if block_level >= LIQUID_BLOCK_LEVELS {
             return None;
         }
-        let amount = 8 - (block_level % 8) as usize;
+        // Vanilla `LiquidBlock.getFluidState`: every level above 8 is the full falling fluid too.
+        let amount = if block_level >= 8 {
+            8
+        } else {
+            8 - block_level as usize
+        };
         Some(Self {
             level: Level::ALL[amount - 1],
             falling: if block_level >= 8 {
@@ -272,7 +277,7 @@ impl FlowingFluidProperties {
 
 #[cfg(test)]
 mod tests {
-    use super::Fluid;
+    use super::{FlowingFluidProperties, Fluid};
     use crate::Block;
     use crate::block_properties::{BlockProperties, WaterLikeProperties};
 
@@ -289,6 +294,8 @@ mod tests {
                 assert!((state.height - f32::from(amount) / 9.0).abs() < f32::EPSILON);
                 assert_eq!(state.is_source, level == 0);
                 assert_eq!(state.falling, level >= 8);
+                let props = FlowingFluidProperties::from_state_id(id, fluid).unwrap();
+                assert_eq!(props.level as i16 + 1, amount);
                 assert!(!state.is_empty);
                 assert_eq!(
                     state.block_state_id,

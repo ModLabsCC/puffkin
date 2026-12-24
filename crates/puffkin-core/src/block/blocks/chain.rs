@@ -1,12 +1,8 @@
 use crate::block::blocks::weathering_copper::change_over_time;
-use crate::block::{
-    BlockBehaviour, GetStateForNeighborUpdateArgs, OnPlaceArgs, PathComputationType, RandomTickArgs,
-};
+use crate::block::{BlockBehaviour, OnPlaceArgs, PathComputationType, RandomTickArgs};
 use puffkin_data::block_properties::{Axis, IronChainLikeProperties};
-use puffkin_data::fluid::Fluid;
 use puffkin_data::{BlockDirection, BlockState, BlockStateId};
 use puffkin_macros::puffkin_block_from_tag;
-use puffkin_world::tick::TickPriority;
 
 #[puffkin_block_from_tag("minecraft:chains")]
 pub struct ChainBlock;
@@ -22,22 +18,6 @@ impl BlockBehaviour for ChainBlock {
         };
 
         props.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = IronChainLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {

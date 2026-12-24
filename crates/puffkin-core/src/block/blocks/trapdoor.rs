@@ -2,8 +2,8 @@ use crate::block::blocks::redstone::block_receives_redstone_power;
 use crate::block::blocks::weathering_copper::change_over_time;
 use crate::block::registry::BlockActionResult;
 use crate::block::{
-    BlockBehaviour, ExplodeArgs, GetStateForNeighborUpdateArgs, NormalUseArgs,
-    OnNeighborUpdateArgs, OnPlaceArgs, PathComputationType, RandomTickArgs,
+    BlockBehaviour, ExplodeArgs, NormalUseArgs, OnNeighborUpdateArgs, OnPlaceArgs,
+    PathComputationType, RandomTickArgs,
 };
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
@@ -172,22 +172,6 @@ impl BlockBehaviour for TrapDoorBlock {
         trapdoor_props.open = powered;
 
         trapdoor_props.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let trapdoor_props = TrapDoorProperties::from_state_id(args.state_id);
-        if trapdoor_props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {

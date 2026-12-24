@@ -18,14 +18,12 @@ use puffkin_data::BlockStateId;
 use puffkin_data::block_properties::{
     BigDripleafLikeProperties, HorizontalFacing, Tilt, WaterLikeProperties,
 };
-use puffkin_data::fluid::Fluid;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, tag};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 use rand::RngExt;
 
@@ -179,14 +177,6 @@ impl BlockBehaviour for BigDripleafBlock {
             return Block::AIR.default_state.id;
         }
         let props = BigDripleafLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
         if args.direction == BlockDirection::Up
             && args.world.get_block(args.neighbor_position) == &Block::BIG_DRIPLEAF
         {

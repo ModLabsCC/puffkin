@@ -34,7 +34,6 @@ enum UpdateKind {
         /// Direction from the source to the updated block; `None` updates the source itself.
         direction: Option<BlockDirection>,
         source_block: BlockId,
-        include_fluid: bool,
     },
     Shape {
         position: BlockPos,
@@ -237,7 +236,6 @@ pub(super) fn update_neighbors_at(
                 source_position,
                 direction: Some(direction),
                 source_block,
-                include_fluid: true,
             }),
     );
 }
@@ -249,7 +247,6 @@ pub(super) fn update_neighbor(world: &Arc<World>, position: &BlockPos, source_bl
             source_position: *position,
             direction: None,
             source_block: source_block.id,
-            include_fluid: false,
         }),
     );
 }
@@ -323,14 +320,12 @@ fn execute(world: &Arc<World>, kind: UpdateKind) {
         UpdateKind::Neighbor {
             source_position,
             source_block,
-            include_fluid,
             ..
         } => {
             world.execute_neighbor_update(
                 &kind.position(),
                 &source_position,
                 source_block.to_block(),
-                include_fluid,
             );
         }
         UpdateKind::Shape {
@@ -383,7 +378,6 @@ mod tests {
             source_position: BlockPos(Vector3::new(x, 0, 0)),
             direction: None,
             source_block: BlockId::AIR,
-            include_fluid: true,
         }
     }
 

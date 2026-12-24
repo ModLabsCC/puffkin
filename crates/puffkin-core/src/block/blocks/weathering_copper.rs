@@ -7,7 +7,6 @@ use puffkin_data::block_properties::{
 };
 use puffkin_data::block_transformer::{get_next_weathering, get_previous_weathering};
 use puffkin_data::entity::EntityType;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::item::Item;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::tag::{self, Taggable};
@@ -16,16 +15,14 @@ use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::GameMode;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
 use uuid::Uuid;
 
 use crate::block::entities::copper_golem_statue::CopperGolemStatueBlockEntity;
 use crate::block::registry::BlockActionResult;
 use crate::block::{
-    BlockBehaviour, BlockMetadata, GetComparatorOutputArgs, GetStateForNeighborUpdateArgs,
-    NormalUseArgs, OnPlaceArgs, OnStateReplacedArgs, PathComputationType, RandomTickArgs,
-    UseWithItemArgs,
+    BlockBehaviour, BlockMetadata, GetComparatorOutputArgs, NormalUseArgs, OnPlaceArgs,
+    OnStateReplacedArgs, PathComputationType, RandomTickArgs, UseWithItemArgs,
 };
 use crate::entity::EntityBase;
 use crate::entity::passive::copper_golem::CopperGolemEntity;
@@ -419,22 +416,6 @@ impl BlockBehaviour for WeatheringCopperGrateBlock {
         props.to_state_id(args.block)
     }
 
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = MangroveRootsLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
-    }
-
     fn random_tick(&self, args: RandomTickArgs<'_>) {
         change_over_time(args.world, args.position, args.block);
     }
@@ -489,22 +470,6 @@ impl BlockBehaviour for CopperGolemStatueBlock {
         props.facing = args.player.get_entity().get_horizontal_facing().opposite();
         props.waterlogged = args.replacing.water_source();
         props.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = CopperGolemStatueLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {

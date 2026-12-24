@@ -7,7 +7,7 @@ use crate::{
 };
 use puffkin_data::fluid::FlowingFluidProperties;
 use puffkin_data::{
-    Block, BlockDirection, BlockState, BlockStateId,
+    Block, BlockDirection, BlockState,
     damage::DamageType,
     fluid::Fluid,
     tag::{self, Taggable},
@@ -134,16 +134,8 @@ impl FlowingLava {
 }
 
 impl FluidBehaviour for FlowingLava {
-    fn placed(
-        &self,
-        world: &Arc<World>,
-        fluid: &'static Fluid,
-        state_id: BlockStateId,
-        block_pos: &BlockPos,
-        old_state_id: BlockStateId,
-        _notify: bool,
-    ) {
-        if old_state_id != state_id && Self::receive_neighbor_fluids(world, block_pos) {
+    fn placed(&self, world: &Arc<World>, fluid: &'static Fluid, block_pos: &BlockPos) {
+        if Self::receive_neighbor_fluids(world, block_pos) {
             let flow_speed = self.get_flow_speed(world);
             world.schedule_fluid_tick(fluid, *block_pos, flow_speed, TickPriority::Normal);
         }

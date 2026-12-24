@@ -92,10 +92,8 @@ impl World {
         position: &BlockPos,
         source_position: &BlockPos,
         source_block: &Block,
-        include_fluid: bool,
     ) {
         let (block, state_id) = self.get_block_and_state_id(position);
-        let fluid = include_fluid.then(|| Fluid::of_block_state(state_id));
 
         // Build the event only for listeners; this runs for every neighbor update.
         if updater::physics_listeners()
@@ -120,7 +118,7 @@ impl World {
             });
         }
 
-        if let Some(fluid) = fluid
+        if let Some(fluid) = Fluid::from_state_id(state_id)
             && let Some(puffkin_fluid) = self.block_registry.get_puffkin_fluid(fluid.id)
         {
             puffkin_fluid.on_neighbor_update(self, fluid, position, false);

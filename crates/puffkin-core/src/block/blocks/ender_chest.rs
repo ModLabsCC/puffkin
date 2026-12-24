@@ -3,12 +3,11 @@ use std::sync::Mutex;
 
 use crate::block::entities::ender_chest::EnderChestBlockEntity;
 use crate::block::{
-    BlockBehaviour, GetScreenHandlerFactoryArgs, GetStateForNeighborUpdateArgs, NormalUseArgs,
-    OnPlaceArgs, OnSyncedBlockEventArgs, PathComputationType, registry::BlockActionResult,
+    BlockBehaviour, GetScreenHandlerFactoryArgs, NormalUseArgs, OnPlaceArgs,
+    OnSyncedBlockEventArgs, PathComputationType, registry::BlockActionResult,
 };
 use crate::world::World;
 use puffkin_data::block_properties::LadderLikeProperties;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::{BlockState, BlockStateId, translation};
 use puffkin_inventory::ViewerCountTracker;
 use puffkin_inventory::{
@@ -20,7 +19,6 @@ use puffkin_inventory::{
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::text::TextComponent;
-use puffkin_world::tick::TickPriority;
 
 pub struct EnderChestScreenFactory {
     pub inventory: Arc<EnderChestInventory>,
@@ -67,22 +65,6 @@ impl BlockBehaviour for EnderChestBlock {
             .opposite();
         props.waterlogged = args.replacing.water_source();
         props.to_state_id(args.block)
-    }
-
-    fn get_state_for_neighbor_update(
-        &self,
-        args: GetStateForNeighborUpdateArgs<'_>,
-    ) -> BlockStateId {
-        let props = LadderLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
-        args.state_id
     }
 
     fn on_synced_block_event(&self, args: OnSyncedBlockEventArgs<'_>) -> bool {

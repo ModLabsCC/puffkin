@@ -2,9 +2,7 @@ use crate::block::{
     BlockBehaviour, BlockMetadata, GetStateForNeighborUpdateArgs, OnPlaceArgs, PathComputationType,
 };
 use puffkin_data::block_properties::MangroveRootsLikeProperties;
-use puffkin_data::fluid::Fluid;
 use puffkin_data::{Block, BlockId, BlockState, BlockStateId};
-use puffkin_world::tick::TickPriority;
 
 pub struct MangroveRootsBlock;
 
@@ -26,14 +24,6 @@ impl BlockBehaviour for MangroveRootsBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let props = MangroveRootsLikeProperties::from_state_id(args.state_id);
-        if props.waterlogged {
-            args.world.schedule_fluid_tick(
-                &Fluid::WATER,
-                *args.position,
-                puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-                TickPriority::Normal,
-            );
-        }
         props.to_state_id(args.block)
     }
 
