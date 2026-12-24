@@ -35,7 +35,7 @@ use rand::RngExt;
 pub struct ComposterBlock;
 
 impl BlockBehaviour for ComposterBlock {
-    fn placed(&self, args: PlacedArgs<'_>) {
+    fn on_state_placed(&self, args: PlacedArgs<'_>) {
         if ComposterLikeProperties::from_state_id(args.state_id).level == 7 {
             args.world
                 .schedule_block_tick(args.block, *args.position, 20, TickPriority::Normal);
@@ -80,10 +80,14 @@ impl BlockBehaviour for ComposterBlock {
 
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
         let state_id = args.world.get_block_state_id(args.position);
-        let props = ComposterLikeProperties::from_state_id(state_id);
-        let level = props.level;
-        if level == 7 {
-            self.update_level_composter(args.world, args.position, state_id, args.block, level + 1);
+        let mut props = ComposterLikeProperties::from_state_id(state_id);
+        if props.level == 7 {
+            props.level = 8;
+            args.world.set_block_state(
+                args.position,
+                props.to_state_id(args.block),
+                BlockFlags::NOTIFY_ALL,
+            );
             args.world.play_sound_fine(
                 Sound::BlockComposterReady,
                 SoundCategory::Blocks,
@@ -148,11 +152,8 @@ impl ComposterBlock {
         world.emit_game_event_with_context(
             GameEvent::BlockChange.name(),
             location.to_centered_f64(),
-            &GameEventContext::new(source, None),
+            &GameEventContext::new(source, Some(BlockState::from_id(new_state_id))),
         );
-        if level == 7 {
-            world.schedule_block_tick(block, *location, 20, TickPriority::Normal);
-        }
         new_state_id
     }
 
@@ -188,17 +189,6 @@ impl ComposterBlock {
             1.0,
         );
         empty_state_id
-    }
-
-    pub fn update_level_composter(
-        &self,
-        world: &Arc<World>,
-        location: &BlockPos,
-        state_id: BlockStateId,
-        block: &Block,
-        level: u8,
-    ) {
-        Self::set_level_with_source(None, world, location, state_id, block, level);
     }
 
     #[must_use]

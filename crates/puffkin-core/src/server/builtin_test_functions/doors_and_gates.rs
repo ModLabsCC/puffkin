@@ -7,6 +7,8 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
+use super::doors_trapdoors_gates_variants::place_door;
+
 pub(super) async fn test_doors_trapdoors_fence_gates_redstone(
     test: GameTestContext,
 ) -> GameTestResult<()> {
@@ -23,8 +25,7 @@ pub(super) async fn test_doors_trapdoors_fence_gates_redstone(
     let gate_pos = BlockPos::new(5, 1, 1);
     let gate_power = BlockPos::new(5, 1, 2);
 
-    test.set_block_default(&door_lower, &Block::OAK_DOOR)
-        .await?;
+    place_door(&test, &door_lower, &Block::OAK_DOOR).await?;
     test.set_block_default(&trapdoor_pos, &Block::IRON_TRAPDOOR)
         .await?;
     test.set_block_default(&gate_pos, &Block::OAK_FENCE_GATE)

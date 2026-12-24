@@ -51,17 +51,8 @@ impl PistonBlock {
         can_break: bool,
         piston_dir: BlockDirection,
     ) -> bool {
-        // TODO: more checks
         if state.is_air() {
             return true;
-        }
-        // Vanilla hardcoded them aswell
-        if block == &Block::OBSIDIAN
-            || block == &Block::CRYING_OBSIDIAN
-            || block == &Block::RESPAWN_ANCHOR
-            || block == &Block::REINFORCED_DEEPSLATE
-        {
-            return false;
         }
         if block == &Block::PISTON || block == &Block::STICKY_PISTON {
             let props = PistonProps::from_state_id(state.id);
@@ -512,16 +503,24 @@ fn move_piston(
         )));
     }
 
+    let mut vacated: Vec<BlockPos> = moved_blocks
+        .iter()
+        .copied()
+        .filter(|pos| moved_blocks_map.contains_key(pos))
+        .collect();
+    BlockPos::sort_like_java_hash_set(&mut vacated);
+
     let air_state = Block::AIR.default_state.id;
-    for &pos in moved_blocks_map.keys() {
+    for pos in &vacated {
         world.set_block_state(
-            &pos,
+            pos,
             air_state,
             BlockFlags::NOTIFY_LISTENERS | BlockFlags::UPDATE_KNOWN_SHAPE | BlockFlags::MOVED,
         );
     }
 
-    for (pos, state) in &moved_blocks_map {
+    for pos in &vacated {
+        let state = moved_blocks_map[pos];
         world.block_registry.prepare(
             world,
             pos,
@@ -583,6 +582,29 @@ fn move_piston(
 mod tests {
     use super::PistonBlock;
     use puffkin_data::{Block, BlockDirection};
+
+    #[test]
+    fn immoveable_blocks_are_not_movable() {
+        for block in [
+            &Block::PISTON_HEAD,
+            &Block::OBSIDIAN,
+            &Block::ANVIL,
+            &Block::GRINDSTONE,
+            &Block::LODESTONE,
+        ] {
+            assert!(
+                !PistonBlock::is_movable(
+                    block,
+                    block.default_state,
+                    BlockDirection::North,
+                    true,
+                    BlockDirection::North,
+                ),
+                "{} must not be movable by pistons",
+                block.name
+            );
+        }
+    }
 
     #[test]
     fn blocks_with_block_entities_are_not_movable() {

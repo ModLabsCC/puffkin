@@ -16,7 +16,7 @@ use crate::block::registry::BlockActionResult;
 use crate::block::{
     BlockBehaviour, CanPlaceAtArgs, EmitsRedstonePowerArgs, GetRedstonePowerArgs,
     GetStateForNeighborUpdateArgs, NormalUseArgs, OnNeighborUpdateArgs, OnPlaceArgs,
-    OnStateReplacedArgs, PlacedArgs, PrepareArgs,
+    OnStateReplacedArgs, PlacedArgs, PrepareArgs, is_face_sturdy,
 };
 use crate::world::World;
 
@@ -39,7 +39,7 @@ impl BlockBehaviour for RedstoneWireBlock {
     }
 
     fn placed(&self, args: PlacedArgs<'_>) {
-        update_power_strength(args.world, args.position);
+        update_power_strength(args.world, args.position, args.state_id);
 
         for direction in [BlockDirection::Up, BlockDirection::Down] {
             let neighbor_pos = args.position.offset(direction.to_offset());
@@ -56,7 +56,7 @@ impl BlockBehaviour for RedstoneWireBlock {
                 update_neighbors_at(args.world, &neighbor_pos, &Block::REDSTONE_WIRE);
             }
 
-            update_power_strength(args.world, args.position);
+            update_power_strength(args.world, args.position, args.old_state_id);
             update_neighbors_of_neighboring_wires(args.world, args.position);
         }
     }
@@ -67,7 +67,12 @@ impl BlockBehaviour for RedstoneWireBlock {
     ) -> BlockStateId {
         if args.direction == BlockDirection::Down {
             let (below_block, below_state) = args.world.get_block_and_state(args.neighbor_position);
-            if !can_survive_on(below_block, below_state) {
+            if !can_survive_on(
+                args.world.as_ref(),
+                args.neighbor_position,
+                below_block,
+                below_state,
+            ) {
                 return Block::AIR.default_state.id;
             }
             return args.state_id;
@@ -182,7 +187,8 @@ impl BlockBehaviour for RedstoneWireBlock {
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
         if can_survive(args.world.as_ref(), args.position) {
-            update_power_strength(args.world, args.position);
+            let state_id = args.world.get_block_state_id(args.position);
+            update_power_strength(args.world, args.position, state_id);
         } else {
             args.world
                 .break_block(args.position, None, BlockFlags::NOTIFY_ALL);
@@ -271,26 +277,21 @@ impl BlockBehaviour for RedstoneWireBlock {
     }
 }
 
-pub fn update_power_strength(world: &Arc<World>, pos: &BlockPos) {
-    let (block, state) = world.get_block_and_state(pos);
-    if block != &Block::REDSTONE_WIRE {
-        return;
-    }
-
-    let mut wire = RedstoneWireProperties::from_state_id(state.id);
+/// Recalculates the power of the wire that has or, when it was just removed, had `state_id`.
+fn update_power_strength(world: &Arc<World>, pos: &BlockPos, state_id: BlockStateId) {
+    let mut wire = RedstoneWireProperties::from_state_id(state_id);
     let target_strength = calculate_target_strength(world, pos);
 
     if wire.power != target_strength {
-        wire.power = target_strength;
-        let new_state_id = wire.to_state_id(&Block::REDSTONE_WIRE);
-
-        world.set_block_state(pos, new_state_id, BlockFlags::NOTIFY_LISTENERS);
-
-        let mut to_update = Vec::with_capacity(7);
-        to_update.push(*pos);
-        for direction in BlockDirection::all() {
-            to_update.push(pos.offset(direction.to_offset()));
+        if world.get_block_state_id(pos) == state_id {
+            wire.power = target_strength;
+            let new_state_id = wire.to_state_id(&Block::REDSTONE_WIRE);
+            world.set_block_state(pos, new_state_id, BlockFlags::NOTIFY_LISTENERS);
         }
+
+        let mut to_update = vec![*pos];
+        to_update.extend(BlockDirection::all().map(|direction| pos.offset(direction.to_offset())));
+        BlockPos::sort_like_java_hash_set(&mut to_update);
 
         for block_pos in to_update {
             update_neighbors_at(world, &block_pos, &Block::REDSTONE_WIRE);
@@ -458,11 +459,11 @@ fn get_connecting_side(
     let (relative_block, relative_state) = world.get_block_and_state(&relative_pos);
 
     if can_connect_up {
-        let is_placeable_above =
-            is_trapdoor(relative_block) || can_survive_on(relative_block, relative_state);
+        let is_placeable_above = is_trapdoor(relative_block)
+            || can_survive_on(world, &relative_pos, relative_block, relative_state);
         let (above_block, above_state) = world.get_block_and_state(&relative_pos.up());
         if is_placeable_above && should_connect_to(world, above_block, above_state, None) {
-            if relative_state.is_side_solid(direction.opposite()) {
+            if is_face_sturdy(world, &relative_pos, relative_state, direction.opposite()) {
                 return WireConnection::Up;
             }
             return WireConnection::Side;
@@ -511,11 +512,16 @@ fn is_trapdoor(block: &Block) -> bool {
 fn can_survive(world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
     let below = pos.down();
     let (below_block, below_state) = world.get_block_and_state(&below);
-    can_survive_on(below_block, below_state)
+    can_survive_on(world, &below, below_block, below_state)
 }
 
-fn can_survive_on(relative_block: &Block, relative_state: &BlockState) -> bool {
-    relative_state.is_side_solid(BlockDirection::Up) || relative_block == &Block::HOPPER
+fn can_survive_on(
+    world: &dyn BlockAccessor,
+    below: &BlockPos,
+    block: &Block,
+    state: &BlockState,
+) -> bool {
+    is_face_sturdy(world, below, state, BlockDirection::Up) || block == &Block::HOPPER
 }
 
 #[must_use]

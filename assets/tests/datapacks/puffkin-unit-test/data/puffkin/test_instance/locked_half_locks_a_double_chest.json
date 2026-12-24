@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:locked_half_locks_a_double_chest",
+  "max_ticks": 200,
+  "setup_ticks": 0
+}

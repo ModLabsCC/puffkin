@@ -257,6 +257,7 @@ pub mod resource;
 pub mod resource_or_tag;
 pub mod slot;
 pub mod sound_category;
+pub mod string_representable;
 pub mod style;
 pub mod team_color;
 pub mod time;

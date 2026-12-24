@@ -3,7 +3,10 @@ use std::sync::{Arc, atomic::Ordering};
 use puffkin_data::game_event::GameEvent;
 use puffkin_util::math::position::BlockPos;
 
-use crate::{block::entities::BlockEntity, world::World};
+use crate::{
+    block::{blocks::chests, entities::BlockEntity},
+    world::World,
+};
 
 pub use puffkin_inventory::ViewerCountTracker;
 
@@ -41,6 +44,17 @@ impl ViewerCountTrackerExt for ViewerCountTracker {
             }
 
             entity.on_viewer_count_update(world, position, old, current);
+        }
+    }
+}
+
+/// Lets the container at `position` react at once to somebody who opened or closed it, instead of
+/// in its next tick. Covers both halves of a double chest.
+pub fn update_container_viewers(world: &Arc<World>, position: &BlockPos) {
+    let (block, state_id) = world.get_block_and_state_id(position);
+    for half in chests::halves(world, block, position, state_id) {
+        if let Some(block_entity) = world.get_block_entity(&half) {
+            block_entity.update_viewers(world);
         }
     }
 }

@@ -1,13 +1,18 @@
 use puffkin_data::{
     Block, BlockStateId,
     block_properties::{
-        CrafterLikeProperties, FacingHopper, FurnaceLikeProperties, HopperLikeProperties,
-        Orientation,
+        ChestLikeProperties, ChestType, CrafterLikeProperties, FacingHopper, FurnaceLikeProperties,
+        HopperLikeProperties, HorizontalFacing, Orientation, RedstoneWireLikeProperties,
     },
 };
-use puffkin_gametest::{GameTestContext, GameTestResult};
+use puffkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use puffkin_nbt::NbtCompound;
-use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::{
+    GameMode, Hand,
+    math::{position::BlockPos, vector3::Vector3},
+};
+
+use crate::server::server_test_manager::server_world;
 
 fn hopper_state(facing: FacingHopper, enabled: bool) -> BlockStateId {
     let mut props = HopperLikeProperties::default(&Block::HOPPER);
@@ -394,6 +399,119 @@ pub(super) async fn test_block_entity_replacement(test: GameTestContext) -> Game
     {
         return Err(test.fail_at(&pos, "Waxing removed the statue name"));
     }
+    test.succeed();
+    Ok(())
+}
+
+/// Both halves of a trapped double chest give a signal as soon as somebody opens it.
+pub(super) async fn test_trapped_double_chest_reacts_at_once(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(6, 4, 5).await?;
+    test.build_floor(6, 5, &Block::STONE).await?;
+    let halves = [
+        (BlockPos::new(2, 1, 3), ChestType::Left),
+        (BlockPos::new(3, 1, 3), ChestType::Right),
+    ];
+    for (pos, r#type) in halves {
+        let half = chest_half(&test, &Block::TRAPPED_CHEST, r#type).await?;
+        test.set_block(&pos, half).await?;
+    }
+    let wires = [BlockPos::new(1, 1, 3), BlockPos::new(4, 1, 3)];
+    for wire in &wires {
+        test.set_block_default(wire, &Block::REDSTONE_WIRE).await?;
+    }
+
+    let player = test
+        .spawn_simulated_player(
+            "ChestTester",
+            Vector3::new(2.5, 1.0, 1.5),
+            GameMode::Survival,
+        )
+        .await?;
+    let real_player = server_world(&test)?
+        .get_player_by_id(player.entity_id())
+        .ok_or_else(|| GameTestError::World("Simulated player was not spawned".to_string()))?;
+    player.use_block(&test.absolute_pos(&halves[0].0), Hand::Right)?;
+    for wire in &wires {
+        let power =
+            RedstoneWireLikeProperties::from_state_id(test.block_state_id(wire).await).power;
+        test.assert_true(
+            power == 1,
+            format!("Expected power 1 when opened, got {power}"),
+        )?;
+    }
+    real_player.close_handled_screen();
+    for wire in &wires {
+        let power =
+            RedstoneWireLikeProperties::from_state_id(test.block_state_id(wire).await).power;
+        test.assert_true(
+            power == 0,
+            format!("Expected no power when closed, got {power}"),
+        )?;
+    }
+    test.succeed();
+    Ok(())
+}
+
+/// Half of a double chest that faces the north side of the test.
+async fn chest_half(
+    test: &GameTestContext,
+    block: &Block,
+    r#type: ChestType,
+) -> GameTestResult<BlockStateId> {
+    let mut props = ChestLikeProperties::default(block);
+    props.facing = HorizontalFacing::North;
+    props.r#type = r#type;
+    test.world()
+        .rotate_block_state(props.to_state_id(block), test.placement().rotation())
+        .await
+}
+
+/// Vanilla `ChestBlock.MENU_PROVIDER_COMBINER`: a lock on one half keeps the whole chest shut, and
+/// its loot stays packed.
+pub(super) async fn test_locked_half_locks_a_double_chest(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(5, 4, 5).await?;
+    test.build_floor(5, 5, &Block::STONE).await?;
+
+    let packed_half = BlockPos::new(2, 1, 3);
+    let mut loot = NbtCompound::new();
+    loot.put_string("id", "minecraft:chest".to_string());
+    loot.put_string("LootTable", "minecraft:chests/simple_dungeon".to_string());
+    let left = chest_half(&test, &Block::CHEST, ChestType::Left).await?;
+    test.set_block_with_nbt(&packed_half, left, &loot).await?;
+
+    let mut key = NbtCompound::new();
+    key.put_string("items", "minecraft:stick".to_string());
+    let mut locked = NbtCompound::new();
+    locked.put_string("id", "minecraft:chest".to_string());
+    locked.put_compound("lock", key);
+    let right = chest_half(&test, &Block::CHEST, ChestType::Right).await?;
+    test.set_block_with_nbt(&BlockPos::new(3, 1, 3), right, &locked)
+        .await?;
+
+    let player = test
+        .spawn_simulated_player(
+            "LockTester",
+            Vector3::new(2.5, 1.0, 1.5),
+            GameMode::Survival,
+        )
+        .await?;
+    let real_player = server_world(&test)?
+        .get_player_by_id(player.entity_id())
+        .ok_or_else(|| GameTestError::World("Simulated player was not spawned".to_string()))?;
+    player.use_block(&test.absolute_pos(&packed_half), Hand::Right)?;
+    test.assert_true(
+        !real_player.has_open_container(),
+        "Expected the locked half to keep the chest shut",
+    )?;
+    let nbt = test.block_entity_nbt(&packed_half).await?;
+    test.assert_true(
+        nbt.is_some_and(|nbt| nbt.get_string("LootTable").is_some()),
+        "Expected the loot to stay packed",
+    )?;
     test.succeed();
     Ok(())
 }

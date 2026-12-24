@@ -2,6 +2,7 @@ use crate::generation::proto_chunk::GenerationCache;
 use bitflags::bitflags;
 use puffkin_data::{Block, BlockState, BlockStateId, Mirror, Rotation, chunk::Biome};
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use thiserror::Error;
 
@@ -94,6 +95,11 @@ pub trait BlockAccessor: Send + Sync {
 
     fn get_block_and_state(&self, position: &BlockPos) -> (&'static Block, &'static BlockState);
 
+    /// The collision shapes, relative to `position`, of the block that a piston moves there.
+    fn moving_piston_collision_shapes(&self, _position: &BlockPos) -> Vec<BoundingBox> {
+        Vec::new()
+    }
+
     /// Clips a ray segment against the block and fluid shapes in this accessor.
     fn clip(&self, context: &crate::clip::ClipContext) -> crate::clip::BlockHitResult {
         crate::clip::clip(self, context)
@@ -115,6 +121,10 @@ impl<T: BlockAccessor + ?Sized> BlockAccessor for std::sync::Arc<T> {
 
     fn get_block_and_state(&self, position: &BlockPos) -> (&'static Block, &'static BlockState) {
         (**self).get_block_and_state(position)
+    }
+
+    fn moving_piston_collision_shapes(&self, position: &BlockPos) -> Vec<BoundingBox> {
+        (**self).moving_piston_collision_shapes(position)
     }
 
     fn clip(&self, context: &crate::clip::ClipContext) -> crate::clip::BlockHitResult {

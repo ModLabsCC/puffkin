@@ -7,7 +7,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use std::any::Any;
 use std::sync::RwLock;
-use std::sync::atomic::Ordering;
 use std::{array::from_fn, sync::Arc};
 
 use crate::block::entities::BlockEntity;
@@ -83,6 +82,10 @@ impl BlockEntity for ShulkerBoxBlockEntity {
 
     fn tick(&self, world: &Arc<World>) {
         self.update_animation(world);
+        self.update_viewers(world);
+    }
+
+    fn update_viewers(&self, world: &Arc<World>) {
         self.viewers
             .update_viewer_count::<Self>(self, world, &self.position);
     }
@@ -299,11 +302,6 @@ impl ShulkerBoxBlockEntity {
                 }
             }
         }
-    }
-
-    pub fn update_viewers(&self, world: &Arc<World>) {
-        let viewer_count = self.viewers.current.load(Ordering::Relaxed);
-        Self::play_sound(world, &self.position, i32::from(viewer_count));
     }
 
     fn play_sound(world: &World, position: &BlockPos, viewer_count: i32) {

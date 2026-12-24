@@ -369,3 +369,52 @@ pub(super) async fn test_sticky_piston_pulls_redstone_block_cuts_power(
         .then_succeed();
     Ok(())
 }
+
+/// A rail and a wire stay on blocks that pistons move, and a rail falls without its block.
+pub(super) async fn test_moving_blocks_support_rails_and_wires(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(5, 6, 5).await?;
+    test.build_floor(5, 5, &Block::STONE).await?;
+    test.set_block(
+        &BlockPos::new(1, 1, 1),
+        piston_state(&Block::STICKY_PISTON, Facing::Up),
+    )
+    .await?;
+    test.set_block_default(&BlockPos::new(1, 2, 1), &Block::STONE)
+        .await?;
+    test.set_block_default(&BlockPos::new(1, 3, 1), &Block::POWERED_RAIL)
+        .await?;
+    test.set_block(
+        &BlockPos::new(3, 3, 3),
+        piston_state(&Block::PISTON, Facing::Down),
+    )
+    .await?;
+    let wire = BlockPos::new(3, 4, 3);
+    test.set_block_default(&wire, &Block::REDSTONE_WIRE).await?;
+
+    let power = [BlockPos::new(1, 1, 2), BlockPos::new(3, 3, 2)];
+    let pushed_rail = BlockPos::new(1, 4, 1);
+    for pos in &power {
+        test.set_block_default(pos, &Block::REDSTONE_BLOCK).await?;
+    }
+    test.start_sequence()
+        .then_idle(6)
+        .then_execute(move |test| async move {
+            test.assert_block_present(&pushed_rail, &Block::POWERED_RAIL)
+                .await?;
+            for pos in &power {
+                test.set_air(pos).await?;
+            }
+            Ok(())
+        })
+        .then_idle(6)
+        .then_execute(move |test| async move {
+            test.assert_block_present(&wire, &Block::REDSTONE_WIRE)
+                .await?;
+            test.assert_block_not_present(&pushed_rail, &Block::POWERED_RAIL)
+                .await
+        })
+        .then_succeed();
+    Ok(())
+}

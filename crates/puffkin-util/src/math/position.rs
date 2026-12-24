@@ -671,6 +671,36 @@ impl BlockPos {
         self.0.squared_distance_to_vec(&other.0)
     }
 
+    /// Java's `Vec3i.hashCode`.
+    const fn java_hash(&self) -> i32 {
+        self.0
+            .z
+            .wrapping_mul(31)
+            .wrapping_add(self.0.y)
+            .wrapping_mul(31)
+            .wrapping_add(self.0.x)
+    }
+
+    /// Sorts distinct positions from the order in which they were added to a Java `HashSet` or
+    /// `HashMap` into the order in which it returns them.
+    ///
+    /// Vanilla updates blocks in this order in some places, and circuits depend on it. A bucket
+    /// with more than eight entries would differ, but blocks near each other never fill one.
+    pub fn sort_like_java_hash_set(positions: &mut [Self]) {
+        const DEFAULT_CAPACITY: usize = 16;
+
+        // The table doubles when it is more than three quarters full.
+        let mut capacity = DEFAULT_CAPACITY;
+        while positions.len() > capacity / 4 * 3 {
+            capacity *= 2;
+        }
+        // Stable, since a bucket keeps the order in which its entries were added.
+        positions.sort_by_key(|pos| {
+            let hash = pos.java_hash().cast_unsigned();
+            (hash ^ (hash >> 16)) as usize & (capacity - 1)
+        });
+    }
+
     /// Calculates the squared distance from this block's center `(x + 0.5, y + 0.5, z + 0.5)` to `(x, y, z)`.
     #[must_use]
     pub fn dist_to_center_sqr(&self, x: f64, y: f64, z: f64) -> f64 {
@@ -891,6 +921,58 @@ mod test {
             ]),
             NbtOps,
             is_error
+        );
+    }
+
+    /// The expected orders come from a `HashSet` in Java 21.
+    #[test]
+    fn sorts_like_a_java_hash_set() {
+        let around = |x, y, z| {
+            let mut positions = [
+                BlockPos::new(x, y, z),
+                BlockPos::new(x, y - 1, z),
+                BlockPos::new(x, y + 1, z),
+                BlockPos::new(x, y, z - 1),
+                BlockPos::new(x, y, z + 1),
+                BlockPos::new(x - 1, y, z),
+                BlockPos::new(x + 1, y, z),
+            ];
+            BlockPos::sort_like_java_hash_set(&mut positions);
+            positions.map(|pos| (pos.0.x, pos.0.y, pos.0.z))
+        };
+        assert_eq!(
+            around(3, -60, 5),
+            [
+                (3, -59, 5),
+                (3, -60, 4),
+                (2, -60, 5),
+                (3, -60, 5),
+                (3, -61, 5),
+                (3, -60, 6),
+                (4, -60, 5),
+            ]
+        );
+        assert_eq!(
+            around(-1000, 70, -2345),
+            [
+                (-1000, 70, -2345),
+                (-1000, 71, -2345),
+                (-1000, 70, -2346),
+                (-1001, 70, -2345),
+                (-1000, 69, -2345),
+                (-1000, 70, -2344),
+                (-999, 70, -2345),
+            ]
+        );
+
+        // Enough entries for the table to grow.
+        let mut row: Vec<_> = (0..20).map(|i| BlockPos::new(i * 5, 64, 0)).collect();
+        BlockPos::sort_like_java_hash_set(&mut row);
+        assert_eq!(
+            row.iter().map(|pos| pos.0.x).collect::<Vec<_>>(),
+            [
+                0, 65, 35, 5, 70, 40, 10, 75, 45, 15, 80, 50, 20, 85, 55, 25, 90, 60, 30, 95
+            ]
         );
     }
 

@@ -1,4 +1,4 @@
-use crate::block::{BonemealArgs, BrokenArgs, PlacedArgs};
+use crate::block::{BonemealArgs, BrokenArgs, PlayerPlacedArgs};
 use puffkin_data::Block;
 use puffkin_data::BlockDirection;
 use puffkin_data::BlockId;
@@ -94,16 +94,13 @@ impl BlockBehaviour for TallPlantBlock {
         )
     }
 
-    fn placed(&self, args: PlacedArgs<'_>) {
+    fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
         let mut tall_plant_props = TallSeagrassLikeProperties::from_state_id(args.state_id);
-        if tall_plant_props.half != DoubleBlockHalf::Lower {
-            return;
-        }
         tall_plant_props.half = DoubleBlockHalf::Upper;
         args.world.set_block_state(
             &args.position.offset(BlockDirection::Up.to_offset()),
             tall_plant_props.to_state_id(args.block),
-            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK,
+            BlockFlags::NOTIFY_ALL,
         );
     }
 

@@ -12,15 +12,25 @@ use puffkin_util::text::TextComponent;
 use puffkin_world::generation::proto_chunk::ProtoChunk;
 use puffkin_world::world::{BlockAccessor, WorldPortalExt};
 
+use crate::block::entities::structure_block::{
+    StructurePlacementSettings, place_structure_template_in_world,
+};
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
 use crate::command::argument_types::argument_type::JavaClientArgumentType;
-use crate::command::argument_types::coordinates::block_pos::BlockPosArgumentType;
+use crate::command::argument_types::coordinates::Coordinates;
+use crate::command::argument_types::coordinates::block_pos::{
+    BlockPosArgumentType, NOT_LOADED_ERROR_TYPE,
+};
+use crate::command::argument_types::core::float::FloatArgumentType;
 use crate::command::argument_types::core::integer::IntegerArgumentType;
 use crate::command::argument_types::identifier::IdentifierArgumentType;
 use crate::command::argument_types::registry_id::RegistryIdArgumentType;
 use crate::command::argument_types::resource_or_tag::{ERROR_UNKNOWN_RESOURCE, STRUCTURE_REGISTRY};
-use crate::command::argument_types::template::TemplateNameArgumentType;
+use crate::command::argument_types::template::{
+    TemplateMirrorArgumentType, TemplateNameArgumentType, TemplateRotationArgumentType,
+};
 use crate::command::context::command_context::CommandContext;
+use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::errors::error_types::CommandErrorType;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
@@ -47,6 +57,10 @@ const PERMISSION: &str = "minecraft:command.place";
 static TEMPLATE_NOT_FOUND: CommandErrorType<1> = CommandErrorType::new(
     translation::java::COMMANDS_PLACE_TEMPLATE_INVALID,
     "commands.place.template.invalid",
+);
+static TEMPLATE_FAILED: CommandErrorType<0> = CommandErrorType::new(
+    translation::java::COMMANDS_PLACE_TEMPLATE_FAILED,
+    "commands.place.template.failed",
 );
 static JIGSAW_FAILED: CommandErrorType<1> = CommandErrorType::new(
     translation::java::COMMANDS_PLACE_JIGSAW_FAILED,
@@ -131,16 +145,23 @@ impl WorldPortalExt for CommandBlockRegistry {
     }
 }
 
-struct PlaceTemplateExecutor;
+/// The `pos` argument, or where the source is if the command has none.
+fn placement_pos(context: &CommandContext) -> Result<BlockPos, CommandSyntaxError> {
+    if context.get_argument::<Coordinates>("pos").is_err() {
+        return Ok(BlockPos::containing_vec(context.source.position));
+    }
+    BlockPosArgumentType::get_loaded_block_pos(context, "pos")
+}
+
+struct PlaceTemplateExecutor {
+    strict: bool,
+}
 
 impl CommandExecutor for PlaceTemplateExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let template_name = context.get_argument::<String>("template")?.clone();
 
-        let block_pos = BlockPosArgumentType::get_block_pos(context, "pos").unwrap_or_else(|_| {
-            let p = context.source.position;
-            BlockPos::new(p.x as i32, p.y as i32, p.z as i32)
-        });
+        let block_pos = placement_pos(context)?;
 
         let Some(template) =
             puffkin_world::generation::structure::template::get_template(&template_name)
@@ -150,24 +171,24 @@ impl CommandExecutor for PlaceTemplateExecutor {
             );
         };
 
-        let mut placer = WorldBlockPlacer::new(context.world());
-        puffkin_world::generation::structure::template::place_template(
-            &mut placer,
-            &template,
-            block_pos.0,
-            (0, 0),
-            Rotation::None,
-            false,
-            false,
-            &[],
-            None,
-        );
-
-        placer.finalize();
-        context
+        let end = block_pos.0 + template.size;
+        if !context
             .world()
-            .queue_block_updates(&placer.changed_positions);
-        context.world().flush_block_updates();
+            .has_chunks_at(block_pos.0.x, block_pos.0.z, end.x, end.z)
+        {
+            return Err(NOT_LOADED_ERROR_TYPE.create_without_context());
+        }
+
+        let settings = StructurePlacementSettings {
+            rotation: TemplateRotationArgumentType::get(context, "rotation").unwrap_or_default(),
+            mirror: TemplateMirrorArgumentType::get(context, "mirror").unwrap_or_default(),
+            integrity: FloatArgumentType::get(context, "integrity").unwrap_or(1.0),
+            seed: IntegerArgumentType::get(context, "seed").map_or(0, i64::from),
+            strict: self.strict,
+        };
+        if !place_structure_template_in_world(context.world(), &template, block_pos, &settings) {
+            return Err(TEMPLATE_FAILED.create_without_context());
+        }
 
         context.source.send_feedback(
             puffkin_macros::translate_cross!(
@@ -193,10 +214,7 @@ impl CommandExecutor for PlaceJigsawExecutor {
         let target = context.get_argument::<Identifier>("target")?.to_string();
         let max_depth = *context.get_argument::<i32>("max_depth")?;
 
-        let block_pos = BlockPosArgumentType::get_block_pos(context, "pos").unwrap_or_else(|_| {
-            let p = context.source.position;
-            BlockPos::new(p.x as i32, p.y as i32, p.z as i32)
-        });
+        let block_pos = placement_pos(context)?;
 
         let (_piece_count, placer) = {
             let seed = hash_block_pos(block_pos.0.x, block_pos.0.y, block_pos.0.z) as u64;
@@ -291,10 +309,7 @@ impl CommandExecutor for PlaceStructureExecutor {
 
         let structure = Structure::get(&key);
 
-        let block_pos = BlockPosArgumentType::get_block_pos(context, "pos").unwrap_or_else(|_| {
-            let p = context.source.position;
-            BlockPos::new(p.x as i32, p.y as i32, p.z as i32)
-        });
+        let block_pos = placement_pos(context)?;
 
         let seed = hash_block_pos(block_pos.0.x, block_pos.0.y, block_pos.0.z) as u64;
 
@@ -568,10 +583,7 @@ impl CommandExecutor for PlaceFeatureExecutor {
             Feature::Inlined(f) => f.as_ref(),
         };
 
-        let block_pos = BlockPosArgumentType::get_block_pos(context, "pos").unwrap_or_else(|_| {
-            let p = context.source.position;
-            BlockPos::new(p.x as i32, p.y as i32, p.z as i32)
-        });
+        let block_pos = placement_pos(context)?;
 
         let world_gen = context.world().level.world_gen();
         let cx = block_pos.0.x >> 4;
@@ -707,15 +719,30 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
         PermissionDefault::Op(PermissionLvl::Two),
     ));
 
+    let template_seed = argument("seed", IntegerArgumentType::any())
+        .executes(PlaceTemplateExecutor { strict: false })
+        .then(literal("strict").executes(PlaceTemplateExecutor { strict: true }));
+    let template_integrity = argument("integrity", FloatArgumentType::new(0.0, 1.0))
+        .executes(PlaceTemplateExecutor { strict: false })
+        .then(template_seed);
+    let template_mirror = argument("mirror", TemplateMirrorArgumentType)
+        .executes(PlaceTemplateExecutor { strict: false })
+        .then(template_integrity);
+    let template_rotation = argument("rotation", TemplateRotationArgumentType)
+        .executes(PlaceTemplateExecutor { strict: false })
+        .then(template_mirror);
+
     dispatcher.register(
         command("place", DESCRIPTION)
             .requires(PERMISSION)
             .then(
                 literal("template").then(
                     argument("template", TemplateNameArgumentType)
-                        .executes(PlaceTemplateExecutor)
+                        .executes(PlaceTemplateExecutor { strict: false })
                         .then(
-                            argument("pos", BlockPosArgumentType).executes(PlaceTemplateExecutor),
+                            argument("pos", BlockPosArgumentType)
+                                .executes(PlaceTemplateExecutor { strict: false })
+                                .then(template_rotation),
                         ),
                 ),
             )

@@ -11,7 +11,7 @@ use puffkin_world::{
 };
 
 use crate::block::{
-    BlockBehaviour, BrokenArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, PlacedArgs,
+    BlockBehaviour, BrokenArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, PlayerPlacedArgs,
     blocks::plant::{PlantBlockBase, seagrass::supports_seagrass},
 };
 #[puffkin_block("minecraft:tall_seagrass")]
@@ -115,16 +115,13 @@ impl BlockBehaviour for TallSeaGrassBlock {
         args.state_id
     }
 
-    fn placed(&self, args: PlacedArgs<'_>) {
+    fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
         let mut props = TallSeagrassLikeProperties::from_state_id(args.state_id);
-        if props.half != DoubleBlockHalf::Lower {
-            return;
-        }
         props.half = DoubleBlockHalf::Upper;
         args.world.set_block_state(
             &args.position.up(),
             props.to_state_id(args.block),
-            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK,
+            BlockFlags::NOTIFY_ALL,
         );
     }
 

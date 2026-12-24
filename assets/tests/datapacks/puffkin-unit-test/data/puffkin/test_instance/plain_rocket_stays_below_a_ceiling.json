@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:plain_rocket_stays_below_a_ceiling",
+  "max_ticks": 200,
+  "setup_ticks": 0
+}

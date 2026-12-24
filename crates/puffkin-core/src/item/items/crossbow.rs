@@ -537,7 +537,7 @@ impl CrossbowItem {
         let target_y = target_pos.y + f64::from(target.entity_dimension.load().height) / 3.0;
 
         if projectile.item.id == Item::FIREWORK_ROCKET.id {
-            let spawn_y = shooter.get_eye_y() - 0.15;
+            let spawn_y = shooter.get_eye_y() - f64::from(0.15f32);
             let rocket_entity = crate::entity::Entity::new(
                 world.clone(),
                 Vector3::new(mob_pos.x, spawn_y, mob_pos.z),
@@ -732,7 +732,7 @@ impl CrossbowItem {
                 let pos = shooter.pos.load();
                 let rocket_entity = crate::entity::Entity::new(
                     world.clone(),
-                    Vector3::new(pos.x, shooter.get_eye_y() - 0.15, pos.z),
+                    Vector3::new(pos.x, shooter.get_eye_y() - f64::from(0.15f32), pos.z),
                     &puffkin_data::entity::EntityType::FIREWORK_ROCKET,
                 );
                 let rocket =

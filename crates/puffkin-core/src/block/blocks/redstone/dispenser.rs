@@ -866,7 +866,6 @@ impl DispenserBlock {
     fn dispense_firework_rocket(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
         let config = Self::shoot_config(item);
         let launched_stack = item.split(1);
-        let facing = to_normal(ctx.facing);
         let entity = Entity::new(
             ctx.world.clone(),
             Self::dispense_position(ctx, config),
@@ -874,26 +873,7 @@ impl DispenserBlock {
         );
         let rocket = FireworkRocketEntity::new_with_stack(entity, launched_stack);
         rocket.set_shot_at_angle(true);
-
-        // `FireworkRocketEntity` does not expose its inner projectile, so replicate
-        // `ThrownItemEntity::set_velocity` here.
-        let deviation = 0.017_227_5 * f64::from(config.uncertainty);
-        let power = f64::from(config.power);
-        let velocity = Vector3::new(facing.x, facing.y, facing.z)
-            .normalize()
-            .add_raw(
-                triangle(&mut rng(), 0.0, deviation),
-                triangle(&mut rng(), 0.0, deviation),
-                triangle(&mut rng(), 0.0, deviation),
-            )
-            .multiply(power, power, power);
-        let rocket_entity = rocket.get_entity();
-        rocket_entity.set_velocity(velocity);
-        rocket_entity.set_rotation(
-            velocity.x.atan2(velocity.z) as f32 * 57.295_776,
-            velocity.y.atan2(velocity.horizontal_length()) as f32 * 57.295_776,
-        );
-
+        Self::launch_thrown(ctx, &rocket.entity, config);
         ctx.world.spawn_entity(Arc::new(rocket));
     }
 

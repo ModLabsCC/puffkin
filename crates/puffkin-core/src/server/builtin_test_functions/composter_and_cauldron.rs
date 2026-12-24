@@ -67,3 +67,28 @@ pub(super) async fn test_composter_and_cauldron_comparators(
         .then_succeed();
     Ok(())
 }
+
+/// A composter gets ready however it became full, not only after somebody added an item.
+pub(super) async fn test_full_composter_gets_ready(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(3, 3, 3).await?;
+    let composter = BlockPos::new(1, 1, 1);
+    let state = |level| {
+        let mut props = ComposterLikeProperties::default(&Block::COMPOSTER);
+        props.level = level;
+        props.to_state_id(&Block::COMPOSTER)
+    };
+    test.set_block(&composter, state(6)).await?;
+    test.set_block(&composter, state(7)).await?;
+
+    test.start_sequence()
+        .then_idle(15)
+        .then_execute(
+            move |test| async move { test.assert_block_state(&composter, state(7)).await },
+        )
+        .then_idle(10)
+        .then_execute(
+            move |test| async move { test.assert_block_state(&composter, state(8)).await },
+        )
+        .then_succeed();
+    Ok(())
+}

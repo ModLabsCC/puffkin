@@ -375,7 +375,9 @@ use puffkin_world::world::BlockFlags;
 
 use crate::block;
 use crate::block::blocks::bed::BedBlock;
+use crate::block::blocks::chests;
 use crate::block::blocks::straw_bed::StrawBedBlock;
+use crate::block::viewer::update_container_viewers;
 use crate::command::context::command_source::CommandSource;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::{CommandSender, client_suggestions};
@@ -1739,7 +1741,7 @@ impl Player {
         data.and(advancements)
     }
 
-    fn has_open_container(&self) -> bool {
+    pub(crate) fn has_open_container(&self) -> bool {
         !self
             .current_screen_handler
             .lock()
@@ -1753,7 +1755,7 @@ impl Player {
     /// Removes the [`Player`] out of the current [`World`].
     pub async fn remove(self: &Arc<Self>) {
         if self.has_open_container() {
-            self.on_handled_screen_closed();
+            self.end_handled_screen();
         }
 
         let vehicle = self.living_entity.entity.get_vehicle();
@@ -3434,6 +3436,19 @@ impl Player {
         };
         event = server.plugin_manager.fire_blocking(&server, event);
         (!event.cancelled).then_some(event.velocity)
+    }
+
+    /// Vanilla `getHandHoldingItemAngle`: from the feet towards the hand that holds `item`.
+    #[must_use]
+    pub fn hand_holding_item_angle(&self, item: &puffkin_data::item::Item) -> Vector3<f64> {
+        const ARM_ANGLE: f32 = 80.0;
+        const ARM_LENGTH: f64 = 0.5;
+        let only_in_off_hand = self.inventory.off_hand_item().item.id == item.id
+            && self.inventory.held_item().item.id != item.id;
+        let on_the_right = (self.config.load().main_hand == Hand::Right) != only_in_off_hand;
+        let angle = if on_the_right { ARM_ANGLE } else { -ARM_ANGLE };
+        let yaw = self.get_entity().yaw.load() + angle;
+        Vector3::rotation_vector(0.0, f64::from(yaw)) * ARM_LENGTH
     }
 
     /// Vanilla `hurtMarked` send: `PlayerVelocityEvent`, then watchers and the own client.
@@ -8656,6 +8671,16 @@ impl Player {
     }
 
     pub fn on_handled_screen_closed(&self) {
+        let container_pos = self.open_container_pos.load();
+        self.end_handled_screen();
+        if let Some(pos) = container_pos {
+            update_container_viewers(&self.world(), &pos);
+        }
+    }
+
+    /// Ends the open screen of a player who leaves. This happens outside the tick, so the
+    /// container only notices in its own next tick.
+    pub(crate) fn end_handled_screen(&self) {
         // Also restores the outer screen when a plugin handler panics.
         struct ClosingScreen<'a>(&'a AtomicUsize, usize);
         impl Drop for ClosingScreen<'_> {
@@ -8780,41 +8805,63 @@ impl Player {
         }
     }
 
+    /// Vanilla `BaseContainerBlockEntity.sendChestLockedNotifications`. The sound comes from the
+    /// middle of a double chest.
+    fn send_chest_locked_notifications(
+        &self,
+        containers: &[BlockPos],
+        display_name: TextComponent,
+    ) {
+        self.send_system_message_raw(
+            &TextComponent::translate("container.isLocked", [display_name]),
+            true,
+        );
+        let sum = containers
+            .iter()
+            .fold(Vector3::default(), |sum: Vector3<f64>, pos| {
+                sum + pos.to_centered_f64()
+            });
+        self.world().play_sound(
+            puffkin_data::sound::Sound::BlockChestLocked,
+            puffkin_data::sound::SoundCategory::Blocks,
+            &(sum * (1.0 / containers.len() as f64)),
+        );
+    }
+
     pub fn open_handled_screen(
         &self,
         screen_handler_factory: &dyn ScreenHandlerFactory,
         block_pos: Option<BlockPos>,
     ) -> Option<u8> {
-        let custom_name = block_pos
-            .and_then(|pos| self.world().get_block_entity(&pos))
-            .and_then(|be| be.get_custom_name());
-        let display_name = custom_name.unwrap_or_else(|| screen_handler_factory.get_display_name());
-
-        if let Some(pos) = block_pos
-            && let Some(be) = self.world().get_block_entity(&pos)
-            && let Some(lock) = be.get_lock()
-            && self.gamemode.load() != GameMode::Spectator
-            && !crate::block::entities::can_unlock(&lock, self.inventory.held_item())
-        {
-            self.send_system_message_raw(
-                &TextComponent::translate("container.isLocked", [display_name]),
-                true,
-            );
-            self.world().play_sound(
-                puffkin_data::sound::Sound::BlockChestLocked,
-                puffkin_data::sound::SoundCategory::Blocks,
-                &pos.to_centered_f64(),
-            );
-            return None;
-        }
+        let world = self.world();
+        let containers = block_pos.map_or_else(Vec::new, |pos| {
+            let (block, state_id) = world.get_block_and_state_id(&pos);
+            chests::halves(&world, block, &pos, state_id)
+        });
+        let block_entities: Vec<_> = containers
+            .iter()
+            .filter_map(|pos| world.get_block_entity(pos))
+            .collect();
+        let display_name = block_entities
+            .iter()
+            .find_map(|be| be.get_custom_name())
+            .unwrap_or_else(|| screen_handler_factory.get_display_name());
 
         if !self.close_open_screens() {
             return None;
         }
 
-        let world = self.world();
-
         self.increment_screen_handler_sync_id();
+
+        if self.gamemode.load() != GameMode::Spectator
+            && block_entities
+                .iter()
+                .filter_map(|be| be.get_lock())
+                .any(|lock| !crate::block::entities::can_unlock(&lock, self.inventory.held_item()))
+        {
+            self.send_chest_locked_notifications(&containers, display_name);
+            return None;
+        }
 
         if let Some(screen_handler) = screen_handler_factory.create_screen_handler(
             self.screen_handler_sync_id.load(Ordering::Relaxed),
@@ -8875,6 +8922,9 @@ impl Player {
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = screen_handler;
             self.open_container_pos.store(block_pos);
             self.open_container_block.store(block);
+            if let Some(pos) = block_pos {
+                update_container_viewers(&world, &pos);
+            }
             Some(sync_id)
         } else {
             if self.is_spectator() {

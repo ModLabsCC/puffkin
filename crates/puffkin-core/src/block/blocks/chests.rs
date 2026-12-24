@@ -30,6 +30,7 @@ use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
 use std::sync::Mutex;
 
+use crate::block::entities::can_unlock;
 use crate::block::{
     BlockBehaviour, BrokenArgs, EmitsRedstonePowerArgs, GetComparatorOutputArgs,
     GetRedstonePowerArgs, GetScreenHandlerFactoryArgs, GetStateForNeighborUpdateArgs,
@@ -45,8 +46,6 @@ use crate::world::World;
 use crate::world::loot::{LootContextParameters, generate_loot_from_handle};
 use puffkin_data::BlockState;
 
-// TODO vanilla `BaseContainerBlockEntity.canOpen`: the `lock` component, with `container.isLocked` and the
-// `CHEST_LOCKED` sound on a failed open.
 struct ChestScreenFactory {
     inventory: Arc<dyn Inventory>,
     loot_pending: bool,
@@ -172,6 +171,28 @@ pub(crate) fn connected_half(
         props.r#type.opposite(),
     )?;
     Some(position.offset(direction.to_offset()))
+}
+
+/// `position`, together with the other half if a double chest is there, in the order of vanilla's
+/// `CompoundContainer`.
+pub(crate) fn halves(
+    world: &World,
+    block: &Block,
+    position: &BlockPos,
+    state_id: BlockStateId,
+) -> Vec<BlockPos> {
+    if block != &Block::CHEST
+        && block != &Block::TRAPPED_CHEST
+        && !block.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS)
+    {
+        return vec![*position];
+    }
+    let props = ChestLikeProperties::from_state_id(state_id);
+    match connected_half(world, block, position, props) {
+        Some(other) if props.r#type == ChestType::Right => vec![*position, other],
+        Some(other) => vec![other, *position],
+        None => vec![*position],
+    }
 }
 
 /// Vanilla `CompoundContainer` order: the `RIGHT` half comes first.
@@ -353,7 +374,12 @@ fn get_chest_screen_handler_factory(
 
     let second = other_pos.and_then(|other_pos| args.world.get_block_entity(&other_pos));
     // Both halves of a double chest are unpacked at once, like vanilla's CompoundContainer.
-    if args.player.gamemode.load() != GameMode::Spectator {
+    let unlocked = first_chest
+        .iter()
+        .chain(&second)
+        .filter_map(|entity| entity.get_lock())
+        .all(|lock| can_unlock(&lock, args.player.inventory.held_item()));
+    if args.player.gamemode.load() != GameMode::Spectator && unlocked {
         for entity in first_chest.iter().chain(&second) {
             unpack_loot_table(args.world, entity.as_ref(), Some(args.player));
         }
