@@ -49,6 +49,7 @@ use crate::command::commands::data::{
     make_target_arg,
 };
 use crate::command::commands::item::get_slot_item;
+use crate::command::commands::scoreboard::set_score;
 use crate::command::context::command_context::CommandContext;
 use crate::command::context::command_source::{
     ResultValueTaker, ReturnValue, ReturnValueCallable, ReturnValueCallback,
@@ -529,7 +530,7 @@ fn write_stored_score(
     // The command may have removed the objective, vanilla then keeps a score nobody can see.
     if exists {
         for holder in targets {
-            scoreboard.set_score_value(target, &holder.name, &objective.name, value);
+            set_score(scoreboard, target, holder, &objective.name, value);
         }
     }
     Ok(())
@@ -2187,7 +2188,7 @@ mod tests {
     fn resolved_holder(name: &str) -> ResolvedScoreHolder {
         ResolvedScoreHolder {
             name: name.to_string(),
-            display_name: TextComponent::text(name.to_string()),
+            display_name: None,
         }
     }
 

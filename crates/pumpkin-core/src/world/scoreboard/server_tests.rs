@@ -176,6 +176,23 @@ impl Client {
         }
         Ok(changes)
     }
+
+    /// The payloads of one kind of packet that a command sends to the client.
+    async fn payloads_after(
+        &mut self,
+        server: &Arc<Server>,
+        input: &str,
+        id: i32,
+    ) -> Result<Vec<Vec<u8>>, Box<dyn std::error::Error>> {
+        let world = server.worlds.load()[0].clone();
+        run(server, &world, input).map_err(|error| error.message.get_text())?;
+        let mut packets = self.received().await?;
+        packets.retain(|packet| packet.id == id);
+        Ok(packets
+            .iter()
+            .map(|packet| packet.payload.to_vec())
+            .collect())
+    }
 }
 
 /// The objectives and teams a vanilla client holds, from the packets it got. A second
@@ -564,6 +581,154 @@ async fn an_objective_of_another_world_cannot_be_added_again() -> TestResult {
         serde_json::to_value(error.message)?["translate"],
         translation::java::COMMANDS_SCOREBOARD_OBJECTIVES_ADD_DUPLICATE
     );
+    shutdown(&server).await;
+    Ok(())
+}
+
+/// The expected bytes follow vanilla's `ClientboundSetObjectivePacket`.
+#[tokio::test]
+async fn clients_see_each_change_of_an_objective() -> TestResult {
+    const HP: &[u8] = b"\x02hp\x02\x08\0\x02hp";
+    const HEALTH: &[u8] = b"\x02hp\x02\x08\0\x06Health";
+
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let mut client = Client::join(&server, &server.worlds.load()[0], 1)?;
+    let id = CUpdateObjectives::to_id(CURRENT_MC_VERSION);
+    client
+        .payloads_after(&server, "scoreboard objectives add hp dummy", id)
+        .await?;
+
+    let changes: [(&str, Option<[&[u8]; 2]>); 11] = [
+        ("displayname \"hp\"", None),
+        ("rendertype integer", None),
+        ("displayautoupdate false", None),
+        ("rendertype hearts", Some([HP, b"\x01\0"])),
+        ("displayname \"Health\"", Some([HEALTH, b"\x01\0"])),
+        ("displayname \"Health\"", None),
+        ("numberformat blank", Some([HEALTH, b"\x01\x01\0"])),
+        (
+            "numberformat styled {color: 'red'}",
+            Some([HEALTH, b"\x01\x01\x01\x0a\x08\0\x05color\0\x03red\0"]),
+        ),
+        (
+            "numberformat fixed \"x\"",
+            Some([HEALTH, b"\x01\x01\x02\x08\0\x01x"]),
+        ),
+        ("numberformat", Some([HEALTH, b"\x01\0"])),
+        ("displayautoupdate true", Some([HEALTH, b"\x01\0"])),
+    ];
+    for (change, expected) in changes {
+        let input = format!("scoreboard objectives modify hp {change}");
+        let expected: Vec<_> = expected.iter().map(|parts| parts.concat()).collect();
+        let sent = client.payloads_after(&server, &input, id).await?;
+        assert_eq!(sent, expected, "{change}");
+    }
+    shutdown(&server).await;
+    Ok(())
+}
+
+/// The expected bytes follow vanilla's `ClientboundSetScorePacket`.
+#[tokio::test]
+async fn clients_see_the_name_and_number_format_of_a_score() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let mut client = Client::join(&server, &server.worlds.load()[0], 1)?;
+    let id = CUpdateScore::to_id(CURRENT_MC_VERSION);
+    client
+        .payloads_after(&server, "scoreboard objectives add hp dummy", id)
+        .await?;
+
+    let changes: [(&str, Option<&[u8]>); 7] = [
+        // Vanilla creates a missing score with the value 0.
+        ("display name Alex hp", Some(b"\x04Alex\x02hp\0\0\0")),
+        (
+            "display name Alex hp \"A\"",
+            Some(b"\x04Alex\x02hp\0\x01\x08\0\x01A\0"),
+        ),
+        ("display name Alex hp \"A\"", None),
+        (
+            "display numberformat Alex hp blank",
+            Some(b"\x04Alex\x02hp\0\x01\x08\0\x01A\x01\0"),
+        ),
+        (
+            "set Alex hp 5",
+            Some(b"\x04Alex\x02hp\x05\x01\x08\0\x01A\x01\0"),
+        ),
+        ("display name Alex hp", Some(b"\x04Alex\x02hp\x05\0\x01\0")),
+        (
+            "display numberformat Alex hp",
+            Some(b"\x04Alex\x02hp\x05\0\0"),
+        ),
+    ];
+    for (change, expected) in changes {
+        let input = format!("scoreboard players {change}");
+        let sent = client.payloads_after(&server, &input, id).await?;
+        assert_eq!(sent, expected.map(<[u8]>::to_vec).as_slice(), "{change}");
+    }
+    shutdown(&server).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_changed_score_takes_over_the_name_of_an_entity() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let overworld = server.worlds.load()[0].clone();
+    let client = Client::join(&server, &overworld, 1)?;
+    let shown = |entity: &str| {
+        scoreboard(&overworld)
+            .get_score(entity, "pick")
+            .and_then(|score| {
+                score
+                    .display_name
+                    .as_ref()
+                    .map(|name| name.clone().get_text())
+            })
+    };
+    let run_all = |inputs: &[&str]| {
+        inputs.iter().try_for_each(|input| {
+            run(&server, &overworld, input)
+                .map(|_| ())
+                .map_err(|error| error.message.get_text())
+        })
+    };
+
+    run_all(&[
+        "scoreboard objectives add pick trigger",
+        "scoreboard players set player1 pick 1",
+    ])?;
+    assert_eq!(shown("player1"), None);
+    run_all(&[
+        "scoreboard objectives modify pick displayautoupdate true",
+        "scoreboard players enable player1 pick",
+    ])?;
+    // Vanilla waits for the next change of the score.
+    assert_eq!(shown("player1"), None);
+
+    for change in [
+        "scoreboard players set player1 pick 2",
+        "scoreboard players add player1 pick 1",
+        "scoreboard players operation player1 pick = Alex pick",
+        "execute store result score player1 pick run scoreboard players get Alex pick",
+        "execute as player1 run trigger pick set 4",
+    ] {
+        run_all(&[
+            "scoreboard players display name player1 pick \"old\"",
+            "scoreboard players display numberformat player1 pick blank",
+            change,
+        ])?;
+        assert_eq!(shown("player1").as_deref(), Some("player1"), "{change}");
+        let scoreboard = scoreboard(&overworld);
+        let score = scoreboard.get_score("player1", "pick").ok_or(change)?;
+        assert_eq!(score.number_format, Some(NumberFormat::Blank), "{change}");
+        assert_eq!(score.locked, change.contains("trigger"), "{change}");
+    }
+
+    // Alex is only a name, so there is nothing to take over.
+    run_all(&["scoreboard players set Alex pick 5"])?;
+    assert_eq!(shown("Alex"), None);
+    drop(client);
     shutdown(&server).await;
     Ok(())
 }
