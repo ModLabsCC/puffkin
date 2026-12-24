@@ -4,24 +4,23 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use puffkin_data::block_properties::{StructureBlockLikeProperties, StructureblockMode};
-use puffkin_data::{Block, BlockStateId, Mirror, Rotation};
+use puffkin_data::{Block, BlockDirection, BlockStateId, Mirror, Rotation};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::nbt_compress::write_gzip_compound_tag_to_bytes;
 use puffkin_util::math::block_box::BlockBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
-use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
+use puffkin_util::math::vector3::{Axis, Vector3};
+use puffkin_util::random::{RandomImpl, hash_block_pos, legacy_rand::LegacyRand};
 use puffkin_world::generation::structure::template::{
-    BlockPlacer, BlockStateResolver, Palette, PaletteEntry, StructureBlockInfo, StructureTemplate,
-    global_cache,
+    BlockStateResolver, Palette, PaletteEntry, StructureBlockInfo, StructureTemplate, global_cache,
 };
 use puffkin_world::world::BlockFlags;
+use rustc_hash::FxHashSet;
 
 use crate::world::World;
-use crate::world::block_placer::WorldBlockPlacer;
 
-use super::BlockEntity;
+use super::{BlockEntity, block_entity_from_nbt};
 
 const SCAN_CORNER_BLOCKS_RANGE: i32 = 80;
 pub const MAX_OFFSET_PER_AXIS: i32 = 48;
@@ -374,6 +373,8 @@ impl Default for StructurePlacementSettings {
     }
 }
 
+/// Vanilla `StructureTemplate.placeInWorld`, without entities.
+// TODO: waterlog blocks that replace water.
 pub fn place_structure_template_in_world(
     world: &Arc<World>,
     template: &StructureTemplate,
@@ -390,27 +391,47 @@ pub fn place_structure_template_in_world(
     if template.size.x < 1 || template.size.y < 1 || template.size.z < 1 {
         return false;
     }
-    let Some(palette) = template.palettes().first() else {
-        return false;
-    };
-    if palette.blocks().is_empty() {
-        return false;
-    }
 
     let clamped_integrity = if integrity.is_nan() {
         0.0
     } else {
         integrity.clamp(0.0, 1.0)
     };
-    let mut rng = LegacyRand::from_seed(create_structure_seed(seed));
-    let mut placer = WorldBlockPlacer::new(world);
+    // Vanilla makes the loot seeds and the integrity rolls from two generators with one seed.
+    let seed = create_structure_seed(seed);
+    let mut loot_random = LegacyRand::from_seed(seed);
+    let mut settings_random = LegacyRand::from_seed(if clamped_integrity < 1.0 {
+        seed
+    } else {
+        hash_block_pos(origin.0.x, origin.0.y, origin.0.z) as u64
+    });
+
+    let palettes = template.palettes();
+    if palettes.is_empty() {
+        return false;
+    }
+    let palette = &palettes[settings_random.next_bounded_i32(palettes.len() as i32) as usize];
+    if palette.blocks().is_empty() {
+        return false;
+    }
+
+    let skip_side_effects = BlockFlags::UPDATE_KNOWN_SHAPE
+        | BlockFlags::SKIP_DROPS
+        | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK
+        | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK;
+    let flags = if strict {
+        BlockFlags::NOTIFY_LISTENERS | skip_side_effects
+    } else {
+        BlockFlags::NOTIFY_LISTENERS
+    };
     let pivot = Vector3::new(0, 0, 0);
+    let mut placed = Vec::with_capacity(palette.blocks().len());
 
     for block_info in palette.blocks() {
         if block_info.state.name == "minecraft:structure_void" {
             continue;
         }
-        if clamped_integrity < 1.0 && rng.next_f32() > clamped_integrity {
+        if clamped_integrity < 1.0 && settings_random.next_f32() > clamped_integrity {
             continue;
         }
         let Some(resolved_state) = BlockStateResolver::resolve(&block_info.state, rotation, mirror)
@@ -419,56 +440,136 @@ pub fn place_structure_template_in_world(
         };
 
         let rel = StructureTemplate::transform_block_pos(block_info.pos, mirror, rotation, pivot);
-        let world_vec = Vector3::new(origin.0.x + rel.x, origin.0.y + rel.y, origin.0.z + rel.z);
-        let world_pos = BlockPos(world_vec);
-        if !world.is_in_build_limit(world_pos) {
+        let pos = BlockPos(origin.0 + rel);
+        if !world.is_in_build_limit(pos) {
             continue;
         }
 
-        world.remove_block_entity(&world_pos);
-        placer.set_block_state(&world_vec, resolved_state);
+        if block_info.nbt.is_some() {
+            // Gives the block a new block entity even if the same block is there already.
+            world.set_block_state(&pos, Block::BARRIER.default_state.id, skip_side_effects);
+        }
+        if world.set_block_state(&pos, resolved_state.id, flags) == resolved_state.id {
+            continue;
+        }
+        placed.push(pos);
 
         if let Some(template_nbt) = &block_info.nbt {
-            let final_block = Block::from_id(resolved_state.id.to_block_id());
-            let mut placed_nbt = NbtCompound::new();
-            let id = template_nbt
-                .get_string("id")
-                .map_or_else(|| format!("minecraft:{}", final_block.name), str::to_string);
-            placed_nbt.put_string("id", id);
-            placed_nbt.put_int("x", world_vec.x);
-            placed_nbt.put_int("y", world_vec.y);
-            placed_nbt.put_int("z", world_vec.z);
-            for (key, value) in &template_nbt.child_tags {
-                if key.as_ref() != "x" && key.as_ref() != "y" && key.as_ref() != "z" {
-                    placed_nbt.child_tags.insert(key.clone(), value.clone());
-                }
+            let mut nbt = template_nbt.clone();
+            if nbt.get_string("id").is_none() {
+                let block = Block::from_state_id(resolved_state.id);
+                nbt.put_string("id", format!("minecraft:{}", block.name));
             }
-            if placed_nbt.get_string("LootTable").is_some() {
-                placed_nbt.put_long("LootTableSeed", rng.next_i64());
+            nbt.put_int("x", pos.0.x);
+            nbt.put_int("y", pos.0.y);
+            nbt.put_int("z", pos.0.z);
+            if nbt.get_string("LootTable").is_some() {
+                nbt.put_long("LootTableSeed", loot_random.next_i64());
             }
-            placer.add_block_entity(placed_nbt);
+            if let Some(block_entity) = block_entity_from_nbt(&nbt) {
+                world.add_block_entity(block_entity);
+            }
         }
     }
-
-    placer.finalize();
-    for nbt in &placer.block_entity_nbts {
-        if let (Some(x), Some(y), Some(z)) = (nbt.get_int("x"), nbt.get_int("y"), nbt.get_int("z"))
-            && let Some(be) = world.get_block_entity(&BlockPos::new(x, y, z))
-        {
-            world.update_block_entity(&be);
-        }
-    }
-    world.queue_block_updates(&placer.changed_positions);
-    world.flush_block_updates();
 
     if !strict {
-        for (changed_pos, state_id) in &placer.changed_positions {
-            let block = Block::from_state_id(*state_id);
-            world.update_neighbors_at(changed_pos, block, None);
+        update_shape_at_edge(world, &placed, flags);
+        for pos in &placed {
+            let state_id = world.get_block_state_id(pos);
+            let new_state_id = world.update_from_neighbor_shapes(state_id, pos);
+            if new_state_id != state_id {
+                world.set_block_state(pos, new_state_id, flags | BlockFlags::UPDATE_KNOWN_SHAPE);
+            }
+            world.update_neighbors_at(pos, Block::from_state_id(new_state_id), None);
         }
     }
 
     true
+}
+
+/// Vanilla `StructureTemplate.updateShapeAtEdge`: the blocks at the edge of a placed structure and
+/// their neighbours outside of it adapt to each other.
+fn update_shape_at_edge(world: &Arc<World>, placed: &[BlockPos], flags: BlockFlags) {
+    let (Some(min), Some(max)) = (
+        placed.iter().copied().reduce(BlockPos::min),
+        placed.iter().copied().reduce(BlockPos::max),
+    ) else {
+        return;
+    };
+    let filled: FxHashSet<BlockPos> = placed.iter().copied().collect();
+    let update_face = |pos: BlockPos, direction: BlockDirection| {
+        let neighbor_pos = pos.offset(direction.to_offset());
+        let state_id = world.get_block_state_id(&pos);
+        let neighbor_state_id = world.get_block_state_id(&neighbor_pos);
+        let new_state_id = world.block_registry.get_state_for_neighbor_update(
+            world,
+            Block::from_state_id(state_id),
+            state_id,
+            &pos,
+            direction,
+            &neighbor_pos,
+            neighbor_state_id,
+        );
+        if new_state_id != state_id {
+            world.set_block_state(&pos, new_state_id, flags);
+        }
+        let new_neighbor_state_id = world.block_registry.get_state_for_neighbor_update(
+            world,
+            Block::from_state_id(neighbor_state_id),
+            neighbor_state_id,
+            &neighbor_pos,
+            direction.opposite(),
+            &pos,
+            new_state_id,
+        );
+        if new_neighbor_state_id != neighbor_state_id {
+            world.set_block_state(&neighbor_pos, new_neighbor_state_id, flags);
+        }
+    };
+
+    // The order of `DiscreteVoxelShape.forAllFaces`.
+    for (first, second, along, negative, positive) in [
+        (
+            Axis::X,
+            Axis::Y,
+            Axis::Z,
+            BlockDirection::North,
+            BlockDirection::South,
+        ),
+        (
+            Axis::Z,
+            Axis::X,
+            Axis::Y,
+            BlockDirection::Down,
+            BlockDirection::Up,
+        ),
+        (
+            Axis::Y,
+            Axis::Z,
+            Axis::X,
+            BlockDirection::West,
+            BlockDirection::East,
+        ),
+    ] {
+        for a in min.0.get_axis(first)..=max.0.get_axis(first) {
+            for b in min.0.get_axis(second)..=max.0.get_axis(second) {
+                let mut previous = None;
+                for c in min.0.get_axis(along)..=max.0.get_axis(along) + 1 {
+                    let mut pos = Vector3::default();
+                    pos.set_axis(first, a);
+                    pos.set_axis(second, b);
+                    pos.set_axis(along, c);
+                    let current = Some(BlockPos(pos)).filter(|pos| filled.contains(pos));
+                    match (previous, current) {
+                        (None, Some(pos)) => update_face(pos, negative),
+                        (Some(pos), None) => update_face(pos, positive),
+                        _ => {}
+                    }
+                    previous = current;
+                }
+            }
+        }
+    }
 }
 
 /// Computes `(offset, size)` from matching corner positions using vanilla `StructureBlockEntity.detectSize` rules.
