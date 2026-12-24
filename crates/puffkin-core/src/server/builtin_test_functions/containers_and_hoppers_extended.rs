@@ -38,6 +38,26 @@ pub(super) async fn test_hopper_pulls_item_entity_from_above(
     Ok(())
 }
 
+/// Nothing can be sucked in through the block, but the item already lies in the bowl.
+pub(super) async fn test_hopper_takes_an_item_from_its_bowl(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(3, 4, 3).await?;
+    test.build_floor(3, 3, &Block::STONE).await?;
+    let hopper = BlockPos::new(1, 1, 1);
+    test.set_block(&hopper, hopper_state(FacingHopper::Down, true))
+        .await?;
+    test.set_block_default(&BlockPos::new(1, 2, 1), &Block::STONE)
+        .await?;
+    test.spawn_item_at("minecraft:emerald", 1, Vector3::new(1.5, 1.7, 1.5))
+        .await?;
+    test.succeed_when(move |test| async move {
+        test.assert_container_contains_count(&hopper, "minecraft:emerald", 1)
+            .await
+    })?;
+    Ok(())
+}
+
 pub(super) async fn test_hopper_pulls_from_chest_above(
     test: GameTestContext,
 ) -> GameTestResult<()> {

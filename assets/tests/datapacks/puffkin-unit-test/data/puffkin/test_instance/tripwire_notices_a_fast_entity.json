@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:tripwire_notices_a_fast_entity",
+  "max_ticks": 200,
+  "setup_ticks": 0
+}

@@ -5,9 +5,16 @@ use puffkin_data::{
         LightWeightedPressurePlateLikeProperties, NorthRedstone, RedstoneWireLikeProperties,
         SouthRedstone, StonePressurePlateLikeProperties, WestRedstone,
     },
+    entity::EntityType,
 };
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use std::sync::Arc;
+
+use crate::{
+    entity::{Entity, projectile::arrow::ArrowEntity},
+    server::server_test_manager::server_world,
+};
 
 fn ns_wire() -> BlockStateId {
     let mut props = RedstoneWireLikeProperties::default(&Block::REDSTONE_WIRE);
@@ -54,6 +61,55 @@ pub(super) async fn test_oak_button_30_tick_pulse(test: GameTestContext) -> Game
         })
         .then_succeed();
     Ok(())
+}
+
+/// An arrow in the button's block presses it only when it touches the button.
+pub(super) async fn test_arrow_beside_a_button_does_not_press_it(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(3, 5, 3).await?;
+    test.build_floor(3, 3, &Block::STONE).await?;
+    let button = BlockPos::new(1, 1, 1);
+    let mut props = LeverLikeProperties::default(&Block::OAK_BUTTON);
+    props.face = AttachFace::Floor;
+    test.set_block(&button, props.to_state_id(&Block::OAK_BUTTON))
+        .await?;
+    drop_arrow(&test, Vector3::new(1.05, 2.0, 1.05))?;
+    let powered = move |test: GameTestContext| async move {
+        LeverLikeProperties::from_state_id(test.block_state_id(&button).await).powered
+    };
+    test.start_sequence()
+        .then_idle(10)
+        .then_execute(move |test| async move {
+            test.assert_true(
+                !powered(test.clone()).await,
+                "The arrow beside the button pressed it",
+            )?;
+            drop_arrow(&test, Vector3::new(1.5, 2.0, 1.5))
+        })
+        .then_wait_until(move |test| async move {
+            test.assert_true(
+                powered(test.clone()).await,
+                "The arrow on the button did not press it",
+            )
+        })
+        .then_succeed();
+    Ok(())
+}
+
+fn drop_arrow(test: &GameTestContext, position: Vector3<f64>) -> GameTestResult<()> {
+    let world = server_world(test)?;
+    let entity = Entity::new(
+        world.clone(),
+        test.absolute_vec(position),
+        &EntityType::ARROW,
+    );
+    let arrow = ArrowEntity::new(entity, None);
+    arrow.set_velocity(0.0, -1.0, 0.0, 1.0, 0.0);
+    test.assert_true(
+        world.spawn_entity(Arc::new(arrow)),
+        "Could not spawn the arrow",
+    )
 }
 
 pub(super) async fn test_polished_blackstone_button_20_tick_pulse(

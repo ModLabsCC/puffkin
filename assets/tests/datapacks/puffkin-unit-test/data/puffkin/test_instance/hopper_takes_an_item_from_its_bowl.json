@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:hopper_takes_an_item_from_its_bowl",
+  "max_ticks": 200,
+  "setup_ticks": 0
+}
