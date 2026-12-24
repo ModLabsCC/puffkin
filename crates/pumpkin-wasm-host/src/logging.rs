@@ -8,12 +8,13 @@ impl pumpkin::plugin::logging::Host for PluginHostState {
         level: pumpkin::plugin::logging::Level,
         message: String,
     ) -> wasmtime::Result<()> {
+        let name = self.name.as_deref().unwrap_or("plugin");
         match level {
-            pumpkin::plugin::logging::Level::Trace => tracing::trace!("[plugin] {message}"),
-            pumpkin::plugin::logging::Level::Debug => tracing::debug!("[plugin] {message}"),
-            pumpkin::plugin::logging::Level::Info => tracing::info!("[plugin] {message}"),
-            pumpkin::plugin::logging::Level::Warn => tracing::warn!("[plugin] {message}"),
-            pumpkin::plugin::logging::Level::Error => tracing::error!("[plugin] {message}"),
+            pumpkin::plugin::logging::Level::Trace => tracing::trace!("[{name}] {message}"),
+            pumpkin::plugin::logging::Level::Debug => tracing::debug!("[{name}] {message}"),
+            pumpkin::plugin::logging::Level::Info => tracing::info!("[{name}] {message}"),
+            pumpkin::plugin::logging::Level::Warn => tracing::warn!("[{name}] {message}"),
+            pumpkin::plugin::logging::Level::Error => tracing::error!("[{name}] {message}"),
         }
         Ok(())
     }
