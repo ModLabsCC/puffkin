@@ -4266,6 +4266,18 @@ impl LivingEntity {
     pub fn reset_state(&self) {
         self.entity.reset_state();
 
+        // Vanilla `ServerPlayer.restoreFrom`: the new player does not sprint and takes over only
+        // the base values. The client also drops every modifier.
+        self.entity.set_sprinting(false);
+        for instance in self
+            .attributes
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values_mut()
+        {
+            instance.remove_modifiers();
+        }
+
         // Restore to maximum health for this entity type
         let max_health = self.get_max_health();
         self.set_health(max_health);

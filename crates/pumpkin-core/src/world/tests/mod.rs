@@ -139,7 +139,8 @@ use crate::{
     server::Server,
 };
 use pumpkin_data::{packet::clientbound::play::SOUND, sound::Sound};
-use pumpkin_protocol::ser::NetworkReadExt;
+use pumpkin_protocol::{java::client::play::Property, ser::NetworkReadExt};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -193,6 +194,119 @@ async fn java_login_skips_a_departed_player_from_its_snapshot()
     assert_eq!(addition.get_var_int()?.0, 1);
     assert_eq!(addition.get_uuid()?, remaining.gameprofile.id);
     assert!(list_packets.next().is_none());
+    Ok(())
+}
+
+/// What the client was last told about each attribute of its own player.
+fn own_attributes(
+    packets: &[pumpkin_protocol::RawPacket],
+    player: &crate::entity::player::Player,
+) -> Result<HashMap<i32, Property>, Box<dyn std::error::Error>> {
+    use pumpkin_data::packet::CURRENT_MC_VERSION;
+    use pumpkin_protocol::{
+        ServerPacket, java::client::play::CUpdateAttributes, packet::MultiVersionJavaPacket,
+    };
+
+    let mut attributes = HashMap::new();
+    for packet in packets
+        .iter()
+        .filter(|packet| packet.id == CUpdateAttributes::to_id(CURRENT_MC_VERSION))
+    {
+        let update = CUpdateAttributes::read(&mut packet.payload.as_ref(), &CURRENT_MC_VERSION)?;
+        if update.entity_id.0 == player.entity_id() {
+            attributes.extend(update.properties.into_iter().map(|p| (p.id.0, p)));
+        }
+    }
+    Ok(attributes)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn java_join_and_respawn_send_all_attributes() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::entity::{
+        ai::test_support,
+        attributes::{Modifier, ModifierOperation},
+    };
+    use pumpkin_data::{
+        attributes::Attributes, dimension::Dimension, effect::StatusEffect,
+        packet::CURRENT_MC_VERSION, potion::Effect,
+    };
+    use pumpkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};
+
+    const SPEED: i32 = Attributes::MOVEMENT_SPEED.id as i32;
+    const SCALE: i32 = Attributes::SCALE.id as i32;
+
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+
+    let (saved, _saved_peer) = test_support::java_sound_recipient(&server, &world, "Saved")?;
+    saved.living_entity.add_effect(Effect {
+        effect_type: &StatusEffect::SPEED,
+        duration: 600,
+        amplifier: 1,
+        ambient: false,
+        show_particles: true,
+        show_icon: true,
+        blend: false,
+    });
+    saved
+        .living_entity
+        .set_attribute_base(&Attributes::SCALE, 2.0);
+    let mut nbt = NbtCompound::new();
+    saved.living_entity.write_living_nbt(&mut nbt);
+
+    let (player, peer) = test_support::java_sound_recipient(&server, &world, "Rejoining")?;
+    player.living_entity.read_living_nbt_non_mut(&nbt);
+    let client = player.client.java().ok_or("missing Java client")?;
+    let mut decoder = TCPNetworkDecoder::new(tokio::io::BufReader::new(peer));
+
+    let join = async {
+        world
+            .spawn_java_player(&server.basic_config, &player, &server)
+            .await;
+        client.try_send_packet(&CKeepAlive::new(1));
+        Ok(())
+    };
+    let ((), packets) = tokio::try_join!(
+        join,
+        test_support::read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, 1)
+    )?;
+    let attributes = own_attributes(&packets, &player)?;
+    let [speed] = attributes[&SPEED].modifiers.as_slice() else {
+        return Err("expected only the Speed modifier".into());
+    };
+    assert_eq!(speed.id, "minecraft:effect.speed");
+    assert!((speed.amount - 0.4).abs() < 1e-6);
+    assert!((attributes[&SCALE].value - 2.0).abs() < f64::EPSILON);
+
+    // The client keeps only base values on a respawn, so the server must not keep more.
+    player
+        .living_entity
+        .update_attribute(&Attributes::MOVEMENT_SPEED, |speed| {
+            speed.add_or_replace_permanent_modifier(Modifier {
+                id: "test:boost".to_string(),
+                amount: 0.1,
+                operation: ModifierOperation::Add,
+            });
+        });
+    player.set_sprinting(true);
+    let respawn = async {
+        player.respawn().await;
+        client.try_send_packet(&CKeepAlive::new(2));
+        Ok(())
+    };
+    let ((), packets) = tokio::try_join!(
+        respawn,
+        test_support::read_java_packets_through_marker(&mut decoder, CURRENT_MC_VERSION, 2)
+    )?;
+    let attributes = own_attributes(&packets, &player)?;
+    assert!(attributes[&SPEED].modifiers.is_empty());
+    assert!((attributes[&SCALE].value - 2.0).abs() < f64::EPSILON);
+    assert!(!player.living_entity.entity.is_sprinting());
+    let speed = player
+        .living_entity
+        .get_attribute_value(&Attributes::MOVEMENT_SPEED);
+    assert!((speed - 0.1).abs() < 1e-6);
     Ok(())
 }
 
