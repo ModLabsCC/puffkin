@@ -375,6 +375,7 @@ use puffkin_world::world::BlockFlags;
 
 use crate::block;
 use crate::block::blocks::bed::BedBlock;
+use crate::block::blocks::chests;
 use crate::block::blocks::straw_bed::StrawBedBlock;
 use crate::block::viewer::update_container_viewers;
 use crate::command::context::command_source::CommandSource;
@@ -1740,7 +1741,7 @@ impl Player {
         data.and(advancements)
     }
 
-    fn has_open_container(&self) -> bool {
+    pub(crate) fn has_open_container(&self) -> bool {
         !self
             .current_screen_handler
             .lock()
@@ -8804,41 +8805,63 @@ impl Player {
         }
     }
 
+    /// Vanilla `BaseContainerBlockEntity.sendChestLockedNotifications`. The sound comes from the
+    /// middle of a double chest.
+    fn send_chest_locked_notifications(
+        &self,
+        containers: &[BlockPos],
+        display_name: TextComponent,
+    ) {
+        self.send_system_message_raw(
+            &TextComponent::translate("container.isLocked", [display_name]),
+            true,
+        );
+        let sum = containers
+            .iter()
+            .fold(Vector3::default(), |sum: Vector3<f64>, pos| {
+                sum + pos.to_centered_f64()
+            });
+        self.world().play_sound(
+            puffkin_data::sound::Sound::BlockChestLocked,
+            puffkin_data::sound::SoundCategory::Blocks,
+            &(sum * (1.0 / containers.len() as f64)),
+        );
+    }
+
     pub fn open_handled_screen(
         &self,
         screen_handler_factory: &dyn ScreenHandlerFactory,
         block_pos: Option<BlockPos>,
     ) -> Option<u8> {
-        let custom_name = block_pos
-            .and_then(|pos| self.world().get_block_entity(&pos))
-            .and_then(|be| be.get_custom_name());
-        let display_name = custom_name.unwrap_or_else(|| screen_handler_factory.get_display_name());
-
-        if let Some(pos) = block_pos
-            && let Some(be) = self.world().get_block_entity(&pos)
-            && let Some(lock) = be.get_lock()
-            && self.gamemode.load() != GameMode::Spectator
-            && !crate::block::entities::can_unlock(&lock, self.inventory.held_item())
-        {
-            self.send_system_message_raw(
-                &TextComponent::translate("container.isLocked", [display_name]),
-                true,
-            );
-            self.world().play_sound(
-                puffkin_data::sound::Sound::BlockChestLocked,
-                puffkin_data::sound::SoundCategory::Blocks,
-                &pos.to_centered_f64(),
-            );
-            return None;
-        }
+        let world = self.world();
+        let containers = block_pos.map_or_else(Vec::new, |pos| {
+            let (block, state_id) = world.get_block_and_state_id(&pos);
+            chests::halves(&world, block, &pos, state_id)
+        });
+        let block_entities: Vec<_> = containers
+            .iter()
+            .filter_map(|pos| world.get_block_entity(pos))
+            .collect();
+        let display_name = block_entities
+            .iter()
+            .find_map(|be| be.get_custom_name())
+            .unwrap_or_else(|| screen_handler_factory.get_display_name());
 
         if !self.close_open_screens() {
             return None;
         }
 
-        let world = self.world();
-
         self.increment_screen_handler_sync_id();
+
+        if self.gamemode.load() != GameMode::Spectator
+            && block_entities
+                .iter()
+                .filter_map(|be| be.get_lock())
+                .any(|lock| !crate::block::entities::can_unlock(&lock, self.inventory.held_item()))
+        {
+            self.send_chest_locked_notifications(&containers, display_name);
+            return None;
+        }
 
         if let Some(screen_handler) = screen_handler_factory.create_screen_handler(
             self.screen_handler_sync_id.load(Ordering::Relaxed),

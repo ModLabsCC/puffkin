@@ -30,6 +30,7 @@ use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
 use std::sync::Mutex;
 
+use crate::block::entities::can_unlock;
 use crate::block::{
     BlockBehaviour, BrokenArgs, EmitsRedstonePowerArgs, GetComparatorOutputArgs,
     GetRedstonePowerArgs, GetScreenHandlerFactoryArgs, GetStateForNeighborUpdateArgs,
@@ -45,8 +46,6 @@ use crate::world::World;
 use crate::world::loot::{LootContextParameters, generate_loot_from_handle};
 use puffkin_data::BlockState;
 
-// TODO vanilla `BaseContainerBlockEntity.canOpen`: the `lock` component, with `container.isLocked` and the
-// `CHEST_LOCKED` sound on a failed open.
 struct ChestScreenFactory {
     inventory: Arc<dyn Inventory>,
     loot_pending: bool,
@@ -375,7 +374,12 @@ fn get_chest_screen_handler_factory(
 
     let second = other_pos.and_then(|other_pos| args.world.get_block_entity(&other_pos));
     // Both halves of a double chest are unpacked at once, like vanilla's CompoundContainer.
-    if args.player.gamemode.load() != GameMode::Spectator {
+    let unlocked = first_chest
+        .iter()
+        .chain(&second)
+        .filter_map(|entity| entity.get_lock())
+        .all(|lock| can_unlock(&lock, args.player.inventory.held_item()));
+    if args.player.gamemode.load() != GameMode::Spectator && unlocked {
         for entity in first_chest.iter().chain(&second) {
             unpack_loot_table(args.world, entity.as_ref(), Some(args.player));
         }
