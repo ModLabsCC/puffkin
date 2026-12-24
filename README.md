@@ -1,8 +1,8 @@
 # Puffkin
 
-Puffkin is ModLabsCC's private Rust Minecraft server for small SMPs and multi-tenant hosting. It was called Blazekin until 2026-12-24 and is a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) for Minecraft Java 26.4.1. The original source history and [GPLv3 license](LICENSE) are retained. The first changes of our own date to 2026-12-22. Nothing is merged from Pumpkin any more. [UPSTREAM.md](UPSTREAM.md) records the last commit merged and every pull request taken over.
+Puffkin is ModLabsCC's private Rust Minecraft server for small SMPs and multi-tenant hosting. It is a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) for Minecraft Java 26.4.1. The original source history and [GPLv3 license](LICENSE) are retained. The first changes of our own date to 2026-12-22. Nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) records the last commit merged and every pull request taken over.
 
-**Experimental.** Test on disposable copies of worlds. Native and Wasm plugins use an API that started as Pumpkin's. Wasm plugins built for Pumpkin's version of it still load, native ones have to be rebuilt. [Bukkit, Spigot and Paper plugins](#bukkit-plugins) run on the Open Bukkit Layer, without a second server. Folia plugins and plugins that need Paper itself require a Java server such as BlazeFolia.
+**Experimental.** Test on disposable copies of worlds. Native and Wasm plugins have to be built with Puffkin's own [plugin API](crates/puffkin-plugin-api). [Bukkit, Spigot and Paper plugins](#bukkit-plugins) run on the Open Bukkit Layer, without a second server. Folia plugins and plugins that need Paper itself require a Java server such as BlazeFolia.
 
 [Release and hosting checklist](RELEASE_CHECKLIST.md) · [Latest hosting measurements](benchmarks/2026-12-22-hosting.md)
 
@@ -21,7 +21,7 @@ cd "$HOME/puffkin-test"
 ./puffkin --init-settings
 ```
 
-Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. An existing `blazekin.toml` or `pumpkin.toml` stays in use as long as there is no `puffkin.toml`. The server sends no telemetry and does not look for updates. New configs turn server links off. Java-only servers skip Bedrock key discovery.
+Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. The server sends no telemetry and does not look for updates. New configs turn server links off. Java-only servers skip Bedrock key discovery.
 
 ## Hosting behavior
 

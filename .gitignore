@@ -115,8 +115,6 @@ data/*
 
 # project's configurations
 puffkin.toml
-blazekin.toml
-pumpkin.toml
 nethernet-key.der
 .puffkin-server-id
 

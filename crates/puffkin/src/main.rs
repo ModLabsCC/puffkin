@@ -37,6 +37,7 @@ use tracing::warn;
 
 mod banner;
 mod dedicated_server;
+mod former_names;
 mod game_test_server;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod idle_trim;

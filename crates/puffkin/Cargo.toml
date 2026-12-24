@@ -27,6 +27,7 @@ puffkin-profiler.workspace = true
 puffkin-util.workspace = true
 puffkin-world.workspace = true
 
+flate2.workspace = true
 rayon.workspace = true
 clap.workspace = true
 colored.workspace = true

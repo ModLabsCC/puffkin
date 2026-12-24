@@ -20,6 +20,7 @@ pub async fn run(options: DedicatedServerOptions) {
 
     let exec_dir = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
 
+    crate::former_names::rename_settings(&exec_dir);
     let config = PuffkinConfig::load(&exec_dir);
 
     if options.init_settings {
@@ -29,6 +30,8 @@ pub async fn run(options: DedicatedServerOptions) {
     let vanilla_data = VanillaData::load();
 
     puffkin_core::init_logger(&config.advanced);
+
+    crate::former_names::update(exec_dir.clone(), &config).await;
 
     if let Some(target_arg) = options.convert_world {
         let anvil_default = match &config.advanced.world.chunk {

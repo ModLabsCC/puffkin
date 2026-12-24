@@ -3175,6 +3175,7 @@ dependencies = [
  "clap",
  "colored",
  "console-subscriber",
+ "flate2",
  "libc",
  "puffkin-bukkit",
  "puffkin-config",

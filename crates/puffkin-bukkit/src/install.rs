@@ -18,8 +18,6 @@ const RELEASES: &str = "https://github.com/hthoene/open-bukkit-layer/releases/do
 pub const FOLDER: &str = "openbukkit";
 /// Names the version this host installed. A layer without it is the admin's own and stays as it is.
 const MARKER: &str = ".installed-by-puffkin";
-/// The marker's name from before Blazekin became Puffkin.
-const FORMER_MARKER: &str = ".installed-by-blazekin";
 const MAX_DOWNLOAD: usize = 256 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_mins(5);
 
@@ -65,9 +63,7 @@ const fn release() -> Option<(&'static str, &'static str)> {
 
 /// The version this host installed into the layer's folder.
 fn installed_version(layer: &Path) -> Option<String> {
-    [MARKER, FORMER_MARKER]
-        .iter()
-        .find_map(|marker| fs::read_to_string(layer.join(marker)).ok())
+    fs::read_to_string(layer.join(MARKER)).ok()
 }
 
 /// Makes sure the layer is in `plugins`, downloading it when `download` allows.
@@ -225,16 +221,6 @@ mod tests {
         assert_eq!(read("plugin.toml"), "new");
         assert_eq!(read("compat/a.jar"), "a");
         assert_eq!(read(MARKER), VERSION);
-    }
-
-    #[test]
-    fn a_layer_from_before_the_renaming_is_still_known() {
-        let layer = tempfile::tempdir().unwrap();
-        assert_eq!(installed_version(layer.path()), None);
-        fs::write(layer.path().join(FORMER_MARKER), "old").unwrap();
-        assert_eq!(installed_version(layer.path()).as_deref(), Some("old"));
-        fs::write(layer.path().join(MARKER), "new").unwrap();
-        assert_eq!(installed_version(layer.path()).as_deref(), Some("new"));
     }
 
     #[test]

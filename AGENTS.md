@@ -4,7 +4,7 @@ Puffkin is developed entirely with AI. Follow [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Project
 
-Puffkin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from Pumpkin any more. [UPSTREAM.md](UPSTREAM.md) says where it left off. Name new crates `puffkin-*`. The project was called Blazekin until 2026-12-24, and its crates `pumpkin-*`. Both names stay only where credits, or running servers, settings, plugins and worlds from before need them. Minecraft's own pumpkins keep their name too. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
+Puffkin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) says where it left off and lists the former names. Name new crates `puffkin-*`. `crates/puffkin/src/former_names.rs` moves servers from before the renaming over and will be removed. Don't read former names anywhere else. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
 
 Things worth knowing before you start:
 
@@ -61,7 +61,7 @@ If you couldn't check part of a port against vanilla, say which part in the PR.
 
 ## Game data and constants
 
-Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `puffkin-data`, which is generated from the JSON in `assets/`. That JSON came from Pumpkin's Extractor, a Fabric mod that dumps data from the running game. We no longer use it. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
+Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `puffkin-data`, which is generated from the JSON in `assets/`. That JSON came from upstream's extractor, a Fabric mod that dumps data from the running game. We no longer use it. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
 
 - If the value is in `assets/` but not generated yet, extend `tools/puffkin-codegen` and regenerate.
 - If a value is missing from `assets/`, take it from Mojang's [official server jar](#getting-the-source), keep the shape of the JSON that is there, and say in the PR how you got it.
@@ -245,6 +245,6 @@ Find the cause and prove the gain with `puffkin-perf`. [PROFILING.md](PROFILING.
 
 ## GitHub workflow
 
-Work in the private `ModLabsCC/puffkin` repository. Treat Pumpkin as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
+Work in the private `ModLabsCC/puffkin` repository. Treat upstream as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
 
 Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) when opening a PR. Report what changed, checks performed, limitations and any compatibility impact. Do not claim a review, play test or recording that did not happen.

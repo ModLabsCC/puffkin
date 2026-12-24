@@ -30,40 +30,20 @@ fn missing_values_are_written_without_resetting_explicit_settings()
 }
 
 #[test]
-fn a_config_with_a_former_name_stays_in_use() -> Result<(), Box<dyn std::error::Error>> {
+fn an_update_keeps_the_other_values() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    // Each newer name takes over from the older ones
-    for name in ["pumpkin.toml", "blazekin.toml", "puffkin.toml"] {
-        let path = dir.path().join(name);
-        fs::write(&path, format!("default_level_name = \"{name}\"\n"))?;
-
-        let config = PuffkinConfig::load(dir.path());
-        assert_eq!(config.basic.default_level_name, name);
-        assert!(fs::read_to_string(&path)?.contains("allow_nether"));
-        assert_eq!(
-            dir.path().join("puffkin.toml").exists(),
-            name == "puffkin.toml"
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn an_update_keeps_the_file_name_and_the_other_values() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let legacy = dir.path().join("pumpkin.toml");
-    fs::write(&legacy, "default_level_name = \"old\"\n")?;
+    let path = dir.path().join("puffkin.toml");
+    fs::write(&path, "default_level_name = \"old\"\n")?;
 
     PuffkinConfig::update(dir.path(), |config| config.basic.white_list = true)?;
-    assert!(!dir.path().join("puffkin.toml").exists());
     let config = PuffkinConfig::load(dir.path());
     assert!(config.basic.white_list);
     assert_eq!(config.basic.default_level_name, "old");
 
     let invalid = "default_level_name = \"old\"\ntps = \"fast\"\n";
-    fs::write(&legacy, invalid)?;
+    fs::write(&path, invalid)?;
     assert!(PuffkinConfig::update(dir.path(), |config| config.basic.white_list = true).is_err());
-    assert_eq!(fs::read_to_string(&legacy)?, invalid);
+    assert_eq!(fs::read_to_string(&path)?, invalid);
     Ok(())
 }
 

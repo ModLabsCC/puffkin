@@ -112,10 +112,6 @@ impl LoadConfiguration for PuffkinConfig {
         Path::new("puffkin.toml")
     }
 
-    fn get_former_paths() -> &'static [&'static str] {
-        &["blazekin.toml", "pumpkin.toml"]
-    }
-
     fn validate(&self) {
         self.basic.validate();
         self.advanced.validate();
@@ -406,7 +402,7 @@ pub trait LoadConfiguration {
             let _ = fs::create_dir(config_dir);
         }
 
-        let path = Self::resolve_path(config_dir);
+        let path = config_dir.join(Self::get_path());
         let config = if path.exists() {
             let file_content = match fs::read_to_string(&path) {
                 Ok(content) => content,
@@ -492,7 +488,7 @@ pub trait LoadConfiguration {
     where
         Self: Sized + Default + Serialize + for<'de> FromToml<'de>,
     {
-        let path = Self::resolve_path(config_dir);
+        let path = config_dir.join(Self::get_path());
         let (mut config, _, diagnostics) =
             parse_configuration::<Self>(&fs::read_to_string(&path)?, &path);
         // The last line only says what `load` falls back to.
@@ -506,27 +502,8 @@ pub trait LoadConfiguration {
         fs::write(&path, toml::to_string(&config).map_err(io::Error::other)?)
     }
 
-    /// Returns the configuration file that is in use in the config directory.
-    #[must_use]
-    fn resolve_path(config_dir: &Path) -> PathBuf {
-        let path = config_dir.join(Self::get_path());
-        if path.exists() {
-            return path;
-        }
-        // Kept in place, because hosting tools may edit the file under its old name.
-        Self::get_former_paths()
-            .iter()
-            .map(|former| config_dir.join(former))
-            .find(|former| former.exists())
-            .unwrap_or(path)
-    }
-
     /// Returns the path to the configuration file relative to the config directory.
     fn get_path() -> &'static Path;
-
-    /// Returns the former paths, newest first. The first one that exists is used while the file at
-    /// [`Self::get_path`] does not.
-    fn get_former_paths() -> &'static [&'static str];
 
     /// Validates the configuration after loading or merging.
     fn validate(&self);

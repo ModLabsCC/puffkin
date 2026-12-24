@@ -2,6 +2,8 @@
 
 Puffkin, called Blazekin until 2026-12-24, is a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin). Nothing is merged from Pumpkin any more, and there is no `upstream` remote. This file records the last state both projects shared: the last Pumpkin commit, the pull requests Puffkin took over, and what it left behind. It describes 2026-12-24 and is not updated for later Pumpkin changes.
 
+Our crates were called `pumpkin-*` until the same day. A Pumpkin commit that touches `crates/pumpkin-world` belongs in `crates/puffkin-world` here, and so on for every crate, tool and skill. Names that still say Pumpkin are Minecraft's own block and items, and credits and links to the project. Servers from before the renaming are moved over once at their start by `crates/puffkin/src/former_names.rs`, which will be removed after our test servers have started with it.
+
 ## Where we left off
 
 | | Commit | Date |
