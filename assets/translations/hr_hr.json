@@ -1,12 +1,12 @@
 {
-    "commands.pumpkin.version": "Puffkin %s\n",
-    "commands.pumpkin.description": "Omogućuje svima pokretanje brzih \ni učinkovitih Minecraft servera.\n",
-    "commands.pumpkin.minecraft_version": "(Minecraft %s, Protokol %s)\n",
-    "commands.pumpkin.github": "[GitHub Repozitorij]",
-    "commands.pumpkin.website": "[Web-stranica]",
-    "commands.pumpkin.version.hover": "Klikni za kopiranje verzije",
-    "commands.pumpkin.description.hover": "Klikni za kopiranje opisa",
-    "commands.pumpkin.minecraft_version.hover": "Klikni za kopiranje Minecraft verzije",
-    "commands.pumpkin.github.hover": "Klikni za otvaranje repozitorija.",
-    "commands.pumpkin.website.hover": "Klikni za otvaranje stranice."
+    "commands.puffkin.version": "Puffkin %s\n",
+    "commands.puffkin.description": "Omogućuje svima pokretanje brzih \ni učinkovitih Minecraft servera.\n",
+    "commands.puffkin.minecraft_version": "(Minecraft %s, Protokol %s)\n",
+    "commands.puffkin.github": "[GitHub Repozitorij]",
+    "commands.puffkin.website": "[Web-stranica]",
+    "commands.puffkin.version.hover": "Klikni za kopiranje verzije",
+    "commands.puffkin.description.hover": "Klikni za kopiranje opisa",
+    "commands.puffkin.minecraft_version.hover": "Klikni za kopiranje Minecraft verzije",
+    "commands.puffkin.github.hover": "Klikni za otvaranje repozitorija.",
+    "commands.puffkin.website.hover": "Klikni za otvaranje stranice."
 }

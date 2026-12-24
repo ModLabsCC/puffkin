@@ -1,11 +1,11 @@
 //! COMMANDS.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     java::client::play::StringProtoArgBehavior,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::remap::argument_type_id_remap::remap_argument_type_id_for_version;
 use crate::translate::registry::client_lacks_registry;
@@ -53,7 +53,7 @@ enum Properties {
 }
 
 const fn properties(id: i32) -> Properties {
-    use pumpkin_data::command_registry::argument_type as t;
+    use puffkin_data::command_registry::argument_type as t;
     match id {
         t::FLOAT | t::INTEGER => Properties::Range(4),
         t::DOUBLE | t::LONG => Properties::Range(8),
@@ -76,7 +76,7 @@ const fn properties(id: i32) -> Properties {
 /// The string kinds are argument types of their own since 26.4, a property of
 /// `brigadier:string` before.
 const fn string_behavior(id: i32) -> Option<StringProtoArgBehavior> {
-    use pumpkin_data::command_registry::argument_type as t;
+    use puffkin_data::command_registry::argument_type as t;
     match id {
         t::WORD => Some(StringProtoArgBehavior::SingleWord),
         t::QUOTED_STRING => Some(StringProtoArgBehavior::QuotablePhrase),
@@ -87,7 +87,7 @@ const fn string_behavior(id: i32) -> Option<StringProtoArgBehavior> {
 
 /// A suggestion provider's name; a registry id since 26.4.
 const fn suggestion_name(id: i32) -> &'static str {
-    use pumpkin_data::command_registry::suggestion_type as t;
+    use puffkin_data::command_registry::suggestion_type as t;
     match id {
         t::AVAILABLE_SOUNDS => "minecraft:available_sounds",
         t::SUMMONABLE_ENTITIES => "minecraft:summonable_entities",
@@ -159,11 +159,11 @@ pub fn commands_from_current(mut payload: &[u8], version: JavaMinecraftVersion) 
         }
         out.write_u8(flags).ok()?;
         let children = payload
-            .get_list(pumpkin_protocol::ser::NetworkReadExt::get_var_int)
+            .get_list(puffkin_protocol::ser::NetworkReadExt::get_var_int)
             .ok()?;
         out.write_list(
             &children,
-            pumpkin_protocol::ser::NetworkWriteExt::write_var_int,
+            puffkin_protocol::ser::NetworkWriteExt::write_var_int,
         )
         .ok()?;
         if flags & FLAG_HAS_REDIRECT != 0 {
@@ -204,13 +204,13 @@ pub fn commands_from_current(mut payload: &[u8], version: JavaMinecraftVersion) 
 mod tests {
     use crate::reference::ReferenceWrite;
 
-    use pumpkin_protocol::{
+    use puffkin_protocol::{
         ClientPacket,
         java::client::play::{
             ArgumentType, CCommands, ProtoNode, ProtoNodeType, SuggestionProviders,
         },
     };
-    use pumpkin_util::identifier::Identifier;
+    use puffkin_util::identifier::Identifier;
 
     use super::*;
 
@@ -250,7 +250,7 @@ mod tests {
         };
         let mut current = Vec::new();
         CCommands::new(nodes(), VarInt(0))
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         let version = JavaMinecraftVersion::V_1_21_5;
         let mut expected = Vec::new();
@@ -283,7 +283,7 @@ mod tests {
         .into_boxed_slice();
         let mut current = Vec::new();
         CCommands::new(nodes, VarInt(0))
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         current
     }
@@ -371,7 +371,7 @@ mod tests {
         };
         let mut current = Vec::new();
         CCommands::new(nodes(), VarInt(0))
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         let version = JavaMinecraftVersion::V_26_3;
         let mut expected = Vec::new();

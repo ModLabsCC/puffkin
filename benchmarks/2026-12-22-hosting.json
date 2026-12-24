@@ -2,7 +2,7 @@
   "description": "Short local prototype trials on 22 December 2026. See 2026-12-22-hosting.md for build differences and limitations. Probe samples are rounded and include profiling. In long_travel movement starts at 10 s and ends at 55 s, with manual heap trim after 65 s. The three priority probes also trim manually 15 s before the end. Scenario rows have no manual trim.",
   "scenarios": [
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "scenario": "towns",
       "server_cpus": "6-11",
       "bot_cpus": "22-25",
@@ -100,7 +100,7 @@
       "saved_platforms": 8
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "scenario": "explore",
       "server_cpus": "6-11",
       "bot_cpus": "22-25",
@@ -211,7 +211,7 @@
       "restored_peak_mib": 666.05078125
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "scenario": "fleet",
       "server_cpus": "6-11",
       "bot_cpus": "22-25",
@@ -403,7 +403,7 @@
       }
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "scenario": "towns",
       "server_cpus": "0-5",
       "bot_cpus": "18-21",
@@ -501,7 +501,7 @@
       "saved_platforms": 8
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "scenario": "explore",
       "server_cpus": "0-5",
       "bot_cpus": "18-21",
@@ -612,7 +612,7 @@
       "restored_peak_mib": 1758.11328125
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "scenario": "fleet",
       "server_cpus": "0-5",
       "bot_cpus": "18-21",

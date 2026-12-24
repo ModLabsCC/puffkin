@@ -7,7 +7,7 @@ use super::{
     legacy_bytes, read_current,
 };
 use crate::legacy::{LegacyPacket, ids::clientbound::play};
-use pumpkin_protocol::{
+use puffkin_protocol::{
     codec::lp_vector_3d::LpVector3d,
     java::client::play::{
         CEntityPositionSync, CEntityVelocity, CPlayerPosition, CPlayerRotation, CUpdateEntityPos,
@@ -15,7 +15,7 @@ use pumpkin_protocol::{
     },
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::{
+use puffkin_util::{
     math::{pack_degrees, vector3::Vector3},
     version::JavaMinecraftVersion,
 };
@@ -319,10 +319,10 @@ pub fn projectile_power_from_current(
 #[cfg(test)]
 mod tests {
     use crate::legacy::LegacyWrite;
-    use pumpkin_data::{entity::EntityType, packet::CURRENT_MC_VERSION};
-    use pumpkin_protocol::ClientPacket;
-    use pumpkin_protocol::VarInt;
-    use pumpkin_protocol::ser::NetworkWriteExt;
+    use puffkin_data::{entity::EntityType, packet::CURRENT_MC_VERSION};
+    use puffkin_protocol::ClientPacket;
+    use puffkin_protocol::VarInt;
+    use puffkin_protocol::ser::NetworkWriteExt;
 
     use super::*;
 
@@ -507,7 +507,7 @@ mod tests {
             let packet = CEntityVelocity::new(VarInt(7), velocity);
             let mut current = Vec::new();
             packet
-                .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+                .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
                 .unwrap();
             let version = JavaMinecraftVersion::V_1_21_7;
             let mut expected = Vec::new();

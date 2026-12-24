@@ -2,7 +2,7 @@
 
 use std::collections::hash_map::Entry;
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
 };

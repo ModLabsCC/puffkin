@@ -1,12 +1,12 @@
 use crate::legacy::ids::clientbound;
 use crate::legacy::{LegacyPacket, LegacyRead, LegacyWrite, legacy_ids};
 use crate::legacy::{LegacyReadExt, LegacyWriteExt};
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkWriteExt, ReadingError, WritingError},
 };
-use pumpkin_util::math::position::BlockPos;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::math::position::BlockPos;
+use puffkin_util::version::JavaMinecraftVersion;
 use uuid::Uuid;
 
 /// Spawns a painting entity in the world for versions <= 1.18.2.

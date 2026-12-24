@@ -1,17 +1,17 @@
-//! Pre-26.4 encodings from `pumpkin-protocol`'s `java/client/play/entity_position_sync.rs`.
+//! Pre-26.4 encodings from `puffkin-protocol`'s `java/client/play/entity_position_sync.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::VarInt;
-use pumpkin_protocol::java::client::play::CEntityPositionSync;
-use pumpkin_protocol::ser::NetworkWriteExt;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::VarInt;
+use puffkin_protocol::java::client::play::CEntityPositionSync;
+use puffkin_protocol::ser::NetworkWriteExt;
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl LegacyWrite for CEntityPositionSync {
     fn write_legacy(
         &self,
         mut write: impl std::io::Write,
         version: &JavaMinecraftVersion,
-    ) -> Result<(), pumpkin_protocol::ser::WritingError> {
+    ) -> Result<(), puffkin_protocol::ser::WritingError> {
         if *version <= JavaMinecraftVersion::V_1_7_6 {
             write.write_i32_be(self.entity_id.0)?;
         } else {

@@ -1,11 +1,11 @@
 //! Combat: one packet per event since 1.17, events of a single packet before.
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_protocol::{
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::{LegacyWriteExt, ids::clientbound::play};
 
@@ -93,8 +93,8 @@ pub fn kill_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{ClientPacket, java::client::play::CCombatDeath};
-    use pumpkin_util::text::TextComponent;
+    use puffkin_protocol::{ClientPacket, java::client::play::CCombatDeath};
+    use puffkin_util::text::TextComponent;
 
     use super::*;
 

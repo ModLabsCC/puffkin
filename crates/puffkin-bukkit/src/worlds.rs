@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::Ordering},
 };
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::player::Player,
     world::{
         World,
@@ -14,16 +14,16 @@ use pumpkin_core::{
         game_event::GameEventContext,
     },
 };
-use pumpkin_data::{
+use puffkin_data::{
     entity::MobCategory,
     game_rules::{GameRule, GameRuleValue},
 };
-use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_util::{
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::{
     Difficulty,
     math::{boundingbox::BoundingBox, position::BlockPos, vector2::Vector2, vector3::Vector3},
 };
-use pumpkin_world::{
+use puffkin_world::{
     clip::{ClipBlock, ClipContext, ClipFluid},
     level::SyncChunk,
 };

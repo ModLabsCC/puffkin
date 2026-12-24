@@ -72,11 +72,11 @@ RUST_CI_IGNORED_FILES = {
     "typos.toml",
 }
 
-WIT_ROOT = Path("crates/pumpkin-plugin-wit")
+WIT_ROOT = Path("crates/puffkin-plugin-wit")
 # Crates that generate Rust bindings from the WIT files; their dependents follow from the closure.
 WIT_CONSUMER_PACKAGES = {
-    "pumpkin-plugin-api",
-    "pumpkin-wasm-host",
+    "puffkin-plugin-api",
+    "puffkin-wasm-host",
 }
 
 

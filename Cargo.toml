@@ -2,38 +2,37 @@
 resolver = "3"
 members = [
     "crates/puffkin-java-multiversion",
-    "crates/pumpkin",
-    "crates/pumpkin-core",
-    "crates/pumpkin-api-macros",
-    "crates/pumpkin-auth",
+    "crates/puffkin",
+    "crates/puffkin-core",
+    "crates/puffkin-api-macros",
+    "crates/puffkin-auth",
     "crates/puffkin-bukkit",
     "crates/puffkin-jar",
-    "crates/pumpkin-codecs",
-    "crates/pumpkin-command",
-    "crates/pumpkin-config",
-    "crates/pumpkin-data",
-    "crates/pumpkin-datafix",
-    "crates/pumpkin-scheduler",
-    "crates/pumpkin-gametest",
-    "crates/pumpkin-inventory",
-    "crates/pumpkin-macros",
-    "crates/pumpkin-nbt",
-    "crates/pumpkin-native-wit",
-    "crates/pumpkin-native-wit-macro",
-    "crates/pumpkin-plugin-api",
-    "crates/pumpkin-worldgen-api",
-    "crates/pumpkin-worldgen-math",
-    "crates/pumpkin-plugin-runtime",
-    "crates/pumpkin-plugin-utils",
-    "crates/pumpkin-profiler",
-    "crates/pumpkin-protocol",
-    "crates/pumpkin-util",
-    "crates/pumpkin-wasm-host",
-    "crates/pumpkin-world",
-    "tools/pumpkin-codegen",
-    "tools/pumpkin-fuzzer",
-    "tools/pumpkin-headless-client-bot",
-    "tools/pumpkin-perf",
+    "crates/puffkin-codecs",
+    "crates/puffkin-command",
+    "crates/puffkin-config",
+    "crates/puffkin-data",
+    "crates/puffkin-datafix",
+    "crates/puffkin-scheduler",
+    "crates/puffkin-gametest",
+    "crates/puffkin-inventory",
+    "crates/puffkin-macros",
+    "crates/puffkin-nbt",
+    "crates/puffkin-native-wit",
+    "crates/puffkin-native-wit-macro",
+    "crates/puffkin-plugin-api",
+    "crates/puffkin-worldgen-api",
+    "crates/puffkin-worldgen-math",
+    "crates/puffkin-plugin-runtime",
+    "crates/puffkin-profiler",
+    "crates/puffkin-protocol",
+    "crates/puffkin-util",
+    "crates/puffkin-wasm-host",
+    "crates/puffkin-world",
+    "tools/puffkin-codegen",
+    "tools/puffkin-fuzzer",
+    "tools/puffkin-headless-client-bot",
+    "tools/puffkin-perf",
 ]
 
 # [workspace.lints.rust]
@@ -138,19 +137,19 @@ codegen-units = 1
 
 # The big library crates are mostly LLVM work before LTO. Fat LTO re-optimizes everything at the
 # final link, so splitting their own codegen here only speeds up the build.
-[profile.release.package.pumpkin-data]
+[profile.release.package.puffkin-data]
 codegen-units = 16
 
-[profile.release.package.pumpkin-core]
+[profile.release.package.puffkin-core]
 codegen-units = 16
 
-[profile.release.package.pumpkin-world]
+[profile.release.package.puffkin-world]
 codegen-units = 16
 
-[profile.release.package.pumpkin-protocol]
+[profile.release.package.puffkin-protocol]
 codegen-units = 16
 
-[profile.release.package.pumpkin-wasm-host]
+[profile.release.package.puffkin-wasm-host]
 codegen-units = 16
 
 [profile.bench]
@@ -256,29 +255,28 @@ proc-macro2 = { version = "1.0", default-features = false, features = [
     "proc-macro",
 ] }
 puffkin-java-multiversion = { path = "crates/puffkin-java-multiversion", default-features = false }
-pumpkin-auth = { path = "crates/pumpkin-auth", default-features = false }
-pumpkin-codecs = { path = "crates/pumpkin-codecs", default-features = false }
+puffkin-auth = { path = "crates/puffkin-auth", default-features = false }
+puffkin-codecs = { path = "crates/puffkin-codecs", default-features = false }
 puffkin-bukkit = { path = "crates/puffkin-bukkit", default-features = false }
 puffkin-jar = { path = "crates/puffkin-jar", default-features = false }
-pumpkin-command = { path = "crates/pumpkin-command", default-features = false }
-pumpkin-config = { path = "crates/pumpkin-config", default-features = false }
-pumpkin-core = { path = "crates/pumpkin-core", default-features = false }
-pumpkin-data = { path = "crates/pumpkin-data", default-features = false }
-pumpkin-datafix = { path = "crates/pumpkin-datafix", default-features = false }
-pumpkin-gametest = { path = "crates/pumpkin-gametest", default-features = false }
-pumpkin-inventory = { path = "crates/pumpkin-inventory", default-features = false }
-pumpkin-macros = { path = "crates/pumpkin-macros", default-features = false }
-pumpkin-nbt = { path = "crates/pumpkin-nbt", default-features = false }
-pumpkin-native-wit = { path = "crates/pumpkin-native-wit", default-features = false }
-pumpkin-native-wit-macro = { path = "crates/pumpkin-native-wit-macro", default-features = false }
-pumpkin-plugin-api = { path = "crates/pumpkin-plugin-api", default-features = false }
-pumpkin-plugin-runtime = { path = "crates/pumpkin-plugin-runtime", default-features = false }
-pumpkin-protocol = { path = "crates/pumpkin-protocol", default-features = false }
-pumpkin-profiler = { path = "crates/pumpkin-profiler", default-features = false }
-pumpkin-util = { path = "crates/pumpkin-util", default-features = false }
-pumpkin-wasm-host = { path = "crates/pumpkin-wasm-host", default-features = false }
-pumpkin-world = { path = "crates/pumpkin-world", default-features = false }
-pumpkin-worldgen-math = { path = "crates/pumpkin-worldgen-math", default-features = false }
+puffkin-command = { path = "crates/puffkin-command", default-features = false }
+puffkin-config = { path = "crates/puffkin-config", default-features = false }
+puffkin-core = { path = "crates/puffkin-core", default-features = false }
+puffkin-data = { path = "crates/puffkin-data", default-features = false }
+puffkin-datafix = { path = "crates/puffkin-datafix", default-features = false }
+puffkin-gametest = { path = "crates/puffkin-gametest", default-features = false }
+puffkin-inventory = { path = "crates/puffkin-inventory", default-features = false }
+puffkin-macros = { path = "crates/puffkin-macros", default-features = false }
+puffkin-nbt = { path = "crates/puffkin-nbt", default-features = false }
+puffkin-native-wit = { path = "crates/puffkin-native-wit", default-features = false }
+puffkin-native-wit-macro = { path = "crates/puffkin-native-wit-macro", default-features = false }
+puffkin-plugin-runtime = { path = "crates/puffkin-plugin-runtime", default-features = false }
+puffkin-protocol = { path = "crates/puffkin-protocol", default-features = false }
+puffkin-profiler = { path = "crates/puffkin-profiler", default-features = false }
+puffkin-util = { path = "crates/puffkin-util", default-features = false }
+puffkin-wasm-host = { path = "crates/puffkin-wasm-host", default-features = false }
+puffkin-world = { path = "crates/puffkin-world", default-features = false }
+puffkin-worldgen-math = { path = "crates/puffkin-worldgen-math", default-features = false }
 quote = { version = "1.0", default-features = false, features = ["proc-macro"] }
 rand = { version = "0.10.5", default-features = false, features = [
     "std",

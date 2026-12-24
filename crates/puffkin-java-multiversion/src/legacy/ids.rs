@@ -1,9 +1,9 @@
 //! Packet ids of every supported Java version.
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_util::version::JavaMinecraftVersion;
 
-use pumpkin_protocol::ConnectionState;
+use puffkin_protocol::ConnectionState;
 
 #[expect(
     dead_code,

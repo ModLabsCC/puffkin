@@ -1,12 +1,12 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/update_entity_pos_rot.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/update_entity_pos_rot.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::java::client::play::CUpdateEntityPosRot;
-use pumpkin_protocol::{
+use puffkin_protocol::java::client::play::CUpdateEntityPosRot;
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkWriteExt, WritingError},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl LegacyWrite for CUpdateEntityPosRot {
     fn write_legacy(

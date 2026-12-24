@@ -1,13 +1,13 @@
 //! Player spawn info: play LOGIN, RESPAWN and `SET_DEFAULT_SPAWN_POSITION`.
 
 use crate::legacy::LegacyWriteWith;
-use pumpkin_data::{dimension::Dimension, entity::EntityType};
-use pumpkin_protocol::{
+use puffkin_data::{dimension::Dimension, entity::EntityType};
+use puffkin_protocol::{
     ServerPacket,
     java::client::play::{CLogin, CPlayerSpawnPosition, CRespawn, PlayerSpawnData},
     ser::{NetworkReadExt, NetworkReadSliceExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::{known_entities::KnownEntities, registry};
 
@@ -47,7 +47,7 @@ pub fn login_from_current(
     let enabled_respawn_screen = payload.get_bool().ok()?;
     let limited_crafting = payload.get_bool().ok()?;
     let spawn_data =
-        PlayerSpawnData::read(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION).ok()?;
+        PlayerSpawnData::read(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION).ok()?;
     world.enter(&spawn_data);
     let online_mode = payload.get_bool().ok()?;
     let enforce_secure_chat = payload.get_bool().ok()?;
@@ -81,7 +81,7 @@ pub fn respawns_from_current(
     version: JavaMinecraftVersion,
     world: &mut CurrentWorld,
 ) -> Option<Vec<Vec<u8>>> {
-    let packet = CRespawn::read(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION).ok()?;
+    let packet = CRespawn::read(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION).ok()?;
     let spawn = &packet.player_spawn_info;
     let keeps_level = version < JavaMinecraftVersion::V_1_16
         && spawn.dimension.id == world.dimension
@@ -119,7 +119,7 @@ pub fn spawn_position_from_current(
 ) -> Option<Vec<u8>> {
     let dimension = payload.get_str_borrowed().ok()?.to_string();
     let location = payload
-        .get_block_pos(&pumpkin_data::packet::CURRENT_MC_VERSION)
+        .get_block_pos(&puffkin_data::packet::CURRENT_MC_VERSION)
         .ok()?;
     let yaw = payload.get_f32_be().ok()?;
     let pitch = payload.get_f32_be().ok()?;
@@ -132,8 +132,8 @@ pub fn spawn_position_from_current(
 #[cfg(test)]
 mod tests {
     use crate::legacy::LegacyWrite;
-    use pumpkin_protocol::ClientPacket;
-    use pumpkin_protocol::VarInt;
+    use puffkin_protocol::ClientPacket;
+    use puffkin_protocol::VarInt;
 
     use super::*;
 
@@ -151,7 +151,7 @@ mod tests {
             enabled_respawn_screen: true,
             limited_crafting: false,
             spawn_data: PlayerSpawnData::new(
-                pumpkin_data::dimension::Dimension::OVERWORLD,
+                puffkin_data::dimension::Dimension::OVERWORLD,
                 // 26.4 no longer sends the hashed seed
                 0,
                 1,
@@ -167,7 +167,7 @@ mod tests {
         };
         let mut payload = Vec::new();
         packet
-            .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         let mut expected = Vec::new();
         let version = JavaMinecraftVersion::V_1_21_11;
@@ -207,7 +207,7 @@ mod tests {
                 .with_world_name(name);
                 let mut payload = Vec::new();
                 CRespawn::new(spawn, 0)
-                    .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+                    .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
                     .unwrap();
                 out = respawns_from_current(&payload, version, &mut world).unwrap();
             }
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn spawn_position_matches_each_older_layout() {
-        use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
+        use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 
         let packet = || {
             CPlayerSpawnPosition::new(
@@ -254,7 +254,7 @@ mod tests {
         };
         let mut current = Vec::new();
         packet()
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         for version in [
             JavaMinecraftVersion::V_1_21_7,

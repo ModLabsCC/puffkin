@@ -1,17 +1,17 @@
 {
   "revisions": {
-    "blazekin": "e1e4c0db88777fc11991a0b3e4a7ad9933459397",
-    "pumpkin": "c0763a5a3c7e804148ee133fef6ce48b6b2dc11c",
+    "puffkin": "e1e4c0db88777fc11991a0b3e4a7ad9933459397",
+    "upstream": "c0763a5a3c7e804148ee133fef6ce48b6b2dc11c",
     "blazefolia": "dce12849a2a26c4bbd140e5d8ccd860e290b650c"
   },
   "sha256": {
-    "blazekin": "64009549e354926a5f0d9246f47d8b3c6118045af7ede778a7b92499ac436f2d",
-    "pumpkin": "94fee11a833cd199c43789b7d4e7f8dfe09b33425142ced9a0b6660eaeae127a",
+    "puffkin": "64009549e354926a5f0d9246f47d8b3c6118045af7ede778a7b92499ac436f2d",
+    "upstream": "94fee11a833cd199c43789b7d4e7f8dfe09b33425142ced9a0b6660eaeae127a",
     "blazefolia": "49dd585e92aa9644d6af5faf1133431322244d456e39fd293cd8a02888b287c6"
   },
   "final": [
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "players": 5,
       "layout": "spawn",
       "server_cpus": "6,7,8,9,10,11",
@@ -83,7 +83,7 @@
       ]
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "players": 5,
       "layout": "spawn",
       "server_cpus": "0,1,2,3,4,5",
@@ -227,7 +227,7 @@
       ]
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "players": 200,
       "layout": "cluster",
       "server_cpus": "6,7,8,9,10,11",
@@ -708,7 +708,7 @@
       ]
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "players": 200,
       "layout": "cluster",
       "server_cpus": "0,1,2,3,4,5",
@@ -1670,7 +1670,7 @@
       ]
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "players": 24,
       "layout": "isolated",
       "server_cpus": "0-5",
@@ -1799,7 +1799,7 @@
       ]
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "players": 24,
       "layout": "isolated",
       "server_cpus": "6-11",
@@ -3845,7 +3845,7 @@
       "cores": 0.05694933398285079
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "ready_s": [
         0.025217210999926465,
         0.07378005199984727,
@@ -3877,7 +3877,7 @@
       "cores": 0.050952650328767016
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "ready_s": [
         0.02152870800000528,
         0.040504281000039555,
@@ -3911,202 +3911,202 @@
   ],
   "status": [
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 40.02887899991947,
       "status_ms": 40.565654999909384
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 22.35302399981265,
       "status_ms": 25.570869000148377
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 25.772282000161795,
       "status_ms": 26.395352999998067
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 20.644570000058593,
       "status_ms": 21.092579000196565
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 25.748615000111386,
       "status_ms": 26.425451000022804
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 21.201327999960995,
       "status_ms": 25.028936999888174
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 24.060643999973763,
       "status_ms": 32.39000400003533
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 22.411704999967696,
       "status_ms": 22.985227000162922
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 22.941855999988547,
       "status_ms": 23.346865000121397
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 24.30400200000804,
       "status_ms": 25.709791999815934
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 19.865807999849494,
       "status_ms": 23.793685000100595
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 20.31770600001437,
       "status_ms": 20.889429999897402
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 24.85045399998853,
       "status_ms": 25.911681000025055
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 24.99513900011152,
       "status_ms": 25.746248999894306
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 28.311497000004238,
       "status_ms": 28.808179999941785
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 22.84119199998713,
       "status_ms": 27.508495000120092
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 22.026525999990554,
       "status_ms": 22.5054759998784
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 29.9531449998085,
       "status_ms": 30.47387699984938
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 21.100277999948958,
       "status_ms": 28.921879999870725
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 28.584464999994452,
       "status_ms": 29.1463119999662
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 36.991026000123384,
       "status_ms": 37.88101300006019
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 20.403664000241406,
       "status_ms": 23.8451069999428
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 20.09236100002454,
       "status_ms": 20.701588000065385
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 25.918934999936027,
       "status_ms": 26.61268400015615
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 21.9464350002454,
       "status_ms": 26.696227999764233
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 19.6361110001817,
       "status_ms": 20.10825199977262
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 21.368255000197678,
       "status_ms": 22.029300999747647
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 25.60487299979286,
       "status_ms": 28.51407600019229
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 19.12220399981379,
       "status_ms": 25.100550999923144
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 27.591114999722777,
       "status_ms": 28.081034000024374
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 23.889008999958605,
       "status_ms": 24.545548999867606
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 22.168315000271832,
       "status_ms": 25.87645199992039
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 24.59646299985252,
       "status_ms": 25.193901999955415
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 21.161355999993248,
       "status_ms": 28.925644000082684
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 20.17644100033067,
       "status_ms": 24.711935999675916
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 25.42594199985615,
       "status_ms": 25.89964000026157
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 21.962084000278992,
       "status_ms": 22.37183399984133
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 20.564151000144193,
       "status_ms": 27.566863000174635
     },
     {
-      "engine": "blazekin",
+      "engine": "puffkin",
       "log_ms": 20.910206999815273,
       "status_ms": 21.522291000110272
     },
     {
-      "engine": "pumpkin",
+      "engine": "upstream",
       "log_ms": 20.019689000037033,
       "status_ms": 20.591983000031178
     }

@@ -1,0 +1,24 @@
+[package]
+name = "puffkin-gametest"
+version.workspace = true
+description = "Minecraft GameTest framework for Puffkin."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+puffkin-data = { workspace = true, features = ["block"] }
+puffkin-macros.workspace = true
+puffkin-nbt.workspace = true
+puffkin-util.workspace = true
+puffkin-world.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

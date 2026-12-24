@@ -1,7 +1,7 @@
 //! TRANSFER, in configuration and play.
 
-use pumpkin_protocol::ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt};
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// TRANSFER: 26.4 adds a map of properties for the target server. Older clients only get the
 /// host and port.
@@ -19,16 +19,16 @@ pub fn transfer_from_current(mut payload: &[u8], version: JavaMinecraftVersion) 
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{ClientPacket, java::client::play::CTransfer};
+    use puffkin_protocol::{ClientPacket, java::client::play::CTransfer};
 
     use super::*;
 
     #[test]
     fn older_clients_get_host_and_port_only() {
-        let packet = CTransfer::new("example.org", pumpkin_protocol::VarInt(25565));
+        let packet = CTransfer::new("example.org", puffkin_protocol::VarInt(25565));
         let mut current = Vec::new();
         packet
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         let mut expected = Vec::new();
         packet

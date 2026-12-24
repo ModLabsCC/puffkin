@@ -1,6 +1,6 @@
 //! Paletted containers (block states and biomes in chunk sections).
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
 };

@@ -1,12 +1,12 @@
 {
-    "commands.pumpkin.version": "Puffkin %s\n",
-    "commands.pumpkin.description": "Giúp bất cứ ai có thể host một server Minecraft nhanh và mượt.\n",
-    "commands.pumpkin.minecraft_version": "(Minecraft %1$s, Giao thức %2$s)\n",
-    "commands.pumpkin.github": "[Repositorys GitHub]",
-    "commands.pumpkin.website": "[Trang web]",
-    "commands.pumpkin.version.hover": "Click để sao chép phiên bản",
-    "commands.pumpkin.description.hover": "Click để sao chép mô tả",
-    "commands.pumpkin.minecraft_version.hover": "Click để sao chép phiên bản Minecraft",
-    "commands.pumpkin.github.hover": "Click để mở repository.",
-    "commands.pumpkin.website.hover": "Click để mở trang web."
+    "commands.puffkin.version": "Puffkin %s\n",
+    "commands.puffkin.description": "Giúp bất cứ ai có thể host một server Minecraft nhanh và mượt.\n",
+    "commands.puffkin.minecraft_version": "(Minecraft %1$s, Giao thức %2$s)\n",
+    "commands.puffkin.github": "[Repositorys GitHub]",
+    "commands.puffkin.website": "[Trang web]",
+    "commands.puffkin.version.hover": "Click để sao chép phiên bản",
+    "commands.puffkin.description.hover": "Click để sao chép mô tả",
+    "commands.puffkin.minecraft_version.hover": "Click để sao chép phiên bản Minecraft",
+    "commands.puffkin.github.hover": "Click để mở repository.",
+    "commands.puffkin.website.hover": "Click để mở trang web."
 }

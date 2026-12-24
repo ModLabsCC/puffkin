@@ -1,11 +1,11 @@
 //! Recipe displays: `RECIPE_BOOK_ADD`, `PLACE_GHOST_RECIPE`, `UPDATE_RECIPES`.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     codec::item_stack_seralizer::ItemStackSerializer,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::item::write_nested_item;
 use crate::remap::{
@@ -126,7 +126,7 @@ impl Writer {
                 self.var_int(client?)?;
                 let stack = ItemStackSerializer::read_template_with_version(
                     read,
-                    &pumpkin_data::packet::CURRENT_MC_VERSION,
+                    &puffkin_data::packet::CURRENT_MC_VERSION,
                 )
                 .ok()?
                 .to_stack();
@@ -313,7 +313,7 @@ pub fn update_recipes_from_current(
 #[cfg(test)]
 mod tests {
 
-    use pumpkin_protocol::{ClientPacket, java::client::play::CRecipeBookAdd};
+    use puffkin_protocol::{ClientPacket, java::client::play::CRecipeBookAdd};
 
     use super::*;
 
@@ -363,7 +363,7 @@ mod tests {
     fn recipe_book_add_walks_as_1_21_11() {
         let mut payload = Vec::new();
         CRecipeBookAdd::new(false, &[])
-            .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         let out = recipe_book_add_from_current(&payload, JavaMinecraftVersion::V_1_21_11).unwrap();
 

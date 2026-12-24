@@ -4,7 +4,7 @@ Puffkin has a built-in profiler. It says how the server is doing, what uses the 
 
 ## On a running server
 
-All commands need operator level 4 or the permission `pumpkin:command.profiler`.
+All commands need operator level 4 or the permission `puffkin:command.profiler`.
 
 | Command | Result |
 | --- | --- |
@@ -24,12 +24,12 @@ The server also records a profile by itself when ticks take longer than the tick
 
 ## Automated runs
 
-`pumpkin-perf` starts a server binary in a scratch folder with a fresh world, lets bots play a workload and writes the results. The server needs function names, so build it with the `profiling` profile. Its full link-time optimization needs over 30 GB of RAM, so turn that off. Use the same settings for every build you compare.
+`puffkin-perf` starts a server binary in a scratch folder with a fresh world, lets bots play a workload and writes the results. The server needs function names, so build it with the `profiling` profile. Its full link-time optimization needs over 30 GB of RAM, so turn that off. Use the same settings for every build you compare.
 
 ```sh
 export CARGO_PROFILE_PROFILING_LTO=false CARGO_PROFILE_PROFILING_CODEGEN_UNITS=16
-cargo build --profile profiling -p pumpkin
-cargo run --release -p pumpkin-perf -- run \
+cargo build --profile profiling -p puffkin
+cargo run --release -p puffkin-perf -- run \
   --server target/profiling/puffkin --workload mobs
 ```
 
@@ -43,12 +43,12 @@ On Windows the binary is `target/profiling/puffkin.exe`.
 | `mobs` | 300 mobs in a closed arena |
 | `redstone` | 256 observer clocks and 512 hoppers |
 
-The summary goes to stdout. `target/pumpkin-perf/` gets `results.json`, the three report files and the server log. Use `--out` to choose another folder.
+The summary goes to stdout. `target/puffkin-perf/` gets `results.json`, the three report files and the server log. Use `--out` to choose another folder.
 
 To find out whether a change helped, build both versions with the same profile and compare them:
 
 ```sh
-cargo run --release -p pumpkin-perf -- compare \
+cargo run --release -p puffkin-perf -- compare \
   --base ../before/target/profiling/puffkin \
   --candidate target/profiling/puffkin --workload mobs
 ```

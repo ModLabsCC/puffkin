@@ -1,0 +1,61 @@
+[package]
+name = "puffkin-wasm-host"
+version.workspace = true
+description = "WebAssembly plugin host for the Puffkin server."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+puffkin-core.workspace = true
+puffkin-native-wit.workspace = true
+puffkin-plugin-runtime.workspace = true
+tokio = { workspace = true, features = [
+    "fs",
+    "macros",
+    "rt-multi-thread",
+    "sync",
+    "time",
+] }
+tracing.workspace = true
+wasmtime = { workspace = true }
+wasmtime-wasi = { workspace = true }
+wasmtime-wasi-http = { workspace = true }
+
+puffkin-config.workspace = true
+puffkin-data = { workspace = true, features = ["default"] }
+puffkin-inventory.workspace = true
+puffkin-macros.workspace = true
+puffkin-nbt.workspace = true
+puffkin-protocol = { workspace = true, features = ["default"] }
+puffkin-util.workspace = true
+puffkin-world.workspace = true
+bytes.workspace = true
+crossbeam.workspace = true
+flate2.workspace = true
+rustc-hash.workspace = true
+rand.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+time = { workspace = true, features = ["parsing", "macros", "local-offset"] }
+uuid.workspace = true
+wasmparser.workspace = true
+puffkin-auth.workspace = true
+hyper = { workspace = true }
+postcard = { workspace = true }
+serde.workspace = true
+thiserror.workspace = true
+tracing-serde-structured = { workspace = true }
+wasm-encoder.workspace = true
+
+[dev-dependencies]
+wasmtime = { workspace = true, features = ["wat"] }
+tempfile.workspace = true
+wasm-encoder.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

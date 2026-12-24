@@ -1,6 +1,6 @@
 /* This file is generated. Do not edit manually. */
 pub mod argument_type_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static ARGUMENT_TYPE_ID_REMAP_V_26_4_TO_V_26_3: &[u32] = &[
         28, 8, 13, 12, 0, 9, 18, 55, 56, 58, 41, 2, 6, 38, 59, 1, 40, 37, 7, 42, 5, 51, 17, 39, 3,
         15, 34, 35, 14, 4, 54, 53, 52, 20, 21, 23, 22, 24, 25, 26, 27, 5, 5, 47, 36, 45, 48, 29,
@@ -324,7 +324,7 @@ pub mod argument_type_id_remap {
     }
 }
 pub mod attribute_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static ATTRIBUTE_ID_REMAP_V_26_4_TO_V_26_1: &[u32] = &[
         0, 0, 1, 2, 3, 4, 0, 5, 6, 0, 7, 8, 9, 10, 11, 12, 13, 0, 14, 15, 16, 17, 18, 19, 20, 21,
         22, 0, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
@@ -600,7 +600,7 @@ pub mod attribute_id_remap {
     }
 }
 pub mod block_entity_type_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static BLOCK_ENTITY_TYPE_ID_REMAP_V_26_4_TO_V_26_1: &[u32] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
@@ -882,7 +882,7 @@ pub mod block_entity_type_id_remap {
     }
 }
 pub mod block_state_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static BLOCK_STATE_REMAP_V_26_4_TO_V_26_3: &[u16] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -85787,7 +85787,7 @@ pub mod block_state_remap {
     }
 }
 pub mod custom_stat_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static CUSTOM_STAT_ID_REMAP_V_26_4_TO_V_26_2: &[u32] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -86133,7 +86133,7 @@ pub mod custom_stat_id_remap {
     }
 }
 pub mod data_component_type_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static DATA_COMPONENT_TYPE_ID_REMAP_V_26_4_TO_V_26_3: &[u32] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 0, 45, 46,
@@ -86921,7 +86921,7 @@ pub mod data_component_type_id_remap {
     }
 }
 pub mod entity_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static ENTITY_ID_REMAP_V_26_4_TO_V_26_3: &[u16] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -87391,7 +87391,7 @@ pub mod entity_id_remap {
     }
 }
 pub mod item_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static ITEM_ID_REMAP_V_26_4_TO_V_26_3: &[u16] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 559, 818, 801, 545, 5, 809, 791, 545, 558, 365, 560,
         545, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
@@ -130619,7 +130619,7 @@ pub mod item_id_remap {
     }
 }
 pub mod painting_variant_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static PAINTING_VARIANT_ID_REMAP_V_26_4_TO_V_1_18: &[u32] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         17, 17, 17, 17, 25,
@@ -130765,7 +130765,7 @@ pub mod painting_variant_id_remap {
     }
 }
 pub mod particle_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static PARTICLE_ID_REMAP_V_26_4_TO_V_26_3: &[u16] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 104, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
@@ -131185,7 +131185,7 @@ pub mod particle_id_remap {
     }
 }
 pub mod slot_display_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static SLOT_DISPLAY_ID_REMAP_V_26_4_TO_V_1_21_11: &[u32] =
         &[0, 1, 0, 0, 2, 3, 4, 0, 5, 6, 7];
     pub static SLOT_DISPLAY_ID_REMAP_V_26_4_TO_V_1_21_9: &[u32] =
@@ -131380,7 +131380,7 @@ pub mod slot_display_id_remap {
     }
 }
 pub mod sound_id_remap {
-    use pumpkin_util::version::JavaMinecraftVersion;
+    use puffkin_util::version::JavaMinecraftVersion;
     pub static SOUND_ID_REMAP_V_26_4_TO_V_26_3: &[u16] = &[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 30, 34, 47, 50, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,

@@ -1,7 +1,7 @@
 //! `TAG_QUERY`.
 
-use pumpkin_protocol::ser::{NetworkReadExt, NetworkWriteExt};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::ser::{NetworkReadExt, NetworkWriteExt};
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::translate::nbt::write_network_nbt;
 

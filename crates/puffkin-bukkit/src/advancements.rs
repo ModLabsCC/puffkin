@@ -2,8 +2,8 @@
 
 use std::sync::{MutexGuard, PoisonError};
 
-use pumpkin_core::entity::player::{Player, advancement::PlayerAdvancement};
-use pumpkin_data::{ADVANCEMENT_TREE, Advancement, advancement_data::FrameType};
+use puffkin_core::entity::player::{Player, advancement::PlayerAdvancement};
+use puffkin_data::{ADVANCEMENT_TREE, Advancement, advancement_data::FrameType};
 use soulshale_abi::{
     Items, Str, Uuid,
     advancements::{

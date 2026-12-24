@@ -1,10 +1,10 @@
 use std::borrow::Cow;
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     ConnectionState, VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::ids;
 use crate::packet::shares_current_layouts;
@@ -636,7 +636,7 @@ fn connection_payload_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_data::packet::CURRENT_MC_VERSION;
 
     use super::*;
 

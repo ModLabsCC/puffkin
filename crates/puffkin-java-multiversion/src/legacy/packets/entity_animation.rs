@@ -1,18 +1,18 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/entity_animation.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/entity_animation.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::VarInt;
-use pumpkin_protocol::java::client::play::Animation;
-use pumpkin_protocol::java::client::play::{CEntityAnimation, CSwingArm};
-use pumpkin_protocol::ser::NetworkWriteExt;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::VarInt;
+use puffkin_protocol::java::client::play::Animation;
+use puffkin_protocol::java::client::play::{CEntityAnimation, CSwingArm};
+use puffkin_protocol::ser::NetworkWriteExt;
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl LegacyWrite for CEntityAnimation {
     fn write_legacy(
         &self,
         mut write: impl std::io::Write,
         version: &JavaMinecraftVersion,
-    ) -> Result<(), pumpkin_protocol::ser::WritingError> {
+    ) -> Result<(), puffkin_protocol::ser::WritingError> {
         write.write_var_int(&self.entity_id)?;
         // 26.3 moved the swings into their own packet and renumbered the remaining animations
         let animation = if *version >= JavaMinecraftVersion::V_26_3 {
@@ -35,7 +35,7 @@ impl LegacyWrite for CSwingArm {
         &self,
         mut write: impl std::io::Write,
         version: &JavaMinecraftVersion,
-    ) -> Result<(), pumpkin_protocol::ser::WritingError> {
+    ) -> Result<(), puffkin_protocol::ser::WritingError> {
         write.write_var_int(&self.entity_id)?;
         if *version >= JavaMinecraftVersion::V_26_3 {
             write.write_var_int(&VarInt(i32::from(self.off_hand)))?;

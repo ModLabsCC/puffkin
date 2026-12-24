@@ -2,17 +2,17 @@
 
 use std::{mem, ops::Range};
 
-use pumpkin_data::{
+use puffkin_data::{
     block_properties::BLOCK_ENTITY_TYPES, data_component::DataComponent, entity::EntityType,
     item::Item, map_decoration::MapDecorationType, packet::CURRENT_MC_VERSION,
 };
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use pumpkin_protocol::{
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_protocol::{
     IdOr, VarInt,
     codec::data_component::deserialize,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 use uuid::{Uuid, uuid};
 
 use super::ids::{Registry, position};
@@ -1067,11 +1067,11 @@ impl Converter<'_, '_> {
 mod tests {
     use std::borrow::Cow;
 
-    use pumpkin_data::data_component_impl::{
+    use puffkin_data::data_component_impl::{
         DataComponentImpl, EquipmentSlot, EquippableImpl, IDSet, TooltipDisplayImpl,
     };
-    use pumpkin_data::{attributes::Attributes, sound::Sound};
-    use pumpkin_protocol::codec::data_component::serialize;
+    use puffkin_data::{attributes::Attributes, sound::Sound};
+    use puffkin_protocol::codec::data_component::serialize;
 
     use crate::remap::entity_id_remap::remap_entity_id_for_version;
 
@@ -1131,7 +1131,7 @@ mod tests {
     fn equippable(sound: Option<Sound>, entities: &[&'static EntityType]) -> EquippableImpl {
         EquippableImpl {
             slot: &EquipmentSlot::HEAD,
-            equip_sound: sound.map(pumpkin_data::data_component_impl::IdOr::Id),
+            equip_sound: sound.map(puffkin_data::data_component_impl::IdOr::Id),
             asset_id: Some(Cow::Borrowed("minecraft:iron")),
             camera_overlay: None,
             allowed_entities: Some(IDSet::IDs(entities.to_vec().into())),

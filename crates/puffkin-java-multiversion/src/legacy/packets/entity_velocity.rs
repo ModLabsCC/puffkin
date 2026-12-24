@@ -1,9 +1,9 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/entity_velocity.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/entity_velocity.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::java::client::play::CEntityVelocity;
-use pumpkin_protocol::{ser::NetworkWriteExt, ser::WritingError};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::play::CEntityVelocity;
+use puffkin_protocol::{ser::NetworkWriteExt, ser::WritingError};
+use puffkin_util::version::JavaMinecraftVersion;
 use std::io::Write;
 
 impl LegacyWrite for CEntityVelocity {

@@ -1,6 +1,6 @@
 //! Biome ids in chunk sections.
 
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::{
     ceil_log2,

@@ -8,13 +8,13 @@ use std::{
     },
 };
 
-use pumpkin_data::{
+use puffkin_data::{
     data_component::DataComponent,
     data_component_impl::{CustomDataImpl, read_data},
     item::Item,
     item_stack::ItemStack,
 };
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use soulshale_abi::{DataValue, ItemStack as Handle, Key, Str, item_stack, key};
 use soulshale_plugin_host::api::{self, Caller, Error, Result};
 
@@ -335,7 +335,7 @@ impl api::ItemsGlobal for GameServer {
     }
 
     fn fuel_ticks(&self, _: &Caller<'_>, stack: Handle) -> Result<i32> {
-        use pumpkin_data::data_component_impl::CookingFuelImpl;
+        use puffkin_data::data_component_impl::CookingFuelImpl;
         self.stacks.with(stack, |stack| {
             stack
                 .get_data_component::<CookingFuelImpl>()

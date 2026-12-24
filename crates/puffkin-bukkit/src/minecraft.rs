@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_data::packet::CURRENT_MC_VERSION;
 use serde::{Deserialize, de::DeserializeOwned};
 use sha1::{Digest, Sha1};
 use soulshale_plugin_host::ServerJar;

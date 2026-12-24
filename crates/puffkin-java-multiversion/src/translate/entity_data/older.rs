@@ -1,13 +1,13 @@
 //! Fields only older clients have. Kinds of one entity became entities of their own, and other
 //! fields became equipment or part of another value.
 
-use pumpkin_data::{entity::EntityType, item::Item, particle::Particle, tracked_data as t};
-use pumpkin_protocol::{
+use puffkin_data::{entity::EntityType, item::Item, particle::Particle, tracked_data as t};
+use puffkin_protocol::{
     VarInt,
     codec::var_long::VarLong,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::{
     EntityDataFormat, OLDER_1_7, OLDER_1_8, entity_block_state, legacy_profession,
@@ -319,7 +319,7 @@ fn boat_type(entity: &str, version: JavaMinecraftVersion) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::{Block, meta_data_type::MetaDataType, tracked_data::TrackedData};
+    use puffkin_data::{Block, meta_data_type::MetaDataType, tracked_data::TrackedData};
 
     use super::*;
     use crate::translate::{entity_data::set_entity_data_from_current, registry::current_names};

@@ -2,7 +2,7 @@
 version = 2
 yanked = "warn"
 ignore = [
-    # proc-macro-error2 is unmaintained (not a security vulnerability); used by pumpkin-macros and pumpkin-api-macros.
+    # proc-macro-error2 is unmaintained (not a security vulnerability); used by puffkin-macros and puffkin-api-macros.
     "RUSTSEC-2026-0173",
 ]
 

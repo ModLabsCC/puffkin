@@ -176,7 +176,8 @@ color=false
 
 @asynccontextmanager
 async def rust_server(folder, binary, port, cpus, world_seed=42):
-    (folder / "pumpkin.toml").write_text(
+    # Each Rust server names its settings after itself.
+    (folder / f"{Path(binary).stem}.toml").write_text(
         CONFIG.format(port=port, world_seed=world_seed)
     )
     start = time.monotonic()
@@ -300,8 +301,7 @@ def place_players(root, folder, positions):
     count = len(positions)
     module = load.import_bots(root)
     module.REGIONS_8 = positions
-    # The template library uses an obsolete UUID convention in directories
-    # containing "pumpkin". 779 uses the same offline UUIDs as 777.
+    # 779 uses the same offline UUIDs as 777.
     module.prepare_playerdata_positions(folder.relative_to(root), count, True)
     if len(list((folder / "world/players/data").glob("*.dat"))) != count:
         raise RuntimeError("missing player data")
@@ -309,8 +309,7 @@ def place_players(root, folder, positions):
 
 async def trial(opts, root, engine, binary, count, layout, seed=None):
     bf = engine == "blazefolia"
-    slug = "base" if engine == "pumpkin" else engine
-    folder = root / f"{slug}-{count}-{layout}"
+    folder = root / f"{engine}-{count}-{layout}"
     ctx = configure_server(opts, folder, engine, binary, count, seed)
     if seed:
         positions = [
@@ -428,7 +427,7 @@ async def trial(opts, root, engine, binary, count, layout, seed=None):
 
 async def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for name in ["puffkin", "pumpkin", "blazefolia", "mojang"]:
+    for name in ["puffkin", "upstream", "blazefolia", "mojang"]:
         p.add_argument(
             "--" + name,
             type=lambda path: Path(path).resolve(strict=True),
@@ -442,8 +441,8 @@ async def main():
     p.add_argument(
         "--engines",
         nargs="+",
-        choices=("puffkin", "pumpkin", "blazefolia"),
-        default=["pumpkin", "puffkin", "blazefolia"],
+        choices=("puffkin", "upstream", "blazefolia"),
+        default=["upstream", "puffkin", "blazefolia"],
         help="select engines and run order",
     )
     p.add_argument(

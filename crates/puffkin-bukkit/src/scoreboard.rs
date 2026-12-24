@@ -2,12 +2,12 @@
 
 use std::sync::{MutexGuard, PoisonError};
 
-use pumpkin_core::world::scoreboard::{
+use puffkin_core::world::scoreboard::{
     CollisionRule, NameTagVisibility, Scoreboard, ScoreboardObjective, ScoreboardScore, Team,
 };
-use pumpkin_data::scoreboard::ScoreboardDisplaySlot;
-use pumpkin_protocol::{NumberFormat, codec::var_int::VarInt, java::client::play::RenderType};
-use pumpkin_util::text::{TextComponent, color::NamedColor};
+use puffkin_data::scoreboard::ScoreboardDisplaySlot;
+use puffkin_protocol::{NumberFormat, codec::var_int::VarInt, java::client::play::RenderType};
+use puffkin_util::text::{TextComponent, color::NamedColor};
 use soulshale_abi::{
     Items, Str,
     scoreboard::{ObjectiveInfo, ScoreInfo, TeamInfo, number_format, render_type, team_option},

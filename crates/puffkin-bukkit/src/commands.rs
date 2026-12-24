@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use pumpkin_core::{
+use puffkin_core::{
     command::{
         CommandContext, CommandDispatcher, CommandExecutor, CommandExecutorResult, CommandSender,
         CommandSource,
@@ -30,7 +30,7 @@ use pumpkin_core::{
     },
     entity::EntityBase,
 };
-use pumpkin_util::{permission::PermissionLvl, text::TextComponent};
+use puffkin_util::{permission::PermissionLvl, text::TextComponent};
 use soulshale_abi::commands::{arg, sender};
 use soulshale_plugin_host::{Arg, ArgValue, CommandNode, CommandTree, Sender};
 
@@ -66,7 +66,7 @@ type Path = Vec<(String, u32)>;
 fn root(bridge: &Arc<Bridge>, tree: &CommandTree) -> CommandDetachedNode {
     let node = &tree.root;
     let mut builder =
-        pumpkin_core::command::argument_builder::command(node.name.clone(), DESCRIPTION)
+        puffkin_core::command::argument_builder::command(node.name.clone(), DESCRIPTION)
             .requires(requirement(bridge, node));
     if let Some(command) = node.executes {
         builder = builder.executes(Executor::new(bridge, command, &[]));

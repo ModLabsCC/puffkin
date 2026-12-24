@@ -1,11 +1,11 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/player_spawn_data.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/player_spawn_data.rs`.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     java::client::play::PlayerSpawnData,
     ser::{NetworkWriteExt, WritingError},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::{LegacyWrite, LegacyWriteExt};
 

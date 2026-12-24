@@ -1,7 +1,7 @@
 //! What the translator remembers of the entities a client knows.
 
-use pumpkin_data::entity::EntityType;
-use pumpkin_util::math::vector3::Vector3;
+use puffkin_data::entity::EntityType;
+use puffkin_util::math::vector3::Vector3;
 use rustc_hash::FxHashMap;
 
 pub struct KnownEntity {

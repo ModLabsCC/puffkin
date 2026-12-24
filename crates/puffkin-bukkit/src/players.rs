@@ -6,7 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::{
         EntityBase,
         player::{
@@ -16,7 +16,7 @@ use pumpkin_core::{
     },
     net::{ClientPlatform, DisconnectReason},
 };
-use pumpkin_data::{
+use puffkin_data::{
     Block,
     attributes::Attributes,
     chat_type::ChatType,
@@ -24,8 +24,8 @@ use pumpkin_data::{
     item::Item,
     statistic::{CustomStatistic, StatisticCategory},
 };
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use pumpkin_protocol::{
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_protocol::{
     Property,
     codec::{item_stack_seralizer::ItemStackSerializer, var_int::VarInt},
     java::client::play::{
@@ -33,8 +33,8 @@ use pumpkin_protocol::{
         CSetPlayerInventory,
     },
 };
-use pumpkin_util::text::TextComponent;
-use pumpkin_world::data::player_data::PlayerDataError;
+use puffkin_util::text::TextComponent;
+use puffkin_world::data::player_data::PlayerDataError;
 use soulshale_abi::{
     Aabb, BlockPos, ItemStack, Location, Str, Uuid,
     players::{
@@ -368,7 +368,7 @@ impl api::PlayersGlobal for GameServer {
             } else {
                 client_edition::JAVA
             },
-            protocol: pumpkin_data::packet::CURRENT_MC_VERSION.protocol_version(),
+            protocol: puffkin_data::packet::CURRENT_MC_VERSION.protocol_version(),
             flags: if matches!(&*player.client, ClientPlatform::SimulatedPlayer(_)) {
                 client_flag::VIRTUAL
             } else {

@@ -1,12 +1,12 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/commands.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/commands.rs`.
 
 use super::ReferenceWrite;
-use pumpkin_protocol::java::client::play::{
+use puffkin_protocol::java::client::play::{
     ArgumentType, CCommands, ProtoNode, ProtoNodeType, StringProtoArgBehavior, SuggestionProviders,
 };
-use pumpkin_protocol::{ser::NetworkWriteExt, ser::WritingError};
-use pumpkin_util::identifier::Identifier;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::{ser::NetworkWriteExt, ser::WritingError};
+use puffkin_util::identifier::Identifier;
+use puffkin_util::version::JavaMinecraftVersion;
 use std::io::Write;
 
 impl ReferenceWrite for CCommands<'_> {

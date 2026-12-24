@@ -1776,109 +1776,109 @@ static BLOCK_IDS_V_1_13: Option<&[i32]> = Some(&[
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
 ]);
 /// Block id tables by the version they map to, oldest first.
-static BLOCK_IDS: &[(pumpkin_util::version::JavaMinecraftVersion, Option<&[i32]>)] = &[
+static BLOCK_IDS: &[(puffkin_util::version::JavaMinecraftVersion, Option<&[i32]>)] = &[
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_13,
+        puffkin_util::version::JavaMinecraftVersion::V_1_13,
         BLOCK_IDS_V_1_13,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_13_2,
+        puffkin_util::version::JavaMinecraftVersion::V_1_13_2,
         BLOCK_IDS_V_1_13_2,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_14,
+        puffkin_util::version::JavaMinecraftVersion::V_1_14,
         BLOCK_IDS_V_1_14,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_15,
+        puffkin_util::version::JavaMinecraftVersion::V_1_15,
         BLOCK_IDS_V_1_15,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_16,
+        puffkin_util::version::JavaMinecraftVersion::V_1_16,
         BLOCK_IDS_V_1_16,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_16_2,
+        puffkin_util::version::JavaMinecraftVersion::V_1_16_2,
         BLOCK_IDS_V_1_16_2,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_17,
+        puffkin_util::version::JavaMinecraftVersion::V_1_17,
         BLOCK_IDS_V_1_17,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_18,
+        puffkin_util::version::JavaMinecraftVersion::V_1_18,
         BLOCK_IDS_V_1_18,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_19,
+        puffkin_util::version::JavaMinecraftVersion::V_1_19,
         BLOCK_IDS_V_1_19,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_19_3,
+        puffkin_util::version::JavaMinecraftVersion::V_1_19_3,
         BLOCK_IDS_V_1_19_3,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_19_4,
+        puffkin_util::version::JavaMinecraftVersion::V_1_19_4,
         BLOCK_IDS_V_1_19_4,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_20,
+        puffkin_util::version::JavaMinecraftVersion::V_1_20,
         BLOCK_IDS_V_1_20,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_20_2,
+        puffkin_util::version::JavaMinecraftVersion::V_1_20_2,
         BLOCK_IDS_V_1_20_2,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_20_3,
+        puffkin_util::version::JavaMinecraftVersion::V_1_20_3,
         BLOCK_IDS_V_1_20_3,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_20_5,
+        puffkin_util::version::JavaMinecraftVersion::V_1_20_5,
         BLOCK_IDS_V_1_20_5,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_21,
+        puffkin_util::version::JavaMinecraftVersion::V_1_21,
         BLOCK_IDS_V_1_21,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_21_2,
+        puffkin_util::version::JavaMinecraftVersion::V_1_21_2,
         BLOCK_IDS_V_1_21_2,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_21_4,
+        puffkin_util::version::JavaMinecraftVersion::V_1_21_4,
         BLOCK_IDS_V_1_21_4,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_21_5,
+        puffkin_util::version::JavaMinecraftVersion::V_1_21_5,
         BLOCK_IDS_V_1_21_5,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_21_6,
+        puffkin_util::version::JavaMinecraftVersion::V_1_21_6,
         BLOCK_IDS_V_1_21_6,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_21_7,
+        puffkin_util::version::JavaMinecraftVersion::V_1_21_7,
         BLOCK_IDS_V_1_21_7,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_21_9,
+        puffkin_util::version::JavaMinecraftVersion::V_1_21_9,
         BLOCK_IDS_V_1_21_9,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_1_21_11,
+        puffkin_util::version::JavaMinecraftVersion::V_1_21_11,
         BLOCK_IDS_V_1_21_11,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_26_1,
+        puffkin_util::version::JavaMinecraftVersion::V_26_1,
         BLOCK_IDS_V_26_1,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_26_2,
+        puffkin_util::version::JavaMinecraftVersion::V_26_2,
         BLOCK_IDS_V_26_2,
     ),
     (
-        pumpkin_util::version::JavaMinecraftVersion::V_26_3,
+        puffkin_util::version::JavaMinecraftVersion::V_26_3,
         BLOCK_IDS_V_26_3,
     ),
 ];

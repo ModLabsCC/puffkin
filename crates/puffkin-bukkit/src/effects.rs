@@ -1,22 +1,22 @@
 //! Sounds and particles, which only clients know of.
 
-use pumpkin_core::entity::player::Player;
-use pumpkin_data::{
+use puffkin_core::entity::player::Player;
+use puffkin_data::{
     BlockStateId,
     game_event::PositionSourceType,
     packet::CURRENT_MC_VERSION,
     particle::{Particle, ParticleField},
     sound::SoundCategory,
 };
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use pumpkin_protocol::{
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_protocol::{
     IdOr, SoundEvent,
     codec::{item_stack_seralizer::ItemStackSerializer, var_int::VarInt},
     java::client::play::{CParticle, CSoundEffect},
     ser::{NetworkWriteExt, WritingError},
 };
-use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
-use pumpkin_world::block::BlockStateCodec;
+use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_world::block::BlockStateCodec;
 use soulshale_abi::players::{ParticleSpec, SoundSpec};
 use soulshale_plugin_host::api::{Error, Result};
 
@@ -189,7 +189,7 @@ fn block_state(value: &NbtTag) -> Result<BlockStateId> {
     let state = match value {
         NbtTag::Compound(state) => BlockStateCodec::state_from_nbt(state),
         NbtTag::String(name) => {
-            pumpkin_data::Block::from_name(name).map(|block| block.default_state.id)
+            puffkin_data::Block::from_name(name).map(|block| block.default_state.id)
         }
         _ => None,
     };

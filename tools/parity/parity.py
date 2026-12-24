@@ -56,7 +56,7 @@ def digest(value):
 
 
 def header():
-    build = (ROOT / "crates/pumpkin-data/build.rs").read_text(encoding="utf-8")
+    build = (ROOT / "crates/puffkin-data/build.rs").read_text(encoding="utf-8")
     require(
         f'const MC_VERSION: &str = "{VERSION}";' in build,
         "Minecraft version changed. Review the recorder and refresh its pin.",

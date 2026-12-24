@@ -1,12 +1,12 @@
-//! Encodings from 1.13 to 26.2 from `pumpkin-protocol`'s `java/client/play/particle.rs`.
+//! Encodings from 1.13 to 26.2 from `puffkin-protocol`'s `java/client/play/particle.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::java::client::play::CParticle;
-use pumpkin_protocol::{
+use puffkin_protocol::java::client::play::CParticle;
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkWriteExt, WritingError},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 use std::io::Write;
 
 impl LegacyWrite for CParticle<'_> {

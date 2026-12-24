@@ -10,13 +10,13 @@ use std::{
     },
 };
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::{Entity, EntityBase, player::Player},
     plugin::player::player_teleport::TeleportCause,
     server::Server,
     world::World,
 };
-use pumpkin_util::{math::vector2::Vector2, permission::PermissionLvl, text::TextComponent};
+use puffkin_util::{math::vector2::Vector2, permission::PermissionLvl, text::TextComponent};
 use soulshale_abi::{
     Location, Str, Uuid, Vec3, WorldHandle,
     players::{PlayerPosition, position_flag},
@@ -329,7 +329,7 @@ impl api::ServerGlobal for GameServer {
     }
 
     fn version(&self, _: &Caller<'_>, out: &mut dyn FnMut(&ServerVersion)) -> Result<()> {
-        use pumpkin_data::packet::CURRENT_MC_VERSION;
+        use puffkin_data::packet::CURRENT_MC_VERSION;
         let game = CURRENT_MC_VERSION.to_string();
         out(&ServerVersion {
             size: convert::size_of::<ServerVersion>(),
@@ -402,7 +402,7 @@ impl api::ServerGlobal for GameServer {
     }
 
     fn next_entity_id(&self, _: &Caller<'_>) -> Result<i32> {
-        Ok(pumpkin_core::entity::Entity::reserve_ids(1))
+        Ok(puffkin_core::entity::Entity::reserve_ids(1))
     }
 
     fn access_set(&self, _: &Caller<'_>, entry: &AccessEntry, add: bool) -> Result<()> {

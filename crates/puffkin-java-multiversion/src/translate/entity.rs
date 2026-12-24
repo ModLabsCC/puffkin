@@ -1,9 +1,9 @@
 //! Entity spawning: `ADD_ENTITY`.
 
 use crate::legacy::{LegacyPacket, LegacyWrite};
-use pumpkin_data::entity::EntityType;
-use pumpkin_protocol::{VarInt, java::client::play::CSpawnEntity};
-use pumpkin_util::{math::position::BlockPos, version::JavaMinecraftVersion};
+use puffkin_data::entity::EntityType;
+use puffkin_protocol::{VarInt, java::client::play::CSpawnEntity};
+use puffkin_util::{math::position::BlockPos, version::JavaMinecraftVersion};
 
 use crate::legacy::ids;
 use crate::legacy::removed::{
@@ -51,7 +51,7 @@ pub fn add_entity_from_current(
     profiles: &Profiles,
 ) -> Option<(i32, Vec<u8>)> {
     let mut spawn_entity =
-        CSpawnEntity::read_packet_data(raw_payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+        CSpawnEntity::read_packet_data(raw_payload, &puffkin_data::packet::CURRENT_MC_VERSION)
             .ok()?;
     let entity_type_id = spawn_entity.r#type.0 as u16;
     entities.insert(spawn_entity.entity_id.0, entity_type_id);
@@ -68,7 +68,7 @@ pub fn add_entity_from_current(
     if version < JavaMinecraftVersion::V_1_20_2 && entity_type_id == EntityType::PLAYER.id {
         let id = ids::clientbound::play::SPAWN_PLAYER.to_id(version);
         if id != -1 {
-            use pumpkin_protocol::ser::NetworkWriteExt;
+            use puffkin_protocol::ser::NetworkWriteExt;
             let mut buf = Vec::new();
             buf.write_var_int(&spawn_entity.entity_id).ok()?;
             if version <= JavaMinecraftVersion::V_1_7_6 {
@@ -114,7 +114,7 @@ pub fn add_entity_from_current(
     if version < JavaMinecraftVersion::V_1_21_5 && entity_type_id == EntityType::EXPERIENCE_ORB.id {
         let id = ids::clientbound::play::SPAWN_EXPERIENCE_ORB.to_id(version);
         if id != -1 {
-            use pumpkin_protocol::ser::NetworkWriteExt;
+            use puffkin_protocol::ser::NetworkWriteExt;
             let mut buf = Vec::new();
             buf.write_var_int(&spawn_entity.entity_id).ok()?;
             if version < JavaMinecraftVersion::V_1_9 {
@@ -512,8 +512,8 @@ pub fn remap_living_mob_type_for_version(entity_id: u16, version: JavaMinecraftV
 mod tests {
     use super::*;
 
-    use pumpkin_protocol::{ClientPacket, ser::NetworkReadExt};
-    use pumpkin_util::math::vector3::Vector3;
+    use puffkin_protocol::{ClientPacket, ser::NetworkReadExt};
+    use puffkin_util::math::vector3::Vector3;
 
     /// Type, position and data of `entity` spawned for a client before 1.14, and whether a
     /// velocity follows.
@@ -534,7 +534,7 @@ mod tests {
             VarInt(data),
             Vector3::new(0.5, 0.0, 0.0),
         )
-        .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+        .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
         .unwrap();
         let (id, payload) = add_entity_from_current(
             &current,
@@ -642,7 +642,7 @@ mod tests {
 
     #[test]
     fn falling_blocks_are_id_and_metadata_before_1_13() {
-        let state = i32::from(pumpkin_data::Block::RED_SAND.default_state.id.as_u16());
+        let state = i32::from(puffkin_data::Block::RED_SAND.default_state.id.as_u16());
         let falling = |version| {
             type_and_data(&EntityType::FALLING_BLOCK, state, version)
                 .unwrap()
@@ -693,17 +693,17 @@ mod tests {
                 VarInt(40),
                 uuid::Uuid::nil(),
                 VarInt(i32::from(r#type)),
-                pumpkin_util::math::vector3::Vector3::new(1.0, 64.0, -3.0),
+                puffkin_util::math::vector3::Vector3::new(1.0, 64.0, -3.0),
                 10.0,
                 90.0,
                 90.0,
                 VarInt(0),
-                pumpkin_util::math::vector3::Vector3::new(0.0, 0.0, 0.0),
+                puffkin_util::math::vector3::Vector3::new(0.0, 0.0, 0.0),
             )
         };
         let mut current = Vec::new();
         spawn(EntityType::WARDEN.id)
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         let client_type = remap_entity_id_for_version(EntityType::WARDEN.id, version);
         let mut expected = Vec::new();

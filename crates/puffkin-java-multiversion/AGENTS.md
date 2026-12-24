@@ -1,13 +1,13 @@
 # puffkin-java-multiversion
 
-The root [AGENTS.md](../../AGENTS.md) applies here too. This crate lets older Java clients join. The server writes every packet once, in the current format, and `crates/pumpkin-core/src/net/java` passes it through here on the way to an older client. What the client sends comes back the same way.
+The root [AGENTS.md](../../AGENTS.md) applies here too. This crate lets older Java clients join. The server writes every packet once, in the current format, and `crates/puffkin-core/src/net/java` passes it through here on the way to an older client. What the client sends comes back the same way.
 
 ## Layout
 
 - `src/packet/translator.rs` picks the translation for a packet id. A packet without an entry only changes its id.
 - `src/translate/` has one file per kind of packet. `eras!` names the layouts a packet had, `X::of(version)` picks one. Don't compare versions by hand where an era fits.
 - `src/legacy/` writes older layouts of packets core has as structs, `src/legacy/removed/` packets the current version no longer has.
-- `src/generated/` comes from `assets/java_multiversion` with `cargo run --locked -p pumpkin-codegen -- java-multiversion`.
+- `src/generated/` comes from `assets/java_multiversion` with `cargo run --locked -p puffkin-codegen -- java-multiversion`.
 
 ## Rules
 

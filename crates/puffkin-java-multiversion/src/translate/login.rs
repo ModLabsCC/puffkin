@@ -1,7 +1,7 @@
 //! Login state: HELLO, KEY and `LOGIN_FINISHED`.
 
 use crate::legacy::LegacyRead;
-use pumpkin_protocol::{
+use puffkin_protocol::{
     ClientPacket, Property, ServerPacket,
     java::{
         client::login::{CEncryptionRequest, CLoginSuccess},
@@ -9,7 +9,7 @@ use pumpkin_protocol::{
     },
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 eras! {
     pub enum KeyFormat {
@@ -92,7 +92,7 @@ pub fn login_success_from_current(
 #[cfg(test)]
 mod tests {
     use crate::reference::ReferenceWrite;
-    use pumpkin_protocol::{
+    use puffkin_protocol::{
         ConnectionState, VarInt,
         ser::{NetworkReadSliceExt, NetworkWriteExt},
     };
@@ -221,7 +221,7 @@ mod tests {
         let packet = CEncryptionRequest::new(1234, "", b"public_key_bytes", &[], true);
         let mut payload = Vec::new();
         packet
-            .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         let id = ids::clientbound::login::KEY.current();
         assert_eq!(
@@ -241,7 +241,7 @@ mod tests {
         let packet = CLoginSuccess::new(&uuid, "Steve", &[], true, session, 0);
         let mut payload = Vec::new();
         packet
-            .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         (uuid, payload)
     }

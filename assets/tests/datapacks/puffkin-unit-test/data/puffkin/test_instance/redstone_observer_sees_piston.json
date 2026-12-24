@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:redstone_observer_sees_piston",
+  "max_ticks": 30,
+  "setup_ticks": 0
+}

@@ -86,7 +86,7 @@ async def fleet(opts, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("engine", choices=["pumpkin", "puffkin", "blazefolia"])
+    parser.add_argument("engine", choices=["upstream", "puffkin", "blazefolia"])
     parser.add_argument("binary", type=lambda s: Path(s).resolve(strict=True))
     parser.add_argument("--mojang", type=lambda s: Path(s).resolve(strict=True))
     parser.add_argument("--java", default="java")

@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use pumpkin_data::statistic::{CustomStatistic, StatisticCategory};
-use pumpkin_protocol::{
+use puffkin_data::statistic::{CustomStatistic, StatisticCategory};
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::remap::{
     custom_stat_id_remap::remap_custom_stat_id_for_version,
@@ -144,8 +144,8 @@ fn custom_name(id: i32) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::{item::Item, packet::CURRENT_MC_VERSION};
-    use pumpkin_protocol::{
+    use puffkin_data::{item::Item, packet::CURRENT_MC_VERSION};
+    use puffkin_protocol::{
         ClientPacket,
         java::client::play::{CAwardStats, Statistic},
     };

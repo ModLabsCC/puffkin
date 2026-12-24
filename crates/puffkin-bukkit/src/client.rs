@@ -9,16 +9,16 @@ use std::{
     },
 };
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::player::{CustomScoreboard, JavaPlayer, Player},
     world::{
         bossbar::{Bossbar, BossbarFlags},
         scoreboard::{Scoreboard, ScoreboardObjective, ScoreboardScore, ScoreboardTarget, Team},
     },
 };
-use pumpkin_data::block_properties::BLOCK_ENTITY_TYPES;
-use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_protocol::{
+use puffkin_data::block_properties::BLOCK_ENTITY_TYPES;
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_protocol::{
     BClientPacket, ClientPacket, Label, Link, LinkType,
     codec::var_int::VarInt,
     java::client::play::{
@@ -223,7 +223,7 @@ pub fn block_entity(pos: BlockPos, kind: &str, nbt: NbtCompound) -> Result<CBloc
         .position(|name| *name == kind)
         .and_then(|id| i32::try_from(id).ok())
         .ok_or_else(|| Error::not_found("no such block entity type"))?;
-    let nbt = pumpkin_nbt::Nbt::new(String::new(), nbt).write_unnamed();
+    let nbt = puffkin_nbt::Nbt::new(String::new(), nbt).write_unnamed();
     Ok(CBlockEntityData::new(
         convert::block_pos(pos),
         VarInt(id),
@@ -696,7 +696,7 @@ impl api::ClientGlobal for GameServer {
     fn tab_listed(&self, _: &Caller<'_>, viewer: Uuid, player: Uuid, listed: bool) -> Result<()> {
         let uuid = self.player(player)?.gameprofile.id;
         let actions = [PlayerAction::UpdateListed(listed)];
-        let players = [pumpkin_protocol::java::client::play::Player {
+        let players = [puffkin_protocol::java::client::play::Player {
             uuid,
             actions: &actions,
         }];

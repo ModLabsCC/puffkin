@@ -1,11 +1,11 @@
 //! COOLDOWN.
 
-use pumpkin_data::{item::Item, item_stack::ItemStack};
-use pumpkin_protocol::{
+use puffkin_data::{item::Item, item_stack::ItemStack};
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::remap::item_id_remap::remap_item_id_for_version;
 use crate::translate::item::damaged_item_id;
@@ -33,8 +33,8 @@ pub fn cooldown_from_current(mut payload: &[u8], version: JavaMinecraftVersion) 
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::packet::CURRENT_MC_VERSION;
-    use pumpkin_protocol::{ClientPacket, java::client::play::CItemCooldown};
+    use puffkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_protocol::{ClientPacket, java::client::play::CItemCooldown};
 
     use super::*;
 

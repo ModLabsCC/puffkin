@@ -4,34 +4,34 @@ Puffkin is developed entirely with AI. Follow [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Project
 
-Puffkin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from Pumpkin any more. [UPSTREAM.md](UPSTREAM.md) says where it left off. Name new crates `puffkin-*`, and leave the existing `pumpkin-*` crates as they are until they are renamed together. The project was called Blazekin until 2026-12-24. That name stays only where running servers, settings and worlds from before need it. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
+Puffkin is ModLabsCC's private Rust Minecraft server derived from Pumpkin. Keep the native and Wasm APIs, world formats and upstream attribution. It is a hard fork, so nothing is merged from upstream any more. [UPSTREAM.md](UPSTREAM.md) says where it left off and lists the former names. Name new crates `puffkin-*`. `crates/puffkin/src/former_names.rs` moves servers from before the renaming over and will be removed. Don't read former names anywhere else. Bukkit plugins run through `crates/puffkin-bukkit`, which hosts the Open Bukkit Layer. `crates/puffkin-jar` converts the simple ones to Wasm instead. Fabric mods require another runtime.
 
 Things worth knowing before you start:
 
-- The server only speaks the newest Java protocol, `CURRENT_MC_VERSION` in `crates/pumpkin-data/src/generated/packet.rs`. `puffkin-java-multiversion` translates the packets of older clients at the connection, so game code never checks a client's version. A plugin can still translate a version itself. Bedrock has a separate implementation that is still in progress.
+- The server only speaks the newest Java protocol, `CURRENT_MC_VERSION` in `crates/puffkin-data/src/generated/packet.rs`. `puffkin-java-multiversion` translates the packets of older clients at the connection, so game code never checks a client's version. A plugin can still translate a version itself. Bedrock has a separate implementation that is still in progress.
 - Game logic (block, item, entity and AI behaviour) runs synchronously inside the tick. Networking, disk I/O, plugins and events are async on Tokio. CPU-heavy work such as chunk generation and lighting runs on Rayon.
-- Chunk loading, world generation, lighting and saves live in `pumpkin-world`.
+- Chunk loading, world generation, lighting and saves live in `puffkin-world`.
 - Puffkin deliberately differs from vanilla in a few places. The most important one is that the player's own movement is client authoritative. A change that is correct against the Java code can still break an assumption like that, so check how Puffkin already handles the thing you're touching.
 
 ## Layout
 
-Crates live in `crates/` and are named after what they do (`pumpkin-world` for chunks and generation, `pumpkin-protocol` for packets, and so on). `crates/pumpkin-core` is the server itself, `crates/pumpkin-wasm-host` is the Wasm plugin host, and `crates/pumpkin` is the binary that wires them together. `assets/` holds the extracted vanilla data and `tools/pumpkin-codegen` turns it into `pumpkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
+Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself, `crates/puffkin-wasm-host` is the Wasm plugin host, and `crates/puffkin` is the binary that wires them together. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
 
 Some directories have their own `AGENTS.md` with details for that area. Read it when you work there:
 
-- `crates/pumpkin-protocol/AGENTS.md`: adding and changing packets.
+- `crates/puffkin-protocol/AGENTS.md`: adding and changing packets.
 - `crates/puffkin-java-multiversion/AGENTS.md`: older Java clients.
-- `crates/pumpkin-world/AGENTS.md`: chunk loading, world generation and how to check it against vanilla.
-- `tools/pumpkin-codegen/AGENTS.md`: generators, regenerating and generated-file churn.
+- `crates/puffkin-world/AGENTS.md`: chunk loading, world generation and how to check it against vanilla.
+- `tools/puffkin-codegen/AGENTS.md`: generators, regenerating and generated-file churn.
 
 ## Skills
 
 Task-specific skills live in `.agents/skills/`. Always read `.agents/skills/puffkin-contributing/SKILL.md` first for any task in this repo, no exceptions, then read any domain skill that applies before changing code:
 
 - `.agents/skills/puffkin-contributing/SKILL.md` covers common pitfalls, testing and review.
-- `.agents/skills/pumpkin-mob-parity/SKILL.md`: mob parity workflow, trackers (`references/tracker-format.md`), Brain/Goal AI, mounts and entity islands.
-- `.agents/skills/pumpkin-block-parity/SKILL.md`: block placement, survival, shape/neighbour updates, redstone, block entities and drops.
-- `.agents/skills/pumpkin-item-parity/SKILL.md`: item use paths, data components, hands, durability, dispensers and projectiles.
+- `.agents/skills/puffkin-mob-parity/SKILL.md`: mob parity workflow, trackers (`references/tracker-format.md`), Brain/Goal AI, mounts and entity islands.
+- `.agents/skills/puffkin-block-parity/SKILL.md`: block placement, survival, shape/neighbour updates, redstone, block entities and drops.
+- `.agents/skills/puffkin-item-parity/SKILL.md`: item use paths, data components, hands, durability, dispensers and projectiles.
 
 ## Vanilla parity
 
@@ -49,30 +49,30 @@ Vanilla defines observable behavior and outcomes, not a required internal algori
 ### Porting
 
 - Start from the vanilla entry point and follow the whole call chain, including every override in the class hierarchy and whatever the base class later does with the fields you set. Porting only the top method is the most common way a port ends up "almost right".
-- Look for implicit behaviour. A vanilla call can have side effects its Pumpkin counterpart doesn't, such as loading a chunk on a block read. Code that depends on those side effects has to do them explicitly in Pumpkin.
-- Check ordering around early returns. If your port returns early (a cancel, a deflect, a dodge), list what the surrounding Pumpkin function already did before that point (stats, cooldowns, events, sounds) and compare it with where vanilla does each one.
+- Look for implicit behaviour. A vanilla call can have side effects its Puffkin counterpart doesn't, such as loading a chunk on a block read. Code that depends on those side effects has to do them explicitly in Puffkin.
+- Check ordering around early returns. If your port returns early (a cancel, a deflect, a dodge), list what the surrounding Puffkin function already did before that point (stats, cooldowns, events, sounds) and compare it with where vanilla does each one.
 - Check what you delete. When you replace old code with a more faithful version, make sure nothing the old code did along the way gets lost. Vanilla often does that side effect in a different method, so matching the new method against vanilla doesn't prove the side effect is still there.
 - Check who else calls the code you changed. Shared entity, world and networking code has many callers, and a fix that's right for one of them can change the others.
 - Know what the client simulates. The client predicts some state itself, so sending the server's copy back to the same player fights the prediction. Check who vanilla actually sends each update to.
-- Translate values, don't copy the numbers. Flags, levels and enums have Pumpkin equivalents, and they don't always have the same numeric values as vanilla. Look up the Pumpkin constant instead of pasting the Java literal.
+- Translate values, don't copy the numbers. Flags, levels and enums have Puffkin equivalents, and they don't always have the same numeric values as vanilla. Look up the Puffkin constant instead of pasting the Java literal.
 - Check the current Puffkin implementation and related local work before duplicating a feature.
 
 If you couldn't check part of a port against vanilla, say which part in the PR.
 
 ## Game data and constants
 
-Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `pumpkin-data`, which is generated from the JSON in `assets/`. That JSON came from Pumpkin's Extractor, a Fabric mod that dumps data from the running game. We no longer use it. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
+Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `puffkin-data`, which is generated from the JSON in `assets/`. That JSON came from upstream's extractor, a Fabric mod that dumps data from the running game. We no longer use it. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
 
-- If the value is in `assets/` but not generated yet, extend `tools/pumpkin-codegen` and regenerate.
+- If the value is in `assets/` but not generated yet, extend `tools/puffkin-codegen` and regenerate.
 - If a value is missing from `assets/`, take it from Mojang's [official server jar](#getting-the-source), keep the shape of the JSON that is there, and say in the PR how you got it.
 - Values that vanilla hardcodes as `static final` constants in Java code stay as named Rust constants, using the Java name. Don't try to extract those.
 - Don't guess engine values either, like a world height or a dimension's limits. Datapacks can change them, so read them from where the game defines them.
 
-Regenerate with `cargo run --locked -p pumpkin-codegen` and never edit `crates/pumpkin-data/src/generated/` by hand.
+Regenerate with `cargo run --locked -p puffkin-codegen` and never edit `crates/puffkin-data/src/generated/` by hand.
 
 ## Where things get wired up
 
-Paths are under `crates/pumpkin-core/src/`. Forgetting to register a new implementation is a common mistake, so copy the wiring of the closest existing example.
+Paths are under `crates/puffkin-core/src/`. Forgetting to register a new implementation is a common mistake, so copy the wiring of the closest existing example.
 
 | Adding          | Example to follow                | Register in                                                                          |
 | :-------------- | :------------------------------- | :----------------------------------------------------------------------------------- |
@@ -86,7 +86,7 @@ Paths are under `crates/pumpkin-core/src/`. Forgetting to register a new impleme
 Things that aren't obvious from the code:
 
 - `BlockBehaviour`, `ItemBehaviour` and `Goal` methods are synchronous.
-- `#[pumpkin_block(...)]` generates `BlockMetadata`. Mobs get `EntityBase` and `NBTStorage` through blanket impls, so mob NBT goes in `mob_write_nbt` / `mob_read_nbt`.
+- `#[puffkin_block(...)]` generates `BlockMetadata`. Mobs get `EntityBase` and `NBTStorage` through blanket impls, so mob NBT goes in `mob_write_nbt` / `mob_read_nbt`.
 - A block entity's `write_internal()` already writes `id`, `x`, `y` and `z`. `write_nbt()` only writes its own fields.
 
 ## Mob AI and entity islands
@@ -104,11 +104,11 @@ Read [Mob AI in CONTRIBUTING.md](CONTRIBUTING.md#mob-ai) before changing goals, 
 
 ## Plugin API
 
-This section covers changes to the plugin API inside this repo. How to write a plugin is documented in `pumpkin-plugin-api`, not here.
+This section covers changes to the plugin API inside this repo. How to write a plugin is documented in `puffkin-plugin-api`, not here.
 
-- **Mind the licenses.** The server is GPL-3.0, but `pumpkin-plugin-api`, `pumpkin-plugin-wit` and `pumpkin-plugin-utils` are MIT OR Apache-2.0. Don't move or copy server code into those crates. Plugin authors depend on them under the permissive license.
+- **Mind the licenses.** The server is GPL-3.0, but `puffkin-plugin-api` and `puffkin-plugin-wit` are MIT OR Apache-2.0. Don't move or copy server code into those crates. Plugin authors depend on them under the permissive license.
 - Treat WIT as a compatibility boundary. Prefer additive changes and document the impact on existing bindings. Keep the private interfaces in this repository.
-- **Change the layers together.** A WIT change also needs the host implementation for that API version (`crates/pumpkin-wasm-host/`, which generates its own bindings), the SDK (`pumpkin-plugin-api`) and sometimes the runtime (`pumpkin-plugin-runtime`). Run `cargo run --locked -p pumpkin-codegen -- wit` afterwards, because WIT data and packet mappings are generated. Breaking changes to the native plugin API bump `PLUGIN_API_VERSION` in `plugin/mod.rs`.
+- **Change the layers together.** A WIT change also needs the host implementation for that API version (`crates/puffkin-wasm-host/`, which generates its own bindings), the SDK (`puffkin-plugin-api`) and sometimes the runtime (`puffkin-plugin-runtime`). Run `cargo run --locked -p puffkin-codegen -- wit` afterwards, because WIT data and packet mappings are generated. Breaking changes to the native plugin API bump `PLUGIN_API_VERSION` in `plugin/mod.rs`.
 - **Converted Bukkit plugins use the WIT too.** `crates/puffkin-jar/java` is a Java library on top of it. When its test `whole_library_fits_the_interface` fails after a WIT change, adapt the library and run `crates/puffkin-jar/tools/build.sh`. Leave out what cannot behave as on Paper: a plugin that uses it then runs on Java.
 - **Keep events working.** When you port gameplay that a plugin could want to observe or cancel, check whether an event for it already exists in `plugin/api/events/`. If it does, keep its contract: fire it at the same point existing callers do, fill in the same payload, and if it's cancellable, skip the effect when `cancelled()` returns true. Look at how the event is fired elsewhere before wiring it up. A port that skips an existing event silently breaks every plugin that relied on it.
 
@@ -119,7 +119,7 @@ Maintainers and CodeRabbit read every diff line by line, and they read ports nex
 ### Fit in with the code around you
 
 - Copy the closest existing code in the same area: how it's registered, how it implements its traits, how it reaches world and entity APIs, how it handles errors and lays out imports. A second pattern for the same job is harder to maintain than a slightly imperfect one used everywhere.
-- Keep vanilla names and recognizable method boundaries where they help source review. Prefer a named helper on the matching Pumpkin type to inlining ported math. A different internal design is acceptable when the observable behavior remains equivalent.
+- Keep vanilla names and recognizable method boundaries where they help source review. Prefer a named helper on the matching Puffkin type to inlining ported math. A different internal design is acceptable when the observable behavior remains equivalent.
 - Names say what the thing is. Keep vanilla's names for ported concepts so they can be searched for in the Java.
 
 ### Don't repeat yourself
@@ -176,7 +176,7 @@ typos
 
 Passing clippy and tests doesn't show that a gameplay change works. Run the server and exercise the change before you call it done:
 
-- **Boot test.** Start the server in a scratch directory (`cargo run --manifest-path <repo>/Cargo.toml -p pumpkin` from that directory, because the server writes config and world files into the working directory). Wait for the "done" line in the log. Send console commands over stdin to reach the feature. Stop it with `stop`. Then read the log for panics, errors and warnings your change added. Use debug builds: the release profile uses fat LTO and takes many times longer to build.
+- **Boot test.** Start the server in a scratch directory (`cargo run --manifest-path <repo>/Cargo.toml -p puffkin` from that directory, because the server writes config and world files into the working directory). Wait for the "done" line in the log. Send console commands over stdin to reach the feature. Stop it with `stop`. Then read the log for panics, errors and warnings your change added. Use debug builds: the release profile uses fat LTO and takes many times longer to build.
 - **Bots.** Log a headless client in for anything that needs a player: movement, chunk loading, combat, inventories, packets. [Mineflayer](https://github.com/PrismarineJS/mineflayer) is scriptable and good for "walk here, use this item, check the block". [rust-mc-bot](https://github.com/Eoghanmc22/rust-mc-bot) is good for load tests with many players. Bot libraries often lag behind the newest protocol, so check which version the bot supports first. If no bot supports it, don't turn that into a side project: do the checks you can and identify remaining real-client checks.
 - **Load and memory.** Follow [the hosting benchmark guide](benchmarks/README.md). Compare the starting commit and candidate under matching conditions. Record server CPU, memory, tick health and delivered views. Repeat close results.
 - **Counters over guesses.** When you're chasing a bug, add temporary counters or `tracing` output to prove the cause before changing code. Take the instrumentation out before committing.
@@ -222,11 +222,11 @@ Pick the tests from your diff:
 
 ```bash
 # Find the tests
-ls assets/tests/datapacks/pumpkin-unit-test/data/pumpkin/test_instance | grep -i hopper
-grep -rli hopper crates/pumpkin-core/src/server/builtin_test_functions
+ls assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance | grep -i hopper
+grep -rli hopper crates/puffkin-core/src/server/builtin_test_functions
 
 # Run a selection, then everything
-cargo run --locked --bin puffkin -- --tests "pumpkin:*hopper*" --packs assets/tests/worldgen-datapacks
+cargo run --locked --bin puffkin -- --tests "puffkin:*hopper*" --packs assets/tests/worldgen-datapacks
 cargo run --locked --bin puffkin -- --tests --packs assets/tests/worldgen-datapacks
 ```
 
@@ -240,11 +240,11 @@ cargo run --locked --bin puffkin -- --tests --packs assets/tests/worldgen-datapa
 
 Use the same machine and build profile for both measurements. Separate prototype results from the exact build under review.
 
-Find the cause and prove the gain with `pumpkin-perf`. [PROFILING.md](PROFILING.md) explains the commands, the report and how to compare two builds. A result marked as not valid or inconclusive proves nothing.
+Find the cause and prove the gain with `puffkin-perf`. [PROFILING.md](PROFILING.md) explains the commands, the report and how to compare two builds. A result marked as not valid or inconclusive proves nothing.
 
 
 ## GitHub workflow
 
-Work in the private `ModLabsCC/puffkin` repository. Treat Pumpkin as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
+Work in the private `ModLabsCC/puffkin` repository. Treat upstream as a read-only reference. Agents can implement, review, commit, push, manage issues and open PRs within the authorization given for the task. Respect branch protection and preserve commit signing.
 
 Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) when opening a PR. Report what changed, checks performed, limitations and any compatibility impact. Do not claim a review, play test or recording that did not happen.

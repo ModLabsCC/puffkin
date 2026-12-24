@@ -1,7 +1,7 @@
 //! Entity data before 1.9: data watcher objects, whose type and id share one byte.
 
-use pumpkin_data::meta_data_type::MetaDataType;
-use pumpkin_protocol::ser::{NetworkReadExt, NetworkWriteExt};
+use puffkin_data::meta_data_type::MetaDataType;
+use puffkin_protocol::ser::{NetworkReadExt, NetworkWriteExt};
 use uuid::Uuid;
 
 /// Ends the list.

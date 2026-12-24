@@ -5,11 +5,11 @@ use std::{
     sync::{Arc, LazyLock, Mutex, PoisonError},
 };
 
-use pumpkin_data::{
+use puffkin_data::{
     BlockId, attributes::Attributes, block_properties::BLOCK_ENTITY_TYPES, entity::EntityType,
     packet::CURRENT_MC_VERSION, potion::Potion, sound::Sound,
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::remap::{
     block_entity_type_id_remap::remap_block_entity_type_id_for_version,

@@ -1,12 +1,12 @@
 {
-    "commands.pumpkin.version": "Puffkin %s\n",
-    "commands.pumpkin.description": "Herkesin hızlı ve verimli Minecraft sunucuları kurmasını sağlar.\n",
-    "commands.pumpkin.minecraft_version": "(Minecraft %s, Protokol %s)\n",
-    "commands.pumpkin.github": "[Github Deposu]",
-    "commands.pumpkin.website": "[Web Sitesi]",
-    "commands.pumpkin.version.hover": "Sürümü kopyalamak için tıkla",
-    "commands.pumpkin.description.hover": "Açıklamayı kopyalamak için tıkla",
-    "commands.pumpkin.minecraft_version.hover": "Minecraft sürümünü kopyalamak için tıkla",
-    "commands.pumpkin.github.hover": "Depoyu açmak için tıkla.",
-    "commands.pumpkin.website.hover": "Web sitesini açmak için tıkla."
+    "commands.puffkin.version": "Puffkin %s\n",
+    "commands.puffkin.description": "Herkesin hızlı ve verimli Minecraft sunucuları kurmasını sağlar.\n",
+    "commands.puffkin.minecraft_version": "(Minecraft %s, Protokol %s)\n",
+    "commands.puffkin.github": "[Github Deposu]",
+    "commands.puffkin.website": "[Web Sitesi]",
+    "commands.puffkin.version.hover": "Sürümü kopyalamak için tıkla",
+    "commands.puffkin.description.hover": "Açıklamayı kopyalamak için tıkla",
+    "commands.puffkin.minecraft_version.hover": "Minecraft sürümünü kopyalamak için tıkla",
+    "commands.puffkin.github.hover": "Depoyu açmak için tıkla.",
+    "commands.puffkin.website.hover": "Web sitesini açmak için tıkla."
 }

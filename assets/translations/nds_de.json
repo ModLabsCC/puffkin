@@ -1,12 +1,12 @@
 {
-    "commands.pumpkin.version": "Puffkin %s\n",
-    "commands.pumpkin.description": "Mookt dat jedermann mööglich, flinke Minecraft Server to kriegen.",
-    "commands.pumpkin.minecraft_version": "(Minecraft %1$s, Protokoll %2$s)\n",
-    "commands.pumpkin.github": "[GitHub-Repository]",
-    "commands.pumpkin.website": "[Websiet]",
-    "commands.pumpkin.version.hover": "Drück hier, üm de Version to koperen.",
-    "commands.pumpkin.description.hover": "Drück hier, üm de Version to koperen.",
-    "commands.pumpkin.minecraft_version.hover": "Drück hier, üm de Minecraft-Version to koperen.",
-    "commands.pumpkin.github.hover": "Drück hier, üm de GitHub-Repository to opdoon.",
-    "commands.pumpkin.website.hover": "Drück hier, üm de Websiet to opdoon."
+    "commands.puffkin.version": "Puffkin %s\n",
+    "commands.puffkin.description": "Mookt dat jedermann mööglich, flinke Minecraft Server to kriegen.",
+    "commands.puffkin.minecraft_version": "(Minecraft %1$s, Protokoll %2$s)\n",
+    "commands.puffkin.github": "[GitHub-Repository]",
+    "commands.puffkin.website": "[Websiet]",
+    "commands.puffkin.version.hover": "Drück hier, üm de Version to koperen.",
+    "commands.puffkin.description.hover": "Drück hier, üm de Version to koperen.",
+    "commands.puffkin.minecraft_version.hover": "Drück hier, üm de Minecraft-Version to koperen.",
+    "commands.puffkin.github.hover": "Drück hier, üm de GitHub-Repository to opdoon.",
+    "commands.puffkin.website.hover": "Drück hier, üm de Websiet to opdoon."
 }

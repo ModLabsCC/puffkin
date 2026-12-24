@@ -1,11 +1,11 @@
 //! Synced registries of older clients. Core only knows 26.4's.
 
 use crate::legacy::LegacyRegistryNbt;
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 pub struct SyncedRegistry {
     /// Without the `minecraft:` namespace.
@@ -312,7 +312,7 @@ pub fn registry_data_from_current(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pumpkin_protocol::ser::NetworkReadExt;
+    use puffkin_protocol::ser::NetworkReadExt;
 
     fn registry_payload(id: &str) -> Vec<u8> {
         let mut payload = Vec::new();
@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(reader.get_var_int().unwrap().0, 3);
         assert_eq!(reader.get_str_borrowed().unwrap(), "minecraft:axe");
         assert!(reader.get_bool().unwrap());
-        assert_eq!(reader.first(), Some(&pumpkin_nbt::LIST_ID));
+        assert_eq!(reader.first(), Some(&puffkin_nbt::LIST_ID));
     }
 
     #[test]
@@ -375,17 +375,17 @@ mod tests {
         );
     }
 
-    fn read_named(bytes: &[u8]) -> pumpkin_nbt::compound::NbtCompound {
+    fn read_named(bytes: &[u8]) -> puffkin_nbt::compound::NbtCompound {
         let mut cursor = std::io::Cursor::new(bytes);
-        let mut reader = pumpkin_nbt::deserializer::NbtReadHelperJava::new(&mut cursor);
-        let nbt = pumpkin_nbt::Nbt::read(&mut reader).unwrap();
+        let mut reader = puffkin_nbt::deserializer::NbtReadHelperJava::new(&mut cursor);
+        let nbt = puffkin_nbt::Nbt::read(&mut reader).unwrap();
         assert_eq!(cursor.position() as usize, bytes.len());
         nbt.root_tag
     }
 
     #[test]
     fn login_codec_1_18_biomes_match_the_remap_order() {
-        use pumpkin_nbt::tag::NbtTag;
+        use puffkin_nbt::tag::NbtTag;
 
         let codec = read_named(login_codec(JavaMinecraftVersion::V_1_18_2).unwrap());
         let biomes = codec.get_compound("minecraft:worldgen/biome").unwrap();
@@ -415,8 +415,8 @@ mod tests {
         version: JavaMinecraftVersion,
         registry: &str,
         name: &str,
-    ) -> Option<pumpkin_nbt::compound::NbtCompound> {
-        use pumpkin_nbt::tag::NbtTag;
+    ) -> Option<puffkin_nbt::compound::NbtCompound> {
+        use puffkin_nbt::tag::NbtTag;
 
         let codec = read_named(login_codec(version).unwrap());
         let Some(NbtTag::List(entries)) = codec.get_compound(registry)?.get("value").cloned()

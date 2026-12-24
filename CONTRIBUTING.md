@@ -5,7 +5,7 @@ ModLabsCC develops Puffkin entirely with AI. Agents can take a change from inves
 ## Workflow
 
 1. Read [AGENTS.md](AGENTS.md) and the [Puffkin development skill](.agents/skills/puffkin-contributing/SKILL.md). Check the current branch and preserve unrelated edits.
-2. Keep code, discussions and reports in the private Puffkin repository. Use `origin/main` as the default base. Pumpkin is a reference for inherited code and comparative benchmarks.
+2. Keep code, discussions and reports in the private Puffkin repository. Use `origin/main` as the default base. [Upstream](UPSTREAM.md) is a reference for inherited code and comparative benchmarks.
 3. Make focused changes. Use signed, scoped conventional commits. Push, open a PR or update issues only as authorized by the task. Follow repository permissions and branch protections.
 4. Report what changed, how it was verified and which risks remain. Distinguish automated tests, bot sessions and real-client observations. Include relevant captures when available.
 
@@ -16,7 +16,7 @@ Use generated game data and preserve plugin events, cancellation, packet orderin
 For performance changes, use [reproducible benchmarks](benchmarks/README.md). Include the revision, build profile, workload and baselines. Confirm clients received their full views and simulation stayed healthy.
 
 - **Working with Tokio and Rayon:**
-  When dealing with CPU-intensive tasks, it's recommended to utilize Rayon's thread pool (`rayon::spawn`), parallel iterators, or similar mechanisms instead of the Tokio runtime. However, it's crucial to avoid blocking the Tokio runtime on Rayon calls. Instead, use asynchronous methods like `tokio::sync::mpsc` to transfer data between the two runtimes. Refer to `pumpkin_world::level::Level::fetch_chunks` for an example of this approach.
+  When dealing with CPU-intensive tasks, it's recommended to utilize Rayon's thread pool (`rayon::spawn`), parallel iterators, or similar mechanisms instead of the Tokio runtime. However, it's crucial to avoid blocking the Tokio runtime on Rayon calls. Instead, use asynchronous methods like `tokio::sync::mpsc` to transfer data between the two runtimes. Refer to `puffkin_world::level::Level::fetch_chunks` for an example of this approach.
 
 ### Mob AI
 
@@ -32,11 +32,11 @@ Use the existing navigation and controls to move, look and jump. Do not add a se
 
 #### Entity island reach
 
-Entity islands let the server tick independent groups of entities in parallel while keeping entities within each group in list order. To form those groups, the scheduler needs bounds on what each entity can read or change during its turn. Missing an interaction can put dependent entities on different threads; reporting too much can merge groups that could have run independently. The implementation is in [`world::entity_islands`](crates/pumpkin-core/src/world/entities/entity_islands.rs).
+Entity islands let the server tick independent groups of entities in parallel while keeping entities within each group in list order. To form those groups, the scheduler needs bounds on what each entity can read or change during its turn. Missing an interaction can put dependent entities on different threads; reporting too much can merge groups that could have run independently. The implementation is in [`world::entity_islands`](crates/puffkin-core/src/world/entities/entity_islands.rs).
 
 An *audited reach* uses bounds derived from the mob's reviewed behavior. Mobs without one use a broader conservative estimate. New AI can use that fallback until its access patterns have been checked.
 
-For goals, [`Goal::tick_reach()`](crates/pumpkin-core/src/entity/ai/goal/mod.rs) returns a `GoalReach` describing access during the upcoming entity tick. Include searches and reads, not just writes or attacks. Include callbacks that may run when an inactive goal starts or an active goal stops, as well as its normal `tick` callback.
+For goals, [`Goal::tick_reach()`](crates/puffkin-core/src/entity/ai/goal/mod.rs) returns a `GoalReach` describing access during the upcoming entity tick. Include searches and reads, not just writes or attacks. Include callbacks that may run when an inactive goal starts or an active goal stops, as well as its normal `tick` callback.
 
 | `GoalReach` field | What it must cover |
 | --- | --- |
@@ -50,7 +50,7 @@ Calculate the report from existing state. Reporting reach must not consume rando
 
 Leave `tick_reach()` returning `None` if the goal's reach has not been audited. The selector checks every registered goal, including inactive ones; a `None` result makes the mob use the conservative fallback. An empty `GoalReach` means no additional access, not unknown access.
 
-Return true from `Mob::has_audited_tick()` only after checking the species' own tick code against [`MobEntity::audited_reach`](crates/pumpkin-core/src/entity/mob/mod.rs). That includes custom AI and Brain callbacks, movement, block reads and writes, spawns and remote interactions. Check it again when those behaviors change. Implementing `GoalReach` only covers the goal's contribution.
+Return true from `Mob::has_audited_tick()` only after checking the species' own tick code against [`MobEntity::audited_reach`](crates/puffkin-core/src/entity/mob/mod.rs). That includes custom AI and Brain callbacks, movement, block reads and writes, spawns and remote interactions. Check it again when those behaviors change. Implementing `GoalReach` only covers the goal's contribution.
 
 `MobEntity::audited_reach` includes common movement and active-route information. If a new behavior can access state outside those bounds, extend the calculation before marking it audited. The conservative fallback also has finite margins. Effects outside them, such as long-range explosions, teleports or chained block updates, need explicit dependency or global reach handling. Setting `changes_blocks` alone does not describe a distant write location.
 

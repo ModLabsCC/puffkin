@@ -1,11 +1,11 @@
 //! `UPDATE_ADVANCEMENTS`.
 
 use crate::legacy::LegacyWriteExt;
-use pumpkin_protocol::{
+use puffkin_protocol::{
     codec::item_stack_seralizer::ItemStackSerializer,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::item::write_nested_item;
 
@@ -48,16 +48,16 @@ pub fn update_advancements_from_current(
         out.write_bool(has_display).ok()?;
         if has_display {
             let title = payload
-                .get_component(&pumpkin_data::packet::CURRENT_MC_VERSION)
+                .get_component(&puffkin_data::packet::CURRENT_MC_VERSION)
                 .ok()?;
             let description = payload
-                .get_component(&pumpkin_data::packet::CURRENT_MC_VERSION)
+                .get_component(&puffkin_data::packet::CURRENT_MC_VERSION)
                 .ok()?;
             out.write_component_legacy(&title, &version).ok()?;
             out.write_component_legacy(&description, &version).ok()?;
             let icon = ItemStackSerializer::read_template_with_version(
                 &mut payload,
-                &pumpkin_data::packet::CURRENT_MC_VERSION,
+                &puffkin_data::packet::CURRENT_MC_VERSION,
             )
             .ok()?
             .to_stack();
@@ -72,7 +72,7 @@ pub fn update_advancements_from_current(
 
         let requirements = payload
             .get_list(|read| {
-                read.get_list(pumpkin_protocol::ser::NetworkReadSliceExt::get_str_borrowed)
+                read.get_list(puffkin_protocol::ser::NetworkReadSliceExt::get_str_borrowed)
             })
             .ok()?;
         let send_telemetry = payload.get_bool().ok()?;
@@ -116,9 +116,9 @@ pub fn update_advancements_from_current(
 #[cfg(test)]
 mod tests {
     use crate::reference::ReferenceWrite;
-    use pumpkin_data::{Advancement, item::Item};
+    use puffkin_data::{Advancement, item::Item};
 
-    use pumpkin_protocol::{ClientPacket, VarInt, java::client::play::CUpdateAdvancements};
+    use puffkin_protocol::{ClientPacket, VarInt, java::client::play::CUpdateAdvancements};
 
     use super::*;
     use crate::remap::item_id_remap::remap_item_id_for_version;
@@ -131,7 +131,7 @@ mod tests {
         let packet = CUpdateAdvancements::new(true, vec![*stone_age], vec![], vec![], true);
         let mut payload = Vec::new();
         packet
-            .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         for version in [
             JavaMinecraftVersion::V_1_21_11,
@@ -176,7 +176,7 @@ mod tests {
             let packet = CUpdateAdvancements::new(true, same_icon, Vec::new(), Vec::new(), true);
             let mut payload = Vec::new();
             packet
-                .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+                .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
                 .unwrap();
             let mut expected = Vec::new();
             packet.write_legacy(&mut expected, &version).unwrap();
@@ -186,7 +186,7 @@ mod tests {
             let packet = CUpdateAdvancements::new(true, all.to_vec(), Vec::new(), Vec::new(), true);
             let mut payload = Vec::new();
             packet
-                .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+                .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
                 .unwrap();
             assert!(update_advancements_from_current(&payload, version).is_some());
         }

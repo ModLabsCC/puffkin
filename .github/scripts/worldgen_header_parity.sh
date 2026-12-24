@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Checks that the worldgen C headers give the same bits as their Rust crates, natively and as a
 # freestanding wasm32 module built without a sysroot:
-#   pumpkin_worldgen_math.h against pumpkin-worldgen-math,
-#   pumpkin_worldgen_helpers.h against pumpkin-worldgen-api's helpers.
+#   puffkin_worldgen_math.h against puffkin-worldgen-math,
+#   puffkin_worldgen_helpers.h against puffkin-worldgen-api's helpers.
 # Needs gcc, g++, clang, wasm-ld and node.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
-include="$root/crates/pumpkin-worldgen-api/include"
-driver="$root/crates/pumpkin-worldgen-api/tests/header_parity"
+include="$root/crates/puffkin-worldgen-api/include"
+driver="$root/crates/puffkin-worldgen-api/tests/header_parity"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
@@ -52,12 +52,12 @@ parity() {
     check wasm
 }
 
-parity math pumpkin-worldgen-math header_parity parity.c
-parity helpers pumpkin-worldgen-api helpers_header_parity helpers_parity.c
+parity math puffkin-worldgen-math header_parity parity.c
+parity helpers puffkin-worldgen-api helpers_header_parity helpers_parity.c
 
 # The helpers that call the host run natively against an in-memory chunk.
 gcc "${strict[@]}" -ffp-contract=off -fsanitize=undefined,address -fno-sanitize-recover=all \
     "$driver/chunk_helpers.c" -o "$out/chunk_helpers" -lm
 "$out/chunk_helpers"
 
-cargo test --locked -p pumpkin-worldgen-math --no-default-features --features libm
+cargo test --locked -p puffkin-worldgen-math --no-default-features --features libm

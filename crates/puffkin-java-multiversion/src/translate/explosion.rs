@@ -1,11 +1,11 @@
 //! Explosions: EXPLODE.
 
-use pumpkin_data::{particle::Particle, sound::Sound};
-use pumpkin_protocol::{
+use puffkin_data::{particle::Particle, sound::Sound};
+use puffkin_protocol::{
     IdOr, VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::translate::{
     particle::write_particle,
@@ -140,8 +140,8 @@ pub fn explode_from_current(mut payload: &[u8], version: JavaMinecraftVersion) -
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{ClientPacket, java::client::play::CExplosion};
-    use pumpkin_util::math::vector3::Vector3;
+    use puffkin_protocol::{ClientPacket, java::client::play::CExplosion};
+    use puffkin_util::math::vector3::Vector3;
 
     use crate::remap::{
         particle_id_remap::remap_particle_id_for_version,
@@ -161,7 +161,7 @@ mod tests {
         );
         let mut current = Vec::new();
         packet
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         explode_from_current(&current, version).unwrap()
     }

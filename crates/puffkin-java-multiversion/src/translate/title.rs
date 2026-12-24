@@ -1,11 +1,11 @@
 //! Titles: one packet each since 1.17, actions of a single packet before.
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_protocol::{
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
+use puffkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
 
 use crate::legacy::{LegacyWriteExt, ids::clientbound::play, text};
 use crate::translate::chat::system_chat_for_version;
@@ -132,7 +132,7 @@ pub fn clear_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{ClientPacket, java::client::play::CTitleText};
+    use puffkin_protocol::{ClientPacket, java::client::play::CTitleText};
 
     use super::*;
 

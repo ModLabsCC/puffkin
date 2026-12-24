@@ -4,8 +4,8 @@ mod commands;
 mod encryption_response;
 mod update_advancement;
 
-use pumpkin_protocol::ser::WritingError;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::ser::WritingError;
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// A packet encoded the way an older client expects, for comparison in tests.
 pub trait ReferenceWrite {

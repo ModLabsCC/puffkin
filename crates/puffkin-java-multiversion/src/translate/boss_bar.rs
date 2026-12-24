@@ -1,8 +1,8 @@
 //! `BOSS_EVENT`.
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_protocol::ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_protocol::ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt};
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::LegacyWriteExt;
 
@@ -46,11 +46,11 @@ pub fn boss_event_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{
+    use puffkin_protocol::{
         ClientPacket, VarInt,
         java::client::play::{BosseventAction, CBossEvent},
     };
-    use pumpkin_util::text::TextComponent;
+    use puffkin_util::text::TextComponent;
 
     use super::*;
 

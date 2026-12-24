@@ -2,12 +2,12 @@
 
 use std::{cell::OnceCell, collections::HashMap};
 
-use pumpkin_data::{Block, BlockId, entity::EntityType, item::Item, tag::RegistryKey};
-use pumpkin_protocol::{
+use puffkin_data::{Block, BlockId, entity::EntityType, item::Item, tag::RegistryKey};
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::remap::{
     entity_id_remap::remap_entity_id_for_version, item_id_remap::remap_item_id_for_version,
@@ -396,7 +396,7 @@ pub fn play_update_tags_from_current(
         for _ in 0..reader.get_var_int().ok()?.0 {
             let _ = reader.get_str_borrowed().ok()?;
             let _ = reader
-                .get_list(pumpkin_protocol::ser::NetworkReadExt::get_var_int)
+                .get_list(puffkin_protocol::ser::NetworkReadExt::get_var_int)
                 .ok()?;
         }
         registries.insert(name, &start[..start.len() - reader.len()]);
@@ -419,7 +419,7 @@ pub fn play_update_tags_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{ClientPacket, java::client::config::CUpdateTags};
+    use puffkin_protocol::{ClientPacket, java::client::config::CUpdateTags};
 
     use super::*;
 
@@ -440,8 +440,8 @@ mod tests {
 
     fn current() -> Vec<u8> {
         let mut current = Vec::new();
-        CUpdateTags::new(&pumpkin_data::loaded_tags::snapshot())
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+        CUpdateTags::new(&puffkin_data::loaded_tags::snapshot())
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         current
     }
@@ -456,7 +456,7 @@ mod tests {
                 let tag = payload.get_str_borrowed().unwrap();
                 assert!(!tag.is_empty());
                 let _ = payload
-                    .get_list(pumpkin_protocol::ser::NetworkReadExt::get_var_int)
+                    .get_list(puffkin_protocol::ser::NetworkReadExt::get_var_int)
                     .unwrap();
             }
         }

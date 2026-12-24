@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::{EntityBase, player::Player},
     world::World,
 };

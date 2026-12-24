@@ -2,8 +2,8 @@
 
 use std::cell::Cell;
 
-use pumpkin_core::command::{CommandDispatcher, CommandSender, CommandSource};
-use pumpkin_nbt::compound::NbtCompound;
+use puffkin_core::command::{CommandDispatcher, CommandSender, CommandSource};
+use puffkin_nbt::compound::NbtCompound;
 use soulshale_abi::{
     Str, Uuid, WorldHandle,
     commands::{CommandResult, Sender, ServerCommand, sender},
@@ -122,7 +122,7 @@ impl api::CommandsGlobal for GameServer {
 
     fn update(&self, _: &Caller<'_>, player: Uuid) -> Result<()> {
         let player = self.player(player)?;
-        pumpkin_core::command::client_suggestions::send_c_commands_packet(
+        puffkin_core::command::client_suggestions::send_c_commands_packet(
             &player,
             &self.server,
             &self.server.command_dispatcher.load(),

@@ -15,7 +15,7 @@ use std::{
 
 use arc_swap::ArcSwap;
 use bytes::Bytes;
-use pumpkin_core::{
+use puffkin_core::{
     entity::player::Player,
     net::ClientPlatform,
     plugin::{
@@ -27,8 +27,8 @@ use pumpkin_core::{
     },
     server::Server,
 };
-use pumpkin_data::packet::{CURRENT_MC_VERSION, clientbound, serverbound};
-use pumpkin_protocol::{ConnectionState, RawPacket, codec::var_int::VarInt, ser::NetworkWriteExt};
+use puffkin_data::packet::{CURRENT_MC_VERSION, clientbound, serverbound};
+use puffkin_protocol::{ConnectionState, RawPacket, codec::var_int::VarInt, ser::NetworkWriteExt};
 use soulshale_abi::{
     Status,
     network::{packet_direction, packet_state},

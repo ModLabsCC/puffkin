@@ -4,7 +4,7 @@
 //! Ported from <https://github.com/Pumpkin-MC/pumpkin-java-multiversion>. The older versions' data
 //! comes from `assets/java_multiversion`, see its `NOTICE.md`.
 
-// Packets take the version by reference in `pumpkin-protocol` too. The outer `Option` of nested
+// Packets take the version by reference in `puffkin-protocol` too. The outer `Option` of nested
 // ones is a payload that ended early.
 #![allow(clippy::trivially_copy_pass_by_ref, clippy::option_option)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
@@ -21,8 +21,8 @@ pub use packet::translator::{
     play_packet_answer, play_packet_to_current,
 };
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// Whether clients on this older version can join.
 #[must_use]

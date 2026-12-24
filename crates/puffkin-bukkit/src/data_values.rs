@@ -1,6 +1,6 @@
 //! The data plugins keep on items, entities and blocks (Bukkit's persistent data containers).
 
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use soulshale_abi::{Bytes, DataValue, Str, data_type};
 use soulshale_plugin_host::api::{Error, Result};
 

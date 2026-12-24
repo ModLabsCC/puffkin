@@ -33,7 +33,7 @@ jobs:
         with:
           shared-key: debug-${{ runner.os }}-${{ runner.arch }}
       - name: Build GameTest server
-        run: cargo build --locked -p pumpkin
+        run: cargo build --locked -p puffkin
       - name: Run GameTests
         run: target/debug/puffkin --tests --universe gametestserver --report --packs assets/tests/worldgen-datapacks
       - uses: actions/setup-node@v7

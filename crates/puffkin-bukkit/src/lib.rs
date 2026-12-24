@@ -13,12 +13,12 @@ use std::{
     },
 };
 
-use pumpkin_config::plugins::BukkitConfig;
-use pumpkin_core::plugin::{
+use puffkin_config::plugins::BukkitConfig;
+use puffkin_core::plugin::{
     Context, Plugin, PluginFuture, PluginMetadata,
     loader::{LoaderError, PluginLoadFuture, PluginLoader, PluginUnloadFuture},
 };
-use pumpkin_wasm_host::WasmPluginLoader;
+use puffkin_wasm_host::WasmPluginLoader;
 use tokio::sync::Mutex;
 
 use crate::{bridge::Bridge, converted::Converted, manifest::Manifest};

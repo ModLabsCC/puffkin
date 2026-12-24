@@ -1,12 +1,12 @@
 //! `PLAYER_INFO_UPDATE` and `PLAYER_INFO_REMOVE`, both `PLAYER_INFO` before 1.19.3.
 
 use crate::legacy::{LegacyWriteExt, text::to_legacy_string};
-use pumpkin_protocol::{
+use puffkin_protocol::{
     Property, VarInt,
     java::client::play::{CPlayerInfoUpdate, InitChat, Player, PlayerAction, PlayerInfoFlags},
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt, ReadingError},
 };
-use pumpkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
+use puffkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
 use rustc_hash::FxHashMap;
 
 eras! {
@@ -42,7 +42,7 @@ fn read_entry(read: &mut &[u8], flags: PlayerInfoFlags) -> Option<Entry> {
                 Ok(Property {
                     name: read.get_str()?,
                     value: read.get_str()?,
-                    signature: read.get_option(pumpkin_protocol::ser::NetworkReadExt::get_str)?,
+                    signature: read.get_option(puffkin_protocol::ser::NetworkReadExt::get_str)?,
                 })
             })
             .ok()?;
@@ -89,7 +89,7 @@ fn read_entry(read: &mut &[u8], flags: PlayerInfoFlags) -> Option<Entry> {
     let display_name = flags
         .contains(PlayerInfoFlags::UPDATE_DISPLAY_NAME)
         .then(|| {
-            read.get_option(|read| read.get_component(&pumpkin_data::packet::CURRENT_MC_VERSION))
+            read.get_option(|read| read.get_component(&puffkin_data::packet::CURRENT_MC_VERSION))
         })
         .transpose()
         .ok()?;
@@ -413,7 +413,7 @@ fn write_list_entry(entry: &str, online: bool, latency: i32) -> Option<Vec<u8>> 
 mod tests {
     use super::*;
     use crate::legacy::LegacyWrite;
-    use pumpkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_data::packet::CURRENT_MC_VERSION;
 
     fn packet(version: JavaMinecraftVersion) -> Vec<u8> {
         let properties = [Property {

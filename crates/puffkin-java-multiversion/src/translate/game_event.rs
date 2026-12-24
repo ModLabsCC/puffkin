@@ -1,7 +1,7 @@
 //! `GAME_EVENT`.
 
-use pumpkin_protocol::java::client::play::GameEvent;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::play::GameEvent;
+use puffkin_util::version::JavaMinecraftVersion;
 
 eras! {
     pub enum GameEventSet {
@@ -26,14 +26,14 @@ pub fn game_event_from_current(payload: &[u8], version: JavaMinecraftVersion) ->
 #[cfg(test)]
 mod tests {
 
-    use pumpkin_protocol::{ClientPacket, java::client::play::CGameEvent};
+    use puffkin_protocol::{ClientPacket, java::client::play::CGameEvent};
 
     use super::*;
 
     fn payload(event: GameEvent) -> Vec<u8> {
         let mut out = Vec::new();
         CGameEvent::new(event, 0.0)
-            .write_packet_data(&mut out, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut out, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         out
     }

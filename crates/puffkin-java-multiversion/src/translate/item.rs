@@ -1,4 +1,4 @@
-use pumpkin_data::{
+use puffkin_data::{
     data_component::DataComponent,
     data_component_impl::{
         BundleContentsImpl, ChargedProjectilesImpl, ContainerImpl, DataComponentImpl,
@@ -8,13 +8,13 @@ use pumpkin_data::{
     item_stack::ItemStack,
     packet::CURRENT_MC_VERSION,
 };
-use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_protocol::{
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_protocol::{
     VarInt,
     codec::data_component::{deserialize, serialize},
     ser::{NetworkReadExt, NetworkWriteExt, WritingError},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::text;
 use crate::remap::{
@@ -448,7 +448,7 @@ pub fn write_nested_item(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::{
+    use puffkin_data::{
         data_component_impl::{CustomModelDataImpl, ItemNameImpl, TooltipDisplayImpl},
         item::Item,
     };

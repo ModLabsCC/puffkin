@@ -1,8 +1,0 @@
-{
-  "type": "minecraft:function",
-  "environment": "minecraft:default",
-  "structure": "minecraft:empty",
-  "function": "pumpkin:boat_takes_in_mobs",
-  "max_ticks": 30,
-  "setup_ticks": 0
-}

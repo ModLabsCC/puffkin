@@ -1,17 +1,17 @@
 //! Particles: id and options, `LEVEL_PARTICLES`.
 
-use pumpkin_data::{
+use puffkin_data::{
     game_event::PositionSourceType,
     packet::CURRENT_MC_VERSION,
     particle::{Particle, ParticleField},
 };
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     codec::item_stack_seralizer::ItemStackSerializer,
     java::client::play::{CParticle, read_particle_options},
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
+use puffkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
 
 use crate::remap::particle_id_remap::remap_particle_id_for_version;
 use crate::translate::{
@@ -455,8 +455,8 @@ pub fn level_particles_from_current(
 mod tests {
     use super::*;
     use crate::legacy::LegacyWrite;
-    use pumpkin_data::item::Item;
-    use pumpkin_protocol::ClientPacket;
+    use puffkin_data::item::Item;
+    use puffkin_protocol::ClientPacket;
 
     #[test]
     fn dust_color_becomes_floats_before_1_21_2() {
@@ -672,7 +672,7 @@ mod tests {
         };
         let mut current = Vec::new();
         packet(flame)
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
 
         let version = JavaMinecraftVersion::V_26_2;
@@ -729,7 +729,7 @@ mod tests {
         assert_eq!(sweep(V::V_1_7_6), named_packet("crit"));
 
         // Red sand is block 12 with metadata 1
-        let red_sand = pumpkin_data::Block::RED_SAND.default_state.id.as_u16();
+        let red_sand = puffkin_data::Block::RED_SAND.default_state.id.as_u16();
         let red_sand = var_int(red_sand);
         assert_eq!(
             numbered(Particle::Block, &red_sand, V::V_1_12_2),

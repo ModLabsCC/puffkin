@@ -3,8 +3,8 @@
 //! [`translator`](crate::packet::translator) picks the step for a packet.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::ServerPacket;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::ServerPacket;
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// A component's encoding eras. Each variant starts at its version and lasts until the next
 /// one, so versions where the component did not change share a variant. `of` is the only
@@ -25,10 +25,10 @@ macro_rules! eras {
         impl $name {
             #[must_use]
             #[allow(unused_assignments, clippy::useless_let_if_seq)]
-            $vis fn of(version: ::pumpkin_util::version::JavaMinecraftVersion) -> Self {
+            $vis fn of(version: ::puffkin_util::version::JavaMinecraftVersion) -> Self {
                 let mut era = [$(Self::$variant),+][0];
                 $(
-                    if version >= ::pumpkin_util::version::JavaMinecraftVersion::$start {
+                    if version >= ::puffkin_util::version::JavaMinecraftVersion::$start {
                         era = Self::$variant;
                     }
                 )+
@@ -99,7 +99,7 @@ pub fn reencode_current<'a, P: ServerPacket<'a> + LegacyWrite>(
 
 /// Reads `P` as 26.4.
 pub fn read_current<'a, P: ServerPacket<'a>>(mut payload: &'a [u8]) -> Option<P> {
-    P::read(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION).ok()
+    P::read(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION).ok()
 }
 
 /// `packet` in `version`'s layout.
@@ -121,7 +121,7 @@ pub const fn ceil_log2(count: u32) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::{chunk::ChunkFormat, registry::DatapackVersion};
-    use pumpkin_util::version::JavaMinecraftVersion as V;
+    use puffkin_util::version::JavaMinecraftVersion as V;
 
     #[test]
     fn eras_cover_ranges() {

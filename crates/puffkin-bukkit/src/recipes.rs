@@ -2,8 +2,8 @@
 
 use std::{borrow::Cow, sync::atomic::Ordering::Relaxed};
 
-use pumpkin_data::{item::Item, item_stack::ItemStack, recipes::RecipeCategoryTypes};
-use pumpkin_protocol::codec::recipe::{
+use puffkin_data::{item::Item, item_stack::ItemStack, recipes::RecipeCategoryTypes};
+use puffkin_protocol::codec::recipe::{
     DynamicRecipe, OwnedCraftingRecipe, OwnedRecipeIngredient, OwnedRecipeResult,
     OwnedSmithingTransformRecipe, OwnedStonecutterRecipe,
 };

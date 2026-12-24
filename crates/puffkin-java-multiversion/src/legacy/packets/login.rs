@@ -1,13 +1,13 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/login.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/login.rs`.
 
 use crate::legacy::packets::player_spawn_data::write_game_modes;
 use crate::legacy::{LegacyRegistryNbt, LegacyWriteExt, LegacyWriteWith};
-use pumpkin_protocol::java::client::play::CLogin;
-use pumpkin_protocol::{
+use puffkin_protocol::java::client::play::CLogin;
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkWriteExt, WritingError},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl LegacyWriteWith<LegacyRegistryNbt<'_>> for CLogin<'_> {
     #[expect(clippy::too_many_lines)]

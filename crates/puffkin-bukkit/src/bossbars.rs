@@ -2,7 +2,7 @@
 
 use std::sync::{MutexGuard, PoisonError};
 
-use pumpkin_core::world::{
+use puffkin_core::world::{
     bossbar::{Bossbar, BossbarColor, BossbarDivisions},
     custom_bossbar::{BossbarUpdateError, CustomBossbar, CustomBossbars},
 };

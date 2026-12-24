@@ -2,12 +2,12 @@
 
 use super::registry::id_remap;
 use crate::legacy::{LegacyPacket, ids};
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     java::client::play::CSwingArm,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// ANIMATE: 26.3 renumbered the animations left after moving the swings out.
 pub fn animate_from_current(mut payload: &[u8], version: JavaMinecraftVersion) -> Option<Vec<u8>> {

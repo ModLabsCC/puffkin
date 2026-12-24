@@ -12,7 +12,7 @@ pub mod text;
 use std::io::Write;
 
 use ids::{clientbound, serverbound};
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     java::client::{
         config::CConfigAddResourcePack,
@@ -27,7 +27,7 @@ use pumpkin_protocol::{
     java::server::{login::SEncryptionResponse, play::SInteract},
     ser::{NetworkReadExt, NetworkWriteExt, ReadingError, WritingError},
 };
-use pumpkin_util::{math::position::BlockPos, text::TextComponent, version::JavaMinecraftVersion};
+use puffkin_util::{math::position::BlockPos, text::TextComponent, version::JavaMinecraftVersion};
 
 /// Every known version, oldest first.
 pub const KNOWN_VERSIONS: &[JavaMinecraftVersion] = &[
@@ -301,7 +301,7 @@ pub const fn slot_to_version(slot: i8, version: &JavaMinecraftVersion) -> i8 {
 /// Bit sets were a var int count of big endian longs before 26.3.
 pub fn write_bit_set_legacy(
     mut write: impl Write,
-    bit_set: &pumpkin_protocol::codec::bit_set::BitSet,
+    bit_set: &puffkin_protocol::codec::bit_set::BitSet,
     version: &JavaMinecraftVersion,
 ) -> Result<(), WritingError> {
     if *version >= JavaMinecraftVersion::V_26_3 {
@@ -326,7 +326,7 @@ pub fn encode_legacy_velocity_component(component: f64) -> i16 {
 /// Velocity before 1.21.9: three shorts.
 pub fn write_legacy_velocity(
     mut write: impl Write,
-    velocity: &pumpkin_util::math::vector3::Vector3<f64>,
+    velocity: &puffkin_util::math::vector3::Vector3<f64>,
 ) -> Result<(), WritingError> {
     write.write_i16_be(encode_legacy_velocity_component(velocity.x))?;
     write.write_i16_be(encode_legacy_velocity_component(velocity.y))?;
@@ -335,7 +335,7 @@ pub fn write_legacy_velocity(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_util::math::position::BlockPos;
+    use puffkin_util::math::position::BlockPos;
 
     use super::*;
 

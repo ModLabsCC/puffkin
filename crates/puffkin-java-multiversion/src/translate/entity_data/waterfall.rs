@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-use pumpkin_util::version::JavaMinecraftVersion as V;
+use puffkin_util::version::JavaMinecraftVersion as V;
 use serde::Deserialize;
 
 use super::{EntityDataTables, WatcherField, older_fields, tables_for, watcher_for};
@@ -170,7 +170,7 @@ fn translated_fields_exist_with_the_same_type() {
 /// The client casts to the type it expects, and crashes on another one.
 #[test]
 fn watched_fields_exist_and_fit_the_value() {
-    use pumpkin_data::meta_data_type::MetaDataType as M;
+    use puffkin_data::meta_data_type::MetaDataType as M;
     const NUMBERS: [i8; 3] = [0, 1, 2];
 
     let current = load("tracked_data.json");
