@@ -74,6 +74,10 @@ pub struct Style {
 impl Style {
     /// Parses a style from its NBT representation, or says why it is none.
     pub fn try_from_nbt(tag: &NbtTag) -> Result<Self, serde::de::value::Error> {
+        // Serde would also take the fields in order from a list.
+        if !matches!(tag, NbtTag::Compound(_)) {
+            return Err(serde::de::Error::custom(format!("Not a map: {tag}")));
+        }
         Self::deserialize(TagDeserializer(tag))
     }
 

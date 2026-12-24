@@ -5,9 +5,8 @@ use crate::command::context::command_context::CommandContext;
 use crate::command::errors::error_types::CommandErrorType;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
-use crate::world::scoreboard::ScoreboardScore;
+use crate::entity::EntityBase;
 use pumpkin_data::translation;
-use pumpkin_protocol::codec::var_int::VarInt;
 use pumpkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use pumpkin_util::text::TextComponent;
 
@@ -33,6 +32,7 @@ impl CommandExecutor for SimpleTriggerExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let player = context.source.player_or_err()?;
         let player_name = player.gameprofile.name.clone();
+        let display_name = player.get_display_name();
         let objective_name = ObjectiveArgumentType::get(context, ARG_OBJECTIVE)?.to_string();
 
         let world = context.world().clone();
@@ -70,16 +70,14 @@ impl CommandExecutor for SimpleTriggerExecutor {
 
         let new_value = current_value + 1;
 
-        let updated_score = ScoreboardScore {
-            entity_name: player_name,
-            objective_name: objective_name.clone(),
-            value: VarInt(new_value),
-            display_name: None,
-            number_format: None,
-            locked: true,
-        };
-
-        scoreboard.update_score(&world, updated_score);
+        scoreboard.lock_score(&player_name, &objective_name);
+        scoreboard.set_holder_score(
+            &world,
+            player_name,
+            objective_name,
+            new_value,
+            Some(&display_name),
+        );
 
         context.source.send_feedback(
             TextComponent::translate_cross(
@@ -100,6 +98,7 @@ impl CommandExecutor for AddTriggerExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let player = context.source.player_or_err()?;
         let player_name = player.gameprofile.name.clone();
+        let display_name = player.get_display_name();
         let objective_name = ObjectiveArgumentType::get(context, ARG_OBJECTIVE)?.to_string();
         let value = IntegerArgumentType::get(context, ARG_VALUE)?;
 
@@ -138,16 +137,14 @@ impl CommandExecutor for AddTriggerExecutor {
 
         let new_value = current_value + value;
 
-        let updated_score = ScoreboardScore {
-            entity_name: player_name,
-            objective_name: objective_name.clone(),
-            value: VarInt(new_value),
-            display_name: None,
-            number_format: None,
-            locked: true,
-        };
-
-        scoreboard.update_score(&world, updated_score);
+        scoreboard.lock_score(&player_name, &objective_name);
+        scoreboard.set_holder_score(
+            &world,
+            player_name,
+            objective_name,
+            new_value,
+            Some(&display_name),
+        );
 
         context.source.send_feedback(
             TextComponent::translate_cross(
@@ -171,6 +168,7 @@ impl CommandExecutor for SetTriggerExecutor {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         let player = context.source.player_or_err()?;
         let player_name = player.gameprofile.name.clone();
+        let display_name = player.get_display_name();
         let objective_name = ObjectiveArgumentType::get(context, ARG_OBJECTIVE)?.to_string();
         let value = IntegerArgumentType::get(context, ARG_VALUE)?;
 
@@ -201,16 +199,14 @@ impl CommandExecutor for SetTriggerExecutor {
             return Err(UNPRIMED_TRIGGER_ERROR.create_without_context());
         }
 
-        let updated_score = ScoreboardScore {
-            entity_name: player_name,
-            objective_name: objective_name.clone(),
-            value: VarInt(value),
-            display_name: None,
-            number_format: None,
-            locked: true,
-        };
-
-        scoreboard.update_score(&world, updated_score);
+        scoreboard.lock_score(&player_name, &objective_name);
+        scoreboard.set_holder_score(
+            &world,
+            player_name,
+            objective_name,
+            value,
+            Some(&display_name),
+        );
 
         context.source.send_feedback(
             TextComponent::translate_cross(

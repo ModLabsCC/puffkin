@@ -16,7 +16,7 @@ use pumpkin_protocol::{
         RenderType, TeamMethod, TeamParameters,
     },
 };
-use pumpkin_util::text::{TextComponent, color::NamedColor};
+use pumpkin_util::text::{TextComponent, color::NamedColor, hover::HoverEvent};
 use tracing::warn;
 
 use super::World;
@@ -498,18 +498,82 @@ impl Scoreboard {
         objective_name: impl Into<String>,
         value: i32,
     ) {
-        let entity_s = entity_name.into();
-        let obj_s = objective_name.into();
-        let existing = self.get_score(&entity_s, &obj_s).cloned();
-        let score = ScoreboardScore {
-            entity_name: entity_s,
-            objective_name: obj_s,
-            value: VarInt(value),
-            display_name: existing.as_ref().and_then(|s| s.display_name.clone()),
-            number_format: existing.as_ref().and_then(|s| s.number_format.clone()),
-            locked: existing.as_ref().is_none_or(|s| s.locked),
-        };
+        self.set_holder_score(target, entity_name, objective_name, value, None);
+    }
+
+    /// Sets a score whose holder is currently called `holder_name`, like `ScoreAccess.set`. The
+    /// score takes over that name if its objective has `display_auto_update`.
+    pub fn set_holder_score(
+        &mut self,
+        target: &impl ScoreboardTarget,
+        entity_name: impl Into<String>,
+        objective_name: impl Into<String>,
+        value: i32,
+        holder_name: Option<&TextComponent>,
+    ) {
+        let mut score = self.score_or_new(entity_name.into(), objective_name.into());
+        score.value = VarInt(value);
+        if let Some(holder_name) = holder_name
+            && self
+                .get_objective(&score.objective_name)
+                .is_some_and(|objective| objective.display_auto_update)
+        {
+            score.display_name = Some(holder_name.clone());
+        }
         self.update_score(target, score);
+    }
+
+    /// Sets the name shown for a score, or shows the holder again, like `ScoreAccess.display`.
+    pub fn set_score_display_name(
+        &mut self,
+        target: &impl ScoreboardTarget,
+        entity_name: &str,
+        objective_name: &str,
+        display_name: Option<TextComponent>,
+    ) {
+        if self
+            .get_score(entity_name, objective_name)
+            .is_some_and(|score| score.display_name == display_name)
+        {
+            return;
+        }
+        let mut score = self.score_or_new(entity_name.to_owned(), objective_name.to_owned());
+        score.display_name = display_name;
+        self.update_score(target, score);
+    }
+
+    /// Overrides the number format of the objective for one score, or stops doing so, like
+    /// `ScoreAccess.numberFormatOverride`.
+    pub fn set_score_number_format(
+        &mut self,
+        target: &impl ScoreboardTarget,
+        entity_name: &str,
+        objective_name: &str,
+        number_format: Option<NumberFormat>,
+    ) {
+        let mut score = self.score_or_new(entity_name.to_owned(), objective_name.to_owned());
+        score.number_format = number_format;
+        self.update_score(target, score);
+    }
+
+    /// Keeps `/trigger` from changing a score until it is enabled again.
+    pub fn lock_score(&mut self, entity_name: &str, objective_name: &str) {
+        if let Some(score) = self
+            .scores
+            .get_mut(objective_name)
+            .and_then(|scores| scores.get_mut(entity_name))
+        {
+            score.locked = true;
+        }
+    }
+
+    /// A copy of a score, or the one that a new holder starts with.
+    fn score_or_new(&self, entity_name: String, objective_name: String) -> ScoreboardScore {
+        self.get_score(&entity_name, &objective_name)
+            .cloned()
+            .unwrap_or_else(|| {
+                ScoreboardScore::new(entity_name, objective_name, VarInt(0), None, None)
+            })
     }
 
     pub fn add_score(
@@ -834,6 +898,16 @@ impl ScoreboardObjective {
             criterion: criterion.into(),
             display_auto_update: false,
         }
+    }
+
+    /// The display name in command feedback, like `Objective.getFormattedDisplayName`.
+    #[must_use]
+    pub fn formatted_display_name(&self) -> TextComponent {
+        let name = TextComponent::text(self.name.clone());
+        self.display_name
+            .clone()
+            .hover_event(HoverEvent::show_text(name))
+            .wrap_in_square_brackets()
     }
 }
 

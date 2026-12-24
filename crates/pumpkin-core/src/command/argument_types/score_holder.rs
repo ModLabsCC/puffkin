@@ -15,6 +15,7 @@ use crate::command::{
 use crate::entity::EntityBase;
 use pumpkin_data::translation;
 use pumpkin_util::text::TextComponent;
+use pumpkin_util::text::hover::HoverEvent;
 use rustc_hash::FxHashSet;
 use uuid::Uuid;
 
@@ -34,21 +35,34 @@ pub enum ScoreHolder {
 /// A resolved holder's storage key and its user-facing name.
 pub struct ResolvedScoreHolder {
     pub name: String,
-    pub display_name: TextComponent,
+    /// The current name of an entity. Holders that are only a name have none.
+    pub display_name: Option<TextComponent>,
 }
 
 impl ResolvedScoreHolder {
-    fn named(name: String) -> Self {
+    const fn named(name: String) -> Self {
         Self {
-            display_name: TextComponent::text(name.clone()),
             name,
+            display_name: None,
         }
     }
 
     fn entity(entity: &dyn EntityBase) -> Self {
         Self {
             name: entity.get_scoreboard_name(),
-            display_name: entity.get_display_name(),
+            display_name: Some(entity.get_display_name()),
+        }
+    }
+
+    /// The holder in command feedback, like `ScoreHolder.getFeedbackDisplayName`.
+    #[must_use]
+    pub fn feedback_name(&self) -> TextComponent {
+        let name = TextComponent::text(self.name.clone());
+        match &self.display_name {
+            Some(display_name) => display_name
+                .clone()
+                .hover_event(HoverEvent::show_text(name)),
+            None => name,
         }
     }
 
