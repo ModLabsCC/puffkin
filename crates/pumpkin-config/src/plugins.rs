@@ -59,6 +59,9 @@ pub struct PluginsConfig {
     /// Whether Pumpkin should verify WASM plugin signatures before loading.
     #[toml(default = Self::default().verify_signatures)]
     pub verify_signatures: bool,
+    /// Settings for Bukkit, Spigot and Paper plugins (`.jar` files).
+    #[toml(default = Self::default().bukkit)]
+    pub bukkit: BukkitConfig,
 }
 
 impl Default for PluginsConfig {
@@ -75,6 +78,34 @@ impl Default for PluginsConfig {
             max_memory_mb: None,
             overrides: HashMap::new(),
             verify_signatures: true,
+            bukkit: BukkitConfig::default(),
+        }
+    }
+}
+
+/// Settings for Bukkit, Spigot and Paper plugins, which run on the Open Bukkit Layer.
+#[derive(Deserialize, Serialize, Clone, Debug, toml_spanner::Toml)]
+#[serde(default)]
+#[toml(ignore_unknown_fields, recoverable)]
+pub struct BukkitConfig {
+    /// Whether to load `.jar` plugins. Java only starts when there is at least one.
+    #[toml(default = Self::default().enabled)]
+    pub enabled: bool,
+    /// Whether to download the Open Bukkit Layer into `plugins/openbukkit` when a `.jar` plugin needs it.
+    #[toml(default = Self::default().download_layer)]
+    pub download_layer: bool,
+    /// Whether to download Mojang's server jar into `plugins/openbukkit/minecraft`. Plugins that use
+    /// Minecraft's own classes (NMS) need it, and the English texts of translated messages come from it.
+    #[toml(default = Self::default().download_minecraft)]
+    pub download_minecraft: bool,
+}
+
+impl Default for BukkitConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            download_layer: true,
+            download_minecraft: true,
         }
     }
 }
