@@ -51,17 +51,8 @@ impl PistonBlock {
         can_break: bool,
         piston_dir: BlockDirection,
     ) -> bool {
-        // TODO: more checks
         if state.is_air() {
             return true;
-        }
-        // Vanilla hardcoded them aswell
-        if block == &Block::OBSIDIAN
-            || block == &Block::CRYING_OBSIDIAN
-            || block == &Block::RESPAWN_ANCHOR
-            || block == &Block::REINFORCED_DEEPSLATE
-        {
-            return false;
         }
         if block == &Block::PISTON || block == &Block::STICKY_PISTON {
             let props = PistonProps::from_state_id(state.id);
@@ -583,6 +574,29 @@ fn move_piston(
 mod tests {
     use super::PistonBlock;
     use puffkin_data::{Block, BlockDirection};
+
+    #[test]
+    fn immoveable_blocks_are_not_movable() {
+        for block in [
+            &Block::PISTON_HEAD,
+            &Block::OBSIDIAN,
+            &Block::ANVIL,
+            &Block::GRINDSTONE,
+            &Block::LODESTONE,
+        ] {
+            assert!(
+                !PistonBlock::is_movable(
+                    block,
+                    block.default_state,
+                    BlockDirection::North,
+                    true,
+                    BlockDirection::North,
+                ),
+                "{} must not be movable by pistons",
+                block.name
+            );
+        }
+    }
 
     #[test]
     fn blocks_with_block_entities_are_not_movable() {
