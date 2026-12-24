@@ -7108,8 +7108,13 @@ impl Player {
             .damage(self, f32::MAX, DamageType::GENERIC_KILL);
     }
 
+    /// Vanilla `ServerPlayer.doTick` does not wait for the client to load the world.
+    fn can_show_health(&self) -> bool {
+        self.client.java().is_some() || self.has_client_loaded()
+    }
+
     pub fn send_health(&self) {
-        if !self.has_client_loaded() {
+        if !self.can_show_health() {
             return;
         }
 
@@ -7171,7 +7176,7 @@ impl Player {
     }
 
     pub fn tick_health(&self) {
-        if !self.has_client_loaded() {
+        if !self.can_show_health() {
             return;
         }
 

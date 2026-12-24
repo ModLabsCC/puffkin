@@ -6328,6 +6328,8 @@ impl World {
         player.get_entity().last_pos.store(position);
         // Restore health last so pickups only resume at the respawn position.
         player.living_entity.reset_state();
+        // A client that respawns in the tick it died never had its 0 health recorded
+        player.last_sent_health.store(-1, Ordering::Relaxed);
 
         player.send_permission_lvl_update();
 
