@@ -1,11 +1,11 @@
 //! World border: one packet per change since 1.17, actions of a single packet before.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     codec::var_long::VarLong,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::ids::{PacketId, clientbound::play};
 
@@ -84,8 +84,8 @@ pub fn border_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::packet::CURRENT_MC_VERSION;
-    use pumpkin_protocol::{ClientPacket, java::client::play::CSetBorderLerpSize};
+    use puffkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_protocol::{ClientPacket, java::client::play::CSetBorderLerpSize};
 
     use super::*;
 

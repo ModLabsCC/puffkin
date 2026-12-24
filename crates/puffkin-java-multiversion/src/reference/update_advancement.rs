@@ -1,13 +1,13 @@
-//! Pre-26.3 encoding from `pumpkin-protocol`'s `java/client/play/update_advancement.rs`, as a
+//! Pre-26.3 encoding from `puffkin-protocol`'s `java/client/play/update_advancement.rs`, as a
 //! test reference for 1.20.5 and later (older item layouts are not reproduced).
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     codec::item_stack_seralizer::{ItemStackSerializer, ItemStackTemplateSerializer},
     java::client::play::CUpdateAdvancements,
     ser::{NetworkWriteExt, WritingError},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::ReferenceWrite;
 use crate::legacy::LegacyWriteExt;

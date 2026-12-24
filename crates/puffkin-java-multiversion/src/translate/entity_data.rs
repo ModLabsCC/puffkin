@@ -1,16 +1,16 @@
 //! Entity data: `SET_ENTITY_DATA`, `REMOVE_ENTITIES`.
 
-use pumpkin_data::{
+use puffkin_data::{
     meta_data_type::MetaDataType, packet::CURRENT_MC_VERSION, particle::Particle, tracked_data,
     villager::VillagerProfession,
 };
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     codec::{item_stack_seralizer::ItemStackSerializer, var_long::VarLong},
     java::client::play::read_particle_options,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::{translation::Locale, version::JavaMinecraftVersion};
+use puffkin_util::{translation::Locale, version::JavaMinecraftVersion};
 
 use crate::legacy::{LegacyWriteExt, block_pos_to_version, text::to_legacy_string};
 use crate::remap::painting_variant_id_remap::remap_painting_variant_id_for_version;
@@ -135,7 +135,7 @@ pub fn remove_entities_from_current(
     entities: &mut KnownEntities,
 ) -> Option<Vec<Vec<u8>>> {
     let ids = payload
-        .get_list(pumpkin_protocol::ser::NetworkReadExt::get_var_int)
+        .get_list(puffkin_protocol::ser::NetworkReadExt::get_var_int)
         .ok()?;
     for VarInt(id) in &ids {
         entities.remove(*id);
@@ -657,8 +657,8 @@ mod waterfall;
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::{entity::EntityType, item::Item, item_stack::ItemStack};
-    use pumpkin_util::text::TextComponent;
+    use puffkin_data::{entity::EntityType, item::Item, item_stack::ItemStack};
+    use puffkin_util::text::TextComponent;
 
     use super::*;
 
@@ -785,7 +785,7 @@ mod tests {
         // A librarian as the plain number
         assert_eq!(legacy_profession(VillagerProfession::Librarian as i32), 1);
         // Red sand: block 12 with metadata 1
-        let red_sand = u32::from(pumpkin_data::Block::RED_SAND.default_state.id.as_u16());
+        let red_sand = u32::from(puffkin_data::Block::RED_SAND.default_state.id.as_u16());
         assert_eq!(
             entity_block_state(red_sand, JavaMinecraftVersion::V_1_12_2),
             (1 << 12) + 12
@@ -945,7 +945,7 @@ mod tests {
         let mut red_sand = Vec::new();
         red_sand
             .write_var_int(&VarInt(i32::from(
-                pumpkin_data::Block::RED_SAND.default_state.id.as_u16(),
+                puffkin_data::Block::RED_SAND.default_state.id.as_u16(),
             )))
             .unwrap();
         let baby = t::cow::DATA_BABY_ID.id.0;

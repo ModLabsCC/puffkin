@@ -1,11 +1,11 @@
 //! `OPEN_SCREEN`: menu types and titles.
 
-use pumpkin_data::{packet::CURRENT_MC_VERSION, screen::WindowType};
-use pumpkin_protocol::{
+use puffkin_data::{packet::CURRENT_MC_VERSION, screen::WindowType};
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::{translation::Locale, version::JavaMinecraftVersion};
+use puffkin_util::{translation::Locale, version::JavaMinecraftVersion};
 
 use crate::legacy::{LegacyWriteExt, text};
 
@@ -175,8 +175,8 @@ pub fn open_screen_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{ClientPacket, java::client::play::COpenScreen};
-    use pumpkin_util::text::TextComponent;
+    use puffkin_protocol::{ClientPacket, java::client::play::COpenScreen};
+    use puffkin_util::text::TextComponent;
 
     use super::*;
     use crate::legacy::ids;

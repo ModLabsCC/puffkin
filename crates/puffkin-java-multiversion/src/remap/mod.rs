@@ -10,8 +10,8 @@ pub use generated::*;
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::item::Item;
-    use pumpkin_util::version::JavaMinecraftVersion as V;
+    use puffkin_data::item::Item;
+    use puffkin_util::version::JavaMinecraftVersion as V;
 
     use super::item_id_remap::{remap_item_id_for_version, remap_item_id_from_version};
 

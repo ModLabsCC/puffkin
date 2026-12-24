@@ -1,12 +1,12 @@
 //! `MERCHANT_OFFERS`, a plugin message before 1.14.
 
-use pumpkin_data::{item::Item, item_stack::ItemStack};
-use pumpkin_protocol::{
+use puffkin_data::{item::Item, item_stack::ItemStack};
+use puffkin_protocol::{
     VarInt,
     codec::item_stack_seralizer::ItemStackSerializer,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::ids::clientbound::play;
 use crate::translate::item::{
@@ -181,8 +181,8 @@ pub fn merchant_offers_from_current(
 mod tests {
     use std::borrow::Cow;
 
-    use pumpkin_data::packet::CURRENT_MC_VERSION;
-    use pumpkin_protocol::{
+    use puffkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_protocol::{
         ClientPacket,
         java::client::play::{CMerchantOffers, MerchantOffer},
     };

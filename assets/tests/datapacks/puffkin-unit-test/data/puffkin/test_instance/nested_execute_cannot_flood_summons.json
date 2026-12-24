@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:nested_execute_cannot_flood_summons",
+  "max_ticks": 20,
+  "setup_ticks": 0
+}

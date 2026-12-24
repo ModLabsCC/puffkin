@@ -1,9 +1,9 @@
 //! What animals wear. Saddles, the carpets of llamas and horse armor were entity data before they
 //! became equipment, and older clients only let players ride animals that have the saddle there.
 
-use pumpkin_data::{item::Item, item_stack::ItemStack, meta_data_type::MetaDataType, tracked_data};
-use pumpkin_protocol::{VarInt, ser::NetworkWriteExt};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_data::{item::Item, item_stack::ItemStack, meta_data_type::MetaDataType, tracked_data};
+use puffkin_protocol::{VarInt, ser::NetworkWriteExt};
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::{
     older::{OlderField, Value, end, older_fields, write_older_field},
@@ -128,9 +128,9 @@ fn armor_type(item: &ItemStack, version: JavaMinecraftVersion) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::entity::EntityType;
-    use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
-    use pumpkin_protocol::{ClientPacket, java::client::play::CSetEquipment};
+    use puffkin_data::entity::EntityType;
+    use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
+    use puffkin_protocol::{ClientPacket, java::client::play::CSetEquipment};
 
     use super::*;
 
@@ -149,7 +149,7 @@ mod tests {
         let equipment = vec![(slot, ItemStackSerializer::from(item))];
         let mut current = Vec::new();
         CSetEquipment::new(VarInt(ANIMAL), equipment)
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
         entity_data_from_equipment(&current, version, entities)
             .unwrap()

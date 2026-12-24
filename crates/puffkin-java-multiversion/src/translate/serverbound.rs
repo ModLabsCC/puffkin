@@ -1,8 +1,8 @@
 //! Serverbound play packets from older clients to 26.4.
 
 use crate::legacy::{LegacyRead, block_pos_to_current};
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_protocol::{
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_protocol::{
     ClientPacket, ServerPacket, VarInt,
     java::server::play::{
         ActionType, SBlockEntityTagQuery, SChatCommandSigned, SChatMessage, SClientInformationPlay,
@@ -12,7 +12,7 @@ use pumpkin_protocol::{
     },
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::{
+use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3},
     version::JavaMinecraftVersion,
 };
@@ -140,7 +140,7 @@ pub fn interact_to_current(
                 r#type: VarInt(ActionType::InteractAt as i32),
                 ..interact
             }
-            .write_packet_data(&mut out, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut out, &puffkin_data::packet::CURRENT_MC_VERSION)
             .ok()?;
             Some((play::INTERACT.current(), out))
         }
@@ -634,7 +634,7 @@ pub fn play_to_current(
 mod tests {
     use super::*;
     use crate::packet::translator::play_packet_to_current;
-    use pumpkin_protocol::ServerPacket;
+    use puffkin_protocol::ServerPacket;
 
     const V1_21_11: JavaMinecraftVersion = JavaMinecraftVersion::V_1_21_11;
 
@@ -782,7 +782,7 @@ mod tests {
         assert_eq!(id, play::INTERACT.current());
         let read = SInteract::read(
             &mut payload.as_slice(),
-            &pumpkin_data::packet::CURRENT_MC_VERSION,
+            &puffkin_data::packet::CURRENT_MC_VERSION,
         )
         .unwrap();
         assert_eq!(read.entity_id, VarInt(5));

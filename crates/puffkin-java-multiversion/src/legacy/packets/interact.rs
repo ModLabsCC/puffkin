@@ -1,13 +1,13 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/server/play/interact.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/server/play/interact.rs`.
 
 use crate::legacy::LegacyRead;
-use pumpkin_protocol::java::server::play::ActionType;
-use pumpkin_protocol::java::server::play::SInteract;
-use pumpkin_protocol::{
+use puffkin_protocol::java::server::play::ActionType;
+use puffkin_protocol::java::server::play::SInteract;
+use puffkin_protocol::{
     codec::{lp_vector_3d::LpVector3d, var_int::VarInt},
     ser::{NetworkReadExt, ReadingError},
 };
-use pumpkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
+use puffkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
 
 impl<'a> LegacyRead<'a> for SInteract {
     fn read_legacy(

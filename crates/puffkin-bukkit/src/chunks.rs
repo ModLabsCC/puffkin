@@ -5,11 +5,11 @@ use std::{
     sync::{Arc, PoisonError, atomic::Ordering},
 };
 
-use pumpkin_core::net::java::{CChunkData, chunk_data::section_biomes};
-use pumpkin_data::{BlockStateId, packet::CURRENT_MC_VERSION};
-use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
-use pumpkin_world::{
+use puffkin_core::net::java::{CChunkData, chunk_data::section_biomes};
+use puffkin_data::{BlockStateId, packet::CURRENT_MC_VERSION};
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::math::{position::BlockPos, vector2::Vector2};
+use puffkin_world::{
     biome::cached_chunk_resolver::CachedChunkBiomeResolver,
     chunk::{ChunkData, io::Dirtiable, palette::BlockPalette},
     level::{ChunkSaveHook, Level, SyncChunk},

@@ -1,5 +1,5 @@
 /* This file is generated. Do not edit manually. */
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// Translation keys and the version that added them, sorted by key. Keys that are not
 /// listed are in every version.

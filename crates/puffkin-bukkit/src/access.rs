@@ -5,8 +5,8 @@ use std::{
     time::SystemTime,
 };
 
-use pumpkin_core::command::CommandSender;
-use pumpkin_util::permission::PermissionLvl;
+use puffkin_core::command::CommandSender;
+use puffkin_util::permission::PermissionLvl;
 use soulshale_abi::{
     Uuid,
     server::{AccessEntry, access_list},

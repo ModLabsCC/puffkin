@@ -4,14 +4,14 @@
 //! their own layout, signatures included; older clients get the decorated message as system
 //! chat, the way their chat type would show it.
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_protocol::{
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_protocol::{
     VarInt,
     codec::bit_set::BitSet,
     java::client::play::FilterType,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::{
+use puffkin_util::{
     text::{TextComponent, color::NamedColor},
     version::JavaMinecraftVersion,
 };
@@ -155,7 +155,7 @@ fn write_optional_component(
 /// The chat decoration of vanilla's chat type `name`; a datapack one shows as plain chat.
 #[expect(
     deprecated,
-    reason = "the keys are vanilla chat decorations the client resolves, not Pumpkin translations"
+    reason = "the keys are vanilla chat decorations the client resolves, not Puffkin translations"
 )]
 fn decorate(
     name: &str,
@@ -284,7 +284,7 @@ pub fn disguised_chat_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{
+    use puffkin_protocol::{
         ClientPacket,
         java::client::play::{CDisguisedChatMessage, CPlayerChatMessage, FilterType},
     };

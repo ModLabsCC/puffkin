@@ -1,9 +1,9 @@
 //! `SET_TIME`.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     codec::var_long::VarLong, java::client::play::CUpdateTime, ser::NetworkReadExt,
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 pub fn game_time(mut payload: &[u8]) -> Option<i64> {
     payload.get_i64_be().ok()
@@ -38,7 +38,7 @@ pub fn set_time_from_current(mut payload: &[u8], version: JavaMinecraftVersion) 
 mod tests {
 
     use crate::legacy::LegacyWrite;
-    use pumpkin_protocol::ClientPacket;
+    use puffkin_protocol::ClientPacket;
 
     use super::*;
 
@@ -50,7 +50,7 @@ mod tests {
         ] {
             let mut current = Vec::new();
             packet
-                .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+                .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
                 .unwrap();
             for version in [
                 JavaMinecraftVersion::V_1_21_11,

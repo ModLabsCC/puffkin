@@ -30,10 +30,10 @@
         let
           workspace-manifest = (lib.importTOML ./Cargo.toml).workspace.package;
 
-          # The vanilla datapack is not in the repository. The pumpkin-data build script
+          # The vanilla datapack is not in the repository. The puffkin-data build script
           # downloads the server jar for it, which the build sandbox forbids, so fetch the
           # jar here and hand it to the script. Keep the url and hash in step with
-          # MC_VERSION in crates/pumpkin-data/build.rs.
+          # MC_VERSION in crates/puffkin-data/build.rs.
           minecraft-server-jar = pkgs.fetchurl {
             url = "https://piston-data.mojang.com/v1/objects/20079a472e74225dc17f924ae69eb7710b372f58/server.jar";
             hash = "sha256-yp/2obJ+YD1KuzZg6wCIQBlnVHH4z+maT0ZZ0sef+pY=";
@@ -55,12 +55,12 @@
 
             cargoBuildFlags = [
               "--package"
-              "pumpkin"
+              "puffkin"
             ];
 
             CARGO_PROFILE_RELEASE_LTO = "thin";
             CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
-            PUMPKIN_MINECRAFT_SERVER_JAR = minecraft-server-jar;
+            PUFFKIN_MINECRAFT_SERVER_JAR = minecraft-server-jar;
 
             doCheck = false;
           };

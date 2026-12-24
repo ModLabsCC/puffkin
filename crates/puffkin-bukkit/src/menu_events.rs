@@ -2,15 +2,15 @@
 
 use std::sync::{PoisonError, atomic::Ordering};
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::player::Player,
     plugin::{
         inventory::{inventory_drag::InventoryDragEvent, inventory_open::InventoryOpenEvent},
         player::{inventory_close::InventoryCloseEvent, inventory_interact::InventoryClickEvent},
     },
 };
-use pumpkin_data::{item_stack::ItemStack, screen::WindowType};
-use pumpkin_inventory::screen_handler::ClickType;
+use puffkin_data::{item_stack::ItemStack, screen::WindowType};
+use puffkin_inventory::screen_handler::ClickType;
 use soulshale_abi::events::{click, drag_type, event, menu_flag};
 use soulshale_plugin_host::GameEvent;
 
@@ -246,7 +246,7 @@ impl Forward for InventoryDragEvent {
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::item::Item;
+    use puffkin_data::item::Item;
 
     use super::*;
 

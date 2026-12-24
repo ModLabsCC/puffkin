@@ -11,16 +11,16 @@ doctest = false
 
 [dependencies]
 puffkin-jar.workspace = true
-pumpkin-command.workspace = true
-pumpkin-config.workspace = true
-pumpkin-core.workspace = true
-pumpkin-data = { workspace = true, features = ["default"] }
-pumpkin-inventory.workspace = true
-pumpkin-nbt.workspace = true
-pumpkin-protocol = { workspace = true, features = ["default"] }
-pumpkin-util.workspace = true
-pumpkin-wasm-host.workspace = true
-pumpkin-world.workspace = true
+puffkin-command.workspace = true
+puffkin-config.workspace = true
+puffkin-core.workspace = true
+puffkin-data = { workspace = true, features = ["default"] }
+puffkin-inventory.workspace = true
+puffkin-nbt.workspace = true
+puffkin-protocol = { workspace = true, features = ["default"] }
+puffkin-util.workspace = true
+puffkin-wasm-host.workspace = true
+puffkin-world.workspace = true
 soulshale-abi.workspace = true
 soulshale-nbt.workspace = true
 soulshale-plugin-host.workspace = true

@@ -1,9 +1,9 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/server/login/encryption_response.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/server/login/encryption_response.rs`.
 
 use crate::legacy::LegacyRead;
-use pumpkin_protocol::java::server::login::SEncryptionResponse;
-use pumpkin_protocol::{ser::NetworkReadExt, ser::ReadingError};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::server::login::SEncryptionResponse;
+use puffkin_protocol::{ser::NetworkReadExt, ser::ReadingError};
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl<'a> LegacyRead<'a> for SEncryptionResponse {
     fn read_legacy(

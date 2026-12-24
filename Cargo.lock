@@ -3169,95 +3169,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "puffkin-bukkit"
-version = "0.3.0+26.4.1-26.70"
-dependencies = [
- "arc-swap",
- "bytes",
- "flate2",
- "libc",
- "log",
- "puffkin-jar",
- "pumpkin-command",
- "pumpkin-config",
- "pumpkin-core",
- "pumpkin-data",
- "pumpkin-inventory",
- "pumpkin-nbt",
- "pumpkin-protocol",
- "pumpkin-util",
- "pumpkin-wasm-host",
- "pumpkin-world",
- "rayon",
- "reqwest",
- "serde",
- "serde_json",
- "sha1 0.11.0",
- "sha2 0.11.3",
- "soulshale-abi",
- "soulshale-nbt",
- "soulshale-plugin-host",
- "tar",
- "tempfile",
- "tokio",
- "tracing",
- "uuid",
- "zip",
-]
-
-[[package]]
-name = "puffkin-jar"
-version = "0.3.0+26.4.1-26.70"
-dependencies = [
- "flate2",
- "wasm-encoder 0.264.0",
- "wasmtime",
- "wit-component 0.264.0",
- "wit-parser 0.264.0",
- "zip",
-]
-
-[[package]]
-name = "puffkin-java-multiversion"
-version = "0.3.0+26.4.1-26.70"
-dependencies = [
- "bytes",
- "flate2",
- "pumpkin-data",
- "pumpkin-nbt",
- "pumpkin-protocol",
- "pumpkin-util",
- "rustc-hash",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
-name = "pulley-interpreter"
-version = "51.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3a1d8047611b10c383d1b0011ce2088fc520f3d1875c6d8687d41da6146ab26"
-dependencies = [
- "cranelift-bitset",
- "log",
- "pulley-macros",
- "wasmtime-internal-core",
-]
-
-[[package]]
-name = "pulley-macros"
-version = "51.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7daf07875138903e599374224a5114653b908dbd5f1fc5471511f4876ef73218"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "pumpkin"
+name = "puffkin"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "clap",
@@ -3265,14 +3177,14 @@ dependencies = [
  "console-subscriber",
  "libc",
  "puffkin-bukkit",
- "pumpkin-config",
- "pumpkin-core",
- "pumpkin-data",
- "pumpkin-gametest",
- "pumpkin-profiler",
- "pumpkin-util",
- "pumpkin-wasm-host",
- "pumpkin-world",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-gametest",
+ "puffkin-profiler",
+ "puffkin-util",
+ "puffkin-wasm-host",
+ "puffkin-world",
  "rayon",
  "rustls",
  "tempfile",
@@ -3282,7 +3194,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-api-macros"
+name = "puffkin-api-macros"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "proc-macro-error2",
@@ -3292,7 +3204,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-auth"
+name = "puffkin-auth"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "base64 0.23.1",
@@ -3312,7 +3224,44 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-codecs"
+name = "puffkin-bukkit"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "bytes",
+ "flate2",
+ "libc",
+ "log",
+ "puffkin-command",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-jar",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-util",
+ "puffkin-wasm-host",
+ "puffkin-world",
+ "rayon",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.3",
+ "soulshale-abi",
+ "soulshale-nbt",
+ "soulshale-plugin-host",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zip",
+]
+
+[[package]]
+name = "puffkin-codecs"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "serde_json",
@@ -3320,7 +3269,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-codegen"
+name = "puffkin-codegen"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "base64 0.23.1",
@@ -3329,8 +3278,8 @@ dependencies = [
  "indexmap",
  "md5",
  "proc-macro2",
- "pumpkin-nbt",
- "pumpkin-util",
+ "puffkin-nbt",
+ "puffkin-util",
  "quote",
  "rayon",
  "reqwest",
@@ -3347,14 +3296,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-command"
+name = "puffkin-command"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
- "pumpkin-codecs",
- "pumpkin-data",
- "pumpkin-nbt",
- "pumpkin-protocol",
- "pumpkin-util",
+ "puffkin-codecs",
+ "puffkin-data",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-util",
  "rustc-hash",
  "serde_json",
  "tracing",
@@ -3362,10 +3311,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-config"
+name = "puffkin-config"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
- "pumpkin-util",
+ "puffkin-util",
  "rand 0.10.5",
  "serde",
  "tempfile",
@@ -3376,7 +3325,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-core"
+name = "puffkin-core"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "aes 0.9.4",
@@ -3403,19 +3352,19 @@ dependencies = [
  "notify",
  "percent-encoding",
  "png",
+ "puffkin-auth",
+ "puffkin-command",
+ "puffkin-config",
+ "puffkin-data",
+ "puffkin-gametest",
+ "puffkin-inventory",
  "puffkin-java-multiversion",
- "pumpkin-auth",
- "pumpkin-command",
- "pumpkin-config",
- "pumpkin-data",
- "pumpkin-gametest",
- "pumpkin-inventory",
- "pumpkin-macros",
- "pumpkin-nbt",
- "pumpkin-profiler",
- "pumpkin-protocol",
- "pumpkin-util",
- "pumpkin-world",
+ "puffkin-macros",
+ "puffkin-nbt",
+ "puffkin-profiler",
+ "puffkin-protocol",
+ "puffkin-util",
+ "puffkin-world",
  "rand 0.10.5",
  "rayon",
  "reqwest",
@@ -3445,7 +3394,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-data"
+name = "puffkin-data"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
@@ -3453,8 +3402,8 @@ dependencies = [
  "criterion",
  "flate2",
  "phf",
- "pumpkin-nbt",
- "pumpkin-util",
+ "puffkin-nbt",
+ "puffkin-util",
  "rand 0.10.5",
  "reqwest",
  "rustls",
@@ -3465,15 +3414,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-datafix"
+name = "puffkin-datafix"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
- "pumpkin-data",
- "pumpkin-nbt",
+ "puffkin-data",
+ "puffkin-nbt",
 ]
 
 [[package]]
-name = "pumpkin-fuzzer"
+name = "puffkin-fuzzer"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "clap",
@@ -3483,15 +3432,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-gametest"
+name = "puffkin-gametest"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "async-trait",
- "pumpkin-data",
- "pumpkin-macros",
- "pumpkin-nbt",
- "pumpkin-util",
- "pumpkin-world",
+ "puffkin-data",
+ "puffkin-macros",
+ "puffkin-nbt",
+ "puffkin-util",
+ "puffkin-world",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3499,16 +3448,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-headless-client-bot"
+name = "puffkin-headless-client-bot"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "aws-lc-rs",
  "bytes",
- "pumpkin-config",
- "pumpkin-core",
- "pumpkin-data",
- "pumpkin-protocol",
- "pumpkin-util",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-protocol",
+ "puffkin-util",
  "rayon",
  "rustls",
  "serde_json",
@@ -3519,13 +3468,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-inventory"
+name = "puffkin-inventory"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
- "pumpkin-data",
- "pumpkin-nbt",
- "pumpkin-protocol",
- "pumpkin-util",
+ "puffkin-data",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-util",
  "rand 0.10.5",
  "rustc-hash",
  "thiserror 2.0.21",
@@ -3533,7 +3482,35 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-macros"
+name = "puffkin-jar"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "flate2",
+ "wasm-encoder 0.264.0",
+ "wasmtime",
+ "wit-component 0.264.0",
+ "wit-parser 0.264.0",
+ "zip",
+]
+
+[[package]]
+name = "puffkin-java-multiversion"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "bytes",
+ "flate2",
+ "puffkin-data",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-util",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "puffkin-macros"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "heck",
@@ -3544,12 +3521,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-native-wit"
+name = "puffkin-native-wit"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "libloading 0.9.1",
  "object 0.41.1",
- "pumpkin-native-wit-macro",
+ "puffkin-native-wit-macro",
  "tokio",
  "tracing",
  "wasmtime",
@@ -3558,7 +3535,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-native-wit-macro"
+name = "puffkin-native-wit-macro"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "anyhow",
@@ -3572,13 +3549,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-nbt"
+name = "puffkin-nbt"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "bytes",
  "criterion",
  "flate2",
- "pumpkin-codecs",
+ "puffkin-codecs",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -3586,16 +3563,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-perf"
+name = "puffkin-perf"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "clap",
- "pumpkin-data",
- "pumpkin-headless-client-bot",
- "pumpkin-profiler",
- "pumpkin-protocol",
- "pumpkin-util",
- "pumpkin-world",
+ "puffkin-data",
+ "puffkin-headless-client-bot",
+ "puffkin-profiler",
+ "puffkin-protocol",
+ "puffkin-util",
+ "puffkin-world",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -3604,7 +3581,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-plugin-api"
+name = "puffkin-plugin-api"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "postcard",
@@ -3617,7 +3594,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-plugin-runtime"
+name = "puffkin-plugin-runtime"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "futures",
@@ -3629,12 +3606,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-plugin-utils"
+name = "puffkin-plugin-utils"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "ed25519-dalek",
  "hex",
- "pumpkin-plugin-api",
+ "puffkin-plugin-api",
  "reqwest",
  "rustls",
  "serde",
@@ -3647,7 +3624,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-profiler"
+name = "puffkin-profiler"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "backtrace",
@@ -3660,7 +3637,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-protocol"
+name = "puffkin-protocol"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "aes 0.9.4",
@@ -3671,10 +3648,10 @@ dependencies = [
  "bytes",
  "cfb8",
  "flate2",
- "pumpkin-data",
- "pumpkin-macros",
- "pumpkin-nbt",
- "pumpkin-util",
+ "puffkin-data",
+ "puffkin-macros",
+ "puffkin-nbt",
+ "puffkin-util",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3683,7 +3660,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-scheduler"
+name = "puffkin-scheduler"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "futures",
@@ -3693,7 +3670,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-util"
+name = "puffkin-util"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "bytes",
@@ -3703,8 +3680,8 @@ dependencies = [
  "md5",
  "num-traits",
  "proc-macro2",
- "pumpkin-codecs",
- "pumpkin-nbt",
+ "puffkin-codecs",
+ "puffkin-nbt",
  "quote",
  "serde",
  "serde_json",
@@ -3714,7 +3691,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-wasm-host"
+name = "puffkin-wasm-host"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "bytes",
@@ -3724,18 +3701,18 @@ dependencies = [
  "hex",
  "hyper",
  "postcard",
- "pumpkin-auth",
- "pumpkin-config",
- "pumpkin-core",
- "pumpkin-data",
- "pumpkin-inventory",
- "pumpkin-macros",
- "pumpkin-native-wit",
- "pumpkin-nbt",
- "pumpkin-plugin-runtime",
- "pumpkin-protocol",
- "pumpkin-util",
- "pumpkin-world",
+ "puffkin-auth",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-macros",
+ "puffkin-native-wit",
+ "puffkin-nbt",
+ "puffkin-plugin-runtime",
+ "puffkin-protocol",
+ "puffkin-util",
+ "puffkin-world",
  "rand 0.10.5",
  "rustc-hash",
  "serde",
@@ -3756,7 +3733,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-world"
+name = "puffkin-world"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
@@ -3770,11 +3747,11 @@ dependencies = [
  "lz4-java-wrc",
  "md5",
  "once_cell",
- "pumpkin-config",
- "pumpkin-data",
- "pumpkin-datafix",
- "pumpkin-nbt",
- "pumpkin-util",
+ "puffkin-config",
+ "puffkin-data",
+ "puffkin-datafix",
+ "puffkin-nbt",
+ "puffkin-util",
  "rand 0.10.5",
  "rayon",
  "rustc-hash",
@@ -3794,18 +3771,41 @@ dependencies = [
 ]
 
 [[package]]
-name = "pumpkin-worldgen-api"
+name = "puffkin-worldgen-api"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
- "pumpkin-worldgen-math",
+ "puffkin-worldgen-math",
  "tracing",
 ]
 
 [[package]]
-name = "pumpkin-worldgen-math"
+name = "puffkin-worldgen-math"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "libm",
+]
+
+[[package]]
+name = "pulley-interpreter"
+version = "51.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3a1d8047611b10c383d1b0011ce2088fc520f3d1875c6d8687d41da6146ab26"
+dependencies = [
+ "cranelift-bitset",
+ "log",
+ "pulley-macros",
+ "wasmtime-internal-core",
+]
+
+[[package]]
+name = "pulley-macros"
+version = "51.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7daf07875138903e599374224a5114653b908dbd5f1fc5471511f4876ef73218"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

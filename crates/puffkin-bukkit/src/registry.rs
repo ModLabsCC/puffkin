@@ -2,7 +2,7 @@
 
 use std::{borrow::Cow, path::PathBuf};
 
-use pumpkin_data::{
+use puffkin_data::{
     Block, BlockId, BlockState, BlockStateId,
     attributes::Attributes,
     block_state::PistonBehavior,
@@ -24,7 +24,7 @@ use pumpkin_data::{
     sound::Sound,
     tag::RegistryKey,
 };
-use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperJava, tag::NbtTag};
+use puffkin_nbt::{Nbt, deserializer::NbtReadHelperJava, tag::NbtTag};
 use serde_json::{Value, json};
 use soulshale_abi::{
     BlockState as StateId, Key, Str, block_state,
@@ -234,7 +234,7 @@ fn built_in(registry: &str) -> Option<Vec<Cow<'static, str>>> {
             .iter()
             .map(|rule| rule.to_string().into())
             .collect(),
-        "block_entity_type" => pumpkin_data::block_properties::BLOCK_ENTITY_TYPES
+        "block_entity_type" => puffkin_data::block_properties::BLOCK_ENTITY_TYPES
             .iter()
             .map(|name| (*name).into())
             .collect(),
@@ -246,7 +246,7 @@ fn built_in(registry: &str) -> Option<Vec<Cow<'static, str>>> {
 /// Whether the server added this entry to a registry for itself. Plugins that use Minecraft's own
 /// classes only run when both have the same entries.
 fn is_puffkins(entry: &str) -> bool {
-    entry == "minecraft:raw" || entry.starts_with("pumpkin:")
+    entry == "minecraft:raw" || entry.starts_with("puffkin:")
 }
 
 /// The static facts the interface documents for entries of the built-in registries.

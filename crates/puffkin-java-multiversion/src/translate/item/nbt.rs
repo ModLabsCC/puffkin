@@ -1,6 +1,6 @@
 //! Item components as the item NBT before 1.20.5, and as the damage of an item before 1.13.
 
-use pumpkin_data::{
+use puffkin_data::{
     Enchantment,
     data_component::DataComponent,
     data_component_impl::{
@@ -18,13 +18,13 @@ use pumpkin_data::{
     packet::CURRENT_MC_VERSION,
     potion::Potion,
 };
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use pumpkin_protocol::{
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_protocol::{
     VarInt,
     codec::item_stack_seralizer::ItemStackSerializer,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
+use puffkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
 use std::borrow::Cow;
 
 use super::name::{display_nbt, display_to_current};

@@ -1,5 +1,5 @@
 //! Safety net for the newest translated versions: every clientbound play packet, encoded for the
-//! current version and translated back, must equal the older layout `pumpkin-protocol` writes.
+//! current version and translated back, must equal the older layout `puffkin-protocol` writes.
 //!
 //! The samples are the same for both encodings, so they only use ids that did not move and values
 //! both versions can express. [`KNOWN_DEVIATIONS`] lists what is still wrong; a fix has to remove
@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use pumpkin_data::{
+use puffkin_data::{
     Advancement, Block,
     advancement_data::{
         AdvancementDisplay, AdvancementProgressData, AdvancementReward, Criteria, FrameType,
@@ -22,15 +22,15 @@ use pumpkin_data::{
     scoreboard::ScoreboardDisplaySlot,
     sound::SoundCategory,
 };
-use pumpkin_nbt::{Nbt, compound::NbtCompound};
-use pumpkin_protocol::{
+use puffkin_nbt::{Nbt, compound::NbtCompound};
+use puffkin_protocol::{
     ClientPacket, ConnectionState, IdOr, Label, Link, LinkType, NumberFormat, PositionFlag,
     Property as ProfileProperty, SoundEvent, VarInt,
     codec::{bit_set::BitSet, item_stack_seralizer::ItemStackSerializer, var_long::VarLong},
     java::client::{dialog::DialogNBT, play::*},
     ser::{NetworkReadExt, NetworkWriteExt, ReadingError},
 };
-use pumpkin_util::{
+use puffkin_util::{
     identifier::Identifier,
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
     text::{TextComponent, color::RGBColor},
@@ -402,7 +402,7 @@ fn run_samples() -> Report {
         COOKIE_REQUEST => CPlayCookieRequest::new(&"minecraft:cookie".into());
         COOLDOWN => CItemCooldown::new("minecraft:ender_pearl".into(), VarInt(20));
         CUSTOM_CHAT_COMPLETIONS => CCustomChatCompletions::new(VarInt(1), &["one", "two"]);
-        CUSTOM_PAYLOAD => CCustomPayload::new("minecraft:brand", b"\x07Pumpkin");
+        CUSTOM_PAYLOAD => CCustomPayload::new("minecraft:brand", b"\x07Puffkin");
         CUSTOM_REPORT_DETAILS => CPlayCustomReportDetails::new(&[("title", "detail")]);
         DAMAGE_EVENT => CDamageEvent::new(
             ENTITY, VarInt(3), Some(VarInt(8)), None, Some(POSITION),

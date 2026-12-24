@@ -32,7 +32,7 @@ When a jar is dropped in:
    - **Not needed:** performance mods such as Lithium, and libraries such as Cloth Config.
    - **Not supported:** say so by name.
 3. Load recipes, loot tables and tags from the jar's `data/` folder through the existing datapack loaders.
-4. Take block, item and entity properties from data extracted during development. The [Extractor](https://github.com/Pumpkin-MC/Extractor) is a Fabric mod, so running it with the target mod installed should include the modded entries. This is untested.
+4. Take block, item and entity properties from data extracted during development. Upstream's extractor is a Fabric mod, so running it with the target mod installed should include the modded entries. This is untested.
 5. Run behaviour from the Rust port.
 
 Reading data from the player's own jar also avoids shipping the mod's files.
@@ -52,9 +52,9 @@ Farmer's Delight Refabricated was chosen because it is on 26.4.1, is MIT license
 
 ## What Puffkin is missing
 
-- **Messages during login.** `handle_plugin_message` in [pending.rs](../../../crates/pumpkin-core/src/net/java/pending.rs) ignores every configuration-phase channel except the client brand. Fabric uses this phase to negotiate channels and to match registry IDs through `fabric:registry/sync`.
+- **Messages during login.** `handle_plugin_message` in [pending.rs](../../../crates/puffkin-core/src/net/java/pending.rs) ignores every configuration-phase channel except the client brand. Fabric uses this phase to negotiate channels and to match registry IDs through `fabric:registry/sync`.
 - **Recipe sync.** Fabric API has its own recipe sync payload in `fabric-recipe-api`. Whether JEI on 26.4.1 uses it still has to be confirmed.
-- **Runtime blocks and items.** Puffkin has 1,311 blocks and 37,840 block states in static tables generated at compile time. Upstream has an open pull request, [Pumpkin-MC/Pumpkin#3887](https://github.com/Pumpkin-MC/Pumpkin/pull/3887), with 35 files and about 7,300 added lines. It had merge conflicts and covers blocks and items only.
+- **Runtime blocks and items.** Puffkin has 1,311 blocks and 37,840 block states in static tables generated at compile time. Upstream has an open pull request, 3887, with 35 files and about 7,300 added lines. It had merge conflicts and covers blocks and items only.
 - **Hooks for ports.** Custom block entities, menus and entities have no equivalent yet.
 
 ## Memory
@@ -89,7 +89,7 @@ Mods available for 26.4.1 that have a server half, by how many of the 32 server-
 | Farmer's Delight Refabricated | 7 | MIT |
 | NetherPortalFix | 6 | All rights reserved |
 
-Mods with restrictive licences need an independent implementation, as was done for [voice chat](../../../crates/pumpkin-core/src/net/voice_chat). Check the licence again before each port.
+Mods with restrictive licences need an independent implementation, as was done for [voice chat](../../../crates/puffkin-core/src/net/voice_chat). Check the licence again before each port.
 
 ### Why jars cannot run directly
 
@@ -106,7 +106,7 @@ Mods with restrictive licences need an independent implementation, as was done f
 
 ## Paper and Spigot plugins
 
-These are a separate topic and not part of this plan. They are easier to map than mods because the API is fixed: 5,549 abstract methods and 469 event classes in Paper 26.3. [PatchBukkit](https://github.com/Pumpkin-MC/PatchBukkit) runs them inside Pumpkin, but it needs Java and has not been tried with Puffkin.
+These are a separate topic and not part of this plan. They are easier to map than mods because the API is fixed: 5,549 abstract methods and 469 event classes in Paper 26.3. PatchBukkit runs them inside the upstream server, but it needs Java and has not been tried with Puffkin.
 
 ## Open questions
 

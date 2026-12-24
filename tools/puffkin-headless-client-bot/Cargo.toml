@@ -1,0 +1,25 @@
+[package]
+name = "puffkin-headless-client-bot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+bytes.workspace = true
+puffkin-config.workspace = true
+puffkin-core.workspace = true
+puffkin-data.workspace = true
+puffkin-protocol.workspace = true
+puffkin-util.workspace = true
+rayon.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-util.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

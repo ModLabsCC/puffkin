@@ -1,12 +1,12 @@
 //! Hovered items and entities. Since 1.20.3 a name the client does not know disconnects it, so
 //! what it lacks is shown as text.
 
-use pumpkin_data::{
+use puffkin_data::{
     Enchantment, data_component::DataComponent, data_component_impl::ItemNameImpl,
     entity::EntityType, item::Item, item_stack::ItemStack,
 };
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::{client_has_translation, downgrade, snbt_string, tag_to_json, to_nbt};
 use crate::remap::item_id_remap::{remap_item_id_for_version, remap_item_id_from_version};
@@ -176,7 +176,7 @@ fn snbt(tag: &NbtTag) -> String {
 #[cfg(test)]
 mod tests {
     use JavaMinecraftVersion as V;
-    use pumpkin_util::text::{
+    use puffkin_util::text::{
         TextComponent,
         hover::{HoverEvent, ItemComponents},
     };

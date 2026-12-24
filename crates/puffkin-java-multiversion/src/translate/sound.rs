@@ -1,13 +1,13 @@
 //! Sounds: SOUND, `SOUND_ENTITY` and `STOP_SOUND`.
 
 use super::legacy_bytes;
-use pumpkin_data::sound::Sound;
-use pumpkin_protocol::{
+use puffkin_data::sound::Sound;
+use puffkin_protocol::{
     IdOr, SoundEvent, VarInt,
     java::client::play::{CEntitySoundEffect, CSoundEffect},
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
+use puffkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
 
 use crate::remap::sound_id_remap::remap_sound_id_for_version;
 
@@ -150,7 +150,7 @@ pub fn stop_sound_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::{packet::CURRENT_MC_VERSION, sound::SoundCategory};
+    use puffkin_data::{packet::CURRENT_MC_VERSION, sound::SoundCategory};
 
     /// Missing sounds have the same id in the tables as the client's first one.
     #[test]

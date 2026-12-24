@@ -2,14 +2,14 @@
 
 use std::sync::LazyLock;
 
-use pumpkin_data::{
+use puffkin_data::{
     map_color::MapColor, map_decoration::MapDecorationType, packet::CURRENT_MC_VERSION,
 };
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::{text::TextComponent, version::JavaMinecraftVersion};
+use puffkin_util::{text::TextComponent, version::JavaMinecraftVersion};
 
 use crate::legacy::LegacyWriteExt;
 
@@ -222,7 +222,7 @@ pub fn map_from_current(mut payload: &[u8], version: JavaMinecraftVersion) -> Op
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{
+    use puffkin_protocol::{
         ClientPacket,
         java::client::play::{CMapItemData, MapIcon, MapPatch},
     };

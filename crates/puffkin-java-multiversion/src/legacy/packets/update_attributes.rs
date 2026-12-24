@@ -1,11 +1,11 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/update_attributes.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/update_attributes.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_data::attributes::Attributes;
-use pumpkin_protocol::codec::var_int::VarInt;
-use pumpkin_protocol::java::client::play::CUpdateAttributes;
-use pumpkin_protocol::ser::{NetworkWriteExt, WritingError};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_data::attributes::Attributes;
+use puffkin_protocol::codec::var_int::VarInt;
+use puffkin_protocol::java::client::play::CUpdateAttributes;
+use puffkin_protocol::ser::{NetworkWriteExt, WritingError};
+use puffkin_util::version::JavaMinecraftVersion;
 use std::io::Write;
 
 impl LegacyWrite for CUpdateAttributes {

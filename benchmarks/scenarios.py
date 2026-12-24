@@ -384,7 +384,7 @@ async def fleet(opts, root):
 async def main():
     scenarios = {"towns": towns, "explore": explorer_run, "fleet": fleet}
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("engine", choices=("pumpkin", "puffkin", "blazefolia"))
+    p.add_argument("engine", choices=("upstream", "puffkin", "blazefolia"))
     p.add_argument("binary", type=lambda s: Path(s).resolve(strict=True))
     p.add_argument("--scenario", nargs="+", choices=scenarios, default=list(scenarios))
     p.add_argument("--mojang", type=lambda s: Path(s).resolve(strict=True))

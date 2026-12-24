@@ -1,12 +1,12 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/set_time.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/set_time.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::java::client::play::CUpdateTime;
-use pumpkin_protocol::{
+use puffkin_protocol::java::client::play::CUpdateTime;
+use puffkin_protocol::{
     codec::{var_int::VarInt, var_long::VarLong},
     ser::{NetworkWriteExt, WritingError},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl LegacyWrite for CUpdateTime {
     fn write_legacy(

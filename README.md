@@ -2,7 +2,7 @@
 
 Puffkin is ModLabsCC's private Rust Minecraft server for small SMPs and multi-tenant hosting. It was called Blazekin until 2026-12-24 and is a hard fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin/commit/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c) for Minecraft Java 26.4.1. The original source history and [GPLv3 license](LICENSE) are retained. The first changes of our own date to 2026-12-22. Nothing is merged from Pumpkin any more. [UPSTREAM.md](UPSTREAM.md) records the last commit merged and every pull request taken over.
 
-**Experimental.** Test on disposable copies of worlds. Puffkin uses Pumpkin's native and Wasm plugin APIs. [Bukkit, Spigot and Paper plugins](#bukkit-plugins) run on the Open Bukkit Layer, without a second server. Folia plugins and plugins that need Paper itself require a Java server such as BlazeFolia.
+**Experimental.** Test on disposable copies of worlds. Native and Wasm plugins use an API that started as Pumpkin's. Wasm plugins built for Pumpkin's version of it still load, native ones have to be rebuilt. [Bukkit, Spigot and Paper plugins](#bukkit-plugins) run on the Open Bukkit Layer, without a second server. Folia plugins and plugins that need Paper itself require a Java server such as BlazeFolia.
 
 [Release and hosting checklist](RELEASE_CHECKLIST.md) · [Latest hosting measurements](benchmarks/2026-12-22-hosting.md)
 
@@ -15,13 +15,13 @@ ModLabsCC develops Puffkin entirely with AI. See the [development workflow](CONT
 Use stable Rust with Cargo and a C toolchain. The build downloads Minecraft data on first use.
 
 ```sh
-cargo build --locked --release -p pumpkin
+cargo build --locked --release -p puffkin
 install -Dm755 target/release/puffkin "$HOME/puffkin-test/puffkin"
 cd "$HOME/puffkin-test"
 ./puffkin --init-settings
 ```
 
-Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. An existing `blazekin.toml` or `pumpkin.toml` stays in use as long as there is no `puffkin.toml`. The Cargo packages, plugin interfaces and permission names keep their names from Pumpkin. The server sends no telemetry and does not look for updates. New configs turn server links off. Java-only servers skip Bedrock key discovery.
+Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. An existing `blazekin.toml` or `pumpkin.toml` stays in use as long as there is no `puffkin.toml`. The server sends no telemetry and does not look for updates. New configs turn server links off. Java-only servers skip Bedrock key discovery.
 
 ## Hosting behavior
 
@@ -97,6 +97,6 @@ Put Bukkit, Spigot or Paper plugin jars into `plugins/`. They run on the [Open B
 
 Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the server it started from.
 
-* **Pumpkin Server**: Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
-* **Plugin API (`pumpkin-plugin-api` & `pumpkin-plugin-wit`)**: Dual-licensed under [MIT](crates/pumpkin-plugin-api/LICENSE-MIT) OR [Apache-2.0](crates/pumpkin-plugin-api/LICENSE-APACHE) for maximum flexibility when writing plugins.
+* **Puffkin Server**: Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
+* **Plugin API (`puffkin-plugin-api` & `puffkin-plugin-wit`)**: Dual-licensed under [MIT](crates/puffkin-plugin-api/LICENSE-MIT) OR [Apache-2.0](crates/puffkin-plugin-api/LICENSE-APACHE) for maximum flexibility when writing plugins.
 * **Third-Party Assets & Data**: Bedrock mappings, protocol conversion data, and Minecraft assets are subject to their respective licenses and attribution terms. See [assets/NOTICE.md](assets/NOTICE.md) for full details.

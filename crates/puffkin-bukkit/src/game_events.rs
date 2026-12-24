@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, PoisonError},
 };
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::{Entity, EntityBase, living::LivingEntity, player::Player},
     plugin::{
         BoxFuture, EventRwHandler, Payload,
@@ -42,12 +42,12 @@ use pumpkin_core::{
     server::Server,
     world::World,
 };
-use pumpkin_data::{
+use puffkin_data::{
     data_component_impl::EquipmentSlot, effect::StatusEffect, item_stack::ItemStack,
 };
-use pumpkin_inventory::Clearable;
-use pumpkin_protocol::java::server::play::ActionType;
-use pumpkin_util::{
+use puffkin_inventory::Clearable;
+use puffkin_protocol::java::server::play::ActionType;
+use puffkin_util::{
     Hand,
     math::{position::BlockPos, vector3::Vector3},
 };

@@ -1,9 +1,9 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/player_spawn_position.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/player_spawn_position.rs`.
 
 use crate::legacy::{LegacyWrite, LegacyWriteExt};
-use pumpkin_protocol::java::client::play::CPlayerSpawnPosition;
-use pumpkin_protocol::ser::{NetworkWriteExt, WritingError};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::play::CPlayerSpawnPosition;
+use puffkin_protocol::ser::{NetworkWriteExt, WritingError};
+use puffkin_util::version::JavaMinecraftVersion;
 use std::io::Write;
 
 impl LegacyWrite for CPlayerSpawnPosition {

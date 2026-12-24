@@ -1,8 +1,8 @@
 //! Entity attributes: `UPDATE_ATTRIBUTES`.
 
-use pumpkin_data::{attributes::Attributes, entity::EntityType};
-use pumpkin_protocol::{ServerPacket, VarInt, java::client::play::CUpdateAttributes};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_data::{attributes::Attributes, entity::EntityType};
+use puffkin_protocol::{ServerPacket, VarInt, java::client::play::CUpdateAttributes};
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::remap::attribute_id_remap::remap_attribute_id_for_version;
 use crate::translate::known_entities::KnownEntities;
@@ -84,7 +84,7 @@ pub fn update_attributes_from_current(
     entities: &KnownEntities,
 ) -> Option<Vec<u8>> {
     let mut packet =
-        CUpdateAttributes::read(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION).ok()?;
+        CUpdateAttributes::read(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION).ok()?;
     let entity = entities.get(packet.entity_id.0);
     packet.properties.retain_mut(|property| {
         client_attribute(property.id, entity, version).is_some_and(|id| {
@@ -98,8 +98,8 @@ pub fn update_attributes_from_current(
 #[cfg(test)]
 mod tests {
     use crate::legacy::LegacyWrite;
-    use pumpkin_protocol::ClientPacket;
-    use pumpkin_protocol::java::client::play::Property;
+    use puffkin_protocol::ClientPacket;
+    use puffkin_protocol::java::client::play::Property;
 
     use super::*;
 
@@ -147,7 +147,7 @@ mod tests {
         );
         let mut current = Vec::new();
         packet
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
 
         let version = JavaMinecraftVersion::V_1_21_11;

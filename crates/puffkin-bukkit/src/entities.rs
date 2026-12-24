@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, PoisonError, atomic::Ordering::Relaxed};
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::{
         EntityBase,
         attributes::{Modifier, ModifierOperation},
@@ -16,9 +16,9 @@ use pumpkin_core::{
     },
     plugin::player::player_teleport::TeleportCause,
 };
-use pumpkin_data::{damage::DamageType, entity::EntityType, potion::Effect};
-use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_util::{
+use puffkin_data::{damage::DamageType, entity::EntityType, potion::Effect};
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::{
     GameMode,
     math::{boundingbox::BoundingBox, vector3::Vector3},
 };
@@ -173,7 +173,7 @@ fn set_player_property(player: &Arc<Player>, prop: u32, value: &Value) -> Result
 pub fn attribute_value(entity: &dyn EntityBase, attribute: Key) -> Result<AttributeValue> {
     let attribute = registry::attribute(attribute)?;
     let living = living(entity)?;
-    let has = |a: &(pumpkin_data::attributes::Attributes, f64)| a.0.id == attribute.id;
+    let has = |a: &(puffkin_data::attributes::Attributes, f64)| a.0.id == attribute.id;
     let own = entity.get_entity().entity_type.attributes.iter().any(has);
     let added = || {
         living

@@ -1,11 +1,11 @@
 //! Open containers besides their items: data, closing and the screens of mounts.
 
-use pumpkin_data::{entity::EntityType, packet::CURRENT_MC_VERSION, screen::WindowType};
-use pumpkin_protocol::{
+use puffkin_data::{entity::EntityType, packet::CURRENT_MC_VERSION, screen::WindowType};
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
+use puffkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
 
 use crate::legacy::{LegacyWriteExt, ids::clientbound::play, text};
 use crate::translate::{enchantment, menu};

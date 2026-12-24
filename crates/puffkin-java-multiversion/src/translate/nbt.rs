@@ -3,9 +3,9 @@
 use std::io::{Read, Write};
 
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
-use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
-use pumpkin_protocol::ser::NetworkReadExt;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+use puffkin_protocol::ser::NetworkReadExt;
+use puffkin_util::version::JavaMinecraftVersion;
 
 eras! {
     pub enum NbtRoot {
@@ -111,7 +111,7 @@ fn read_root(data: &mut &[u8], named: bool) -> Option<Option<NbtCompound>> {
     let nameless = [&[tag_type], payload].concat();
     let nbt = nameless
         .as_slice()
-        .get_nbt_with_version(&pumpkin_data::packet::CURRENT_MC_VERSION);
+        .get_nbt_with_version(&puffkin_data::packet::CURRENT_MC_VERSION);
     Some(match nbt {
         Ok(Some(NbtTag::Compound(nbt))) => Some(nbt),
         _ => None,

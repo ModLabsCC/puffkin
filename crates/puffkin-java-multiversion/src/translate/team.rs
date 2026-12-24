@@ -1,10 +1,10 @@
 //! `SET_PLAYER_TEAM`.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     java::client::play::{CSetPlayerTeam, TeamMethod, TeamParameters},
     ser::{NetworkReadExt, NetworkReadSliceExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 const fn method(id: i8) -> Option<TeamMethod> {
     Some(match id {
@@ -47,13 +47,13 @@ pub fn set_player_team_from_current(
     let has_parameters = matches!(method, TeamMethod::Create | TeamMethod::Update);
     let components = if has_parameters {
         let display_name = payload
-            .get_component(&pumpkin_data::packet::CURRENT_MC_VERSION)
+            .get_component(&puffkin_data::packet::CURRENT_MC_VERSION)
             .ok()?;
         let prefix = payload
-            .get_component(&pumpkin_data::packet::CURRENT_MC_VERSION)
+            .get_component(&puffkin_data::packet::CURRENT_MC_VERSION)
             .ok()?;
         let suffix = payload
-            .get_component(&pumpkin_data::packet::CURRENT_MC_VERSION)
+            .get_component(&puffkin_data::packet::CURRENT_MC_VERSION)
             .ok()?;
         Some((display_name, prefix, suffix))
     } else {
@@ -111,8 +111,8 @@ pub fn set_player_team_from_current(
 mod tests {
 
     use crate::legacy::LegacyWrite;
-    use pumpkin_protocol::ClientPacket;
-    use pumpkin_util::text::TextComponent;
+    use puffkin_protocol::ClientPacket;
+    use puffkin_util::text::TextComponent;
 
     use super::*;
 
@@ -138,7 +138,7 @@ mod tests {
             };
             let mut payload = Vec::new();
             packet
-                .write_packet_data(&mut payload, &pumpkin_data::packet::CURRENT_MC_VERSION)
+                .write_packet_data(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION)
                 .unwrap();
             for version in [
                 JavaMinecraftVersion::V_1_21_11,

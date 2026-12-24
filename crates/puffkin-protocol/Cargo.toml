@@ -1,0 +1,44 @@
+[package]
+name = "puffkin-protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["query"]
+serverbound = []
+clientbound = []
+query = []
+
+[dependencies]
+puffkin-nbt.workspace = true
+puffkin-data = { workspace = true, features = ["default", "bedrock_creative", "bedrock_biome", "bedrock_jigsaw", "bedrock_recipe", "bedrock_voxel_shape"] }
+puffkin-macros.workspace = true
+puffkin-util.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+arc-swap.workspace = true
+
+uuid.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "sync"] }
+bytes.workspace = true
+
+# encryption
+aes.workspace = true
+aws-lc-rs.workspace = true
+cfb8.workspace = true
+
+# compression
+flate2.workspace = true
+
+bitflags.workspace = true
+base64.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# Validate correctness
+
+[lints]
+workspace = true

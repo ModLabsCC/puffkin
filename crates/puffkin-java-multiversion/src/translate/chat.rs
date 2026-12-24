@@ -1,7 +1,7 @@
 //! Clientbound text components, chat, scoreboard, and scalar layout shifts.
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_protocol::{
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_protocol::{
     ClientPacket, ServerPacket, VarInt,
     java::client::play::{
         CChangeDifficulty, CDisplayObjective, CHeadRot, CKeepAlive, COpenSignEditor,
@@ -10,7 +10,7 @@ use pumpkin_protocol::{
     },
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
+use puffkin_util::{text::TextComponent, translation::Locale, version::JavaMinecraftVersion};
 
 use crate::legacy::{LegacyWriteExt, ids, text};
 use crate::translate::nbt::split_network_nbt;
@@ -441,7 +441,7 @@ pub fn level_event_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{
+    use puffkin_protocol::{
         NumberFormat,
         java::client::play::{CUpdateObjectives, CUpdateScore, Mode, RenderType},
     };
@@ -478,8 +478,8 @@ mod tests {
 
     #[test]
     fn block_events_name_the_clients_block() {
-        use pumpkin_data::Block;
-        use pumpkin_util::math::position::BlockPos;
+        use puffkin_data::Block;
+        use puffkin_util::math::position::BlockPos;
 
         let block = |block: &Block, version| {
             let mut current = Vec::new();

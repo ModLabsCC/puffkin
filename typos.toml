@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["assets/", "crates/pumpkin-data/src/generated", "crates/puffkin-java-multiversion/src/generated"]
+extend-exclude = ["assets/", "crates/puffkin-data/src/generated", "crates/puffkin-java-multiversion/src/generated"]
 
 [default]
 extend-ignore-re = [

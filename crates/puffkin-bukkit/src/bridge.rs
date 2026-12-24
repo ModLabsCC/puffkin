@@ -5,12 +5,12 @@ use std::{
     sync::{Arc, Weak, atomic::Ordering},
 };
 
-use pumpkin_config::plugins::BukkitConfig;
-use pumpkin_core::plugin::{
+use puffkin_config::plugins::BukkitConfig;
+use puffkin_core::plugin::{
     Context, EventPriority, server::server_tick_start::ServerTickStartEvent,
 };
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_world::world_info::MAXIMUM_SUPPORTED_WORLD_DATA_VERSION;
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_world::world_info::MAXIMUM_SUPPORTED_WORLD_DATA_VERSION;
 use soulshale_plugin_host::{
     Constants, Game, PluginHost, Protocol, ServerHost, Settings, http::HttpPortRef,
 };
@@ -53,7 +53,7 @@ fn keep_restart_signal() {
 /// Returns the memory that starting Java and the plugins has freed. The layer's own cleanup runs
 /// a minute after the start. With players online, the server trims once they have left.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-async fn trim_startup_memory(server: Arc<pumpkin_core::server::Server>) {
+async fn trim_startup_memory(server: Arc<puffkin_core::server::Server>) {
     const AFTER_LAYER_CLEANUP: std::time::Duration = std::time::Duration::from_secs(65);
     tokio::time::sleep(AFTER_LAYER_CLEANUP).await;
     if server.get_player_count() == 0 {

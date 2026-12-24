@@ -10,16 +10,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use pumpkin_data::{
+use puffkin_data::{
     block_rotation::Rotation, effect::StatusEffect, game_rules::GameRule, item::Item,
     item_stack::ItemStack, packet::CURRENT_MC_VERSION,
 };
-use pumpkin_protocol::{
+use puffkin_protocol::{
     ClientPacket, ConnectionState, ServerPacket, VarInt,
     codec::{item_stack_seralizer::OptionalItemStackHash, var_long::VarLong},
     java::server::play::*,
 };
-use pumpkin_util::{
+use puffkin_util::{
     Difficulty, GameMode, identifier::Identifier, math::vector3::Vector3,
     version::JavaMinecraftVersion,
 };

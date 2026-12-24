@@ -1,14 +1,14 @@
 //! Item names and lore, and the name of items a client gets another item for.
 
-use pumpkin_data::{
+use puffkin_data::{
     data_component::DataComponent,
     data_component_impl::{CustomNameImpl, ItemNameImpl, LoreImpl},
     item::Item,
     item_stack::ItemStack,
 };
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use pumpkin_protocol::ser::NetworkReadSliceExt;
-use pumpkin_util::{
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_protocol::ser::NetworkReadSliceExt;
+use puffkin_util::{
     text::TextComponent,
     translation::{Locale, get_translation},
     version::JavaMinecraftVersion,
@@ -64,7 +64,7 @@ pub fn substituted_name(item: &Item, version: JavaMinecraftVersion) -> Option<Te
 /// payload.
 pub fn substituted_item(item: u16, mut name: &[u8], version: JavaMinecraftVersion) -> Option<u16> {
     let name = name
-        .get_component(&pumpkin_data::packet::CURRENT_MC_VERSION)
+        .get_component(&puffkin_data::packet::CURRENT_MC_VERSION)
         .ok()?
         .get_text();
     let client_id = remap_item_id_for_version(item, version);

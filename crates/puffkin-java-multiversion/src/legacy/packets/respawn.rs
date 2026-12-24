@@ -1,9 +1,9 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/respawn.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/respawn.rs`.
 
 use crate::legacy::{LegacyRegistryNbt, LegacyWrite, LegacyWriteExt, LegacyWriteWith};
-use pumpkin_protocol::java::client::play::CRespawn;
-use pumpkin_protocol::ser::{NetworkWriteExt, WritingError};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::play::CRespawn;
+use puffkin_protocol::ser::{NetworkWriteExt, WritingError};
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl LegacyWriteWith<LegacyRegistryNbt<'_>> for CRespawn {
     fn write_legacy_with(

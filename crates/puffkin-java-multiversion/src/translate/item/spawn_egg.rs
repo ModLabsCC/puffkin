@@ -1,8 +1,8 @@
 //! Spawn eggs before 1.13: one item, with the entity in its damage or NBT.
 
-use pumpkin_data::item::Item;
-use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_data::item::Item;
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// The id of every spawn egg.
 pub const SPAWN_EGG: u16 = 383;

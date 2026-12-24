@@ -24,7 +24,7 @@ If the fix adds extra syncing, retries, a special case or a lock to make a sympt
 
 ## Vanilla parity
 
-For circuits, hoppers, displays and interactions, rebuild with `cargo build --locked -p pumpkin-core --example parity_replay` and run `python3 tools/parity/parity.py quick`. Use the [recorder and seeded tests](../../../tools/parity/README.md) to reproduce a mismatch. Keep vanilla observations independent and review recording changes.
+For circuits, hoppers, displays and interactions, rebuild with `cargo build --locked -p puffkin-core --example parity_replay` and run `python3 tools/parity/parity.py quick`. Use the [recorder and seeded tests](../../../tools/parity/README.md) to reproduce a mismatch. Keep vanilla observations independent and review recording changes.
 
 For gameplay, world generation or protocol changes, use the [parity workflow](../../../INTEGRATION_TESTING.md#vanilla-parity-checks). Select the smallest reproducible case and an independent reference before editing. Include at least one boundary case when a threshold, ordering or timing matters.
 
@@ -75,7 +75,7 @@ If your change does not fit the infrastructure as it is (a lock, the brain tick,
 
 ## Reuse before you write
 
-Search `pumpkin-core` and `pumpkin-data` before writing any enum, helper, math routine, lookup or check. Most of what a port needs already exists somewhere.
+Search `puffkin-core` and `puffkin-data` before writing any enum, helper, math routine, lookup or check. Most of what a port needs already exists somewhere.
 
 - If you find yourself writing manual conversions between two enums with the same variants, delete the duplicate and reuse the existing type.
 - If vanilla has one method with a parameter (such as checking submersion by fluid tag), write one helper with that parameter instead of near copies.
@@ -83,8 +83,8 @@ Search `pumpkin-core` and `pumpkin-data` before writing any enum, helper, math r
 
 ## Data, tags and properties
 
-- Gameplay values come from `pumpkin-data`, generated from the extracted vanilla data in `assets/`. If a value is there but not generated, extend the codegen.
-- For missing data, follow "Game data and constants" in `AGENTS.md`. Pumpkin's Extractor is no longer used.
+- Gameplay values come from `puffkin-data`, generated from the extracted vanilla data in `assets/`. If a value is there but not generated, extend the codegen.
+- For missing data, follow "Game data and constants" in `AGENTS.md`. Upstream's extractor is no longer used.
 - The one exception is a value that has not changed across many years of versions, belongs to a small closed set, and that vanilla writes as a literal (not something datapacks can change). That can stay a named constant. Say in the PR why it was not extracted.
 - Use the tag or property vanilla checks, never a hand-written list. Hand lists miss members and go stale on the next update.
 - A list built from which Java classes override a method (shapes, sounds per block set, which entities ignore an effect) is per-type data too. Extract it, or put the override on the matching Puffkin type. Never match on ids or name suffixes.

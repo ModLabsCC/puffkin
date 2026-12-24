@@ -7,7 +7,7 @@ in Cargo's target directory or a path supplied with `--binary`.
 ```sh
 python3 -m unittest discover -s tools/parity
 python3 tools/parity/parity.py check
-cargo build --locked -p pumpkin-core --example parity_replay
+cargo build --locked -p puffkin-core --example parity_replay
 python3 tools/parity/parity.py quick
 python3 tools/parity/parity.py replay tools/parity/entities.json
 ```

@@ -1,16 +1,16 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/login/login_success.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/login/login_success.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::java::client::login::CLoginSuccess;
-use pumpkin_protocol::ser::NetworkWriteExt;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::login::CLoginSuccess;
+use puffkin_protocol::ser::NetworkWriteExt;
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl LegacyWrite for CLoginSuccess<'_> {
     fn write_legacy(
         &self,
         mut write: impl std::io::Write,
         version: &JavaMinecraftVersion,
-    ) -> Result<(), pumpkin_protocol::ser::WritingError> {
+    ) -> Result<(), puffkin_protocol::ser::WritingError> {
         if version < &JavaMinecraftVersion::V_1_16 {
             write.write_string(&self.uuid.to_string())?;
         } else {

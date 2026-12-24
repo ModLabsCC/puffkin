@@ -1,8 +1,8 @@
 //! Plugin messages and raw packets.
 
 use bytes::Bytes;
-use pumpkin_core::net::ClientPlatform;
-use pumpkin_protocol::java::client::play::CCustomPayload;
+use puffkin_core::net::ClientPlatform;
+use puffkin_protocol::java::client::play::CCustomPayload;
 use soulshale_abi::{Uuid, network::packet_send, status};
 use soulshale_plugin_host::api::{self, Caller, Error, Result};
 

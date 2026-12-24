@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::{EntityBase, player::Player},
     plugin::{
         BoxFuture, EventPriority, EventRwHandler, Payload,
@@ -74,7 +74,7 @@ use pumpkin_core::{
     },
     server::Server,
 };
-use pumpkin_util::text::TextComponent;
+use puffkin_util::text::TextComponent;
 use soulshale_abi::events::event;
 use soulshale_plugin_host::{ChatLine, EventWorlds, TextDecision};
 

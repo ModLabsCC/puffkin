@@ -34,20 +34,20 @@ git clean --quiet -ffdx --exclude=/assets/datapack
 
 cargo fmt --check
 
-# The pumpkin-data build script only downloads the vanilla datapack when it runs and finds none,
+# The puffkin-data build script only downloads the vanilla datapack when it runs and finds none,
 # so start over when the Minecraft version or the bundled tags change, or a download was cut short.
-datapack=$(git rev-parse HEAD:crates/pumpkin-data/build.rs HEAD:assets/conventional_tags)
+datapack=$(git rev-parse HEAD:crates/puffkin-data/build.rs HEAD:assets/conventional_tags)
 if [ "$(cat .git/datapack 2>/dev/null)" != "$datapack" ]; then
     rm -rf assets/datapack .git/datapack
-    touch crates/pumpkin-data/build.rs
+    touch crates/puffkin-data/build.rs
 fi
-# Each compiler for pumpkin-data needs 8 GB. This test only needs that crate, so building it first
+# Each compiler for puffkin-data needs 8 GB. This test only needs that crate, so building it first
 # keeps the release build from adding a third one to the two that check and compile the crate.
 cargo clippy --locked --workspace --all-features --test recipe_matching
 printf '%s\n' "$datapack" > .git/datapack
 cargo test --locked --workspace --no-run --test recipe_matching
 
-cargo build --locked --release --jobs 6 -p pumpkin --bin puffkin > /tmp/release.log 2>&1 &
+cargo build --locked --release --jobs 6 -p puffkin --bin puffkin > /tmp/release.log 2>&1 &
 release=$!
 cargo clippy --locked --workspace --all-targets --all-features --keep-going
 cargo nextest run --locked --workspace --profile ci --no-run

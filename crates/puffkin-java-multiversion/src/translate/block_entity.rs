@@ -1,16 +1,16 @@
 //! Data of block entities, in `BLOCK_ENTITY_DATA` and in chunks.
 
-use pumpkin_data::{
+use puffkin_data::{
     Block, BlockStateId,
     block_properties::{BLOCK_ENTITY_TYPES, Property},
     dye_color::DyeColor,
 };
-use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
-use pumpkin_protocol::{
+use puffkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::{
+use puffkin_util::{
     math::position::BlockPos, text::TextComponent, translation::Locale,
     version::JavaMinecraftVersion,
 };
@@ -257,7 +257,7 @@ fn put_id_and_position(data: &mut NbtCompound, kind: &str, position: BlockPos) {
 }
 
 fn read(mut nbt: &[u8]) -> Option<NbtCompound> {
-    match nbt.get_nbt_with_version(&pumpkin_data::packet::CURRENT_MC_VERSION) {
+    match nbt.get_nbt_with_version(&puffkin_data::packet::CURRENT_MC_VERSION) {
         Ok(Some(NbtTag::Compound(data))) => Some(data),
         _ => None,
     }

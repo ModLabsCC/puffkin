@@ -2,17 +2,17 @@
 //! creative slots and clicks sent back.
 
 use crate::legacy::{LegacyReadExt, LegacyWriteExt, ids::clientbound::play};
-use pumpkin_data::{
+use puffkin_data::{
     data_component::DataComponent, entity::EntityType, item_stack::ItemStack,
     packet::CURRENT_MC_VERSION,
 };
-use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_protocol::{
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_protocol::{
     VarInt,
     codec::item_stack_seralizer::ItemStackSerializer,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::slot_to_version;
 use crate::remap::{
@@ -203,7 +203,7 @@ pub fn container_set_content_from_current(
 ) -> Option<Vec<u8>> {
     let format = ContainerFormat::of(version);
     let container_id = payload
-        .get_container_id(&pumpkin_data::packet::CURRENT_MC_VERSION)
+        .get_container_id(&puffkin_data::packet::CURRENT_MC_VERSION)
         .ok()?;
     let state_id = payload.get_var_int().ok()?;
     let count = payload.get_var_int().ok()?;
@@ -241,7 +241,7 @@ pub fn cursor_item_from_content(
     version: JavaMinecraftVersion,
 ) -> Option<(i32, Vec<u8>)> {
     payload
-        .get_container_id(&pumpkin_data::packet::CURRENT_MC_VERSION)
+        .get_container_id(&puffkin_data::packet::CURRENT_MC_VERSION)
         .ok()?;
     payload.get_var_int().ok()?; // State id
     for _ in 0..payload.get_var_int().ok()?.0 {
@@ -256,7 +256,7 @@ pub fn container_set_slot_from_current(
     version: JavaMinecraftVersion,
 ) -> Option<Vec<u8>> {
     let container_id = payload
-        .get_container_id(&pumpkin_data::packet::CURRENT_MC_VERSION)
+        .get_container_id(&puffkin_data::packet::CURRENT_MC_VERSION)
         .ok()?;
     let state_id = payload.get_var_int().ok()?;
     let slot = payload.get_i16_be().ok()?;
@@ -774,8 +774,8 @@ fn legacy_click_to_current(mut payload: &[u8], version: JavaMinecraftVersion) ->
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::item::Item;
-    use pumpkin_protocol::{ClientPacket, java::client::play::CSetContainerSlot};
+    use puffkin_data::item::Item;
+    use puffkin_protocol::{ClientPacket, java::client::play::CSetContainerSlot};
 
     use crate::remap::item_id_remap::remap_item_id_for_version;
 
@@ -788,7 +788,7 @@ mod tests {
         let stack = ItemStackSerializer::from(ItemStack::new(3, &Item::DIRT));
         let mut current = Vec::new();
         CSetContainerSlot::new(0, 5, 36, &stack)
-            .write_packet_data(&mut current, &pumpkin_data::packet::CURRENT_MC_VERSION)
+            .write_packet_data(&mut current, &puffkin_data::packet::CURRENT_MC_VERSION)
             .unwrap();
 
         let dirt = remap_item_id_for_version(Item::DIRT.id, V1_21_11);
@@ -1030,8 +1030,8 @@ mod tests {
     /// What the client got is what it sends back when it moves the item in creative.
     #[test]
     fn creative_slots_keep_names_and_lore_before_1_20_5() {
-        use pumpkin_data::data_component_impl::LoreImpl;
-        use pumpkin_util::text::TextComponent;
+        use puffkin_data::data_component_impl::LoreImpl;
+        use puffkin_util::text::TextComponent;
 
         let axe = ItemStack::new(1, &Item::COPPER_AXE);
         let mut named = axe.clone();
@@ -1059,7 +1059,7 @@ mod tests {
             let out = creative(&named);
             let stack = ItemStackSerializer::read_untrusted_with_version(
                 &mut &out[2..],
-                &pumpkin_data::packet::CURRENT_MC_VERSION,
+                &puffkin_data::packet::CURRENT_MC_VERSION,
             )
             .unwrap()
             .to_stack();

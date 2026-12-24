@@ -1,10 +1,10 @@
 //! Block states, block entities and what plugins do with them.
 
-use pumpkin_core::entity::EntityBase;
-use pumpkin_data::{Block, BlockState, BlockStateId, block_properties::blocks_movement};
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector2::Vector2};
-use pumpkin_world::{
+use puffkin_core::entity::EntityBase;
+use puffkin_data::{Block, BlockState, BlockStateId, block_properties::blocks_movement};
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector2::Vector2};
+use puffkin_world::{
     chunk::{CHUNK_WIDTH, ChunkData, ChunkHeightmapType},
     world::BlockFlags,
 };

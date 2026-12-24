@@ -2,16 +2,16 @@
 
 use std::{borrow::Cow, io::Cursor};
 
-use pumpkin_command::{snbt::SnbtParser, string_reader::StringReader};
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
-use pumpkin_util::{
+use puffkin_command::{snbt::SnbtParser, string_reader::StringReader};
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
+use puffkin_util::{
     GameMode,
     math::{position::BlockPos, vector3::Vector3},
     text::TextComponent,
     translation::Locale,
 };
-use pumpkin_world::level::Level;
+use puffkin_world::level::Level;
 use soulshale_abi as abi;
 use soulshale_plugin_host::{
     NewText, Text,

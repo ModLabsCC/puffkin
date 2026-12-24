@@ -2,12 +2,12 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     codec::var_long::VarLong,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::{math::position::BlockPos, version::JavaMinecraftVersion};
+use puffkin_util::{math::position::BlockPos, version::JavaMinecraftVersion};
 
 use super::ceil_log2;
 use crate::legacy::block_pos_to_version;
@@ -45,7 +45,7 @@ pub fn block_update_from_current(
     let pos_bytes = raw_pos.to_be_bytes();
     let mut pos_slice = pos_bytes.as_slice();
     let pos = pos_slice
-        .get_block_pos(&pumpkin_data::packet::CURRENT_MC_VERSION)
+        .get_block_pos(&puffkin_data::packet::CURRENT_MC_VERSION)
         .ok()?;
     if version < JavaMinecraftVersion::V_1_18 && !(0..256).contains(&pos.0.y) {
         return None;
@@ -159,7 +159,7 @@ pub fn section_updates(mut payload: &[u8]) -> Option<Vec<(BlockPos, u32)>> {
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::{Block, BlockStateId, item::Item};
+    use puffkin_data::{Block, BlockStateId, item::Item};
 
     use crate::remap::item_id_remap::{remap_item_id_for_version, remap_item_id_from_version};
 

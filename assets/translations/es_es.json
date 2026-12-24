@@ -1,12 +1,12 @@
 {
-    "commands.pumpkin.version": "Puffkin %s\n",
-    "commands.pumpkin.description": "Dando a todos el poder de alojar servidores \nde Minecraft rápidos y eficientes.\n",
-    "commands.pumpkin.minecraft_version": "(Minecraft %1$s, Protocolo %2$s)\n",
-    "commands.pumpkin.github": "[Repositorio de Github]",
-    "commands.pumpkin.website": "[Página Web]",
-    "commands.pumpkin.version.hover": "Haz clic para copiar la versión",
-    "commands.pumpkin.description.hover": "Haz clic para copiar la descripción",
-    "commands.pumpkin.minecraft_version.hover": "Haz clic para copiar la versión de Minecraft",
-    "commands.pumpkin.github.hover": "Haz clic para abrir el repositorio.",
-    "commands.pumpkin.website.hover": "Haz clic para abrir la página web."
+    "commands.puffkin.version": "Puffkin %s\n",
+    "commands.puffkin.description": "Dando a todos el poder de alojar servidores \nde Minecraft rápidos y eficientes.\n",
+    "commands.puffkin.minecraft_version": "(Minecraft %1$s, Protocolo %2$s)\n",
+    "commands.puffkin.github": "[Repositorio de Github]",
+    "commands.puffkin.website": "[Página Web]",
+    "commands.puffkin.version.hover": "Haz clic para copiar la versión",
+    "commands.puffkin.description.hover": "Haz clic para copiar la descripción",
+    "commands.puffkin.minecraft_version.hover": "Haz clic para copiar la versión de Minecraft",
+    "commands.puffkin.github.hover": "Haz clic para abrir el repositorio.",
+    "commands.puffkin.website.hover": "Haz clic para abrir la página web."
 }

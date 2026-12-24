@@ -2,8 +2,8 @@
 
 use std::{fmt::Write as _, fs, io};
 
-use pumpkin_core::server::Server;
-use pumpkin_util::{text::TextComponent, translation::Locale};
+use puffkin_core::server::Server;
+use puffkin_util::{text::TextComponent, translation::Locale};
 
 const FILE: &str = "server.properties";
 const HEADER: &str = "# For Bukkit plugins. Puffkin sets the values below from its own config.\n";

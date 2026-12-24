@@ -1,16 +1,16 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/config/add_resource_pack.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/config/add_resource_pack.rs`.
 
 use crate::legacy::{LegacyWrite, LegacyWriteExt};
-use pumpkin_protocol::java::client::config::CConfigAddResourcePack;
-use pumpkin_protocol::ser::NetworkWriteExt;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::config::CConfigAddResourcePack;
+use puffkin_protocol::ser::NetworkWriteExt;
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl LegacyWrite for CConfigAddResourcePack<'_> {
     fn write_legacy(
         &self,
         mut write: impl std::io::Write,
         version: &JavaMinecraftVersion,
-    ) -> Result<(), pumpkin_protocol::ser::WritingError> {
+    ) -> Result<(), puffkin_protocol::ser::WritingError> {
         if *version >= JavaMinecraftVersion::V_1_20_3 {
             write.write_uuid(self.uuid)?;
         }

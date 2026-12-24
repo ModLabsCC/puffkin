@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, PoisonError};
 
-use pumpkin_core::{
+use puffkin_core::{
     entity::{EntityBase, player::Player},
     plugin::{
         block::{
@@ -34,8 +34,8 @@ use pumpkin_core::{
     },
     world::World,
 };
-use pumpkin_data::BlockStateId;
-use pumpkin_util::{Hand, math::position::BlockPos};
+use puffkin_data::BlockStateId;
+use puffkin_util::{Hand, math::position::BlockPos};
 use soulshale_abi::{
     events::{bucket_action, event, ignite_cause, target_reason, weather_thunder},
     worlds::weather,

@@ -1,9 +1,9 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/sound_effect.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/sound_effect.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::java::client::play::CSoundEffect;
-use pumpkin_protocol::{IdOr, VarInt, ser::NetworkWriteExt, ser::WritingError};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::play::CSoundEffect;
+use puffkin_protocol::{IdOr, VarInt, ser::NetworkWriteExt, ser::WritingError};
+use puffkin_util::version::JavaMinecraftVersion;
 use std::io::Write;
 
 impl LegacyWrite for CSoundEffect {
@@ -13,7 +13,7 @@ impl LegacyWrite for CSoundEffect {
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
         if *version >= JavaMinecraftVersion::V_1_19_3 {
-            pumpkin_protocol::IdOr::<pumpkin_protocol::SoundEvent>::write(
+            puffkin_protocol::IdOr::<puffkin_protocol::SoundEvent>::write(
                 &self.sound_event,
                 &mut write,
                 |w, e| {
@@ -29,7 +29,7 @@ impl LegacyWrite for CSoundEffect {
             write.write_var_int(&VarInt(i32::from(sound_id)))?;
         } else {
             let sound_name: &str = match &self.sound_event {
-                IdOr::Id(id) => pumpkin_data::sound::Sound::NAMES
+                IdOr::Id(id) => puffkin_data::sound::Sound::NAMES
                     .get(usize::from(*id))
                     .copied()
                     .unwrap_or("ambient.cave"),

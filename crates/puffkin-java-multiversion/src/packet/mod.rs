@@ -1,4 +1,4 @@
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 #[cfg(test)]
 mod parity;

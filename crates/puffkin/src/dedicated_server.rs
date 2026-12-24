@@ -1,0 +1,223 @@
+use std::{
+    process::exit,
+    sync::{Arc, atomic::Ordering},
+    time::Instant,
+};
+
+use puffkin::DedicatedServerOptions;
+use puffkin_bukkit::BukkitPluginLoader;
+use puffkin_config::{LoadConfiguration, PuffkinConfig};
+use puffkin_core::{
+    PuffkinServer, SERVER_EXIT_CODE, data::VanillaData, plugin::loader::PluginLoader,
+};
+use puffkin_util::text::{TextComponent, color::NamedColor};
+use puffkin_wasm_host::WasmPluginLoader;
+use tracing::{info, warn};
+
+#[allow(clippy::too_many_lines)]
+pub async fn run(options: DedicatedServerOptions) {
+    let time = Instant::now();
+
+    let exec_dir = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+
+    let config = PuffkinConfig::load(&exec_dir);
+
+    if options.init_settings {
+        exit(0);
+    }
+
+    let vanilla_data = VanillaData::load();
+
+    puffkin_core::init_logger(&config.advanced);
+
+    if let Some(target_arg) = options.convert_world {
+        let anvil_default = match &config.advanced.world.chunk {
+            puffkin_config::chunk::ChunkConfig::Anvil(cfg) => cfg.clone(),
+            _ => puffkin_config::chunk::AnvilChunkConfig::default(),
+        };
+        let Some(target_config) =
+            puffkin_world::chunk::io::converter::parse_chunk_config(&target_arg, anvil_default)
+        else {
+            tracing::error!(
+                "Unknown chunk format '{target_arg}'. Expected 'pump', 'anvil', or 'linear'."
+            );
+            exit(1);
+        };
+        let target_format =
+            puffkin_world::chunk::io::converter::RegionFormat::from_config(&target_config);
+        let world_dir = exec_dir.join(config.basic.get_world_path());
+        info!(
+            "Converting world at {} to {} format...",
+            world_dir.display(),
+            target_format.name()
+        );
+        match puffkin_world::chunk::io::converter::convert_world(&world_dir, &target_config, true) {
+            Ok(stats) => {
+                info!(
+                    "Converted {} region(s) ({} chunk(s)) to {} format in {}ms",
+                    stats.regions_converted,
+                    stats.chunks_converted,
+                    target_format.name(),
+                    time.elapsed().as_millis()
+                );
+                exit(0);
+            }
+            Err(err) => {
+                tracing::error!("World conversion failed: {err}");
+                exit(1);
+            }
+        }
+    }
+
+    crate::banner::log(config.advanced.logging.color);
+    if cfg!(debug_assertions) {
+        warn!(
+            "Puffkin is running an unoptimized debug build. Do not use this build for performance testing; run `cargo run --release` or use a release binary."
+        );
+    }
+    warn!("Puffkin is experimental. Back up your worlds before use.");
+
+    let world_dir = exec_dir.join(config.basic.get_world_path());
+    if options.force_upgrade {
+        let anvil_cfg = match &config.advanced.world.chunk {
+            puffkin_config::chunk::ChunkConfig::Anvil(cfg) => cfg.clone(),
+            _ => puffkin_config::chunk::AnvilChunkConfig::default(),
+        };
+        let upgrade_dir = world_dir.clone();
+        info!("Forcing world upgrade for {}...", upgrade_dir.display());
+        let upgrade_started = Instant::now();
+        match tokio::task::spawn_blocking(move || {
+            puffkin_world::chunk::io::converter::force_upgrade_world(&upgrade_dir, &anvil_cfg)
+        })
+        .await
+        {
+            Ok(Ok(stats)) => {
+                info!(
+                    "Force-upgraded {} chunk(s) across {} region(s) in {}ms",
+                    stats.chunks_converted,
+                    stats.regions_converted,
+                    upgrade_started.elapsed().as_millis()
+                );
+            }
+            Ok(Err(err)) => {
+                tracing::error!("World force-upgrade failed: {err}");
+                exit(1);
+            }
+            Err(err) => {
+                tracing::error!("World force-upgrade task panicked: {err}");
+                exit(1);
+            }
+        }
+    } else {
+        match tokio::task::spawn_blocking(move || {
+            puffkin_world::chunk::io::converter::upgrade_pump_world(&world_dir)
+        })
+        .await
+        {
+            Ok(Ok(stats)) if stats.chunks_converted > 0 => {
+                info!(
+                    "Upgraded {} legacy .pump chunk(s) across {} region(s) to PUMP 1.1",
+                    stats.chunks_converted, stats.regions_converted
+                );
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(err)) => {
+                tracing::error!("Failed to upgrade legacy .pump chunks: {err}");
+                exit(1);
+            }
+            Err(err) => {
+                tracing::error!("Legacy .pump upgrade task panicked: {err}");
+                exit(1);
+            }
+        }
+    }
+
+    let wasm_loader = Arc::new(WasmPluginLoader::new(
+        config.advanced.plugins.verify_signatures,
+    ));
+    let native_wit_loader = Arc::new(wasm_loader.native_wit_loader());
+    let bukkit_loader = Arc::new(BukkitPluginLoader::new(
+        config.advanced.plugins.bukkit.clone(),
+        Arc::clone(&wasm_loader),
+    ));
+    let plugin_loaders: Vec<Arc<dyn PluginLoader>> =
+        vec![wasm_loader, native_wit_loader, bukkit_loader];
+
+    let puffkin_server = PuffkinServer::new(
+        config.basic,
+        config.advanced,
+        vanilla_data,
+        plugin_loaders,
+        true,
+    )
+    .await
+    .unwrap_or_else(|error| {
+        tracing::error!("{error}");
+        exit(1);
+    });
+    let plugin_wait_time = puffkin_server.init_plugins().await;
+
+    let time_elapsed = time.elapsed().saturating_sub(plugin_wait_time);
+
+    info!(
+        "Started server; took {}",
+        TextComponent::text(format!("{}ms", time_elapsed.as_millis()))
+            .color_named(NamedColor::Gold)
+            .to_pretty_console()
+    );
+    let advanced_config = &puffkin_server.server.advanced_config;
+    info!(
+        "Server is now running. Connect using port: {}{}{}",
+        if advanced_config.networking.java.enabled {
+            format!(
+                "{} {}",
+                TextComponent::text("Java Edition:")
+                    .color_named(NamedColor::Yellow)
+                    .to_pretty_console(),
+                TextComponent::text(format!("{}", advanced_config.networking.java.address))
+                    .color_named(NamedColor::DarkBlue)
+                    .to_pretty_console()
+            )
+        } else {
+            TextComponent::text(String::new()).to_pretty_console()
+        },
+        if advanced_config.networking.java.enabled && advanced_config.networking.bedrock.enabled {
+            " | " // Separator if both are enabled
+        } else {
+            ""
+        },
+        if advanced_config.networking.bedrock.enabled {
+            format!(
+                "{} {}",
+                TextComponent::text("Bedrock Edition:")
+                    .color_named(NamedColor::Gold)
+                    .to_pretty_console(),
+                TextComponent::text(format!(
+                    "{}",
+                    advanced_config.networking.bedrock.nethernet.address
+                ))
+                .color_named(NamedColor::DarkBlue)
+                .to_pretty_console()
+            )
+        } else {
+            TextComponent::text(String::new()).to_pretty_console()
+        }
+    );
+
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    tokio::select! {
+        () = puffkin_server.start() => {}
+        () = crate::idle_trim::run(&puffkin_server) => unreachable!(),
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    puffkin_server.start().await;
+
+    info!(
+        "{}",
+        TextComponent::text("The server has stopped.")
+            .color_named(NamedColor::Red)
+            .to_pretty_console()
+    );
+
+    exit(SERVER_EXIT_CODE.load(Ordering::Acquire));
+}

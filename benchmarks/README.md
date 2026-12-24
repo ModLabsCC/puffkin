@@ -8,25 +8,25 @@
 
 Use Linux, Python 3.11+, JDK 25, taskset and the BlazeFolia verification modules from commit `dce12849a2a26c4bbd140e5d8ccd860e290b650c`. Both Rust servers use protocol 779. BlazeFolia uses 777. The harness imports the SHA-256 checked bot library through BlazeFolia and adapts the 779 login compression boundary and play packet IDs in each client worker.
 
-1. Build Pumpkin at `c0763a5a3c7e804148ee133fef6ce48b6b2dc11c` and Puffkin in separate checkouts. For comparability with this report, use the same release settings for both.
+1. Build [upstream](../UPSTREAM.md) at `c0763a5a3c7e804148ee133fef6ce48b6b2dc11c` and Puffkin in separate checkouts. For comparability with this report, use the same release settings for both.
 2. Build BlazeFolia using its CI build script and locate its matching vanilla 26.3 server JAR. Put the JDK on PATH.
 3. Set the paths in the example below. Pass `--accept-eula` only if you accept the Minecraft EULA. The harness uses offline authentication on loopback. Keep the ports private during the test.
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
-  cargo build --release --locked -p pumpkin
+  cargo build --release --locked
 
 export PYTHONPATH="$BLAZEFOLIA/rust/verification"
 export MALLOC_ARENA_MAX=4
 python3 benchmarks/hosting.py \
   --puffkin "$PUFFKIN/target/release/puffkin" \
-  --pumpkin "$PUMPKIN/target/release/pumpkin" \
+  --upstream "$UPSTREAM_BINARY" \
   --blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" \
   --server-cpus 0-17 --bot-cpus 18-29 --parallel --extended \
   --port 26933 --accept-eula > hosting.jsonl
 ```
 
-Without `--parallel` the engines run sequentially on the same assigned CPUs. Use `--engines blazefolia puffkin pumpkin` to change the order, or specify a subset and provide only the corresponding paths. In parallel mode each CPU list is divided equally between the selected engines. Ports start at the supplied port and increase by one. Omit `--extended` for the five-player check. Each completed workload writes a JSON line. Temporary worlds are removed at the end of the run.
+Without `--parallel` the engines run sequentially on the same assigned CPUs. Use `--engines blazefolia puffkin upstream` to change the order, or specify a subset and provide only the corresponding paths. In parallel mode each CPU list is divided equally between the selected engines. Ports start at the supplied port and increase by one. Omit `--extended` for the five-player check. Each completed workload writes a JSON line. Temporary worlds are removed at the end of the run.
 
 ## Reading the numbers
 
@@ -45,7 +45,7 @@ Run one family at a time with no other processes using the same server image. Us
 
 ```sh
 python3 benchmarks/idle.py puffkin "$PUFFKIN/target/release/puffkin"
-python3 benchmarks/idle.py pumpkin "$PUMPKIN/target/release/pumpkin"
+python3 benchmarks/idle.py upstream "$UPSTREAM_BINARY"
 python3 benchmarks/idle.py blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" --accept-eula
 ```
 
@@ -54,7 +54,7 @@ By default four processes share CPUs 0–7. They start sequentially in separate 
 ## Time to first server-list reply
 
 ```sh
-taskset -c 0-1 python3 benchmarks/startup.py "$PUMPKIN/target/release/pumpkin" "$PUFFKIN/target/release/puffkin"
+taskset -c 0-1 python3 benchmarks/startup.py "$UPSTREAM_BINARY" "$PUFFKIN/target/release/puffkin"
 ```
 
 This launches each Rust server ten times, alternating order and using new directories. It checks a Java status request over loopback after the ready log. The timer includes writing the minimal TOML file, process startup and the request. Files in the OS cache stay warm between trials. A status response does not imply a player can already move through a fully generated world.
@@ -65,7 +65,7 @@ Use the same environment and pinned client modules as above. Run one engine at a
 
 ```sh
 python3 benchmarks/scenarios.py puffkin "$PUFFKIN/target/release/puffkin" --accept-eula
-python3 benchmarks/scenarios.py pumpkin "$PUMPKIN/target/release/pumpkin" --accept-eula
+python3 benchmarks/scenarios.py upstream "$UPSTREAM_BINARY" --accept-eula
 python3 benchmarks/scenarios.py blazefolia "$BLAZEFOLIA_JAR" --mojang "$VANILLA_26_3_JAR" --accept-eula
 ```
 

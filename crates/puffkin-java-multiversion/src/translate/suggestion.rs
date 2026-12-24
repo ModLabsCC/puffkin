@@ -1,10 +1,10 @@
 //! Command suggestions: `COMMAND_SUGGESTION` and `COMMAND_SUGGESTIONS`.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::{LegacyWriteExt, ids::serverbound::play};
 
@@ -70,7 +70,7 @@ pub fn suggestions_from_current(
     for _ in 0..count.0 {
         let suggestion = payload.get_str_borrowed().ok()?;
         let tooltip = if payload.get_bool().ok()? {
-            let current = &pumpkin_data::packet::CURRENT_MC_VERSION;
+            let current = &puffkin_data::packet::CURRENT_MC_VERSION;
             Some(payload.get_component(current).ok()?)
         } else {
             None
@@ -90,12 +90,12 @@ pub fn suggestions_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::packet::CURRENT_MC_VERSION;
-    use pumpkin_protocol::{
+    use puffkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_protocol::{
         ClientPacket,
         java::client::play::{CCommandSuggestions, CommandSuggestion},
     };
-    use pumpkin_util::text::TextComponent;
+    use puffkin_util::text::TextComponent;
 
     use super::*;
 

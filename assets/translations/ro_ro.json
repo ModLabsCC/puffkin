@@ -1,12 +1,12 @@
 {
-    "commands.pumpkin.version": "Puffkin %s\n",
-    "commands.pumpkin.description": "Împuternicind tuturor posibilitatea de a găzdui servere de\nMinecraft rapide și eficiente.\n",
-    "commands.pumpkin.minecraft_version": "(Minecraft %s, Protocol %s)\n",
-    "commands.pumpkin.github": "[Repozitoriu Github]",
-    "commands.pumpkin.website": "[Website]",
-    "commands.pumpkin.version.hover": "Click pentru a copia versiunea",
-    "commands.pumpkin.description.hover": "Click pentru a copia descrierea",
-    "commands.pumpkin.minecraft_version.hover": "Click pentru a copia versiunea Minecraft",
-    "commands.pumpkin.github.hover": "Click pentru a deschide repozitoriul.",
-    "commands.pumpkin.website.hover": "Click pentru a deschide website-ul."
+    "commands.puffkin.version": "Puffkin %s\n",
+    "commands.puffkin.description": "Împuternicind tuturor posibilitatea de a găzdui servere de\nMinecraft rapide și eficiente.\n",
+    "commands.puffkin.minecraft_version": "(Minecraft %s, Protocol %s)\n",
+    "commands.puffkin.github": "[Repozitoriu Github]",
+    "commands.puffkin.website": "[Website]",
+    "commands.puffkin.version.hover": "Click pentru a copia versiunea",
+    "commands.puffkin.description.hover": "Click pentru a copia descrierea",
+    "commands.puffkin.minecraft_version.hover": "Click pentru a copia versiunea Minecraft",
+    "commands.puffkin.github.hover": "Click pentru a deschide repozitoriul.",
+    "commands.puffkin.website.hover": "Click pentru a deschide website-ul."
 }

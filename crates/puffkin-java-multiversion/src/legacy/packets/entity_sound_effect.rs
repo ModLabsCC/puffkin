@@ -1,9 +1,9 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/client/play/entity_sound_effect.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/client/play/entity_sound_effect.rs`.
 
 use crate::legacy::LegacyWrite;
-use pumpkin_protocol::java::client::play::CEntitySoundEffect;
-use pumpkin_protocol::{IdOr, VarInt, ser::NetworkWriteExt, ser::WritingError};
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::java::client::play::CEntitySoundEffect;
+use puffkin_protocol::{IdOr, VarInt, ser::NetworkWriteExt, ser::WritingError};
+use puffkin_util::version::JavaMinecraftVersion;
 use std::io::Write;
 
 impl LegacyWrite for CEntitySoundEffect {
@@ -13,7 +13,7 @@ impl LegacyWrite for CEntitySoundEffect {
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
         if *version >= JavaMinecraftVersion::V_1_19_3 {
-            pumpkin_protocol::IdOr::<pumpkin_protocol::SoundEvent>::write(
+            puffkin_protocol::IdOr::<puffkin_protocol::SoundEvent>::write(
                 &self.sound_event,
                 &mut write,
                 |w, e| {

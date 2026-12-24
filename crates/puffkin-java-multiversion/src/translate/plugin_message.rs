@@ -1,10 +1,10 @@
 //! Custom payload channel names and 1.7 length framing.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use super::{inventory::read_book, item::nbt::edited_book};
 use crate::legacy::ids::{clientbound, serverbound::play};
@@ -161,7 +161,7 @@ pub fn play_from_current(payload: &[u8], version: JavaMinecraftVersion) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pumpkin_protocol::ser::NetworkReadSliceExt;
+    use puffkin_protocol::ser::NetworkReadSliceExt;
 
     fn payload(channel: &str, data: &[u8]) -> Vec<u8> {
         let mut buf = Vec::new();
@@ -172,11 +172,11 @@ mod tests {
 
     #[test]
     fn brand_becomes_legacy_before_1_13() {
-        let data = payload(CURRENT_BRAND, b"Pumpkin");
+        let data = payload(CURRENT_BRAND, b"Puffkin");
         let out = from_current(&data, JavaMinecraftVersion::V_1_12_2).unwrap();
         let mut reader = out.as_slice();
         assert_eq!(reader.get_str_borrowed().unwrap(), LEGACY_BRAND);
-        assert_eq!(reader, b"Pumpkin");
+        assert_eq!(reader, b"Puffkin");
     }
 
     #[test]
@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn brand_stays_on_1_13() {
-        let data = payload(CURRENT_BRAND, b"Pumpkin");
+        let data = payload(CURRENT_BRAND, b"Puffkin");
         assert!(from_current(&data, JavaMinecraftVersion::V_1_13).is_none());
     }
 }

@@ -1,11 +1,11 @@
 //! Clientbound mob effect ids, durations and flags.
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     ClientPacket, VarInt,
     java::client::play::{CRemoveMobEffect, CUpdateMobEffect},
     ser::NetworkReadExt,
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// The longest duration of clients before 1.19, shown to the player as `**:**`.
 const LONGEST_DURATION: i32 = i16::MAX as i32;
@@ -93,7 +93,7 @@ pub fn remove_mob_effect_from_current(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::{effect::StatusEffect, packet::CURRENT_MC_VERSION};
+    use puffkin_data::{effect::StatusEffect, packet::CURRENT_MC_VERSION};
 
     use super::*;
 

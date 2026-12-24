@@ -3,8 +3,8 @@
 
 use std::fmt::Write as _;
 
-use pumpkin_nbt::{compound::NbtCompound, serializer::NbtWriteHelperJava, tag::NbtTag};
-use pumpkin_util::{
+use puffkin_nbt::{compound::NbtCompound, serializer::NbtWriteHelperJava, tag::NbtTag};
+use puffkin_util::{
     text::{TextComponent, TextComponentBase, color::Color},
     translation::{Locale, get_translation},
     version::JavaMinecraftVersion,
@@ -31,7 +31,7 @@ pub fn to_json(component: &TextComponent, version: &JavaMinecraftVersion) -> Str
 
 #[must_use]
 pub fn to_nbt(component: &TextComponent, version: &JavaMinecraftVersion) -> NbtTag {
-    let mut tag = component.to_nbt_tag_for_version(&pumpkin_data::packet::CURRENT_MC_VERSION);
+    let mut tag = component.to_nbt_tag_for_version(&puffkin_data::packet::CURRENT_MC_VERSION);
     downgrade(&mut tag, *version);
     tag
 }
@@ -335,7 +335,7 @@ fn tag_to_json(tag: &NbtTag) -> serde_json::Value {
 mod tests {
     use std::borrow::Cow;
 
-    use pumpkin_util::text::{click::ClickEvent, color::RGBColor, hover::HoverEvent};
+    use puffkin_util::text::{click::ClickEvent, color::RGBColor, hover::HoverEvent};
 
     use super::*;
 

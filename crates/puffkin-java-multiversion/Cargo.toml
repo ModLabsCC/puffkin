@@ -7,10 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-pumpkin-data.workspace = true
-pumpkin-nbt.workspace = true
-pumpkin-protocol.workspace = true
-pumpkin-util.workspace = true
+puffkin-data.workspace = true
+puffkin-nbt.workspace = true
+puffkin-protocol.workspace = true
+puffkin-util.workspace = true
 
 bytes.workspace = true
 flate2.workspace = true

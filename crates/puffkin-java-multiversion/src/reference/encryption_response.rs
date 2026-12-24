@@ -1,17 +1,17 @@
-//! Pre-26.3 encodings from `pumpkin-protocol`'s `java/server/login/encryption_response.rs`.
+//! Pre-26.3 encodings from `puffkin-protocol`'s `java/server/login/encryption_response.rs`.
 
 use super::ReferenceWrite;
-use pumpkin_protocol::ClientPacket;
-use pumpkin_protocol::java::server::login::SEncryptionResponse;
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_protocol::ClientPacket;
+use puffkin_protocol::java::server::login::SEncryptionResponse;
+use puffkin_util::version::JavaMinecraftVersion;
 
 impl ReferenceWrite for SEncryptionResponse {
     fn write_legacy(
         &self,
         mut write: impl std::io::Write,
         version: &JavaMinecraftVersion,
-    ) -> Result<(), pumpkin_protocol::ser::WritingError> {
-        use pumpkin_protocol::ser::NetworkWriteExt;
+    ) -> Result<(), puffkin_protocol::ser::WritingError> {
+        use puffkin_protocol::ser::NetworkWriteExt;
         let Self::Rsa {
             shared_secret,
             verify_token,
@@ -26,12 +26,12 @@ impl ReferenceWrite for SEncryptionResponse {
             write.write_all(verify_token)?;
             return Ok(());
         }
-        write.write_var_int(&pumpkin_protocol::VarInt(shared_secret.len() as i32))?;
+        write.write_var_int(&puffkin_protocol::VarInt(shared_secret.len() as i32))?;
         write.write_all(shared_secret)?;
         if version >= &JavaMinecraftVersion::V_1_19 && version < &JavaMinecraftVersion::V_1_19_3 {
             write.write_bool(true)?;
         }
-        write.write_var_int(&pumpkin_protocol::VarInt(verify_token.len() as i32))?;
+        write.write_var_int(&puffkin_protocol::VarInt(verify_token.len() as i32))?;
         write.write_all(verify_token)?;
         Ok(())
     }

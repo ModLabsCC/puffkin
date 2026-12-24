@@ -8,9 +8,9 @@ use std::{
     },
 };
 
-use pumpkin_core::entity::EntityBase;
-use pumpkin_data::data_component_impl::EquipmentSlot;
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_core::entity::EntityBase;
+use puffkin_data::data_component_impl::EquipmentSlot;
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use soulshale_abi::{
     ItemStack, Key,
     entities::{AttributeValue, prop},

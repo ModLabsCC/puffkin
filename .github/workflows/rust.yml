@@ -119,28 +119,28 @@ jobs:
       - run: cargo clippy --release --all-targets --all-features
 
   check_wit:
-    name: Validate `pumpkin-plugin-wit`
+    name: Validate `puffkin-plugin-wit`
     needs: prepare
     if: needs.prepare.outputs.should_check_wit == 'true'
     runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: "crates/pumpkin-plugin-wit"
+          sparse-checkout: "crates/puffkin-plugin-wit"
       - uses: bytecodealliance/actions/wit-bindgen/setup@v1
       - uses: bytecodealliance/actions/wasm-tools/setup@v1
       - name: Generate bindings and validate WIT packages
         run: |
           for version in v0.2; do
-            wit-bindgen rust "crates/pumpkin-plugin-wit/$version" --out-dir "$RUNNER_TEMP/bindings-$version"
-            wasm-tools component wit "crates/pumpkin-plugin-wit/$version" --wasm -o "$RUNNER_TEMP/pumpkin-$version.wasm"
-            wasm-tools validate "$RUNNER_TEMP/pumpkin-$version.wasm"
+            wit-bindgen rust "crates/puffkin-plugin-wit/$version" --out-dir "$RUNNER_TEMP/bindings-$version"
+            wasm-tools component wit "crates/puffkin-plugin-wit/$version" --wasm -o "$RUNNER_TEMP/puffkin-$version.wasm"
+            wasm-tools validate "$RUNNER_TEMP/puffkin-$version.wasm"
           done
 
   worldgen_c_headers:
     name: Check worldgen C header parity
     needs: prepare
-    if: contains(fromJSON(needs.prepare.outputs.affected_packages), 'pumpkin-worldgen-api')
+    if: contains(fromJSON(needs.prepare.outputs.affected_packages), 'puffkin-worldgen-api')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -210,8 +210,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: debug-${{ runner.os }}-${{ runner.arch }}
-      - name: Run pumpkin-headless-client-bot
-        run: cargo run -p pumpkin-headless-client-bot
+      - name: Run puffkin-headless-client-bot
+        run: cargo run -p puffkin-headless-client-bot
 
   test_android:
     name: Test on Android x86_64

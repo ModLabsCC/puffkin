@@ -9,19 +9,19 @@ use std::{
     },
 };
 
-use pumpkin_core::{
+use puffkin_core::{
     block::entities::hopper::HopperBlockEntity,
     entity::{EntityBase, living::prevents_equipment_drop, player::Player},
 };
-use pumpkin_data::{
+use puffkin_data::{
     data_component_impl::EquipmentSlot, item::Item, item_stack::ItemStack, screen::WindowType,
     slot_ranges::get_slot_range,
 };
-use pumpkin_inventory::{
+use puffkin_inventory::{
     Clearable, Inventory, gui_builder::GUIBuilder, screen_handler::ScreenHandler,
 };
-use pumpkin_protocol::java::client::play::COpenScreen;
-use pumpkin_util::math::position::BlockPos;
+use puffkin_protocol::java::client::play::COpenScreen;
+use puffkin_util::math::position::BlockPos;
 use soulshale_abi::{
     ItemStack as Handle, Uuid,
     inventories::{Holder, MenuSpec, SlotContent, holder},

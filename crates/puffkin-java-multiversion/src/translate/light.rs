@@ -1,13 +1,13 @@
 //! Light data: `LIGHT_UPDATE` and the tail of `LEVEL_CHUNK_WITH_LIGHT`.
 
-use pumpkin_data::packet::CURRENT_MC_VERSION;
-use pumpkin_protocol::{
+use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_protocol::{
     VarInt,
     codec::bit_set::BitSet,
     java::client::play::LightData,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 /// Reads 26.4 light data.
 pub fn decode_current_light(mut light: &[u8]) -> Option<LightData> {

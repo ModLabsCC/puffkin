@@ -1,0 +1,21 @@
+[package]
+name = "puffkin-command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+puffkin-util.workspace = true
+puffkin-protocol = { workspace = true, features = ["default"] }
+puffkin-data = { workspace = true, features = ["default"] }
+puffkin-nbt.workspace = true
+puffkin-codecs.workspace = true
+
+uuid.workspace = true
+rustc-hash.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

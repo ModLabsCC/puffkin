@@ -2,12 +2,12 @@ use crate::legacy::ids::clientbound;
 use crate::legacy::{LegacyPacket, LegacyRead, LegacyWrite, legacy_ids};
 use std::io::{Read, Write};
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     VarInt,
     codec::lp_vector_3d::LpVector3d,
     ser::{NetworkReadExt, NetworkWriteExt, ReadingError, WritingError},
 };
-use pumpkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
+use puffkin_util::{math::vector3::Vector3, version::JavaMinecraftVersion};
 
 const ROTATION_FACTOR: f32 = 256.0 / 360.0;
 const VELOCITY_FACTOR: f64 = 8000.0;

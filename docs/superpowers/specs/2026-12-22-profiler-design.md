@@ -25,7 +25,7 @@ Anti-goals: a profiler that can deadlock or crash a live server, a comparison th
 
 ## Design
 
-**`crates/pumpkin-profiler`** has no dependency on game code.
+**`crates/puffkin-profiler`** has no dependency on game code.
 
 - `scope`: a thread-local tag (world, phase) mirrored in an atomic the sampler reads. Rayon steals work, so every parallel closure in the tick re-enters the tag of the tick that spawned it, and the guard restores the previous tag. Guards on the world tick thread also add wall time to per-world, per-phase counters.
 - `stats`: ring of tick end times and durations. TPS is ticks counted in a window. A monitor thread reads process CPU, RSS and system CPU once a second and thread CPU every five.
@@ -44,17 +44,17 @@ Anti-goals: a profiler that can deadlock or crash a live server, a comparison th
 
 **Automatic capture** starts when mean tick time over five seconds exceeds the tick budget, at least 60 seconds after startup. Default 10 s capture, 10 min cooldown, 20 newest reports kept. It is on by default. A single spike is over before sampling can start, so the ten slowest ticks and their phases are always kept.
 
-**`tools/pumpkin-perf`** runs the real server binary as a child process with bots in its own process. Workloads: `idle`, `explore`, `crowd`, `mobs`, `redstone`. A run is invalid if a bot disconnects, stalls or misses chunks. `compare` alternates the two builds, reports medians and a confidence interval for each metric, and answers faster, slower or inconclusive.
+**`tools/puffkin-perf`** runs the real server binary as a child process with bots in its own process. Workloads: `idle`, `explore`, `crowd`, `mobs`, `redstone`. A run is invalid if a bot disconnects, stalls or misses chunks. `compare` alternates the two builds, reports medians and a confidence interval for each metric, and answers faster, slower or inconclusive.
 
 Windows drops function names without a symbol file, so release workflows keep and publish the `.pdb`. Local work uses `--profile profiling`.
 
 ## Plan
 
-1. `pumpkin-profiler`: scope, stats, OS metrics. Unit tests for counted TPS windows, percentiles and nested tags.
+1. `puffkin-profiler`: scope, stats, OS metrics. Unit tests for counted TPS windows, percentiles and nested tags.
 2. Sampler, unwinder, allocator hook, symbolizer. Tests: a known busy function is found on a named thread; a blocked tagged thread shows as waiting; repeated captures under allocation pressure do not hang.
 3. Report model, JSON, Markdown, HTML.
 4. Core markers, config, commands, monitor, lag watcher.
-5. `pumpkin-perf` run and compare. Tests for the verdict on identical, shifted and noisy inputs.
+5. `puffkin-perf` run and compare. Tests for the verdict on identical, shifted and noisy inputs.
 6. Real runs on Windows and Linux, overhead measurement, documentation, workflow symbols.
 
 ## Review focus

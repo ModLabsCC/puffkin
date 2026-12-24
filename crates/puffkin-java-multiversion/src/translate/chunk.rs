@@ -2,14 +2,14 @@
 
 use std::io::Write;
 
-use pumpkin_data::block_properties::BLOCK_ENTITY_TYPES;
-use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
-use pumpkin_protocol::{
+use puffkin_data::block_properties::BLOCK_ENTITY_TYPES;
+use puffkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+use puffkin_protocol::{
     VarInt,
     codec::bit_set::BitSet,
     ser::{NetworkReadExt, NetworkWriteExt},
 };
-use pumpkin_util::{math::position::BlockPos, version::JavaMinecraftVersion};
+use puffkin_util::{math::position::BlockPos, version::JavaMinecraftVersion};
 
 use super::{
     biome::BiomeRemap,
@@ -800,8 +800,8 @@ fn block_entities(
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_data::Block;
-    use pumpkin_nbt::deserializer::NbtReadHelperJava;
+    use puffkin_data::Block;
+    use puffkin_nbt::deserializer::NbtReadHelperJava;
 
     use super::*;
 

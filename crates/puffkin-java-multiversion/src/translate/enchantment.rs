@@ -1,6 +1,6 @@
 //! Enchantment ids.
 
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::translate::registry::{current_names, entry_names};
 

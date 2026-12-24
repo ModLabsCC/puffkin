@@ -2,7 +2,7 @@
 
 use std::{env, error::Error, fmt::Write, fs, path::Path};
 
-const INTERFACE: &str = "../pumpkin-plugin-wit/v0.2";
+const INTERFACE: &str = "../puffkin-plugin-wit/v0.2";
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed={INTERFACE}");

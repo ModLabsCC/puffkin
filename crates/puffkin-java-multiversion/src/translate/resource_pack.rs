@@ -1,10 +1,10 @@
 //! Resource pack push (clientbound) and response (serverbound).
 
-use pumpkin_protocol::{
+use puffkin_protocol::{
     java::client::config::CConfigAddResourcePack,
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
-use pumpkin_util::version::JavaMinecraftVersion;
+use puffkin_util::version::JavaMinecraftVersion;
 
 eras! {
     pub enum ResponseFormat {
@@ -42,7 +42,7 @@ pub fn push_from_current(mut payload: &[u8], version: JavaMinecraftVersion) -> O
     let prompt_message = if payload.get_bool().ok()? {
         Some(
             payload
-                .get_component(&pumpkin_data::packet::CURRENT_MC_VERSION)
+                .get_component(&puffkin_data::packet::CURRENT_MC_VERSION)
                 .ok()?,
         )
     } else {
