@@ -1,6 +1,6 @@
 use puffkin_data::{
     Block,
-    block_properties::OakLeavesLikeProperties,
+    block_properties::{OakFenceLikeProperties, OakLeavesLikeProperties},
     fluid::{Falling, FlowingFluidProperties, Fluid, Level},
 };
 use puffkin_gametest::{GameTestContext, GameTestResult};
@@ -188,5 +188,123 @@ pub(super) async fn test_sponge_absorbs_water(test: GameTestContext) -> GameTest
     test.assert_block_present(&water_3, &Block::AIR).await?;
 
     test.succeed();
+    Ok(())
+}
+
+/// A block that changes its level ticks before the neighbors it updates, so the first block keeps
+/// its level while the second one drains.
+pub(super) async fn test_water_drains_in_order(test: GameTestContext) -> GameTestResult<()> {
+    test.set_dimensions(8, 4, 3).await?;
+    test.build_floor(8, 3, &Block::STONE).await?;
+    for x in 0..8 {
+        for z in 0..3 {
+            if x == 0 || x == 7 || z != 1 {
+                test.set_block_default(&BlockPos::new(x, 1, z), &Block::STONE)
+                    .await?;
+            }
+        }
+    }
+    let source = BlockPos::new(1, 1, 1);
+    test.set_block_default(&source, &Block::WATER).await?;
+    let level = |level| {
+        FlowingFluidProperties {
+            level,
+            falling: Falling::False,
+        }
+        .to_state_id(&Fluid::WATER)
+    };
+    test.start_sequence()
+        .then_wait_until(move |test| async move {
+            test.assert_block_state(&BlockPos::new(6, 1, 1), level(Level::L3))
+                .await
+        })
+        .then_execute(
+            move |test| async move { test.set_block_default(&source, &Block::STONE).await },
+        )
+        // The first block drains after 5 ticks, the second one after 10.
+        .then_idle(12)
+        .then_execute(move |test| async move {
+            test.assert_block_state(&BlockPos::new(2, 1, 1), level(Level::L5))
+                .await?;
+            test.assert_block_state(&BlockPos::new(3, 1, 1), level(Level::L4))
+                .await
+        })
+        .then_succeed();
+    Ok(())
+}
+
+pub(super) async fn test_waterlogged_block_flows_after_an_update(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(5, 4, 5).await?;
+    test.build_floor(5, 5, &Block::STONE).await?;
+    build_basin(&test, 5, 1).await?;
+    let fence = BlockPos::new(2, 1, 2);
+    let side = BlockPos::new(1, 1, 2);
+    let mut props = OakFenceLikeProperties::default(&Block::OAK_FENCE);
+    props.waterlogged = true;
+    test.set_block(&fence, props.to_state_id(&Block::OAK_FENCE))
+        .await?;
+    test.start_sequence()
+        .then_idle(10)
+        .then_execute(move |test| async move {
+            test.assert_block_present(&side, &Block::AIR).await?;
+            test.set_block_default(&BlockPos::new(2, 2, 2), &Block::STONE)
+                .await
+        })
+        .then_wait_until(move |test| async move {
+            test.assert_block_present(&side, &Block::WATER).await
+        })
+        .then_succeed();
+    Ok(())
+}
+
+pub(super) async fn test_sponge_absorbs_plants_and_waterlogged_blocks(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(5, 4, 5).await?;
+    test.build_floor(5, 5, &Block::STONE).await?;
+    build_basin(&test, 5, 1).await?;
+    let slab = BlockPos::new(1, 1, 2);
+    let dry = Block::OAK_SLAB.default_state.id;
+    let waterlogged = Block::OAK_SLAB
+        .set_waterlogged(dry, true)
+        .ok_or_else(|| test.fail("An oak slab holds water"))?;
+    test.set_block(&slab, waterlogged).await?;
+    // Behind the slab, so the search has to continue through it.
+    let water = BlockPos::new(1, 1, 1);
+    test.set_block_default(&water, &Block::WATER).await?;
+    let seagrass = BlockPos::new(3, 1, 2);
+    test.set_block_default(&seagrass, &Block::SEAGRASS).await?;
+
+    let sponge = BlockPos::new(2, 1, 2);
+    test.set_block_default(&sponge, &Block::SPONGE).await?;
+    test.assert_block_present(&sponge, &Block::WET_SPONGE)
+        .await?;
+    test.assert_block_present(&water, &Block::AIR).await?;
+    test.assert_block_present(&seagrass, &Block::AIR).await?;
+    test.assert_block_state(&slab, dry).await?;
+    test.succeed();
+    Ok(())
+}
+
+pub(super) async fn test_concrete_powder_hardens_at_the_water_surface(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(3, 7, 3).await?;
+    test.build_floor(3, 3, &Block::STONE).await?;
+    for y in 1..=2 {
+        build_basin(&test, 3, y).await?;
+        test.set_block_default(&BlockPos::new(1, y, 1), &Block::WATER)
+            .await?;
+    }
+    test.set_block_default(&BlockPos::new(1, 5, 1), &Block::WHITE_CONCRETE_POWDER)
+        .await?;
+    test.succeed_when(move |test| async move {
+        test.assert_block_present(&BlockPos::new(1, 2, 1), &Block::WHITE_CONCRETE)
+            .await?;
+        test.assert_block_present(&BlockPos::new(1, 1, 1), &Block::WATER)
+            .await
+    })?;
     Ok(())
 }

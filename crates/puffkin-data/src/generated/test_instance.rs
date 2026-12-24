@@ -150,6 +150,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:composter_and_cauldron_comparators" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/composter_and_cauldron_comparators.json"
         )),
+        "puffkin:concrete_powder_hardens_at_the_water_surface" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/concrete_powder_hardens_at_the_water_surface.json"
+        )),
         "puffkin:conditional_chain_command_block_skips_on_failure" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/conditional_chain_command_block_skips_on_failure.json"
         )),
@@ -278,6 +281,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:fence_horizontal_connections" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/fence_horizontal_connections.json"
+        )),
+        "puffkin:fence_updates_only_the_changed_side" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/fence_updates_only_the_changed_side.json"
         )),
         "puffkin:fox_berry_harvesting_and_bush_immunity" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/fox_berry_harvesting_and_bush_immunity.json"
@@ -864,6 +870,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:sponge_absorbs_multi_block_water_pool" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/sponge_absorbs_multi_block_water_pool.json"
         )),
+        "puffkin:sponge_absorbs_plants_and_waterlogged_blocks" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/sponge_absorbs_plants_and_waterlogged_blocks.json"
+        )),
         "puffkin:sponge_absorbs_water" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/sponge_absorbs_water.json"
         )),
@@ -999,6 +1008,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:wandering_trader_stays_when_player_is_far" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/wandering_trader_stays_when_player_is_far.json"
         )),
+        "puffkin:water_drains_in_order" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/water_drains_in_order.json"
+        )),
         "puffkin:water_flow_breaks_redstone_torch" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/water_flow_breaks_redstone_torch.json"
         )),
@@ -1019,6 +1031,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:water_source_spreads_over_still_water" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/water_source_spreads_over_still_water.json"
+        )),
+        "puffkin:waterlogged_block_flows_after_an_update" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/waterlogged_block_flows_after_an_update.json"
         )),
         "puffkin:waterlogged_leaves_hold_their_water" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/waterlogged_leaves_hold_their_water.json"
@@ -1102,6 +1117,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:comparator_subtract_clamps_to_zero",
         "puffkin:comparator_water_cauldron_levels_1_to_3",
         "puffkin:composter_and_cauldron_comparators",
+        "puffkin:concrete_powder_hardens_at_the_water_surface",
         "puffkin:conditional_chain_command_block_skips_on_failure",
         "puffkin:copper_bulb_toggles_and_comparator",
         "puffkin:copper_bulb_variants_toggle_and_remember_lit",
@@ -1145,6 +1161,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:fence_gate_in_wall_neighbor_update",
         "puffkin:fence_gate_wooden_variants_redstone",
         "puffkin:fence_horizontal_connections",
+        "puffkin:fence_updates_only_the_changed_side",
         "puffkin:fox_berry_harvesting_and_bush_immunity",
         "puffkin:fox_defends_trusted_player_from_arrow",
         "puffkin:fox_defends_trusted_player_from_wind_charge",
@@ -1340,6 +1357,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:snow_golem_snow_trail_support",
         "puffkin:spawner_egg_and_mining",
         "puffkin:sponge_absorbs_multi_block_water_pool",
+        "puffkin:sponge_absorbs_plants_and_waterlogged_blocks",
         "puffkin:sponge_absorbs_water",
         "puffkin:sponge_does_not_absorb_lava",
         "puffkin:spreadplayers_lands_under_height_limit",
@@ -1385,6 +1403,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:wall_under_full_block_turns_tall",
         "puffkin:wall_under_honey_block_turns_tall",
         "puffkin:wandering_trader_stays_when_player_is_far",
+        "puffkin:water_drains_in_order",
         "puffkin:water_flow_breaks_redstone_torch",
         "puffkin:water_flow_keeps_structure_void",
         "puffkin:water_flows_downward_into_hole",
@@ -1392,6 +1411,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:water_lava_interactions",
         "puffkin:water_potion_douses_fires",
         "puffkin:water_source_spreads_over_still_water",
+        "puffkin:waterlogged_block_flows_after_an_update",
         "puffkin:waterlogged_leaves_hold_their_water",
         "puffkin:waxed_copper_bulb_variants_toggle_and_remember_lit",
         "puffkin:wither_pattern_spawns",

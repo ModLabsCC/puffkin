@@ -199,6 +199,10 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:water_source_spreads_over_still_water", fluids_and_sponge::test_water_source_spreads_over_still_water);
         register_test_function("puffkin:slab_between_water_sources_is_waterlogged", fluids_and_sponge::test_slab_between_water_sources_is_waterlogged);
         register_test_function("puffkin:sponge_absorbs_water", fluids_and_sponge::test_sponge_absorbs_water);
+        register_test_function("puffkin:water_drains_in_order", fluids_and_sponge::test_water_drains_in_order);
+        register_test_function("puffkin:waterlogged_block_flows_after_an_update", fluids_and_sponge::test_waterlogged_block_flows_after_an_update);
+        register_test_function("puffkin:sponge_absorbs_plants_and_waterlogged_blocks", fluids_and_sponge::test_sponge_absorbs_plants_and_waterlogged_blocks);
+        register_test_function("puffkin:concrete_powder_hardens_at_the_water_surface", fluids_and_sponge::test_concrete_powder_hardens_at_the_water_surface);
         register_test_function("puffkin:bubble_column_upward_and_downward", bubble_columns::test_bubble_column_upward_and_downward);
         register_test_function("puffkin:bubble_column_forms_under_existing_water", bubble_columns::test_bubble_column_forms_under_existing_water);
         register_test_function("puffkin:falling_sand_lands", containers_and_commands::test_falling_sand_lands);
@@ -361,6 +365,7 @@ pub fn ensure_builtin_test_functions_registered() {
 
         // walls_stairs_and_shapes
         register_test_function("puffkin:wall_straight_line_has_no_center_post", walls_stairs_and_shapes::test_cobblestone_wall_connects_north_south_straight);
+        register_test_function("puffkin:fence_updates_only_the_changed_side", walls_stairs_and_shapes::test_fence_updates_only_the_changed_side);
         register_test_function("puffkin:wall_corner_raises_center_post", walls_stairs_and_shapes::test_cobblestone_wall_corner_raises_center_post);
         register_test_function("puffkin:wall_under_full_block_turns_tall", walls_stairs_and_shapes::test_cobblestone_wall_tall_side_under_full_block);
         register_test_function("puffkin:wall_under_honey_block_turns_tall", walls_stairs_and_shapes::test_wall_under_honey_block_turns_tall);

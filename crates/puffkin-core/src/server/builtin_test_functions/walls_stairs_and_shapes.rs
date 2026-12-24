@@ -1,9 +1,10 @@
+use crate::block::fluid::place_source_water;
 use crate::server::server_test_manager::server_world;
 use puffkin_data::{
     Block,
     block_properties::{
         CampfireLikeProperties, EastWall, Half, HorizontalFacing, NorthWall,
-        SnowBrickWallLikeProperties, SouthWall, StairsShape, WestWall,
+        OakFenceLikeProperties, SnowBrickWallLikeProperties, SouthWall, StairsShape, WestWall,
         WhiteWoolStairsLikeProperties,
     },
 };
@@ -333,17 +334,25 @@ pub(super) async fn test_campfire_waterlogged_extinguishes_lit(
     let mut props = CampfireLikeProperties::default(&Block::CAMPFIRE);
     props.lit = true;
     props.waterlogged = true;
-    test.set_block(&fire, props.to_state_id(&Block::CAMPFIRE))
-        .await?;
-    // Trigger neighbor shape update so waterlogged campfire extinguishes
+    let burning_in_water = props.to_state_id(&Block::CAMPFIRE);
+    test.set_block(&fire, burning_in_water).await?;
     test.set_block_default(&BlockPos::new(2, 1, 1), &Block::STONE)
         .await?;
+    // Only pouring water puts it out, not an update.
+    test.assert_block_state(&fire, burning_in_water).await?;
 
-    let after = CampfireLikeProperties::from_state_id(test.block_state_id(&fire).await);
-    test.assert_true(
-        !after.lit,
-        "Expected waterlogged campfire to extinguish lit=false on neighbor update",
-    )?;
+    props.waterlogged = false;
+    let dry = props.to_state_id(&Block::CAMPFIRE);
+    test.set_block(&fire, dry).await?;
+    place_source_water(
+        &server_world(&test)?,
+        &test.absolute_pos(&fire),
+        dry.to_state(),
+    );
+    props.lit = false;
+    props.waterlogged = true;
+    test.assert_block_state(&fire, props.to_state_id(&Block::CAMPFIRE))
+        .await?;
     test.succeed();
     Ok(())
 }
@@ -378,6 +387,47 @@ pub(super) async fn test_wall_under_honey_block_turns_tall(
         props.east == EastWall::Tall && props.west == WestWall::Tall,
         "Expected wall sides under a honey block to become Tall",
     )?;
+    test.succeed();
+    Ok(())
+}
+
+/// Placed by a command, these blocks connect to nothing. An update then connects its side only.
+pub(super) async fn test_fence_updates_only_the_changed_side(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(5, 4, 5).await?;
+    test.build_floor(5, 5, &Block::STONE).await?;
+    let center = BlockPos::new(2, 1, 2);
+    let changed = BlockPos::new(3, 1, 2);
+    test.set_block_default(&BlockPos::new(2, 1, 1), &Block::STONE)
+        .await?;
+    for block in [
+        &Block::OAK_FENCE,
+        &Block::GLASS_PANE,
+        &Block::IRON_BARS,
+        &Block::COBBLESTONE_WALL,
+    ] {
+        test.set_air(&changed).await?;
+        test.set_block_default(&center, block).await?;
+        test.set_block_default(&changed, &Block::STONE).await?;
+        let state = test.block_state_id(&center).await;
+        let sides = if block == &Block::COBBLESTONE_WALL {
+            let props = SnowBrickWallLikeProperties::from_state_id(state);
+            [
+                props.north != NorthWall::None,
+                props.south != SouthWall::None,
+                props.east != EastWall::None,
+                props.west != WestWall::None,
+            ]
+        } else {
+            let props = OakFenceLikeProperties::from_state_id(state);
+            [props.north, props.south, props.east, props.west]
+        };
+        test.assert_true(
+            sides.into_iter().filter(|side| *side).count() == 1,
+            format!("{} should connect to the changed side only", block.name),
+        )?;
+    }
     test.succeed();
     Ok(())
 }
