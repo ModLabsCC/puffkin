@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:moving_blocks_support_rails_and_wires",
+  "max_ticks": 200,
+  "setup_ticks": 0
+}

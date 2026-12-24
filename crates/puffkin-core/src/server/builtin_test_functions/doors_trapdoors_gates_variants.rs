@@ -8,7 +8,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-async fn place_door(
+pub(super) async fn place_door(
     test: &GameTestContext,
     lower_pos: &BlockPos,
     block: &Block,

@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:structure_connects_to_its_surroundings",
+  "max_ticks": 200,
+  "setup_ticks": 0
+}

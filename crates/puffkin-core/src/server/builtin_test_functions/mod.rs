@@ -165,6 +165,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:redstone_repeater_delay", redstone_gates::test_redstone_repeater_delay);
         register_test_function("puffkin:redstone_comparator_modes", redstone_gates::test_redstone_comparator_modes);
         register_test_function("puffkin:composter_and_cauldron_comparators", composter_and_cauldron::test_composter_and_cauldron_comparators);
+        register_test_function("puffkin:full_composter_gets_ready", composter_and_cauldron::test_full_composter_gets_ready);
         register_test_function("puffkin:end_portal_frame_and_respawn_anchor_comparators", note_and_comparators::test_end_portal_frame_and_respawn_anchor_comparators);
         register_test_function("puffkin:note_block_instrument_and_power", note_and_comparators::test_note_block_instrument_and_power);
         register_test_function("puffkin:redstone_observer_pulse", redstone_inputs::test_redstone_observer_pulse);
@@ -326,6 +327,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:sticky_piston_leaves_obsidian_behind", pistons_extended::test_sticky_piston_leaves_obsidian_unmoved);
         register_test_function("puffkin:sticky_piston_redstone_block_powers_lamp", pistons_extended::test_piston_pushes_redstone_block_powers_lamp);
         register_test_function("puffkin:sticky_piston_pulls_redstone_block_cuts_power", pistons_extended::test_sticky_piston_pulls_redstone_block_cuts_power);
+        register_test_function("puffkin:moving_blocks_support_rails_and_wires", pistons_extended::test_moving_blocks_support_rails_and_wires);
 
         // dispensers_and_droppers_extended
         register_test_function("puffkin:dispenser_lava_bucket_places_and_picks_up", dispensers_and_droppers_extended::test_dispenser_lava_bucket_place_and_pickup);
@@ -367,6 +369,8 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:block_entity_replacement_side_effects", block_placement_parity::test_block_entity_replacement_side_effects);
         register_test_function("puffkin:suspicious_blocks_break_when_they_land", block_placement_parity::test_suspicious_blocks_break_when_they_land);
         register_test_function("puffkin:barrel_and_trapped_chest_store_items", containers_and_hoppers_extended::test_barrel_and_trapped_chest_inventories);
+        register_test_function("puffkin:locked_half_locks_a_double_chest", containers_and_hoppers_extended::test_locked_half_locks_a_double_chest);
+        register_test_function("puffkin:trapped_double_chest_reacts_at_once", containers_and_hoppers_extended::test_trapped_double_chest_reacts_at_once);
 
         // walls_stairs_and_shapes
         register_test_function("puffkin:wall_straight_line_has_no_center_post", walls_stairs_and_shapes::test_cobblestone_wall_connects_north_south_straight);
@@ -383,6 +387,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:farmland_turns_to_dirt_under_solid_block", walls_stairs_and_shapes::test_farmland_turns_to_dirt_under_solid_block);
         register_test_function("puffkin:campfire_signal_fire_over_hay_block", walls_stairs_and_shapes::test_campfire_signal_fire_over_hay_block);
         register_test_function("puffkin:campfire_waterlogged_extinguishes_lit", walls_stairs_and_shapes::test_campfire_waterlogged_extinguishes_lit);
+        register_test_function("puffkin:structure_connects_to_its_surroundings", walls_stairs_and_shapes::test_structure_connects_to_its_surroundings);
 
         // plants_and_support_blocks
         register_test_function("puffkin:cactus_breaks_when_solid_block_placed_adjacent", plants_and_support_blocks::test_cactus_breaks_when_solid_block_placed_adjacent);

@@ -303,6 +303,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:fox_trust_and_breeding_inheritance" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/fox_trust_and_breeding_inheritance.json"
         )),
+        "puffkin:full_composter_gets_ready" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/full_composter_gets_ready.json"
+        )),
         "puffkin:furnace_ignites_and_smelts" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/furnace_ignites_and_smelts.json"
         )),
@@ -420,6 +423,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:list_counts_visible_simulated_players" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/list_counts_visible_simulated_players.json"
         )),
+        "puffkin:locked_half_locks_a_double_chest" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/locked_half_locks_a_double_chest.json"
+        )),
         "puffkin:loot_entity_context_and_nested_tables" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/loot_entity_context_and_nested_tables.json"
         )),
@@ -437,6 +443,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:mining_snow_layers_drops_loot" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/mining_snow_layers_drops_loot.json"
+        )),
+        "puffkin:moving_blocks_support_rails_and_wires" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/moving_blocks_support_rails_and_wires.json"
         )),
         "puffkin:nested_execute_cannot_flood_summons" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/nested_execute_cannot_flood_summons.json"
@@ -924,6 +933,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:stone_button_pulse" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/stone_button_pulse.json"
         )),
+        "puffkin:structure_connects_to_its_surroundings" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/structure_connects_to_its_surroundings.json"
+        )),
         "puffkin:sugar_cane_breaks_when_water_removed" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/sugar_cane_breaks_when_water_removed.json"
         )),
@@ -962,6 +974,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:trapdoor_wooden_variants_redstone" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/trapdoor_wooden_variants_redstone.json"
+        )),
+        "puffkin:trapped_double_chest_reacts_at_once" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/trapped_double_chest_reacts_at_once.json"
         )),
         "puffkin:trial_spawner_loads_slime_data" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/trial_spawner_loads_slime_data.json"
@@ -1183,6 +1198,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:fox_defends_trusted_player_from_wind_charge",
         "puffkin:fox_eating_pickup_and_death_drop",
         "puffkin:fox_trust_and_breeding_inheritance",
+        "puffkin:full_composter_gets_ready",
         "puffkin:furnace_ignites_and_smelts",
         "puffkin:furnace_returns_empty_bucket_from_lava_bucket_fuel",
         "puffkin:ghast_dies_to_reflected_fireball",
@@ -1222,12 +1238,14 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:lever_wall_and_ceiling_orientations",
         "puffkin:light_weighted_pressure_plate_counts_entities",
         "puffkin:list_counts_visible_simulated_players",
+        "puffkin:locked_half_locks_a_double_chest",
         "puffkin:loot_entity_context_and_nested_tables",
         "puffkin:magma_cube_leaps_in_lava",
         "puffkin:minecart_carries_chest_boat_to_hopper",
         "puffkin:minecart_dismounts_beside_its_motion",
         "puffkin:mining_infested_stone_releases_silverfish",
         "puffkin:mining_snow_layers_drops_loot",
+        "puffkin:moving_blocks_support_rails_and_wires",
         "puffkin:nested_execute_cannot_flood_summons",
         "puffkin:note_block_instrument_and_power",
         "puffkin:note_block_instruments_bone_iron_soul_pumpkin",
@@ -1390,6 +1408,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:sticky_piston_redstone_block_powers_lamp",
         "puffkin:stone_button_ceiling_mount_strong_power",
         "puffkin:stone_button_pulse",
+        "puffkin:structure_connects_to_its_surroundings",
         "puffkin:sugar_cane_breaks_when_water_removed",
         "puffkin:sugar_cane_tall_column_cascades_break",
         "puffkin:summon_command_regression",
@@ -1403,6 +1422,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:torch_and_soul_torch_break_without_support",
         "puffkin:trapdoor_placement_follows_the_click",
         "puffkin:trapdoor_wooden_variants_redstone",
+        "puffkin:trapped_double_chest_reacts_at_once",
         "puffkin:trial_spawner_loads_slime_data",
         "puffkin:tripwire_cut_with_shears",
         "puffkin:tripwire_entity_collision",

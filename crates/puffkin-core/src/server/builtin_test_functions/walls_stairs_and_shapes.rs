@@ -1,3 +1,6 @@
+use crate::block::entities::structure_block::{
+    StructurePlacementSettings, place_structure_template_in_world,
+};
 use crate::block::fluid::place_source_water;
 use crate::server::server_test_manager::server_world;
 use puffkin_data::{
@@ -10,6 +13,9 @@ use puffkin_data::{
 };
 use puffkin_gametest::{GameTestContext, GameTestResult, GameTestRotation};
 use puffkin_util::{GameMode, math::position::BlockPos, math::vector3::Vector3};
+use puffkin_world::generation::structure::template::{
+    Palette, PaletteEntry, StructureBlockInfo, StructureTemplate,
+};
 
 pub(super) async fn test_cobblestone_wall_connects_north_south_straight(
     test: GameTestContext,
@@ -426,6 +432,44 @@ pub(super) async fn test_fence_updates_only_the_changed_side(
         test.assert_true(
             sides.into_iter().filter(|side| *side).count() == 1,
             format!("{} should connect to the changed side only", block.name),
+        )?;
+    }
+    test.succeed();
+    Ok(())
+}
+
+/// A placed structure and the blocks around it connect to each other.
+pub(super) async fn test_structure_connects_to_its_surroundings(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(4, 3, 3).await?;
+    test.build_floor(4, 3, &Block::STONE).await?;
+    let placed = BlockPos::new(1, 1, 1);
+    let outside = BlockPos::new(2, 1, 1);
+    test.set_block_default(&outside, &Block::OAK_FENCE).await?;
+
+    let mut template = StructureTemplate::default();
+    template.size = Vector3::new(1, 1, 1);
+    template
+        .palettes_mut()
+        .push(Palette::new(vec![StructureBlockInfo::new(
+            Vector3::new(0, 0, 0),
+            PaletteEntry::new("minecraft:oak_fence".to_string()),
+            None,
+        )]));
+    place_structure_template_in_world(
+        &server_world(&test)?,
+        &template,
+        test.absolute_pos(&placed),
+        &StructurePlacementSettings::default(),
+    );
+
+    for pos in [placed, outside] {
+        let props = OakFenceLikeProperties::from_state_id(test.block_state_id(&pos).await);
+        let sides = [props.north, props.south, props.east, props.west];
+        test.assert_true(
+            sides.into_iter().filter(|side| *side).count() == 1,
+            format!("The fence at {pos} is not connected"),
         )?;
     }
     test.succeed();
