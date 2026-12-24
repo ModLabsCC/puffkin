@@ -207,8 +207,9 @@ impl Player {
             return ClientMoveOutcome::Ignored;
         }
 
-        // Vanilla `absSnapRotationTo` while awaiting a teleport: look only.
-        if self.is_awaiting_teleport() {
+        // Vanilla `absSnapRotationTo` while awaiting a teleport: look only. A world change
+        // sends its teleport last, and moves from the world the player left can arrive before.
+        if self.is_awaiting_teleport() || self.is_changing_dimension.load(Ordering::Relaxed) {
             self.apply_and_broadcast_look(requested);
             return ClientMoveOutcome::Ignored;
         }

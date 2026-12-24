@@ -116,7 +116,9 @@ mod view_tests {
         PlayerAction, PlayerInfoFlags,
     };
     use pumpkin_protocol::java::packet_decoder::TCPNetworkDecoder;
-    use pumpkin_protocol::java::server::play::{SChatMessage, SClientCommand, SConfirmTeleport};
+    use pumpkin_protocol::java::server::play::{
+        SChatMessage, SClientCommand, SConfirmTeleport, SPlayerPosition,
+    };
     use pumpkin_protocol::packet::MultiVersionJavaPacket;
     use pumpkin_protocol::ser::{NetworkReadExt, NetworkReadSliceExt};
     use pumpkin_protocol::{ConnectionState, codec::var_int::VarInt};
@@ -963,6 +965,24 @@ mod view_tests {
         )?;
         assert!(player.awaiting_teleport.lock().unwrap().is_none());
         assert_eq!(player.watched_section.load().center, Vector2::new(62, 62));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_late_loaded_packet_does_not_let_moves_from_the_left_world_count() -> TestResult<()> {
+        let (_directory, server, _world, player) = java_player().await?;
+        let client = player.client.java().ok_or("not a Java client")?;
+        let arrived = Vector3::new(0.5, 100.0, 0.5);
+        player.is_changing_dimension.store(true, Ordering::Relaxed);
+        player.get_entity().set_pos(arrived);
+
+        player.set_client_loaded(true);
+        let left = SPlayerPosition {
+            position: Vector3::new(1000.5, 100.0, 1000.5),
+            collision: 0,
+        };
+        client.handle_position(&player, &server, &left);
+        assert_eq!(player.get_entity().pos.load(), arrived);
         Ok(())
     }
 
