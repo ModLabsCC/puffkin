@@ -80,11 +80,9 @@ impl AttackType {
     }
 }
 
-/// Checks smash eligibility, rejecting stale fall distance after a ground-only packet.
+/// Vanilla `MaceItem.canSmashAttack`.
 pub fn can_smash_attack(attacker: &LivingEntity) -> bool {
-    attacker.entity.fall_distance.load() > 1.5
-        && !attacker.entity.on_ground.load(Ordering::Relaxed)
-        && !attacker.entity.is_fall_flying()
+    attacker.entity.fall_distance.load() > 1.5 && !attacker.entity.is_fall_flying()
 }
 
 /// Vanilla `MaceItem.getAttackDamageBonus`, before the enchantment part.
