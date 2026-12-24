@@ -8,7 +8,7 @@ Puffkin is ModLabsCC's private Rust Minecraft server for small SMPs and multi-te
 
 ## Development
 
-ModLabsCC develops Puffkin entirely with AI. See the [development workflow](CONTRIBUTING.md) and [vanilla parity checks](INTEGRATION_TESTING.md#vanilla-parity-checks) for how changes are verified.
+ModLabsCC develops Puffkin entirely with AI. See the [development workflow](CONTRIBUTING.md) and [vanilla parity checks](INTEGRATION_TESTING.md#vanilla-parity-checks) for how changes are verified. [PARITY.md](PARITY.md) shows how close Puffkin is to vanilla.
 
 ## Build and run
 
