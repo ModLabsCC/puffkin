@@ -1251,9 +1251,10 @@ mod tests {
             shulker.get_entity().pos.load(),
             Vector3::new(10.5, 64.0, 3.5),
         );
+        // The tracker still has to send the move, as after `/data merge`
         assert_eq!(
             shulker.get_entity().last_sent_pos.load(),
-            shulker.get_entity().pos.load(),
+            Vector3::new(-0.5, 66.0, -0.5),
         );
         shulker.mob_read_nbt(&NbtCompound::new());
         assert_eq!(shulker.get_attach_face(), BlockDirection::Down);

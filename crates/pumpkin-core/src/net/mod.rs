@@ -431,7 +431,7 @@ impl ClientPlatform {
     /// Reports the positions queued and why the others were not.
     pub async fn send_chunks(&self, chunks: &[SyncChunk]) -> ChunkSendOutcome {
         match self {
-            Self::Java(java) => java.send_chunks(chunks).await,
+            Self::Java(java) => java.send_chunks(chunks, None).await,
             Self::Bedrock(bedrock) => bedrock.send_chunks(chunks, None).await,
             Self::SimulatedPlayer(_) => ChunkSendOutcome::default(),
         }

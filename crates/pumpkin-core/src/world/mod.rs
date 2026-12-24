@@ -6266,24 +6266,23 @@ impl World {
                 .await;
         }
 
-        // Send respawn packet with target dimension (using send_packet_now to ensure proper order)
-        player
-            .send_client_packet(&CRespawn::new(
-                PlayerSpawnData::new(
-                    target_world.dimension.clone(),
-                    biome::hash_seed(target_world.level.seed.0),
-                    player.gamemode.load() as u8,
-                    player.gamemode.load() as i8,
-                    false,
-                    target_world.is_flat(),
-                    last_death_location,
-                    VarInt(player.get_entity().portal_cooldown.load(Ordering::Relaxed) as i32),
-                    target_world.sea_level.into(),
-                )
-                .with_world_name(target_world.world_key()),
-                data_kept,
-            ))
-            .await;
+        // No await until the player stands in the target world: a teleport or change of world
+        // in between would be undone.
+        player.try_send_client_packet(&CRespawn::new(
+            PlayerSpawnData::new(
+                target_world.dimension.clone(),
+                biome::hash_seed(target_world.level.seed.0),
+                player.gamemode.load() as u8,
+                player.gamemode.load() as i8,
+                false,
+                target_world.is_flat(),
+                last_death_location,
+                VarInt(player.get_entity().portal_cooldown.load(Ordering::Relaxed) as i32),
+                target_world.sea_level.into(),
+            )
+            .with_world_name(target_world.world_key()),
+            data_kept,
+        ));
 
         // Inform the client of the default spawn position so the client doesn't
         // fall back to (0, 2, 0) while the world reloads (fixes rubberbanding).
@@ -6294,26 +6293,25 @@ impl World {
             position.z.round() as i32,
         ));
         let bedrock_dimension = bedrock_dimension_id(&target_world.dimension);
-        player
-            .send_packet_now_editioned(
-                &CPlayerSpawnPosition::new(
-                    spawn_block_pos,
-                    yaw,
-                    pitch,
-                    target_world.world_key().to_string(),
-                ),
-                &pumpkin_protocol::bedrock::client::CSetSpawnPosition {
-                    spawn_position_type:
-                        pumpkin_protocol::bedrock::client::SpawnPositionType::WorldRespawn,
-                    block_position: spawn_block_pos,
-                    dimension_type: bedrock_dimension.into(),
-                    spawn_block_pos,
-                },
-            )
-            .await;
+        player.try_enqueue_packet_editioned(
+            &CPlayerSpawnPosition::new(
+                spawn_block_pos,
+                yaw,
+                pitch,
+                target_world.world_key().to_string(),
+            ),
+            &pumpkin_protocol::bedrock::client::CSetSpawnPosition {
+                spawn_position_type:
+                    pumpkin_protocol::bedrock::client::SpawnPositionType::WorldRespawn,
+                block_position: spawn_block_pos,
+                dimension_type: bedrock_dimension.into(),
+                spawn_block_pos,
+            },
+        );
 
         // Vanilla `restartClientLoadTimerAfterRespawn`: invulnerable and still until loaded
         player.set_client_loaded(false);
+        let epoch = player.chunk_send_epoch.load(Ordering::Relaxed);
         let kept_inventory = player.kept_inventory.take();
         if !keep_inventory && kept_inventory != Some(true) {
             player.set_experience(0, 0.0, 0);
@@ -6328,6 +6326,8 @@ impl World {
         player.get_entity().last_pos.store(position);
         // Restore health last so pickups only resume at the respawn position.
         player.living_entity.reset_state();
+        // A client that respawns in the tick it died never had its 0 health recorded
+        player.last_sent_health.store(-1, Ordering::Relaxed);
 
         player.send_permission_lvl_update();
 
@@ -6367,12 +6367,16 @@ impl World {
             // The client keeps the tick state per level, and it rebuilt its level on `Respawn`.
             server.tick_rate_manager.update_joining_player(player).await;
         }
-        if !target_world.send_center_chunk(player).await {
+        // A later teleport or change of world decides where the player ends up.
+        let superseded = || player.chunk_send_epoch.load(Ordering::Relaxed) != epoch;
+        if !superseded() && !target_world.send_center_chunk(player).await {
             return;
         }
 
         // Send teleport packet after at least the center chunk was delivered
-        player.request_teleport(position, yaw, pitch);
+        if !superseded() {
+            player.request_teleport(position, yaw, pitch);
+        }
 
         target_world.refresh_java_player_for_bedrock(player).await;
     }
@@ -7145,7 +7149,7 @@ impl World {
         // A cancelled or deferred center send keeps the chunk pending. The batch path
         // fires `ChunkSend` again and parks the chunk for a later retry if cancelled there.
         if java_client
-            .send_chunks(&[chunk])
+            .send_chunks(&[chunk], Some(epoch))
             .await
             .sent
             .contains(&center_chunk)

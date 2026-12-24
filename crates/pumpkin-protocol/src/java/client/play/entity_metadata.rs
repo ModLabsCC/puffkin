@@ -176,33 +176,6 @@ impl<T> Metadata<T> {
             return Ok(());
         }
 
-        if self.r#type == MetaDataType::PARTICLES {
-            let mut serialized_value = Vec::new();
-            self.value.write_metadata(&mut serialized_value, version)?;
-
-            let mut cursor = Cursor::new(serialized_value);
-            let count = VarInt::decode(&mut cursor).map_err(|e| {
-                WritingError::Message(format!("Failed to decode effect particle count: {e}"))
-            })?;
-            writer.write_var_int(&count)?;
-            for _ in 0..count.0 {
-                let particle_id = VarInt::decode(&mut cursor).map_err(|e| {
-                    WritingError::Message(format!("Failed to decode effect particle id: {e}"))
-                })?;
-                writer.write_var_int(&particle_id)?;
-                let remainder_start = cursor.position() as usize;
-                let inner = cursor.get_ref();
-                if remainder_start + 4 > inner.len() {
-                    return Err(WritingError::Message(
-                        "Truncated effect particle color".into(),
-                    ));
-                }
-                writer.write_slice(&inner[remainder_start..remainder_start + 4])?;
-                cursor.set_position((remainder_start + 4) as u64);
-            }
-            return Ok(());
-        }
-
         self.value.write_metadata(&mut writer, version)?;
 
         Ok(())
@@ -551,6 +524,32 @@ mod tests {
             writer.write_var_int(&self.particle_id)?;
             writer.write_slice(&self.data)
         }
+    }
+
+    struct ParticleListMetadata(Vec<u8>);
+
+    impl MetadataSerializer for ParticleListMetadata {
+        fn write_metadata(
+            &self,
+            writer: &mut impl std::io::Write,
+            _version: &JavaMinecraftVersion,
+        ) -> Result<(), crate::WritingError> {
+            writer.write_slice(&self.0)
+        }
+    }
+
+    #[test]
+    fn effect_particles_without_a_color_keep_the_list_aligned() {
+        let mut list = vec![2, Particle::Infested as u8, Particle::EntityEffect as u8];
+        list.extend([0xFF, 0x73, 0x61, 0x56]);
+        let tracked = pumpkin_data::tracked_data::living_entity::EFFECT_PARTICLES;
+
+        let mut bytes = Vec::new();
+        Metadata::new(tracked, ParticleListMetadata(list.clone()))
+            .write(&mut bytes, &JavaMinecraftVersion::V_26_4)
+            .unwrap();
+
+        assert_eq!(bytes[2..], list);
     }
 
     fn encoded_particle(version: JavaMinecraftVersion) -> (VarInt, Vec<u8>) {

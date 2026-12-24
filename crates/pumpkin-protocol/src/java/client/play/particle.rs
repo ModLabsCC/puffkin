@@ -182,9 +182,14 @@ pub fn particle_id_from_1_7_name(name: &str) -> i32 {
     }
 }
 
-// Options precede the flags without a length prefix. Consume exactly the registered
-// fields so a truncated payload cannot shift the rest of the packet on write.
-fn read_options<'a>(id: VarInt, input: &mut &'a [u8]) -> Result<&'a [u8], ReadingError> {
+/// Takes the current options of a particle from the front of `input`.
+///
+/// They have no length prefix. Consume exactly the registered fields so a truncated payload
+/// cannot shift the rest of the packet on write.
+pub fn read_particle_options<'a>(
+    id: VarInt,
+    input: &mut &'a [u8],
+) -> Result<&'a [u8], ReadingError> {
     let particle = u16::try_from(id.0)
         .ok()
         .and_then(Particle::from_id)
@@ -250,7 +255,7 @@ impl ClientPacket for CParticle<'_> {
             }
         } else if *version >= JavaMinecraftVersion::V_26_3 {
             let mut options = self.data;
-            read_options(self.particle_id, &mut options)
+            read_particle_options(self.particle_id, &mut options)
                 .map_err(|err| WritingError::Message(format!("Invalid particle options: {err}")))?;
             if !options.is_empty() {
                 return Err(WritingError::Message("Trailing particle options".into()));
@@ -310,7 +315,7 @@ impl<'a> ServerPacket<'a> for CParticle<'a> {
         let mut data = &[][..];
         let (particle_id, important, force_spawn) = if modern {
             let id = bytebuf.get_var_int()?;
-            data = read_options(id, bytebuf)?;
+            data = read_particle_options(id, bytebuf)?;
             let force_spawn = bytebuf.get_bool()?;
             let important = bytebuf.get_bool()?;
             (id, important, force_spawn)

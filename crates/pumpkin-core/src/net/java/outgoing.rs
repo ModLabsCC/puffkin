@@ -12,6 +12,7 @@ use std::sync::{
 use std::time::Duration;
 
 use bytes::Bytes;
+use puffkin_java_multiversion::PlayTranslator;
 use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_protocol::{
     MAX_PACKET_SIZE, PacketEncodeError,
@@ -37,6 +38,9 @@ pub const DISCONNECT_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 /// Fallback for bytes written while suspended when the hold ends without a `Flush`
 const TICK_FLUSH_INTERVAL: Duration = Duration::from_millis(50);
 const MAX_FRAME_BATCH_DATA_SIZE: usize = MAX_PACKET_SIZE as usize;
+
+/// Packets from this size on, mostly chunks, take too long to translate on a Tokio worker.
+const TRANSLATION_OFFLOAD_SIZE: usize = 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FlushRequest {
@@ -149,8 +153,14 @@ impl ChunkBatchPacket {
 #[derive(Clone, Copy)]
 pub(super) enum PacketGroup {
     Single,
-    Tick { longest: u8 },
-    Bundle { observed: bool },
+    /// One packet that is not translated, as it is in the client's format already.
+    ClientFormat,
+    Tick {
+        longest: u8,
+    },
+    Bundle {
+        observed: bool,
+    },
 }
 
 #[derive(Default)]
@@ -234,6 +244,17 @@ impl OutgoingPacket {
         Self::Data {
             reserved: data.len(),
             group: PacketGroup::Single,
+            data,
+            transform: None,
+            completion: None,
+            chunk_batch: None,
+        }
+    }
+
+    pub fn client_format(data: Bytes) -> Self {
+        Self::Data {
+            reserved: data.len(),
+            group: PacketGroup::ClientFormat,
             data,
             transform: None,
             completion: None,
@@ -482,8 +503,24 @@ fn take_frame_batch(packets: &mut VecDeque<FramePacket>) -> Vec<FramePacket> {
     batch
 }
 
+/// Frames `packet`, or what an older client gets for it.
+fn frame_translated<W: AsyncWrite + Unpin>(
+    writer: &mut TCPNetworkEncoder<W>,
+    translator: Option<&mut PlayTranslator>,
+    packet: &[u8],
+    frame: &mut Vec<u8>,
+) -> Result<(), PacketEncodeError> {
+    match translator {
+        Some(translator) => {
+            translator.translate(packet, |packet| writer.frame_packet(packet, frame))
+        }
+        None => writer.frame_packet(packet, frame),
+    }
+}
+
 fn frame_packet_batch<W: AsyncWrite + Unpin>(
     mut writer: TCPNetworkEncoder<W>,
+    mut translator: Option<&mut PlayTranslator>,
     batch: &[FramePacket],
 ) -> (TCPNetworkEncoder<W>, Vec<u8>, Option<PacketEncodeError>) {
     let mut frame = Vec::with_capacity(batch.iter().map(|p| p.data.len() + 2).sum());
@@ -493,14 +530,20 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
             let mut remaining = &packet.data[..];
             while let Some((&len, rest)) = remaining.split_first() {
                 let (data, tail) = rest.split_at(usize::from(len));
-                if let Err(err) = writer.frame_packet(data, &mut frame) {
+                if let Err(err) =
+                    frame_translated(&mut writer, translator.as_deref_mut(), data, &mut frame)
+                {
                     return (writer, frame, Some(err));
                 }
                 remaining = tail;
             }
             continue;
         }
-        if let Err(err) = writer.frame_packet(&packet.data, &mut frame) {
+        let translator = match packet.group {
+            PacketGroup::ClientFormat => None,
+            _ => translator.as_deref_mut(),
+        };
+        if let Err(err) = frame_translated(&mut writer, translator, &packet.data, &mut frame) {
             frame_err = Some(err);
             break;
         }
@@ -508,9 +551,10 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
     (writer, frame, frame_err)
 }
 
-/// Compressing batches are framed on a blocking task.
+/// Compressing batches, and big ones to translate, are framed on a blocking task.
 async fn frame_batch_maybe_offload<W: AsyncWrite + Unpin + Send + 'static>(
     writer: TCPNetworkEncoder<W>,
+    translator: &mut Option<PlayTranslator>,
     packet_batch: Vec<FramePacket>,
 ) -> Result<
     (
@@ -525,29 +569,37 @@ async fn frame_batch_maybe_offload<W: AsyncWrite + Unpin + Send + 'static>(
         PacketGroup::Tick { longest } => {
             writer.is_compressing_packet(&packet.data[..usize::from(longest)])
         }
-        _ => writer.is_compressing_packet(&packet.data),
+        _ => {
+            writer.is_compressing_packet(&packet.data)
+                || (translator.is_some() && packet.data.len() >= TRANSLATION_OFFLOAD_SIZE)
+        }
     });
 
     if needs_offload {
-        tokio::task::spawn_blocking(move || {
-            let (writer, frame, frame_err) = frame_packet_batch(writer, &packet_batch);
-            (writer, packet_batch, frame, frame_err)
+        let mut moved = translator.take();
+        let (result, moved) = tokio::task::spawn_blocking(move || {
+            let (writer, frame, frame_err) =
+                frame_packet_batch(writer, moved.as_mut(), &packet_batch);
+            ((writer, packet_batch, frame, frame_err), moved)
         })
-        .await
+        .await?;
+        *translator = moved;
+        Ok(result)
     } else {
-        let (writer, frame, frame_err) = frame_packet_batch(writer, &packet_batch);
+        let (writer, frame, frame_err) =
+            frame_packet_batch(writer, translator.as_mut(), &packet_batch);
         Ok((writer, packet_batch, frame, frame_err))
     }
 }
 
 /// Shared, never mutated by the writer loop.
-struct WriterCtx {
-    close_token: CancellationToken,
-    suspend_flushing: Arc<AtomicBool>,
-    pending_bytes: Arc<AtomicUsize>,
+pub(super) struct WriterCtx {
+    pub close_token: CancellationToken,
+    pub suspend_flushing: Arc<AtomicBool>,
+    pub pending_bytes: Arc<AtomicUsize>,
     /// Set while a `Transform` runs. Shared with the client's `send_and_wait`.
-    in_transform: Arc<AtomicBool>,
-    id: u64,
+    pub in_transform: Arc<AtomicBool>,
+    pub id: u64,
 }
 
 /// Reason flush left the writer loop.
@@ -581,14 +633,17 @@ struct FlushState {
     last_tcp_flush: Instant,
     /// `Completion::Flushed` of written frames. Sent after the next successful flush.
     on_flush: Vec<oneshot::Sender<bool>>,
+    /// Converts the packets for an older client.
+    translator: Option<PlayTranslator>,
 }
 
 impl FlushState {
-    fn new() -> Self {
+    fn new(translator: Option<PlayTranslator>) -> Self {
         Self {
             unflushed: false,
             last_tcp_flush: Instant::now(),
             on_flush: Vec::new(),
+            translator,
         }
     }
 
@@ -738,7 +793,7 @@ async fn write_ready_frames<W: AsyncWrite + Unpin + Send + 'static>(
     while !ready.is_empty() {
         let frame_batch = take_frame_batch(ready);
         let (returned_writer, returned_batch, mut frame, frame_err) =
-            match frame_batch_maybe_offload(writer, frame_batch).await {
+            match frame_batch_maybe_offload(writer, &mut state.translator, frame_batch).await {
                 Ok(result) => result,
                 Err(err) => {
                     if !close_token.is_cancelled() {
@@ -807,25 +862,16 @@ async fn write_or_close<W: AsyncWrite + Unpin + Send + 'static>(
     }
 }
 
-/// Returns the encoder if the connection is still intact after `close()`, with everything
-/// admitted before it written and flushed.
+/// Writes the queued packets, converted by `translator` for an older client. Returns the encoder
+/// if the connection is still intact after `close()`, with everything admitted before it written
+/// and flushed.
 pub(super) async fn run_outgoing_packet_writer<W: AsyncWrite + Unpin + Send + 'static>(
     mut packet_receiver: UnboundedReceiver<OutgoingPacket>,
     mut writer: TCPNetworkEncoder<W>,
-    close_token: CancellationToken,
-    suspend_flushing: Arc<AtomicBool>,
-    pending_bytes: Arc<AtomicUsize>,
-    id: u64,
-    in_transform: Arc<AtomicBool>,
+    translator: Option<PlayTranslator>,
+    ctx: WriterCtx,
 ) -> Option<TCPNetworkEncoder<W>> {
-    let ctx = WriterCtx {
-        close_token,
-        suspend_flushing,
-        pending_bytes,
-        in_transform,
-        id,
-    };
-    let mut state = FlushState::new();
+    let mut state = FlushState::new(translator);
 
     let mut flush_interval = tokio::time::interval(TICK_FLUSH_INTERVAL);
     flush_interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -1098,6 +1144,25 @@ mod tests {
 
     fn packet(n: u8) -> OutgoingPacket {
         OutgoingPacket::normal(Bytes::from(vec![n]))
+    }
+
+    async fn run_outgoing_packet_writer<W: AsyncWrite + Unpin + Send + 'static>(
+        rx: UnboundedReceiver<OutgoingPacket>,
+        writer: TCPNetworkEncoder<W>,
+        close_token: CancellationToken,
+        suspend_flushing: Arc<AtomicBool>,
+        pending_bytes: Arc<AtomicUsize>,
+        id: u64,
+        in_transform: Arc<AtomicBool>,
+    ) -> Option<TCPNetworkEncoder<W>> {
+        let ctx = WriterCtx {
+            close_token,
+            suspend_flushing,
+            pending_bytes,
+            in_transform,
+            id,
+        };
+        super::run_outgoing_packet_writer(rx, writer, None, ctx).await
     }
 
     async fn run_writer(

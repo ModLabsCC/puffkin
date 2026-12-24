@@ -3218,6 +3218,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-java-multiversion"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "bytes",
+ "flate2",
+ "pumpkin-data",
+ "pumpkin-nbt",
+ "pumpkin-protocol",
+ "pumpkin-util",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "pulley-interpreter"
 version = "51.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3317,13 +3333,17 @@ dependencies = [
  "pumpkin-util",
  "quote",
  "rayon",
+ "reqwest",
+ "rustls",
  "semver",
  "serde",
  "serde_json",
  "serde_repr",
  "syn 3.0.10",
+ "toml",
  "uuid",
  "wit-encoder",
+ "zip",
 ]
 
 [[package]]
@@ -3383,6 +3403,7 @@ dependencies = [
  "notify",
  "percent-encoding",
  "png",
+ "puffkin-java-multiversion",
  "pumpkin-auth",
  "pumpkin-command",
  "pumpkin-config",

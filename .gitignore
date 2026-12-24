@@ -109,8 +109,9 @@ wepif.yml
 # docker-compose
 data/*
 
-# Downloaded vanilla datapack
+# Downloaded vanilla datapacks
 /assets/datapack/
+/assets/java_multiversion/datapacks/
 
 # project's configurations
 blazekin.toml

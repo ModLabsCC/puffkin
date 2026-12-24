@@ -1,0 +1,25 @@
+[package]
+name = "puffkin-java-multiversion"
+description = "Lets older Minecraft Java clients join a server on the current version"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+pumpkin-data.workspace = true
+pumpkin-nbt.workspace = true
+pumpkin-protocol.workspace = true
+pumpkin-util.workspace = true
+
+bytes.workspace = true
+flate2.workspace = true
+rustc-hash.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true

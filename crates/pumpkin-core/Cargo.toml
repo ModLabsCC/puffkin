@@ -12,6 +12,7 @@ doctest = false
 
 [dependencies]
 # pumpkin
+puffkin-java-multiversion.workspace = true
 arc-swap.workspace = true
 rayon.workspace = true
 pumpkin-util.workspace = true

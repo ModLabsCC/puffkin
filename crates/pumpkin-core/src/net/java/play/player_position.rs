@@ -34,6 +34,7 @@ impl JavaClient {
         server: &Arc<Server>,
         packet: &SPlayerPositionRotation,
     ) {
+        self.confirm_teleport_by_move(player, packet);
         if !player.has_client_loaded() {
             return;
         }
