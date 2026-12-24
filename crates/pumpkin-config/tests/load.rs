@@ -11,7 +11,7 @@ fn missing_values_are_written_without_resetting_explicit_settings()
     let path = dir.join("blazekin.toml");
     fs::write(
         &path,
-        "default_gamemode = \"Creative\"\nforce_gamemode = true\naccepts-transfers = false\n[telemetry]\nenabled = false\n",
+        "default_gamemode = \"Creative\"\nforce_gamemode = true\naccepts-transfers = false\n",
     )?;
 
     let config = PumpkinConfig::load(&dir);
@@ -21,12 +21,10 @@ fn missing_values_are_written_without_resetting_explicit_settings()
     assert_eq!(config.basic.default_gamemode, GameMode::Creative);
     assert!(config.basic.force_gamemode);
     assert!(!config.basic.accepts_transfers);
-    assert!(!config.telemetry.enabled);
     let reloaded: PumpkinConfig = toml::from_str(&saved)?;
     assert_eq!(reloaded.basic.default_gamemode, GameMode::Creative);
     assert!(reloaded.basic.force_gamemode);
     assert!(!reloaded.basic.accepts_transfers);
-    assert!(!reloaded.telemetry.enabled);
     assert!(saved.contains("default_level_name"));
     Ok(())
 }
@@ -96,10 +94,6 @@ type = "anvil"
 [world.chunk.compression]
 algorithm = "ZLib"
 level = "six"
-
-[telemetry]
-enabled = "yes"
-interval_secs = 600
 "#;
     let dir = std::env::temp_dir().join(format!("pumpkin-config-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&dir)?;
@@ -132,8 +126,6 @@ interval_secs = 600
         anvil.compression.algorithm,
         pumpkin_config::chunk::Compression::ZLib
     ));
-    assert!(!config.telemetry.enabled);
-    assert_eq!(config.telemetry.interval_secs, 600);
     assert_eq!(unchanged, source);
     Ok(())
 }

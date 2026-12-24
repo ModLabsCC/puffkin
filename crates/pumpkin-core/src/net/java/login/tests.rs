@@ -1,7 +1,7 @@
 use std::{net::Ipv4Addr, time::Duration};
 
 use bytes::Bytes;
-use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
 use pumpkin_protocol::{
     ClientPacket, RawPacket, ServerPacket,
     java::{client::login::CSetCompression, packet_decoder::TCPNetworkDecoder},
@@ -32,14 +32,7 @@ async fn encrypting_server(
     advanced.networking.java.online_mode = false;
     advanced.networking.java.encryption = true;
     advanced.networking.bedrock.online_mode = false;
-    Ok(Server::new(
-        basic,
-        advanced,
-        TelemetryConfig::default(),
-        VanillaData::default(),
-        Vec::new(),
-    )
-    .await?)
+    Ok(Server::new(basic, advanced, VanillaData::default(), Vec::new()).await?)
 }
 
 /// A connection of a `version` client in the login state, and what its client receives.

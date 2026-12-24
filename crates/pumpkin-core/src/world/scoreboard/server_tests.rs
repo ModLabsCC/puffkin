@@ -2,7 +2,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
 
-use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
 use pumpkin_data::{packet::CURRENT_MC_VERSION, translation};
 use pumpkin_protocol::packet::MultiVersionJavaPacket;
 use pumpkin_protocol::ser::NetworkReadExt;
@@ -40,14 +40,7 @@ async fn server(folder: &tempfile::TempDir) -> Result<Arc<Server>, Box<dyn std::
     };
     let mut advanced = AdvancedConfiguration::default();
     advanced.networking.bedrock.online_mode = false;
-    Ok(Server::new(
-        basic,
-        advanced,
-        TelemetryConfig::default(),
-        VanillaData::default(),
-        Vec::new(),
-    )
-    .await?)
+    Ok(Server::new(basic, advanced, VanillaData::default(), Vec::new()).await?)
 }
 
 async fn shutdown(server: &Server) {

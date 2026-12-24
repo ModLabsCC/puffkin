@@ -50,10 +50,6 @@ enabled = false
 enabled = false
 [networking.voice_chat]
 enabled = false
-[telemetry]
-enabled = false
-[update_checker]
-enabled = false
 [commands]
 use_tty = false
 [logging]

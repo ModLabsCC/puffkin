@@ -8,7 +8,7 @@ use std::{
 };
 
 use pumpkin::GameTestOptions;
-use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
 use pumpkin_core::{
     STOP_INTERRUPT,
     data::VanillaData,
@@ -126,10 +126,6 @@ pub async fn run(options: GameTestOptions) -> Result<(), String> {
     let server = Server::new(
         basic_config,
         advanced_config,
-        TelemetryConfig {
-            enabled: false,
-            ..Default::default()
-        },
         VanillaData::load(),
         Vec::new(),
     )

@@ -150,7 +150,6 @@ impl WasmPluginLoader {
 /// data), the DLL is not unloaded via `FreeLibrary`. On platforms that support unloading, the
 /// manager calls `unload(data)` which drops this handle alongside the plugin instance.
 struct NativeWitLoaderData {
-    language: String,
     #[cfg(target_os = "windows")]
     #[expect(
         dead_code,
@@ -190,10 +189,6 @@ impl PluginLoader for NativeWitPluginLoader {
             .await
             .map_err(|error| LoaderError::WasmInitializationError(Box::new(error)))?;
 
-            let language = plugin
-                .binding_language
-                .clone()
-                .unwrap_or_else(|| "native-wit".to_string());
             #[cfg(target_os = "windows")]
             let library = runtime::native_library(&plugin);
 
@@ -201,7 +196,6 @@ impl PluginLoader for NativeWitPluginLoader {
                 Arc::new(WasmPluginHandle(plugin)) as Arc<dyn CorePlugin>,
                 metadata,
                 Box::new(NativeWitLoaderData {
-                    language,
                     #[cfg(target_os = "windows")]
                     library,
                 }) as Box<dyn Any + Send + Sync>,
@@ -231,11 +225,6 @@ impl PluginLoader for NativeWitPluginLoader {
     fn on_tick(&self, server: &Arc<Server>) {
         scheduler::tick(&self.task_scheduler, server);
     }
-
-    fn binding_language(&self, data: &(dyn Any + Send + Sync)) -> Option<String> {
-        data.downcast_ref::<NativeWitLoaderData>()
-            .map(|loader_data| loader_data.language.clone())
-    }
 }
 
 impl WasmPluginLoader {
@@ -264,16 +253,10 @@ impl WasmPluginLoader {
                 .await
                 .map_err(|error| LoaderError::WasmInitializationError(Box::new(error)))?;
 
-            let language = plugin
-                .binding_language
-                .clone()
-                .unwrap_or_else(|| "wasm".to_string());
-
             Ok((
                 Arc::new(WasmPluginHandle(plugin)) as Arc<dyn CorePlugin>,
                 metadata,
-                Box::new(HashedPluginData::new(bytes, Box::new(language)))
-                    as Box<dyn Any + Send + Sync>,
+                Box::new(HashedPluginData::new(bytes, Box::new(()))) as Box<dyn Any + Send + Sync>,
             ))
         })
     }
@@ -312,10 +295,6 @@ impl PluginLoader for WasmPluginLoader {
 
     fn on_tick(&self, server: &Arc<Server>) {
         scheduler::tick(&self.task_scheduler, server);
-    }
-
-    fn binding_language(&self, data: &(dyn Any + Send + Sync)) -> Option<String> {
-        data.downcast_ref::<String>().cloned()
     }
 }
 

@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, sync::Arc};
 
-use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
 use pumpkin_core::{
     data::VanillaData,
     net::{PacketRateLimiter, java::pending::PendingConnection},
@@ -35,7 +35,6 @@ pub fn test_configs(temp_dir: &tempfile::TempDir) -> (BasicConfiguration, Advanc
     advanced_config.networking.bedrock.authentication.enabled = false;
     advanced_config.player_data.save_player_data = false;
     advanced_config.advancement.save_advancements = false;
-    advanced_config.update_checker.enabled = false;
 
     (basic_config, advanced_config)
 }
@@ -59,7 +58,6 @@ pub async fn create_test_server(
     Server::new(
         basic_config,
         advanced_config,
-        TelemetryConfig::default(),
         VanillaData::default(),
         Vec::new(),
     )

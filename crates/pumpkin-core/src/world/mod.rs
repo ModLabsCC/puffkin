@@ -5438,7 +5438,6 @@ impl World {
             );
             info!("{}", event.join_message.to_pretty_console());
         }
-        server.notify_update_if_op(player);
     }
 
     /// Returns `false` if a new player left before they had a position that can be saved.

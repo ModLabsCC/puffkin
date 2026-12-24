@@ -307,7 +307,6 @@ async fn test_server(world: &tempfile::TempDir, loader: Arc<TestLoader>) -> Arc<
     Server::new(
         basic,
         pumpkin_config::AdvancedConfiguration::default(),
-        pumpkin_config::TelemetryConfig::default(),
         vanilla_data,
         vec![loader],
     )

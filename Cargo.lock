@@ -3422,7 +3422,6 @@ dependencies = [
  "ringmap",
  "rsa",
  "rustc-hash",
- "rustls",
  "rustyline",
  "serde",
  "serde_json",

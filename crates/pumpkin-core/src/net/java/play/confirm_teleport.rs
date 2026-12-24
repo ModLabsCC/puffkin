@@ -140,7 +140,7 @@ mod view_tests {
     };
 
     use arc_swap::ArcSwap;
-    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
     use std::time::Duration;
 
     use pumpkin_data::dimension::Dimension;
@@ -241,14 +241,7 @@ mod view_tests {
         };
         let mut advanced = AdvancedConfiguration::default();
         advanced.networking.bedrock.online_mode = false;
-        let server = Server::new(
-            basic,
-            advanced,
-            TelemetryConfig::default(),
-            VanillaData::default(),
-            vec![],
-        )
-        .await?;
+        let server = Server::new(basic, advanced, VanillaData::default(), vec![]).await?;
         let world = server.get_loaded_world(dimension).ok_or("No world")?;
         let (player, peer) = join_test_player(&server, &world, "TeleportTest")?;
         Ok((directory, server, world, player, peer))

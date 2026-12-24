@@ -26,9 +26,7 @@ use crate::{
 use arc_swap::ArcSwap;
 use connection_cache::{CachedBranding, CachedStatus};
 use key_store::KeyStore;
-use pumpkin_config::{
-    AdvancedConfiguration, BasicConfiguration, LoadConfiguration, PumpkinConfig, TelemetryConfig,
-};
+use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, LoadConfiguration, PumpkinConfig};
 use pumpkin_data::world::RAW;
 use pumpkin_data::{dimension::Dimension, translation};
 use pumpkin_profiler::scope::{self, Phase, Tag, WorldId};
@@ -124,9 +122,6 @@ const SEND_PLAYER_INFO_INTERVAL: i32 = 600;
 pub struct Server {
     pub basic_config: BasicConfiguration,
     pub advanced_config: AdvancedConfiguration,
-    pub telemetry_config: TelemetryConfig,
-    /// Tracks active and completed player session durations for anonymous telemetry.
-    pub telemetry_sessions: crate::telemetry::TelemetrySessionTracker,
 
     pub data: VanillaData,
 
@@ -238,8 +233,6 @@ pub struct Server {
     /// Name of every connected player, from before their data is loaded until it is saved again.
     /// The worlds miss players who are still joining, change worlds or are being saved.
     sessions: std::sync::Mutex<FxHashMap<uuid::Uuid, String>>,
-    /// Stores the latest available Pumpkin release if the startup update checker found a newer version.
-    pub available_update: std::sync::OnceLock<crate::update_checker::GitHubRelease>,
     /// Set while voice chat is running.
     pub voice_chat: std::sync::OnceLock<Arc<crate::net::voice_chat::VoiceChat>>,
 
@@ -253,7 +246,6 @@ impl Server {
     pub async fn new(
         basic_config: BasicConfiguration,
         advanced_config: AdvancedConfiguration,
-        telemetry_config: TelemetryConfig,
         vanilla_data: VanillaData,
         plugin_loaders: Vec<Arc<dyn PluginLoader>>,
     ) -> Result<Arc<Self>, WorldInfoError> {
@@ -411,8 +403,6 @@ impl Server {
         let server = Self {
             basic_config,
             advanced_config,
-            telemetry_config,
-            telemetry_sessions: crate::telemetry::TelemetrySessionTracker::default(),
             data: vanilla_data,
             plugin_manager: Arc::new(PluginManager::new(plugin_loaders)),
             permission_manager,
@@ -474,7 +464,6 @@ impl Server {
             world_info_writer: Arc::new(AnvilLevelInfo),
             level_info,
             management_hub,
-            available_update: std::sync::OnceLock::new(),
             voice_chat: std::sync::OnceLock::new(),
         };
         let server = Arc::new(server);
@@ -1519,11 +1508,6 @@ impl Server {
                         Some(player.gameprofile.name.clone()),
                     );
                     self.management_hub.broadcast_player_joined(&player_dto);
-                    if self.telemetry_config.enabled
-                        && !matches!(player.client.as_ref(), ClientPlatform::SimulatedPlayer(_))
-                    {
-                        self.telemetry_sessions.record_join(player.gameprofile.id);
-                    }
 
                     (player, world)
                 })
@@ -1665,9 +1649,6 @@ impl Server {
     }
 
     pub fn remove_player(&self, player: &Player) {
-        if self.telemetry_config.enabled {
-            self.telemetry_sessions.record_leave(player);
-        }
         let player_dto = crate::net::management::dto::PlayerDto::new(
             Some(player.gameprofile.id),
             Some(player.gameprofile.name.clone()),
@@ -2164,21 +2145,6 @@ impl Server {
     #[must_use]
     pub const fn max_players(&self) -> u32 {
         self.advanced_config.networking.java.max_players
-    }
-
-    /// Starts the background telemetry task if enabled in configuration.
-    pub fn start_telemetry(self: &Arc<Self>) {
-        crate::telemetry::start_telemetry(self.clone());
-    }
-
-    /// Starts the background update checker task if enabled in configuration.
-    pub fn start_update_checker(self: &Arc<Self>) {
-        crate::update_checker::start_update_checker(self);
-    }
-
-    /// Notifies a joining player in chat if they are an operator and a Pumpkin update is available.
-    pub fn notify_update_if_op(&self, player: &Player) {
-        crate::update_checker::notify_update_if_op(self, player);
     }
 
     /// Generates a new container id.
@@ -2888,9 +2854,7 @@ mod worldgen_tests {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use super::{
-        AdvancedConfiguration, BasicConfiguration, Dimension, Server, TelemetryConfig, VanillaData,
-    };
+    use super::{AdvancedConfiguration, BasicConfiguration, Dimension, Server, VanillaData};
     use crate::plugin::{
         BoxFuture, EventRoHandler,
         api::events::{EventPriority, world::world_load::WorldUnloadEvent},
@@ -3085,15 +3049,9 @@ mod tests {
         };
         let mut advanced = AdvancedConfiguration::default();
         advanced.world.chunk = ChunkConfig::Anvil(AnvilChunkConfig::default());
-        let server = Server::new(
-            basic,
-            advanced,
-            TelemetryConfig::default(),
-            VanillaData::default(),
-            vec![],
-        )
-        .await
-        .unwrap();
+        let server = Server::new(basic, advanced, VanillaData::default(), vec![])
+            .await
+            .unwrap();
 
         let pos = Vector2::new(64, 64);
         let reopen = Arc::new(ReopenRegionOnUnload {

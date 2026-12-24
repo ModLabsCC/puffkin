@@ -14,9 +14,7 @@ pub(crate) mod test_support {
     use std::sync::{Arc, Weak};
 
     use arc_swap::ArcSwap;
-    use pumpkin_config::{
-        AdvancedConfiguration, BasicConfiguration, TelemetryConfig, world::LevelConfig,
-    };
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, world::LevelConfig};
     use pumpkin_data::dimension::Dimension;
     use pumpkin_util::math::vector2::Vector2;
     use pumpkin_util::world_seed::Seed;
@@ -40,14 +38,12 @@ pub(crate) mod test_support {
             ..Default::default()
         };
         let mut advanced_config = AdvancedConfiguration::default();
-        advanced_config.update_checker.enabled = false;
         advanced_config.networking.java.online_mode = false;
         advanced_config.networking.bedrock.enabled = false;
         advanced_config.networking.bedrock.authentication.enabled = false;
         Server::new(
             basic_config,
             advanced_config,
-            TelemetryConfig::default(),
             VanillaData::default(),
             Vec::new(),
         )

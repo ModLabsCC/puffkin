@@ -17,7 +17,7 @@ const CHUNK_RADIUS: i32 = 5;
 const MAX_TICKS: u32 = 600;
 
 pub(super) async fn test_server(world_dir: &std::path::Path) -> Arc<crate::server::Server> {
-    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
     use pumpkin_util::world_seed::Seed;
 
     let basic_config = BasicConfiguration {
@@ -39,19 +39,9 @@ pub(super) async fn test_server(world_dir: &std::path::Path) -> Arc<crate::serve
         user_cache: std::sync::RwLock::new(crate::data::usercache::UserCache::default()),
         whitelist_config: std::sync::RwLock::new(crate::data::whitelist::WhitelistConfig::default()),
     };
-    let telemetry_config = TelemetryConfig {
-        enabled: false,
-        ..TelemetryConfig::default()
-    };
-    crate::server::Server::new(
-        basic_config,
-        advanced_config,
-        telemetry_config,
-        vanilla_data,
-        Vec::new(),
-    )
-    .await
-    .expect("the test server must start")
+    crate::server::Server::new(basic_config, advanced_config, vanilla_data, Vec::new())
+        .await
+        .expect("the test server must start")
 }
 
 /// Loads empty chunks around the origin, marks them ticking (as a player nearby would) and

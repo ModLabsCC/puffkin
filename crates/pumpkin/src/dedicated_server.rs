@@ -146,7 +146,6 @@ pub async fn run(options: DedicatedServerOptions) {
     let pumpkin_server = PumpkinServer::new(
         config.basic,
         config.advanced,
-        config.telemetry,
         vanilla_data,
         plugin_loaders,
         true,

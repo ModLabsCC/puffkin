@@ -3050,7 +3050,7 @@ mod tests {
     }
 
     async fn test_server(world_dir: &std::path::Path) -> std::sync::Arc<crate::server::Server> {
-        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration};
         use pumpkin_util::world_seed::Seed;
 
         let basic_config = BasicConfiguration {
@@ -3062,7 +3062,7 @@ mod tests {
         };
         let advanced_config = {
             let mut advanced_config = AdvancedConfiguration::default();
-            // Keep the test offline; the defaults would fetch keys and telemetry.
+            // Keep the test offline; the defaults would fetch keys.
             advanced_config.networking.bedrock.online_mode = false;
             advanced_config.networking.bedrock.authentication.enabled = false;
             advanced_config
@@ -3078,19 +3078,9 @@ mod tests {
                 crate::data::whitelist::WhitelistConfig::default(),
             ),
         };
-        let telemetry_config = TelemetryConfig {
-            enabled: false,
-            ..TelemetryConfig::default()
-        };
-        crate::server::Server::new(
-            basic_config,
-            advanced_config,
-            telemetry_config,
-            vanilla_data,
-            Vec::new(),
-        )
-        .await
-        .expect("the test server must start")
+        crate::server::Server::new(basic_config, advanced_config, vanilla_data, Vec::new())
+            .await
+            .expect("the test server must start")
     }
 
     #[test]
