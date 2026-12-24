@@ -1077,7 +1077,8 @@ mod view_tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_teleport_during_a_respawn_decides_where_the_player_ends_up() -> TestResult<()> {
-        let (_directory, server, world, player) = java_player().await?;
+        // The respawn stops when the connection closes, so the client's end stays open.
+        let (_directory, server, world, player, _peer) = java_player_with_peer().await?;
         let target = Vector3::new(1000.5, 100.0, 1000.5);
         let teleported = AtomicBool::new(false);
         let subject = player.clone();
