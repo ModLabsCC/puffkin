@@ -15,7 +15,10 @@ use puffkin_protocol::java::client::play::CBlockUpdate;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::resource_location::ToResourceLocation;
 use puffkin_world::generation::structure::template::{BlockStateResolver, PaletteEntry};
-use puffkin_world::world::BlockFlags;
+use puffkin_world::{
+    clip::{ClipBlock, ClipContext, ClipFluid},
+    world::BlockFlags,
+};
 use std::sync::atomic::{AtomicBool, AtomicI32};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
@@ -49,9 +52,8 @@ fn state_to_nbt(state_id: BlockStateId) -> NbtCompound {
 
 /// Vanilla falls back to sand when `BlockState` is missing or unknown.
 fn state_from_nbt(nbt: &NbtCompound) -> BlockStateId {
-    nbt.get_compound("BlockState")
-        .and_then(|state| PaletteEntry::from_nbt_compound(state).ok())
-        .and_then(|entry| BlockStateResolver::resolve_simple(&entry))
+    nbt.get("BlockState")
+        .and_then(BlockStateResolver::from_nbt)
         .map_or(Block::SAND.default_state.id, |state| state.id)
 }
 
@@ -215,8 +217,32 @@ impl FallingEntity {
         }
     }
 
-    fn on_land(&self, world: &World, block: &Block, pos: BlockPos) {
-        if block.has_tag(&tag::Block::MINECRAFT_ANVIL) && !self.entity.is_silent() {
+    /// Vanilla `isStuckInWater`: where concrete powder is in water, or fell into it on a fast fall.
+    fn concrete_water_pos(&self, world: &World) -> Option<BlockPos> {
+        FallingBlock::concrete_of(self.block_state_id.load().to_block())?;
+        let entity = &self.entity;
+        if entity.velocity.load().length_squared() > 1.0 {
+            let hit = world.clip(&ClipContext::new(
+                entity.last_pos.load(),
+                entity.pos.load(),
+                ClipBlock::Collider,
+                ClipFluid::SourceOnly,
+            ));
+            if !hit.is_miss && FallingBlock::can_solidify(world.get_block_state(&hit.block_pos)) {
+                return Some(hit.block_pos);
+            }
+        }
+        let pos = entity.block_pos.load();
+        FallingBlock::can_solidify(world.get_block_state(&pos)).then_some(pos)
+    }
+
+    /// Vanilla `Fallable.onLand`.
+    fn on_land(&self, world: &Arc<World>, block: &Block, pos: BlockPos, replaced: &BlockState) {
+        if let Some(concrete) = FallingBlock::concrete_of(block) {
+            if FallingBlock::should_solidify(&**world, &pos, replaced) {
+                world.set_block_state(&pos, concrete.default_state.id, BlockFlags::NOTIFY_ALL);
+            }
+        } else if block.has_tag(&tag::Block::MINECRAFT_ANVIL) && !self.entity.is_silent() {
             world.sync_world_event(WorldEvent::SoundAnvilLand, pos, 0);
         }
     }
@@ -235,20 +261,23 @@ impl EntityBase for FallingEntity {
         }
         // `Time` comes from NBT; wraps like vanilla's `time++` instead of overflowing.
         let time = self.time.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        entity.update_last_pos();
         let mut velo = entity.velocity.load();
         velo.y -= self.get_gravity();
 
         entity.velocity.store(velo);
 
-        // TODO: vanilla treats concrete powder in water as still falling (`isStuckInWater`, plus a source-fluid clip above speed 1).
         entity.move_entity(caller, velo);
         entity.apply_effects_from_blocks(caller);
-        if entity.on_ground.load(Ordering::Relaxed) {
+        entity.tick_portal(caller);
+        let world = entity.world.load();
+        let water_pos = self.concrete_water_pos(&world);
+        let stuck_in_water = water_pos.is_some();
+        let landing_pos = water_pos.unwrap_or_else(|| entity.block_pos.load());
+        if entity.on_ground.load(Ordering::Relaxed) || stuck_in_water {
             entity
                 .velocity
                 .store(entity.velocity.load().multiply(0.7, -0.5, 0.7));
-            let world = entity.world.load();
-            let landing_pos = self.entity.block_pos.load();
             let (current_block, current_state) = world.get_block_and_state(&landing_pos);
             // Vanilla waits until a piston has finished moving a block through the landing cell.
             if current_block != &Block::MOVING_PISTON {
@@ -257,7 +286,7 @@ impl EntityBase for FallingEntity {
                 let (below_block, below_state) = world.get_block_and_state(&landing_pos.down());
                 let may_replace = can_replace_with_other_block(current_block, current_state);
                 let would_continue_falling =
-                    FallingBlock::can_fall_through(below_state, below_block);
+                    !stuck_in_water && FallingBlock::can_fall_through(below_state, below_block);
                 let would_survive = world.block_registry.can_place_at(
                     None,
                     Some(&**world),
@@ -273,14 +302,8 @@ impl EntityBase for FallingEntity {
                     // Vanilla `cancelDrop`: no block and no item, only `onBrokenAfterFall`.
                     self.on_broken_after_fall(&world, block, landing_pos);
                 } else if may_replace && would_survive {
-                    if let Some(concrete) = FallingBlock::concrete_of(block)
-                        && FallingBlock::should_solidify(&**world, &landing_pos)
-                    {
-                        state_id = concrete.default_state.id;
-                    }
-                    let place_block = Block::from_state_id(state_id);
                     if world.is_water_source(&landing_pos)
-                        && let Some(waterlogged) = place_block.set_waterlogged(state_id, true)
+                        && let Some(waterlogged) = block.set_waterlogged(state_id, true)
                     {
                         state_id = waterlogged;
                     }
@@ -300,7 +323,7 @@ impl EntityBase for FallingEntity {
                         self.drop_as_item(true);
                     } else {
                         self.apply_block_data(&world, landing_pos);
-                        self.on_land(&world, Block::from_state_id(state_id), landing_pos);
+                        self.on_land(&world, block, landing_pos, current_state);
                         // block updates to watchers before the despawn, else a invisible block gap until the tick flush.
                         let placed = world.get_block_state_id(&landing_pos);
                         world.send_to_tracking_players_editioned(
@@ -315,9 +338,8 @@ impl EntityBase for FallingEntity {
                 self.entity.remove();
             }
         } else {
-            let pos = entity.block_pos.load();
-            let world = entity.world.load();
-            let out_of_world = pos.0.y <= world.get_bottom_y() || pos.0.y > world.get_top_y();
+            let y = landing_pos.0.y;
+            let out_of_world = y <= world.get_bottom_y() || y > world.get_top_y();
             if (time > TIME_OUT_OF_WORLD && out_of_world) || time > TIME_MAX {
                 self.drop_as_item(false);
                 self.entity.remove();
