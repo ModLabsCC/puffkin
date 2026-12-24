@@ -3436,6 +3436,19 @@ impl Player {
         (!event.cancelled).then_some(event.velocity)
     }
 
+    /// Vanilla `getHandHoldingItemAngle`: from the feet towards the hand that holds `item`.
+    #[must_use]
+    pub fn hand_holding_item_angle(&self, item: &puffkin_data::item::Item) -> Vector3<f64> {
+        const ARM_ANGLE: f32 = 80.0;
+        const ARM_LENGTH: f64 = 0.5;
+        let only_in_off_hand = self.inventory.off_hand_item().item.id == item.id
+            && self.inventory.held_item().item.id != item.id;
+        let on_the_right = (self.config.load().main_hand == Hand::Right) != only_in_off_hand;
+        let angle = if on_the_right { ARM_ANGLE } else { -ARM_ANGLE };
+        let yaw = self.get_entity().yaw.load() + angle;
+        Vector3::rotation_vector(0.0, f64::from(yaw)) * ARM_LENGTH
+    }
+
     /// Vanilla `hurtMarked` send: `PlayerVelocityEvent`, then watchers and the own client.
     pub fn send_hurt_velocity(&self) {
         let entity = self.get_entity();
