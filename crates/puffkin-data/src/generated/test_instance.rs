@@ -516,6 +516,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:placement_replaces_like_vanilla" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/placement_replaces_like_vanilla.json"
         )),
+        "puffkin:plain_rocket_stays_below_a_ceiling" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/plain_rocket_stays_below_a_ceiling.json"
+        )),
         "puffkin:polar_bear_cub_defense_and_target_lifecycle" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/polar_bear_cub_defense_and_target_lifecycle.json"
         )),
@@ -993,6 +996,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:wake_up_stands_beside_bed" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/wake_up_stands_beside_bed.json"
         )),
+        "puffkin:wall_blocks_a_firework_explosion" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/wall_blocks_a_firework_explosion.json"
+        )),
         "puffkin:wall_connects_to_fence_gate" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/wall_connects_to_fence_gate.json"
         )),
@@ -1248,6 +1254,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:piston_retracts_in_the_tick_its_repeater_turns_off",
         "puffkin:placement_obstruction_and_game_modes",
         "puffkin:placement_replaces_like_vanilla",
+        "puffkin:plain_rocket_stays_below_a_ceiling",
         "puffkin:polar_bear_cub_defense_and_target_lifecycle",
         "puffkin:polished_blackstone_button_20_tick_pulse",
         "puffkin:powered_rail_bidirectional_boost_from_center",
@@ -1407,6 +1414,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:vindicator_johnny_attacks_non_player_mobs",
         "puffkin:vindicator_without_johnny_name_leaves_mobs_alone",
         "puffkin:wake_up_stands_beside_bed",
+        "puffkin:wall_blocks_a_firework_explosion",
         "puffkin:wall_connects_to_fence_gate",
         "puffkin:wall_connects_to_iron_bars_and_glass_pane",
         "puffkin:wall_corner_raises_center_post",

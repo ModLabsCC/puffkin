@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:wall_blocks_a_firework_explosion",
+  "max_ticks": 200,
+  "setup_ticks": 0
+}

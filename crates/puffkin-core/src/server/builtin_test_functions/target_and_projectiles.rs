@@ -1,12 +1,23 @@
+use std::sync::Arc;
+
 use puffkin_data::{
     Block,
     block_properties::{
         DispenserLikeProperties, EastRedstone, Facing, NorthRedstone, RedstoneWireLikeProperties,
         SouthRedstone, TargetProperties, WestRedstone,
     },
+    data_component_impl::{FireworkExplosionImpl, FireworkExplosionShape, FireworksImpl},
+    entity::EntityType,
+    item::Item,
+    item_stack::ItemStack,
 };
-use puffkin_gametest::{GameTestContext, GameTestResult};
+use puffkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+
+use crate::{
+    entity::{Entity, passive::pig::PigEntity, projectile::firework_rocket::FireworkRocketEntity},
+    server::server_test_manager::server_world,
+};
 
 pub(super) async fn test_target_block_projectile_hit(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -173,4 +184,100 @@ pub(super) async fn test_shulker_bullet_damage_and_levitation(
         })
         .then_succeed();
     Ok(())
+}
+
+/// A rocket without stars does not explode at a ceiling but keeps pushing against it.
+pub(super) async fn test_plain_rocket_stays_below_a_ceiling(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(3, 6, 3).await?;
+    for x in 0..3 {
+        for z in 0..3 {
+            test.set_block_default(&BlockPos::new(x, 4, z), &Block::STONE)
+                .await?;
+        }
+    }
+    spawn_rocket(
+        &test,
+        Vector3::new(1.5, 2.0, 1.5),
+        ItemStack::new(1, &Item::FIREWORK_ROCKET),
+    )?;
+    test.start_sequence()
+        .then_idle(15)
+        .then_execute(|test| async move { test.assert_entity_present("firework_rocket").await })
+        .then_wait_until(
+            |test| async move { test.assert_entity_not_present("firework_rocket").await },
+        )
+        .then_succeed();
+    Ok(())
+}
+
+/// A wall between a firework and an entity protects the entity.
+pub(super) async fn test_wall_blocks_a_firework_explosion(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(7, 5, 3).await?;
+    test.build_floor(7, 3, &Block::STONE).await?;
+    for y in 1..4 {
+        for z in 0..3 {
+            test.set_block_default(&BlockPos::new(2, y, z), &Block::STONE)
+                .await?;
+        }
+    }
+    let world = server_world(&test)?;
+    let spawn_pig = |x| {
+        let entity = Entity::new(
+            world.clone(),
+            test.absolute_vec(Vector3::new(x, 1.0, 1.5)),
+            &EntityType::PIG,
+        );
+        let pig = PigEntity::new(entity);
+        test.assert_true(world.spawn_entity(pig.clone()), "Could not spawn the pig")?;
+        Ok::<_, GameTestError>(pig)
+    };
+    let (behind_wall, in_the_open) = (spawn_pig(1.0)?, spawn_pig(5.5)?);
+    let health = |pig: &PigEntity| pig.mob_entity.living_entity.health.load();
+    let full_health = health(&behind_wall);
+
+    let mut rocket = ItemStack::new(1, &Item::FIREWORK_ROCKET);
+    rocket.set_data_component(FireworksImpl::new(
+        0,
+        vec![FireworkExplosionImpl::new(
+            FireworkExplosionShape::SmallBall,
+            Vec::new(),
+            Vec::new(),
+            false,
+            false,
+        )],
+    ));
+    spawn_rocket(&test, Vector3::new(3.5, 1.0, 1.5), rocket)?.explode_and_remove(&world);
+    test.assert_true(
+        health(&in_the_open) < full_health,
+        "The firework did not hurt the pig in the open",
+    )?;
+    test.assert_true(
+        health(&behind_wall) == full_health,
+        "The firework hurt the pig behind the wall",
+    )?;
+    test.succeed();
+    Ok(())
+}
+
+fn spawn_rocket(
+    test: &GameTestContext,
+    position: Vector3<f64>,
+    stack: ItemStack,
+) -> GameTestResult<Arc<FireworkRocketEntity>> {
+    let world = server_world(test)?;
+    let entity = Entity::new(
+        world.clone(),
+        test.absolute_vec(position),
+        &EntityType::FIREWORK_ROCKET,
+    );
+    let rocket = Arc::new(FireworkRocketEntity::new_with_stack(entity, stack));
+    test.assert_true(
+        world.spawn_entity(rocket.clone()),
+        "Could not spawn the rocket",
+    )?;
+    Ok(rocket)
 }

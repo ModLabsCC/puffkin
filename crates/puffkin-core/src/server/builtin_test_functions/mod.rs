@@ -185,6 +185,8 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:shulker_bullet_damage_and_levitation", target_and_projectiles::test_shulker_bullet_damage_and_levitation);
         register_test_function("puffkin:target_block_projectile_hit", target_and_projectiles::test_target_block_projectile_hit);
         register_test_function("puffkin:arrow_falls_onto_block_below", target_and_projectiles::test_arrow_falls_onto_block_below);
+        register_test_function("puffkin:plain_rocket_stays_below_a_ceiling", target_and_projectiles::test_plain_rocket_stays_below_a_ceiling);
+        register_test_function("puffkin:wall_blocks_a_firework_explosion", target_and_projectiles::test_wall_blocks_a_firework_explosion);
         register_test_function("puffkin:copper_bulb_toggles_and_comparator", redstone_lamps_and_bulbs::test_copper_bulb_toggles_and_comparator);
         register_test_function("puffkin:redstone_lamp_delayed_off", redstone_lamps_and_bulbs::test_redstone_lamp_delayed_off);
         register_test_function("puffkin:piston_and_sticky_piston", pistons::test_piston_and_sticky_piston);
