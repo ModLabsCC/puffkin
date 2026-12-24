@@ -65,3 +65,23 @@ does not authenticate untrusted files.
   block properties, transformations, lighting and interpolation settings.
   These server-side tests call entity methods directly. Client rendering,
   packets, full world restarts and plugin callbacks need separate tests.
+
+## Soulshale's scenarios
+
+[soulshale.py](soulshale.py) replays the vanilla recordings of
+[Soulshale](https://github.com/hthoene/soulshale) and compares every tick.
+[PARITY.md](../../PARITY.md) has the results and the open points. The
+recordings are not part of this repository, so clone Soulshale outside of it.
+
+```sh
+cargo build --locked -p puffkin-core --example scenario_replay
+python3 tools/parity/soulshale.py run --soulshale "$SOULSHALE" --binary target/debug/examples/scenario_replay --out "$OUT"
+python3 tools/parity/soulshale.py run --soulshale "$SOULSHALE" --binary target/debug/examples/scenario_replay --out "$OUT" --details "player_dig*"
+python3 tools/parity/soulshale.py repeat --soulshale "$SOULSHALE" --old "$OLD" --new "$NEW" --out "$OUT" item_mace_smash
+```
+
+`run` counts the scenarios that match in every tick, and `--details` also
+prints the first difference of each. A full run takes a few minutes and leaves
+out the natural spawning scenarios unless you name them. `repeat` runs two
+builds several times and lists only what is better or worse in every run,
+because most of our random numbers are not seeded like vanilla's.
