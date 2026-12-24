@@ -3559,6 +3559,35 @@ async fn world_border_survives_a_reload_after_autosave() -> Result<(), Box<dyn s
 }
 
 #[tokio::test]
+async fn custom_data_is_saved_for_each_dimension() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::entity::ai::test_support::world_in_dimension;
+    use puffkin_data::dimension::Dimension;
+    use puffkin_nbt::tag::NbtTag;
+
+    let folder = tempfile::tempdir()?;
+    for (dimension, value) in [(Dimension::OVERWORLD, 1), (Dimension::THE_NETHER, 2)] {
+        let world = world_in_dimension(&folder, dimension);
+        assert_eq!(world.get_custom_data("plugin", "value"), None);
+        world.set_custom_data("plugin", "value", NbtTag::Int(value));
+        world.save().await?;
+        world.level.shutdown().await;
+    }
+
+    let world = world_in_dimension(&folder, Dimension::OVERWORLD);
+    assert_eq!(
+        world.get_custom_data("plugin", "value"),
+        Some(NbtTag::Int(1))
+    );
+    world.remove_custom_data("plugin", "value");
+    world.save().await?;
+    world.level.shutdown().await;
+
+    let world = world_in_dimension(&folder, Dimension::OVERWORLD);
+    assert_eq!(world.get_custom_data("plugin", "value"), None);
+    Ok(())
+}
+
+#[tokio::test]
 async fn autosave_writes_loaded_entities_to_disk() -> Result<(), Box<dyn std::error::Error>> {
     use crate::entity::{
         Entity, EntityBase, ai::test_support::world as test_world, passive::cow::CowEntity,

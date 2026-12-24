@@ -328,17 +328,20 @@ struct PendingPortalTeleport {
     transition: portal::PortalDestination,
 }
 
+/// Where the custom data of a world is saved. Dimensions share their root folder, not this file.
+fn custom_data_path(level: &Level) -> std::path::PathBuf {
+    level
+        .level_folder
+        .dim_folder
+        .join("puffkin_custom_data.nbt")
+}
+
 /// Puffkin's own world data, empty when missing or unreadable.
 fn read_custom_data(level: &Level) -> NbtCompound {
-    let path = level
-        .level_folder
-        .root_folder
-        .join("puffkin_custom_data.nbt");
-    if let Ok(bytes) = std::fs::read(path)
-        && let Ok(nbt) =
-            puffkin_nbt::Nbt::read_unnamed(&mut puffkin_nbt::deserializer::NbtReadHelperJava::new(
-                &mut std::io::Cursor::new(bytes),
-            ))
+    if let Ok(bytes) = std::fs::read(custom_data_path(level))
+        && let Ok(nbt) = puffkin_nbt::Nbt::read(
+            &mut puffkin_nbt::deserializer::NbtReadHelperJava::new(std::io::Cursor::new(bytes)),
+        )
     {
         nbt.root_tag
     } else {
@@ -10949,19 +10952,16 @@ impl World {
                 .custom_data
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if custom_data.is_empty() {
+            let path = custom_data_path(&self.level);
+            // Once there is a file, empty data has to replace what it still holds.
+            if custom_data.is_empty() && !path.exists() {
                 Ok(())
             } else {
-                let custom_data_path = self
-                    .level
-                    .level_folder
-                    .root_folder
-                    .join("puffkin_custom_data.nbt");
                 puffkin_nbt::Nbt::from(custom_data.clone())
                     .try_write()
                     .map_err(|e| format!("Failed to serialize world custom data: {e}"))
                     .and_then(|bytes| {
-                        std::fs::write(custom_data_path, bytes)
+                        std::fs::write(path, bytes)
                             .map_err(|e| format!("Failed to save world custom data: {e}"))
                     })
             }
