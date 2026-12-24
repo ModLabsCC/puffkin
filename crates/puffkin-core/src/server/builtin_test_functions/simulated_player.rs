@@ -1,5 +1,7 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
+use crossbeam::atomic::AtomicCell;
 use puffkin_data::Block;
 use puffkin_data::{item::Item, item_stack::ItemStack};
 use puffkin_gametest::{GameTestContext, GameTestError, GameTestResult};
@@ -286,5 +288,86 @@ pub(super) async fn test_simulated_player_slot_change_stops_item_use(
     )?;
 
     test.succeed();
+    Ok(())
+}
+
+/// Vanilla moves the server's copy of a player every tick, which finds the ground without a
+/// report from the client, and puts it back.
+pub(super) async fn test_player_finds_ground_by_itself(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(3, 3, 3).await?;
+    test.build_floor(3, 3, &Block::STONE).await?;
+    let simulated_player = test
+        .spawn_simulated_player(
+            "GroundTester",
+            Vector3::new(1.5, 1.0, 1.5),
+            GameMode::Survival,
+        )
+        .await?;
+    let player = server_world(&test)?
+        .get_player_by_id(simulated_player.entity_id())
+        .ok_or_else(|| GameTestError::World("Simulated player is missing".to_string()))?;
+    let start = player.get_entity().pos.load();
+    player
+        .get_entity()
+        .on_ground
+        .store(false, Ordering::Relaxed);
+
+    test.run_after_delay(2, move |test| {
+        let player = player.clone();
+        async move {
+            let entity = player.get_entity();
+            test.assert_true(
+                entity.on_ground.load(Ordering::Relaxed),
+                "The player did not find the ground",
+            )?;
+            test.assert_true(entity.pos.load() == start, "The server moved the player")?;
+            test.succeed();
+            Ok(())
+        }
+    });
+    Ok(())
+}
+
+/// Vanilla ticks a player's hunger after the entities, so the tick of the hit already counts
+/// towards the ten ticks until a fed player heals.
+pub(super) async fn test_fed_player_heals_nine_ticks_after_hit(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    const HEAL_DELAY: u32 = 9;
+
+    test.set_dimensions(3, 3, 3).await?;
+    test.build_floor(3, 3, &Block::STONE).await?;
+    let position = Vector3::new(1.5, 1.0, 1.5);
+    let simulated_player = test
+        .spawn_simulated_player("HungerTester", position, GameMode::Survival)
+        .await?;
+    let player = server_world(&test)?
+        .get_player_by_id(simulated_player.entity_id())
+        .ok_or_else(|| GameTestError::World("Simulated player is missing".to_string()))?;
+    test.spawn_entity("minecraft:evoker_fangs", position)
+        .await?;
+
+    let health = AtomicCell::new(player.living_entity.health.load());
+    let hit_tick = AtomicCell::new(None);
+    test.on_each_tick(move |test| {
+        let now = player.living_entity.health.load();
+        let before = health.swap(now);
+        let result = if now < before {
+            hit_tick.store(Some(test.tick()));
+            Ok(())
+        } else if now > before {
+            let delay = hit_tick.load().map(|hit| test.tick() - hit);
+            test.assert_true(
+                delay == Some(HEAL_DELAY),
+                format!("The player healed {delay:?} ticks after the hit"),
+            )
+            .map(|()| test.succeed())
+        } else {
+            Ok(())
+        };
+        async move { result }
+    });
     Ok(())
 }

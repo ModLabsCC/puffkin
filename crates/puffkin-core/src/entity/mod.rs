@@ -1877,12 +1877,6 @@ pub fn ride_tick(entity: &dyn EntityBase) {
     }
 }
 
-/// [`ride_tick`] of a player, whose own tick already ran in the player phase.
-pub fn player_ride_tick(vehicle: &dyn EntityBase, player: &dyn EntityBase) {
-    player.get_entity().fall_distance.store(0.0);
-    position_rider(vehicle, player);
-}
-
 /// Vanilla `rideTick` for every rider of a root vehicle, top-down once all entities have
 /// ticked, so riders in other tick islands never race their vehicle.
 pub fn ride_tick_riders(vehicle: &dyn EntityBase) {
@@ -1893,11 +1887,7 @@ pub fn ride_tick_riders(vehicle: &dyn EntityBase) {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     for passenger in passengers {
-        if passenger.get_player().is_some() {
-            player_ride_tick(vehicle, passenger.as_ref());
-        } else {
-            ride_tick(passenger.as_ref());
-        }
+        ride_tick(passenger.as_ref());
         ride_tick_riders(passenger.as_ref());
     }
 }
@@ -3234,18 +3224,8 @@ impl Entity {
     }
 
     /// Vanilla `collide` without writing state.
-    pub(crate) fn collide(&self, movement: Vector3<f64>, caller: &dyn EntityBase) -> Collision {
-        let test_area = self
-            .bounding_box
-            .load()
-            .stretch(movement)
-            .expand_all(1.0e-7);
-        let entity_colliders = self.get_entity_collisions(&test_area, caller);
-        self.collide_with_entities(movement, caller, &entity_colliders)
-    }
-
     #[expect(clippy::float_cmp)]
-    pub(crate) fn collide_with_entities(
+    fn collide_with_entities(
         &self,
         movement: Vector3<f64>,
         caller: &dyn EntityBase,
@@ -3791,27 +3771,16 @@ impl Entity {
         self.move_by(caller, MoverType::SelfMove, motion);
     }
 
-    /// Vanilla `Entity.move`. Players are moved by their client, see
-    /// `Player::apply_pushed_move` for pistons and shulkers.
+    /// Vanilla `Entity.move`. A player stays where its client is: vanilla moves the server's
+    /// copy too, but puts it back after the player's tick. See `Player::apply_pushed_move` for
+    /// pistons and shulkers.
     pub fn move_by(&self, caller: &dyn EntityBase, mover: MoverType, mut motion: Vector3<f64>) {
-        if caller.get_player().is_some() {
-            // Vanilla moves the server's copy and puts it back after the tick, which only the
-            // blocks on the way notice.
-            if mover == MoverType::SelfMove && !self.no_physics.load(Ordering::Relaxed) {
-                let colliders = self.get_entity_collisions(
-                    &self.bounding_box.load().stretch(motion).expand_all(1.0e-7),
-                    caller,
-                );
-                let movement = self
-                    .collide_with_entities(motion, caller, &colliders)
-                    .movement;
-                self.record_movement(movement, motion);
-            }
-            return;
-        }
+        let is_player = caller.get_player().is_some();
 
         if self.no_physics.load(Ordering::Relaxed) {
-            self.move_pos(motion);
+            if !is_player {
+                self.move_pos(motion);
+            }
             self.horizontal_collision.store(false, Ordering::Relaxed);
             self.vertical_collision.store(false, Ordering::Relaxed);
             self.on_ground.store(false, Ordering::Relaxed);
@@ -3842,7 +3811,9 @@ impl Entity {
         let final_move = self.adjust_movement_for_collisions(motion, caller);
 
         self.record_movement(final_move, motion);
-        self.move_pos(final_move);
+        if !is_player {
+            self.move_pos(final_move);
+        }
 
         // Vanilla `Mth.equal`: sideways cuts under 1e-5 are not a collision.
         let x_collision = (motion.x - final_move.x).abs() >= 1.0e-5;

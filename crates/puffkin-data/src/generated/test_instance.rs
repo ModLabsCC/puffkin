@@ -276,6 +276,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:farmland_turns_to_dirt_under_solid_block" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/farmland_turns_to_dirt_under_solid_block.json"
         )),
+        "puffkin:fed_player_heals_nine_ticks_after_hit" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/fed_player_heals_nine_ticks_after_hit.json"
+        )),
         "puffkin:fence_gate_in_wall_neighbor_update" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/fence_gate_in_wall_neighbor_update.json"
         )),
@@ -527,6 +530,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         )),
         "puffkin:plain_rocket_stays_below_a_ceiling" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/plain_rocket_stays_below_a_ceiling.json"
+        )),
+        "puffkin:player_finds_ground_by_itself" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/player_finds_ground_by_itself.json"
         )),
         "puffkin:polar_bear_cub_defense_and_target_lifecycle" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/polar_bear_cub_defense_and_target_lifecycle.json"
@@ -1189,6 +1195,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:falling_gravel_and_red_sand_land",
         "puffkin:falling_sand_lands",
         "puffkin:farmland_turns_to_dirt_under_solid_block",
+        "puffkin:fed_player_heals_nine_ticks_after_hit",
         "puffkin:fence_gate_in_wall_neighbor_update",
         "puffkin:fence_gate_wooden_variants_redstone",
         "puffkin:fence_horizontal_connections",
@@ -1273,6 +1280,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:placement_obstruction_and_game_modes",
         "puffkin:placement_replaces_like_vanilla",
         "puffkin:plain_rocket_stays_below_a_ceiling",
+        "puffkin:player_finds_ground_by_itself",
         "puffkin:polar_bear_cub_defense_and_target_lifecycle",
         "puffkin:polished_blackstone_button_20_tick_pulse",
         "puffkin:powered_rail_bidirectional_boost_from_center",

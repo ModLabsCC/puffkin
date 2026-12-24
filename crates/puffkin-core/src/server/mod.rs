@@ -2329,7 +2329,8 @@ impl Server {
             let tag = Tag::current();
             players.par_iter().for_each(|player| {
                 let _scope = tag.enter();
-                player.tick(self);
+                player.tick();
+                player.do_tick(self);
             });
         }
     }

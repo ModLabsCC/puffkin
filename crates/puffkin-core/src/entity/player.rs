@@ -3693,9 +3693,107 @@ impl Player {
         (80.0 * gravity_ratio.max(1.0)).ceil() as i32
     }
 
-    /// Inbound packets go first, for all players, so every tick sees this tick's moves.
+    /// Vanilla `ServerPlayer.tick`, the part of the player's tick between the other entities.
+    pub fn tick(&self) {
+        self.tick_client_load_timeout();
+        self.tick_counter.fetch_add(1, Ordering::Relaxed);
+
+        if self.living_entity.health.load() <= 0.0 {
+            self.reset_mining();
+        }
+
+        if self.has_delayed_destroy.load(Ordering::Relaxed)
+            && let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id)
+        {
+            p.tick_delayed_destroy();
+        } else if self.mining.load(Ordering::Relaxed)
+            && let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id)
+        {
+            let pos = *p
+                .mining_pos
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let world = p.world();
+            let state = world.get_block_state(&pos);
+            // Is the block broken?
+            if state.is_air() {
+                p.stop_mining();
+            } else {
+                let start = p.start_mining_time.load(Ordering::Relaxed);
+                let finished = p.continue_mining(pos, &world, state, start);
+                // Vanilla ServerPlayerGameMode.tick: since 26.3 the server drives the mining
+                // particles, and every 4th tick also the hit sound, for everyone incl. the miner.
+                let event = if (p.tick_counter.load(Ordering::Relaxed) - start) % 4 == 0 {
+                    puffkin_data::world::WorldEvent::ParticlesAndSoundDestroyProgress
+                } else {
+                    puffkin_data::world::WorldEvent::ParticlesDestroyProgress
+                };
+                world.sync_world_event(
+                    event,
+                    pos,
+                    i32::from(p.mining_face.load(Ordering::Relaxed)),
+                );
+                if finished && matches!(p.client.as_ref(), ClientPlatform::Bedrock(_)) {
+                    p.stop_mining();
+                    if !p.break_block(&world, &pos) {
+                        p.sync_block_state(&world, pos);
+                    }
+                }
+            }
+        }
+        self.warden_spawn_tracker
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .tick();
+        if self.living_entity.hurt_cooldown.load(Ordering::Relaxed) > 0 {
+            self.living_entity
+                .hurt_cooldown
+                .fetch_sub(1, Ordering::Relaxed);
+        }
+
+        if let Ok(current_screen_handler_guard) = self.current_screen_handler.try_lock() {
+            let current_screen_handler = current_screen_handler_guard.clone();
+            drop(current_screen_handler_guard);
+            let is_invalid = current_screen_handler
+                .try_lock()
+                .is_ok_and(|screen_handler| !screen_handler.can_use(self))
+                || !self.is_open_container_valid();
+
+            if is_invalid {
+                if let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id) {
+                    p.close_handled_screen();
+                }
+            } else if let Ok(mut screen_handler) = current_screen_handler.try_lock() {
+                screen_handler.send_content_updates();
+            }
+        }
+
+        if let Some(camera_id) = self.camera_target_id.load() {
+            if camera_id == self.entity_id() {
+                self.camera_target_id.store(None);
+            } else {
+                let world = self.world();
+                if let Some(target) = world.get_entity_or_part(camera_id) {
+                    let target_pos = target.get_entity().pos.load();
+                    let player_pos = self.living_entity.entity.pos.load();
+                    if player_pos != target_pos {
+                        self.living_entity.entity.set_pos(target_pos);
+                        if let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id) {
+                            crate::world::chunker::update_position(&p);
+                        }
+                    }
+                } else {
+                    // Target no longer exists, reset camera back to player
+                    self.camera_target_id.store(None);
+                    self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+                }
+            }
+        }
+    }
+
+    /// Vanilla `ServerPlayer.doTick`, after the world has ticked.
     #[expect(clippy::too_many_lines)]
-    pub fn tick<'a>(&'a self, server: &'a Server) {
+    pub fn do_tick<'a>(&'a self, server: &'a Server) {
         if let ClientPlatform::Bedrock(client) = self.client.as_ref() {
             client.tick_network_latency(self);
         }
@@ -3815,50 +3913,11 @@ impl Player {
             }
         }
 
-        if self.is_spectator() {
+        if self.is_spectator() || self.living_entity.entity.has_vehicle() {
             self.living_entity
                 .entity
                 .on_ground
                 .store(false, Ordering::Relaxed);
-        }
-
-        if let Some(camera_id) = self.camera_target_id.load() {
-            if camera_id == self.entity_id() {
-                self.camera_target_id.store(None);
-            } else {
-                let world = self.world();
-                if let Some(target) = world.get_entity_or_part(camera_id) {
-                    let target_pos = target.get_entity().pos.load();
-                    let player_pos = self.living_entity.entity.pos.load();
-                    if player_pos != target_pos {
-                        self.living_entity.entity.set_pos(target_pos);
-                        if let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id) {
-                            crate::world::chunker::update_position(&p);
-                        }
-                    }
-                } else {
-                    // Target no longer exists, reset camera back to player
-                    self.camera_target_id.store(None);
-                    self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
-                }
-            }
-        }
-
-        if let Ok(current_screen_handler_guard) = self.current_screen_handler.try_lock() {
-            let current_screen_handler = current_screen_handler_guard.clone();
-            drop(current_screen_handler_guard);
-            let is_invalid = current_screen_handler
-                .try_lock()
-                .is_ok_and(|screen_handler| !screen_handler.can_use(self))
-                || !self.is_open_container_valid();
-
-            if is_invalid {
-                if let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id) {
-                    p.close_handled_screen();
-                }
-            } else if let Ok(mut screen_handler) = current_screen_handler.try_lock() {
-                screen_handler.send_content_updates();
-            }
         }
 
         // Statistics updates
@@ -3887,10 +3946,6 @@ impl Player {
         {
             *xp -= 1;
         }
-        self.warden_spawn_tracker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .tick();
         if let Ok(listener) = self.chunk_listener.try_lock()
             && let Ok(mut sender) = self.chunk_sender.try_lock()
         {
@@ -4023,7 +4078,6 @@ impl Player {
         }
 
         self.try_bedrock_spawn();
-        self.tick_counter.fetch_add(1, Ordering::Relaxed);
         self.living_entity
             .entity
             .tick_count
@@ -4059,49 +4113,6 @@ impl Player {
             self.stop_sleep_in_bed(true, true);
         }
 
-        if self.living_entity.health.load() <= 0.0 {
-            self.reset_mining();
-        }
-
-        if self.has_delayed_destroy.load(Ordering::Relaxed)
-            && let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id)
-        {
-            p.tick_delayed_destroy();
-        } else if self.mining.load(Ordering::Relaxed)
-            && let Some(p) = self.world().get_player_by_uuid(self.gameprofile.id)
-        {
-            let pos = *p
-                .mining_pos
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let world = p.world();
-            let state = world.get_block_state(&pos);
-            // Is the block broken?
-            if state.is_air() {
-                p.stop_mining();
-            } else {
-                let start = p.start_mining_time.load(Ordering::Relaxed);
-                let finished = p.continue_mining(pos, &world, state, start);
-                // Vanilla ServerPlayerGameMode.tick: since 26.3 the server drives the mining
-                // particles, and every 4th tick also the hit sound, for everyone incl. the miner.
-                let event = if (p.tick_counter.load(Ordering::Relaxed) - start) % 4 == 0 {
-                    puffkin_data::world::WorldEvent::ParticlesAndSoundDestroyProgress
-                } else {
-                    puffkin_data::world::WorldEvent::ParticlesDestroyProgress
-                };
-                world.sync_world_event(
-                    event,
-                    pos,
-                    i32::from(p.mining_face.load(Ordering::Relaxed)),
-                );
-                if finished && matches!(p.client.as_ref(), ClientPlatform::Bedrock(_)) {
-                    p.stop_mining();
-                    if !p.break_block(&world, &pos) {
-                        p.sync_block_state(&world, pos);
-                    }
-                }
-            }
-        }
         self.last_attacked_ticks.fetch_add(1, Ordering::Relaxed);
 
         self.living_entity.tick(self, server);
@@ -4131,7 +4142,6 @@ impl Player {
 
         self.hunger_manager.tick(self);
 
-        self.tick_fall_flying();
         // Vanilla updates pose in PlayerEntity#tick after super.tick().
         self.update_player_pose();
         self.retry_pending_kills();
@@ -4172,8 +4182,6 @@ impl Player {
             );
         }
 
-        // Timeout/keep alive handling
-        self.tick_client_load_timeout();
         // Idle timeout handling
         let now = Instant::now();
         let idle_timeout_minutes = server.player_idle_timeout.load(Ordering::Relaxed);
@@ -4436,8 +4444,37 @@ impl Player {
         !event.cancelled && !event.is_gliding
     }
 
+    /// Vanilla `Player.travel` on the server, where a player has no input.
+    pub(crate) fn travel(&self) {
+        let living = &self.living_entity;
+        let entity = &living.entity;
+        if self.is_swimming() && !entity.has_vehicle() {
+            let look_y = -f64::from(entity.pitch.load().to_radians().sin());
+            let multiplier = if look_y < -0.2 { 0.085 } else { 0.06 };
+            let head = entity.pos.load().add_raw(0.0, 1.0 - 0.1, 0.0);
+            if look_y <= 0.0
+                || living.jumping.load(Ordering::Relaxed)
+                || *self.world().get_fluid(&BlockPos::floored_v(head)) != Fluid::EMPTY
+            {
+                let mut velocity = entity.velocity.load();
+                velocity.y += (look_y - velocity.y) * multiplier;
+                entity.velocity.store(velocity);
+            }
+        }
+
+        let old_y = entity.velocity.load().y;
+        let friction = living.travel(self);
+        self.tick_push_residual(friction);
+        if self.is_flying() && !entity.has_vehicle() {
+            let velocity = entity.velocity.load();
+            entity
+                .velocity
+                .store(Vector3::new(velocity.x, old_y * 0.6, velocity.z));
+        }
+    }
+
     /// Vanilla `updateFallFlying`: ends the glide once it isn't possible, wears the glider every second
-    fn tick_fall_flying(&self) {
+    pub(crate) fn tick_fall_flying(&self) {
         let entity = &self.living_entity.entity;
         if !entity.is_fall_flying() {
             self.fall_fly_ticks.store(0, Ordering::Relaxed);
@@ -4471,7 +4508,7 @@ impl Player {
     }
 
     /// Vanilla `handleFallFlyingCollisions`: the speed lost into a wall is taken as damage
-    fn handle_fall_flying_collision(&self, last_speed: f64, new_speed: f64) {
+    pub(crate) fn handle_fall_flying_collision(&self, last_speed: f64, new_speed: f64) {
         let damage = (last_speed - new_speed).mul_add(10.0, -3.0) as f32;
         if damage > 0.0 {
             self.play_entity_sound(
@@ -4484,20 +4521,14 @@ impl Player {
         }
     }
 
-    /// Vanilla `doCheckFallDamage` from the move handlers of both editions, plus the
-    /// glide wall check vanilla runs in its server travel.
-    pub fn do_check_fall_damage(
-        &self,
-        movement: Vector3<f64>,
-        on_ground: bool,
-        horizontal_collision: bool,
-    ) {
+    /// Vanilla `doCheckFallDamage` from the move handlers of both editions.
+    pub fn do_check_fall_damage(&self, movement: Vector3<f64>, on_ground: bool) {
         // Vanilla `setOnGroundWithMovement` / `doCheckFallDamage`
         self.living_entity
             .entity
             .check_supporting_block(self, on_ground, movement);
         // Vanilla `handlePlayerKnownMovement`
-        let last_move = self.living_entity.entity.movement.swap(movement);
+        self.living_entity.entity.movement.store(movement);
         if self.is_flying()
             || self.living_entity.health.load() <= 0.0
             || self.living_entity.dead.load(Ordering::Relaxed)
@@ -4527,7 +4558,6 @@ impl Player {
             self.spawn_extra_particles_on_fall
                 .store(false, Ordering::Relaxed);
         }
-        // Fall damage comes with the move packet, the glide wall damage with the tick after it
         if movement.y < 0.0 {
             self.reset_fall_distance_on_the_way(self.living_entity.entity.pos.load() - movement);
         }
@@ -4538,12 +4568,6 @@ impl Player {
             .update_fall_distance_and_check_fall_damage(
                 self, movement.y, on_ground, on_state, &on_pos,
             );
-        if horizontal_collision && self.living_entity.entity.is_fall_flying() {
-            self.handle_fall_flying_collision(
-                last_move.horizontal_length(),
-                movement.horizontal_length(),
-            );
-        }
     }
 
     /// Vanilla `playMuffledStepSound`: the block under a carpet or under water, quieter and lower.

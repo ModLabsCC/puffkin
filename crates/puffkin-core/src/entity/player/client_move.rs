@@ -342,7 +342,7 @@ impl Player {
             );
         }
 
-        self.do_check_fall_damage(delta, requested.on_ground, requested.horizontal_collision);
+        self.do_check_fall_damage(delta, requested.on_ground);
         if delta.y > 0.0 {
             self.living_entity.entity.fall_distance.store(0.0);
         }

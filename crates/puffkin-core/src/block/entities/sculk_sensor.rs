@@ -658,7 +658,7 @@ mod tests {
             Block::LADDER.default_state.id,
             BlockFlags::FORCE_STATE,
         );
-        player.do_check_fall_damage(Vector3::new(0.0, -0.5, 0.0), true, false);
+        player.do_check_fall_damage(Vector3::new(0.0, -0.5, 0.0), true);
         assert_eq!(candidate().as_deref(), Some("minecraft:hit_ground"));
         world.level.shutdown().await;
         Ok(())

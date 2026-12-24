@@ -709,14 +709,16 @@ mod tests {
         close_with_payment();
         assert_eq!(player.inventory().count_item(&Item::EMERALD), 0);
         for _ in 0..20 {
-            player.tick(&server);
+            player.tick();
+            player.do_tick(&server);
         }
         assert_eq!(player.inventory().count_item(&Item::EMERALD), 0);
 
         player.inventory().clear();
         player.living_entity.reset_state();
         for _ in 0..40 {
-            player.tick(&server);
+            player.tick();
+            player.do_tick(&server);
         }
         assert_eq!(player.inventory().count_item(&Item::EMERALD), 1);
         Ok(())

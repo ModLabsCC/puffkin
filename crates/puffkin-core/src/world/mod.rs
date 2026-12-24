@@ -276,7 +276,7 @@ fn tick_passengers(vehicle: &dyn EntityBase, ticking: &FxHashSet<i32>, server: &
             continue;
         }
         if passenger.get_player().is_some() {
-            crate::entity::player_ride_tick(vehicle, passenger.as_ref());
+            crate::entity::ride_tick(passenger.as_ref());
         } else {
             let active = ticking.contains(&rider.entity_id);
             if active {
@@ -3106,23 +3106,9 @@ impl World {
         let t_players = std::time::Instant::now();
         players.par_iter().for_each(|player| {
             let _scope = tag.enter();
-            player.tick(server);
+            player.tick();
         });
-        self.encoded_chunk_cache.clear();
-        // Vanilla `ServerPlayer.pushEntities`: one player after another, not while frozen
-        if server.tick_rate_manager.runs_normally() {
-            for player in players.iter() {
-                player.push_entities();
-            }
-        }
-        // One player after another, before entities move, like vanilla `doTick` after the
-        // level tick
-        for player in players.iter() {
-            touch_entities(self, player);
-        }
-        let player_elapsed = t_players.elapsed();
-
-        self.drain_pending_portal_teleports();
+        let mut player_elapsed = t_players.elapsed();
 
         phase.switch(Phase::Entities);
         let tag = Tag::current();
@@ -3275,14 +3261,6 @@ impl World {
         self.order_tick_spawns();
         let entity_elapsed = t_entities.elapsed();
 
-        phase.switch(Phase::EntityTracking);
-        // Like vanilla `sendChanges`: before the next tick's packets
-        for player in players.iter() {
-            player.send_velocity_changes();
-        }
-        self.entity_tracker.update_all(self);
-        self.waypoints.tick(self);
-
         phase.switch(Phase::BlockEntities);
         let tag = Tag::current();
         let ticking_block_entities = self.block_entities_to_tick(&active_chunks);
@@ -3333,6 +3311,37 @@ impl World {
             self.attach_level_hooks();
         }
         let block_entity_elapsed = t_be.elapsed();
+
+        phase.switch(Phase::EntityTracking);
+        for player in players.iter() {
+            player.send_velocity_changes();
+        }
+        self.entity_tracker.update_all(self);
+        self.waypoints.tick(self);
+
+        // Vanilla ticks the connections after the worlds.
+        phase.switch(Phase::Players);
+        let tag = Tag::current();
+        let t_players = std::time::Instant::now();
+        players.par_iter().for_each(|player| {
+            let _scope = tag.enter();
+            player.do_tick(server);
+        });
+        self.encoded_chunk_cache.clear();
+        // Vanilla `ServerPlayer.pushEntities`: one player after another, not while frozen
+        if server.tick_rate_manager.runs_normally() {
+            for player in players.iter() {
+                player.push_entities();
+            }
+        }
+        // One player after another, like vanilla.
+        for player in players.iter() {
+            touch_entities(self, player);
+        }
+        player_elapsed += t_players.elapsed();
+
+        self.drain_pending_portal_teleports();
+
         phase.switch(Phase::ChunkSending);
 
         self.level

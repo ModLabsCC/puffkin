@@ -31,7 +31,7 @@ pub fn pickup_area(player: &Player) -> BoundingBox {
 }
 
 /// Vanilla `Player.aiStep` pickup: touches every entity in the area, then one random orb.
-/// Runs after the player moved and before entities tick, like `doTick` after the level tick.
+/// Runs after the entities ticked, like `doTick` after the level tick.
 pub(in crate::world) fn touch_entities(world: &World, player: &Arc<Player>) {
     if player.living_entity.health.load() <= 0.0
         || player.is_spectator()

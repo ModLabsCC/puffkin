@@ -326,10 +326,13 @@ mod tests {
     async fn sensor_dependency_four_tick_travel() -> Result<(), Box<dyn std::error::Error>> {
         let f = Fixture::new().await?;
         let time = f.world.get_world_age();
+        // A player on the shrieker would set it off by standing there
+        let origin = Vector3::new(5.5, 64.5, 1.5);
+        f.player.get_entity().set_pos(origin);
         f.emit(
             GameEvent::SculkSensorTendrilsClicking,
             Some(f.player.as_ref()),
-            Vector3::new(5.5, 64.5, 1.5),
+            origin,
         );
         assert!(
             f.saved()
