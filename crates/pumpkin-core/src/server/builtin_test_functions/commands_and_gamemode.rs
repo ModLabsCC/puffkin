@@ -321,3 +321,44 @@ pub(super) async fn test_list_counts_visible_simulated_players(
     test.succeed();
     Ok(())
 }
+
+/// 33 markers squared are more than the default `max_summons`.
+pub(super) async fn test_nested_execute_cannot_flood_summons(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    const SOURCES: &str = "@e[tag=summon_flood_source,distance=..2]";
+
+    test.set_dimensions(3, 3, 3).await?;
+    let origin = BlockPos::new(1, 1, 1);
+    for _ in 0..33 {
+        test.execute_command(&origin, "summon marker ~ ~ ~ {Tags:[summon_flood_source]}")
+            .await?;
+    }
+
+    for summon in [
+        "run summon marker ~ ~ ~",
+        "summon marker run data get entity @s",
+    ] {
+        let flood = test
+            .execute_command(
+                &origin,
+                &format!("execute as {SOURCES} run execute as {SOURCES} {summon}"),
+            )
+            .await;
+        test.assert_true(flood.is_err(), "The command summoned more than max_summons")?;
+    }
+    let markers = test
+        .execute_command(&origin, "execute if entity @e[type=marker,distance=..2]")
+        .await?;
+    test.assert_true(markers == 33, "A refused command still summoned entities")?;
+
+    let once = test
+        .execute_command(&origin, &format!("execute as {SOURCES} run summon marker"))
+        .await?;
+    test.assert_true(
+        once == 33,
+        "The limit was not released for the next command",
+    )?;
+    test.succeed();
+    Ok(())
+}

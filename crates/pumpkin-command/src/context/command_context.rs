@@ -1,3 +1,4 @@
+use crate::context::command_chain::CommandChain;
 use crate::context::string_range::StringRange;
 use crate::errors::command_syntax_error::CommandSyntaxError;
 use crate::errors::error_types::DISPATCHER_PARSE_EXCEPTION;
@@ -288,30 +289,12 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
         source: &Arc<S>,
         result_consumer: &dyn ResultConsumer<S>,
     ) -> Result<i32, CommandSyntaxError> {
-        if self.modifiers.is_empty() {
-            return Self::run_executable(&self.execute, source, result_consumer, false);
-        }
-
-        let mut forked_mode = false;
-        let mut current_sources: Vec<Arc<S>> = vec![source.clone()];
-
-        for modifier in &self.modifiers {
-            forked_mode |= modifier.forks;
-
-            let mut next_sources = Vec::new();
-            for source in current_sources {
-                let mut to_add =
-                    Self::run_modifier(modifier, &source, result_consumer, forked_mode)?;
-                next_sources.append(&mut to_add);
-            }
-            if next_sources.is_empty() {
-                return Ok(0);
-            }
-            current_sources = next_sources;
-        }
+        let _chain = CommandChain::enter(source);
+        let (sources, forked_mode) = self.expand_sources(source, result_consumer)?;
 
         let mut result = 0;
-        for execution_source in current_sources {
+        for execution_source in sources {
+            CommandChain::count_command()?;
             result += Self::run_executable(
                 &self.execute,
                 &execution_source,
@@ -321,6 +304,53 @@ impl<'a, S: CommandSource> ContextChain<'a, S> {
         }
 
         Ok(result)
+    }
+
+    /// Applies all modifiers, returning the sources to execute with and whether the chain forked.
+    ///
+    /// Nested functions recurse through [`Self::execute_all`]. Keeping this work out of it keeps
+    /// the stack small that every level of nesting needs.
+    fn expand_sources(
+        &self,
+        source: &Arc<S>,
+        result_consumer: &dyn ResultConsumer<S>,
+    ) -> Result<(Vec<Arc<S>>, bool), CommandSyntaxError> {
+        let mut forked_mode = false;
+        let mut current_sources: Vec<Arc<S>> = vec![source.clone()];
+
+        for modifier in &self.modifiers {
+            forked_mode |= modifier.forks;
+            if matches!(modifier.modifier, RedirectModifier::KeepSource) {
+                continue;
+            }
+            CommandChain::count_command()?;
+            if matches!(modifier.modifier, RedirectModifier::Summon(_)) {
+                CommandChain::reserve_summons(current_sources.len())?;
+            }
+
+            let mut next_sources = Vec::new();
+            for source in current_sources {
+                let mut to_add =
+                    Self::run_modifier(modifier, &source, result_consumer, forked_mode)?;
+                CommandChain::check_forks(next_sources.len() + to_add.len())?;
+                next_sources.append(&mut to_add);
+            }
+            if next_sources.is_empty() {
+                return Ok((next_sources, forked_mode));
+            }
+            current_sources = next_sources;
+        }
+
+        // Refuses the command before its first run if all of its runs together summon too much.
+        if self
+            .execute
+            .command
+            .as_ref()
+            .is_some_and(|command| command.summons_entity())
+        {
+            CommandChain::reserve_summons(current_sources.len())?;
+        }
+        Ok((current_sources, forked_mode))
     }
 
     /// Gets the current stage of this context.

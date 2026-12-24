@@ -108,6 +108,10 @@ impl CommandExecutor for SummonExecutor {
 
         Ok(1)
     }
+
+    fn summons_entity(&self) -> bool {
+        true
+    }
 }
 
 pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistry) {
