@@ -503,16 +503,24 @@ fn move_piston(
         )));
     }
 
+    let mut vacated: Vec<BlockPos> = moved_blocks
+        .iter()
+        .copied()
+        .filter(|pos| moved_blocks_map.contains_key(pos))
+        .collect();
+    BlockPos::sort_like_java_hash_set(&mut vacated);
+
     let air_state = Block::AIR.default_state.id;
-    for &pos in moved_blocks_map.keys() {
+    for pos in &vacated {
         world.set_block_state(
-            &pos,
+            pos,
             air_state,
             BlockFlags::NOTIFY_LISTENERS | BlockFlags::UPDATE_KNOWN_SHAPE | BlockFlags::MOVED,
         );
     }
 
-    for (pos, state) in &moved_blocks_map {
+    for pos in &vacated {
+        let state = moved_blocks_map[pos];
         world.block_registry.prepare(
             world,
             pos,

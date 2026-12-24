@@ -39,7 +39,7 @@ impl BlockBehaviour for RedstoneWireBlock {
     }
 
     fn placed(&self, args: PlacedArgs<'_>) {
-        update_power_strength(args.world, args.position);
+        update_power_strength(args.world, args.position, args.state_id);
 
         for direction in [BlockDirection::Up, BlockDirection::Down] {
             let neighbor_pos = args.position.offset(direction.to_offset());
@@ -56,7 +56,7 @@ impl BlockBehaviour for RedstoneWireBlock {
                 update_neighbors_at(args.world, &neighbor_pos, &Block::REDSTONE_WIRE);
             }
 
-            update_power_strength(args.world, args.position);
+            update_power_strength(args.world, args.position, args.old_state_id);
             update_neighbors_of_neighboring_wires(args.world, args.position);
         }
     }
@@ -182,7 +182,8 @@ impl BlockBehaviour for RedstoneWireBlock {
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
         if can_survive(args.world.as_ref(), args.position) {
-            update_power_strength(args.world, args.position);
+            let state_id = args.world.get_block_state_id(args.position);
+            update_power_strength(args.world, args.position, state_id);
         } else {
             args.world
                 .break_block(args.position, None, BlockFlags::NOTIFY_ALL);
@@ -271,26 +272,21 @@ impl BlockBehaviour for RedstoneWireBlock {
     }
 }
 
-pub fn update_power_strength(world: &Arc<World>, pos: &BlockPos) {
-    let (block, state) = world.get_block_and_state(pos);
-    if block != &Block::REDSTONE_WIRE {
-        return;
-    }
-
-    let mut wire = RedstoneWireProperties::from_state_id(state.id);
+/// Recalculates the power of the wire that has or, when it was just removed, had `state_id`.
+fn update_power_strength(world: &Arc<World>, pos: &BlockPos, state_id: BlockStateId) {
+    let mut wire = RedstoneWireProperties::from_state_id(state_id);
     let target_strength = calculate_target_strength(world, pos);
 
     if wire.power != target_strength {
-        wire.power = target_strength;
-        let new_state_id = wire.to_state_id(&Block::REDSTONE_WIRE);
-
-        world.set_block_state(pos, new_state_id, BlockFlags::NOTIFY_LISTENERS);
-
-        let mut to_update = Vec::with_capacity(7);
-        to_update.push(*pos);
-        for direction in BlockDirection::all() {
-            to_update.push(pos.offset(direction.to_offset()));
+        if world.get_block_state_id(pos) == state_id {
+            wire.power = target_strength;
+            let new_state_id = wire.to_state_id(&Block::REDSTONE_WIRE);
+            world.set_block_state(pos, new_state_id, BlockFlags::NOTIFY_LISTENERS);
         }
+
+        let mut to_update = vec![*pos];
+        to_update.extend(BlockDirection::all().map(|direction| pos.offset(direction.to_offset())));
+        BlockPos::sort_like_java_hash_set(&mut to_update);
 
         for block_pos in to_update {
             update_neighbors_at(world, &block_pos, &Block::REDSTONE_WIRE);
