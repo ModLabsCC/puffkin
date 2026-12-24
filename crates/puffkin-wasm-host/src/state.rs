@@ -142,7 +142,6 @@ pub struct PluginHostState {
     pub server: Option<Arc<Server>>,
     pub permissions: Vec<String>,
     pub name: Option<String>,
-    pub marketplace_metadata: Option<crate::signature::MarketplaceMetadata>,
     /// Host filesystem data folder path for native WIT plugins (which do not run inside a WASI preopen).
     pub native_data_folder: Option<String>,
     /// Where the runtime caches compiled Wasm, for modules the plugin hands to the server.
@@ -172,7 +171,6 @@ impl PluginHostState {
             server: None,
             permissions: Vec::new(),
             name: None,
-            marketplace_metadata: None,
             native_data_folder: None,
             cache_dir: None,
         }

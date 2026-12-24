@@ -24,7 +24,6 @@ members = [
     "crates/puffkin-worldgen-api",
     "crates/puffkin-worldgen-math",
     "crates/puffkin-plugin-runtime",
-    "crates/puffkin-plugin-utils",
     "crates/puffkin-profiler",
     "crates/puffkin-protocol",
     "crates/puffkin-util",
@@ -271,7 +270,6 @@ puffkin-macros = { path = "crates/puffkin-macros", default-features = false }
 puffkin-nbt = { path = "crates/puffkin-nbt", default-features = false }
 puffkin-native-wit = { path = "crates/puffkin-native-wit", default-features = false }
 puffkin-native-wit-macro = { path = "crates/puffkin-native-wit-macro", default-features = false }
-puffkin-plugin-api = { path = "crates/puffkin-plugin-api", default-features = false }
 puffkin-plugin-runtime = { path = "crates/puffkin-plugin-runtime", default-features = false }
 puffkin-protocol = { path = "crates/puffkin-protocol", default-features = false }
 puffkin-profiler = { path = "crates/puffkin-profiler", default-features = false }

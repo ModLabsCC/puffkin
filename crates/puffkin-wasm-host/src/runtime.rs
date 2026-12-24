@@ -8,7 +8,6 @@ use crate::{
     concurrent_store::{self, LegacySyncReentry},
     plugin::{PluginInitError, WasmPlugin, scan_component_names},
     scheduler::TaskScheduler,
-    signature,
     state::PluginHostState,
 };
 use puffkin_core::plugin::{Context, PluginMetadata, cache::calculate_hash_for_bytes, permissions};
@@ -116,26 +115,8 @@ impl PluginRuntime {
 
     pub async fn init_plugin(
         &self,
-        path: &Path,
         wasm_bytes: &[u8],
-        verify_signatures: bool,
     ) -> Result<(Arc<WasmPlugin>, PluginMetadata), PluginInitError> {
-        let marketplace_metadata = maybe_verify_wasm_plugin(
-            wasm_bytes,
-            &path.to_string_lossy(),
-            verify_signatures,
-            |bytes, path_str| {
-                let verification = signature::verify_wasm_plugin(bytes, path_str);
-                (verification.is_signed && verification.is_valid)
-                    .then_some(verification.metadata)
-                    .flatten()
-            },
-        )
-        .flatten();
-
-        let stripped = signature::strip_market_sections(wasm_bytes);
-        let wasm_bytes = stripped.as_deref().unwrap_or(wasm_bytes);
-
         let (api_version, binding_language) = inspect_plugin(wasm_bytes)?;
         let engine = &self.engine;
         let component = load_component(engine, wasm_bytes, &self.cache_dir)?;
@@ -182,7 +163,6 @@ impl PluginRuntime {
             .store
             .call(move |state| {
                 state.plugin = Some(weak_plugin);
-                state.marketplace_metadata = marketplace_metadata;
             })
             .await
             .map_err(PluginInitError::InstantiationFailed)?;
@@ -318,18 +298,6 @@ pub async fn init_native_plugin<P: AsRef<Path>>(
 #[must_use]
 pub fn native_library(plugin: &WasmPlugin) -> Option<Arc<puffkin_native_wit::libloading::Library>> {
     plugin.instance::<crate::Plugin>().native_library()
-}
-
-fn maybe_verify_wasm_plugin<T, F>(
-    wasm_bytes: &[u8],
-    path_str: &str,
-    verify_signatures: bool,
-    verify: F,
-) -> Option<T>
-where
-    F: FnOnce(&[u8], &str) -> T,
-{
-    verify_signatures.then(|| verify(wasm_bytes, path_str))
 }
 
 /// Reads the plugin's API version and detected binding language from its bytes, before choosing

@@ -132,9 +132,7 @@ pub async fn run(options: DedicatedServerOptions) {
         }
     }
 
-    let wasm_loader = Arc::new(WasmPluginLoader::new(
-        config.advanced.plugins.verify_signatures,
-    ));
+    let wasm_loader = Arc::new(WasmPluginLoader::default());
     let native_wit_loader = Arc::new(wasm_loader.native_wit_loader());
     let bukkit_loader = Arc::new(BukkitPluginLoader::new(
         config.advanced.plugins.bukkit.clone(),

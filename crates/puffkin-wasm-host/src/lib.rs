@@ -6,13 +6,11 @@
 use std::{any::Any, path::Path, sync::Arc};
 
 use runtime::PluginRuntime;
-use tracing::warn;
 
 use crate::{
     concurrent_store::{LegacyGuestScope, LegacySyncReentry, TokioSpawner},
     plugin::{PluginInitError, WasmPlugin},
     scheduler::TaskScheduler,
-    signature::is_wasm_signed,
     state::{FromResource, PluginHostState},
 };
 use puffkin_core::{
@@ -66,7 +64,6 @@ mod runtime;
 pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
-pub mod signature;
 pub mod state;
 pub mod status_effect;
 pub mod text;
@@ -113,26 +110,20 @@ impl CorePlugin for WasmPluginHandle {
 }
 
 pub struct WasmPluginLoader {
-    verify_signatures: bool,
     legacy_sync_reentry: LegacySyncReentry,
     task_scheduler: Arc<TaskScheduler>,
 }
 
-impl WasmPluginLoader {
-    #[must_use]
-    pub fn new(verify_signatures: bool) -> Self {
-        if !verify_signatures {
-            warn!(
-                "Plugin signature verification is disabled. Only do this if you fully trust your plugins and their sources, because unsigned or tampered WASM plugins will be loaded without verification."
-            );
-        }
+impl Default for WasmPluginLoader {
+    fn default() -> Self {
         Self {
-            verify_signatures,
             legacy_sync_reentry: LegacySyncReentry::new(),
             task_scheduler: Arc::new(TaskScheduler::new()),
         }
     }
+}
 
+impl WasmPluginLoader {
     /// Creates a [`NativeWitPluginLoader`] sharing the same cross-plugin reentry policy.
     #[must_use]
     pub fn native_wit_loader(&self) -> NativeWitPluginLoader {
@@ -203,6 +194,11 @@ impl PluginLoader for NativeWitPluginLoader {
         })
     }
 
+    fn is_signed(&self, _path: &Path) -> bool {
+        // Puffkin has no signature format, so `allow_unsigned = false` rejects these plugins.
+        false
+    }
+
     fn can_load(&self, path: &Path) -> bool {
         is_native_library_path(path)
             && puffkin_native_wit::detect_native_wit_world_version(path).is_some()
@@ -216,12 +212,6 @@ impl PluginLoader for NativeWitPluginLoader {
         !cfg!(target_os = "windows")
     }
 
-    fn is_signed(&self, _path: &Path) -> bool {
-        // Native dynamic libraries have no Puffkin signature format yet, so reject them when
-        // `allow_unsigned = false` is configured.
-        false
-    }
-
     fn on_tick(&self, server: &Arc<Server>) {
         scheduler::tick(&self.task_scheduler, server);
     }
@@ -230,15 +220,10 @@ impl PluginLoader for NativeWitPluginLoader {
 impl WasmPluginLoader {
     /// Loads a plugin the server made itself, from the file at `path`.
     pub fn load_made<'a>(&'a self, path: &'a Path, bytes: &'a [u8]) -> PluginLoadFuture<'a> {
-        self.load_bytes(path, bytes, false)
+        self.load_bytes(path, bytes)
     }
 
-    fn load_bytes<'a>(
-        &'a self,
-        path: &'a Path,
-        bytes: &'a [u8],
-        verify_signature: bool,
-    ) -> PluginLoadFuture<'a> {
+    fn load_bytes<'a>(&'a self, path: &'a Path, bytes: &'a [u8]) -> PluginLoadFuture<'a> {
         Box::pin(async move {
             let spawner = Arc::new(TokioSpawner::new(tokio::runtime::Handle::current()));
             let runtime = PluginRuntime::new(
@@ -249,7 +234,7 @@ impl WasmPluginLoader {
             )
             .map_err(|error| LoaderError::WasmInitializationError(Box::new(error)))?;
             let (plugin, metadata) = runtime
-                .init_plugin(path, bytes, verify_signature)
+                .init_plugin(bytes)
                 .await
                 .map_err(|error| LoaderError::WasmInitializationError(Box::new(error)))?;
 
@@ -270,8 +255,13 @@ impl PluginLoader for WasmPluginLoader {
                     error,
                 )))
             })?;
-            self.load_bytes(path, &bytes, self.verify_signatures).await
+            self.load_bytes(path, &bytes).await
         })
+    }
+
+    fn is_signed(&self, _path: &Path) -> bool {
+        // Puffkin has no signature format, so `allow_unsigned = false` rejects these plugins.
+        false
     }
 
     fn can_load(&self, path: &Path) -> bool {
@@ -286,11 +276,6 @@ impl PluginLoader for WasmPluginLoader {
 
     fn can_unload(&self) -> bool {
         true
-    }
-
-    fn is_signed(&self, path: &Path) -> bool {
-        let wasm_bytes = std::fs::read(path).unwrap_or_default();
-        is_wasm_signed(&wasm_bytes)
     }
 
     fn on_tick(&self, server: &Arc<Server>) {
@@ -1288,7 +1273,7 @@ mod tests {
         let non_wit_lib = dir.path().join(format!("legacy.{native_ext}"));
         std::fs::write(&non_wit_lib, b"not an elf/pe/macho library").expect("write dummy lib");
 
-        let wasm_loader = WasmPluginLoader::new(false);
+        let wasm_loader = WasmPluginLoader::default();
         let native_wit_loader = wasm_loader.native_wit_loader();
 
         assert!(wasm_loader.can_load(&wasm_path));

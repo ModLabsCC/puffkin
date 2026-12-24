@@ -7,7 +7,7 @@ interface context {
     use permission.{permission};
     use player.{java-minecraft-version};
 
-    /// Verified marketplace metadata for signed plugins.
+    /// Marketplace details of a signed plugin. Puffkin has no marketplace, so this is never filled.
     record marketplace-metadata {
         /// The marketplace base URL where this plugin is registered.
         marketplace-url: string,
@@ -70,7 +70,7 @@ interface context {
         /// Returns the global server instance.
         get-server: func() -> server;
 
-        /// Returns verified marketplace metadata if this plugin binary is signed, or none if unsigned.
+        /// Always returns none, because Puffkin has no marketplace.
         get-marketplace-metadata: func() -> option<marketplace-metadata>;
     }
 }

@@ -106,7 +106,7 @@ Read [Mob AI in CONTRIBUTING.md](CONTRIBUTING.md#mob-ai) before changing goals, 
 
 This section covers changes to the plugin API inside this repo. How to write a plugin is documented in `puffkin-plugin-api`, not here.
 
-- **Mind the licenses.** The server is GPL-3.0, but `puffkin-plugin-api`, `puffkin-plugin-wit` and `puffkin-plugin-utils` are MIT OR Apache-2.0. Don't move or copy server code into those crates. Plugin authors depend on them under the permissive license.
+- **Mind the licenses.** The server is GPL-3.0, but `puffkin-plugin-api` and `puffkin-plugin-wit` are MIT OR Apache-2.0. Don't move or copy server code into those crates. Plugin authors depend on them under the permissive license.
 - Treat WIT as a compatibility boundary. Prefer additive changes and document the impact on existing bindings. Keep the private interfaces in this repository.
 - **Change the layers together.** A WIT change also needs the host implementation for that API version (`crates/puffkin-wasm-host/`, which generates its own bindings), the SDK (`puffkin-plugin-api`) and sometimes the runtime (`puffkin-plugin-runtime`). Run `cargo run --locked -p puffkin-codegen -- wit` afterwards, because WIT data and packet mappings are generated. Breaking changes to the native plugin API bump `PLUGIN_API_VERSION` in `plugin/mod.rs`.
 - **Converted Bukkit plugins use the WIT too.** `crates/puffkin-jar/java` is a Java library on top of it. When its test `whole_library_fits_the_interface` fails after a WIT change, adapt the library and run `crates/puffkin-jar/tools/build.sh`. Leave out what cannot behave as on Paper: a plugin that uses it then runs on Java.

@@ -56,9 +56,6 @@ pub struct PluginsConfig {
     /// ```
     #[toml(default = Self::default().overrides)]
     pub overrides: HashMap<String, PluginOverride>,
-    /// Whether Puffkin should verify WASM plugin signatures before loading.
-    #[toml(default = Self::default().verify_signatures)]
-    pub verify_signatures: bool,
     /// Settings for Bukkit, Spigot and Paper plugins (`.jar` files).
     #[toml(default = Self::default().bukkit)]
     pub bukkit: BukkitConfig,
@@ -77,7 +74,6 @@ impl Default for PluginsConfig {
             loopback_only: false,
             max_memory_mb: None,
             overrides: HashMap::new(),
-            verify_signatures: true,
             bukkit: BukkitConfig::default(),
         }
     }
@@ -175,7 +171,6 @@ mod tests {
         assert!(!config.loopback_only);
         assert_eq!(config.max_memory_mb, None);
         assert!(config.overrides.is_empty());
-        assert!(config.verify_signatures);
     }
 
     #[test]
@@ -190,7 +185,6 @@ mod tests {
             inherit_env = true
             loopback_only = true
             max_memory_mb = 256
-            verify_signatures = false
 
             [overrides.my_plugin]
             enabled = false
@@ -214,7 +208,6 @@ mod tests {
         assert!(config.inherit_env);
         assert!(config.loopback_only);
         assert_eq!(config.max_memory_mb, Some(256));
-        assert!(!config.verify_signatures);
 
         let override_cfg = config.overrides.get("my_plugin").unwrap();
         assert!(!override_cfg.enabled);

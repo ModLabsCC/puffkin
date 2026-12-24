@@ -324,9 +324,7 @@ impl std::fmt::Display for PluginStatus {
             Self::Loading => f.write_str("Loading"),
             Self::Unloaded => f.write_str("Unloaded"),
             Self::Disabled => f.write_str("Disabled in the server configuration"),
-            Self::Unsigned => {
-                f.write_str("Unsigned or invalid signature, and allow_unsigned is off")
-            }
+            Self::Unsigned => f.write_str("Unsigned, and allow_unsigned is off"),
             Self::PermissionDenied => f.write_str("Permission request denied"),
             Self::Failed(error) => write!(f, "Failed: {error}"),
             Self::NoLoader => f.write_str("No plugin loader accepts this file"),
@@ -1368,7 +1366,7 @@ impl PluginManager {
                 if loader.can_load(&path) {
                     if Self::is_rejected_before_load(server, loader, &path) {
                         error!(
-                            "Plugin file {:?} is unsigned or invalid and allow_unsigned is disabled in configuration, skipping.",
+                            "Plugin file {:?} is unsigned and allow_unsigned is disabled in configuration, skipping.",
                             path
                         );
                         self.mark_inactive(&path, None, PluginStatus::Unsigned);
@@ -1406,7 +1404,7 @@ impl PluginManager {
 
                             if !allow_unsigned && !loader.is_signed(&path) {
                                 error!(
-                                    "Plugin \"{}\" ({:?}) is unsigned or invalid and allow_unsigned is disabled in configuration, skipping.",
+                                    "Plugin \"{}\" ({:?}) is unsigned and allow_unsigned is disabled in configuration, skipping.",
                                     metadata.name, path
                                 );
                                 self.mark_inactive(&path, Some(&metadata), PluginStatus::Unsigned);
@@ -1758,7 +1756,7 @@ impl PluginManager {
                     self.mark_inactive(path, None, PluginStatus::Unsigned);
                     return Err(ManagerError::LoaderError(LoaderError::RuntimeError(
                         format!(
-                            "Plugin file {} is unsigned or invalid and allow_unsigned is disabled",
+                            "Plugin file {} is unsigned and allow_unsigned is disabled",
                             path.display()
                         ),
                     )));
@@ -1796,7 +1794,7 @@ impl PluginManager {
                     library.discard(instance).await;
                     return Err(ManagerError::LoaderError(LoaderError::RuntimeError(
                         format!(
-                            "Plugin \"{}\" is unsigned or invalid and allow_unsigned is disabled",
+                            "Plugin \"{}\" is unsigned and allow_unsigned is disabled",
                             metadata.name
                         ),
                     )));

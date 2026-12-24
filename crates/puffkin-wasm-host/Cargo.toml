@@ -44,8 +44,6 @@ time = { workspace = true, features = ["parsing", "macros", "local-offset"] }
 uuid.workspace = true
 wasmparser.workspace = true
 puffkin-auth.workspace = true
-ed25519-dalek.workspace = true
-hex.workspace = true
 hyper = { workspace = true }
 postcard = { workspace = true }
 serde.workspace = true
