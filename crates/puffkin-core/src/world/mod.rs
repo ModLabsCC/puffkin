@@ -2986,7 +2986,7 @@ impl World {
     }
 
     /// The block entities to tick: all in `active_chunks`, and the moving blocks in the ring
-    /// around them, where block events already start pistons.
+    /// around them, where block events already start pistons. None tick outside the world border.
     // TODO: vanilla also ticks other block entities in the ring.
     fn block_entities_to_tick(
         self: &Arc<Self>,
@@ -3003,6 +3003,15 @@ impl World {
                 .iter()
                 .filter_map(|pos| self.get_live_block_entity(pos)),
         );
+        let border = self
+            .worldborder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        block_entities.retain(|entity| {
+            let pos = entity.get_position().0;
+            border.contains(f64::from(pos.x), f64::from(pos.z))
+        });
+        drop(border);
         // Moving pistons must see saved entities before their first collision pass.
         if !self.moving_blocks.is_empty() {
             block_entities.retain(|entity| {
