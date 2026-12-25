@@ -610,6 +610,11 @@ impl Server {
         self.tasks.spawn_on(task, &self.runtime)
     }
 
+    /// How many tasks of [`Self::spawn_task`] still run.
+    pub fn task_count(&self) -> usize {
+        self.tasks.len()
+    }
+
     /// Finds the loaded dimension without falling back to the default world.
     pub fn get_loaded_world(&self, dimension: &Dimension) -> Option<Arc<World>> {
         self.worlds
