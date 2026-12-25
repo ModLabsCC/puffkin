@@ -12,14 +12,10 @@ use puffkin_util::math::{
 };
 use puffkin_util::random::RandomSource;
 
-use crate::{
-    block::blocks::bubble_column::SURFACE_UPWARD_ACCELERATION,
-    server::Server,
-    world::{
-        World,
-        entity_islands::{self, AuditedReach},
-    },
-};
+use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
+use crate::server::Server;
+use crate::world::World;
+use crate::world::entity_islands::{self, AuditedReach};
 
 use super::{Entity, EntityBase, living::LivingEntity, player::Player, weak_slot::WeakSlot};
 
@@ -32,8 +28,8 @@ pub struct ExperienceOrbEntity {
 }
 
 impl ExperienceOrbEntity {
-    #[cfg(test)]
-    pub(crate) const fn experience_amount(&self) -> u32 {
+    #[must_use]
+    pub const fn experience_amount(&self) -> u32 {
         self.amount
     }
 

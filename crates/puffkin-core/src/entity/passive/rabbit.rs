@@ -24,7 +24,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
 
-use crate::block::blocks::plant::crop::MAX_AGE;
+use crate::block::common::crop::MAX_AGE;
 use crate::entity::ai::behavior::hunting::{self, Hunt};
 use crate::entity::ai::control::move_control::{MoveControl, Operation};
 use crate::entity::ai::control::{Control, MoveControlTrait};

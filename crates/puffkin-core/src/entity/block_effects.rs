@@ -1,5 +1,6 @@
 //! What the blocks on an entity's way do to it (vanilla `Entity.applyEffectsFromBlocks`).
 
+use crate::block::common::fire;
 use std::{
     mem::take,
     sync::{Arc, atomic::Ordering::Relaxed},
@@ -19,7 +20,7 @@ use puffkin_util::math::{
 use rustc_hash::FxHashSet;
 
 use super::{Entity, EntityBase};
-use crate::{block::blocks::fire::FireBlockBase, server::Server, world::World};
+use crate::{server::Server, world::World};
 
 /// How many moves of one tick are remembered. Older ones are joined.
 const MAX_MOVEMENTS_PER_TICK: usize = 100;
@@ -85,7 +86,7 @@ impl InsideBlockEffectType {
                 entity.freeze_for_ticks(caller, 1);
             }
             Self::ClearFreeze => entity.set_frozen_ticks(0),
-            Self::FireIgnite => FireBlockBase::fire_ignite(caller),
+            Self::FireIgnite => fire::fire_ignite(caller),
             Self::LavaIgnite => caller.set_on_fire_for(15.0),
             Self::Extinguish => entity.extinguish(),
         }

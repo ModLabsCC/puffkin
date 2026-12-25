@@ -5,7 +5,7 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 
 use super::{CopperGolemEntity, CopperGolemState};
-use crate::block::blocks::chests;
+use crate::block::common::chests;
 use crate::entity::EntityBase;
 use crate::entity::ai::brain::{
     Brain, BrainProvider, BrainState,

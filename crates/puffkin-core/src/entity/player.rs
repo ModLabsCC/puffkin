@@ -1,3 +1,5 @@
+use crate::block::common::anvil;
+use crate::block::common::bed;
 use crate::block::registry::BlockActionResult;
 use crate::world::portal::TeleportTransition;
 pub mod advancement;
@@ -378,9 +380,7 @@ use puffkin_world::cylindrical_chunk_iterator::Cylindrical;
 use puffkin_world::world::BlockFlags;
 
 use crate::block;
-use crate::block::blocks::bed::BedBlock;
-use crate::block::blocks::chests;
-use crate::block::blocks::straw_bed::StrawBedBlock;
+use crate::block::common::chests;
 use crate::block::viewer::update_container_viewers;
 use crate::command::context::command_source::CommandSource;
 use crate::command::node::dispatcher::CommandDispatcher;
@@ -1672,7 +1672,7 @@ impl Player {
         );
         let inventory = self.ender_chest_inventory();
         self.open_handled_screen(
-            &crate::block::blocks::ender_chest::EnderChestScreenFactory {
+            &crate::block::entities::ender_chest::EnderChestScreenFactory {
                 inventory: inventory.clone(),
                 tracker: None,
             },
@@ -2702,7 +2702,7 @@ impl Player {
             let facing = BedProperties::from_state_id(state_id)
                 .facing
                 .to_block_direction();
-            let position = BedBlock::find_stand_up_position(
+            let position = bed::find_stand_up_position(
                 &EntityType::PLAYER,
                 &world,
                 pos,
@@ -3010,12 +3010,12 @@ impl Player {
             let is_straw_bed = bed == &Block::STRAW_BED;
             if is_straw_bed || bed.has_tag(&tag::Block::MINECRAFT_BEDS) {
                 if is_straw_bed {
-                    StrawBedBlock::destroy_after_use(&world, bed_pos);
+                    bed::destroy_after_use(&world, bed_pos);
                 } else {
-                    BedBlock::set_occupied(false, &world, bed, &bed_pos, bed_state);
+                    bed::set_occupied(false, &world, bed, &bed_pos, bed_state);
                 }
                 if stand_up {
-                    BedBlock::stand_up(self.get_entity(), &world, &bed_pos, bed_state);
+                    bed::stand_up(self.get_entity(), &world, &bed_pos, bed_state);
                 }
             }
         }
@@ -3052,7 +3052,7 @@ impl Player {
         self.sleeping_bed_pos.load().is_some_and(|bed_pos| {
             let (bed, state) = self.world().get_block_and_state(&bed_pos);
             (bed == &Block::STRAW_BED || bed.has_tag(&tag::Block::MINECRAFT_BEDS))
-                && BedBlock::get_sleep_height(state).is_some()
+                && bed::get_sleep_height(state).is_some()
         })
     }
 
@@ -11619,9 +11619,7 @@ impl InventoryPlayer for Player {
             let block = puffkin_data::Block::from_state_id(state.id);
             if block.has_tag(&puffkin_data::tag::Block::MINECRAFT_ANVIL) {
                 if !self.has_infinite_materials() && self.get_entity().random.next_f32() < 0.12 {
-                    if let Some(new_state) =
-                        crate::block::blocks::anvil::AnvilBlock::damage(state.id)
-                    {
+                    if let Some(new_state) = anvil::damage(state.id) {
                         world.set_block_state(
                             &pos,
                             new_state,

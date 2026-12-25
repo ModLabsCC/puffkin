@@ -1,0 +1,1837 @@
+use puffkin_core::block::common::dispenser;
+use puffkin_core::entity::projectile::owner::ProjectileOwner;
+use puffkin_data::data_component_impl::DispenseBehaviorImpl;
+use puffkin_data::dispense_behavior::{DispenseBehaviorKind, ShootProjectile, behavior_kinds};
+use puffkin_util::random::RandomGenerator;
+use std::sync::Arc;
+use std::sync::Mutex;
+
+use crate::carved_pumpkin::can_spawn_golem;
+use crate::tnt::TNTBlock;
+use crate::wither_skull;
+use puffkin_core::block::common::rails::rails_tag_shape;
+use puffkin_core::block::common::redstone::block_receives_redstone_power;
+use puffkin_core::block::registry::BlockActionResult;
+use puffkin_core::block::{
+    BlockBehaviour, GetComparatorOutputArgs, GetScreenHandlerFactoryArgs, NormalUseArgs,
+    OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
+};
+use puffkin_core::command::facing_y_rot;
+use puffkin_core::entity::decoration::armor_stand::ArmorStandEntity;
+use puffkin_core::entity::mob::Mob;
+use puffkin_core::entity::mob::spawn::EntitySpawnReason;
+use puffkin_core::entity::mob::sulfur_cube::{SulfurCubeEntity, is_swallowable_item};
+use puffkin_core::entity::passive::abstract_horse::try_equip_dispenser_chest;
+use puffkin_core::entity::passive::armadillo::{ArmadilloEntity, BRUSH_DURABILITY_COST};
+use puffkin_core::entity::projectile::ThrownItemEntity;
+use puffkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
+use puffkin_core::entity::projectile::egg::EggEntity;
+use puffkin_core::entity::projectile::experience_bottle::ExperienceBottleEntity;
+use puffkin_core::entity::projectile::firework_rocket::FireworkRocketEntity;
+use puffkin_core::entity::projectile::ice_ball::IceBallEntity;
+use puffkin_core::entity::projectile::lingering_potion::LingeringPotionEntity;
+use puffkin_core::entity::projectile::small_fireball::SmallFireballEntity;
+use puffkin_core::entity::projectile::snowball::SnowballEntity;
+use puffkin_core::entity::projectile::splash_potion::SplashPotionEntity;
+use puffkin_core::entity::projectile::wind_charge::{WIND_CHARGE_GRAVITY, WindChargeEntity};
+use puffkin_core::entity::tnt::TNTEntity;
+use puffkin_core::entity::vehicle::boat::BoatEntity;
+use puffkin_core::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
+use puffkin_core::entity::{Entity, EntityBase};
+use puffkin_core::item::items::boat::BoatItem;
+use puffkin_core::item::items::bone_meal::BoneMealItem;
+use puffkin_core::item::items::bucket::{dispense_filled_bucket_at, try_pickup_fluid_at};
+use puffkin_core::item::items::honeycomb::try_wax_block;
+use puffkin_core::item::items::ignite::ignition::Ignition;
+use puffkin_core::item::items::spawn_egg::spawn_from_egg;
+use puffkin_core::plugin::api::events::block::block_shear_entity::BlockShearEntityEvent;
+use puffkin_core::world::World;
+
+use puffkin_core::block::entities::dispenser::DispenserBlockEntity;
+use puffkin_core::block::entities::hopper::HopperBlockEntity;
+use puffkin_data::block_properties::{
+    BeeNestLikeProperties, EndRodLikeProperties, Facing, RespawnAnchorLikeProperties,
+    SkeletonSkullLikeProperties,
+};
+use puffkin_data::data_component::DataComponent;
+use puffkin_data::data_component_impl::{EquippableImpl, IDSet, PotionContentsImpl};
+use puffkin_data::entity::{EntityType, entity_from_egg};
+use puffkin_data::fluid::Fluid;
+use puffkin_data::game_event::GameEvent;
+use puffkin_data::item::Item;
+use puffkin_data::item_stack::ItemStack;
+use puffkin_data::particle::Particle;
+use puffkin_data::potion::Potion;
+use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_data::tag::{self, Taggable};
+use puffkin_data::translation;
+use puffkin_data::world::WorldEvent;
+use puffkin_data::{Block, BlockStateId, FacingExt};
+use puffkin_inventory::Inventory;
+use puffkin_inventory::generic_container_screen_handler::create_generic_3x3;
+use puffkin_inventory::player::player_inventory::PlayerInventory;
+use puffkin_inventory::screen_handler::{
+    InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler,
+};
+use puffkin_macros::puffkin_block;
+use puffkin_util::math::boundingbox::{BoundingBox, EntityDimensions};
+use puffkin_util::math::position::BlockPos;
+use puffkin_util::math::vector3::Vector3;
+use puffkin_util::text::TextComponent;
+use puffkin_world::tick::TickPriority;
+use puffkin_world::world::BlockFlags;
+
+struct DispenserScreenFactory(Arc<dyn Inventory>);
+
+impl ScreenHandlerFactory for DispenserScreenFactory {
+    fn create_screen_handler(
+        &self,
+        sync_id: u8,
+        player_inventory: &Arc<PlayerInventory>,
+        player: &dyn InventoryPlayer,
+    ) -> Option<SharedScreenHandler> {
+        let handler = create_generic_3x3(sync_id, player_inventory, self.0.clone(), player);
+        let screen_handler_arc = Arc::new(Mutex::new(handler));
+
+        Some(screen_handler_arc as SharedScreenHandler)
+    }
+
+    fn get_display_name(&self) -> TextComponent {
+        puffkin_macros::translate_cross!(
+            translation::java::CONTAINER_DISPENSER,
+            translation::bedrock::CONTAINER_DISPENSER
+        )
+    }
+}
+
+#[puffkin_block("minecraft:dispenser")]
+pub struct DispenserBlock;
+
+type DispenserLikeProperties = puffkin_data::block_properties::DispenserLikeProperties;
+
+struct DispenseContext<'a> {
+    world: &'a Arc<World>,
+    position: &'a BlockPos,
+    facing: Facing,
+}
+
+const fn to_data3d(facing: Facing) -> i32 {
+    match facing {
+        Facing::North => 2,
+        Facing::East => 5,
+        Facing::South => 3,
+        Facing::West => 4,
+        Facing::Up => 1,
+        Facing::Down => 0,
+    }
+}
+
+const fn to_rotation16(facing: Facing) -> u8 {
+    match facing {
+        Facing::South | Facing::Up | Facing::Down => 0,
+        Facing::West => 4,
+        Facing::North => 8,
+        Facing::East => 12,
+    }
+}
+
+fn is_allowed_entity(
+    allowed: Option<&IDSet<EntityType>>,
+    entity_type: &'static EntityType,
+) -> bool {
+    match allowed {
+        None => true,
+        Some(IDSet::Tag(tag)) => entity_type.is_tagged_with(tag).unwrap_or(false),
+        Some(IDSet::IDs(types)) => types.contains(&entity_type),
+    }
+}
+
+fn water_bottle() -> ItemStack {
+    ItemStack::new_with_component(
+        1,
+        &Item::POTION,
+        vec![(
+            DataComponent::PotionContents,
+            Some(Box::new(PotionContentsImpl {
+                potion_id: Some(i32::from(Potion::WATER.id)),
+                custom_color: None,
+                custom_effects: Vec::new(),
+                custom_name: None,
+            }) as Box<_>),
+        )],
+    )
+}
+
+fn is_water_bottle(stack: &ItemStack) -> bool {
+    stack.item.id == Item::POTION.id
+        && stack
+            .get_data_component::<PotionContentsImpl>()
+            .and_then(|contents| contents.potion_id)
+            == Some(i32::from(Potion::WATER.id))
+}
+
+impl BlockBehaviour for DispenserBlock {
+    fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
+        if let Some(factory) = self.get_screen_handler_factory(GetScreenHandlerFactoryArgs {
+            server: args.server,
+            world: args.world,
+            block: args.block,
+            position: args.position,
+            player: args.player,
+        }) {
+            args.player.increment_stat(
+                puffkin_data::statistic::StatisticCategory::Custom,
+                puffkin_data::statistic::CustomStatistic::InspectDispenser as i32,
+                1,
+            );
+            args.player
+                .open_handled_screen(factory.as_ref(), Some(*args.position));
+        }
+        BlockActionResult::Success
+    }
+
+    fn get_screen_handler_factory(
+        &self,
+        args: GetScreenHandlerFactoryArgs<'_>,
+    ) -> Option<Box<dyn ScreenHandlerFactory>> {
+        let block_entity = args.world.get_block_entity(args.position)?;
+        let inventory = block_entity.get_inventory()?;
+        Some(Box::new(DispenserScreenFactory(inventory)))
+    }
+
+    fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
+        let mut props = DispenserLikeProperties::default(args.block);
+        props.facing = args.player.get_entity().get_facing().opposite();
+        props.to_state_id(args.block)
+    }
+
+    fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
+        let powered = block_receives_redstone_power(args.world, args.position)
+            || block_receives_redstone_power(args.world, &args.position.up());
+
+        let state_id = args.world.get_block_state(args.position).id;
+        let mut props = DispenserLikeProperties::from_state_id(state_id);
+
+        if powered == props.triggered {
+            return;
+        }
+        let Some(powered) = crate::redstone::fire_block_redstone_event(
+            args.world,
+            *args.position,
+            state_id,
+            props.triggered,
+            powered,
+        ) else {
+            return;
+        };
+
+        if powered && !props.triggered {
+            props.triggered = true;
+            if args
+                .world
+                .set_block_state_if(
+                    args.position,
+                    props.to_state_id(args.block),
+                    BlockFlags::NOTIFY_LISTENERS,
+                    |current| current == state_id,
+                )
+                .is_some()
+            {
+                args.world
+                    .schedule_block_tick(args.block, *args.position, 4, TickPriority::Normal);
+            }
+        } else if !powered && props.triggered {
+            props.triggered = false;
+            args.world.set_block_state_if(
+                args.position,
+                props.to_state_id(args.block),
+                BlockFlags::NOTIFY_LISTENERS,
+                |current| current == state_id,
+            );
+        }
+    }
+
+    fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
+        let (_block, state) = args.world.get_block_and_state(args.position);
+        if let Some(block_entity) = args.world.get_block_entity(args.position) {
+            let Some(dispenser) = block_entity.as_any().downcast_ref::<DispenserBlockEntity>()
+            else {
+                return;
+            };
+
+            if let Some((slot_index, mut item)) = dispenser.get_random_slot(args.world.random()) {
+                let props = DispenserLikeProperties::from_state_id(state.id);
+                let ctx = DispenseContext {
+                    world: args.world,
+                    position: args.position,
+                    facing: props.facing,
+                };
+                Self::dispense(&ctx, dispenser, &mut item);
+                dispenser.set_stack(slot_index, item);
+            } else {
+                args.world
+                    .sync_world_event(WorldEvent::SoundDispenserFail, *args.position, 0);
+                args.world.emit_game_event(
+                    GameEvent::BlockActivate.name(),
+                    args.position.to_centered_f64(),
+                );
+            }
+        }
+    }
+
+    fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {
+        puffkin_core::block::container_comparator_output(&args)
+    }
+}
+
+const DEFAULT_LAUNCH_VOLUME: f32 = 1.0;
+const DEFAULT_LAUNCH_PITCH: f32 = 1.2;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DispenseResult {
+    Success,
+    Failure,
+    StoppingFailure,
+}
+
+impl From<bool> for DispenseResult {
+    fn from(success: bool) -> Self {
+        if success {
+            Self::Success
+        } else {
+            Self::Failure
+        }
+    }
+}
+
+impl DispenserBlock {
+    fn dispense(ctx: &DispenseContext<'_>, dispenser: &DispenserBlockEntity, item: &mut ItemStack) {
+        let mut event =
+            puffkin_core::plugin::api::events::block::block_dispense::BlockDispenseEvent::new(
+                *ctx.position,
+                item.item.registry_key.to_string(),
+            );
+        if let Some(server) = ctx.world.server.upgrade() {
+            event = server.plugin_manager.fire_blocking(&server, event);
+        }
+        if event.cancelled {
+            ctx.world
+                .sync_world_event(WorldEvent::SoundDispenserFail, *ctx.position, 0);
+            return;
+        }
+
+        Self::run_behaviors(ctx, dispenser, item);
+    }
+
+    fn run_behaviors(
+        ctx: &DispenseContext<'_>,
+        dispenser: &DispenserBlockEntity,
+        item: &mut ItemStack,
+    ) {
+        let kinds = item
+            .get_data_component::<DispenseBehaviorImpl>()
+            .and_then(|behavior| behavior_kinds(&behavior.behavior))
+            .unwrap_or(&[]);
+        let shoot_config = dispenser::shoot_config(item);
+        for &kind in kinds {
+            let result = Self::execute(kind, ctx, dispenser, item);
+            if result == DispenseResult::Failure {
+                continue;
+            }
+            if kind == DispenseBehaviorKind::InsertIntoContainer {
+                return;
+            }
+            Self::play_animation(ctx);
+            if result == DispenseResult::Success {
+                Self::play_success_sound(kind, ctx, shoot_config);
+            } else {
+                Self::play_default_sound(ctx, WorldEvent::SoundDispenserFail);
+            }
+            return;
+        }
+        Self::play_default_sound(ctx, WorldEvent::SoundDispenserFail);
+        Self::play_animation(ctx);
+    }
+
+    fn execute(
+        kind: DispenseBehaviorKind,
+        ctx: &DispenseContext<'_>,
+        dispenser: &DispenserBlockEntity,
+        item: &mut ItemStack,
+    ) -> DispenseResult {
+        match kind {
+            DispenseBehaviorKind::EquipSulfurCube => {
+                (is_swallowable_item(item) && Self::dispense_sulfur_cube_block(ctx, item)).into()
+            }
+            DispenseBehaviorKind::Equip => Self::dispense_equipment(ctx, item).into(),
+            DispenseBehaviorKind::ChargeRespawnAnchor => {
+                match Self::dispense_glowstone(ctx, item) {
+                    Some(true) => DispenseResult::Success,
+                    Some(false) => DispenseResult::StoppingFailure,
+                    None => DispenseResult::Failure,
+                }
+            }
+            DispenseBehaviorKind::ConvertToMud => {
+                (is_water_bottle(item) && Self::dispense_water_bottle(ctx, dispenser, item)).into()
+            }
+            DispenseBehaviorKind::DropItem => {
+                Self::drop_item(ctx, item);
+                DispenseResult::Success
+            }
+            DispenseBehaviorKind::ShootProjectile => {
+                Self::try_dispense_projectile(ctx, item).into()
+            }
+            DispenseBehaviorKind::PlaceBoat => Self::dispense_boat(ctx, item).into(),
+            DispenseBehaviorKind::PlaceMinecart => MinecartType::from_item(item.item)
+                .is_some_and(|kind| Self::dispense_minecart(ctx, item, kind))
+                .into(),
+            DispenseBehaviorKind::PlaceArmorStand => {
+                Self::dispense_armor_stand(ctx, item);
+                DispenseResult::Success
+            }
+            DispenseBehaviorKind::SpawnTnt => Self::dispense_tnt(ctx, item).into(),
+            DispenseBehaviorKind::FillBucket => {
+                Self::dispense_empty_bucket(ctx, dispenser, item).into()
+            }
+            DispenseBehaviorKind::EmptyBucket => {
+                Self::dispense_filled_bucket(ctx, dispenser, item).into()
+            }
+            DispenseBehaviorKind::Ignite => Self::dispense_flint_and_steel(ctx, item).into(),
+            DispenseBehaviorKind::GrowPlant => Self::dispense_bone_meal(ctx, item).into(),
+            DispenseBehaviorKind::BrushArmadillo => Self::dispense_brush(ctx, item).into(),
+            DispenseBehaviorKind::EquipChest => Self::dispense_chest(ctx, item).into(),
+            DispenseBehaviorKind::TransformBlock => Self::dispense_honeycomb(ctx, item).into(),
+            DispenseBehaviorKind::SpawnMob => {
+                (puffkin_core::item::items::spawn_egg::entity_type_from_spawn_egg_stack(item)
+                    .is_some()
+                    && entity_from_egg(item.item.id).is_some()
+                    && Self::dispense_spawn_egg(ctx, item))
+                .into()
+            }
+            DispenseBehaviorKind::Shear => Self::dispense_shears(ctx, item).into(),
+            DispenseBehaviorKind::FillBottle => {
+                Self::dispense_glass_bottle(ctx, dispenser, item).into()
+            }
+            DispenseBehaviorKind::SpawnGolemFromCarvedPumpkin => {
+                Self::dispense_mob_head(ctx, item, &Block::CARVED_PUMPKIN).into()
+            }
+            DispenseBehaviorKind::SpawnWitherFromWitherSkeletonSkull => {
+                Self::dispense_mob_head(ctx, item, &Block::WITHER_SKELETON_SKULL).into()
+            }
+            DispenseBehaviorKind::PlaceBlock => Self::dispense_shulker_box(ctx, item).into(),
+            DispenseBehaviorKind::InsertIntoContainer => {
+                Self::insert_into_container(ctx, dispenser, item)
+            }
+        }
+    }
+
+    fn play_success_sound(
+        kind: DispenseBehaviorKind,
+        ctx: &DispenseContext<'_>,
+        shoot_config: &ShootProjectile,
+    ) {
+        match kind {
+            DispenseBehaviorKind::ShootProjectile => Self::play_launch_sound(ctx, shoot_config),
+            DispenseBehaviorKind::Ignite => {
+                let pitch = ctx.world.random().next_f32() * 0.4 + 0.8;
+                ctx.world.play_sound_fine(
+                    Sound::ItemFlintandsteelUse,
+                    SoundCategory::Blocks,
+                    &Self::target_position(ctx).to_centered_f64(),
+                    1.0,
+                    pitch,
+                );
+            }
+            DispenseBehaviorKind::FillBottle => Self::play_fill_bottle_success(ctx),
+            _ => Self::play_default_sound(ctx, WorldEvent::SoundDispenserDispense),
+        }
+    }
+
+    fn insert_into_container(
+        ctx: &DispenseContext<'_>,
+        dispenser: &DispenserBlockEntity,
+        item: &mut ItemStack,
+    ) -> DispenseResult {
+        let Some(container) =
+            HopperBlockEntity::get_container_at(ctx.world, &Self::target_position(ctx))
+        else {
+            return DispenseResult::Failure;
+        };
+        let remaining = HopperBlockEntity::add_item(
+            Some(dispenser),
+            container.as_ref(),
+            item.copy_with_count(1),
+            Some(ctx.facing.to_block_direction().opposite()),
+        );
+        if !remaining.is_empty() {
+            return DispenseResult::StoppingFailure;
+        }
+        item.decrement(1);
+        DispenseResult::Success
+    }
+
+    fn try_dispense_projectile(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let id = item.item.id;
+        if id == Item::ARROW.id || id == Item::TIPPED_ARROW.id || id == Item::SPECTRAL_ARROW.id {
+            Self::fire_arrow(ctx, item);
+        } else if id == Item::SNOWBALL.id {
+            Self::dispense_snowball(ctx, item);
+        } else if id == Item::ICE_BALL.id {
+            Self::dispense_ice_ball(ctx, item);
+        } else if id == Item::EGG.id || id == Item::BLUE_EGG.id || id == Item::BROWN_EGG.id {
+            Self::dispense_egg(ctx, item);
+        } else if id == Item::SPLASH_POTION.id {
+            Self::dispense_splash_potion(ctx, item);
+        } else if id == Item::LINGERING_POTION.id {
+            Self::dispense_lingering_potion(ctx, item);
+        } else if id == Item::FIRE_CHARGE.id {
+            Self::dispense_fire_charge(ctx, item);
+        } else if id == Item::WIND_CHARGE.id {
+            Self::dispense_wind_charge(ctx, item);
+        } else if id == Item::FIREWORK_ROCKET.id {
+            Self::dispense_firework_rocket(ctx, item);
+        } else if id == Item::EXPERIENCE_BOTTLE.id {
+            Self::dispense_experience_bottle(ctx, item);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    fn dispense_position(ctx: &DispenseContext<'_>, config: &ShootProjectile) -> Vector3<f64> {
+        let [x, y, z] = config.offset;
+        let facing = dispenser::to_normal(ctx.facing);
+        ctx.position.to_centered_f64().add(&Vector3::new(
+            config.scale * facing.x + x,
+            config.scale * facing.y + y,
+            config.scale * facing.z + z,
+        ))
+    }
+
+    fn launch_thrown(
+        ctx: &DispenseContext<'_>,
+        thrown: &ThrownItemEntity,
+        config: &ShootProjectile,
+    ) {
+        let facing = dispenser::to_normal(ctx.facing);
+        thrown.set_velocity(
+            facing.x,
+            facing.y,
+            facing.z,
+            f64::from(config.power),
+            f64::from(config.uncertainty),
+        );
+    }
+
+    fn play_launch_sound(ctx: &DispenseContext<'_>, config: &ShootProjectile) {
+        let position = ctx
+            .position
+            .to_centered_f64()
+            .add(&(dispenser::to_normal(ctx.facing) * 0.5));
+        let mut random = RandomGenerator::Shared(ctx.world.random().clone());
+        let (sound, volume, pitch) = config.sound.as_ref().map_or(
+            (
+                Sound::BlockDispenserLaunch,
+                DEFAULT_LAUNCH_VOLUME,
+                DEFAULT_LAUNCH_PITCH,
+            ),
+            |sound| {
+                (
+                    sound.sound,
+                    sound.volume.get(&mut random),
+                    sound.pitch.get(&mut random),
+                )
+            },
+        );
+        ctx.world
+            .play_sound_fine(sound, SoundCategory::Blocks, &position, volume, pitch);
+    }
+
+    fn play_default_sound(ctx: &DispenseContext<'_>, sound_event: WorldEvent) {
+        ctx.world.sync_world_event(sound_event, *ctx.position, 0);
+    }
+
+    fn play_animation(ctx: &DispenseContext<'_>) {
+        ctx.world.sync_world_event(
+            WorldEvent::ParticlesShootSmoke,
+            *ctx.position,
+            to_data3d(ctx.facing),
+        );
+    }
+
+    fn fire_arrow(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let projectile = item.split(1);
+
+        let facing = dispenser::to_normal(ctx.facing);
+        let arrow_entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            ArrowEntity::entity_type_for_item(projectile.item),
+        );
+        let arrow =
+            ArrowEntity::new_with_item(arrow_entity, None, &projectile, ArrowPickup::Allowed);
+        // `ArrowItem.asProjectile` allows survival pickup even when spawned from an intangible stack.
+        arrow.pickup.store(ArrowPickup::Allowed);
+        arrow.apply_on_projectile_spawned(&projectile);
+
+        arrow.set_velocity(
+            facing.x,
+            facing.y,
+            facing.z,
+            f64::from(config.power),
+            f64::from(config.uncertainty),
+        );
+
+        ctx.world.spawn_entity(Arc::new(arrow));
+    }
+
+    fn target_position(ctx: &DispenseContext<'_>) -> BlockPos {
+        let facing = dispenser::to_normal(ctx.facing);
+        ctx.position.offset(Vector3::new(
+            facing.x as i32,
+            facing.y as i32,
+            facing.z as i32,
+        ))
+    }
+
+    fn has_room_for(
+        ctx: &DispenseContext<'_>,
+        spawn_pos: Vector3<f64>,
+        size: &EntityDimensions,
+    ) -> bool {
+        let bounding_box = BoundingBox::new_from_pos(spawn_pos.x, spawn_pos.y, spawn_pos.z, size);
+        ctx.world.is_space_empty(bounding_box)
+            && ctx.world.get_entities_at_box(&bounding_box).is_empty()
+    }
+
+    fn dispense_boat(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let target = Self::target_position(ctx);
+        let is_water = |id: u16| Fluid::same_fluid_type(id, Fluid::WATER.id);
+
+        let spawn_pos = if is_water(ctx.world.get_fluid(&target).id) {
+            target.to_f64()
+        } else if ctx.world.get_block_state(&target).is_air()
+            && is_water(ctx.world.get_fluid(&target.down()).id)
+        {
+            target.down().to_f64()
+        } else {
+            return false;
+        };
+
+        let entity_type = BoatItem::item_to_entity(item.item);
+        let dimensions = EntityDimensions::new(
+            entity_type.dimension[0],
+            entity_type.dimension[1],
+            entity_type.eye_height,
+        );
+        if !Self::has_room_for(ctx, spawn_pos, &dimensions) {
+            return false;
+        }
+
+        let dispensed = item.split(1);
+        let entity = Entity::new(ctx.world.clone(), spawn_pos, entity_type);
+        entity.set_rotation(facing_y_rot(ctx.facing), 0.0);
+        let boat = Arc::new(BoatEntity::new(entity));
+        puffkin_core::item::items::spawn_egg::apply_entity_variant(&dispensed, boat.as_ref(), None);
+        ctx.world.spawn_entity(boat);
+        true
+    }
+
+    fn dispense_armor_stand(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let target = Self::target_position(ctx);
+        let spawn_pos = target.to_f64();
+        let dimensions = EntityDimensions::new(
+            EntityType::ARMOR_STAND.dimension[0],
+            EntityType::ARMOR_STAND.dimension[1],
+            EntityType::ARMOR_STAND.eye_height,
+        );
+        if !Self::has_room_for(ctx, spawn_pos, &dimensions) {
+            return;
+        }
+
+        let dispensed = item.split(1);
+        let entity = Entity::new(ctx.world.clone(), spawn_pos, &EntityType::ARMOR_STAND);
+        let armor_stand = Arc::new(ArmorStandEntity::new(entity));
+        armor_stand
+            .get_entity()
+            .set_rotation(facing_y_rot(ctx.facing), 0.0);
+        puffkin_core::item::items::spawn_egg::apply_entity_variant(
+            &dispensed,
+            armor_stand.as_ref(),
+            None,
+        );
+        ctx.world.spawn_entity(armor_stand);
+        ctx.world.play_sound_fine(
+            Sound::EntityArmorStandPlace,
+            SoundCategory::Blocks,
+            &spawn_pos,
+            0.75,
+            0.8,
+        );
+    }
+
+    fn dispense_sulfur_cube_block(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let target_box = BoundingBox::from_block(&Self::target_position(ctx));
+        for entity in ctx.world.get_entities_at_box(&target_box) {
+            let Some(sulfur_cube) = entity.cast_any().downcast_ref::<SulfurCubeEntity>() else {
+                continue;
+            };
+            if sulfur_cube.equip_item(item) {
+                item.decrement(1);
+                return true;
+            }
+        }
+        false
+    }
+
+    fn dispense_tnt(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        if !ctx.world.level_info.load().game_rules.tnt_explodes {
+            return false;
+        }
+
+        let _ = item.split(1);
+        let target = Self::target_position(ctx);
+
+        let tnt = TNTEntity::primed(ctx.world, &target, TNTEntity::DEFAULT_FUSE, None);
+        let spawn_pos = tnt.get_entity().pos.load();
+        ctx.world.spawn_entity(tnt);
+        ctx.world
+            .play_sound(Sound::EntityTntPrimed, SoundCategory::Blocks, &spawn_pos);
+        ctx.world
+            .emit_game_event(GameEvent::EntityPlace.name(), target.to_centered_f64());
+        true
+    }
+
+    fn dispense_spawn_egg(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let Some(entity_type) =
+            puffkin_core::item::items::spawn_egg::entity_type_from_spawn_egg_stack(item)
+        else {
+            return false;
+        };
+
+        let spawn_pos = Self::target_position(ctx).to_f64();
+
+        if !spawn_from_egg(
+            item,
+            entity_type,
+            spawn_pos,
+            ctx.world,
+            EntitySpawnReason::Dispenser,
+            None,
+        ) {
+            return false;
+        }
+        item.decrement(1);
+        true
+    }
+
+    fn dispense_snowball(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let projectile = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::SNOWBALL,
+        );
+        let snowball = SnowballEntity::new(entity);
+        snowball.set_item_stack(projectile);
+        Self::launch_thrown(ctx, &snowball.thrown, config);
+        ctx.world.spawn_entity(Arc::new(snowball));
+    }
+
+    fn dispense_ice_ball(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let projectile = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::ICE_BALL,
+        );
+        let ice_ball = IceBallEntity::new(entity);
+        ice_ball.set_item_stack(projectile);
+        Self::launch_thrown(ctx, &ice_ball.thrown, config);
+        ctx.world.spawn_entity(Arc::new(ice_ball));
+    }
+
+    fn dispense_egg(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let projectile = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::EGG,
+        );
+        let egg = EggEntity::new(entity);
+        egg.set_item_stack(projectile);
+        Self::launch_thrown(ctx, &egg.thrown, config);
+        ctx.world.spawn_entity(Arc::new(egg));
+    }
+
+    fn dispense_splash_potion(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let projectile = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::SPLASH_POTION,
+        );
+        let potion = SplashPotionEntity::new(entity);
+        potion.set_item_stack(projectile);
+        Self::launch_thrown(ctx, &potion.thrown, config);
+        ctx.world.spawn_entity(Arc::new(potion));
+    }
+
+    fn dispense_lingering_potion(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let projectile = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::LINGERING_POTION,
+        );
+        let potion = LingeringPotionEntity::new(entity);
+        potion.set_item_stack(projectile);
+        Self::launch_thrown(ctx, &potion.thrown, config);
+        ctx.world.spawn_entity(Arc::new(potion));
+    }
+
+    fn dispense_fire_charge(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let _ = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::SMALL_FIREBALL,
+        );
+        let fireball = SmallFireballEntity::new(entity);
+        let facing = dispenser::to_normal(ctx.facing);
+        let random = ctx.world.random();
+        let dir = Vector3::new(
+            random.next_triangular(facing.x, 0.114_850_000_000_000_01),
+            random.next_triangular(facing.y, 0.114_850_000_000_000_01),
+            random.next_triangular(facing.z, 0.114_850_000_000_000_01),
+        )
+        .normalize();
+        fireball.thrown.assign_directional_movement(dir);
+        ctx.world.spawn_entity(Arc::new(fireball));
+    }
+
+    fn dispense_wind_charge(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let _ = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::WIND_CHARGE,
+        );
+        let thrown = ThrownItemEntity {
+            entity,
+            owner: ProjectileOwner::none(),
+            gravity: WIND_CHARGE_GRAVITY,
+        };
+        // `WindChargeItem.asProjectile` rolls a direction (six `nextDouble`) that `shoot` replaces.
+        ctx.world.random().skip(12);
+        Self::launch_thrown(ctx, &thrown, config);
+        ctx.world
+            .spawn_entity(Arc::new(WindChargeEntity::new_normal(thrown)));
+    }
+
+    fn dispense_firework_rocket(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let launched_stack = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::FIREWORK_ROCKET,
+        );
+        let rocket = FireworkRocketEntity::new_with_stack(entity, launched_stack);
+        rocket.set_shot_at_angle(true);
+        Self::launch_thrown(ctx, &rocket.entity, config);
+        ctx.world.spawn_entity(Arc::new(rocket));
+    }
+
+    fn dispense_empty_bucket(
+        ctx: &DispenseContext<'_>,
+        dispenser: &DispenserBlockEntity,
+        item: &mut ItemStack,
+    ) -> bool {
+        let front = Self::target_position(ctx);
+        let Some(filled) = try_pickup_fluid_at(ctx.world, front) else {
+            return false;
+        };
+
+        Self::consume_with_remainder(ctx, dispenser, item, ItemStack::new(1, filled));
+        true
+    }
+
+    /// Places `stack` into the first empty slot, returning it back if every slot is occupied.
+    /// The slot currently being dispensed from still holds its pre-dispense stack, so it is
+    /// never considered free.
+    fn add_to_first_free_slot(
+        dispenser: &DispenserBlockEntity,
+        stack: ItemStack,
+    ) -> Option<ItemStack> {
+        let mut items = dispenser
+            .items
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for slot in items.iter_mut() {
+            if slot.is_empty() {
+                *slot = stack;
+                dispenser.mark_dirty();
+                return None;
+            }
+        }
+        Some(stack)
+    }
+
+    fn dispense_filled_bucket(
+        ctx: &DispenseContext<'_>,
+        dispenser: &DispenserBlockEntity,
+        item: &mut ItemStack,
+    ) -> bool {
+        if !dispense_filled_bucket_at(
+            ctx.world,
+            *ctx.position,
+            ctx.facing.to_block_direction(),
+            item,
+        ) {
+            return false;
+        }
+        Self::consume_with_remainder(ctx, dispenser, item, ItemStack::new(1, &Item::BUCKET));
+        true
+    }
+
+    fn try_ignite_explosive_entities(world: &Arc<World>, pos: &BlockPos) -> bool {
+        let target_box = BoundingBox::from_block(pos);
+        for entity in world.get_entities_at_box(&target_box) {
+            let Some(sulfur_cube) = entity.cast_any().downcast_ref::<SulfurCubeEntity>() else {
+                continue;
+            };
+            if sulfur_cube.can_explode() {
+                sulfur_cube.prime_time(false);
+                return true;
+            }
+        }
+        false
+    }
+
+    fn dispense_flint_and_steel(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let front = Self::target_position(ctx);
+        let front_block = ctx.world.get_block(&front);
+
+        let ignited = if Self::try_ignite_explosive_entities(ctx.world, &front) {
+            true
+        } else if front_block == &Block::TNT {
+            TNTBlock::prime(ctx.world, &front)
+        } else {
+            Ignition::ignite_block(
+                |world: Arc<World>, pos: BlockPos, new_state_id: BlockStateId| {
+                    world.set_block_state(&pos, new_state_id, BlockFlags::NOTIFY_ALL);
+                },
+                ctx.world,
+                front,
+                front,
+                front_block,
+                ctx.facing.to_block_direction(),
+            )
+        };
+
+        if ignited {
+            // `damage_item` already consumes the tool from the stack when it breaks.
+            let _ = item.damage_item(1, ctx.world.random());
+        }
+        ignited
+    }
+
+    fn dispense_bone_meal(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let target = Self::target_position(ctx);
+        if !BoneMealItem::grow_crop(item, ctx.world, &target)
+            && !BoneMealItem::grow_water_plant(item, ctx.world, &target, None)
+        {
+            return false;
+        }
+        ctx.world
+            .sync_world_event(WorldEvent::ParticlesAndSoundPlantGrowth, target, 15);
+        true
+    }
+
+    fn dispense_brush(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let target_box = BoundingBox::from_block(&Self::target_position(ctx));
+        for entity in ctx.world.get_entities_at_box(&target_box) {
+            if entity.is_spectator() {
+                continue;
+            }
+            let Some(armadillo) = entity.cast_any().downcast_ref::<ArmadilloEntity>() else {
+                continue;
+            };
+            if armadillo.brush_off_scute(None, item) {
+                let _ = item.damage_item(BRUSH_DURABILITY_COST, ctx.world.random());
+                return true;
+            }
+        }
+        false
+    }
+
+    fn dispense_chest(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let target = Self::target_position(ctx);
+        for entity in ctx
+            .world
+            .get_entities_at_box(&BoundingBox::from_block(&target))
+        {
+            if let Some(sound) = try_equip_dispenser_chest(entity.as_ref()) {
+                let random = ctx.world.random();
+                let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
+                ctx.world.play_sound_fine(
+                    sound,
+                    SoundCategory::Blocks,
+                    &target.to_centered_f64(),
+                    1.0,
+                    pitch,
+                );
+                item.decrement(1);
+                return true;
+            }
+        }
+        false
+    }
+
+    fn dispense_honeycomb(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let front = Self::target_position(ctx);
+        let front_block = ctx.world.get_block(&front);
+        if !try_wax_block(ctx.world, None, front, front_block) {
+            return false;
+        }
+        item.decrement(1);
+        true
+    }
+
+    /// Vanilla `MinecartDispenseItemBehavior.execute`.
+    fn dispense_minecart(
+        ctx: &DispenseContext<'_>,
+        item: &mut ItemStack,
+        kind: MinecartType,
+    ) -> bool {
+        let shape_at = |pos: &BlockPos| {
+            let (block, state_id) = ctx.world.get_block_and_state_id(pos);
+            rails_tag_shape(block, state_id)
+        };
+
+        let target = Self::target_position(ctx);
+        let height = if let Some(shape) = shape_at(&target) {
+            if shape.is_ascending() { 0.6 } else { 0.1 }
+        } else if ctx.world.get_block_state(&target).is_air()
+            && let Some(shape) = shape_at(&target.down())
+        {
+            if shape.is_ascending() && ctx.facing != Facing::Down {
+                -0.4
+            } else {
+                -0.9
+            }
+        } else {
+            return false;
+        };
+
+        let dispensed = item.split(1);
+        let normal = dispenser::to_normal(ctx.facing);
+        let center = ctx.position.to_centered_f64();
+        let spawn_pos = Vector3::new(
+            normal.x.mul_add(1.125, center.x),
+            f64::from(ctx.position.0.y) + normal.y + height,
+            normal.z.mul_add(1.125, center.z),
+        );
+
+        let minecart = Arc::new(AbstractMinecart::create(
+            ctx.world.clone(),
+            spawn_pos,
+            kind,
+            &dispensed,
+            None,
+        ));
+        ctx.world.spawn_entity(minecart);
+        true
+    }
+
+    fn dispense_shears(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        if !Self::shear_beehive(ctx, item) && !Self::shear_entity_in_front(ctx, item) {
+            return false;
+        }
+        // `damage_item` already consumes the tool from the stack when it breaks.
+        let _ = item.damage_item(1, ctx.world.random());
+        true
+    }
+
+    fn shear_beehive(ctx: &DispenseContext<'_>, tool: &ItemStack) -> bool {
+        const FULL_HONEY_LEVEL: u8 = 5;
+
+        let target = Self::target_position(ctx);
+        let (block, state_id) = ctx.world.get_block_and_state_id(&target);
+        if !block.has_tag(&tag::Block::MINECRAFT_BEEHIVES) {
+            return false;
+        }
+
+        let mut props = BeeNestLikeProperties::from_state_id(state_id);
+        if props.honey_level < FULL_HONEY_LEVEL {
+            return false;
+        }
+
+        ctx.world
+            .play_block_sound(Sound::BlockBeehiveShear, SoundCategory::Blocks, target);
+        if let Some(table) = ctx.world.get_loot_table("minecraft:harvest/beehive") {
+            let params = puffkin_core::world::loot::LootContextParameters {
+                world: Some(ctx.world),
+                position: Some(target.to_f64()),
+                block_state: Some(puffkin_data::BlockState::from_id(state_id)),
+                tool: Some(tool.clone()),
+                ..Default::default()
+            };
+            for stack in puffkin_core::world::loot::generate_loot_from_handle(&table, 0, &params) {
+                ctx.world.drop_stack(&target, stack);
+            }
+        }
+
+        props.honey_level = 0;
+        ctx.world
+            .set_block_state(&target, props.to_state_id(block), BlockFlags::NOTIFY_ALL);
+
+        true
+    }
+
+    fn shear_entity_in_front(ctx: &DispenseContext<'_>, tool: &ItemStack) -> bool {
+        let target = Self::target_position(ctx);
+        let target_box = BoundingBox::from_block(&target);
+
+        for entity in ctx.world.get_entities_at_box(&target_box) {
+            if entity.is_spectator() {
+                continue;
+            }
+
+            match entity
+                .get_entity()
+                .shear_off_all_leash_connections(entity.as_ref(), None)
+            {
+                Some(true) => return true,
+                Some(false) => continue,
+                None => {}
+            }
+
+            // Vanilla `LivingEntity.isAlive` also needs health left, so mobs in their death animation are skipped.
+            if !entity.get_entity().is_alive()
+                || entity
+                    .get_living_entity()
+                    .is_some_and(|living| living.health.load() <= 0.0)
+            {
+                continue;
+            }
+            let Some(shearable) = entity.get_mob().and_then(Mob::as_shearable) else {
+                continue;
+            };
+            if !shearable.ready_for_shearing() {
+                continue;
+            }
+
+            if let Some(server) = ctx.world.server.upgrade() {
+                let event = BlockShearEntityEvent::new(
+                    *ctx.position,
+                    ctx.world.clone(),
+                    entity.clone(),
+                    tool.clone(),
+                );
+                let event = server.plugin_manager.fire_blocking(&server, event);
+                if event.cancelled {
+                    continue;
+                }
+            }
+
+            if !shearable.shear(SoundCategory::Blocks, tool) {
+                continue;
+            }
+            ctx.world
+                .emit_game_event(GameEvent::Shear.name(), target.to_centered_f64());
+            return true;
+        }
+
+        false
+    }
+
+    fn dispense_glass_bottle(
+        ctx: &DispenseContext<'_>,
+        dispenser: &DispenserBlockEntity,
+        item: &mut ItemStack,
+    ) -> bool {
+        const FULL_HONEY_LEVEL: u8 = 5;
+
+        let target = Self::target_position(ctx);
+        let (block, state_id) = ctx.world.get_block_and_state_id(&target);
+
+        if block.has_tag(&tag::Block::MINECRAFT_BEEHIVES) {
+            let mut props = BeeNestLikeProperties::from_state_id(state_id);
+            if props.honey_level < FULL_HONEY_LEVEL {
+                return false;
+            }
+
+            props.honey_level = 0;
+            ctx.world
+                .set_block_state(&target, props.to_state_id(block), BlockFlags::NOTIFY_ALL);
+            Self::consume_with_remainder(
+                ctx,
+                dispenser,
+                item,
+                ItemStack::new(1, &Item::HONEY_BOTTLE),
+            );
+            return true;
+        }
+
+        let fluid = ctx.world.get_fluid(&target);
+        if fluid.matches_type(&Fluid::WATER) {
+            Self::consume_with_remainder(ctx, dispenser, item, water_bottle());
+            return true;
+        }
+
+        false
+    }
+
+    fn play_fill_bottle_success(ctx: &DispenseContext<'_>) {
+        let position = ctx
+            .position
+            .to_centered_f64()
+            .add(&(dispenser::to_normal(ctx.facing) * 0.5));
+        ctx.world.play_sound_fine(
+            Sound::ItemBottleFill,
+            SoundCategory::Blocks,
+            &position,
+            1.0,
+            1.0,
+        );
+    }
+
+    fn dispense_water_bottle(
+        ctx: &DispenseContext<'_>,
+        dispenser: &DispenserBlockEntity,
+        item: &mut ItemStack,
+    ) -> bool {
+        let target = Self::target_position(ctx);
+        if !ctx
+            .world
+            .get_block(&target)
+            .has_tag(&tag::Block::MINECRAFT_CONVERTIBLE_TO_MUD)
+        {
+            return false;
+        }
+
+        let random = ctx.world.random();
+        let pos = ctx.position.to_f64();
+        for _ in 0..5 {
+            ctx.world.spawn_particle(
+                pos.add_raw(random.next_f64(), 1.0, random.next_f64()),
+                Vector3::new(0.0, 0.0, 0.0),
+                1.0,
+                1,
+                Particle::Splash,
+            );
+        }
+        ctx.world
+            .play_block_sound(Sound::ItemBottleEmpty, SoundCategory::Blocks, *ctx.position);
+        ctx.world
+            .emit_game_event(GameEvent::FluidPlace.name(), ctx.position.to_centered_f64());
+        ctx.world
+            .set_block_state(&target, Block::MUD.default_state.id, BlockFlags::NOTIFY_ALL);
+
+        Self::consume_with_remainder(ctx, dispenser, item, ItemStack::new(1, &Item::GLASS_BOTTLE));
+        true
+    }
+
+    fn dispense_glowstone(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> Option<bool> {
+        const MAX_CHARGES: u8 = 4;
+
+        let target = Self::target_position(ctx);
+        let (block, state_id) = ctx.world.get_block_and_state_id(&target);
+        if block != &Block::RESPAWN_ANCHOR {
+            return None;
+        }
+
+        let mut props = RespawnAnchorLikeProperties::from_state_id(state_id);
+        if props.charges >= MAX_CHARGES {
+            return Some(false);
+        }
+
+        props.charges += 1;
+        let _ = item.split(1);
+        ctx.world
+            .set_block_state(&target, props.to_state_id(block), BlockFlags::NOTIFY_ALL);
+        ctx.world.play_block_sound(
+            Sound::BlockRespawnAnchorCharge,
+            SoundCategory::Blocks,
+            target,
+        );
+
+        Some(true)
+    }
+
+    fn dispense_experience_bottle(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let config = dispenser::shoot_config(item);
+        let projectile = item.split(1);
+        let entity = Entity::new(
+            ctx.world.clone(),
+            Self::dispense_position(ctx, config),
+            &EntityType::EXPERIENCE_BOTTLE,
+        );
+        let bottle = ExperienceBottleEntity::new(entity);
+        bottle.set_item_stack(projectile);
+        Self::launch_thrown(ctx, &bottle.thrown, config);
+        ctx.world.spawn_entity(Arc::new(bottle));
+    }
+
+    fn dispense_mob_head(
+        ctx: &DispenseContext<'_>,
+        item: &mut ItemStack,
+        block: &'static Block,
+    ) -> bool {
+        let target = Self::target_position(ctx);
+
+        let summons_mob = ctx.world.get_block_state(&target).is_air()
+            && if block == &Block::WITHER_SKELETON_SKULL {
+                item.item.id == Item::WITHER_SKELETON_SKULL.id
+                    && wither_skull::can_spawn_wither(ctx.world, &target)
+            } else {
+                can_spawn_golem(ctx.world, &target)
+            };
+
+        if !summons_mob {
+            return false;
+        }
+        let state_id = if block == &Block::WITHER_SKELETON_SKULL {
+            let mut props = SkeletonSkullLikeProperties::default(block);
+            props.rotation = to_rotation16(ctx.facing);
+            props.to_state_id(block)
+        } else {
+            block.default_state.id
+        };
+
+        ctx.world
+            .set_block_state(&target, state_id, BlockFlags::NOTIFY_ALL);
+        if block == &Block::WITHER_SKELETON_SKULL {
+            ctx.world
+                .emit_game_event(GameEvent::BlockPlace.name(), target.to_centered_f64());
+            wither_skull::check_spawn(ctx.world, &target);
+        }
+        let _ = item.split(1);
+        true
+    }
+
+    fn dispense_shulker_box(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let Some(block) = Block::from_item_id(item.item.id) else {
+            return false;
+        };
+
+        let target = Self::target_position(ctx);
+        if !ctx.world.get_block_state(&target).replaceable() {
+            return false;
+        }
+
+        let mut props = EndRodLikeProperties::default(block);
+        props.facing = if ctx.world.get_block_state(&target.down()).is_air() {
+            ctx.facing
+        } else {
+            Facing::Up
+        };
+
+        let placed = item.split(1);
+        ctx.world
+            .set_block_state(&target, props.to_state_id(block), BlockFlags::NOTIFY_ALL);
+        if let Some(block_entity) = ctx.world.get_block_entity(&target) {
+            block_entity.apply_item_components(&placed);
+        }
+
+        true
+    }
+
+    fn dispense_equipment(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
+        let (slot, allowed_entities) = {
+            let Some(equippable) = item.get_data_component::<EquippableImpl>() else {
+                return false;
+            };
+            if !equippable.dispensable {
+                return false;
+            }
+            (equippable.slot, equippable.allowed_entities.clone())
+        };
+
+        let target_box = BoundingBox::from_block(&Self::target_position(ctx));
+        let players = ctx
+            .world
+            .get_players_at_box(&target_box)
+            .into_iter()
+            .map(|player| player as Arc<dyn EntityBase>);
+
+        for entity in ctx
+            .world
+            .get_entities_at_box(&target_box)
+            .into_iter()
+            .chain(players)
+        {
+            let Some(living) = entity.get_living_entity() else {
+                continue;
+            };
+            if !living.is_alive()
+                || entity.is_spectator()
+                || !is_allowed_entity(allowed_entities.as_ref(), entity.get_entity().entity_type)
+                || entity.get_mob().is_some_and(|mob| {
+                    !mob.can_use_slot(slot) || !mob.can_dispenser_equip_into_slot(slot)
+                })
+            {
+                continue;
+            }
+
+            let mut equipment = living
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !equipment.get(slot).is_empty() {
+                continue;
+            }
+
+            let stack = item.split(1);
+            let previous = equipment.put(slot, stack.clone());
+            drop(equipment);
+
+            living.send_equipment_changes(&[(slot.clone(), stack.clone())]);
+            living.on_equip_item(slot, &previous, &stack);
+            if let Some(mob) = entity.get_mob() {
+                let mob_entity = mob.get_mob_entity();
+                mob_entity.set_guaranteed_drop(slot);
+                mob_entity
+                    .persistence_required
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+
+            return true;
+        }
+
+        false
+    }
+
+    fn consume_with_remainder(
+        ctx: &DispenseContext<'_>,
+        dispenser: &DispenserBlockEntity,
+        item: &mut ItemStack,
+        remainder: ItemStack,
+    ) {
+        item.decrement(1);
+        if item.is_empty() {
+            *item = remainder;
+        } else if let Some(rest) = Self::add_to_first_free_slot(dispenser, remainder) {
+            Self::eject_item(ctx, rest);
+        }
+    }
+
+    fn drop_item(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
+        let drop_item = item.split(1);
+        Self::eject_item(ctx, drop_item);
+    }
+
+    fn eject_item(ctx: &DispenseContext<'_>, stack: ItemStack) {
+        let facing = dispenser::to_normal(ctx.facing);
+        let position = ctx.position.to_centered_f64().add(&(facing * 0.7));
+        dispenser::spawn_item(ctx.world, stack, 6.0, ctx.facing, position, 40, |_, _| true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::world;
+    use puffkin_core::entity::ageable::AgeableMob;
+    use puffkin_core::entity::item::ItemEntity;
+    use puffkin_core::entity::mob::skeleton::bogged::BoggedSkeletonEntity;
+    use puffkin_core::entity::passive::abstract_horse::AbstractHorse;
+    use puffkin_core::entity::passive::copper_golem::CopperGolemEntity;
+    use puffkin_core::entity::passive::copper_golem::EQUIPMENT_SLOT_ANTENNA;
+    use puffkin_core::entity::passive::donkey::DonkeyEntity;
+    use puffkin_core::entity::passive::snow_golem::SnowGolemEntity;
+    use puffkin_core::entity::shearable::Shearable;
+    use puffkin_data::data_component_impl::SulfurCubeContentImpl;
+
+    #[tokio::test]
+    async fn dispenser_cuts_leash_connections_before_shearing_the_pumpkin()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let golem = SnowGolemEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(1.5, 64.0, 0.5),
+            &EntityType::SNOW_GOLEM,
+        ));
+        let holder = SnowGolemEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(8.5, 64.0, 0.5),
+            &EntityType::SNOW_GOLEM,
+        ));
+        let attached = SnowGolemEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(10.5, 64.0, 0.5),
+            &EntityType::SNOW_GOLEM,
+        ));
+        let outside = SnowGolemEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(17.9, 64.0, 0.5),
+            &EntityType::SNOW_GOLEM,
+        ));
+        world.spawn_entity(golem.clone());
+        world.spawn_entity(holder.clone());
+        world.spawn_entity(attached.clone());
+        world.spawn_entity(outside.clone());
+        golem
+            .get_entity()
+            .attach_leash(&(holder as Arc<dyn EntityBase>));
+        let golem_base: Arc<dyn EntityBase> = golem.clone();
+        attached.get_entity().attach_leash(&golem_base);
+        outside.get_entity().attach_leash(&golem_base);
+        let position = BlockPos::new(0, 64, 0);
+        let ctx = DispenseContext {
+            world: &world,
+            position: &position,
+            facing: Facing::East,
+        };
+        let mut shears = ItemStack::new(1, &Item::SHEARS);
+        DispenserBlock::dispense_shears(&ctx, &mut shears);
+        assert!(golem.has_pumpkin());
+        assert!(golem.get_entity().get_leash_holder().is_none());
+        assert!(attached.get_entity().get_leash_holder().is_none());
+        assert!(outside.get_entity().get_leash_holder().is_some());
+        assert_eq!(shears.get_damage(), 1);
+        let leads: usize = world
+            .entities
+            .load()
+            .iter()
+            .filter_map(|entity| entity.cast_any().downcast_ref::<ItemEntity>())
+            .map(|item| {
+                let stack = item.get_item_stack().lock().unwrap();
+                if stack.item == &Item::LEAD {
+                    usize::from(stack.item_count)
+                } else {
+                    0
+                }
+            })
+            .sum();
+        assert_eq!(leads, 2);
+        DispenserBlock::dispense_shears(&ctx, &mut shears);
+        assert!(!golem.has_pumpkin());
+        assert_eq!(shears.get_damage(), 2);
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn fire_dispenser(
+        world: &Arc<World>,
+        pos: BlockPos,
+        facing: Facing,
+        stack: ItemStack,
+    ) -> ItemStack {
+        let dispenser = DispenserBlockEntity::new(pos);
+        dispenser.set_stack(0, stack);
+        let mut dispensed = dispenser.get_stack(0);
+        let ctx = DispenseContext {
+            world,
+            position: &pos,
+            facing,
+        };
+        DispenserBlock::dispense(&ctx, &dispenser, &mut dispensed);
+        dispenser.set_stack(0, dispensed);
+        dispenser.get_stack(0)
+    }
+
+    #[tokio::test]
+    async fn dispenser_summons_a_sideways_wither_with_wall_skulls() -> TestResult {
+        use puffkin_core::entity::boss::wither::WitherEntity;
+        use puffkin_util::Difficulty;
+        use puffkin_world::chunk::ChunkData;
+
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let target = BlockPos::new(6, 64, 6);
+        world
+            .level
+            .loaded_chunks
+            .insert(target.chunk_position(), ChunkData::empty_sync(0, 0));
+        let base = target.add(0, 0, 2);
+        for x in -1..=1 {
+            world.set_block_state(
+                &target.add(x, 0, 1),
+                Block::SOUL_SOIL.default_state.id,
+                BlockFlags::empty(),
+            );
+            if x != 0 {
+                world.set_block_state(
+                    &target.add(x, 0, 0),
+                    Block::WITHER_SKELETON_WALL_SKULL.default_state.id,
+                    BlockFlags::empty(),
+                );
+            }
+        }
+        world.set_block_state(
+            &base,
+            Block::SOUL_SAND.default_state.id,
+            BlockFlags::empty(),
+        );
+        world.set_difficulty(Difficulty::Peaceful);
+        assert!(!wither_skull::can_spawn_wither(&world, &target));
+        world.set_difficulty(Difficulty::Normal);
+        let rest = fire_dispenser(
+            &world,
+            target.up(),
+            Facing::Down,
+            ItemStack::new(2, &Item::WITHER_SKELETON_SKULL),
+        );
+        assert_eq!(rest.item_count, 1);
+        assert!(world.get_block_state(&base).is_air());
+        let entities = world.entities.load();
+        let wither = entities
+            .iter()
+            .find_map(|entity| entity.cast_any().downcast_ref::<WitherEntity>())
+            .ok_or("missing wither")?;
+        assert_eq!(wither.get_invulnerable_ticks(), 220);
+        assert_eq!(
+            wither.get_entity().pos.load(),
+            base.to_f64().add_raw(0.0, 0.55, 0.0)
+        );
+        assert_eq!(wither.get_entity().yaw.load(), 90.0);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dispensed_armor_stand_faces_away_from_the_dispenser() -> TestResult {
+        use puffkin_world::chunk::ChunkData;
+
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let position = BlockPos::new(6, 64, 6);
+        world
+            .level
+            .loaded_chunks
+            .insert(position.chunk_position(), ChunkData::empty_sync(0, 0));
+        fire_dispenser(
+            &world,
+            position,
+            Facing::East,
+            ItemStack::new(1, &Item::ARMOR_STAND),
+        );
+        let entities = world.entities.load();
+        let armor_stand = entities.first().ok_or("missing armor stand")?;
+        assert_eq!(armor_stand.get_entity().yaw.load(), 270.0);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dispenser_sulfur_cube_swallows_tnt_primes_with_flint_and_shears() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let dispenser_pos = BlockPos::new(0, 64, 0);
+        let target_pos = BlockPos::new(0, 64, 1);
+
+        let cube = SulfurCubeEntity::new(Entity::new(
+            world.clone(),
+            target_pos.to_centered_f64(),
+            &EntityType::SULFUR_CUBE,
+        ));
+        cube.set_size(2, true);
+        world.spawn_entity(cube.clone());
+
+        // Dispensing TNT into an adult SulfurCube feeds TNT to the cube instead of spawning PrimedTnt
+        let remaining_tnt = fire_dispenser(
+            &world,
+            dispenser_pos,
+            Facing::South,
+            ItemStack::new(2, &Item::TNT),
+        );
+        assert_eq!(remaining_tnt.item_count, 1);
+        assert!(cube.has_body_item());
+        assert!(cube.can_explode());
+        let has_primed_tnt = world
+            .get_entities_at_box(&BoundingBox::from_block(&target_pos).expand_all(2.0))
+            .iter()
+            .any(|e| e.get_entity().entity_type == &EntityType::TNT);
+        assert!(!has_primed_tnt);
+
+        // Dispensing Shears ejects the body item from the SulfurCube and damages shears by 1
+        let remaining_shears = fire_dispenser(
+            &world,
+            dispenser_pos,
+            Facing::South,
+            ItemStack::new(1, &Item::SHEARS),
+        );
+        assert!(!cube.has_body_item());
+        assert_eq!(remaining_shears.get_damage(), 1);
+
+        // Dispensing TNT again and then Flint & Steel primes the SulfurCube
+        let _ = fire_dispenser(
+            &world,
+            dispenser_pos,
+            Facing::South,
+            ItemStack::new(1, &Item::TNT),
+        );
+        assert!(cube.can_explode());
+        let remaining_flint = fire_dispenser(
+            &world,
+            dispenser_pos,
+            Facing::South,
+            ItemStack::new(1, &Item::FLINT_AND_STEEL),
+        );
+        assert!(cube.is_primed());
+        assert_eq!(remaining_flint.get_damage(), 1);
+
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dispenser_shears_bogged_copper_golem_snow_golem_and_leash() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let dispenser_pos = BlockPos::new(10, 64, 0);
+        let target_pos = BlockPos::new(10, 64, 1);
+
+        let bogged = BoggedSkeletonEntity::new(Entity::new(
+            world.clone(),
+            target_pos.to_centered_f64(),
+            &EntityType::BOGGED,
+        ));
+        world.spawn_entity(bogged.clone());
+        assert!(!bogged.is_sheared());
+        let shears = fire_dispenser(
+            &world,
+            dispenser_pos,
+            Facing::South,
+            ItemStack::new(1, &Item::SHEARS),
+        );
+        assert!(bogged.is_sheared());
+        assert_eq!(shears.get_damage(), 1);
+        bogged.get_entity().remove();
+
+        let golem = CopperGolemEntity::new(Entity::new(
+            world.clone(),
+            target_pos.to_centered_f64(),
+            &EntityType::COPPER_GOLEM,
+        ));
+        golem
+            .mob_entity
+            .set_item_slot(&EQUIPMENT_SLOT_ANTENNA, ItemStack::new(1, &Item::POPPY));
+        world.spawn_entity(golem.clone());
+        assert!(golem.ready_for_shearing());
+        let shears = fire_dispenser(&world, dispenser_pos, Facing::South, shears);
+        assert!(!golem.ready_for_shearing());
+        assert_eq!(shears.get_damage(), 2);
+
+        // Leash golem to snow golem and verify shears snip the leash first before shearing pumpkin
+        let snow_golem = SnowGolemEntity::new(Entity::new(
+            world.clone(),
+            target_pos.to_centered_f64(),
+            &EntityType::SNOW_GOLEM,
+        ));
+        world.spawn_entity(snow_golem.clone());
+        snow_golem.get_entity().leash_to(golem.clone());
+        assert!(snow_golem.get_entity().is_leashed());
+
+        let shears = fire_dispenser(&world, dispenser_pos, Facing::South, shears);
+        assert!(!snow_golem.get_entity().is_leashed());
+        assert!(snow_golem.has_pumpkin());
+        assert_eq!(shears.get_damage(), 3);
+
+        let shears = fire_dispenser(&world, dispenser_pos, Facing::South, shears);
+        assert!(!snow_golem.has_pumpkin());
+        assert_eq!(shears.get_damage(), 4);
+
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dispenser_chest_brush_colored_eggs_and_sulfur_cube_bucket() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let dispenser_pos = BlockPos::new(20, 64, 0);
+        let target_pos = BlockPos::new(20, 64, 1);
+
+        // Tamed donkey receives chest from dispenser
+        let donkey = DonkeyEntity::new(Entity::new(
+            world.clone(),
+            target_pos.to_centered_f64(),
+            &EntityType::DONKEY,
+        ));
+        donkey.set_tamed(true);
+        world.spawn_entity(donkey.clone());
+        let remaining_chest = fire_dispenser(
+            &world,
+            dispenser_pos,
+            Facing::South,
+            ItemStack::new(2, &Item::CHEST),
+        );
+        assert!(donkey.has_chest());
+        assert_eq!(remaining_chest.item_count, 1);
+        donkey.get_entity().remove();
+
+        // Baby armadillo is skipped; adult armadillo is brushed and damages brush by 16
+        let baby_armadillo = ArmadilloEntity::new(Entity::new(
+            world.clone(),
+            target_pos.to_centered_f64(),
+            &EntityType::ARMADILLO,
+        ));
+        baby_armadillo.set_baby(true);
+        world.spawn_entity(baby_armadillo.clone());
+        let untouched_brush = fire_dispenser(
+            &world,
+            dispenser_pos,
+            Facing::South,
+            ItemStack::new(1, &Item::BRUSH),
+        );
+        assert_eq!(untouched_brush.get_damage(), 0);
+
+        let adult_armadillo = ArmadilloEntity::new(Entity::new(
+            world.clone(),
+            target_pos.to_centered_f64(),
+            &EntityType::ARMADILLO,
+        ));
+        world.spawn_entity(adult_armadillo.clone());
+        let used_brush = fire_dispenser(&world, dispenser_pos, Facing::South, untouched_brush);
+        assert_eq!(used_brush.get_damage(), 16);
+        baby_armadillo.get_entity().remove();
+        adult_armadillo.get_entity().remove();
+
+        // Blue egg launches EggEntity carrying Item::BLUE_EGG
+        let remaining_eggs = fire_dispenser(
+            &world,
+            dispenser_pos,
+            Facing::South,
+            ItemStack::new(2, &Item::BLUE_EGG),
+        );
+        assert_eq!(remaining_eggs.item_count, 1);
+        let launched_egg = world
+            .get_entities_at_box(&BoundingBox::from_block(&target_pos).expand_all(2.0))
+            .into_iter()
+            .find(|e| e.get_entity().entity_type == &EntityType::EGG);
+        assert!(launched_egg.is_some());
+
+        // Sulfur cube bucket spawns SulfurCube with stored body item and returns empty bucket
+        let mut bucket = ItemStack::new(1, &Item::SULFUR_CUBE_BUCKET);
+        bucket.set_data_component(SulfurCubeContentImpl {
+            item: ItemStack::new(1, &Item::TNT),
+        });
+        let result_bucket = fire_dispenser(&world, dispenser_pos, Facing::South, bucket);
+        assert_eq!(result_bucket.item.id, Item::BUCKET.id);
+        let spawned_cube = world
+            .get_entities_at_box(&BoundingBox::from_block(&target_pos).expand_all(2.0))
+            .into_iter()
+            .find_map(|e| {
+                e.cast_any()
+                    .downcast_ref::<SulfurCubeEntity>()
+                    .map(|c| (c.has_body_item(), c.can_explode()))
+            });
+        assert_eq!(spawned_cube, Some((true, true)));
+
+        world.level.shutdown().await;
+        Ok(())
+    }
+}

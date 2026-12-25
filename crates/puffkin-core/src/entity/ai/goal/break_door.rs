@@ -1,3 +1,4 @@
+use crate::block::common::doors;
 use std::sync::Arc;
 
 use puffkin_data::BlockStateId;
@@ -7,7 +8,6 @@ use puffkin_world::world::BlockFlags;
 
 use super::door_interact::DoorInteractGoal;
 use super::{Controls, Goal};
-use crate::block::blocks::doors::DoorBlock;
 use crate::entity::mob::Mob;
 
 const DEFAULT_DOOR_BREAK_TIME: i32 = 240;
@@ -96,7 +96,7 @@ impl Goal for BreakDoorGoal {
         let dist_sq = dx * dx + dy * dy + dz * dz;
 
         self.break_time <= self.get_door_break_time()
-            && !DoorBlock::is_open(&world, &door_pos)
+            && !doors::is_open(&world, &door_pos)
             && dist_sq < 4.0
             && self.is_valid_difficulty(level_info.difficulty)
     }

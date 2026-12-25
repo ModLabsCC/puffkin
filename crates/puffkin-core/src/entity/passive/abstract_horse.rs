@@ -1421,7 +1421,7 @@ macro_rules! abstract_horse_mob_hooks {
     };
 }
 
-pub(crate) fn try_equip_dispenser_chest(entity: &dyn EntityBase) -> Option<Sound> {
+pub fn try_equip_dispenser_chest(entity: &dyn EntityBase) -> Option<Sound> {
     fn equip_if_eligible<H: AbstractHorse>(horse: &H) -> Option<Sound> {
         if !horse.get_entity().is_alive()
             || !horse.is_tamed()

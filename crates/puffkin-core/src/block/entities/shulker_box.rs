@@ -226,11 +226,11 @@ impl ShulkerBoxBlockEntity {
         }
     }
 
-    pub(crate) fn is_closed(&self) -> bool {
+    pub fn is_closed(&self) -> bool {
         self.animation.load() == AnimationStatus::Closed
     }
 
-    pub(crate) fn trigger_event(&self, viewers: u8) {
+    pub fn trigger_event(&self, viewers: u8) {
         match viewers {
             0 => self.animation.store(AnimationStatus::Closing),
             1 => self.animation.store(AnimationStatus::Opening),

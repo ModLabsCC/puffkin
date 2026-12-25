@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::block::blocks::redstone::rails::rails_tag_shape;
+use crate::block::common::rails::rails_tag_shape;
 use crate::block::registry::BlockActionResult;
 use crate::entity::player::Player;
 use crate::entity::vehicle::minecart::{AbstractMinecart, MinecartType, RAIL_HEIGHT, is_minecart};

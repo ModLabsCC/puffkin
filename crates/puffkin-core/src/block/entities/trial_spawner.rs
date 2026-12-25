@@ -1,3 +1,4 @@
+use crate::block::common::dispenser;
 use rustc_hash::FxHashSet;
 use std::sync::{
     Arc, Mutex, OnceLock, Weak,
@@ -26,7 +27,6 @@ use super::{
     BlockEntity,
     spawn_data::{SpawnData, choose_weighted},
 };
-use crate::block::blocks::redstone::dispenser::DispenserBlock;
 use crate::entity::{EntityBase, living::LivingEntity};
 use crate::world::{World, game_event::GameEventContext};
 
@@ -1266,7 +1266,7 @@ impl TrialSpawner {
                 },
             );
             for stack in items {
-                dropped_any |= DispenserBlock::spawn_item(
+                dropped_any |= dispenser::spawn_item(
                     world,
                     stack,
                     2.0,

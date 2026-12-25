@@ -1,3 +1,4 @@
+use crate::block::common::infested;
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
 use std::sync::{Arc, Weak};
 
@@ -12,7 +13,6 @@ use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use puffkin_util::resource_location::ToResourceLocation;
 use puffkin_world::world::BlockFlags;
 
-use crate::block::blocks::infested::InfestedBlock;
 use crate::entity::ai::behavior::hunting::{self, Hunt};
 use crate::entity::ai::goal::{
     Controls, Goal, climb_on_top_of_powder_snow::ClimbOnTopOfPowderSnowGoal,
@@ -230,7 +230,7 @@ impl SilverfishWakeUpFriendsGoal {
                     request: ChunkRequest::new(world, pos)?,
                 });
             };
-            let Some(host) = InfestedBlock::host_state_by_infested(state) else {
+            let Some(host) = infested::host_state_by_infested(state) else {
                 continue;
             };
             if world.level_info.load().game_rules.mob_griefing {
@@ -334,7 +334,7 @@ impl Goal for SilverfishMergeWithStoneGoal {
         let entity = mob.get_entity();
         let world = entity.world.load_full();
         let state = world.get_block_state(&pos);
-        if let Some(infested) = InfestedBlock::infested_state_by_host(state)
+        if let Some(infested) = infested::infested_state_by_host(state)
             && !cancelled_block_change(entity, &world, pos, infested)
             && world
                 .set_block_state_if(&pos, infested, BlockFlags::NOTIFY_ALL, |id| id == state.id)

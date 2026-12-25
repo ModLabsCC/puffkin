@@ -26,19 +26,19 @@ use std::sync::Arc;
 
 use super::{ItemBehaviour, ItemMetadata};
 
-pub(crate) const fn should_try_block_placement(result: &BlockActionResult) -> bool {
+pub const fn should_try_block_placement(result: &BlockActionResult) -> bool {
     matches!(result, BlockActionResult::Pass)
 }
 
 // Shelves handle the click themselves. Only a successful item fallback counts as use.
-pub(crate) fn should_defer_use_on_stat(target: &Block) -> bool {
+pub fn should_defer_use_on_stat(target: &Block) -> bool {
     use puffkin_data::tag::{self, Taggable};
     target == &Block::CHISELED_BOOKSHELF
         || target == &Block::VAULT
         || target.has_tag(&tag::Block::MINECRAFT_WOODEN_SHELVES)
 }
 
-pub(crate) enum SignApplicator<'a> {
+pub enum SignApplicator<'a> {
     Wax(&'a HoneyCombItem),
     Glow(&'a GlowingInkSacItem),
     Ink(&'a InkSacItem),
@@ -59,7 +59,7 @@ impl ItemRegistry {
         }
     }
 
-    pub(crate) fn sign_applicator(&self, item: &Item) -> Option<SignApplicator<'_>> {
+    pub fn sign_applicator(&self, item: &Item) -> Option<SignApplicator<'_>> {
         let behavior = self.get_puffkin_item(item.id)?.as_any();
         behavior
             .downcast_ref()

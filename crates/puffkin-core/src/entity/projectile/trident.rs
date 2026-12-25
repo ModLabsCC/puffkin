@@ -22,7 +22,7 @@ use puffkin_util::version::JavaMinecraftVersion;
 use super::ProjectileHit;
 use super::abstract_arrow::{self, AbstractArrow, ArrowFlight, get_entity_hit_result};
 use super::arrow::ArrowPickup;
-use crate::block::blocks::bubble_column;
+use crate::block::common::bubble_column;
 use crate::enchantment::EnchantmentHelper;
 use crate::entity::projectile::owner::ProjectileOwner;
 use crate::entity::projectile_deflection::{ProjectileDeflection, deflect};

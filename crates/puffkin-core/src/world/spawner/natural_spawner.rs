@@ -1362,7 +1362,7 @@ pub fn is_valid_empty_spawn_block(
 
 /// Vanilla `ChunkMap.anyPlayerCloseEnoughForSpawning`.
 #[must_use]
-pub(crate) fn any_player_close_enough_for_spawning(world: &World, pos: &BlockPos) -> bool {
+pub fn any_player_close_enough_for_spawning(world: &World, pos: &BlockPos) -> bool {
     let chunk_pos = pos.chunk_position();
     world.players.load().iter().any(|player| {
         !player.is_spectator()
@@ -1372,10 +1372,7 @@ pub(crate) fn any_player_close_enough_for_spawning(world: &World, pos: &BlockPos
 }
 
 #[must_use]
-pub(crate) fn is_valid_spawn_floor(
-    state: &'static BlockState,
-    entity_type: &'static EntityType,
-) -> bool {
+pub fn is_valid_spawn_floor(state: &'static BlockState, entity_type: &'static EntityType) -> bool {
     match Block::from_state_id(state.id).spawn_floor_predicate() {
         SpawnFloorPredicate::Default => {
             state.is_side_solid(BlockDirection::Up) && state.luminance < 14

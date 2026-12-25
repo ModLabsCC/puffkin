@@ -99,7 +99,7 @@ fn literal_message(raw: &str, original: &str) -> Box<str> {
 }
 
 /// Unresolved score and NBT contents display no text but still have a style and siblings.
-pub(crate) fn display_line(message: &str) -> TextComponent {
+pub fn display_line(message: &str) -> TextComponent {
     if message.is_empty() {
         return TextComponent::empty();
     }
@@ -672,7 +672,7 @@ impl<'a> SignEntityRef<'a> {
         editor
     }
 
-    pub(crate) fn other_player_is_editing(&self, world: &World, player: &Player) -> bool {
+    pub fn other_player_is_editing(&self, world: &World, player: &Player) -> bool {
         self.editor(world)
             .is_some_and(|id| id != player.gameprofile.id)
     }

@@ -33,7 +33,7 @@ use std::sync::{
 };
 
 use super::{Entity, EntityBase, Teleported, living::LivingEntity, player::Player};
-use crate::block::blocks::bubble_column::SURFACE_UPWARD_ACCELERATION;
+use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
 use crate::world::entity_islands::{self, AuditedReach};
 
 pub struct ItemEntity {

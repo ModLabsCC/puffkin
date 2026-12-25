@@ -1,3 +1,4 @@
+use crate::block::common::fire;
 use crate::entity::projectile::owner::ProjectileOwner;
 use std::sync::atomic::Ordering;
 
@@ -7,7 +8,6 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
 
 use crate::{
-    block::blocks::fire::FireBlockBase,
     entity::{
         Entity, EntityBase,
         projectile::{HurtingProjectile, ProjectileHit, ThrownItemEntity},
@@ -129,7 +129,7 @@ impl EntityBase for SmallFireballEntity {
                 if owner.as_ref().is_none_or(|owner| owner.get_mob().is_none()) || griefing {
                     let fire_pos = pos.offset(face.to_offset());
                     if world.get_block_state(&fire_pos).is_air() {
-                        let state = FireBlockBase::get_state(&world, &fire_pos);
+                        let state = fire::get_state(&world, &fire_pos);
                         world.set_block_state(&fire_pos, state, BlockFlags::NOTIFY_ALL);
                     }
                 }

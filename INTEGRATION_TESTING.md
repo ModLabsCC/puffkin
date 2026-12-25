@@ -5,7 +5,7 @@
 For changes to mechanics, start with a small deterministic scenario. This workflow draws on [Soulshale's parity tests](https://github.com/hthoene/soulshale/blob/f904556d085647f86f3bb1dbb3856ea5908ca675/docs/development.md#parity-tests). Puffkin's [recorder and replay runner](tools/parity/README.md) compares block ticks, inventory transfers, text displays, item displays, block displays and interaction entities with vanilla. The fixed cases run without Java after building the Rust example.
 
 ```sh
-cargo build --locked -p puffkin --example parity_replay
+cargo build --locked -p puffkin-content --example parity_replay
 python3 tools/parity/parity.py quick
 ```
 

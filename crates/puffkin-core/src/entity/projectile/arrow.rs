@@ -1,4 +1,4 @@
-use crate::block::blocks::bubble_column;
+use crate::block::common::bubble_column;
 use crate::enchantment::EnchantmentHelper;
 use crate::entity::MoverType;
 use crate::entity::player::advancement::predicate::KilledArrowVictim;

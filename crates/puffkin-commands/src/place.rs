@@ -1,3 +1,4 @@
+use puffkin_core::block::registry::BlockRegistry;
 use puffkin_data::noise_settings::NoiseSettings;
 use puffkin_data::placed_feature::PlacedFeature as PlacedFeatureKey;
 use puffkin_data::structures::{Structure, StructureKeys, StructureType};
@@ -10,6 +11,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_util::text::TextComponent;
 use puffkin_world::generation::proto_chunk::ProtoChunk;
 use puffkin_world::world::{BlockAccessor, WorldPortalExt};
+use std::sync::Arc;
 
 use puffkin_core::block::entities::structure_block::{
     StructurePlacementSettings, place_structure_template_in_world,
@@ -90,7 +92,7 @@ fn ground_y(block_y: i32, chunk_min_y: i32, chunk_height: i32) -> i32 {
 }
 
 /// Minimal `WorldPortalExt` implementation for synthetic chunk placement.
-struct CommandBlockRegistry;
+struct CommandBlockRegistry(Arc<BlockRegistry>);
 
 impl WorldPortalExt for CommandBlockRegistry {
     fn can_place_at(
@@ -100,7 +102,7 @@ impl WorldPortalExt for CommandBlockRegistry {
         block_accessor: &dyn BlockAccessor,
         block_pos: &BlockPos,
     ) -> bool {
-        puffkin_core::block::registry::default_registry().can_place_at(
+        self.0.can_place_at(
             None,
             None,
             block_accessor,
@@ -429,7 +431,7 @@ impl CommandExecutor for PlaceStructureExecutor {
                 });
 
                 if has_non_jigsaw {
-                    let reg = CommandBlockRegistry;
+                    let reg = CommandBlockRegistry(context.world().block_registry.clone());
 
                     let mut min_x = i32::MAX;
                     let mut min_z = i32::MAX;
@@ -614,7 +616,7 @@ impl CommandExecutor for PlaceFeatureExecutor {
 
         let snapshot = snapshot_blocks(&chunk, cx, cz, chunk_min_y, chunk_height);
 
-        let reg = CommandBlockRegistry;
+        let reg = CommandBlockRegistry(context.world().block_registry.clone());
         let mut random = RandomGenerator::Shared(context.world().random().clone());
 
         configured.generate(

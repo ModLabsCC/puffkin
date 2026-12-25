@@ -27,7 +27,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{self, clamped_map, wrap_degrees_90};
 use puffkin_util::text::TextComponent;
 
-use crate::block::blocks::redstone::block_receives_redstone_power;
+use crate::block::common::redstone::block_receives_redstone_power;
 use crate::enchantment::effects::EnchantmentEntityEffectExt;
 use crate::entity::ageable::{AgeableData, AgeableMob, get_speed_up_seconds_when_feeding};
 use crate::entity::ai::control::look_control::LookControl;
@@ -187,7 +187,7 @@ fn apply_vertical_position_angle_power_rotation(
     }
 }
 
-pub(crate) fn is_swallowable_item(stack: &ItemStack) -> bool {
+pub fn is_swallowable_item(stack: &ItemStack) -> bool {
     stack
         .item
         .has_tag(&puffkin_data::tag::Item::MINECRAFT_SULFUR_CUBE_SWALLOWABLE)
@@ -457,7 +457,7 @@ impl SulfurCubeEntity {
         }
     }
 
-    pub(crate) fn can_explode(&self) -> bool {
+    pub fn can_explode(&self) -> bool {
         let has_explosion = self
             .archetype
             .lock()
@@ -523,7 +523,7 @@ impl SulfurCubeEntity {
         }
     }
 
-    pub(crate) fn prime_time(&self, imminent: bool) -> bool {
+    pub fn prime_time(&self, imminent: bool) -> bool {
         let explosion = self
             .archetype
             .lock()
@@ -557,7 +557,7 @@ impl SulfurCubeEntity {
         true
     }
 
-    pub(crate) fn equip_item(&self, held_item: &ItemStack) -> bool {
+    pub fn equip_item(&self, held_item: &ItemStack) -> bool {
         if AgeableMob::is_baby(self) || self.is_primed() {
             return false;
         }

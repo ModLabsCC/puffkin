@@ -58,7 +58,7 @@ impl ItemBehaviour for HoneyCombItem {
 
 /// Waxes the block at `location` if it has a waxed equivalent, emitting the wax
 /// particles and sound on success.
-pub(crate) fn try_wax_block(
+pub fn try_wax_block(
     world: &Arc<World>,
     source: Option<&Player>,
     location: BlockPos,

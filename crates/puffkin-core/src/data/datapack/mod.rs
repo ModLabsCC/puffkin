@@ -2921,7 +2921,6 @@ mod tests {
         DatapackManager, FunctionChainGuard, FunctionRunError, MAX_FUNCTION_CHAIN_DEPTH,
         enable_legacy_pack_features,
     };
-    use crate::command::context::command_chain::ERROR_COMMAND_LIMIT_REACHED;
 
     #[test]
     fn function_chain_depth_is_bounded_instead_of_recursing_forever() {

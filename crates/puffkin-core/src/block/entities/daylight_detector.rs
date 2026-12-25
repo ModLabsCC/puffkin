@@ -1,9 +1,9 @@
+use crate::block::common::daylight_detector;
 use std::sync::Arc;
 
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 
-use crate::block::blocks::redstone::daylight_detector::DaylightDetectorBlock;
 use crate::world::World;
 
 use super::BlockEntity;
@@ -40,7 +40,7 @@ impl BlockEntity for DaylightDetectorBlockEntity {
 
     fn tick(&self, world: &Arc<World>) {
         if world.get_world_age() % 20 == 0 && world.dimension.has_skylight {
-            DaylightDetectorBlock::update_signal_strength(world, &self.position);
+            daylight_detector::update_signal_strength(world, &self.position);
         }
     }
 }
@@ -54,6 +54,6 @@ impl DaylightDetectorBlockEntity {
     }
 
     pub fn update_power(world: &Arc<World>, block_pos: &BlockPos) {
-        DaylightDetectorBlock::update_signal_strength(world, block_pos);
+        daylight_detector::update_signal_strength(world, block_pos);
     }
 }

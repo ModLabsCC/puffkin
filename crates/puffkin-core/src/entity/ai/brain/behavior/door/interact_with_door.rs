@@ -1,3 +1,4 @@
+use crate::block::common::doors;
 use std::sync::Arc;
 
 use puffkin_data::dimension::Dimension;
@@ -6,7 +7,6 @@ use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use rustc_hash::FxHashSet;
 
 use super::super::OneShot;
-use crate::block::blocks::doors::DoorBlock;
 use crate::entity::EntityBase;
 use crate::entity::ai::brain::BrainState;
 use crate::entity::ai::brain::memory::{GlobalPos, MemoryStatus, types};
@@ -63,8 +63,8 @@ pub fn create() -> OneShot {
             let mut doors = tick.state.get(types::DOORS_TO_CLOSE).cloned();
             let from_block = tick.world.get_block_and_state_id(&from_pos).0;
             if is_mob_interactable_door(from_block) {
-                if !DoorBlock::is_open(tick.world, &from_pos) {
-                    DoorBlock::set_open(tick.world, &from_pos, true);
+                if !doors::is_open(tick.world, &from_pos) {
+                    doors::set_open(tick.world, &from_pos, true);
                 }
                 doors = Some(remember_door_to_close(
                     tick.state, doors, dimension, from_pos,
@@ -73,8 +73,8 @@ pub fn create() -> OneShot {
 
             let to_pos = next_pos;
             let to_block = tick.world.get_block_and_state_id(&to_pos).0;
-            if is_mob_interactable_door(to_block) && !DoorBlock::is_open(tick.world, &to_pos) {
-                DoorBlock::set_open(tick.world, &to_pos, true);
+            if is_mob_interactable_door(to_block) && !doors::is_open(tick.world, &to_pos) {
+                doors::set_open(tick.world, &to_pos, true);
                 doors = Some(remember_door_to_close(tick.state, doors, dimension, to_pos));
             }
 
@@ -144,13 +144,13 @@ pub fn close_doors_that_i_have_opened_or_passed_through(
         if !is_mob_interactable_door(block) {
             return false;
         }
-        if !DoorBlock::is_open(world, &door_pos) {
+        if !doors::is_open(world, &door_pos) {
             return false;
         }
         if are_other_mobs_coming_through_door(body, door_pos, nearest_entities) {
             return false;
         }
-        DoorBlock::set_open(world, &door_pos, false);
+        doors::set_open(world, &door_pos, false);
         false
     });
 }

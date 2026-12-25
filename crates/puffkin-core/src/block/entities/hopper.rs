@@ -1,5 +1,5 @@
-use crate::block::blocks::chests::chest_container;
-use crate::block::blocks::composter::ComposterBlock;
+use crate::block::GetContainerArgs;
+use crate::block::common::chests::chest_container;
 use crate::block::entities::BlockEntity;
 use crate::block::entities::BlockEntityChanges;
 use crate::block::entities::decorated_pot::DecoratedPotBlockEntity;
@@ -271,13 +271,17 @@ impl HopperBlockEntity {
     /// Vanilla `HopperBlockEntity.getBlockContainer`.
     fn get_block_container(world: &Arc<World>, pos: &BlockPos) -> Option<Arc<dyn Inventory>> {
         let (block, state) = world.get_block_and_state(pos);
-        // `WorldlyContainerHolder`: the composter has no block entity.
-        if block == &Block::COMPOSTER {
-            return Some(ComposterBlock::get_container(state.id, world, pos));
-        }
         // Checked first like vanilla, a miss here skips the block entity lookup.
         if !state.has_block_entity() {
-            return None;
+            // `WorldlyContainerHolder`: the composter has no block entity.
+            return world
+                .block_registry
+                .get_puffkin_block(block.id)?
+                .get_container(GetContainerArgs {
+                    world,
+                    position: pos,
+                    state_id: state.id,
+                });
         }
         let entity = world.get_block_entity(pos)?;
         if ChestLikeProperties::handles_block_id(block.id) {
@@ -553,7 +557,7 @@ impl HopperBlockEntity {
 
     /// Vanilla `removeItem(slot, 1)`. `None` when the slot no longer holds `approved`.
     /// Taken before the offer, holding the source lock would deadlock two facing hoppers.
-    pub(crate) fn take_one(
+    pub fn take_one(
         container: &dyn Inventory,
         slot: usize,
         approved: &ItemStack,
@@ -574,11 +578,7 @@ impl HopperBlockEntity {
     }
 
     /// Undoes [`Self::take_one`] under the slot lock, returns the item if the slot has no room.
-    pub(crate) fn put_back(
-        container: &dyn Inventory,
-        slot: usize,
-        item: ItemStack,
-    ) -> Option<ItemStack> {
+    pub fn put_back(container: &dyn Inventory, slot: usize, item: ItemStack) -> Option<ItemStack> {
         let mut item = Some(item);
         container.update_stack(slot, &mut |current| {
             let Some(one_item) = item.take() else {

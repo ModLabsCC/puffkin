@@ -1,3 +1,4 @@
+use crate::block::common::doors;
 use std::collections::VecDeque;
 
 use puffkin_data::poi_type::PoiType;
@@ -7,7 +8,6 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_world::poi::Occupancy;
 
 use super::{Controls, Goal};
-use crate::block::blocks::doors::DoorBlock;
 use crate::entity::ai::pathfinder::path::Path;
 use crate::entity::ai::util::{default_random_pos, land_random_pos, random_pos::HALF_PI};
 use crate::entity::mob::Mob;
@@ -142,7 +142,7 @@ impl Goal for MoveThroughVillageGoal {
 
         let door_node = path.get_nodes().iter().find_map(|node| {
             let door_pos = node.pos.up();
-            DoorBlock::is_wooden_door(&world, &door_pos).then_some(node.pos)
+            doors::is_wooden_door(&world, &door_pos).then_some(node.pos)
         });
         if let Some(node_pos) = door_node {
             let steered = mob.get_mob_entity().steered();

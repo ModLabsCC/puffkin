@@ -1,0 +1,30 @@
+use crate::weathering_copper::change_over_time;
+use puffkin_core::block::{BlockBehaviour, OnPlaceArgs, PathComputationType, RandomTickArgs};
+use puffkin_data::block_properties::{Axis, IronChainLikeProperties};
+use puffkin_data::{BlockDirection, BlockState, BlockStateId};
+use puffkin_macros::puffkin_block_from_tag;
+
+#[puffkin_block_from_tag("minecraft:chains")]
+pub struct ChainBlock;
+
+impl BlockBehaviour for ChainBlock {
+    fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
+        let mut props = IronChainLikeProperties::default(args.block);
+        props.r#waterlogged = args.replacing.water_source();
+        props.r#axis = match args.direction {
+            BlockDirection::East | BlockDirection::West => Axis::X,
+            BlockDirection::Up | BlockDirection::Down => Axis::Y,
+            BlockDirection::North | BlockDirection::South => Axis::Z,
+        };
+
+        props.to_state_id(args.block)
+    }
+
+    fn random_tick(&self, args: RandomTickArgs<'_>) {
+        change_over_time(args.world, args.position, args.block);
+    }
+
+    fn is_pathfindable(&self, _state: &BlockState, _computation_type: PathComputationType) -> bool {
+        false
+    }
+}

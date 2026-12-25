@@ -2,7 +2,7 @@ use puffkin_data::Block;
 
 use super::super::super::memory::{MemoryStatus, types};
 use super::super::OneShot;
-use crate::block::blocks::redstone::bell::ring_bell;
+use crate::block::common::bell::ring_bell;
 
 const BELL_RING_CHANCE: f32 = 0.95;
 const RING_BELL_FROM_DISTANCE: i32 = 3;

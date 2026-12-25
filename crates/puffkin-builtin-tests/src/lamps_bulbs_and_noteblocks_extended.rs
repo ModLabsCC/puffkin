@@ -1,4 +1,4 @@
-use puffkin_core::block::blocks::redstone::daylight_detector::DaylightDetectorBlock;
+use puffkin_core::block::common::daylight_detector;
 
 use puffkin_data::{
     Block,
@@ -215,9 +215,9 @@ pub(super) async fn test_daylight_detector_signal_calculation(
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
-    let noon_normal = DaylightDetectorBlock::calculate_signal_strength(15, 0.0, false);
-    let noon_inverted = DaylightDetectorBlock::calculate_signal_strength(15, 0.0, true);
-    let dark_inverted = DaylightDetectorBlock::calculate_signal_strength(0, 0.0, true);
+    let noon_normal = daylight_detector::calculate_signal_strength(15, 0.0, false);
+    let noon_inverted = daylight_detector::calculate_signal_strength(15, 0.0, true);
+    let dark_inverted = daylight_detector::calculate_signal_strength(0, 0.0, true);
     test.assert_true(
         noon_normal == 15 && noon_inverted == 0 && dark_inverted == 15,
         format!(

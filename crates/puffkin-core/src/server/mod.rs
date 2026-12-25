@@ -266,7 +266,7 @@ impl Server {
 
         let world_path = basic_config.get_world_path();
 
-        let block_registry = super::block::registry::default_registry();
+        let block_registry = (content.blocks)();
 
         let level_info = match AnvilLevelInfo.read_world_info(&world_path) {
             Ok(mut level_info) => {

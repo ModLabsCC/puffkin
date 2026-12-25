@@ -1,177 +1,3 @@
-use crate::block::blocks::amethyst::{AmethystBlock, AmethystClusterBlock, BuddingAmethystBlock};
-use crate::block::blocks::anvil::AnvilBlock;
-use crate::block::blocks::banners::BannerBlock;
-use crate::block::blocks::barrel::BarrelBlock;
-use crate::block::blocks::barrier::BarrierBlock;
-use crate::block::blocks::beacon::BeaconBlock;
-use crate::block::blocks::bed::BedBlock;
-use crate::block::blocks::beehive::BeehiveBlock;
-use crate::block::blocks::bonemealable_feature_placer::BonemealableFeaturePlacerBlock;
-use crate::block::blocks::brewing_stand::BrewingStandBlock;
-use crate::block::blocks::brushable_block::BrushableBlock;
-use crate::block::blocks::bubble_column::BubbleColumnBlock;
-use crate::block::blocks::cake::CakeBlock;
-use crate::block::blocks::campfire::CampfireBlock;
-use crate::block::blocks::candle_cakes::CandleCakeBlock;
-use crate::block::blocks::candles::CandleBlock;
-use crate::block::blocks::carpet::{CarpetBlock, MossCarpetBlock, PaleMossCarpetBlock};
-use crate::block::blocks::cartography_table::CartographyTableBlock;
-use crate::block::blocks::carved_pumpkin::CarvedPumpkinBlock;
-use crate::block::blocks::cauldron::CauldronBlock;
-use crate::block::blocks::chests::{ChestBlock, CopperChestBlock, TrappedChestBlock};
-use crate::block::blocks::chiseled_bookshelf::ChiseledBookshelfBlock;
-use crate::block::blocks::command::CommandBlock;
-use crate::block::blocks::composter::ComposterBlock;
-use crate::block::blocks::conduit::ConduitBlock;
-use crate::block::blocks::coral::coral_block::CoralBlock;
-use crate::block::blocks::coral::coral_fan::CoralFanBlock;
-use crate::block::blocks::coral::coral_plant::CoralPlantBlock;
-use crate::block::blocks::creaking_heart::CreakingHeartBlock;
-use crate::block::blocks::decorated_pot::DecoratedPotBlock;
-use crate::block::blocks::dirt_path::DirtPathBlock;
-use crate::block::blocks::doors::DoorBlock;
-use crate::block::blocks::end_gateway::EndGatewayBlock;
-use crate::block::blocks::end_portal::EndPortalBlock;
-use crate::block::blocks::end_portal_frame::EndPortalFrameBlock;
-use crate::block::blocks::falling::FallingBlock;
-use crate::block::blocks::farmland::FarmlandBlock;
-use crate::block::blocks::fence_gates::FenceGateBlock;
-use crate::block::blocks::fences::FenceBlock;
-use crate::block::blocks::fire::fire::FireBlock;
-use crate::block::blocks::fire::soul_fire::SoulFireBlock;
-use crate::block::blocks::fletching_table::FletchingTableBlock;
-use crate::block::blocks::flower_pots::FlowerPotBlock;
-use crate::block::blocks::furnace::FurnaceBlock;
-use crate::block::blocks::glass_panes::GlassPaneBlock;
-use crate::block::blocks::glazed_terracotta::GlazedTerracottaBlock;
-use crate::block::blocks::grass_block::GrassBlock;
-use crate::block::blocks::grindstone::GrindstoneBlock;
-use crate::block::blocks::hay::HayBlock;
-use crate::block::blocks::honey::HoneyBlock;
-use crate::block::blocks::ice::{BrittleIceBlock, FrostedIceBlock, IceBlock};
-use crate::block::blocks::infested::InfestedBlock;
-use crate::block::blocks::iron_bars::IronBarsBlock;
-use crate::block::blocks::jigsaw::JigsawBlock;
-use crate::block::blocks::leaves::LeavesBlock;
-use crate::block::blocks::light::LightBlock;
-use crate::block::blocks::logs::LogBlock;
-use crate::block::blocks::loom::LoomBlock;
-use crate::block::blocks::magma::MagmaBlock;
-use crate::block::blocks::mangrove_roots::MangroveRootsBlock;
-use crate::block::blocks::mud::MudBlock;
-use crate::block::blocks::nether_portal::NetherPortalBlock;
-use crate::block::blocks::note::NoteBlock;
-use crate::block::blocks::nylium::NyliumBlock;
-use crate::block::blocks::piston::piston::PistonBlock;
-use crate::block::blocks::piston::piston_extension::PistonExtensionBlock;
-use crate::block::blocks::piston::piston_head::PistonHeadBlock;
-use crate::block::blocks::plant::azalea::AzaleaBlock;
-use crate::block::blocks::plant::bamboo::BambooBlock;
-use crate::block::blocks::plant::bamboo_sapling::BambooSaplingBlock;
-use crate::block::blocks::plant::big_dripleaf::BigDripleafBlock;
-use crate::block::blocks::plant::big_dripleaf_stem::BigDripleafStemBlock;
-use crate::block::blocks::plant::bush::BushBlock;
-use crate::block::blocks::plant::cactus::CactusBlock;
-use crate::block::blocks::plant::cactus_flower::CactusFlowerBlock;
-use crate::block::blocks::plant::cave_vines::CaveVinesBlock;
-use crate::block::blocks::plant::chorus_flower::ChorusFlowerBlock;
-use crate::block::blocks::plant::chorus_plant::ChorusPlantBlock;
-use crate::block::blocks::plant::cocoa::CocoaBlock;
-use crate::block::blocks::plant::crop::beetroot::BeetrootBlock;
-use crate::block::blocks::plant::crop::carrot::CarrotBlock;
-use crate::block::blocks::plant::crop::nether_wart::NetherWartBlock;
-use crate::block::blocks::plant::crop::pitcher_crop::PitcherCropBlock;
-use crate::block::blocks::plant::crop::potatoes::PotatoBlock;
-use crate::block::blocks::plant::crop::sweet_berry_bush::SweetBerryBushBlock;
-use crate::block::blocks::plant::crop::torch_flower::TorchFlowerBlock;
-use crate::block::blocks::plant::crop::wheat::WheatBlock;
-use crate::block::blocks::plant::dry_vegetation::DryVegetationBlock;
-use crate::block::blocks::plant::eyeblossom::EyeblossomBlock;
-use crate::block::blocks::plant::flower::FlowerBlock;
-use crate::block::blocks::plant::flowerbed::FlowerbedBlock;
-use crate::block::blocks::plant::fungus::FungusBlock;
-use crate::block::blocks::plant::hanging_roots::HangingRootsBlock;
-use crate::block::blocks::plant::kelp::KelpBlock;
-use crate::block::blocks::plant::leaf_litter::LeafLitterBlock;
-use crate::block::blocks::plant::lily_pad::LilyPadBlock;
-use crate::block::blocks::plant::mangrove_propagule::MangrovePropaguleBlock;
-use crate::block::blocks::plant::mushroom_plant::MushroomPlantBlock;
-use crate::block::blocks::plant::nether_sprouts::NetherSproutsBlock;
-use crate::block::blocks::plant::roots::RootsBlock;
-use crate::block::blocks::plant::sapling::SaplingBlock;
-use crate::block::blocks::plant::sea_pickles::SeaPickleBlock;
-use crate::block::blocks::plant::seagrass::SeaGrassBlock;
-use crate::block::blocks::plant::shelf_mushroom::ShelfMushroomBlock;
-use crate::block::blocks::plant::short_plant::ShortPlantBlock;
-use crate::block::blocks::plant::small_dripleaf::SmallDripleafBlock;
-use crate::block::blocks::plant::spore_blossom::SporeBlossomBlock;
-use crate::block::blocks::plant::sugar_cane::SugarCaneBlock;
-use crate::block::blocks::plant::tall_plant::TallPlantBlock;
-use crate::block::blocks::plant::tall_seagrass::TallSeaGrassBlock;
-use crate::block::blocks::plant::twisting_vines::TwistingVinesBlock;
-use crate::block::blocks::plant::weeping_vines::WeepingVinesBlock;
-use crate::block::blocks::plant::wither_rose::WitherRoseBlock;
-use crate::block::blocks::powder_snow::PowderSnowBlock;
-use crate::block::blocks::pumpkin::PumpkinBlock;
-use crate::block::blocks::redstone::bell::BellBlock;
-use crate::block::blocks::redstone::buttons::ButtonBlock;
-use crate::block::blocks::redstone::comparator::ComparatorBlock;
-use crate::block::blocks::redstone::copper_bulb::CopperBulbBlock;
-use crate::block::blocks::redstone::crafter::CrafterBlock;
-use crate::block::blocks::redstone::daylight_detector::DaylightDetectorBlock;
-use crate::block::blocks::redstone::dispenser::DispenserBlock;
-use crate::block::blocks::redstone::dropper::DropperBlock;
-use crate::block::blocks::redstone::lever::LeverBlock;
-use crate::block::blocks::redstone::lightning_rod::LightningRodBlock;
-use crate::block::blocks::redstone::observer::ObserverBlock;
-use crate::block::blocks::redstone::pressure_plate::plate::PressurePlateBlock;
-use crate::block::blocks::redstone::pressure_plate::weighted::WeightedPressurePlateBlock;
-use crate::block::blocks::redstone::rails::detector_rail::DetectorRailBlock;
-use crate::block::blocks::redstone::rails::powered_rail::PoweredRailBlock;
-use crate::block::blocks::redstone::rails::rail::RailBlock;
-use crate::block::blocks::redstone::redstone_block::RedstoneBlock;
-use crate::block::blocks::redstone::redstone_lamp::RedstoneLamp;
-use crate::block::blocks::redstone::redstone_ore::RedstoneOreBlock;
-use crate::block::blocks::redstone::redstone_torch::RedstoneTorchBlock;
-use crate::block::blocks::redstone::redstone_wire::RedstoneWireBlock;
-use crate::block::blocks::redstone::repeater::RepeaterBlock;
-use crate::block::blocks::redstone::sculk_sensor::SculkSensorBlock;
-use crate::block::blocks::redstone::target_block::TargetBlock;
-use crate::block::blocks::redstone::tripwire::TripwireBlock;
-use crate::block::blocks::redstone::tripwire_hook::TripwireHookBlock;
-use crate::block::blocks::scaffolding::ScaffoldingBlock;
-use crate::block::blocks::sculk::sculk_catalyst::SculkCatalystBlock;
-use crate::block::blocks::sculk::sculk_shrieker::SculkShriekerBlock;
-use crate::block::blocks::sculk::sculk_vein::MultifaceBlock;
-use crate::block::blocks::shelf::ShelfBlock;
-use crate::block::blocks::signs::SignBlock;
-use crate::block::blocks::slabs::SlabBlock;
-use crate::block::blocks::slime::SlimeBlock;
-use crate::block::blocks::smithing_table::SmithingTableBlock;
-use crate::block::blocks::sniffer_egg::SnifferEggBlock;
-use crate::block::blocks::snow::LayeredSnowBlock;
-use crate::block::blocks::soul_sand::SoulSandBlock;
-use crate::block::blocks::spawner::SpawnerBlock;
-use crate::block::blocks::speleothem::SpeleothemBlock;
-use crate::block::blocks::sponge::{SpongeBlock, WetSpongeBlock};
-use crate::block::blocks::spreading_snowy_block::{MyceliumBlock, PodzolBlock};
-use crate::block::blocks::stairs::StairBlock;
-use crate::block::blocks::straw_bed::StrawBedBlock;
-use crate::block::blocks::structure_block::StructureBlock;
-use crate::block::blocks::structure_void::StructureVoidBlock;
-use crate::block::blocks::test_block::{TestBlock, TestInstanceBlock};
-use crate::block::blocks::tinted_glass::TintedGlassBlock;
-use crate::block::blocks::tnt::TNTBlock;
-use crate::block::blocks::torches::TorchBlock;
-use crate::block::blocks::trapdoor::TrapDoorBlock;
-use crate::block::blocks::trial_spawner::TrialSpawnerBlock;
-use crate::block::blocks::turtle_egg::TurtleEggBlock;
-use crate::block::blocks::vault::VaultBlock;
-use crate::block::blocks::vine::VineBlock;
-use crate::block::blocks::walls::WallBlock;
-use crate::block::blocks::wither_skull::WitherSkeletonSkullBlock;
-use crate::block::fluid::water::FlowingWater;
-use crate::block::fluid::{lava::FlowingLava, update_fluid_shape};
 use crate::block::{
     BlockBehaviour, BlockHitResult, BlockMetadata, BlockPlaceContext, BonemealArgs, BounceOnArgs,
     FluidMetadata, GetInsideCollisionShapeArgs, GetScreenHandlerFactoryArgs, OnEntityCollisionArgs,
@@ -198,9 +24,7 @@ use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 use super::BlockIsReplacing;
-use super::blocks::plant::crop::gourds::attached_stem::AttachedStemBlock;
-use super::blocks::plant::crop::gourds::stem::StemBlock;
-use super::fluid::FluidBehaviour;
+use super::fluid::{FluidBehaviour, update_fluid_shape};
 pub use super::placement::BlockPlacingError;
 use super::{
     AttackArgs, BrokenArgs, CanPlaceAtArgs, CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs,
@@ -208,272 +32,6 @@ use super::{
     OnStateReplacedArgs, OnSyncedBlockEventArgs, PlacedArgs, PlayerPlacedArgs, PrepareArgs,
     UseWithItemArgs,
 };
-use crate::block::blocks::blast_furnace::BlastFurnaceBlock;
-use crate::block::blocks::chain::ChainBlock;
-use crate::block::blocks::cobweb::CobwebBlock;
-use crate::block::blocks::crafting_table::CraftingTableBlock;
-use crate::block::blocks::dragon_egg::DragonEggBlock;
-use crate::block::blocks::dried_ghast::DriedGhastBlock;
-use crate::block::blocks::enchanting_table::EnchantingTableBlock;
-use crate::block::blocks::end_rod::EndRodBlock;
-use crate::block::blocks::ender_chest::EnderChestBlock;
-use crate::block::blocks::frogspawn::FrogspawnBlock;
-use crate::block::blocks::hopper::HopperBlock;
-use crate::block::blocks::huge_mushroom::HugeMushroomBlock;
-use crate::block::blocks::jukebox::JukeboxBlock;
-use crate::block::blocks::ladder::LadderBlock;
-use crate::block::blocks::lanterns::LanternBlock;
-use crate::block::blocks::lectern::LecternBlock;
-use crate::block::blocks::netherrack::NetherrackBlock;
-use crate::block::blocks::plant::pale_hanging_moss::PaleHangingMossBlock;
-use crate::block::blocks::potent_sulfur::PotentSulfurBlock;
-use crate::block::blocks::respawn_anchor::RespawnAnchorBlock;
-use crate::block::blocks::rooted_dirt::RootedDirtBlock;
-use crate::block::blocks::shulker_box::ShulkerBoxBlock;
-use crate::block::blocks::skull_block::SkullBlock;
-use crate::block::blocks::smoker::SmokerBlock;
-use crate::block::blocks::stonecutter::StonecutterBlock;
-use crate::block::blocks::weathering_copper::{
-    CopperGolemStatueBlock, WeatheringCopperBlock, WeatheringCopperGrateBlock,
-};
-
-#[must_use]
-#[expect(clippy::too_many_lines)]
-pub fn default_registry() -> Arc<BlockRegistry> {
-    let mut manager = BlockRegistry::default();
-
-    // Blocks
-    manager.register(AnvilBlock);
-    manager.register(BeaconBlock);
-    manager.register(BedBlock);
-    manager.register(StrawBedBlock);
-    manager.register(SaplingBlock);
-    manager.register_override(MangrovePropaguleBlock);
-    manager.register(CactusBlock);
-    manager.register(ChorusFlowerBlock);
-    manager.register(ChorusPlantBlock);
-    manager.register(CocoaBlock);
-    manager.register(CarpetBlock);
-    manager.register(CarvedPumpkinBlock);
-    manager.register(WitherSkeletonSkullBlock);
-    manager.register(CampfireBlock);
-    manager.register(MossCarpetBlock);
-    manager.register(PaleMossCarpetBlock);
-    manager.register(ChestBlock);
-    manager.register_override(TrappedChestBlock);
-    manager.register(CopperChestBlock);
-    manager.register(EnderChestBlock);
-    manager.register(CraftingTableBlock);
-    manager.register(EnchantingTableBlock);
-    manager.register(DirtPathBlock);
-    manager.register(DoorBlock);
-    manager.register(FarmlandBlock);
-    manager.register(FenceGateBlock);
-    manager.register(FenceBlock);
-    manager.register(FlowerPotBlock);
-    manager.register(FurnaceBlock);
-    manager.register(BrewingStandBlock);
-    manager.register(BlastFurnaceBlock);
-    manager.register(SmokerBlock);
-    manager.register(GlassPaneBlock);
-    manager.register(GlazedTerracottaBlock);
-    manager.register(HayBlock);
-    manager.register(HugeMushroomBlock);
-    manager.register(GrindstoneBlock);
-    manager.register(IceBlock);
-    manager.register(FrostedIceBlock);
-    manager.register(BrittleIceBlock);
-    manager.register(IronBarsBlock);
-    manager.register(InfestedBlock);
-    manager.register(JukeboxBlock);
-    manager.register(LogBlock);
-    manager.register(LeavesBlock);
-    manager.register(BambooBlock);
-    manager.register(BambooSaplingBlock);
-    manager.register(BannerBlock);
-    manager.register(SignBlock);
-    manager.register(SlabBlock);
-    manager.register(SlimeBlock);
-    manager.register(HoneyBlock);
-    manager.register(MudBlock);
-    manager.register(SoulSandBlock);
-    manager.register(ScaffoldingBlock);
-    manager.register(LightBlock);
-    manager.register(StructureVoidBlock);
-    manager.register(TintedGlassBlock);
-    manager.register(StairBlock);
-    manager.register(StonecutterBlock);
-    manager.register(LoomBlock);
-    manager.register(CartographyTableBlock);
-    manager.register(SmithingTableBlock);
-    manager.register(FletchingTableBlock);
-    manager.register(StructureBlock);
-    manager.register(TestBlock);
-    manager.register(TestInstanceBlock);
-    manager.register(ShortPlantBlock);
-    manager.register(DryVegetationBlock);
-    manager.register(LilyPadBlock);
-    manager.register(SugarCaneBlock);
-    manager.register(VineBlock);
-    manager.register(TNTBlock);
-    manager.register(TrialSpawnerBlock);
-    manager.register(VaultBlock);
-    manager.register(DecoratedPotBlock);
-    manager.register(CreakingHeartBlock);
-    manager.register(DriedGhastBlock);
-    manager.register(FrogspawnBlock);
-    manager.register(SnifferEggBlock);
-    manager.register(TurtleEggBlock);
-    manager.register(BrushableBlock);
-    manager.register(BushBlock);
-    manager.register(FlowerBlock);
-    manager.register_override(EyeblossomBlock);
-    manager.register(PotatoBlock);
-    manager.register(BeetrootBlock);
-    manager.register(TorchFlowerBlock);
-    manager.register(PitcherCropBlock);
-    manager.register(CaveVinesBlock);
-    manager.register_override(AzaleaBlock);
-    manager.register(HangingRootsBlock);
-    manager.register(PaleHangingMossBlock);
-    manager.register(CarrotBlock);
-    manager.register(SweetBerryBushBlock);
-    manager.register(SeaGrassBlock);
-    manager.register(TallSeaGrassBlock);
-    manager.register(KelpBlock);
-    manager.register(NetherWartBlock);
-    manager.register(WheatBlock);
-    manager.register(TorchBlock);
-    manager.register(TrapDoorBlock);
-    manager.register(MushroomPlantBlock);
-    manager.register(ShelfMushroomBlock);
-    manager.register(FlowerbedBlock);
-    manager.register(LeafLitterBlock);
-    manager.register(WallBlock);
-    manager.register(RootsBlock);
-    manager.register(NetherPortalBlock);
-    manager.register(TallPlantBlock);
-    manager.register(NoteBlock);
-    manager.register(PotentSulfurBlock);
-    manager.register(PowderSnowBlock);
-    manager.register(SpongeBlock);
-    manager.register(PumpkinBlock);
-    manager.register(WetSpongeBlock);
-
-    // Weathering copper blocks
-    manager.register(CopperGolemStatueBlock);
-    manager.register(WeatheringCopperBlock);
-    manager.register(WeatheringCopperGrateBlock);
-    manager.register(CommandBlock);
-    manager.register(JigsawBlock);
-    manager.register(ComposterBlock);
-    manager.register(CauldronBlock);
-    manager.register(BeehiveBlock);
-    manager.register(PressurePlateBlock);
-    manager.register(WeightedPressurePlateBlock);
-    manager.register(EndGatewayBlock);
-    manager.register(EndPortalBlock);
-    manager.register(SpawnerBlock);
-    manager.register(EndPortalFrameBlock);
-    manager.register(RespawnAnchorBlock);
-    manager.register(CandleBlock);
-    manager.register(SeaPickleBlock);
-    manager.register(CakeBlock);
-    manager.register(CandleCakeBlock);
-    manager.register(SkullBlock);
-    manager.register(ChiseledBookshelfBlock);
-    manager.register(ShelfBlock);
-    manager.register(LecternBlock);
-    manager.register(DragonEggBlock);
-    manager.register(StemBlock);
-    manager.register(AttachedStemBlock);
-    manager.register(ChainBlock);
-    manager.register(LanternBlock);
-    manager.register(EndRodBlock);
-    manager.register(BarrierBlock);
-    manager.register(MangroveRootsBlock);
-    manager.register(LayeredSnowBlock);
-    manager.register(CobwebBlock);
-    manager.register_override(WitherRoseBlock);
-    manager.register(FungusBlock);
-    manager.register(NetherSproutsBlock);
-    manager.register(SporeBlossomBlock);
-    manager.register(ConduitBlock);
-    manager.register(SpeleothemBlock);
-    manager.register(TwistingVinesBlock);
-    manager.register(WeepingVinesBlock);
-    manager.register(CactusFlowerBlock);
-    manager.register(SmallDripleafBlock);
-    manager.register(BigDripleafStemBlock);
-    manager.register(BigDripleafBlock);
-    manager.register(CoralFanBlock);
-    manager.register(CoralPlantBlock);
-    manager.register(CoralBlock);
-    manager.register(AmethystBlock);
-    manager.register(AmethystClusterBlock);
-    manager.register(BuddingAmethystBlock);
-    manager.register(GrassBlock);
-    manager.register(BonemealableFeaturePlacerBlock);
-    manager.register(MyceliumBlock);
-    manager.register(PodzolBlock);
-    manager.register(RootedDirtBlock);
-    manager.register(NyliumBlock);
-    manager.register(BubbleColumnBlock);
-    manager.register(NetherrackBlock);
-
-    manager.register(FallingBlock);
-
-    // Fire
-    manager.register(SoulFireBlock);
-    manager.register(FireBlock);
-    manager.register(MagmaBlock);
-
-    // Redstone
-    manager.register(ButtonBlock);
-    manager.register(BellBlock);
-    manager.register(LeverBlock);
-    manager.register(LightningRodBlock);
-    manager.register(SculkSensorBlock);
-    manager.register(MultifaceBlock);
-    manager.register(SculkCatalystBlock);
-    manager.register(SculkShriekerBlock);
-    manager.register(ObserverBlock);
-    manager.register(TripwireBlock);
-    manager.register(TripwireHookBlock);
-
-    // Piston
-    manager.register(PistonBlock);
-    manager.register(PistonExtensionBlock);
-    manager.register(PistonHeadBlock);
-
-    manager.register(RedstoneBlock);
-    manager.register(RedstoneLamp);
-    manager.register(RedstoneOreBlock);
-    manager.register(CopperBulbBlock);
-    manager.register(RedstoneTorchBlock);
-    manager.register(RedstoneWireBlock);
-    manager.register(RepeaterBlock);
-    manager.register(ComparatorBlock);
-    manager.register(CrafterBlock);
-    manager.register(TargetBlock);
-    manager.register(BarrelBlock);
-    manager.register(HopperBlock);
-    manager.register(ShulkerBoxBlock);
-    manager.register(DropperBlock);
-    manager.register(DispenserBlock);
-    manager.register(LadderBlock);
-    manager.register(DaylightDetectorBlock);
-
-    // Rails
-    manager.register(RailBlock);
-    manager.register(DetectorRailBlock);
-    manager.register(PoweredRailBlock);
-
-    // Fluids
-    manager.register_fluid(FlowingWater);
-    manager.register_fluid(FlowingLava);
-    Arc::new(manager)
-}
 
 // ActionResult.java
 #[derive(PartialEq, Eq)]
@@ -513,11 +71,7 @@ pub struct BlockRegistry {
     behaviours: Vec<Arc<dyn BlockBehaviour>>,
     fluids: FxHashMap<u16, Arc<dyn FluidBehaviour>>,
     /// Type name of each entry in `behaviours`, so tests can check which family a block resolves to.
-    #[cfg(test)]
     behaviour_names: Vec<&'static str>,
-    /// `register_override` calls that did not replace any earlier registration.
-    #[cfg(test)]
-    overrides_without_target: Vec<&'static str>,
 }
 
 impl Default for BlockRegistry {
@@ -526,10 +80,7 @@ impl Default for BlockRegistry {
             block_indices: [NO_BEHAVIOUR; puffkin_data::BlockId::COUNT as usize],
             behaviours: Vec::new(),
             fluids: FxHashMap::default(),
-            #[cfg(test)]
             behaviour_names: Vec::new(),
-            #[cfg(test)]
-            overrides_without_target: Vec::new(),
         }
     }
 }
@@ -597,18 +148,15 @@ impl BlockRegistry {
             .filter(|idx| *idx != NO_BEHAVIOUR)
             .expect("Too many block behaviours for the index table");
         self.behaviours.push(Arc::new(block));
-        #[cfg(test)]
-        {
-            self.behaviour_names.push(std::any::type_name::<T>());
-            if allow_override
-                && ids
+        self.behaviour_names.push(std::any::type_name::<T>());
+        debug_assert!(
+            !allow_override
+                || ids
                     .iter()
-                    .all(|i| self.block_indices[i.as_u16() as usize] == NO_BEHAVIOUR)
-            {
-                self.overrides_without_target
-                    .push(std::any::type_name::<T>());
-            }
-        }
+                    .any(|i| self.block_indices[i.as_u16() as usize] != NO_BEHAVIOUR),
+            "`{}` overrides nothing; use `register`",
+            std::any::type_name::<T>(),
+        );
         for i in ids {
             let slot = &mut self.block_indices[i.as_u16() as usize];
             debug_assert!(
@@ -1188,6 +736,16 @@ impl BlockRegistry {
         }
     }
 
+    /// The type name (`DoorBlock`) of the behaviour that handles a block.
+    #[must_use]
+    pub fn behaviour_name(&self, block: BlockId) -> Option<&'static str> {
+        let idx = self.block_indices[block.as_u16() as usize];
+        (idx != NO_BEHAVIOUR).then(|| {
+            let name = self.behaviour_names[idx as usize];
+            name.rsplit("::").next().unwrap_or(name)
+        })
+    }
+
     #[must_use]
     pub fn get_puffkin_fluid(&self, fluid_id: u16) -> Option<&Arc<dyn FluidBehaviour>> {
         self.fluids.get(&fluid_id)
@@ -1332,121 +890,5 @@ impl BlockRegistry {
             },
             |puffkin_block| puffkin_block.is_pathfindable(state, computation_type),
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use puffkin_data::tag::{self, Taggable};
-    use puffkin_data::{Block, BlockId};
-
-    fn all_blocks() -> impl Iterator<Item = &'static Block> {
-        (0..BlockId::COUNT)
-            .filter_map(BlockId::new)
-            .map(BlockId::to_block)
-    }
-
-    /// Short type name (`DoorBlock`) of the behaviour `block` resolves to.
-    fn behaviour_of(registry: &super::BlockRegistry, block: &Block) -> Option<&'static str> {
-        let idx = registry.block_indices[block.id.as_u16() as usize];
-        (idx != super::NO_BEHAVIOUR).then(|| {
-            let name = registry.behaviour_names[idx as usize];
-            name.rsplit("::").next().unwrap_or(name)
-        })
-    }
-
-    #[test]
-    fn default_registry_has_no_unintended_duplicate_registrations() {
-        let _registry = super::default_registry();
-    }
-
-    #[test]
-    fn every_override_replaces_an_earlier_registration() {
-        let registry = super::default_registry();
-        assert!(
-            registry.overrides_without_target.is_empty(),
-            "register_override without a broader registration to replace: {:?}",
-            registry.overrides_without_target
-        );
-    }
-
-    /// Vanilla uses one class per family (copper variants extend it), so every member
-    /// must resolve to the family behaviour.
-    #[test]
-    fn block_families_resolve_to_their_vanilla_behaviour() {
-        let registry = super::default_registry();
-        let families: [(&tag::Tag, &str); 5] = [
-            (&tag::Block::MINECRAFT_DOORS, "DoorBlock"),
-            (&tag::Block::MINECRAFT_TRAPDOORS, "TrapDoorBlock"),
-            (&tag::Block::MINECRAFT_STAIRS, "StairBlock"),
-            (&tag::Block::MINECRAFT_SLABS, "SlabBlock"),
-            (&tag::Block::MINECRAFT_CHAINS, "ChainBlock"),
-        ];
-        let mut mismatches = Vec::new();
-        for (family, expected) in families {
-            for block in all_blocks().filter(|block| block.has_tag(family)) {
-                let actual = behaviour_of(&registry, block);
-                if actual != Some(expected) {
-                    mismatches.push(format!("{}: {actual:?}, expected {expected}", block.name));
-                }
-            }
-        }
-        assert!(mismatches.is_empty(), "{mismatches:#?}");
-    }
-
-    /// Vanilla `BrushableBlock`, `CopperChestBlock`, `CopperGolemStatueBlock` and
-    /// `TrappedChestBlock` are their own classes, not the falling or chest family.
-    #[test]
-    fn special_blocks_are_not_shadowed_by_broader_families() {
-        let registry = super::default_registry();
-        let mut expected: Vec<(&Block, &str)> = vec![
-            (&Block::SUSPICIOUS_SAND, "BrushableBlock"),
-            (&Block::SUSPICIOUS_GRAVEL, "BrushableBlock"),
-            (&Block::TRAPPED_CHEST, "TrappedChestBlock"),
-            (&Block::CHEST, "ChestBlock"),
-        ];
-        for block in all_blocks() {
-            if block.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS) {
-                expected.push((block, "CopperChestBlock"));
-            }
-            if block.has_tag(&tag::Block::MINECRAFT_COPPER_GOLEM_STATUES) {
-                expected.push((block, "CopperGolemStatueBlock"));
-            }
-        }
-        for (block, behaviour) in expected {
-            assert_eq!(
-                behaviour_of(&registry, block),
-                Some(behaviour),
-                "{} resolves to the wrong behaviour",
-                block.name
-            );
-        }
-    }
-
-    /// Vanilla `shouldChangedStateKeepBlockEntity` is only true within `#copper_chests`
-    /// and within `#copper_golem_statues`.
-    #[test]
-    fn only_copper_chests_and_statues_keep_block_entities_across_block_changes() {
-        let registry = super::default_registry();
-        let with_entity: Vec<&Block> = all_blocks().filter(|b| b.has_block_entity()).collect();
-        let mut mismatches = Vec::new();
-        for new in &with_entity {
-            let behaviour = registry.get_puffkin_block(new.id);
-            for old in &with_entity {
-                if new.id == old.id {
-                    continue;
-                }
-                let both_in =
-                    |family: &'static tag::Tag| new.has_tag(family) && old.has_tag(family);
-                let expected = both_in(&tag::Block::MINECRAFT_COPPER_CHESTS)
-                    || both_in(&tag::Block::MINECRAFT_COPPER_GOLEM_STATUES);
-                let actual =
-                    behaviour.is_some_and(|b| b.should_changed_state_keep_block_entity(old));
-                if actual != expected {
-                    mismatches.push(format!("{} -> {}: {actual}", old.name, new.name));
-                }
-            }
-        }
-        assert!(mismatches.is_empty(), "{mismatches:#?}");
     }
 }

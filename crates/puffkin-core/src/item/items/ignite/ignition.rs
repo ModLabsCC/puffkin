@@ -1,4 +1,4 @@
-use crate::block::blocks::fire::FireBlockBase;
+use crate::block::common::fire;
 use crate::entity::{EntityBase, player::Player};
 use crate::world::World;
 use puffkin_data::game_event::GameEvent;
@@ -47,14 +47,10 @@ impl Ignition {
             return Some((location, clicked, lit));
         }
         let previous = world.get_block_state_if_loaded(&fire_pos)?;
-        if !previous.is_air() || !FireBlockBase::can_place_at(world, &fire_pos, facing) {
+        if !previous.is_air() || !fire::can_place_at(world, &fire_pos, facing) {
             return None;
         }
-        Some((
-            fire_pos,
-            previous.id,
-            FireBlockBase::get_state(world, &fire_pos),
-        ))
+        Some((fire_pos, previous.id, fire::get_state(world, &fire_pos)))
     }
 
     pub(super) fn ignite_by_player(

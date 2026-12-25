@@ -1,7 +1,7 @@
 use super::{
     Entity, EntityBase, GearDamage, LeashTick, ai::pathfinder::Navigator, living::LivingEntity,
 };
-use crate::block::blocks::bubble_column::SURFACE_UPWARD_ACCELERATION;
+use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
 use crate::entity::ai::behavior::temperament::Temperament;
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::ai::brain::memory::value::MemoryValue;

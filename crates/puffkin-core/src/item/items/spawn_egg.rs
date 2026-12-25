@@ -95,7 +95,7 @@ fn can_place_op_nbt(player: &Player) -> bool {
 /// Resolves the `EntityType` of a spawn egg stack from its `minecraft:entity_data` component
 /// (`SpawnEggItem.getType(ItemStack)` in `26.3`), falling back to the base egg mapping if stripped.
 #[must_use]
-pub(crate) fn entity_type_from_spawn_egg_stack(stack: &ItemStack) -> Option<&'static EntityType> {
+pub fn entity_type_from_spawn_egg_stack(stack: &ItemStack) -> Option<&'static EntityType> {
     stack
         .get_data_component::<EntityDataImpl>()
         .and_then(EntityDataImpl::get_entity_type)
@@ -138,7 +138,7 @@ fn apply_entity_data(item: &ItemStack, mob: &dyn EntityBase, user: Option<&Playe
 }
 
 /// Vanilla `EntityType.appendDefaultStackConfig`: item components first, `entity_data` last.
-pub(crate) fn apply_entity_variant(item: &ItemStack, mob: &dyn EntityBase, user: Option<&Player>) {
+pub fn apply_entity_variant(item: &ItemStack, mob: &dyn EntityBase, user: Option<&Player>) {
     apply_variant(item, mob);
     apply_entity_data(item, mob, user);
 }
@@ -229,7 +229,7 @@ fn apply_variant(item: &ItemStack, mob: &dyn EntityBase) {
 }
 
 /// Vanilla `EntityType.spawn` with the stack of a spawn egg.
-pub(crate) fn spawn_from_egg(
+pub fn spawn_from_egg(
     item: &ItemStack,
     entity_type: &'static EntityType,
     pos: Vector3<f64>,

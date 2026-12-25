@@ -5,7 +5,7 @@ use std::sync::{
 };
 
 mod ai;
-mod anger;
+pub mod anger;
 mod listener;
 mod sonic_boom;
 #[cfg(test)]

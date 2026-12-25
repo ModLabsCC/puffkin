@@ -1,3 +1,4 @@
+use crate::block::common::dispenser;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -18,7 +19,6 @@ use puffkin_world::world::BlockFlags;
 use uuid::Uuid;
 
 use super::{BlockEntity, BlockEntityChanges};
-use crate::block::blocks::redstone::dispenser::DispenserBlock;
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
 use crate::plugin::api::events::block::{
@@ -480,7 +480,7 @@ impl VaultBlockEntity {
     }
 
     fn eject_result_item(&self, world: &Arc<World>, item: ItemStack, progress: f32) {
-        DispenserBlock::spawn_item(
+        dispenser::spawn_item(
             world,
             item,
             2.0,

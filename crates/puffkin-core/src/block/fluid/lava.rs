@@ -1,7 +1,8 @@
 use super::flowing_trait::FlowingFluid;
 use super::form_from_fluid;
+use crate::block::common::fire;
 use crate::{
-    block::{FluidMetadata, blocks::fire::FireBlockBase, fluid::FluidBehaviour},
+    block::{FluidMetadata, fluid::FluidBehaviour},
     entity::{
         EntityBase,
         block_effects::{InsideBlockEffectType, InsideBlockEffects},
@@ -84,7 +85,7 @@ impl FlowingLava {
             return;
         }
 
-        let fire_state_id = FireBlockBase::get_state(world, state_pos);
+        let fire_state_id = fire::get_state(world, state_pos);
         world.set_block_state(fire_pos, fire_state_id, BlockFlags::NOTIFY_ALL);
     }
 

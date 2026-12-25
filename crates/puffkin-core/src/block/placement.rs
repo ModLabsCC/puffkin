@@ -1,3 +1,4 @@
+use crate::block::common::command_block;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -15,7 +16,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
 
-use crate::block::blocks::command::CommandBlock;
 use crate::block::entities::{
     block_entity_from_nbt, command_block::CommandBlockEntity, mob_spawner::MobSpawnerBlockEntity,
     trial_spawner::TrialSpawnerBlockEntity,
@@ -37,7 +37,7 @@ pub enum BlockPlacingError {
     BlockOutOfWorld,
 }
 
-pub(crate) fn can_replace_with_other_block(block: &Block, state: &BlockState) -> bool {
+pub fn can_replace_with_other_block(block: &Block, state: &BlockState) -> bool {
     // Vanilla SnowLayerBlock.canBeReplaced: only a single layer gives way to another item.
     if block == &Block::SNOW {
         return SnowLikeProperties::from_state_id(state.id).layers == 1;
@@ -403,7 +403,7 @@ impl BlockRegistry {
             if let Some(block_entity) = world.get_block_entity(&final_block_pos) {
                 block_entity.apply_item_components(held_stack);
                 if let Some(command) = block_entity.as_any().downcast_ref::<CommandBlockEntity>() {
-                    CommandBlock::set_placed_by(&world, placed_block, command, data.is_some());
+                    command_block::set_placed_by(&world, placed_block, command, data.is_some());
                 }
                 block_entity.set_changed(&world);
             }

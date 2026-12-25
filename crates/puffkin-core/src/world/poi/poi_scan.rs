@@ -1,3 +1,4 @@
+use crate::block::common::bed;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -11,7 +12,6 @@ use puffkin_world::chunk::ChunkData;
 use puffkin_world::chunk::palette::BlockPalette;
 use puffkin_world::poi::{PoiStorage, SectionPos};
 
-use crate::block::blocks::bed::BedBlock;
 use crate::entity::passive::villager::VillagerEntity;
 use crate::world::World;
 
@@ -111,7 +111,7 @@ impl World {
         for bed_pos in abandoned {
             let (block, state) = self.get_block_and_state(&bed_pos);
             if block.has_tag(&BlockTag::MINECRAFT_BEDS) {
-                BedBlock::set_occupied(false, self, block, &bed_pos, state.id);
+                bed::set_occupied(false, self, block, &bed_pos, state.id);
             }
         }
     }

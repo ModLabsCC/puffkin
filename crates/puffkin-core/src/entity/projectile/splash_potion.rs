@@ -1,9 +1,10 @@
+use crate::block::common::campfire;
 use crate::entity::projectile::owner::ProjectileOwner;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};
 
 use crate::{
-    block::blocks::{campfire::CampfireBlock, candles},
+    block::common::candles,
     entity::{
         Entity, EntityBase,
         projectile::{ProjectileHit, ThrownItemEntity},
@@ -183,7 +184,7 @@ fn douse_fire(
             cake.lit = false;
             candles::extinguish(world, pos, cake.to_state_id(block));
         }
-    } else if CampfireBlock::is_lit_campfire(block, state_id) {
+    } else if campfire::is_lit_campfire(block, state_id) {
         world.sync_world_event(WorldEvent::SoundExtinguishFire, *pos, 0);
         world.emit_game_event_with_context(
             GameEvent::BlockChange.name(),

@@ -480,7 +480,7 @@ impl AbstractMinecart {
         self.move_entity(caller, new_position.sub(&old_position));
         if in_hill {
             let (block, state) = world.get_block_and_state_id(&BlockPos::floored_v(new_position));
-            if let Some(new_shape) = crate::block::blocks::redstone::rails::rail_shape(block, state)
+            if let Some(new_shape) = crate::block::common::rails::rail_shape(block, state)
                 && self.rest_at_v_shape(rail.shape, new_shape)
             {
                 return 0.0;

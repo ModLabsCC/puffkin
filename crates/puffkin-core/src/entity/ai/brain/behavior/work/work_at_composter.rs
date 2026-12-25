@@ -1,3 +1,4 @@
+use crate::block::common::composter;
 use std::sync::Arc;
 
 use puffkin_data::block_properties::ComposterLikeProperties;
@@ -10,7 +11,6 @@ use puffkin_util::math::position::BlockPos;
 use super::super::super::BrainTick;
 use super::super::super::memory::types;
 use super::work_at_poi::WorkAtPoi;
-use crate::block::blocks::composter::ComposterBlock;
 use crate::entity::EntityBase;
 use crate::entity::passive::villager::VillagerEntity;
 
@@ -83,7 +83,7 @@ fn compost_items(
 ) {
     let mut state_id = state_id;
     if ComposterLikeProperties::from_state_id(state_id).level == 8 {
-        state_id = ComposterBlock::extract_produce(Some(villager), state_id, world, &pos);
+        state_id = composter::extract_produce(Some(villager), state_id, world, &pos);
     }
 
     let original_state_id = state_id;
@@ -114,13 +114,8 @@ fn compost_items(
         if items_to_use > 0 {
             total_items_to_use -= items_to_use;
             for _ in 0..items_to_use {
-                temp_state_id = ComposterBlock::insert_item(
-                    Some(villager),
-                    temp_state_id,
-                    world,
-                    item_stack,
-                    &pos,
-                );
+                temp_state_id =
+                    composter::insert_item(Some(villager), temp_state_id, world, item_stack, &pos);
                 if ComposterLikeProperties::from_state_id(temp_state_id).level == 7 {
                     spawn_composter_fill_effects(world, &pos, original_state_id, temp_state_id);
                     return;

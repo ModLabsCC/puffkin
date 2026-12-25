@@ -11,10 +11,7 @@ use puffkin_util::math::vector2::Vector2;
 use puffkin_util::world_seed::Seed;
 use puffkin_world::{level::Level, world_info::LevelData};
 
-use puffkin_core::{
-    block::registry::default_registry, content::Content, data::VanillaData, server::Server,
-    world::World,
-};
+use puffkin_core::{content::Content, data::VanillaData, server::Server, world::World};
 
 /// Only ends a hung test. Starting a thread can take seconds while many tests run.
 pub const HANG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -165,6 +162,58 @@ pub async fn wait_for_java_packets(
     .await?
 }
 
+pub async fn bedrock_client(
+    server: &Arc<Server>,
+) -> Result<Arc<puffkin_core::net::bedrock::BedrockClient>, Box<dyn std::error::Error>> {
+    use puffkin_core::net::{
+        PacketRateLimiter,
+        bedrock::{BedrockClient, nethernet::NetherNetSession},
+    };
+    use webrtc::peer_connection::{PeerConnectionBuilder, PeerConnectionEventHandler};
+
+    struct TestPeerHandler;
+
+    #[async_trait::async_trait]
+    impl PeerConnectionEventHandler for TestPeerHandler {}
+
+    let address = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0));
+    let peer = Box::pin(
+        PeerConnectionBuilder::new()
+            .with_udp_addrs(vec![address])
+            .with_handler(Arc::new(TestPeerHandler))
+            .build(),
+    )
+    .await?;
+    let (incoming, _) = tokio::sync::mpsc::channel(1);
+    let session = Arc::new(NetherNetSession::new(
+        Arc::new(peer),
+        None,
+        address,
+        incoming,
+    ));
+    Ok(Arc::new(BedrockClient::new(
+        1,
+        session,
+        address,
+        Arc::default(),
+        PacketRateLimiter::new(false, 0.0, 0.0),
+        Arc::downgrade(server),
+    )))
+}
+
+/// Takes the packets that wait to be sent to a [`bedrock_client`].
+pub async fn bedrock_packets(
+    client: &puffkin_core::net::bedrock::BedrockClient,
+) -> Vec<bytes::Bytes> {
+    let mut packets = Vec::new();
+    let mut guard = client.outgoing_packet_queue_recv.lock().await;
+    let queue = guard.as_mut().expect("the client does not send packets");
+    while let Ok(packet) = queue.try_recv() {
+        packets.push(packet.data);
+    }
+    packets
+}
+
 /// Makes a chunk's entities live, so its scheduled ticks run (vanilla `areEntitiesLoaded`).
 /// Tests that insert chunks directly skip the async activation of the real loading path.
 pub fn load_entities(world: &Arc<World>, pos: Vector2<i32>) {
@@ -174,11 +223,15 @@ pub fn load_entities(world: &Arc<World>, pos: Vector2<i32>) {
     }
 }
 
-pub fn world(folder: &tempfile::TempDir) -> Arc<World> {
-    world_in_dimension(folder, Dimension::OVERWORLD.clone())
+pub fn world(folder: &tempfile::TempDir, content: Content) -> Arc<World> {
+    world_in_dimension(folder, Dimension::OVERWORLD.clone(), content)
 }
 
-pub fn world_in_dimension(folder: &tempfile::TempDir, dimension: Dimension) -> Arc<World> {
+pub fn world_in_dimension(
+    folder: &tempfile::TempDir,
+    dimension: Dimension,
+    content: Content,
+) -> Arc<World> {
     let world = Arc::new(World::load(
         Level::from_root_folder(
             &LevelConfig::default(),
@@ -189,9 +242,51 @@ pub fn world_in_dimension(folder: &tempfile::TempDir, dimension: Dimension) -> A
         .expect("open test level"),
         Arc::new(ArcSwap::from_pointee(LevelData::default(Seed(0)))),
         dimension,
-        default_registry(),
+        (content.blocks)(),
         Weak::new(),
     ));
     world.attach_level_hooks();
     world
+}
+
+pub async fn wait_for_entities(
+    world: &World,
+    chunk: Vector2<i32>,
+) -> Result<(), tokio::time::error::Elapsed> {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !world.level.live_entity_chunk_positions().contains(&chunk) {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+}
+
+pub async fn wait_until(
+    timeout: std::time::Duration,
+    mut condition: impl FnMut() -> bool,
+) -> Result<(), &'static str> {
+    let deadline = std::time::Instant::now() + timeout;
+    while !condition() {
+        if std::time::Instant::now() >= deadline {
+            return Err("timed out waiting for chunk operation");
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    Ok(())
+}
+
+pub fn set_test_ticket(world: &World, chunk_pos: Vector2<i32>, add: bool) {
+    use puffkin_world::chunk_system::ChunkLoading;
+
+    let mut loading = world
+        .level
+        .chunk_loading
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if add {
+        loading.add_ticket(chunk_pos, ChunkLoading::FULL_CHUNK_LEVEL);
+    } else {
+        loading.remove_ticket(chunk_pos, ChunkLoading::FULL_CHUNK_LEVEL);
+    }
+    loading.send_change();
 }

@@ -66,13 +66,13 @@ mod tests {
         entity::player::Player,
         net::{
             ClientPlatform, GameProfile, PlayerConfig,
-            bedrock::nethernet::{test_client, test_packets},
             chat::{
                 FilterMask, OutgoingChatMessage, PlayerChatMessage, SignedMessageBody,
                 SignedMessageLink,
             },
         },
         server::Server,
+        test_support::{bedrock_client, bedrock_packets},
     };
 
     #[tokio::test]
@@ -101,7 +101,7 @@ mod tests {
             ("Recipient", Dimension::OVERWORLD),
         ] {
             let world = server.get_loaded_world(&dimension).ok_or("missing world")?;
-            let client = test_client(&server).await?;
+            let client = bedrock_client(&server).await?;
             let profile = GameProfile {
                 id: Uuid::new_v4(),
                 name: name.into(),
@@ -128,7 +128,7 @@ mod tests {
             .handle_chat_message(&server, sender, packet)
             .await;
 
-        let packets = test_packets(recipient).await;
+        let packets = bedrock_packets(recipient).await;
         let [packet] = packets.as_slice() else {
             return Err(format!("expected one Bedrock chat packet, got {}", packets.len()).into());
         };
@@ -159,7 +159,7 @@ mod tests {
             &TextComponent::text("Sender"),
             None,
         );
-        let packets = test_packets(recipient).await;
+        let packets = bedrock_packets(recipient).await;
         assert_eq!(packets.len(), 1);
         let mut payload = packets[0].as_ref();
         assert_eq!(VarUInt::read(&mut payload)?.0 as i32, SText::PACKET_ID);

@@ -1,5 +1,6 @@
 //! Vanilla `Fox` inner goals.
 
+use crate::block::common::cave_vines;
 use std::f64::consts::TAU;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Weak};
@@ -19,7 +20,6 @@ use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockFlags;
 
 use super::{FoxEntity, as_fox};
-use crate::block::blocks::plant::cave_vines::CaveVinesBlock;
 use crate::entity::EntityBase;
 use crate::entity::ai::goal::breed::BreedGoal;
 use crate::entity::ai::goal::melee_attack::MeleeAttackGoal;
@@ -1118,7 +1118,7 @@ impl MoveToTargetPos for FoxEatBerriesTarget {
         let (block, state_id) = world.get_block_and_state_id(&block_pos);
         (block == &Block::SWEET_BERRY_BUSH
             && NetherWartLikeProperties::from_state_id(state_id).age >= 2)
-            || CaveVinesBlock::has_glow_berries(block, state_id)
+            || cave_vines::has_glow_berries(block, state_id)
     }
 
     fn get_desired_distance_to_target(&self) -> f64 {
@@ -1195,8 +1195,8 @@ impl FoxEatBerriesGoal {
         let (block, state_id) = world.get_block_and_state_id(&target_pos);
         if block == &Block::SWEET_BERRY_BUSH {
             Self::pick_sweet_berries(mob, &world, target_pos, state_id);
-        } else if CaveVinesBlock::has_glow_berries(block, state_id) {
-            CaveVinesBlock::pick_berries(&world, &target_pos, Some(mob.get_entity()));
+        } else if cave_vines::has_glow_berries(block, state_id) {
+            cave_vines::pick_berries(&world, &target_pos, Some(mob.get_entity()));
         }
     }
 }

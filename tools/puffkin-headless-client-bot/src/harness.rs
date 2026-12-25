@@ -60,7 +60,7 @@ pub async fn create_test_server(
         advanced_config,
         VanillaData::default(),
         Vec::new(),
-        puffkin::CONTENT,
+        puffkin_content::CONTENT,
     )
     .await
     .map_err(|err| format!("Failed to initialize test Server: {err}"))

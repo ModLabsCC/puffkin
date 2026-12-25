@@ -126,7 +126,7 @@ fn give_filled_bucket_stack(
     create_filled_result(stack, player, filled, limit_creative_stack_size);
 }
 
-pub(crate) fn create_filled_result(
+pub fn create_filled_result(
     stack: &mut ItemStack,
     player: &Player,
     mut filled: ItemStack,
@@ -404,7 +404,7 @@ fn remove_fluid_pickup(
 }
 
 /// Vanilla `BucketPickup.pickupBlock` without a user.
-pub(crate) fn take_fluid_at(world: &Arc<World>, block_pos: BlockPos) -> Option<&'static Item> {
+pub fn take_fluid_at(world: &Arc<World>, block_pos: BlockPos) -> Option<&'static Item> {
     let (pickup, target_state_id) = identify_fluid_pickup(world, block_pos)?;
     // Only a creative player's bucket empties a barrier.
     if target_state_id.to_block() == &Block::BARRIER {
@@ -413,10 +413,7 @@ pub(crate) fn take_fluid_at(world: &Arc<World>, block_pos: BlockPos) -> Option<&
     remove_fluid_pickup(world, block_pos, pickup, target_state_id)
 }
 
-pub(crate) fn try_pickup_fluid_at(
-    world: &Arc<World>,
-    block_pos: BlockPos,
-) -> Option<&'static Item> {
+pub fn try_pickup_fluid_at(world: &Arc<World>, block_pos: BlockPos) -> Option<&'static Item> {
     let filled = take_fluid_at(world, block_pos)?;
     world.play_block_sound(get_fill_sound(filled), SoundCategory::Blocks, block_pos);
     world.emit_game_event(GameEvent::FluidPickup.name(), block_pos.to_centered_f64());
@@ -541,7 +538,7 @@ fn try_place_powder_snow(
     Some(target_pos)
 }
 
-fn try_place_liquid(
+pub fn try_place_liquid(
     world: &Arc<World>,
     item: &Item,
     pos: BlockPos,
@@ -672,7 +669,7 @@ fn finish_empty_filled_bucket(
     }
 }
 
-pub(crate) fn dispense_filled_bucket_at(
+pub fn dispense_filled_bucket_at(
     world: &Arc<World>,
     dispenser_pos: BlockPos,
     direction: BlockDirection,
@@ -968,65 +965,6 @@ mod tests {
             assert_eq!(placed, Some(expected));
             assert_eq!(world.get_block_state_id(&pos), clicked);
         }
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn sign_bucket_pickup_rechecks_support() -> Result<(), Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        let server = test_support::server(&folder).await?;
-        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
-        let pos = BlockPos::new(5, 64, 5);
-        world
-            .level
-            .loaded_chunks
-            .insert(pos.chunk_position(), ChunkData::empty_sync(0, 0));
-        for (sign, support) in [
-            (&Block::OAK_SIGN, pos.down()),
-            (&Block::BIRCH_WALL_SIGN, pos.add(0, 0, 1)),
-            (&Block::POPLAR_HANGING_SIGN, pos.up()),
-            (&Block::WARPED_WALL_HANGING_SIGN, pos.add(1, 0, 0)),
-        ] {
-            world.set_block_state(&support, Block::STONE.default_state.id, BlockFlags::empty());
-            world.set_block_state(&pos, sign.default_state.id, BlockFlags::empty());
-            let fill = || {
-                try_place_liquid(
-                    &world,
-                    &Item::WATER_BUCKET,
-                    pos,
-                    BlockDirection::Up,
-                    false,
-                    None,
-                )
-            };
-            assert_eq!(fill(), Some(pos));
-            assert!(world.get_block_state_id(&pos).is_waterlogged());
-            assert_eq!(try_pickup_fluid_at(&world, pos), Some(&Item::WATER_BUCKET));
-            assert_eq!(world.get_block_state_id(&pos), sign.default_state.id);
-            assert_eq!(fill(), Some(pos));
-            // Suppress shape updates so pickup sees an unsupported sign.
-            world.set_block_state(
-                &support,
-                Block::AIR.default_state.id,
-                BlockFlags::UPDATE_KNOWN_SHAPE,
-            );
-            assert!(world.get_block_state_id(&pos).is_waterlogged());
-            assert_eq!(try_pickup_fluid_at(&world, pos), Some(&Item::WATER_BUCKET));
-            if sign == &Block::WARPED_WALL_HANGING_SIGN {
-                assert_eq!(world.get_block_state_id(&pos), sign.default_state.id);
-            } else {
-                assert!(world.get_block_state(&pos).is_air(), "{}", sign.name);
-            }
-        }
-        let edge = BlockPos::new(5, 64, 15);
-        let wall = &Block::OAK_WALL_SIGN;
-        let wet = wall
-            .set_waterlogged(wall.default_state.id, true)
-            .ok_or("missing waterlogged state")?;
-        world.set_block_state(&edge, wet, BlockFlags::UPDATE_KNOWN_SHAPE);
-        assert!(!world.is_loaded(&edge.add(0, 0, 1)));
-        assert_eq!(try_pickup_fluid_at(&world, edge), Some(&Item::WATER_BUCKET));
-        assert_eq!(world.get_block_state_id(&edge), wall.default_state.id);
         Ok(())
     }
 }

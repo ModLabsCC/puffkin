@@ -1,5 +1,5 @@
 use super::{Entity, EntityBase, living::LivingEntity};
-use crate::block::blocks::bubble_column;
+use crate::block::common::bubble_column;
 use crate::entity::projectile_deflection::{ProjectileDeflection, deflect};
 use crate::plugin::api::events::entity::projectile_hit::ProjectileHitEvent;
 use crate::server::Server;

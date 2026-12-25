@@ -1,4 +1,4 @@
-use crate::block::blocks::bubble_column;
+use crate::block::common::bubble_column;
 use crate::block::entities::piston;
 use crate::plugin::api::events::entity::entity_teleport::EntityTeleportEvent;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
@@ -227,7 +227,7 @@ pub const fn equipment_break_status(slot: &EquipmentSlot) -> EntityStatus {
 }
 
 impl dyn EntityBase + '_ {
-    pub(crate) fn is_client_authoritative(&self) -> bool {
+    pub fn is_client_authoritative(&self) -> bool {
         self.get_entity().entity_type == &EntityType::PLAYER
             || self
                 .get_controlling_passenger()
@@ -2108,7 +2108,7 @@ pub struct Entity {
 
 /// Overrides for APIs that operate directly on `Entity` or `LivingEntity`.
 /// Implementations own shared state, without a reference back to the entity.
-pub(crate) trait EntityBehavior: Send + Sync {
+pub trait EntityBehavior: Send + Sync {
     fn accepts_effects(&self) -> bool {
         true
     }
@@ -2982,7 +2982,7 @@ impl Entity {
     }
 
     /// Vanilla `Entity.setPortalCooldown()`.
-    pub(crate) fn set_portal_cooldown(&self) {
+    pub fn set_portal_cooldown(&self) {
         self.portal_cooldown
             .store(self.default_portal_cooldown(), Ordering::Relaxed);
     }

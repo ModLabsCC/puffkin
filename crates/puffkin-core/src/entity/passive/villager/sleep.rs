@@ -1,3 +1,4 @@
+use crate::block::common::bed;
 use puffkin_data::Block;
 use puffkin_data::entity::EntityPose;
 use puffkin_data::tag::{Block as BlockTag, Taggable};
@@ -6,7 +7,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 
-use crate::block::blocks::bed::BedBlock;
 use crate::entity::EntityBase;
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::ai::brain::memory::types;
@@ -31,13 +31,13 @@ impl VillagerEntity {
         if !block.has_tag(&BlockTag::MINECRAFT_BEDS) {
             return false;
         }
-        let Some(height) = BedBlock::get_sleep_height(state) else {
+        let Some(height) = bed::get_sleep_height(state) else {
             return false;
         };
 
         self.get_entity()
             .set_pos(bed_pos.to_f64().add_raw(0.0, height + ADJUST_HEIGHT, 0.0));
-        BedBlock::set_occupied(true, &world, block, &bed_pos, state.id);
+        bed::set_occupied(true, &world, block, &bed_pos, state.id);
         self.get_entity().set_pose(EntityPose::Sleeping);
         self.get_entity()
             .set_synced_data(tracked_data::villager::SLEEPING_POS_ID, Some(bed_pos));
@@ -84,9 +84,9 @@ impl VillagerEntity {
         {
             let block = Block::from_state_id(state_id);
             if block.has_tag(&BlockTag::MINECRAFT_BEDS) {
-                BedBlock::set_occupied(false, &world, block, &bed_pos, state_id);
+                bed::set_occupied(false, &world, block, &bed_pos, state_id);
 
-                BedBlock::stand_up(self.get_entity(), &world, &bed_pos, state_id);
+                bed::stand_up(self.get_entity(), &world, &bed_pos, state_id);
             }
         }
 
@@ -134,7 +134,7 @@ impl VillagerEntity {
         };
         let world = self.get_entity().world.load();
         let (block, state) = world.get_block_and_state(&bed_pos);
-        block.has_tag(&BlockTag::MINECRAFT_BEDS) && BedBlock::get_sleep_height(state).is_some()
+        block.has_tag(&BlockTag::MINECRAFT_BEDS) && bed::get_sleep_height(state).is_some()
     }
 }
 

@@ -18,9 +18,12 @@ puffkin-util.workspace = true
 puffkin-world.workspace = true
 
 arc-swap.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["io-util", "time"] }
+tokio = { workspace = true, features = ["io-util", "sync", "time"] }
 uuid.workspace = true
+webrtc.workspace = true
 
 [lints]
 workspace = true

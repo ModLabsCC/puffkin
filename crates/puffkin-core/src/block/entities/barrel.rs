@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, RwLock, Weak};
 use std::{array::from_fn, sync::Arc};
 
-use crate::block::blocks::chests::unpack_loot_table;
+use crate::block::common::chests::unpack_loot_table;
 use crate::block::viewer::{ViewerCountListener, ViewerCountTracker, ViewerCountTrackerExt};
 use crate::world::loot::ContainerLoot;
 use crate::world::{BlockFlags, World};

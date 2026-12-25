@@ -6,10 +6,7 @@ use crate::{
         BoxFuture, EventRwHandler,
         api::events::{
             EventPriority,
-            entity::{
-                entity_damage::EntityDamageEvent, entity_pose_change::EntityPoseChangeEvent,
-                entity_spawn::EntitySpawnEvent,
-            },
+            entity::{entity_damage::EntityDamageEvent, entity_pose_change::EntityPoseChangeEvent},
         },
         server::packet::PacketSentEvent,
     },
@@ -365,133 +362,6 @@ async fn missed_sonic_boom_consumes_its_shot_and_interruption_sets_cooldown() ->
     Ok(())
 }
 
-#[derive(Default)]
-struct SpawnOrder {
-    emerging: AtomicI32,
-    spawning: AtomicI32,
-}
-impl EventRwHandler<EntityPoseChangeEvent> for SpawnOrder {
-    fn handle<'a>(
-        &'a self,
-        _: &'a Arc<Server>,
-        event: &'a mut EntityPoseChangeEvent,
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            if event.pose == (EntityPose::Emerging as u8).to_string() {
-                self.emerging.store(event.entity_id, Ordering::Relaxed);
-            }
-        })
-    }
-}
-impl EventRwHandler<EntitySpawnEvent> for SpawnOrder {
-    fn handle<'a>(
-        &'a self,
-        _: &'a Arc<Server>,
-        event: &'a mut EntitySpawnEvent,
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            if event.entity_type == "minecraft:warden" {
-                self.spawning
-                    .store(self.emerging.load(Ordering::Relaxed), Ordering::Relaxed);
-            }
-        })
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn fourth_warning_requires_space_for_the_standing_warden() -> TestResult {
-    use crate::{
-        block::{
-            BlockBehaviour, OnScheduledTickArgs, blocks::sculk::sculk_shrieker::SculkShriekerBlock,
-        },
-        entity::mob::warden_spawn_tracker::WardenSpawnTracker,
-    };
-    use puffkin_data::{
-        Block, block_properties::SculkShriekerLikeProperties, dimension::Dimension,
-    };
-    use puffkin_world::{chunk::ChunkData, world::BlockFlags};
-
-    let folder = tempfile::tempdir()?;
-    let server = test_support::server(&folder).await?;
-    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
-    let pos = BlockPos::new(8, 64, 8);
-    world
-        .level
-        .loaded_chunks
-        .insert(pos.chunk_position(), ChunkData::empty_sync(0, 0));
-    let order = Arc::new(SpawnOrder::default());
-    server
-        .plugin_manager
-        .register_blocking::<EntityPoseChangeEvent, _>(order.clone(), EventPriority::Normal, None);
-    server
-        .plugin_manager
-        .register_blocking::<EntitySpawnEvent, _>(order.clone(), EventPriority::Normal, None);
-    let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Warning")?;
-    player
-        .get_entity()
-        .set_pos(pos.to_centered_f64().add_raw(7.0, 0.0, 0.0));
-    let block = &Block::SCULK_SHRIEKER;
-    let mut props = SculkShriekerLikeProperties::default(block);
-    props.can_summon = true;
-    world.set_block_state(&pos, props.to_state_id(block), BlockFlags::NOTIFY_ALL);
-    for obstructed in [true, false] {
-        for x in -5..=5 {
-            for z in -5..=5 {
-                world.set_block_state(
-                    &pos.add(x, -1, z),
-                    Block::STONE.default_state.id,
-                    BlockFlags::FORCE_STATE,
-                );
-                for y in 2..=7 {
-                    let ceiling = if obstructed {
-                        &Block::STONE
-                    } else {
-                        &Block::AIR
-                    };
-                    world.set_block_state(
-                        &pos.add(x, y, z),
-                        ceiling.default_state.id,
-                        BlockFlags::FORCE_STATE,
-                    );
-                }
-            }
-        }
-        let mut warning = NbtCompound::new();
-        warning.put_int("warning_level", 3);
-        *player
-            .warden_spawn_tracker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            WardenSpawnTracker::from_nbt(&warning);
-        SculkShriekerBlock::try_shriek(&world, &pos, &player);
-        assert!(
-            SculkShriekerLikeProperties::from_state_id(world.get_block_state(&pos).id).shrieking
-        );
-        SculkShriekerBlock.on_scheduled_tick(OnScheduledTickArgs {
-            world: &world,
-            block,
-            state_id: world.get_block_state_id(&pos),
-            position: &pos,
-        });
-        let entities = world.entities.load();
-        let mut wardens = entities
-            .iter()
-            .filter(|entity| entity.get_entity().entity_type == &EntityType::WARDEN);
-        if !obstructed {
-            let summoned = wardens.next().ok_or("missing Warden")?;
-            assert_eq!(
-                order.spawning.load(Ordering::Relaxed),
-                summoned.get_entity().entity_id
-            );
-            assert_eq!(summoned.get_entity().pose.load(), EntityPose::Emerging);
-            assert_eq!(summoned.java_spawn_data().0, 1);
-        }
-        assert!(wardens.next().is_none());
-    }
-    world.level.shutdown().await;
-    Ok(())
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn java_observer_receives_attack_event_for_the_warden() -> TestResult {
     use puffkin_data::packet::{CURRENT_MC_VERSION, clientbound::play::ENTITY_EVENT};
@@ -747,7 +617,7 @@ async fn sonic_packets(player: &crate::entity::player::Player) -> usize {
         serial::PacketRead,
     };
     let client = player.client.bedrock().unwrap();
-    let packets = crate::net::bedrock::nethernet::test_packets(client).await;
+    let packets = crate::test_support::bedrock_packets(client).await;
     client.clear_player();
     packets
         .iter()
@@ -1400,10 +1270,10 @@ async fn bedrock_viewer(
 ) -> Result<Arc<crate::entity::player::Player>, Box<dyn std::error::Error>> {
     use crate::{
         entity::player::Player,
-        net::{ClientPlatform, GameProfile, PlayerConfig, bedrock::nethernet::test_client},
+        net::{ClientPlatform, GameProfile, PlayerConfig},
     };
     use puffkin_util::GameMode;
-    let client = test_client(server).await?;
+    let client = crate::test_support::bedrock_client(server).await?;
     let player = Arc::new(Player::new(
         Arc::new(ClientPlatform::Bedrock(client.clone())),
         GameProfile {
@@ -2206,7 +2076,7 @@ impl EventRwHandler<PacketSentEvent> for ChargeOnSpawn {
 }
 
 async fn check_charge_pairing(decision: SpawnDecision) -> TestResult {
-    use crate::net::bedrock::nethernet::test_packets;
+    use crate::test_support::bedrock_packets;
     use puffkin_protocol::{
         Packet,
         bedrock::client::{
@@ -2257,7 +2127,7 @@ async fn check_charge_pairing(decision: SpawnDecision) -> TestResult {
     for viewer in [&first, &late] {
         let client = viewer.client.bedrock().unwrap();
         let mut order = Vec::new();
-        for packet in test_packets(client).await {
+        for packet in bedrock_packets(client).await {
             let mut payload = packet.as_ref();
             let kind = VarUInt::read(&mut payload)?.0 as i32;
             if kind == puffkin_protocol::bedrock::server::actor_event::SActorEvent::PACKET_ID {
@@ -2314,7 +2184,7 @@ async fn native_rejection_retries_charge_and_restored_travel_once() -> TestResul
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stale_vibration_extra_is_dropped_only_for_the_unpaired_actor() -> TestResult {
-    use crate::{net::bedrock::nethernet::test_packets, plugin::server::packet::PacketSentEvent};
+    use crate::{plugin::server::packet::PacketSentEvent, test_support::bedrock_packets};
     use puffkin_protocol::{
         Packet,
         bedrock::client::level_event::{CVibrationSignal, VibrationTarget},
@@ -2377,7 +2247,7 @@ async fn stale_vibration_extra_is_dropped_only_for_the_unpaired_actor() -> TestR
         .register_blocking(Arc::new(Unpair(id)), EventPriority::Normal, None);
     body.tick_listener();
     let mut signals = 0;
-    for packet in test_packets(client).await {
+    for packet in bedrock_packets(client).await {
         let mut payload = packet.as_ref();
         if is_vibration_signal(VarUInt::read(&mut payload)?.0 as i32, payload) {
             signals += 1;
@@ -2400,9 +2270,9 @@ enum Delivery {
 
 async fn check_retry_delivery(delivery: Delivery) -> TestResult {
     use crate::{
-        net::bedrock::nethernet::test_packets,
         plugin::{BoxFuture, EventPriority, EventRwHandler, server::packet::PacketSentEvent},
         server::Server,
+        test_support::bedrock_packets,
     };
     use puffkin_data::dimension::Dimension;
     use puffkin_protocol::{
@@ -2472,7 +2342,7 @@ async fn check_retry_delivery(delivery: Delivery) -> TestResult {
     }
     let mut charges = 0;
     let mut signals = 0;
-    for packet in test_packets(client).await {
+    for packet in bedrock_packets(client).await {
         let mut payload = packet.as_ref();
         let kind = VarUInt::read(&mut payload)?.0 as i32;
         if kind == CSetActorData::PACKET_ID && sonic_flag(payload, entity.entity_id) == Some(true) {

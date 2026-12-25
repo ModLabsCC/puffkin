@@ -86,7 +86,7 @@ class Puffkin:
             "RUSTC_WORKSPACE_WRAPPER": str(wrapper),
         }
         names = [value for name in EXAMPLES for value in ("--example", name)]
-        command = ["cargo", "build", "--locked", "-p", "puffkin", *names]
+        command = ["cargo", "build", "--locked", "-p", "puffkin-content", *names]
         subprocess.run(command, cwd=REPOSITORY, env=env, check=True)
 
     def example(self, name):

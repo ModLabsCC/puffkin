@@ -140,7 +140,7 @@ impl BeaconBlockEntity {
         }
     }
 
-    pub(crate) fn load_additional(&self, nbt: &NbtCompound) {
+    pub fn load_additional(&self, nbt: &NbtCompound) {
         let load = |name| {
             nbt.get_string(name)
                 .and_then(|key| {

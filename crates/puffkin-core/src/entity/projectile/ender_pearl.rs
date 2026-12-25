@@ -1,4 +1,4 @@
-use crate::block::blocks::bubble_column;
+use crate::block::common::bubble_column;
 use crate::entity::projectile::owner::ProjectileOwner;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use puffkin_util::math::position::BlockPos;

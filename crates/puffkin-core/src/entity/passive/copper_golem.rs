@@ -21,8 +21,8 @@ use puffkin_util::{GameMode, Hand};
 use puffkin_world::world::BlockFlags;
 use uuid::Uuid;
 
-use crate::block::blocks::chests;
-use crate::block::blocks::weathering_copper::WeatherState;
+use crate::block::common::chests;
+use crate::block::common::weathering_copper::WeatherState;
 use crate::block::entities::copper_golem_statue::CopperGolemStatueBlockEntity;
 use crate::block::viewer::update_container_viewers;
 use crate::entity::{

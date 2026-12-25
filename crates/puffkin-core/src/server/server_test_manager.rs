@@ -1,3 +1,5 @@
+use crate::block::common::button;
+use crate::block::common::lever;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -2046,7 +2048,7 @@ impl GameTestWorld for ServerGameTestWorld {
                 tick: 0,
             });
         }
-        crate::block::blocks::redstone::buttons::ButtonBlock::press(&self.world, position, None);
+        button::press(&self.world, position, None);
         Ok(())
     }
 
@@ -2060,7 +2062,7 @@ impl GameTestWorld for ServerGameTestWorld {
                 tick: 0,
             });
         }
-        crate::block::blocks::redstone::lever::LeverBlock::pull(&self.world, position);
+        lever::pull(&self.world, position);
         Ok(())
     }
 

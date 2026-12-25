@@ -1,9 +1,9 @@
+use crate::block::common::doors;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_util::math::position::BlockPos;
 use std::sync::atomic::Ordering;
 
 use super::{Controls, Goal};
-use crate::block::blocks::doors::DoorBlock;
 use crate::entity::mob::Mob;
 
 pub struct DoorInteractGoal {
@@ -42,7 +42,7 @@ impl DoorInteractGoal {
             self.has_door = false;
             return false;
         }
-        DoorBlock::is_open(&world, &self.door_pos)
+        doors::is_open(&world, &self.door_pos)
     }
 
     pub fn set_open(&mut self, mob: &dyn Mob, open: bool) {
@@ -50,7 +50,7 @@ impl DoorInteractGoal {
             let world = mob.get_entity().world.load_full();
             let (block, _) = world.get_block_and_state_id(&self.door_pos);
             if block.has_tag(&tag::Block::MINECRAFT_DOORS) {
-                DoorBlock::set_open(&world, &self.door_pos, open);
+                doors::set_open(&world, &self.door_pos, open);
             }
         }
     }
@@ -90,7 +90,7 @@ impl DoorInteractGoal {
 
             if dist_sqr <= 2.25 {
                 self.door_pos = door_pos;
-                self.has_door = DoorBlock::is_wooden_door(&world, &self.door_pos);
+                self.has_door = doors::is_wooden_door(&world, &self.door_pos);
                 if self.has_door {
                     return true;
                 }
@@ -99,7 +99,7 @@ impl DoorInteractGoal {
 
         let above_pos = mob.get_entity().block_pos.load().up();
         self.door_pos = above_pos;
-        self.has_door = DoorBlock::is_wooden_door(&world, &self.door_pos);
+        self.has_door = doors::is_wooden_door(&world, &self.door_pos);
         self.has_door
     }
 

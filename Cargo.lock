@@ -3172,40 +3172,26 @@ dependencies = [
 name = "puffkin"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
- "arc-swap",
- "async-trait",
  "clap",
  "colored",
  "console-subscriber",
  "flate2",
- "futures",
  "libc",
- "puffkin-builtin-tests",
  "puffkin-bukkit",
- "puffkin-command",
- "puffkin-commands",
  "puffkin-config",
+ "puffkin-content",
  "puffkin-core",
  "puffkin-data",
  "puffkin-gametest",
- "puffkin-inventory",
- "puffkin-nbt",
  "puffkin-profiler",
- "puffkin-protocol",
- "puffkin-test-support",
  "puffkin-util",
  "puffkin-wasm-host",
  "puffkin-world",
  "rayon",
- "rustc-hash",
  "rustls",
- "serde",
- "serde_json",
  "tempfile",
  "tokio",
  "tracing",
- "uuid",
- "webrtc",
  "zip",
 ]
 
@@ -3240,10 +3226,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-blocks"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "bytes",
+ "futures",
+ "puffkin-command",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-macros",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rand 0.10.5",
+ "rustc-hash",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "puffkin-builtin-tests"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "crossbeam",
+ "puffkin-blocks",
  "puffkin-core",
  "puffkin-data",
  "puffkin-gametest",
@@ -3387,6 +3400,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-content"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "crossbeam",
+ "flate2",
+ "futures",
+ "hex",
+ "puffkin-blocks",
+ "puffkin-builtin-tests",
+ "puffkin-command",
+ "puffkin-commands",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rayon",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "webrtc",
+]
+
+[[package]]
 name = "puffkin-core"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
@@ -3514,8 +3560,8 @@ version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "aws-lc-rs",
  "bytes",
- "puffkin",
  "puffkin-config",
+ "puffkin-content",
  "puffkin-core",
  "puffkin-data",
  "puffkin-protocol",
@@ -3717,6 +3763,8 @@ name = "puffkin-test-support"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "arc-swap",
+ "async-trait",
+ "bytes",
  "puffkin-config",
  "puffkin-core",
  "puffkin-data",
@@ -3726,6 +3774,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "webrtc",
 ]
 
 [[package]]

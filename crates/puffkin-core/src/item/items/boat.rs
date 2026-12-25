@@ -19,7 +19,7 @@ pub struct BoatItem;
 
 impl BoatItem {
     /// Maps boat item to corresponding entity type
-    pub(crate) fn item_to_entity(item: &Item) -> &'static EntityType {
+    pub fn item_to_entity(item: &Item) -> &'static EntityType {
         match item.id {
             val if val == Item::OAK_BOAT.id => &EntityType::OAK_BOAT,
             val if val == Item::OAK_CHEST_BOAT.id => &EntityType::OAK_CHEST_BOAT,

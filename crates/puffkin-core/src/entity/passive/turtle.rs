@@ -1,3 +1,4 @@
+use crate::block::common::turtle_egg;
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::{
     Arc, Weak,
@@ -21,7 +22,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
 
-use crate::block::blocks::turtle_egg::TurtleEggBlock;
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::ai::control::move_control::{MoveControl, Operation};
 use crate::entity::ai::control::{Control, MoveControlTrait};
@@ -337,7 +337,7 @@ impl Mob for TurtleEntity {
         if !self.is_going_home() && level.get_fluid(pos).has_tag(&tag::Fluid::MINECRAFT_WATER) {
             return 10.0;
         }
-        if TurtleEggBlock::on_sand(level, pos) {
+        if turtle_egg::on_sand(level, pos) {
             10.0
         } else {
             level.get_pathfinding_cost_from_light_levels(pos)
@@ -377,7 +377,7 @@ impl Mob for TurtleEntity {
         {
             let world = entity.world.load();
             let pos = entity.block_pos.load();
-            if TurtleEggBlock::on_sand(world.as_ref(), &pos) {
+            if turtle_egg::on_sand(world.as_ref(), &pos) {
                 let below = world.get_block_state_id(&pos.down());
                 world.sync_world_event(
                     WorldEvent::ParticlesAndSoundDestroyBlock,
@@ -652,8 +652,7 @@ static SAND_TARGET: SandTarget = SandTarget;
 
 impl MoveToTargetPos for SandTarget {
     fn is_target_pos(&self, world: &World, block_pos: BlockPos) -> bool {
-        world.get_block_state(&block_pos.up()).is_air()
-            && TurtleEggBlock::is_sand(world, &block_pos)
+        world.get_block_state(&block_pos.up()).is_air() && turtle_egg::is_sand(world, &block_pos)
     }
 }
 
@@ -690,8 +689,8 @@ impl TurtleLayEggGoal {
         let egg_pos = self.move_to_target_pos_goal.target_pos.up();
         let mut properties = TurtleEggLikeProperties::default(&Block::TURTLE_EGG);
         properties.eggs = turtle.get_random().next_inbetween_i32(
-            i32::from(TurtleEggBlock::MIN_EGGS),
-            i32::from(TurtleEggBlock::MAX_EGGS),
+            i32::from(turtle_egg::MIN_EGGS),
+            i32::from(turtle_egg::MAX_EGGS),
         ) as u8;
         let egg_state = properties.to_state_id(&Block::TURTLE_EGG);
         world.set_block_state(&egg_pos, egg_state, BlockFlags::NOTIFY_ALL);

@@ -17,9 +17,8 @@ OriginalFilename = "puffkin.exe"
 LegalCopyright = "Copyright © 2026 Aleksander Medvedev"
 
 [dependencies]
-puffkin-builtin-tests.workspace = true
 puffkin-bukkit.workspace = true
-puffkin-commands.workspace = true
+puffkin-content.workspace = true
 puffkin-core.workspace = true
 puffkin-wasm-host.workspace = true
 puffkin-config.workspace = true
@@ -40,21 +39,7 @@ tracing.workspace = true
 console-subscriber = { workspace = true, optional = true }
 
 [dev-dependencies]
-puffkin-command.workspace = true
-puffkin-inventory.workspace = true
-puffkin-nbt.workspace = true
-puffkin-protocol = { workspace = true, features = ["default"] }
-puffkin-test-support.workspace = true
-arc-swap.workspace = true
-async-trait.workspace = true
-futures.workspace = true
-rustc-hash.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["io-util", "net", "sync", "test-util", "time"] }
-uuid.workspace = true
-webrtc.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 libc.workspace = true

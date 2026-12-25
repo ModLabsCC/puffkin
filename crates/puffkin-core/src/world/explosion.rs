@@ -1,5 +1,6 @@
-use crate::block::blocks::beehive::BeehiveBlock;
-use crate::block::blocks::fire::FireBlockBase;
+use crate::block::common::beehive;
+use crate::block::common::fire;
+use crate::block::common::infested;
 use std::sync::{
     Arc,
     atomic::{AtomicU32, Ordering::Relaxed},
@@ -26,9 +27,7 @@ use puffkin_world::world::BlockAccessor;
 use rustc_hash::FxHashSet;
 
 use crate::{
-    block::{
-        ExplodeArgs, ExplosionRemoval, blocks::infested::InfestedBlock, finish_loot, roll_loot,
-    },
+    block::{ExplodeArgs, ExplosionRemoval, finish_loot, roll_loot},
     entity::{Entity, EntityBase, item::ItemEntity, projectile::is_redirectable, tnt::TNTEntity},
     world::loot::LootContextParameters,
 };
@@ -442,7 +441,7 @@ impl<'a> Explosion<'a> {
     }
 
     /// The living owner of primed TNT or a projectile, independent of damage credit.
-    pub(crate) fn source_owner(source: &dyn EntityBase) -> Option<Arc<dyn EntityBase>> {
+    pub fn source_owner(source: &dyn EntityBase) -> Option<Arc<dyn EntityBase>> {
         let world = source.get_entity().world.load();
         let owner = source.cast_any().downcast_ref::<TNTEntity>().map_or_else(
             || {
@@ -1091,7 +1090,7 @@ impl<'a> Explosion<'a> {
                     let drop_items =
                         puffkin_block.is_none_or(|s| s.should_drop_items_on_explosion());
                     if drop_items
-                        && !BeehiveBlock::evacuate_for_drop(world, pos, state.id, self.source, None)
+                        && !beehive::evacuate_for_drop(world, pos, state.id, self.source, None)
                     {
                         continue;
                     }
@@ -1131,7 +1130,7 @@ impl<'a> Explosion<'a> {
                     }
                     if infested {
                         if drop_items {
-                            InfestedBlock::spawn_after_break(world, pos, ItemStack::EMPTY);
+                            infested::spawn_after_break(world, pos, ItemStack::EMPTY);
                         }
                     } else if matches!(removal, ExplosionRemoval::Default) {
                         world.set_block_state(pos, BlockStateId::AIR, BlockFlags::NOTIFY_ALL);
@@ -1160,11 +1159,7 @@ impl<'a> Explosion<'a> {
                 && world.get_block_state(pos).is_air()
                 && world.get_block_state(&pos.down()).is_solid_render()
             {
-                world.set_block_state(
-                    pos,
-                    FireBlockBase::get_state(world, pos),
-                    BlockFlags::NOTIFY_ALL,
-                );
+                world.set_block_state(pos, fire::get_state(world, pos), BlockFlags::NOTIFY_ALL);
             }
         }
     }
@@ -1172,7 +1167,7 @@ impl<'a> Explosion<'a> {
 
 /// Vanilla `ServerExplosion.addOrAppendStack`: explosion drops merge into piles of up to 16
 /// before they spawn, each pile at the first block that dropped it.
-fn add_or_append_stack(
+pub fn add_or_append_stack(
     drops: &mut Vec<(BlockPos, ItemStack)>,
     mut stack: ItemStack,
     pos: BlockPos,
@@ -1200,141 +1195,15 @@ mod tests {
         BlockInteraction, Explosion, ExplosionDamageCalculator, SimpleExplosionDamageCalculator,
         add_or_append_stack,
     };
-    use crate::block::entities::creaking_heart::CreakingHeartBlockEntity;
+
+    use puffkin_data::dimension::Dimension;
     use puffkin_data::item::Item;
     use puffkin_data::item_stack::ItemStack;
     use puffkin_data::{Block, fluid::Fluid, particle::Particle, sound::Sound, tag};
-    use puffkin_data::{
-        block_properties::CreakingHeartLikeProperties, dimension::Dimension, entity::EntityType,
-    };
     use puffkin_util::math::{position::BlockPos, vector3::Vector3};
-    use puffkin_world::{chunk::ChunkData, world::BlockFlags};
+    use puffkin_world::chunk::ChunkData;
 
-    use crate::{
-        entity::{Entity, EntityBase, mob::creaking::CreakingEntity},
-        plugin::{
-            BoxFuture, EventRwHandler,
-            api::events::{
-                EventPriority, block::block_drop_item::BlockDropItemEvent,
-                world::generic_game::GenericGameEvent,
-            },
-        },
-        server::Server,
-    };
-
-    struct ReplantHeart(BlockPos);
-
-    impl EventRwHandler<GenericGameEvent> for ReplantHeart {
-        fn handle<'a>(
-            &'a self,
-            server: &'a Arc<Server>,
-            event: &'a mut GenericGameEvent,
-        ) -> BoxFuture<'a, ()> {
-            Box::pin(async move {
-                if event.event_key == "entity_die" {
-                    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
-                    let mut props = CreakingHeartLikeProperties::from_state_id(
-                        Block::CREAKING_HEART.default_state.id,
-                    );
-                    props.natural = !props.natural;
-                    world.set_block_state(
-                        &self.0,
-                        props.to_state_id(&Block::CREAKING_HEART),
-                        BlockFlags::NOTIFY_ALL,
-                    );
-                }
-            })
-        }
-    }
-
-    impl EventRwHandler<BlockDropItemEvent> for ReplantHeart {
-        fn handle<'a>(
-            &'a self,
-            _server: &'a Arc<Server>,
-            event: &'a mut BlockDropItemEvent,
-        ) -> BoxFuture<'a, ()> {
-            Box::pin(async move {
-                if event.block_pos == self.0 {
-                    event.world.set_block_state(
-                        &self.0,
-                        Block::CREAKING_HEART.default_state.id,
-                        BlockFlags::NOTIFY_ALL,
-                    );
-                }
-            })
-        }
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn destructive_explosion_preserves_creaking_hearts_replanted_by_listeners()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        let server = crate::test_support::server(&folder).await?;
-        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
-        let position = BlockPos::new(8, 64, 8);
-        let chunk_pos = position.chunk_position();
-        world
-            .level
-            .loaded_chunks
-            .insert(chunk_pos, ChunkData::empty_sync(chunk_pos.x, chunk_pos.y));
-        let heart_state = Block::CREAKING_HEART.default_state.id;
-        world.set_block_state(&position, heart_state, BlockFlags::NOTIFY_ALL);
-        let block_entity = world.get_block_entity(&position).ok_or("missing heart")?;
-        let heart = block_entity
-            .as_any()
-            .downcast_ref::<CreakingHeartBlockEntity>()
-            .ok_or("wrong heart type")?;
-        let protector = CreakingEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(11.5, 64.0, 8.5),
-            &EntityType::CREAKING,
-        ));
-        protector.set_transient(position);
-        assert!(world.spawn_entity(protector.clone()));
-        assert!(heart.try_adopt_legacy_protector(&world, &protector));
-        assert!(heart.is_protector(protector.get_entity().entity_uuid));
-        assert!(!protector.is_tearing_down());
-
-        let explode = |interaction| {
-            Explosion::new(6.0, position.to_centered_f64(), interaction)
-                .with_damage_calculator(Arc::new(SimpleExplosionDamageCalculator::new(
-                    true, false, None, None,
-                )))
-                .explode(&world)
-        };
-        assert!(explode(BlockInteraction::TriggerBlock) > 0);
-        assert_eq!(world.get_block_state_id(&position), heart_state);
-        assert!(!protector.is_tearing_down());
-
-        let listener = Arc::new(ReplantHeart(position));
-        server
-            .plugin_manager
-            .register_blocking::<GenericGameEvent, _>(
-                listener.clone(),
-                EventPriority::Normal,
-                None,
-            );
-        assert!(explode(BlockInteraction::Destroy) > 0);
-        assert!(protector.is_tearing_down());
-        assert!(!protector.get_entity().is_removed());
-        let next = world
-            .get_block_entity(&position)
-            .ok_or("missing death replacement")?;
-        assert!(!Arc::ptr_eq(&block_entity, &next));
-        assert_ne!(world.get_block_state_id(&position), heart_state);
-
-        server
-            .plugin_manager
-            .register_blocking::<BlockDropItemEvent, _>(listener, EventPriority::Normal, None);
-        assert!(explode(BlockInteraction::Destroy) > 0);
-        assert_eq!(world.get_block_state_id(&position), heart_state);
-        let last = world
-            .get_block_entity(&position)
-            .ok_or("missing loot replacement")?;
-        assert!(!Arc::ptr_eq(&next, &last));
-        world.level.shutdown().await;
-        Ok(())
-    }
+    use crate::entity::EntityBase;
 
     #[test]
     fn tnt_minecart_rail_protection_covers_every_rail_type() {

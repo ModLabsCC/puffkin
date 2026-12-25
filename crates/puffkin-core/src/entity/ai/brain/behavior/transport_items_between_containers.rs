@@ -13,7 +13,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 use rustc_hash::FxHashSet;
 
-use crate::block::blocks::chests;
+use crate::block::common::chests;
 use crate::block::entities::BlockEntity;
 use crate::block::entities::chest::ChestBlockEntity;
 use crate::block::entities::trapped_chest::TrappedChestBlockEntity;

@@ -1,10 +1,11 @@
+use crate::block::common::scaffolding;
 use std::any::Any;
 
 use puffkin_data::item::Item;
 use puffkin_data::{Block, BlockDirection, HorizontalFacingExt};
 
 use crate::block::BlockPlaceContext;
-use crate::block::blocks::scaffolding::{STABILITY_MAX_DISTANCE, ScaffoldingBlock};
+use crate::block::common::scaffolding::STABILITY_MAX_DISTANCE;
 use crate::block::placement::{PlacementTarget, can_replace_with_other_block};
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
@@ -29,7 +30,7 @@ impl ItemBehaviour for ScaffoldingBlockItem {
     ) -> Option<PlacementTarget> {
         let pos = target.position;
         if world.get_block(&pos) != &Block::SCAFFOLDING {
-            return (ScaffoldingBlock::get_distance(world, &pos) != STABILITY_MAX_DISTANCE)
+            return (scaffolding::get_distance(world, &pos) != STABILITY_MAX_DISTANCE)
                 .then_some(target);
         }
 

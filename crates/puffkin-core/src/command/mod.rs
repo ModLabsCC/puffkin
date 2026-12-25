@@ -424,7 +424,7 @@ impl CommandSender {
 }
 
 /// Vanilla `Direction.toYRot`.
-pub(crate) const fn facing_y_rot(facing: Facing) -> f32 {
+pub const fn facing_y_rot(facing: Facing) -> f32 {
     match facing {
         Facing::North => 180.0,
         Facing::South => 0.0,

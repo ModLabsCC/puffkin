@@ -143,7 +143,7 @@ impl BedrockUpdate {
 /// Replaceable metadata belongs to one pairing. A new pairing gets a complete
 /// snapshot from `AddActor`, even if the previous client rejected an update.
 #[derive(Default)]
-pub(crate) struct PendingActorData {
+pub struct PendingActorData {
     updates: Mutex<FxHashMap<Uuid, PendingUpdate>>,
 }
 

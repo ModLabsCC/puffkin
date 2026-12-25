@@ -2627,7 +2627,7 @@ impl LivingEntity {
         let mut velo = self.entity.velocity.load();
 
         let can_powder_snow_climb = if self.entity.was_in_powder_snow.load(Relaxed) {
-            crate::block::blocks::powder_snow::can_entity_walk_on_powder_snow(caller)
+            crate::block::common::powder_snow::can_entity_walk_on_powder_snow(caller)
         } else {
             false
         };

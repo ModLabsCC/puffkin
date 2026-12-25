@@ -13,7 +13,7 @@ use puffkin_util::math::{cos, sin};
 
 use super::new_behavior::{self, NewMinecartBehavior};
 use super::{AbstractMinecart, MinecartKind, is_minecart};
-use crate::block::blocks::redstone::rails::rail_shape;
+use crate::block::common::rails::rail_shape;
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
 use crate::world::World;

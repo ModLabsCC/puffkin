@@ -10,15 +10,15 @@ use crate::entity::EntityBase;
 
 const CONVERSION_DELAY: i32 = 2;
 const MAX_ANGER: i32 = 150;
-pub(super) const AGITATED: i32 = 40;
-pub(super) const ANGRY: i32 = 80;
+pub const AGITATED: i32 = 40;
+pub const ANGRY: i32 = 80;
 
 struct Suspect {
     entity: Arc<dyn EntityBase>,
     anger: i32,
 }
 
-pub(super) struct AngerManagement {
+pub struct AngerManagement {
     suspects: Vec<Suspect>,
     unresolved: HashMap<Uuid, i32>,
     conversion_delay: i32,

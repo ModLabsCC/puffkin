@@ -1,13 +1,6 @@
 use std::path::PathBuf;
 
 use clap::Parser;
-use puffkin_core::content::Content;
-
-/// Everything the server gets from the crates built on top of `puffkin-core`.
-pub const CONTENT: Content = Content {
-    commands: puffkin_commands::default_dispatcher,
-    register_test_functions: puffkin_builtin_tests::ensure_builtin_test_functions_registered,
-};
 
 /// Selects the server startup path.
 #[derive(Debug, Eq, PartialEq)]

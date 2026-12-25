@@ -24,7 +24,7 @@ If the fix adds extra syncing, retries, a special case or a lock to make a sympt
 
 ## Vanilla parity
 
-For circuits, hoppers, displays and interactions, rebuild with `cargo build --locked -p puffkin --example parity_replay` and run `python3 tools/parity/parity.py quick`. Use the [recorder and seeded tests](../../../tools/parity/README.md) to reproduce a mismatch. Keep vanilla observations independent and review recording changes.
+For circuits, hoppers, displays and interactions, rebuild with `cargo build --locked -p puffkin-content --example parity_replay` and run `python3 tools/parity/parity.py quick`. Use the [recorder and seeded tests](../../../tools/parity/README.md) to reproduce a mismatch. Keep vanilla observations independent and review recording changes.
 
 For gameplay, world generation or protocol changes, use the [parity workflow](../../../INTEGRATION_TESTING.md#vanilla-parity-checks). Select the smallest reproducible case and an independent reference before editing. Include at least one boundary case when a threshold, ordering or timing matters.
 

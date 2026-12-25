@@ -1,7 +1,7 @@
 use core::f32;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
-use crate::block::blocks::redstone::is_diode;
+use crate::block::common::redstone::is_diode;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase, living::LivingEntity};
 use crate::plugin::api::events::player::player_teleport::TeleportCause;

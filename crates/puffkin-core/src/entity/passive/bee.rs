@@ -1,3 +1,5 @@
+use crate::block::common::eyeblossom;
+use crate::block::common::wither_rose;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering},
@@ -627,12 +629,9 @@ impl Mob for BeeEntity {
     }
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
-        use crate::block::blocks::plant::{
-            eyeblossom::EyeblossomBlock, wither_rose::WitherRoseBlock,
-        };
         let effect = match item_stack.item.id {
-            id if id == Item::OPEN_EYEBLOSSOM.id => Some(EyeblossomBlock::bee_interaction_effect()),
-            id if id == Item::WITHER_ROSE.id => Some(WitherRoseBlock::bee_interaction_effect()),
+            id if id == Item::OPEN_EYEBLOSSOM.id => Some(eyeblossom::bee_interaction_effect()),
+            id if id == Item::WITHER_ROSE.id => Some(wither_rose::bee_interaction_effect()),
             _ => None,
         };
         if self.is_food(item_stack)

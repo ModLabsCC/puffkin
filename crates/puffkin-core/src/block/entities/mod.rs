@@ -371,7 +371,7 @@ fn decode_lock(lock: &mut LockImpl) {
     decode_item(&mut lock.predicate);
 }
 
-pub(crate) fn can_unlock(lock: &LockImpl, mut key: ItemStack) -> bool {
+pub fn can_unlock(lock: &LockImpl, mut key: ItemStack) -> bool {
     use puffkin_data::data_component::DataComponent;
     use puffkin_data::data_component_impl::{BundleContentsImpl, ContainerImpl, get_mut};
 

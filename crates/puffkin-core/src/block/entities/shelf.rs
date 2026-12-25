@@ -142,7 +142,7 @@ impl ShelfBlockEntity {
             .min(stack.get_max_stack_size())
     }
 
-    pub(crate) fn limit_stack_size(&self, stack: &mut ItemStack) {
+    pub fn limit_stack_size(&self, stack: &mut ItemStack) {
         stack.item_count = stack.item_count.min(self.max_stack_size(stack));
     }
 

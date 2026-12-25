@@ -3,9 +3,11 @@ resolver = "3"
 members = [
     "crates/puffkin-java-multiversion",
     "crates/puffkin",
+    "crates/puffkin-content",
     "crates/puffkin-core",
     "crates/puffkin-api-macros",
     "crates/puffkin-auth",
+    "crates/puffkin-blocks",
     "crates/puffkin-bukkit",
     "crates/puffkin-builtin-tests",
     "crates/puffkin-jar",
@@ -258,15 +260,16 @@ proc-macro2 = { version = "1.0", default-features = false, features = [
     "proc-macro",
 ] }
 puffkin-java-multiversion = { path = "crates/puffkin-java-multiversion", default-features = false }
-puffkin = { path = "crates/puffkin", default-features = false }
 puffkin-auth = { path = "crates/puffkin-auth", default-features = false }
 puffkin-codecs = { path = "crates/puffkin-codecs", default-features = false }
+puffkin-blocks = { path = "crates/puffkin-blocks", default-features = false }
 puffkin-builtin-tests = { path = "crates/puffkin-builtin-tests", default-features = false }
 puffkin-bukkit = { path = "crates/puffkin-bukkit", default-features = false }
 puffkin-jar = { path = "crates/puffkin-jar", default-features = false }
 puffkin-command = { path = "crates/puffkin-command", default-features = false }
 puffkin-commands = { path = "crates/puffkin-commands", default-features = false }
 puffkin-config = { path = "crates/puffkin-config", default-features = false }
+puffkin-content = { path = "crates/puffkin-content", default-features = false }
 puffkin-core = { path = "crates/puffkin-core", default-features = false }
 puffkin-data = { path = "crates/puffkin-data", default-features = false }
 puffkin-datafix = { path = "crates/puffkin-datafix", default-features = false }

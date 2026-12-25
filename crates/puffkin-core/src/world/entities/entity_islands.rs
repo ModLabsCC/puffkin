@@ -16,7 +16,7 @@ use rustc_hash::FxHashMap;
 use puffkin_config::world::EntityIslandsConfig;
 use puffkin_world::chunk::CHUNK_WIDTH;
 
-use crate::block::blocks::redstone::SIGNAL_MAX;
+use crate::block::common::redstone::SIGNAL_MAX;
 use crate::entity::{
     DelayedLeash, EntityBase, projectile::wind_charge::WindChargeEntity, tnt::TNTEntity,
     vehicle::minecart::AbstractMinecart, velocity_transfer::PUSH_STRENGTH,
@@ -38,7 +38,7 @@ use crate::plugin::{
 use crate::world::World;
 
 /// Reach of same-tick neighbour updates: a full wire line, the powered block and one component.
-pub(crate) const BLOCK_UPDATE_REACH: f64 = SIGNAL_MAX as f64 + 2.0;
+pub const BLOCK_UPDATE_REACH: f64 = SIGNAL_MAX as f64 + 2.0;
 
 /// Grid cell size for large boxes.
 const CELL_SIZE: f64 = 16.0;
