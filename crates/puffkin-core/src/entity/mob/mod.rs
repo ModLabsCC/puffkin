@@ -3572,7 +3572,7 @@ pub trait Mob: EntityBase + Send + Sync {
     }
 
     fn get_base_experience_reward(&self) -> u32 {
-        // The extracted value is a single roll for animals.
+        // Vanilla rolls it anew for animals, so their extracted value is 0.
         if self.as_animal().is_some() {
             return crate::entity::passive::animal::experience_reward(self);
         }
