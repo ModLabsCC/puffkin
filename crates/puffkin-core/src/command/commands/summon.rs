@@ -1,10 +1,10 @@
 use puffkin_data::translation;
+use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::PermissionLvl;
 use puffkin_util::difficulty::Difficulty;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use puffkin_util::text::TextComponent;
-use uuid::Uuid;
 
 use crate::command::argument_builder::{ArgumentBuilder, argument, command};
 use crate::command::argument_types::coordinates::vec3::Vec3ArgumentType;
@@ -15,7 +15,7 @@ use crate::command::errors::error_types::CommandErrorType;
 use crate::command::node::dispatcher::CommandDispatcher;
 use crate::command::node::{CommandExecutor, CommandExecutorResult};
 use crate::entity::mob::spawn::finalize_spawn;
-use crate::entity::r#type::{from_type, load_entity, self_and_passengers};
+use crate::entity::r#type::{load_entity, self_and_passengers};
 use crate::world::World;
 
 const DESCRIPTION: &str = "Spawns an entity at position.";
@@ -65,14 +65,9 @@ impl CommandExecutor for SummonExecutor {
             None
         };
 
-        let entity = nbt.map_or_else(
-            || from_type(entity_type, pos, world, Uuid::new_v4()),
-            |nbt| {
-                let entity = load_entity(entity_type, pos, nbt, world);
-                entity.get_entity().set_pos(pos);
-                entity
-            },
-        );
+        let empty = NbtCompound::new();
+        let entity = load_entity(entity_type, pos, nbt.unwrap_or(&empty), world);
+        entity.get_entity().set_pos(pos);
         let entities = self_and_passengers(&entity);
 
         if world.entities.load().iter().any(|existing| {

@@ -7613,21 +7613,21 @@ impl Entity {
             });
             self.velocity.store(Vector3::new(x, y, z));
         }
-        if let Some(rotation) = nbt.get_list("Rotation")
-            && rotation.len() >= 2
-        {
-            let yaw = rotation[0].extract_float().unwrap_or(0.0);
-            let pitch = rotation[1].extract_float().unwrap_or(0.0);
-            if yaw.is_finite() && pitch.is_finite() {
-                self.set_rotation(yaw, pitch);
-                // TODO: use `puffkin_util::math::pack_degrees`.
-                let yaw_byte = (yaw * 256.0 / 360.0).rem_euclid(256.0) as u8;
-                let pitch_byte = (pitch * 256.0 / 360.0).rem_euclid(256.0) as u8;
-                self.last_sent_yaw.store(yaw_byte, Relaxed);
-                self.last_sent_pitch.store(pitch_byte, Relaxed);
-                self.head_yaw.store(yaw);
-                self.last_sent_head_yaw.store(yaw_byte, Relaxed);
-            }
+        let rotation = nbt.get_list("Rotation").unwrap_or_default();
+        let [yaw, pitch] = [0, 1].map(|axis| {
+            let angle = rotation.get(axis).and_then(NbtTag::extract_float);
+            angle.unwrap_or(0.0)
+        });
+        if yaw.is_finite() && pitch.is_finite() {
+            self.set_rotation(yaw, pitch);
+            // TODO: use `puffkin_util::math::pack_degrees`.
+            let yaw_byte = (yaw * 256.0 / 360.0).rem_euclid(256.0) as u8;
+            let pitch_byte = (pitch * 256.0 / 360.0).rem_euclid(256.0) as u8;
+            self.last_sent_yaw.store(yaw_byte, Relaxed);
+            self.last_sent_pitch.store(pitch_byte, Relaxed);
+            self.head_yaw.store(yaw);
+            self.body_yaw.store(yaw);
+            self.last_sent_head_yaw.store(yaw_byte, Relaxed);
         }
     }
 

@@ -522,6 +522,8 @@ impl LivingEntity {
 
     pub fn new(mut entity: Entity) -> Self {
         entity.blocks_building = true;
+        // Most spawns replace this yaw, but `/summon` keeps it.
+        entity.set_rotation(entity.random.next_f32() * 360.0, 0.0);
         let water_movement_speed_multiplier = if entity.entity_type == &EntityType::POLAR_BEAR {
             0.98
         } else if entity.entity_type == &EntityType::SKELETON_HORSE {
