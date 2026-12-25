@@ -309,6 +309,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:bamboo_crimson_warped_doors_redstone", doors_trapdoors_gates_variants::test_bamboo_crimson_warped_doors);
         register_test_function("puffkin:copper_doors_oxidation_variants_redstone", doors_trapdoors_gates_variants::test_copper_doors_oxidation_variants);
         register_test_function("puffkin:door_breaking_lower_removes_upper", doors_trapdoors_gates_variants::test_door_breaks_when_lower_half_removed);
+        register_test_function("puffkin:door_half_follows_a_weathered_half", doors_trapdoors_gates_variants::test_door_half_follows_a_weathered_half);
         register_test_function("puffkin:trapdoor_wooden_variants_redstone", doors_trapdoors_gates_variants::test_wooden_trapdoors_variants_redstone);
         register_test_function("puffkin:copper_trapdoors_oxidation_variants_redstone", doors_trapdoors_gates_variants::test_copper_trapdoors_oxidation_variants);
         register_test_function("puffkin:fence_gate_wooden_variants_redstone", doors_trapdoors_gates_variants::test_fence_gates_wood_variants_redstone);

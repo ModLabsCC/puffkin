@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
 use puffkin_data::block_properties::{
-    ChestLikeProperties, ChestType, CopperGolemPose, CopperGolemStatueLikeProperties,
-    DoubleBlockHalf, EnumVariants, HorizontalFacing, MangroveRootsLikeProperties,
-    OakDoorLikeProperties,
+    ChestLikeProperties, ChestType, CopperGolemPose, CopperGolemStatueLikeProperties, EnumVariants,
+    HorizontalFacing, MangroveRootsLikeProperties,
 };
 use puffkin_data::block_transformer::{get_next_weathering, get_previous_weathering};
 use puffkin_data::entity::EntityType;
@@ -296,19 +295,8 @@ pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) 
 
     world.set_block_state(position, new_state_id, BlockFlags::NOTIFY_ALL);
 
-    if block.has_tag(&puffkin_data::tag::Block::MINECRAFT_DOORS) {
-        let door_props = OakDoorLikeProperties::from_state_id(current_state_id);
-        if door_props.half == DoubleBlockHalf::Lower {
-            let top_pos = position.up();
-            let (top_block, top_state_id) = world.get_block_and_state_id(&top_pos);
-            if top_block == block {
-                let top_new_state_id = next_block.with_properties_of(top_block, top_state_id);
-                world.set_block_state(&top_pos, top_new_state_id, BlockFlags::NOTIFY_ALL);
-            }
-        }
-    }
     // Chest: update right companion chest if double chest
-    else if block == &Block::COPPER_CHEST
+    if block == &Block::COPPER_CHEST
         || block == &Block::EXPOSED_COPPER_CHEST
         || block == &Block::WEATHERED_COPPER_CHEST
     {

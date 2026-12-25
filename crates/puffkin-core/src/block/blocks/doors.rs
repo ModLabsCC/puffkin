@@ -398,20 +398,25 @@ impl BlockBehaviour for DoorBlock {
             {
                 return BlockStateId::AIR;
             }
-        } else if Block::from_state_id(args.neighbor_state_id).id == args.block.id
-            && DoorProperties::from_state_id(args.neighbor_state_id).half != lv
-        {
-            let mut new_state = DoorProperties::from_state_id(args.neighbor_state_id);
-            new_state.half = lv;
-            return new_state.to_state_id(args.block);
         } else {
-            return BlockStateId::AIR;
+            // Any door counts: a copper door that weathers turns its other half into the next stage.
+            let neighbor_block = Block::from_state_id(args.neighbor_state_id);
+            if !neighbor_block.has_tag(&tag::Block::MINECRAFT_DOORS) {
+                return BlockStateId::AIR;
+            }
+            let mut new_state = DoorProperties::from_state_id(args.neighbor_state_id);
+            if new_state.half == lv {
+                return BlockStateId::AIR;
+            }
+            new_state.half = lv;
+            return new_state.to_state_id(neighbor_block);
         }
         args.state_id
     }
 
     fn on_state_replaced(&self, args: OnStateReplacedArgs<'_>) {
-        if args.moved {
+        let new_block = args.world.get_block(args.position);
+        if args.moved || new_block.has_tag(&tag::Block::MINECRAFT_DOORS) {
             return;
         }
 
