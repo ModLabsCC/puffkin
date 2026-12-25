@@ -17,6 +17,7 @@ use crate::block::{
     BlockBehaviour, GetComparatorOutputArgs, GetScreenHandlerFactoryArgs, NormalUseArgs,
     OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
 };
+use crate::command::facing_y_rot;
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
 use crate::entity::item::ItemEntity;
 use crate::entity::mob::Mob;
@@ -647,8 +648,7 @@ impl DispenserBlock {
 
         let dispensed = item.split(1);
         let entity = Entity::new(ctx.world.clone(), spawn_pos, entity_type);
-        let facing = to_normal(ctx.facing);
-        entity.set_rotation(facing.x.atan2(facing.z) as f32 * 57.295_776, 0.0);
+        entity.set_rotation(facing_y_rot(ctx.facing), 0.0);
         let boat = Arc::new(BoatEntity::new(entity));
         crate::item::items::spawn_egg::apply_entity_variant(&dispensed, boat.as_ref(), None);
         ctx.world.spawn_entity(boat);
@@ -670,10 +670,9 @@ impl DispenserBlock {
         let dispensed = item.split(1);
         let entity = Entity::new(ctx.world.clone(), spawn_pos, &EntityType::ARMOR_STAND);
         let armor_stand = Arc::new(ArmorStandEntity::new(entity));
-        let facing = to_normal(ctx.facing);
         armor_stand
             .get_entity()
-            .set_rotation(facing.x.atan2(facing.z) as f32 * 57.295_776, 0.0);
+            .set_rotation(facing_y_rot(ctx.facing), 0.0);
         crate::item::items::spawn_egg::apply_entity_variant(&dispensed, armor_stand.as_ref(), None);
         ctx.world.spawn_entity(armor_stand);
         ctx.world.play_sound_fine(
@@ -1650,6 +1649,29 @@ mod tests {
             base.to_f64().add_raw(0.0, 0.55, 0.0)
         );
         assert_eq!(wither.get_entity().yaw.load(), 90.0);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dispensed_armor_stand_faces_away_from_the_dispenser() -> TestResult {
+        use puffkin_world::chunk::ChunkData;
+
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let position = BlockPos::new(6, 64, 6);
+        world
+            .level
+            .loaded_chunks
+            .insert(position.chunk_position(), ChunkData::empty_sync(0, 0));
+        fire_dispenser(
+            &world,
+            position,
+            Facing::East,
+            ItemStack::new(1, &Item::ARMOR_STAND),
+        );
+        let entities = world.entities.load();
+        let armor_stand = entities.first().ok_or("missing armor stand")?;
+        assert_eq!(armor_stand.get_entity().yaw.load(), 270.0);
         Ok(())
     }
 
