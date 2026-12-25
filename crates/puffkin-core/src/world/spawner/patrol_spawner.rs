@@ -125,16 +125,11 @@ impl PatrolSpawner {
         ) {
             return false;
         }
-        let is_thundering = world
-            .weather
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .thundering;
         if !check_spawn_rules(
             &EntityType::PILLAGER,
             world.as_ref(),
             &pos,
-            is_thundering,
+            world.is_thundering(),
             EntitySpawnReason::Patrol,
         ) {
             return false;

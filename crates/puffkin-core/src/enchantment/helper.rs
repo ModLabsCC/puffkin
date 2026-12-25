@@ -1040,7 +1040,7 @@ impl EnchantmentHelper {
                     // Vanilla gates channeling's `hit_block` effect on trident entity type and
                     // thunderstorm / lightning-rod / sky visibility conditions.
                     if projectile_entity.entity_type == &EntityType::TRIDENT
-                        && world.is_thunderstorm()
+                        && world.is_thundering()
                         && world
                             .get_block(&clamped_block_pos)
                             .has_tag(&tag::Block::MINECRAFT_LIGHTNING_RODS)

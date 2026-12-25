@@ -135,7 +135,7 @@ fn weather_matches(
     }) && thundering.is_none_or(|value| {
         params
             .is_thundering
-            .or_else(|| params.world.map(World::is_thunderstorm))
+            .or_else(|| params.world.map(World::is_thundering))
             .unwrap_or(false)
             == value
     })

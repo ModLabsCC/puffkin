@@ -922,11 +922,11 @@ impl puffkin::plugin::world::HostWorld for PluginHostState {
     }
 
     fn is_raining(&mut self, world: Resource<World>) -> wasmtime::Result<bool> {
-        Ok(self.get(&world)?.is_raining())
+        Ok(self.get(&world)?.weather_flags().0)
     }
 
     fn is_thundering(&mut self, world: Resource<World>) -> wasmtime::Result<bool> {
-        Ok(self.get(&world)?.is_thundering())
+        Ok(self.get(&world)?.weather_flags().1)
     }
 
     fn get_weather_duration(&mut self, world: Resource<World>) -> wasmtime::Result<i32> {

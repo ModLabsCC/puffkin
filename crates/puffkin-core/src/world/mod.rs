@@ -4781,11 +4781,23 @@ impl World {
         level_time.send_time(self);
     }
 
+    /// Whether the rain is strong enough to count, which lags behind the weather flag.
     pub fn is_raining(&self) -> bool {
-        self.weather
+        self.can_have_weather()
+            && self
+                .weather
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_raining()
+    }
+
+    /// The raining and thundering flags as set, which `/weather` and plugins change.
+    pub fn weather_flags(&self) -> (bool, bool) {
+        let weather = self
+            .weather
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .raining
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (weather.raining, weather.thundering)
     }
 
     pub fn is_raining_at(&self, pos: &BlockPos) -> bool {
@@ -4872,20 +4884,18 @@ impl World {
         }
     }
 
+    /// Whether the thunderstorm is strong enough to count. Thunder only does while it rains.
     pub fn is_thundering(&self) -> bool {
-        self.weather
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .thundering
+        self.can_have_weather()
+            && self
+                .weather
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_thundering()
     }
 
     fn can_have_weather(&self) -> bool {
         dimension_has_weather(&self.dimension)
-    }
-
-    /// Thunder only counts while it rains, in a dimension that has weather.
-    pub fn is_thunderstorm(&self) -> bool {
-        self.can_have_weather() && self.is_raining() && self.is_thundering()
     }
 
     pub fn set_thundering(&self, thundering: bool) {

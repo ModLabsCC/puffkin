@@ -80,6 +80,18 @@ impl Weather {
         }
     }
 
+    /// `Level.isRaining`.
+    #[must_use]
+    pub fn is_raining(&self) -> bool {
+        f64::from(self.rain_level) > 0.2
+    }
+
+    /// `Level.isThundering`.
+    #[must_use]
+    pub fn is_thundering(&self) -> bool {
+        f64::from(self.thunder_level * self.rain_level) > 0.9
+    }
+
     pub(crate) const fn to_data(&self) -> WeatherData {
         WeatherData {
             clear_weather_time: self.clear_weather_time,
