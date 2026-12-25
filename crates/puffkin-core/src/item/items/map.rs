@@ -28,8 +28,8 @@ impl ItemMetadata for MapItem {
 }
 
 impl ItemBehaviour for MapItem {
-    fn normal_use(&self, item: &Item, player: &Player) {
-        self.normal_use_with_hand(item, player, 0.0, 0.0, Hand::Right);
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
+        self.normal_use_with_hand(item, player, 0.0, 0.0, Hand::Right)
     }
 
     fn normal_use_with_hand(
@@ -39,15 +39,15 @@ impl ItemBehaviour for MapItem {
         _yaw: f32,
         _pitch: f32,
         hand: Hand,
-    ) {
+    ) -> BlockActionResult {
         let Some(server) = player.world().server.upgrade() else {
-            return;
+            return BlockActionResult::Pass;
         };
 
         let inventory = player.inventory();
         let mut hand_stack = inventory.get_stack_in_hand(hand);
         if hand_stack.is_empty() || hand_stack.item.id != item.id {
-            return;
+            return BlockActionResult::Pass;
         }
 
         let pos = player.position();
@@ -93,6 +93,7 @@ impl ItemBehaviour for MapItem {
             }
         }
         player.increment_stat(StatisticCategory::Used, i32::from(item.id), 1);
+        BlockActionResult::Success
     }
 
     fn as_any(&self) -> &dyn Any {

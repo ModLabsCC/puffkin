@@ -18,7 +18,6 @@ use puffkin_core::{
 };
 use puffkin_data::{
     Block,
-    attributes::Attributes,
     chat_type::ChatType,
     entity::EntityType,
     item::Item,
@@ -98,14 +97,11 @@ fn known_statistic(name: &str) -> Result<(StatisticCategory, i32)> {
 }
 
 /// The attack strength an attack would have now (`getAttackStrengthScale(0.5)`).
-fn attack_strength(player: &Player) -> f64 {
+fn attack_strength(player: &Player) -> f32 {
     let Some(server) = player.world().server.upgrade() else {
         return 1.0;
     };
-    let speed = player
-        .living_entity
-        .get_attribute_value(&Attributes::ATTACK_SPEED);
-    player.get_attack_cooldown_progress(f64::from(server.basic_config.tps), 0.5, speed)
+    player.get_attack_strength_scale(server.basic_config.tps, 0.5)
 }
 
 fn state(player: &Player) -> PlayerState {
@@ -138,8 +134,7 @@ fn state(player: &Player) -> PlayerState {
     if teleport_id.is_some() {
         flags |= player_flag::AWAITING_TELEPORT;
     }
-    #[expect(clippy::cast_possible_truncation, reason = "a value from 0 to 1")]
-    let attack_strength = attack_strength(player) as f32;
+    let attack_strength = attack_strength(player);
     PlayerState {
         size: convert::size_of::<PlayerState>(),
         flags,

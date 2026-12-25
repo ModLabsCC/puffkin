@@ -3899,6 +3899,27 @@ mod tests {
     }
 
     #[test]
+    fn swing_animation_uses_vanilla_type_ids() {
+        for (id, animation_type) in [
+            (0, SwingAnimationType::None),
+            (1, SwingAnimationType::Whack),
+            (2, SwingAnimationType::Stab),
+        ] {
+            let swing = SwingAnimationImpl {
+                animation_type,
+                duration: 19,
+            };
+            let mut bytes = Vec::new();
+            swing.serialize(&mut bytes).unwrap();
+            assert_eq!(bytes, [id, 19]);
+            assert_eq!(
+                SwingAnimationImpl::deserialize(&mut bytes.as_slice()).unwrap(),
+                swing
+            );
+        }
+    }
+
+    #[test]
     fn adventure_predicate_keeps_exact_property() {
         let mut state = puffkin_nbt::compound::NbtCompound::new();
         state.put_string("facing", "north".to_string());

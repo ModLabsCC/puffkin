@@ -698,7 +698,7 @@ impl api::EntitiesWrite for WorldView {
     fn act(&mut self, entity: Uuid, spec: &ActionSpec) -> Result<Value> {
         match spec.action {
             entity_action::RESET_ATTACK_STRENGTH => {
-                self.player(entity)?.last_attacked_ticks.store(0, Relaxed);
+                self.player(entity)?.reset_attack_strength_ticker();
             }
             entity_action::PLAYER_WAKE_UP => {
                 let player = self.player(entity)?;

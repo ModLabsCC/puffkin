@@ -1,6 +1,8 @@
 use super::{AccessorExt, run_blocking};
+use crate::events::from_wasm_hand;
 use crate::puffkin::plugin::world::HostLivingEntityWithStore;
 use crate::{LockIgnorePoison, RwLockIgnorePoison};
+use puffkin_data::data_component_impl::SwingAnimationImpl;
 
 use std::sync::Arc;
 use wasmtime::component::{Accessor, HasSelf, Resource};
@@ -672,17 +674,8 @@ impl HostLivingEntityWithStore<PluginHostState> for HasSelf<PluginHostState> {
     ) -> wasmtime::Result<()> {
         let entity = accessor.get_res(&this)?;
         run_blocking(accessor, move || {
-            if let Some(player) = entity.get_player() {
-                let internal_hand = match hand {
-                    crate::puffkin::plugin::common::Hand::Left => puffkin_util::Hand::Left,
-                    crate::puffkin::plugin::common::Hand::Right => puffkin_util::Hand::Right,
-                };
-                player.swing_hand(internal_hand, true);
-            } else if let Some(living) = entity.get_living_entity() {
-                match hand {
-                    crate::puffkin::plugin::common::Hand::Left => living.swing_off_hand(),
-                    crate::puffkin::plugin::common::Hand::Right => living.swing_hand(),
-                }
+            if let Some(living) = entity.get_living_entity() {
+                living.swing(from_wasm_hand(hand), &SwingAnimationImpl::DEFAULT, true);
             }
         })
         .await

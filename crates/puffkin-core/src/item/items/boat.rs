@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::block::registry::BlockActionResult;
 use crate::entity::Entity;
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
@@ -90,13 +91,20 @@ impl ItemMetadata for BoatItem {
 }
 
 impl ItemBehaviour for BoatItem {
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right)
     }
 
     /// Vanilla: `BoatItem.use()` - raycasts to find placement position
-    fn normal_use_with_hand(&self, item: &Item, player: &Player, yaw: f32, pitch: f32, hand: Hand) {
+    fn normal_use_with_hand(
+        &self,
+        item: &Item,
+        player: &Player,
+        yaw: f32,
+        pitch: f32,
+        hand: Hand,
+    ) -> BlockActionResult {
         let world = player.world();
         let (start_pos, end_pos) = self.get_start_and_end_pos_with_rotation(player, yaw, pitch);
 
@@ -108,7 +116,7 @@ impl ItemBehaviour for BoatItem {
             puffkin_world::clip::ClipFluid::Any,
         ));
         if hit.is_miss {
-            return;
+            return BlockActionResult::Pass;
         }
 
         let hit_vec = hit.location;
@@ -137,7 +145,7 @@ impl ItemBehaviour for BoatItem {
             // Check if entity's bounding box contains the player's eye position
             if entity_box.intersects(&BoundingBox::new(player_eye_pos, player_eye_pos)) {
                 // Entity is blocking the line of sight at eye position
-                return;
+                return BlockActionResult::Pass;
             }
         }
 
@@ -148,7 +156,7 @@ impl ItemBehaviour for BoatItem {
 
         // Vanilla: if (!world.isSpaceEmpty(lv7, lv7.getBoundingBox())) return FAIL
         if !world.is_space_empty(boat_box) {
-            return;
+            return BlockActionResult::Fail;
         }
 
         // Check no collidable entities or other players occupy the space
@@ -163,7 +171,7 @@ impl ItemBehaviour for BoatItem {
             .iter()
             .any(|p| p.entity_id() != player.entity_id() && !p.is_spectator())
         {
-            return;
+            return BlockActionResult::Fail;
         }
 
         let mut stack = player.inventory.get_stack_in_hand(hand);
@@ -181,7 +189,7 @@ impl ItemBehaviour for BoatItem {
             Some(player),
         );
         if !world.spawn_entity(boat_entity) {
-            return;
+            return BlockActionResult::Fail;
         }
         world.emit_game_event(GameEvent::EntityPlace.name(), hit_vec);
 
@@ -195,6 +203,7 @@ impl ItemBehaviour for BoatItem {
             player.sync_hand_slot(slot_index, stack);
         }
         player.increment_stat(StatisticCategory::Used, i32::from(item.id), 1);
+        BlockActionResult::Success
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

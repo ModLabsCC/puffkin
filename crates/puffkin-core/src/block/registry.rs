@@ -497,6 +497,12 @@ impl BlockActionResult {
     pub const fn consumes_action(&self) -> bool {
         matches!(self, Self::Consume | Self::Success | Self::SuccessServer)
     }
+
+    /// Vanilla `InteractionResult.Success.shouldSwing`.
+    #[must_use]
+    pub const fn should_swing(&self) -> bool {
+        matches!(self, Self::Success | Self::SuccessServer)
+    }
 }
 
 /// Marks a block with no registered behaviour. Never handed out as a real index.

@@ -1,3 +1,5 @@
+use puffkin_data::data_component_impl::SwingAnimationImpl;
+use puffkin_util::Hand;
 use std::sync::Arc;
 
 use puffkin_data::attributes::Attributes;
@@ -637,7 +639,10 @@ impl PiglinAi {
         if items.is_empty() {
             return;
         }
-        piglin.mob_entity.living_entity.swing_off_hand();
+        piglin
+            .mob_entity
+            .living_entity
+            .swing(Hand::Left, &SwingAnimationImpl::DEFAULT, false);
         let dest = Vector3::new(target.x, target.y + 1.0, target.z);
         for item in items {
             if !item.is_empty() {

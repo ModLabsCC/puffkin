@@ -107,8 +107,9 @@ fn try_convert_to_mud(
 }
 
 impl ItemBehaviour for PotionItem {
-    fn normal_use(&self, _item: &Item, _player: &Player) {
+    fn normal_use(&self, _item: &Item, _player: &Player) -> BlockActionResult {
         // Drinking is handled by the consumable flow in the server (active hand + consumption tick).
+        BlockActionResult::Pass
     }
 
     fn use_on_block(
@@ -143,9 +144,9 @@ impl ItemBehaviour for SplashPotionItem {
         try_convert_to_mud(item, player, location, face, block)
     }
 
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, puffkin_util::Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, puffkin_util::Hand::Right)
     }
 
     fn normal_use_with_hand(
@@ -155,13 +156,13 @@ impl ItemBehaviour for SplashPotionItem {
         yaw: f32,
         pitch: f32,
         hand: puffkin_util::Hand,
-    ) {
+    ) -> BlockActionResult {
         let mut stack = match hand {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
         if stack.is_empty() || stack.item.id != Item::SPLASH_POTION.id {
-            return;
+            return BlockActionResult::Pass;
         }
 
         let position = player.position();
@@ -192,6 +193,7 @@ impl ItemBehaviour for SplashPotionItem {
                 .set_stack_in_hand(puffkin_util::Hand::Left, stack),
         }
         player.increment_stat(StatisticCategory::Used, i32::from(item_id), 1);
+        BlockActionResult::Success
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -213,9 +215,9 @@ impl ItemBehaviour for LingeringPotionItem {
         try_convert_to_mud(item, player, location, face, block)
     }
 
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, puffkin_util::Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, puffkin_util::Hand::Right)
     }
 
     fn normal_use_with_hand(
@@ -225,13 +227,13 @@ impl ItemBehaviour for LingeringPotionItem {
         yaw: f32,
         pitch: f32,
         hand: puffkin_util::Hand,
-    ) {
+    ) -> BlockActionResult {
         let mut stack = match hand {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
         if stack.is_empty() || stack.item.id != Item::LINGERING_POTION.id {
-            return;
+            return BlockActionResult::Pass;
         }
 
         let position = player.position();
@@ -261,6 +263,7 @@ impl ItemBehaviour for LingeringPotionItem {
                 .set_stack_in_hand(puffkin_util::Hand::Left, stack),
         }
         player.increment_stat(StatisticCategory::Used, i32::from(item_id), 1);
+        BlockActionResult::Success
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

@@ -3,6 +3,7 @@ use std::any::Any;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use crate::block::registry::BlockActionResult;
 use crate::enchantment::EnchantmentHelper;
 use crate::entity::combat;
 use crate::entity::player::Player;
@@ -13,10 +14,9 @@ use crate::world::World;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::{
-    AttackRangeImpl, AttributeModifiersImpl, EnchantmentsImpl, EquipmentSlot, KineticWeaponImpl,
-    Operation, PiercingWeaponImpl, WeaponImpl,
+    AttackRangeImpl, EnchantmentsImpl, EquipmentSlot, KineticWeaponImpl, PiercingWeaponImpl,
+    WeaponImpl,
 };
-use puffkin_data::effect::StatusEffect;
 use puffkin_data::entity::{EntityStatus, EntityType};
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
@@ -45,7 +45,7 @@ impl ItemBehaviour for SpearItem {
         _yaw: f32,
         _pitch: f32,
         hand: Hand,
-    ) {
+    ) -> BlockActionResult {
         if player
             .living_entity
             .item_in_use
@@ -53,7 +53,7 @@ impl ItemBehaviour for SpearItem {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .is_some()
         {
-            return;
+            return BlockActionResult::Consume;
         }
 
         let inventory = player.inventory();
@@ -72,6 +72,7 @@ impl ItemBehaviour for SpearItem {
                 &player.position(),
             );
         }
+        BlockActionResult::Consume
     }
 
     fn on_spear_jab(&self, stack: &ItemStack, player: &Player) {
@@ -83,14 +84,13 @@ impl ItemBehaviour for SpearItem {
             return;
         };
 
-        let tps = f64::from(server.basic_config.tps);
-        let attack_delay = tps / Self::attack_speed(player, stack);
-        let elapsed = f64::from(player.last_attacked_ticks.load(Ordering::Acquire));
-        if elapsed + 5.0 < attack_delay {
+        if player.cannot_attack_with_item(stack, server.basic_config.tps) {
             return;
         }
 
-        let damage = Self::attack_damage(player, stack) as f32;
+        let damage = player
+            .living_entity
+            .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32;
         let mut hit_count = 0;
         for target in Self::targets_in_range(player, &server, stack) {
             if Self::stab_attack(
@@ -117,7 +117,7 @@ impl ItemBehaviour for SpearItem {
                 },
             );
         }
-        player.last_attacked_ticks.store(0, Ordering::Relaxed);
+        player.reset_attack_strength_ticker();
         EnchantmentHelper::on_post_piercing_attack(player, &player.living_entity);
 
         let position = player.position();
@@ -127,7 +127,7 @@ impl ItemBehaviour for SpearItem {
         if let Some(sound) = piercing.sound.as_ref() {
             world.play_sound_event_expect(player, sound, SoundCategory::Players, &position);
         }
-        player.swing_hand(Hand::Right, false);
+        player.swing_and_reset_attack_strength(Hand::Right, &stack.get_swing_animation(), false);
     }
 
     fn on_use_tick(&self, stack: &ItemStack, user: &dyn EntityBase, remaining_use_ticks: i32) {
@@ -190,12 +190,9 @@ impl SpearItem {
         let mut base_damage = base_damage;
         let mut magic_boost = Self::enchantment_damage(stack, target_entity) as f32;
         if !Self::is_using_hand(player, hand) {
-            let tps = f64::from(server.basic_config.tps);
-            let charge =
-                player.get_attack_cooldown_progress(tps, 0.5, Self::attack_speed(player, stack))
-                    as f32;
+            let charge = player.get_attack_strength_scale(server.basic_config.tps, 0.5);
             magic_boost *= charge;
-            base_damage *= charge.mul_add(charge * 0.8, 0.2);
+            base_damage *= combat::base_damage_scale_factor(charge);
         }
 
         let total_damage = if effects.damage {
@@ -442,66 +439,6 @@ impl SpearItem {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 == Some(hand)
-    }
-
-    fn attack_damage(player: &Player, stack: &ItemStack) -> f64 {
-        let mut damage = Self::attribute_with_item_modifier(
-            player,
-            stack,
-            &Attributes::ATTACK_DAMAGE,
-            "minecraft:base_attack_damage",
-        );
-        if let Some(strength) = player.living_entity.get_effect(&StatusEffect::STRENGTH) {
-            damage += 3.0 * (f64::from(strength.amplifier) + 1.0);
-        }
-        if let Some(weakness) = player.living_entity.get_effect(&StatusEffect::WEAKNESS) {
-            damage -= 4.0 * (f64::from(weakness.amplifier) + 1.0);
-        }
-        damage.max(0.0)
-    }
-
-    fn attack_speed(player: &Player, stack: &ItemStack) -> f64 {
-        Self::attribute_with_item_modifier(
-            player,
-            stack,
-            &Attributes::ATTACK_SPEED,
-            "minecraft:base_attack_speed",
-        )
-        .max(f64::EPSILON)
-    }
-
-    fn attribute_with_item_modifier(
-        player: &Player,
-        stack: &ItemStack,
-        attribute: &Attributes,
-        modifier_id: &str,
-    ) -> f64 {
-        let living = &player.living_entity;
-        let value = living.get_attribute_value(attribute);
-        let already_applied = living
-            .attributes
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&attribute.id)
-            .is_some_and(|instance| {
-                instance
-                    .modifiers
-                    .iter()
-                    .any(|modifier| modifier.id == modifier_id)
-            });
-        if already_applied {
-            return value;
-        }
-        let Some(modifiers) = stack.get_data_component::<AttributeModifiersImpl>() else {
-            return value;
-        };
-        modifiers
-            .attribute_modifiers
-            .iter()
-            .filter(|modifier| {
-                modifier.id == modifier_id && modifier.operation == Operation::AddValue
-            })
-            .fold(value, |value, modifier| value + modifier.amount)
     }
 
     fn enchantment_damage(stack: &ItemStack, target: &Entity) -> f64 {

@@ -49,11 +49,21 @@ impl JavaClient {
                 &server;
                 event;
                 'after: {
-                    player.swing_hand(hand, false);
+                    punch(player, hand);
                 }
             }}
         } else {
-            player.swing_hand(hand, false);
+            punch(player, hand);
         }
     }
+}
+
+/// Vanilla `handlePunch`: the cooldown starts again even when no new swing does.
+fn punch(player: &Player, hand: Hand) {
+    let animation = player
+        .inventory()
+        .get_stack_in_hand(hand)
+        .get_swing_animation();
+    player.living_entity.swing(hand, &animation, false);
+    player.reset_attack_strength_ticker();
 }

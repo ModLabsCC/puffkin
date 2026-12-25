@@ -132,7 +132,7 @@ impl MeleeAttackGoal {
             return;
         }
 
-        mob.get_mob_entity().living_entity.swing_hand();
+        mob.get_mob_entity().swing_for_attack();
         let damaged = mob.do_hurt_target(target);
         if damaged {
             mob.on_attack(target);

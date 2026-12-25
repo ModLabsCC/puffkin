@@ -2,6 +2,7 @@ use std::any::Any;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use crate::block::registry::BlockActionResult;
 use crate::entity::EntityBase;
 use crate::entity::mob::Mob;
 use crate::entity::player::Player;
@@ -36,7 +37,7 @@ impl ItemBehaviour for CrossbowItem {
         _yaw: f32,
         _pitch: f32,
         hand: Hand,
-    ) {
+    ) -> BlockActionResult {
         let stack = player.inventory().get_stack_in_hand(hand);
 
         // Every crossbow carries a ChargedProjectiles component by default, so its mere
@@ -44,17 +45,18 @@ impl ItemBehaviour for CrossbowItem {
         // non-empty (CrossbowItem.java:68).
         if Self::is_charged(&stack) {
             Self::fire_projectiles(player, hand);
-            return;
+            return BlockActionResult::Consume;
         }
 
         let has_projectiles = player.find_crossbow_projectile().is_some();
         if !has_projectiles && player.gamemode.load() != GameMode::Creative {
-            return;
+            return BlockActionResult::Fail;
         }
 
         player
             .living_entity
             .set_active_hand(hand, stack, Self::USE_DURATION);
+        BlockActionResult::Consume
     }
 
     fn on_use_tick(

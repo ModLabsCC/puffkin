@@ -85,6 +85,11 @@ pub fn can_smash_attack(attacker: &LivingEntity) -> bool {
     attacker.entity.fall_distance.load() > 1.5 && !attacker.entity.is_fall_flying()
 }
 
+/// Vanilla `Player.baseDamageScaleFactor`.
+pub fn base_damage_scale_factor(attack_strength_scale: f32) -> f32 {
+    0.2 + attack_strength_scale * attack_strength_scale * 0.8
+}
+
 /// Vanilla `MaceItem.getAttackDamageBonus`, before the enchantment part.
 pub fn mace_smash_damage_bonus(fall_distance: f64) -> f64 {
     if fall_distance <= 3.0 {
@@ -302,7 +307,7 @@ const SWEEP_INFLATION: (f64, f64, f64) = (1.0, 0.25, 1.0);
 pub fn sweep_attack(
     attacker: &Player,
     victim: &dyn EntityBase,
-    base_damage: f64,
+    base_damage: f32,
     weapon: &ItemStack,
     damage_type: DamageType,
     attack_strength_scale: f32,
@@ -311,10 +316,10 @@ pub fn sweep_attack(
     let attacker_entity = attacker.get_entity();
     spawn_sweep_particle(attacker_entity, &attacker.world());
 
-    let sweep_damage = attacker
+    let sweeping_ratio = attacker
         .living_entity
-        .get_attribute_value(&Attributes::SWEEPING_DAMAGE_RATIO)
-        .mul_add(base_damage, 1.0);
+        .get_attribute_value(&Attributes::SWEEPING_DAMAGE_RATIO);
+    let sweep_damage = f64::from(1.0 + sweeping_ratio as f32 * base_damage);
     let attacker_pos = attacker_entity.pos.load();
     let search_box = victim.get_entity().bounding_box.load().expand(
         SWEEP_INFLATION.0,

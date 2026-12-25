@@ -65,7 +65,6 @@ Each cause breaks several scenarios. The scenario numbers are the ones we can cl
 | Edge of loaded chunks | 10 | Vanilla loads two more rings around a chunk that ticks. We don't, so sand, water and redstone stop at the edge. |
 | Vibrations | 9 | Sculk sensors miss game events, like eating, drinking, splashes, chest minecarts and vehicles. |
 | Enchantments from data packs | 9 | We only know vanilla's own, so an item with another one cannot exist. |
-| Attack cooldown | 8 | Vanilla starts it again on every swing and when the player takes another item. We only do that after a hit, so a player can swing or swap and still hit at full strength. |
 | Exit portals in the Nether | 7 | Whoever goes through ends up without the portal that vanilla builds there. |
 | Dimensions from data packs | 6 | We only load the three of vanilla. |
 | Sculk catalyst | 3 | It doesn't spread sculk. |
