@@ -79,8 +79,8 @@ Commits: conventional subject with a scope, no body, no trailers. One commit per
 
 ```sh
 cargo fmt --check
-cargo clippy -p puffkin-core --all-targets --all-features
-cargo nextest run -p puffkin-core --no-tests=pass
+cargo clippy -p puffkin-mobs --all-targets --all-features
+cargo nextest run -p puffkin-mobs -p puffkin-content --no-tests=pass
 typos
 ```
 

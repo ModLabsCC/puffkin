@@ -5,10 +5,14 @@
 
 use std::process::{Command, exit};
 
-const GAME_CRATES: [&str; 5] = [
+const GAME_CRATES: [&str; 9] = [
+    "puffkin_blocks",
     "puffkin_command",
+    "puffkin_commands",
     "puffkin_core",
     "puffkin_inventory",
+    "puffkin_items",
+    "puffkin_mobs",
     "puffkin_scheduler",
     "puffkin_world",
 ];
