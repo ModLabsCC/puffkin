@@ -14,6 +14,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
 
 use crate::block::blocks::fire::{FireBlockBase, fire::FireBlock};
+use crate::entity::living::LivingEntity;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
 use crate::server::Server;
@@ -258,34 +259,38 @@ impl EntityBase for LightningBoltEntity {
             let entities = world.get_all_at_box(&damage_box);
             if let Ok(mut hit_guard) = self.hit_entities.lock() {
                 for hit_entity in entities {
-                    if hit_entity.get_entity().entity_id == entity.entity_id {
+                    let hit_id = hit_entity.get_entity().entity_id;
+                    let alive = hit_entity.get_living_entity().map_or_else(
+                        || hit_entity.get_entity().is_alive(),
+                        LivingEntity::is_alive,
+                    );
+                    if hit_id == entity.entity_id || !alive {
                         continue;
                     }
-                    let hit_id = hit_entity.get_entity().entity_id;
-                    if hit_guard.insert(hit_id) {
-                        hit_entity.on_lightning_strike(hit_entity.as_ref(), self);
-                        if let Some(player) = self.get_cause() {
-                            let type_name = format!(
-                                "minecraft:{}",
-                                hit_entity.get_entity().entity_type.resource_name
-                            );
-                            player.trigger_advancement(
+                    hit_entity.on_lightning_strike(hit_entity.as_ref(), self);
+                    if hit_guard.insert(hit_id)
+                        && let Some(player) = self.get_cause()
+                    {
+                        let type_name = format!(
+                            "minecraft:{}",
+                            hit_entity.get_entity().entity_type.resource_name
+                        );
+                        player.trigger_advancement(
                                 crate::entity::player::advancement::trigger::AdvancementTrigger::ChanneledLightning {
                                     victim_type: type_name.clone(),
                                 },
                             );
-                            let distance = (player
-                                .position()
-                                .squared_distance_to_vec(&self.entity.pos.load()))
-                            .sqrt();
-                            player.trigger_advancement(
+                        let distance = (player
+                            .position()
+                            .squared_distance_to_vec(&self.entity.pos.load()))
+                        .sqrt();
+                        player.trigger_advancement(
                                 crate::entity::player::advancement::trigger::AdvancementTrigger::LightningStrike {
                                     bystander_type: Some(type_name),
                                     blocks_set_on_fire: self.blocks_set_on_fire.load(Ordering::Relaxed),
                                     distance,
                                 },
                             );
-                        }
                     }
                 }
             }
@@ -298,7 +303,7 @@ impl EntityBase for LightningBoltEntity {
         &self.entity
     }
 
-    fn get_living_entity(&self) -> Option<&crate::entity::living::LivingEntity> {
+    fn get_living_entity(&self) -> Option<&LivingEntity> {
         None
     }
     fn cast_any(&self) -> &dyn std::any::Any {
