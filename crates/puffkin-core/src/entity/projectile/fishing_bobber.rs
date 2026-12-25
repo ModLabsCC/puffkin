@@ -30,11 +30,12 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_data::tracked_data::fishing_bobber::{DATA_BITING, HOOKED_ENTITY};
 use puffkin_protocol::bedrock::server::ActorEventID;
 use puffkin_util::Hand;
+use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{atan2, cos, signum, sin};
-use puffkin_util::random::RandomImpl;
 use puffkin_util::random::legacy_rand::LegacyRand;
+use puffkin_util::random::{RandomImpl, RandomSource};
 use puffkin_world::clip::ClipBlock;
 
 /// Vanilla `(float) (Math.PI / 180.0)`.
@@ -100,7 +101,7 @@ impl FishingBobberEntity {
         let owner_id = owner_entity.entity_id;
         let owner_pos = owner_entity.pos.load();
 
-        let (origin, velocity) = throw_setup(yaw, pitch);
+        let (origin, velocity) = throw_setup(yaw, pitch, &entity.random);
         entity.set_pos(owner_pos.add_raw(origin.x, owner_entity.get_eye_height(), origin.z));
         entity.velocity.store(velocity);
         entity.set_rotation(
@@ -276,8 +277,9 @@ impl FishingBobberEntity {
             .get_loot_table("minecraft:gameplay/fishing")
             .unwrap_or(LootTableHandle::Static(
                 &puffkin_data::loot_table::GAMEPLAY_FISHING,
+                Identifier::vanilla_static("gameplay/fishing"),
             ));
-        let items = generate_loot_from_handle(&handle, rand::random::<i64>(), &params);
+        let items = generate_loot_from_handle(&handle, 0, &params);
 
         let mut catches = Vec::with_capacity(items.len());
         for item_stack in items {
@@ -285,7 +287,7 @@ impl FishingBobberEntity {
                 continue;
             }
             let item_entity_base = Entity::new(world.clone(), bobber_pos, &EntityType::ITEM);
-            let mut exp_to_drop = rand::random_range(1..=6);
+            let mut exp_to_drop = self.entity.random.next_bounded_i32(6) + 1;
             if let Some(event) = self.fire_fish_event(
                 world,
                 Some(&item_entity_base),
@@ -473,7 +475,7 @@ impl FishingBobberEntity {
         }
         velocity = Vector3::new(
             velocity.x * 0.9,
-            velocity.y - force * f64::from(rand::random::<f32>()) * 0.2,
+            velocity.y - force * f64::from(entity.random.next_f32()) * 0.2,
             velocity.z * 0.9,
         );
         entity.velocity.store(velocity);
@@ -540,12 +542,13 @@ impl FishingBobberEntity {
 
     fn catching_fish(&self, world: &World, block_pos: &BlockPos) {
         let pos = self.get_entity().pos.load();
+        let random = &self.entity.random;
         let mut fishing_speed = 1;
         let above = block_pos.up();
-        if rand::random::<f32>() < 0.25 && world.is_raining_at(&above) {
+        if random.next_f32() < 0.25 && world.is_raining_at(&above) {
             fishing_speed += 1;
         }
-        if rand::random::<f32>() < 0.5 && !world.can_see_sky(&above) {
+        if random.next_f32() < 0.5 && !world.can_see_sky(&above) {
             fishing_speed -= 1;
         }
 
@@ -563,8 +566,8 @@ impl FishingBobberEntity {
         if lured > 0 {
             self.tick_lure(world, block_pos, &pos, lured, fishing_speed);
         } else {
-            let wait =
-                rand::random_range(Self::MIN_WAIT_TIME..=Self::MAX_WAIT_TIME) - self.lure_speed;
+            let wait = random.next_inbetween_i32(Self::MIN_WAIT_TIME, Self::MAX_WAIT_TIME)
+                - self.lure_speed;
             self.wait_countdown.store(wait, Ordering::Relaxed);
         }
     }
@@ -594,8 +597,8 @@ impl FishingBobberEntity {
             self.start_bite(world, pos);
             return;
         }
-        let delta = 9.188 * (rand::random::<f64>() - rand::random::<f64>());
-        let angle = self.fish_angle.load() + delta as f32;
+        let random = &self.entity.random;
+        let angle = self.fish_angle.load() + random.next_triangular(0.0, 9.188) as f32;
         self.fish_angle.store(angle);
         let radians = angle * DEG_TO_RAD;
         let angle_sin = sin(radians);
@@ -607,7 +610,7 @@ impl FishingBobberEntity {
         if !Self::is_source_water(world, &splash_pos) {
             return;
         }
-        if rand::random::<f32>() < 0.15 {
+        if random.next_f32() < 0.15 {
             world.spawn_particle(
                 Vector3::new(fish_x, fish_y - 0.1, fish_z),
                 Vector3::new(angle_sin, 0.1, angle_cos),
@@ -642,7 +645,8 @@ impl FishingBobberEntity {
             return;
         }
         let entity = self.get_entity();
-        let pitch = 1.0f32 + (rand::random::<f32>() - rand::random::<f32>()) * 0.4;
+        let random = &entity.random;
+        let pitch = 1.0f32 + (random.next_f32() - random.next_f32()) * 0.4;
         world.play_sound_fine(
             Sound::EntityFishingBobberSplash,
             SoundCategory::Neutral,
@@ -657,7 +661,7 @@ impl FishingBobberEntity {
         world.spawn_particle(particle_pos, particle_offset, 0.2, count, Particle::Bubble);
         world.spawn_particle(particle_pos, particle_offset, 0.2, count, Particle::Fishing);
         self.bite_countdown.store(
-            rand::random_range(Self::MIN_NIBBLE_TIME..=Self::MAX_NIBBLE_TIME),
+            random.next_inbetween_i32(Self::MIN_NIBBLE_TIME, Self::MAX_NIBBLE_TIME),
             Ordering::Relaxed,
         );
         entity.set_synced_data(DATA_BITING, true);
@@ -691,9 +695,10 @@ impl FishingBobberEntity {
         } else if wait < 60 {
             tease_chance += (60 - wait) as f32 * 0.01;
         }
-        if rand::random::<f32>() < tease_chance {
-            let angle = rand::random::<f32>() * 360.0;
-            let distance = rand::random::<f32>() * 35.0f32 + 25.0f32;
+        let random = &self.entity.random;
+        if random.next_f32() < tease_chance {
+            let angle = random.next_inbetween_f32(0.0, 360.0);
+            let distance = random.next_inbetween_f32(25.0, 60.0);
             let radians = angle * DEG_TO_RAD;
             let fish_x = pos.x + f64::from(sin(radians) * distance) * 0.1;
             let fish_y = f64::from(block_pos.0.y) + 1.0;
@@ -704,15 +709,15 @@ impl FishingBobberEntity {
                     Vector3::new(fish_x, fish_y, fish_z),
                     Vector3::new(0.1, 0.0, 0.1),
                     0.0,
-                    2 + rand::random_range(0..2),
+                    2 + random.next_bounded_i32(2),
                     Particle::Splash,
                 );
             }
         }
         if wait <= 0 {
-            self.fish_angle.store(rand::random::<f32>() * 360.0);
+            self.fish_angle.store(random.next_inbetween_f32(0.0, 360.0));
             self.hook_countdown.store(
-                rand::random_range(Self::MIN_HOOK_TIME..=Self::MAX_HOOK_TIME),
+                random.next_inbetween_i32(Self::MIN_HOOK_TIME, Self::MAX_HOOK_TIME),
                 Ordering::Relaxed,
             );
         }
@@ -912,7 +917,7 @@ impl EntityBase for FishingBobberEntity {
 }
 
 /// Vanilla `FishingHook(Player, Level, int, int)`: throw origin offset and launch velocity.
-fn throw_setup(yaw: f32, pitch: f32) -> (Vector3<f64>, Vector3<f64>) {
+fn throw_setup(yaw: f32, pitch: f32, random: &RandomSource) -> (Vector3<f64>, Vector3<f64>) {
     let y_angle = -yaw * DEG_TO_RAD - std::f32::consts::PI;
     let y_sin = sin(y_angle);
     let y_cos = cos(y_angle);
@@ -928,7 +933,7 @@ fn throw_setup(yaw: f32, pitch: f32) -> (Vector3<f64>, Vector3<f64>) {
         f64::from(-y_cos),
     );
     let scale = 0.6 / movement.length();
-    let triangle = || 0.5 + 0.010_336_5 * (rand::random::<f64>() - rand::random::<f64>());
+    let triangle = || random.next_triangular(0.5, 0.010_336_5);
     movement = movement.multiply(scale + triangle(), scale + triangle(), scale + triangle());
     (origin, movement)
 }

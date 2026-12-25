@@ -65,7 +65,10 @@ impl CommandExecutor for GiveExecutor {
                 let mut stack = parsed_stack.clone();
                 stack.item_count = take as u8;
                 target.inventory().insert_stack_anywhere(&mut stack);
-                if !stack.is_empty() {
+                if stack.is_empty() {
+                    // The throw of the item that shows the pickup and the pitch of its sound.
+                    target.get_entity().random.skip(6);
+                } else {
                     target.drop_item(stack);
                 }
                 remaining -= take;

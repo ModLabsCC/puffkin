@@ -269,7 +269,7 @@ impl CommandSender {
                 }
 
                 let props = CommandBlockLikeProperties::from_state_id(state_id);
-                Some((0.0, command_block_y_rot(props.facing)))
+                Some((0.0, facing_y_rot(props.facing)))
             }
         }
     }
@@ -389,7 +389,7 @@ impl CommandSender {
                     world,
                     None,
                     pos.to_centered_f64(),
-                    Vector2::new(0.0, command_block_y_rot(facing)),
+                    Vector2::new(0.0, facing_y_rot(facing)),
                     name.clone().get_text(),
                     name,
                     server.clone(),
@@ -423,7 +423,8 @@ impl CommandSender {
     }
 }
 
-const fn command_block_y_rot(facing: Facing) -> f32 {
+/// Vanilla `Direction.toYRot`.
+pub(crate) const fn facing_y_rot(facing: Facing) -> f32 {
     match facing {
         Facing::North => 180.0,
         Facing::South => 0.0,

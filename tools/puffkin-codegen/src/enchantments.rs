@@ -1402,6 +1402,7 @@ pub fn build() -> TokenStream {
         use crate::data_component_impl::EnchantmentsImpl;
         use crate::data_component_impl::Operation;
         use puffkin_util::loot_table::{LootCondition, LootEntityTarget, LootPredicateValue};
+        use puffkin_util::random::RandomSource;
         use puffkin_util::text::TextComponent;
         use puffkin_util::text::color::NamedColor;
         use std::hash::{Hash, Hasher};
@@ -1742,15 +1743,8 @@ pub fn build() -> TokenStream {
                     Self::Add(val) => current_value + val.calculate(level),
                     Self::Multiply(val) => current_value * val.calculate(level),
                     Self::Set(val) => val.calculate(level),
-                    Self::RemoveBinomial(val) => {
-                        let prob = val.calculate(level);
-                        if rand::random::<f32>() < prob {
-                            0.0
-                        } else {
-                            current_value
-                        }
-                    }
-                    Self::Other => current_value,
+                    // Random, see `modify_durability_damage`.
+                    Self::RemoveBinomial(_) | Self::Other => current_value,
                 }
             }
         }
@@ -2115,15 +2109,25 @@ pub fn build() -> TokenStream {
                 }
             }
 
-            pub fn modify_durability_damage(&self, level: i32, is_armor: bool, damage: &mut f32) {
+            /// Rolls for one point of damage, vanilla `RemoveBinomial.process`.
+            pub fn modify_durability_damage(
+                &self,
+                level: i32,
+                is_armor: bool,
+                damage: &mut f32,
+                random: &RandomSource,
+            ) {
                 if self == &Self::UNBREAKING {
                     let effect = if is_armor {
                         self.effects.item_damage.first()
                     } else {
                         self.effects.item_damage.get(1).or_else(|| self.effects.item_damage.first())
                     };
-                    if let Some(effect) = effect {
-                        *damage = effect.effect.process(level, *damage);
+                    if let Some(effect) = effect
+                        && let EnchantmentValueEffect::RemoveBinomial(chance) = &effect.effect
+                        && random.next_f32() < chance.calculate(level)
+                    {
+                        *damage = 0.0;
                     }
                 } else {
                     self.modify_durability_change(level, damage);

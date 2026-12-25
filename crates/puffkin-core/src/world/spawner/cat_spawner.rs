@@ -8,7 +8,6 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::poi::Occupancy;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::EntityBase;
@@ -50,10 +49,10 @@ impl CatSpawner {
         let Some(player) = world.get_random_player() else {
             return;
         };
-        let mut rng = rand::rng();
-        let mut offset = || {
-            let distance = MIN_SPAWN_DISTANCE + rng.random_range(0..SPAWN_DISTANCE_SPREAD);
-            if rng.random::<bool>() {
+        let random = world.random();
+        let offset = || {
+            let distance = MIN_SPAWN_DISTANCE + random.next_bounded_i32(SPAWN_DISTANCE_SPREAD);
+            if random.next_bool() {
                 -distance
             } else {
                 distance

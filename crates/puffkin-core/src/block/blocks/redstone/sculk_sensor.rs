@@ -11,7 +11,6 @@ use puffkin_protocol::{
     bedrock::client::{CLevelEvent, LevelEvent},
     codec::var_int::VarInt,
 };
-use puffkin_util::random::RandomImpl;
 use std::sync::{Arc, atomic::Ordering};
 
 use crate::block::entities::calibrated_sculk_sensor::CalibratedSculkSensorBlockEntity;
@@ -130,13 +129,7 @@ fn click(world: &World, pos: &BlockPos, active: bool) {
         )
     };
     world.play_bedrock_level_sound(bedrock, &pos.to_centered_f64(), -1);
-    let pitch = world
-        .random
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .next_f32()
-        * 0.2
-        + 0.8;
+    let pitch = world.random().next_f32() * 0.2 + 0.8;
     world.play_sound_fine(
         sound,
         SoundCategory::Blocks,

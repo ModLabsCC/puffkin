@@ -29,13 +29,13 @@ use uuid::Uuid;
 use super::experience_orb::ExperienceOrbEntity;
 use super::{Entity, EntityBase, GearDamage, NBTStorageInit};
 use crate::entity::NBTStorage;
-use crate::entity::ai::util::RandomExt;
 use crate::entity::attributes::Modifier;
 use crate::entity::attributes::ModifierOperation;
 use crate::entity::attributes::{AttributeInstance, apply_attributes, pack_attributes};
 use crate::entity::breath::DROWNING_INTERVAL;
 use crate::entity::combat::{
-    CombatRules, CombatTracker, FallLocation, knockback_after_resistance, sync_hit_player_velocity,
+    CombatRules, CombatTracker, FallLocation, PlayerDamageCredit, knockback_after_resistance,
+    sync_hit_player_velocity,
 };
 use crate::entity::mob::neutral::find_by_uuid;
 use crate::entity::mob::{Mob, equipment::DEFAULT_EQUIPMENT_DROP_CHANCE};
@@ -52,11 +52,10 @@ use puffkin_data::data_component_impl::Operation;
 use puffkin_data::data_component_impl::food::{ConsumableImpl, ConsumeAnimation, ConsumeEffect};
 use puffkin_data::data_component_impl::{
     AttributeModifiersImpl, BlocksAttacksImpl, DeathProtectionImpl, EnchantmentsImpl,
-    EquipmentSlot, EquippableImpl, FoodImpl, UseRemainderImpl,
+    EquipmentSlot, EquippableImpl, FoodImpl, IdOr, UseRemainderImpl,
 };
 use puffkin_data::effect::StatusEffect;
 use puffkin_data::entity::{EntityPose, EntityStatus, EntityType};
-use puffkin_data::fluid::Fluid;
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
 use puffkin_data::item_stack::{DamageResult, ItemStack};
 use puffkin_data::sound::SoundCategory;
@@ -75,8 +74,19 @@ use puffkin_protocol::{
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::text::TextComponent;
-use rand::RngExt;
 use std::sync::RwLock;
+
+/// Vanilla `EquipmentSlot.VALUES`.
+pub(super) const EQUIPMENT_SLOTS: [EquipmentSlot; 8] = [
+    EquipmentSlot::MAIN_HAND,
+    EquipmentSlot::OFF_HAND,
+    EquipmentSlot::FEET,
+    EquipmentSlot::LEGS,
+    EquipmentSlot::CHEST,
+    EquipmentSlot::HEAD,
+    EquipmentSlot::BODY,
+    EquipmentSlot::SADDLE,
+];
 
 #[derive(Clone, Copy)]
 struct LastHurtByMob {
@@ -115,7 +125,7 @@ pub struct LivingEntity {
     pub active_hand: std::sync::Mutex<Option<Hand>>,
     pub recent_kinetic_enemies: std::sync::Mutex<FxHashMap<i32, i32>>,
     pub death_time: AtomicU8,
-    /// Indicates whether the entity is dead. (`on_death` called)
+    /// Indicates whether the entity is dead. (`on_death_with_sound` called)
     pub dead: AtomicBool,
     pub active_effects: std::sync::Mutex<FxHashMap<&'static StatusEffect, Effect>>,
     // Only effects observed during Bedrock pairing need an identity. Lock after active_effects.
@@ -505,16 +515,15 @@ impl LivingEntity {
     }
 
     pub(crate) fn get_pitch(&self) -> f32 {
-        let mut rng = rand::rng();
-        if self.is_baby() {
-            (rng.random::<f32>() - rng.random::<f32>()) * 0.2 + 1.5
-        } else {
-            (rng.random::<f32>() - rng.random::<f32>()) * 0.2 + 1.0
-        }
+        let random = &self.entity.random;
+        let base = if self.is_baby() { 1.5 } else { 1.0 };
+        (random.next_f32() - random.next_f32()) * 0.2 + base
     }
 
     pub fn new(mut entity: Entity) -> Self {
         entity.blocks_building = true;
+        // Most spawns replace this yaw, but `/summon` keeps it.
+        entity.set_rotation(entity.random.next_f32() * 360.0, 0.0);
         let water_movement_speed_multiplier = if entity.entity_type == &EntityType::POLAR_BEAR {
             0.98
         } else if entity.entity_type == &EntityType::SKELETON_HORSE {
@@ -752,6 +761,45 @@ impl LivingEntity {
         if let Some(mob) = caller.get_mob() {
             mob.on_changed_block(pos);
         }
+    }
+
+    /// Vanilla `onEquipItem`: the sound and the game event of a changed slot.
+    pub fn on_equip_item(&self, slot: &EquipmentSlot, old_stack: &ItemStack, stack: &ItemStack) {
+        let entity = &self.entity;
+        if entity.first_tick.load(Relaxed) || old_stack.are_items_and_components_equal(stack) {
+            return;
+        }
+        let world = entity.world.load();
+        let Some(this) = world.get_entity_by_id(entity.entity_id) else {
+            return;
+        };
+        let equippable = stack.get_data_component::<EquippableImpl>();
+        if !entity.is_silent()
+            && let Some(equippable) = equippable
+            && *equippable.slot == *slot
+            && let Some(sound) = &equippable.equip_sound
+        {
+            let saddle_sound = this
+                .get_mob()
+                .filter(|_| matches!(sound, IdOr::Id(Sound::EntityHorseSaddle)))
+                .and_then(|mob| mob.get_equip_sound(slot));
+            let sound = saddle_sound.map_or_else(|| sound.clone(), IdOr::Id);
+            let seed = entity.random.next_i64();
+            world.play_sound_event_with_seed(
+                &sound,
+                this.sound_source(),
+                &entity.pos.load(),
+                1.0,
+                1.0,
+                seed,
+            );
+        }
+        let event = if equippable.is_some() {
+            GameEvent::Equip
+        } else {
+            GameEvent::Unequip
+        };
+        entity.emit_own_game_event(this.as_ref(), event);
     }
 
     pub fn send_equipment_changes(&self, equipment: &[(EquipmentSlot, ItemStack)]) {
@@ -2364,16 +2412,8 @@ impl LivingEntity {
             caller.damage(caller, 1.0, DamageType::DROWN);
         }
 
-        if let Some(ageable) = caller.get_mob().and_then(|mob| mob.as_ageable())
-            && self.entity.is_alive()
-            && !self.is_dead_or_dying()
-        {
-            ageable.ageable_ai_step();
-        }
-
         if let Some(mob) = caller.get_mob() {
-            mob.mob_ai_step();
-            crate::entity::mob::pick_up_nearby_items(mob);
+            crate::entity::mob::finish_ai_step(mob);
             if mob.ticks_body_rotation() {
                 mob.tick_body_rotation(mob);
             }
@@ -2416,7 +2456,7 @@ impl LivingEntity {
         };
         if max_cramming > 0
             && pushable.len() as i64 > max_cramming - 1
-            && rand::random::<u32>().is_multiple_of(4)
+            && self.entity.random.next_bounded_i32(4) == 0
         {
             let count = pushable
                 .iter()
@@ -3191,15 +3231,6 @@ impl LivingEntity {
     /// flow: stop movement input, attribute the kill, drop loot, broadcast the
     /// `Death` (3) entity event, and hand out XP. Safe to call on every lethal
     /// damage event; only the first call has an effect.
-    pub fn on_death(
-        &self,
-        damage_type: DamageType,
-        source: Option<&dyn EntityBase>,
-        cause: Option<&dyn EntityBase>,
-    ) {
-        self.on_death_with_sound(damage_type, source, cause, true);
-    }
-
     #[allow(clippy::too_many_lines)]
     pub(crate) fn on_death_with_sound(
         &self,
@@ -3217,6 +3248,9 @@ impl LivingEntity {
             .compare_exchange(false, true, Relaxed, Relaxed)
             .is_ok()
         {
+            if play_death_sound {
+                self.make_voice_sound(&*dyn_self, self.death_sound(&*dyn_self));
+            }
             if let Some(mob) = dyn_self.get_mob() {
                 mob.on_die(cause.or(source));
             }
@@ -3229,9 +3263,6 @@ impl LivingEntity {
 
             self.update_death_stats(&*dyn_self, kill_credit.as_deref(), damage_type, source);
 
-            if play_death_sound {
-                self.make_voice_sound(&*dyn_self, self.death_sound(&*dyn_self));
-            }
             let perished = killer
                 .and_then(EntityBase::get_mob)
                 .is_none_or(|mob| mob.killed_entity(&*dyn_self));
@@ -3314,6 +3345,10 @@ impl LivingEntity {
                 let held_back = watched.as_mut().map(|(_, event)| &mut event.drops);
                 self.drop_loot(&*dyn_self, &params, held_back);
             }
+            if should_drop_loot && dyn_self.get_player().is_none() {
+                let held_back = watched.as_mut().map(|(_, event)| &mut event.drops);
+                self.drop_equipment(looting_level, has_player_kill, held_back);
+            }
 
             // Award experience
             if perished
@@ -3332,10 +3367,6 @@ impl LivingEntity {
                 self.entity.pose.store(EntityPose::Dying);
             }
 
-            if should_drop_loot && dyn_self.get_player().is_none() {
-                let held_back = watched.as_mut().map(|(_, event)| &mut event.drops);
-                self.drop_equipment(looting_level, held_back);
-            }
             if let Some((server, event)) = watched {
                 let event = server.plugin_manager.fire_blocking(&server, event);
                 for stack in event.drops {
@@ -3387,28 +3418,19 @@ impl LivingEntity {
         }
     }
 
-    /// `held_back` collects the stacks instead of dropping them.
-    fn drop_equipment(&self, looting_level: u32, mut held_back: Option<&mut Vec<ItemStack>>) {
-        let world = self.entity.world.load();
-        let block_pos = self.entity.block_pos.load();
-
-        let drop_chances = self
-            .equipment_drop_chances
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-
-        let slots_to_drop: Vec<EquipmentSlot> = {
-            let mut slots: Vec<_> = self.equipment_slots.values().cloned().collect();
-            slots.extend([
-                EquipmentSlot::MAIN_HAND,
-                EquipmentSlot::BODY,
-                EquipmentSlot::SADDLE,
-            ]);
-            slots
-        };
-
-        for slot in &slots_to_drop {
-            let mut chance = drop_chances
+    /// Vanilla `Mob.dropCustomDeathLoot`. `held_back` collects the stacks instead of dropping them.
+    fn drop_equipment(
+        &self,
+        looting_level: u32,
+        killed_by_player: bool,
+        mut held_back: Option<&mut Vec<ItemStack>>,
+    ) {
+        let random = &self.entity.random;
+        for slot in &EQUIPMENT_SLOTS {
+            let mut chance = self
+                .equipment_drop_chances
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .get(slot)
                 .copied()
                 .unwrap_or(DEFAULT_EQUIPMENT_DROP_CHANCE);
@@ -3420,35 +3442,32 @@ impl LivingEntity {
             // Vanilla approximation: EnchantmentHelper.processEquipmentDropChance
             // adds lootingLevel * 0.01 to the per-slot equipment drop chance.
             chance += looting_level as f32 * 0.01;
-            chance = chance.min(1.0);
-            if !preserved && rand::random::<f32>() >= chance {
-                continue;
-            }
-            let mut item = self
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .equipment
-                .remove(slot)
-                .unwrap_or_else(|| ItemStack::EMPTY.clone());
-            if item.is_empty() {
-                continue;
-            }
-            if prevents_equipment_drop(&item) {
-                continue;
-            }
-            // Vanilla approximation: Mob.dropCustomDeathLoot applies random
-            // damage to dropped equipment using two chained random calls:
-            // setDamageValue(maxDamage - random.nextInt(1 + random.nextInt(max(maxDamage - 3, 1))))
-            if !preserved && let Some(max_damage) = item.get_max_damage() {
-                let mut rng = rand::rng();
-                let inner = rng.random_range(0..(max_damage - 3).max(1));
-                let outer = rng.random_range(0..=inner);
-                item.set_damage((max_damage - outer).max(0));
+            let mut item = {
+                let mut equipment = self
+                    .entity_equipment
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let item = equipment.get(slot);
+                if item.is_empty()
+                    || prevents_equipment_drop(&item)
+                    || !(killed_by_player || preserved)
+                    || random.next_f32() >= chance
+                {
+                    continue;
+                }
+                equipment.equipment.remove(slot);
+                item
+            };
+            if !preserved
+                && !item.is_unbreakable()
+                && let Some(max_damage) = item.get_max_damage()
+            {
+                let bound = 1 + random.next_bounded_i32((max_damage - 3).max(1));
+                item.set_damage(max_damage - random.next_bounded_i32(bound));
             }
             match &mut held_back {
                 Some(drops) => drops.push(item),
-                None => world.drop_stack(&block_pos, item),
+                None => self.entity.spawn_at_location(item),
             }
         }
     }
@@ -3621,10 +3640,7 @@ impl LivingEntity {
             });
         let world = self.entity.world.load();
         if let Some(loot_table) = world.get_loot_table(&key) {
-            let seed = mob
-                .map(|mob| mob.death_loot_table_seed.load(Relaxed))
-                .filter(|seed| *seed != 0)
-                .unwrap_or_else(rand::random);
+            let seed = mob.map_or(0, |mob| mob.death_loot_table_seed.load(Relaxed));
             let stacks = crate::world::loot::generate_loot_from_handle(&loot_table, seed, params);
             if let Some(drops) = held_back {
                 drops.extend(stacks);
@@ -3882,7 +3898,14 @@ impl LivingEntity {
 
         let on_blocked = || {
             if let Some(ref block_sound) = blocks_attacks.block_sound {
-                world.play_sound_event(block_sound, SoundCategory::Players, &player_pos);
+                let pitch = 0.8 + world.random().next_f32() * 0.4;
+                world.play_sound_event_fine(
+                    block_sound,
+                    caller.sound_source(),
+                    &player_pos,
+                    1.0,
+                    pitch,
+                );
             }
             world.play_bedrock_level_sound("item.shield.block", &player_pos, 0);
         };
@@ -3960,7 +3983,8 @@ impl LivingEntity {
                     let break_sound = stack
                         .get_data_component::<puffkin_data::data_component_impl::BreakSoundImpl>()
                         .map(|bs| bs.sound.clone());
-                    if stack.damage_item(durability_damage) == DamageResult::Broken {
+                    if stack.damage_item(durability_damage, world.random()) == DamageResult::Broken
+                    {
                         if let Some(ref sound) = break_sound {
                             world.play_sound_event(sound, SoundCategory::Neutral, &player_pos);
                         }
@@ -4012,7 +4036,14 @@ impl LivingEntity {
                     }
                     self.clear_active_hand();
                     if let Some(ref disabled_sound) = blocks_attacks.disabled_sound {
-                        world.play_sound_event(disabled_sound, SoundCategory::Players, &player_pos);
+                        let pitch = 0.8 + world.random().next_f32() * 0.4;
+                        world.play_sound_event_fine(
+                            disabled_sound,
+                            caller.sound_source(),
+                            &player_pos,
+                            0.8,
+                            pitch,
+                        );
                     }
                     world.play_bedrock_level_sound("item.shield.break", &player_pos, 0);
                 }
@@ -4065,7 +4096,7 @@ impl LivingEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(slot);
-        let result = stack.damage_item(amount);
+        let result = stack.damage_item(amount, world.random());
         if result == DamageResult::Untouched {
             return false;
         }
@@ -4105,7 +4136,7 @@ impl LivingEntity {
             } else if amount <= 0 {
                 (true, DamageResult::Untouched, stack)
             } else {
-                let result = stack.damage_item(amount);
+                let result = stack.damage_item(amount, world.random());
                 if result != DamageResult::Untouched {
                     equipment.put(slot, stack.clone());
                 }
@@ -4951,6 +4982,11 @@ impl LivingEntity {
         let play_sound = took_full_damage && self.health.load() > 0.0;
 
         self.resolve_mob_responsible_for_damage(damage_type, cause.or(source));
+        if let PlayerDamageCredit::Replace(player) =
+            PlayerDamageCredit::from_attacker(cause.or(source))
+        {
+            self.set_last_hurt_by_player(player);
+        }
         let config = &server.advanced_config.pvp;
 
         // Vanilla flashes only for a full hit, not the rest landing within the cooldown
@@ -4986,16 +5022,6 @@ impl LivingEntity {
         }
 
         self.no_action_time.store(0, Relaxed);
-        if play_sound {
-            if let Some(mob) = caller.get_mob() {
-                mob.reset_ambient_sound_time();
-            }
-            if !damage_type.has_tag(&tag::DamageType::MINECRAFT_NO_HURT_SOUND) {
-                self.make_voice_sound(caller, self.hurt_sound(caller, damage_type));
-            }
-            self.play_secondary_hurt_sound(caller, damage_type);
-        }
-
         // Full blocks returned early, so `!blocked || damage > 0` always holds here
         if took_full_damage {
             if !damage_type.has_tag(&tag::DamageType::MINECRAFT_NO_IMPACT) {
@@ -5009,6 +5035,16 @@ impl LivingEntity {
             }
         }
 
+        if play_sound {
+            if let Some(mob) = caller.get_mob() {
+                mob.reset_ambient_sound_time();
+            }
+            if !damage_type.has_tag(&tag::DamageType::MINECRAFT_NO_HURT_SOUND) {
+                self.make_voice_sound(caller, self.hurt_sound(caller, damage_type));
+            }
+            self.play_secondary_hurt_sound(caller, damage_type);
+        }
+
         if self.health.load() <= 0.0 && !self.check_totem_death_protection(caller, &damage_type) {
             if let Some(player) = caller.get_player() {
                 player.set_health(0.0);
@@ -5018,7 +5054,7 @@ impl LivingEntity {
             if took_full_damage {
                 self.play_secondary_hurt_sound(caller, damage_type);
             }
-            self.on_death(damage_type, source, cause);
+            self.on_death_with_sound(damage_type, source, cause, took_full_damage);
         }
 
         if let Some(attacker_player) = cause.or(source).and_then(EntityBase::get_player) {
@@ -5119,7 +5155,6 @@ impl LivingEntity {
                     CustomStatistic::DamageDealt as i32,
                     (dmg_to_health * 10.0).round() as i32,
                 );
-                self.set_last_hurt_by_player(Some(attacker_player.gameprofile.id));
             }
         }
 
@@ -5252,6 +5287,7 @@ impl EntityBase for LivingEntity {
             .tick();
 
         let pre_tick_pos = self.entity.last_pos.load();
+        crate::enchantment::EnchantmentHelper::tick_effects(caller, self);
         self.entity.tick(caller, server);
         // Vanilla `LivingEntity.isInWall`: sleeping entities are never in a wall.
         if self.is_alive()
@@ -5260,93 +5296,28 @@ impl EntityBase for LivingEntity {
         {
             caller.damage(caller, 1.0, DamageType::IN_WALL);
         }
+        let current_block_pos = self.entity.block_pos.load();
+        if self.is_alive() && self.last_block_pos.load() != Some(current_block_pos) {
+            self.last_block_pos.store(Some(current_block_pos));
+            self.on_changed_block(caller, current_block_pos);
+        }
+        // Players count it down in `Player::tick`.
+        if caller.get_player().is_none() && self.hurt_cooldown.load(Relaxed) > 0 {
+            self.hurt_cooldown.fetch_sub(1, Relaxed);
+        }
+        if self.last_hurt_by_player_memory_time.load(Relaxed) > 0 {
+            self.last_hurt_by_player_memory_time.fetch_sub(1, Relaxed);
+        } else {
+            self.last_hurt_by_player.store(None);
+        }
         self.tick_last_hurt_by_mob();
+        self.tick_effects();
         if let Some(mob) = caller.get_mob() {
             mob.tick_ambient_sound();
             mob.base_tick();
         }
-        let arrow_count = self.get_arrow_count();
-        if Self::tick_stuck_count(arrow_count, &self.remove_arrow_time) {
-            self.set_arrow_count(arrow_count - 1);
-        }
-        let stinger_count = self.get_stinger_count();
-        if Self::tick_stuck_count(stinger_count, &self.remove_stinger_time) {
-            self.set_stinger_count(stinger_count - 1);
-        }
 
-        // Only tick movement if the entity is alive. This prevents a dead "corpse"
-        // from continuing to be simulated (accumulating fall_distance/velocity).
-        // Movement continues during the death animation so knockback is applied.
-        let is_alive = !self.dead.load(Relaxed) && self.health.load() > 0.0;
-        let in_death_animation = self.health.load() <= 0.0
-            && self.death_time.load(Relaxed)
-                < caller.get_mob().map_or(20, Mob::mob_death_animation_ticks);
-        if is_alive || in_death_animation {
-            let _ = self.current_impulse_context_reset_grace_time.fetch_update(
-                Relaxed,
-                Relaxed,
-                |grace_time| (grace_time > 0).then_some(grace_time - 1),
-            );
-        }
-        if (is_alive || in_death_animation) && !is_player {
-            let before_travel_box = self.entity.bounding_box.load();
-            if !caller.get_mob().is_some_and(Mob::override_ai_step) {
-                self.tick_movement(caller);
-            }
-            if self.entity.is_removed() {
-                return;
-            }
-            // Vanilla-like order: freeze logic runs after movement/collisions.
-            self.entity.tick_frozen(caller);
-            if self.auto_spin_attack_ticks.load(Relaxed) > 0 {
-                self.auto_spin_attack_ticks.fetch_sub(1, Relaxed);
-                self.check_auto_spin_attack(
-                    caller,
-                    before_travel_box,
-                    self.entity.bounding_box.load(),
-                );
-            }
-        } else if is_alive {
-            // Vanilla `aiStep`: tiny leftovers stop before travel
-            self.entity.check_zero_velo();
-            if let Some(player) = caller.get_player() {
-                player.tick_fall_flying();
-                player.travel();
-            }
-
-            self.entity.apply_effects_from_blocks(caller);
-
-            // Players push from `World::tick` once all players ticked
-            self.entity.tick_frozen(caller);
-            if self.auto_spin_attack_ticks.load(Relaxed) > 0 {
-                self.auto_spin_attack_ticks.fetch_sub(1, Relaxed);
-                let before_travel_box = BoundingBox::new_from_pos(
-                    pre_tick_pos.x,
-                    pre_tick_pos.y,
-                    pre_tick_pos.z,
-                    &self.entity.entity_dimension.load(),
-                );
-                self.check_auto_spin_attack(
-                    caller,
-                    before_travel_box,
-                    self.entity.bounding_box.load(),
-                );
-            }
-        } else if self.is_auto_spin_attack() {
-            self.stop_auto_spin_attack();
-        }
-
-        crate::enchantment::EnchantmentHelper::tick_effects(caller, self);
-        crate::enchantment::EnchantmentHelper::stop_stale_location_effects(caller, self);
-
-        let current_block_pos = self.entity.block_pos.load();
-        if is_alive && self.last_block_pos.load() != Some(current_block_pos) {
-            self.last_block_pos.store(Some(current_block_pos));
-            self.on_changed_block(caller, current_block_pos);
-        }
-
-        self.tick_effects();
-
+        // Vanilla `updatingUsingItem`.
         let remaining_use_ticks = self.item_use_time.load(Ordering::Relaxed);
         if remaining_use_ticks > 0 {
             let item_in_use = self
@@ -5355,29 +5326,17 @@ impl EntityBase for LivingEntity {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone();
             if let Some(item) = item_in_use.as_ref() {
+                if item
+                    .get_data_component::<ConsumableImpl>()
+                    .is_some_and(|consumable| {
+                        consumable.should_emit_particles_and_sounds(remaining_use_ticks)
+                    })
+                {
+                    self.emit_consume_particles_and_sounds(caller, item, 5);
+                }
                 server
                     .item_registry
                     .on_use_tick(item, caller, remaining_use_ticks);
-            }
-        }
-
-        if caller.get_player().is_none() {
-            let remaining_use_ticks = self.item_use_time.load(Ordering::Relaxed);
-            if remaining_use_ticks > 0 {
-                let item_in_use = self
-                    .item_in_use
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clone();
-                if let Some(item) = item_in_use
-                    && item
-                        .get_data_component::<ConsumableImpl>()
-                        .is_some_and(|consumable| {
-                            consumable.should_emit_particles_and_sounds(remaining_use_ticks)
-                        })
-                {
-                    self.play_consume_sound(caller, &item);
-                }
             }
         }
 
@@ -5466,16 +5425,78 @@ impl EntityBase for LivingEntity {
             }
         }
 
-        // Players count it down in `Player::tick`.
-        if caller.get_player().is_none() && self.hurt_cooldown.load(Relaxed) > 0 {
-            self.hurt_cooldown.fetch_sub(1, Relaxed);
+        let arrow_count = self.get_arrow_count();
+        if Self::tick_stuck_count(arrow_count, &self.remove_arrow_time) {
+            self.set_arrow_count(arrow_count - 1);
+        }
+        let stinger_count = self.get_stinger_count();
+        if Self::tick_stuck_count(stinger_count, &self.remove_stinger_time) {
+            self.set_stinger_count(stinger_count - 1);
         }
 
-        if self.last_hurt_by_player_memory_time.load(Relaxed) > 0 {
-            self.last_hurt_by_player_memory_time.fetch_sub(1, Relaxed);
-        } else {
-            self.last_hurt_by_player.store(None);
+        // Only tick movement if the entity is alive. This prevents a dead "corpse"
+        // from continuing to be simulated (accumulating fall_distance/velocity).
+        // Movement continues during the death animation so knockback is applied.
+        let is_alive = !self.dead.load(Relaxed) && self.health.load() > 0.0;
+        let in_death_animation = self.health.load() <= 0.0
+            && self.death_time.load(Relaxed)
+                < caller.get_mob().map_or(20, Mob::mob_death_animation_ticks);
+        if is_alive || in_death_animation {
+            let _ = self.current_impulse_context_reset_grace_time.fetch_update(
+                Relaxed,
+                Relaxed,
+                |grace_time| (grace_time > 0).then_some(grace_time - 1),
+            );
         }
+        if (is_alive || in_death_animation) && !is_player {
+            let before_travel_box = self.entity.bounding_box.load();
+            if !caller.get_mob().is_some_and(Mob::override_ai_step) {
+                self.tick_movement(caller);
+            }
+            if self.entity.is_removed() {
+                return;
+            }
+            // Vanilla-like order: freeze logic runs after movement/collisions.
+            self.entity.tick_frozen(caller);
+            if self.auto_spin_attack_ticks.load(Relaxed) > 0 {
+                self.auto_spin_attack_ticks.fetch_sub(1, Relaxed);
+                self.check_auto_spin_attack(
+                    caller,
+                    before_travel_box,
+                    self.entity.bounding_box.load(),
+                );
+            }
+        } else if is_alive {
+            // Vanilla `aiStep`: tiny leftovers stop before travel
+            self.entity.check_zero_velo();
+            if let Some(player) = caller.get_player() {
+                player.tick_fall_flying();
+                player.travel();
+            }
+
+            self.entity.apply_effects_from_blocks(caller);
+
+            // Players push from `World::tick` once all players ticked
+            self.entity.tick_frozen(caller);
+            if self.auto_spin_attack_ticks.load(Relaxed) > 0 {
+                self.auto_spin_attack_ticks.fetch_sub(1, Relaxed);
+                let before_travel_box = BoundingBox::new_from_pos(
+                    pre_tick_pos.x,
+                    pre_tick_pos.y,
+                    pre_tick_pos.z,
+                    &self.entity.entity_dimension.load(),
+                );
+                self.check_auto_spin_attack(
+                    caller,
+                    before_travel_box,
+                    self.entity.bounding_box.load(),
+                );
+            }
+        } else if self.is_auto_spin_attack() {
+            self.stop_auto_spin_attack();
+        }
+
+        crate::enchantment::EnchantmentHelper::stop_stale_location_effects(caller, self);
 
         self.refresh_dirty_attributes(caller);
 
@@ -5504,7 +5525,7 @@ impl EntityBase for LivingEntity {
             }
             // Vanilla `LivingEntity.tickDeath` sends the POOF (60) particle event
             // once the death animation finished; the death event (3) was already
-            // broadcast in `on_death`. Sending it again here would restart the
+            // broadcast in `on_death_with_sound`. Sending it again here would restart the
             // client-side death animation.
             if time >= 20 && !self.entity.removed.swap(true, Ordering::Relaxed) {
                 self.entity.world.load().send_entity_status(
@@ -5571,11 +5592,8 @@ impl LivingEntity {
     }
 
     pub(crate) fn consume_food_and_effects(&self, caller: &dyn EntityBase, item: &ItemStack) {
+        self.emit_consume_particles_and_sounds(caller, item, 16);
         self.on_consume_food(caller, item);
-
-        if caller.get_player().is_none() && item.get_data_component::<ConsumableImpl>().is_some() {
-            self.play_consume_sound(caller, item);
-        }
         self.apply_consumable_effects(caller, item);
 
         if item
@@ -5656,26 +5674,38 @@ impl LivingEntity {
         }
     }
 
-    fn play_consume_sound(&self, caller: &dyn EntityBase, item: &ItemStack) {
+    /// Vanilla `Consumable.emitParticlesAndSounds`. Clients spawn the particles.
+    fn emit_consume_particles_and_sounds(
+        &self,
+        caller: &dyn EntityBase,
+        item: &ItemStack,
+        particle_count: i32,
+    ) {
         let Some(consumable) = item.get_data_component::<ConsumableImpl>() else {
             return;
         };
-        if self.entity.is_silent() {
+        let random = &self.entity.random;
+        if consumable.consume_particles {
+            // Four floats per particle.
+            random.skip(4 * particle_count);
+        }
+        let sound_override = caller.get_mob().and_then(|mob| mob.mob_consume_sound(item));
+        if sound_override.is_none() && consumable.sound_event.is_none() {
             return;
         }
-        let mut rng = rand::rng();
         let (volume, pitch) = if consumable.animation == ConsumeAnimation::Drink {
-            (0.5, 0.9 + rng.random::<f32>() * 0.1)
+            (0.5, random.next_inbetween_f32(0.9, 1.0))
         } else {
-            (
-                if rng.random::<bool>() { 0.5 } else { 1.0 },
-                0.2f32.mul_add(rng.random::<f32>() - rng.random::<f32>(), 1.0),
-            )
+            let volume = if random.next_bool() { 0.5 } else { 1.0 };
+            (volume, random.next_triangular_f32(1.0, 0.2))
         };
+        if caller.get_player().is_some() || self.entity.is_silent() {
+            return;
+        }
         let world = self.entity.world.load();
         let pos = self.entity.pos.load();
         let category = caller.sound_source();
-        match caller.get_mob().and_then(|mob| mob.mob_consume_sound(item)) {
+        match sound_override {
             Some(sound) => world.play_sound_fine(sound, category, &pos, volume, pitch),
             None => {
                 if let Some(sound_event) = &consumable.sound_event {
@@ -5685,25 +5715,21 @@ impl LivingEntity {
         }
     }
 
+    /// Vanilla `FoodProperties.onConsume`.
     fn on_consume_food(&self, caller: &dyn EntityBase, item: &ItemStack) {
         let Some(food) = item.get_data_component::<FoodImpl>() else {
             return;
         };
+        let random = &self.entity.random;
+        let sound = item
+            .get_data_component::<ConsumableImpl>()
+            .and_then(|consumable| consumable.sound_event.as_ref())
+            .map(|sound_event| (sound_event, random.next_triangular_f32(1.0, 0.4)));
         if let Some(player) = caller.get_player() {
             let world = self.entity.world.load();
             let pos = self.entity.pos.load();
-            let mut rng = rand::rng();
-            if let Some(sound_event) = item
-                .get_data_component::<ConsumableImpl>()
-                .and_then(|consumable| consumable.sound_event.as_ref())
-            {
-                world.play_sound_event_fine(
-                    sound_event,
-                    SoundCategory::Neutral,
-                    &pos,
-                    1.0,
-                    rng.triangle(1.0, 0.4) as f32,
-                );
+            if let Some((sound_event, pitch)) = sound {
+                world.play_sound_event_fine(sound_event, SoundCategory::Neutral, &pos, 1.0, pitch);
             }
             player
                 .hunger_manager
@@ -5713,7 +5739,7 @@ impl LivingEntity {
                 SoundCategory::Players,
                 &pos,
                 0.5,
-                rng.random_range(0.9..1.0),
+                random.next_inbetween_f32(0.9, 1.0),
             );
             world.play_bedrock_level_sound("burp", &pos, -1);
         }
@@ -5733,7 +5759,10 @@ impl LivingEntity {
         for consume_effect in effects {
             match consume_effect {
                 ConsumeEffect::ApplyEffects((effects, probability)) => {
-                    if !consume_effect_probability_applies(*probability, rand::random()) {
+                    if !consume_effect_probability_applies(
+                        *probability,
+                        self.entity.random.next_f32(),
+                    ) {
                         continue;
                     }
 
@@ -5780,7 +5809,7 @@ impl LivingEntity {
                     }
 
                     let center = self.entity.pos.load();
-                    let Some(pos) = self.find_random_teleport_target(*diameter) else {
+                    let Some(pos) = self.find_random_teleport_target(caller, *diameter) else {
                         continue;
                     };
                     let (yaw, pitch) = (self.entity.yaw.load(), self.entity.pitch.load());
@@ -5837,59 +5866,11 @@ impl LivingEntity {
         show_particles: bool,
         is_invalid: impl Fn(&puffkin_data::Block) -> bool,
     ) -> bool {
+        let Some(new_pos) = self.random_teleport_pos(caller, target, is_invalid) else {
+            return false;
+        };
         let entity = &self.entity;
         let world = entity.world.load_full();
-        let (x, z) = world
-            .worldborder
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clamp_to_bound(target.x, target.z);
-        let block_x = x.floor() as i32;
-        let block_z = z.floor() as i32;
-        let min_y = world.dimension.min_y;
-        let mut block_y = target.y.floor() as i32;
-        let column_pos = BlockPos::new(
-            block_x,
-            block_y.clamp(min_y, min_y + world.dimension.height - 1),
-            block_z,
-        );
-        if !world.is_loaded(&column_pos) {
-            return false;
-        }
-
-        // Walks down to the first block an entity can stand on, keeping the fractional Y.
-        let mut y = target.y;
-        let ground = loop {
-            if block_y <= min_y {
-                return false;
-            }
-            block_y -= 1;
-            let block = world.get_block(&BlockPos::new(block_x, block_y, block_z));
-            if block.has_tag(&tag::Block::MINECRAFT_ENTITIES_CAN_TELEPORT_TO) {
-                break block;
-            }
-            y -= 1.0;
-        };
-        if is_invalid(ground) {
-            return false;
-        }
-        let bounding_box = BoundingBox::new_from_pos(x, y, z, &entity.entity_dimension.load());
-        if !world.is_space_empty(bounding_box)
-            || !world.no_entity_collision(Some(caller), bounding_box)
-            || world.contains_any_liquid(bounding_box)
-            || BlockPos::iterate(bounding_box.min_block_pos(), bounding_box.max_block_pos())
-                .any(|pos| is_invalid(world.get_block(&pos)))
-        {
-            return false;
-        }
-        if caller
-            .get_mob()
-            .is_some_and(|mob| !mob.can_randomly_teleport_to(x, y, z))
-        {
-            return false;
-        }
-
-        let new_pos = Vector3::new(x, y, z);
         if let Some(server) = world.server.upgrade() {
             let mut event =
                 crate::plugin::api::events::entity::entity_teleport::EntityTeleportEvent::new(
@@ -5912,57 +5893,88 @@ impl LivingEntity {
         true
     }
 
-    fn find_random_teleport_target(&self, diameter: f32) -> Option<Vector3<f64>> {
-        let center = self.entity.pos.load();
-        let world = self.entity.world.load();
-        let bottom_y = world.get_bottom_y();
-        let top_y = world.get_top_y();
-        let dimensions = self.entity.entity_dimension.load();
-        let mut rng = rand::rng();
-
-        'attempts: for _ in 0..Self::RANDOM_TELEPORT_ATTEMPTS {
-            let target_x = random_teleport_coordinate(center.x, diameter, rng.random());
-            let target_z = random_teleport_coordinate(center.z, diameter, rng.random());
-            let sampled_y = random_teleport_coordinate(center.y, diameter, rng.random())
-                .clamp(f64::from(bottom_y + 1), f64::from(top_y));
-            let mut block_y = sampled_y.floor() as i32;
-            let block_x = target_x.floor() as i32;
-            let block_z = target_z.floor() as i32;
-
-            loop {
-                if block_y <= bottom_y {
-                    continue 'attempts;
-                }
-
-                let below = BlockPos::new(block_x, block_y - 1, block_z);
-                let Some(below_state) = world.get_block_state_if_loaded(&below) else {
-                    continue 'attempts;
-                };
-                if below_state.is_solid() {
-                    break;
-                }
-                block_y -= 1;
-            }
-
-            let target = Vector3::new(target_x, f64::from(block_y), target_z);
-            let bounding_box = BoundingBox::new_from_pos(target.x, target.y, target.z, &dimensions);
-
-            for block_pos in
-                BlockPos::iterate(bounding_box.min_block_pos(), bounding_box.max_block_pos())
-            {
-                if world.get_block_state_if_loaded(&block_pos).is_none()
-                    || world.get_fluid(&block_pos).id != Fluid::EMPTY.id
-                {
-                    continue 'attempts;
-                }
-            }
-
-            if world.is_space_empty(bounding_box) {
-                return Some(target);
-            }
+    /// The checks of vanilla `LivingEntity.randomTeleport`.
+    fn random_teleport_pos(
+        &self,
+        caller: &dyn EntityBase,
+        target: Vector3<f64>,
+        is_invalid: impl Fn(&puffkin_data::Block) -> bool,
+    ) -> Option<Vector3<f64>> {
+        let entity = &self.entity;
+        let world = entity.world.load_full();
+        let (x, z) = world
+            .worldborder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clamp_to_bound(target.x, target.z);
+        let block_x = x.floor() as i32;
+        let block_z = z.floor() as i32;
+        let min_y = world.dimension.min_y;
+        let mut block_y = target.y.floor() as i32;
+        let column_pos = BlockPos::new(
+            block_x,
+            block_y.clamp(min_y, min_y + world.dimension.height - 1),
+            block_z,
+        );
+        if !world.is_loaded(&column_pos) {
+            return None;
         }
 
-        None
+        // Walks down to the first block an entity can stand on, keeping the fractional Y.
+        let mut y = target.y;
+        let ground = loop {
+            if block_y <= min_y {
+                return None;
+            }
+            block_y -= 1;
+            let block = world.get_block(&BlockPos::new(block_x, block_y, block_z));
+            if block.has_tag(&tag::Block::MINECRAFT_ENTITIES_CAN_TELEPORT_TO) {
+                break block;
+            }
+            y -= 1.0;
+        };
+        if is_invalid(ground) {
+            return None;
+        }
+        let bounding_box = BoundingBox::new_from_pos(x, y, z, &entity.entity_dimension.load());
+        if !world.is_space_empty(bounding_box)
+            || !world.no_entity_collision(Some(caller), bounding_box)
+            || world.contains_any_liquid(bounding_box)
+            || BlockPos::iterate(bounding_box.min_block_pos(), bounding_box.max_block_pos())
+                .any(|pos| is_invalid(world.get_block(&pos)))
+        {
+            return None;
+        }
+        if caller
+            .get_mob()
+            .is_some_and(|mob| !mob.can_randomly_teleport_to(x, y, z))
+        {
+            return None;
+        }
+
+        Some(Vector3::new(x, y, z))
+    }
+
+    /// Vanilla `TeleportRandomlyConsumeEffect.apply`.
+    fn find_random_teleport_target(
+        &self,
+        caller: &dyn EntityBase,
+        diameter: f32,
+    ) -> Option<Vector3<f64>> {
+        let center = self.entity.pos.load();
+        let (min_y, logical_height) = {
+            let world = self.entity.world.load();
+            (world.dimension.min_y, world.dimension.logical_height)
+        };
+        let random = &self.entity.random;
+        (0..Self::RANDOM_TELEPORT_ATTEMPTS).find_map(|_| {
+            let x = random_teleport_coordinate(center.x, diameter, random.next_f64());
+            let y = random_teleport_coordinate(center.y, diameter, random.next_f64())
+                .clamp(f64::from(min_y), f64::from(min_y + logical_height - 1));
+            let z = random_teleport_coordinate(center.z, diameter, random.next_f64());
+            // Vanilla's `consumable_does_not_teleport_to` tag has no blocks.
+            self.random_teleport_pos(caller, Vector3::new(x, y, z), |_| false)
+        })
     }
 
     /// Mirrors vanilla `LivingEntity.getVisibilityPercent`.
@@ -5997,20 +6009,11 @@ impl LivingEntity {
             percent *= 0.7 * f64::from(cover);
         }
         if let Some(target_type) = targeting_entity_type {
-            for slot in [
-                EquipmentSlot::MAIN_HAND,
-                EquipmentSlot::OFF_HAND,
-                EquipmentSlot::FEET,
-                EquipmentSlot::LEGS,
-                EquipmentSlot::CHEST,
-                EquipmentSlot::HEAD,
-                EquipmentSlot::BODY,
-                EquipmentSlot::SADDLE,
-            ] {
-                let stack = equipment.get(&slot);
+            for slot in &EQUIPMENT_SLOTS {
+                let stack = equipment.get(slot);
                 if let Some(mob_visibility) = stack.get_data_component::<MobVisibilityImpl>()
                     && let Some(equippable) = stack.get_data_component::<EquippableImpl>()
-                    && *equippable.slot == slot
+                    && equippable.slot == slot
                 {
                     let matches_target = match &mob_visibility.targeting_entity_types {
                         IDSet::Tag(tag) => target_type.is_tagged_with(tag).unwrap_or(false),
@@ -6932,6 +6935,7 @@ mod ai_step_tests {
             Vector3::new(0.0, 64.0, 0.0),
             &EntityType::COW,
         ));
+        mob.living_entity.entity.set_rotation(0.0, 0.0);
         *mob.move_control
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Box::new(ProbeControl(calls));
@@ -7373,6 +7377,7 @@ mod ai_step_tests {
             &EntityType::DOLPHIN,
         ));
         let living = &dolphin.mob_entity.living_entity;
+        living.entity.set_rotation(0.0, 0.0);
         living.set_attribute_base(&Attributes::MOVEMENT_SPEED, 0.4);
         living.entity.touching_water.store(true, Ordering::Relaxed);
         {

@@ -8,7 +8,6 @@ use puffkin_data::{
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 use crate::{
     block::{
@@ -73,7 +72,7 @@ impl CropBlockBase for NetherWartBlock {
     fn random_tick(&self, world: &Arc<World>, pos: &BlockPos) {
         let (block, state) = world.get_block_and_state_id(pos);
         let age = self.get_age(state, block);
-        if age < self.max_age() && rand::rng().random_range(0..10) == 0 {
+        if age < self.max_age() && world.random().next_bounded_i32(10) == 0 {
             world.set_block_state(
                 pos,
                 self.state_with_age(block, state, age + 1),

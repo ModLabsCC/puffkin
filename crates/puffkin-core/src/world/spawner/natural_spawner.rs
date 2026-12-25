@@ -3,11 +3,13 @@ use crate::entity::EntityBase;
 use crate::entity::mob::spawn::{EntitySpawnReason, SpawnRuleLevel, finalize_spawn};
 use crate::entity::r#type::{check_spawn_rules, from_type};
 use crate::world::World;
+use crate::world::chunks::tick_order::vanilla_order;
 use crate::world::entity_list::EntityList;
 use dashmap::DashMap;
 use puffkin_data::biome::Spawner;
 use puffkin_data::block_properties::CampfireLikeProperties;
 use puffkin_data::chunk::Biome;
+use puffkin_data::chunk_view_lut::get_chebyshev_square;
 use puffkin_data::entity::{EntityType, MobCategory, SpawnLocation};
 use puffkin_data::fluid::Fluid;
 use puffkin_data::tag::Block::{
@@ -17,16 +19,16 @@ use puffkin_data::tag::Fluid::{MINECRAFT_LAVA, MINECRAFT_WATER};
 use puffkin_data::tag::Taggable;
 use puffkin_data::tag::WorldgenBiome::MINECRAFT_REDUCE_WATER_AMBIENT_SPAWNS;
 use puffkin_data::{Block, BlockDirection, BlockState, SpawnFloorPredicate};
+use puffkin_util::GameMode;
 use puffkin_util::math::get_section_cord;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::{Difficulty, GameMode};
+use puffkin_util::random::{RandomSource, legacy_rand::LegacyRand, xoroshiro128::Xoroshiro};
 use puffkin_world::chunk::{ChunkData, ChunkHeightmapType};
 use puffkin_world::generation::proto_chunk::GenerationCache;
 use puffkin_world::world::BlockAccessor;
-use rand::seq::IndexedRandom;
-use rand::{RngExt, rng};
+use rustc_hash::FxHashSet;
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
@@ -126,12 +128,21 @@ impl fmt::Debug for LocalMobCapCalculator {
     }
 }
 
+/// Whether vanilla ticks the blocks of a chunk, which it also does right beside the
+/// `active_chunks` that tick entities.
+fn ticks_blocks(active_chunks: &FxHashSet<Vector2<i32>>, pos: Vector2<i32>) -> bool {
+    active_chunks.contains(&pos)
+        || (-1..=1)
+            .flat_map(|dx| (-1..=1).map(move |dz| (dx, dz)))
+            .any(|(dx, dz)| active_chunks.contains(&pos.add_raw(dx, dz)))
+}
+
 /// Players further away from a chunk's center don't keep mobs spawning in it.
 const MAX_SPAWN_DISTANCE_SQ: f64 = 16384.0;
 
 impl LocalMobCapCalculator {
     fn for_world(world: &World) -> Self {
-        let players = world.players.load();
+        let players = world.chunk_loading_players();
         let mut active = Vec::with_capacity(players.len());
         for player in players.iter() {
             if player.gamemode.load() == GameMode::Spectator {
@@ -218,6 +229,55 @@ impl LocalMobCapCalculator {
         let players: Arc<[i32]> = players.into();
         self.players_near_chunk.insert(chunk_pos, players.clone());
         players
+    }
+
+    /// Collects those of `active_chunks` that vanilla's `ChunkMap.collectSpawningChunks` finds.
+    pub fn collect_spawning_chunks(
+        &self,
+        active_chunks: &FxHashSet<Vector2<i32>>,
+        found: &mut FxHashSet<Vector2<i32>>,
+    ) {
+        let offsets = get_chebyshev_square(SPAWN_DISTANCE_CHUNK);
+        for player in self
+            .active_players
+            .iter()
+            .flat_map(|players| players.iter())
+        {
+            for &(dx, dz) in offsets {
+                let chunk_pos = player.chunk_pos.add_raw(i32::from(dx), i32::from(dz));
+                if Self::calc_distance(chunk_pos, &player.pos) < MAX_SPAWN_DISTANCE_SQ
+                    && ticks_blocks(active_chunks, chunk_pos)
+                {
+                    found.insert(chunk_pos);
+                }
+            }
+        }
+    }
+
+    /// All chunks vanilla's `naturalSpawnChunkCounter` has, in the order it returns them.
+    #[must_use]
+    pub fn chunks_around_players_in_order(&self) -> Vec<Vector2<i32>> {
+        let players = self
+            .active_players
+            .iter()
+            .flat_map(|players| players.iter());
+        let mut chunks: Vec<_> = players.map(|player| player.chunk_pos).collect();
+        let mut known = FxHashSet::default();
+        chunks.retain(|pos| known.insert(*pos));
+        let mut ring = 0;
+        for _ in 0..SPAWN_DISTANCE_CHUNK {
+            let end = chunks.len();
+            for i in ring..end {
+                for (dx, dz) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (dx, dz))) {
+                    let neighbour = chunks[i].add_raw(dx, dz);
+                    if known.insert(neighbour) {
+                        chunks.push(neighbour);
+                    }
+                }
+            }
+            ring = end;
+        }
+        vanilla_order(chunks)
     }
 
     pub fn add_mob(&self, chunk_pos: Vector2<i32>, world: &World, category: &'static MobCategory) {
@@ -336,7 +396,7 @@ pub struct SpawnState {
     spawnable_chunk_count: i32,
     pub mob_category_counts: MobCounts,
     spawn_potential: PotentialCalculator,
-    local_mob_cap_calculator: LocalMobCapCalculator,
+    pub(in crate::world) local_mob_cap_calculator: LocalMobCapCalculator,
 }
 
 impl Clone for SpawnState {
@@ -536,7 +596,7 @@ pub fn spawn_for_chunk(
     let players = local_mob_cap.get_players_near(world, chunk_pos);
     for category in spawn_list {
         if local_mob_cap.can_spawn(category, &players) {
-            let random_pos = get_random_pos_within(world.min_y, &chunk_pos, chunk);
+            let random_pos = get_random_pos_within(world.min_y, &chunk_pos, chunk, world.random());
             if random_pos.0.y > world.min_y {
                 spawn_category_for_position(
                     category,
@@ -556,24 +616,47 @@ pub fn get_random_pos_within(
     min_y: i32,
     chunk_pos: &Vector2<i32>,
     chunk: &Arc<ChunkData>,
+    random: &RandomSource,
 ) -> BlockPos {
-    let mut rng = rng();
-
-    let x = (chunk_pos.x << 4) + rng.random_range(0..16);
-    let z = (chunk_pos.y << 4) + rng.random_range(0..16);
+    let x = (chunk_pos.x << 4) + random.next_bounded_i32(16);
+    let z = (chunk_pos.y << 4) + random.next_bounded_i32(16);
     let temp_y = chunk
         .heightmap
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(ChunkHeightmapType::WorldSurface, x, z, chunk.section.min_y)
         + 1;
-    let y = rng.random_range(min_y..=temp_y.max(min_y));
+    let y = random.next_inbetween_i32(min_y, temp_y.max(min_y));
     BlockPos::new(x, y, z)
 }
 
 struct SpawnRegion<'a> {
     world: &'a World,
     cache: &'a dyn GenerationCache,
+    random: RandomSource,
+}
+
+impl<'a> SpawnRegion<'a> {
+    fn new(
+        world: &'a World,
+        cache: &'a dyn GenerationCache,
+        min_block_x: i32,
+        min_block_z: i32,
+    ) -> Self {
+        use puffkin_util::random::RandomImpl;
+
+        // Vanilla draws from this Xoroshiro source itself.
+        let mut source = Xoroshiro::from_seed(world.level.seed.0)
+            .next_splitter()
+            .split_string("minecraft:worldgen_region_random")
+            .next_splitter()
+            .split_pos(min_block_x, 0, min_block_z);
+        Self {
+            world,
+            cache,
+            random: RandomSource::from_seed(source.next_i64() as u64),
+        }
+    }
 }
 
 impl BlockAccessor for SpawnRegion<'_> {
@@ -597,6 +680,10 @@ impl BlockAccessor for SpawnRegion<'_> {
 impl SpawnRuleLevel for SpawnRegion<'_> {
     fn world(&self) -> &World {
         self.world
+    }
+
+    fn random(&self) -> &RandomSource {
+        &self.random
     }
 
     fn get_sky_light_level(&self, pos: &BlockPos) -> u8 {
@@ -636,16 +723,16 @@ pub fn spawn_mobs_for_chunk_generation(
     let xo = chunk_x << 4;
     let zo = chunk_z << 4;
     let cache: &dyn GenerationCache = cache;
-    let region = SpawnRegion { world, cache };
-    let mut rng = rng();
+    let region = SpawnRegion::new(world, cache, xo, zo);
+    let random =
+        RandomSource::from_seed(LegacyRand::get_population_seed(world.level.seed.0, xo, zo));
 
-    while rng.random::<f32>() < biome.creature_spawn_probability {
-        let Some(spawner_data) = choose_spawner(creatures, &mut rng) else {
+    while random.next_f32() < biome.creature_spawn_probability {
+        let Some(spawner_data) = choose_spawner(creatures, &random) else {
             continue;
         };
 
-        let count = spawner_data.min_count
-            + rng.random_range(0..=(spawner_data.max_count - spawner_data.min_count).max(0));
+        let count = sample_count(spawner_data, &random);
         let name = spawner_data
             .r#type
             .strip_prefix("minecraft:")
@@ -653,14 +740,9 @@ pub fn spawn_mobs_for_chunk_generation(
         let Some(entity_type) = EntityType::from_name(name) else {
             continue;
         };
-        if !entity_type.allowed_in_peaceful
-            && world.level_info.load().difficulty == Difficulty::Peaceful
-        {
-            continue;
-        }
 
-        let mut x = xo + rng.random_range(0..16);
-        let mut z = zo + rng.random_range(0..16);
+        let mut x = xo + random.next_bounded_i32(16);
+        let mut z = zo + random.next_bounded_i32(16);
         let start_x = x;
         let start_z = z;
 
@@ -698,7 +780,7 @@ pub fn spawn_mobs_for_chunk_generation(
                     let entity = from_type(entity_type, spawn_pos_f64, world, Uuid::new_v4());
                     entity
                         .get_entity()
-                        .set_rotation(rng.random::<f32>() * 360.0, 0.0);
+                        .set_rotation(random.next_f32() * 360.0, 0.0);
                     if entity.get_mob().is_some_and(|mob| {
                         mob.check_spawn_rules(&region) && mob.check_spawn_obstruction(&region)
                     }) {
@@ -709,11 +791,11 @@ pub fn spawn_mobs_for_chunk_generation(
                     }
                 }
 
-                x += rng.random_range(0..5) - rng.random_range(0..5);
-                z += rng.random_range(0..5) - rng.random_range(0..5);
+                x += random.next_bounded_i32(5) - random.next_bounded_i32(5);
+                z += random.next_bounded_i32(5) - random.next_bounded_i32(5);
                 while x < xo || x >= xo + 16 || z < zo || z >= zo + 16 {
-                    x = start_x + rng.random_range(0..5) - rng.random_range(0..5);
-                    z = start_z + rng.random_range(0..5) - rng.random_range(0..5);
+                    x = start_x + random.next_bounded_i32(5) - random.next_bounded_i32(5);
+                    z = start_z + random.next_bounded_i32(5) - random.next_bounded_i32(5);
                 }
             }
         }
@@ -827,21 +909,21 @@ pub fn spawn_category_for_position(
         return;
     }
 
-    let mut rng = rng();
+    let random = world.random();
     let mut cluster_size = 0;
 
     for _ in 0..3 {
         let mut x = pos.0.x;
         let mut z = pos.0.z;
         let mut current_spawner: Option<(&'static Spawner, &'static EntityType)> = None;
-        let mut max = (rng.random::<f32>() * 4.0).ceil() as i32;
+        let mut max = (random.next_f32() * 4.0).ceil() as i32;
         let mut group_size = 0;
         let mut group_data = None;
         let mut ll = 0;
 
         while ll < max {
-            x += rng.random_range(0..6) - rng.random_range(0..6);
-            z += rng.random_range(0..6) - rng.random_range(0..6);
+            x += random.next_bounded_i32(6) - random.next_bounded_i32(6);
+            z += random.next_bounded_i32(6) - random.next_bounded_i32(6);
             let check_pos = BlockPos::new(x, y_start, z);
             let xx = f64::from(x) + 0.5;
             let zz = f64::from(z) + 0.5;
@@ -862,7 +944,7 @@ pub fn spawn_category_for_position(
                     pair
                 } else {
                     let Some(spawner) =
-                        get_random_spawn_mob_at_with_rng(world, category, &check_pos, &mut rng)
+                        get_random_spawn_mob_at(world, category, &check_pos, random)
                     else {
                         break;
                     };
@@ -873,8 +955,7 @@ pub fn spawn_category_for_position(
                     let Some(entity_type) = EntityType::from_name(name) else {
                         break;
                     };
-                    max = spawner.min_count
-                        + rng.random_range(0..=(spawner.max_count - spawner.min_count).max(0));
+                    max = sample_count(spawner, random);
                     current_spawner = Some((spawner, entity_type));
                     (spawner, entity_type)
                 };
@@ -893,7 +974,7 @@ pub fn spawn_category_for_position(
                     let entity = from_type(entity_type, spawn_pos_f64, world, Uuid::new_v4());
                     entity
                         .get_entity()
-                        .set_rotation(rng.random::<f32>() * 360.0, 0.0);
+                        .set_rotation(random.next_f32() * 360.0, 0.0);
 
                     let is_valid_for_mob = entity.get_mob().is_none_or(|mob| {
                         let despawn_dist = f64::from(entity_type.category.despawn_distance);
@@ -1064,35 +1145,40 @@ pub fn get_random_spawn_mob_at(
     world: &Arc<World>,
     category: &'static MobCategory,
     block_pos: &BlockPos,
-) -> Option<&'static Spawner> {
-    get_random_spawn_mob_at_with_rng(world, category, block_pos, &mut rng())
-}
-
-fn get_random_spawn_mob_at_with_rng<R: rand::Rng + ?Sized>(
-    world: &Arc<World>,
-    category: &'static MobCategory,
-    block_pos: &BlockPos,
-    rng: &mut R,
+    random: &RandomSource,
 ) -> Option<&'static Spawner> {
     if category == &MobCategory::WATER_AMBIENT
         && world
             .get_biome(block_pos)
             .has_tag(&MINECRAFT_REDUCE_WATER_AMBIENT_SPAWNS)
-        && rng.random::<f32>() < 0.98f32
+        && random.next_f32() < 0.98f32
     {
         None
     } else {
-        choose_spawner(mobs_at(world, category, block_pos), rng)
+        choose_spawner(mobs_at(world, category, block_pos), random)
     }
 }
 
 /// Picks a spawner in proportion to its weight, like vanilla `WeightedList::getRandom`.
 /// Returns `None` for an empty list or when every weight is zero.
-fn choose_spawner<'a, R: rand::Rng + ?Sized>(
-    spawners: &'a [Spawner],
-    rng: &mut R,
-) -> Option<&'a Spawner> {
-    spawners.choose_weighted(rng, |s| s.weight).ok()
+fn choose_spawner<'a>(spawners: &'a [Spawner], random: &RandomSource) -> Option<&'a Spawner> {
+    let total: i32 = spawners.iter().map(|s| s.weight).sum();
+    if total <= 0 {
+        return None;
+    }
+    let mut selection = random.next_bounded_i32(total);
+    spawners.iter().find(|s| {
+        selection -= s.weight;
+        selection < 0
+    })
+}
+
+/// Samples the group size, where a constant one draws no number.
+fn sample_count(spawner: &Spawner, random: &RandomSource) -> i32 {
+    if spawner.min_count == spawner.max_count {
+        return spawner.min_count;
+    }
+    random.next_inbetween_i32(spawner.min_count, spawner.max_count)
 }
 
 #[must_use]
@@ -1516,15 +1602,13 @@ mod tests {
 
     #[test]
     fn spawners_are_picked_by_weight() {
-        use rand::{SeedableRng, rngs::StdRng};
-
         let spawner = |r#type, weight| Spawner {
             r#type,
             min_count: 1,
             max_count: 1,
             weight,
         };
-        let mut rng = StdRng::seed_from_u64(0);
+        let random = RandomSource::from_seed(0);
 
         let spawners = [
             spawner("minecraft:common", 99),
@@ -1532,7 +1616,7 @@ mod tests {
         ];
         let rare = (0..10_000)
             .filter(|_| {
-                choose_spawner(&spawners, &mut rng).map(|s| s.r#type) == Some("minecraft:rare")
+                choose_spawner(&spawners, &random).map(|s| s.r#type) == Some("minecraft:rare")
             })
             .count();
         // Expect about 100; a uniform pick would give about 5000.
@@ -1547,12 +1631,12 @@ mod tests {
         ];
         for _ in 0..1_000 {
             assert_eq!(
-                choose_spawner(&spawners, &mut rng).map(|s| s.r#type),
+                choose_spawner(&spawners, &random).map(|s| s.r#type),
                 Some("minecraft:always")
             );
         }
-        assert!(choose_spawner(&spawners[..1], &mut rng).is_none());
-        assert!(choose_spawner(&[], &mut rng).is_none());
+        assert!(choose_spawner(&spawners[..1], &random).is_none());
+        assert!(choose_spawner(&[], &random).is_none());
     }
 
     #[test]

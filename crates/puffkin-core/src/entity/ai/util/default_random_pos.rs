@@ -1,5 +1,6 @@
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 
 use super::{goal_utils, random_pos};
 use crate::entity::ai::brain::BrainState;
@@ -22,12 +23,12 @@ pub fn get_pos_with_brain(
     let restrict = goal_utils::mob_restricted(mob, f64::from(horizontal_dist));
     let world = mob.get_entity().world.load_full();
     let mut context = new_context(mob, &world);
-    let mut rng = mob.get_random();
+    let random = mob.get_random();
 
     random_pos::generate_random_pos(
         || {
             let direction =
-                random_pos::generate_random_direction(&mut rng, horizontal_dist, vertical_dist);
+                random_pos::generate_random_direction(random, horizontal_dist, vertical_dist);
             toward_direction(
                 mob,
                 &world,
@@ -35,7 +36,7 @@ pub fn get_pos_with_brain(
                 f64::from(horizontal_dist),
                 restrict,
                 direction,
-                &mut rng,
+                random,
             )
         },
         |pos| goal_utils::walk_target_value(mob, pos, brain),
@@ -104,7 +105,7 @@ pub fn get_pos_away_with_brain(
         horizontal_dist,
         vertical_dist,
         dir_away,
-        std::f64::consts::FRAC_PI_2,
+        random_pos::HALF_PI,
         brain,
     )
 }
@@ -120,12 +121,12 @@ fn generate_in_direction(
     let restrict = goal_utils::mob_restricted(mob, f64::from(horizontal_dist));
     let world = mob.get_entity().world.load_full();
     let mut context = new_context(mob, &world);
-    let mut rng = mob.get_random();
+    let random = mob.get_random();
 
     random_pos::generate_random_pos(
         || {
             let direction = random_pos::generate_random_direction_within_radians(
-                &mut rng,
+                random,
                 0.0,
                 f64::from(horizontal_dist),
                 vertical_dist,
@@ -141,7 +142,7 @@ fn generate_in_direction(
                 f64::from(horizontal_dist),
                 restrict,
                 direction,
-                &mut rng,
+                random,
             )
         },
         |pos| goal_utils::walk_target_value(mob, pos, brain),
@@ -163,10 +164,10 @@ fn toward_direction(
     horizontal_dist: f64,
     restrict: bool,
     direction: Vector3<i32>,
-    rng: &mut impl rand::RngExt,
+    random: &RandomSource,
 ) -> Option<BlockPos> {
     let pos =
-        random_pos::generate_random_pos_toward_direction(mob, horizontal_dist, rng, direction);
+        random_pos::generate_random_pos_toward_direction(mob, horizontal_dist, random, direction);
     (!goal_utils::is_outside_limits(&pos, world)
         && !goal_utils::is_restricted(restrict, mob, &pos)
         && !goal_utils::is_not_stable(mob, world, &pos)

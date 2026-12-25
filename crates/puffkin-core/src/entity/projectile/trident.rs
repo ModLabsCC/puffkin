@@ -207,23 +207,12 @@ impl TridentEntity {
     }
 
     pub fn set_velocity(&self, x: f64, y: f64, z: f64, power: f64, uncertainty: f64) {
-        fn next_triangular(mode: f64, deviation: f64) -> f64 {
-            deviation.mul_add(rand::random::<f64>() - rand::random::<f64>(), mode)
-        }
-
-        let dir = Vector3::new(x, y, z);
-        let normalized = if dir.length_squared() > 1.0e-12 {
-            dir.normalize()
-        } else {
-            Vector3::default()
-        };
-        let velocity = normalized
-            .add_raw(
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-            )
-            .multiply(power, power, power);
+        let velocity = super::movement_to_shoot(
+            &self.entity.random,
+            Vector3::new(x, y, z),
+            power,
+            uncertainty,
+        );
 
         self.entity.velocity.store(velocity);
         self.flight.life.store(0, Ordering::Relaxed);

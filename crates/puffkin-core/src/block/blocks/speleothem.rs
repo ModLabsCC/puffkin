@@ -17,7 +17,6 @@ use puffkin_world::{
     tick::TickPriority,
     world::{BlockAccessor, BlockFlags},
 };
-use rand::RngExt;
 
 use crate::{
     block::{
@@ -366,11 +365,12 @@ impl SpeleothemBlock {
             return;
         }
 
-        let grow_down = block == &Block::ICICLE || rand::rng().random_bool(0.5);
-        if grow_down {
-            Self::grow(world, block, &tip_pos, VerticalDirection::Down);
-        } else {
-            Self::grow_stalagmite_below(world, block, &tip_pos);
+        let growth_directions = natural_growth_directions(block);
+        match growth_directions[world.random().next_index(growth_directions.len())] {
+            VerticalDirection::Down => {
+                Self::grow(world, block, &tip_pos, VerticalDirection::Down);
+            }
+            VerticalDirection::Up => Self::grow_stalagmite_below(world, block, &tip_pos),
         }
     }
 
@@ -628,11 +628,11 @@ impl BlockBehaviour for SpeleothemBlock {
                 args.world,
                 args.position,
                 state,
-                rand::rng().random::<f32>(),
+                args.world.random().next_f32(),
             );
         }
 
-        if rand::rng().random::<f32>() < GROWTH_PROBABILITY_PER_RANDOM_TICK
+        if args.world.random().next_f32() < GROWTH_PROBABILITY_PER_RANDOM_TICK
             && is_stalactite_start_pos(args.world.as_ref(), args.block, state, args.position)
         {
             Self::grow_stalactite_or_stalagmite_if_possible(
@@ -667,6 +667,15 @@ impl BlockBehaviour for SpeleothemBlock {
 
     fn is_pathfindable(&self, _state: &BlockState, _computation_type: PathComputationType) -> bool {
         false
+    }
+}
+
+/// Vanilla `SpeleothemBlock.getNaturalGrowthDirections`.
+fn natural_growth_directions(block: &Block) -> &'static [VerticalDirection] {
+    if block == &Block::ICICLE {
+        &[VerticalDirection::Down]
+    } else {
+        &[VerticalDirection::Up, VerticalDirection::Down]
     }
 }
 

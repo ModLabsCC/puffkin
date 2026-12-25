@@ -12,8 +12,6 @@ use puffkin_data::item::Item;
 use puffkin_data::tag::{Tag, Taggable};
 use puffkin_util::math::vector3::Vector3;
 
-use rand::RngExt;
-
 const DEFAULT_STOP_DISTANCE: f64 = 2.5;
 /// Following stops once the player moves further than this while being watched.
 const SCARE_RANGE_SQ: f64 = 36.0;
@@ -232,7 +230,7 @@ impl TemptGoal {
             TemptNavigation::MoveControl => {
                 let mob_pos = mob.get_entity().pos.load();
                 let player_eye = player.eye_position();
-                let factor = mob.get_random().random::<f64>();
+                let factor = mob.get_random().next_f64();
                 let target = mob_pos + (player_eye - mob_pos) * factor;
                 mob.get_mob_entity()
                     .move_control

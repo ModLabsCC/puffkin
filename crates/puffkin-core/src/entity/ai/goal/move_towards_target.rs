@@ -1,7 +1,7 @@
 use std::sync::{Arc, Weak};
 
 use super::{Controls, Goal};
-use crate::entity::ai::util::default_random_pos;
+use crate::entity::ai::util::{default_random_pos, random_pos::HALF_PI};
 use crate::entity::{EntityBase, ai::pathfinder::NavigatorGoal, mob::Mob};
 use puffkin_util::math::vector3::Vector3;
 
@@ -60,7 +60,7 @@ impl Goal for MoveTowardsTargetGoal {
             HORIZONTAL_RANGE,
             VERTICAL_RANGE,
             target_pos,
-            std::f64::consts::FRAC_PI_2,
+            HALF_PI,
         );
         let Some(pos) = pos else {
             self.target = None;

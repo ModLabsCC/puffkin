@@ -548,6 +548,11 @@ impl JavaClient {
         self.tasks.wait().await;
     }
 
+    /// How many tasks of this client still run, including the one that sends its packets.
+    pub fn task_count(&self) -> usize {
+        self.tasks.len()
+    }
+
     /// Spawns a task associated with this client. All tasks spawned with this method are awaited
     /// when the client. This means tasks should complete in a reasonable amount of time or select
     /// on `Self::await_close_interrupt` to cancel the task when the client is closed

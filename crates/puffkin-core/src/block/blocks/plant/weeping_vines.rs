@@ -8,9 +8,9 @@ use puffkin_data::block_properties::WeepingVinesProperties;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId};
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 pub struct WeepingVinesBlock;
 
@@ -39,10 +39,10 @@ impl WeepingVinesBlock {
         None
     }
 
-    fn get_blocks_to_grow_when_bonemealed() -> usize {
+    fn get_blocks_to_grow_when_bonemealed(random: &RandomSource) -> usize {
         let mut grow_probability = 1.0;
         let mut count = 0;
-        while rand::rng().random::<f64>() < grow_probability {
+        while random.next_f64() < grow_probability {
             count += 1;
             grow_probability *= 0.826;
         }
@@ -62,7 +62,7 @@ impl BlockBehaviour for WeepingVinesBlock {
                 return Block::WEEPING_VINES_PLANT.default_state.id;
             }
             let mut props = WeepingVinesProperties::default(&Block::WEEPING_VINES);
-            props.age = rand::rng().random_range(0..25);
+            props.age = args.world.random().next_bounded_i32(25) as u8;
             props.to_state_id(&Block::WEEPING_VINES)
         } else {
             Block::WEEPING_VINES_PLANT.default_state.id
@@ -77,7 +77,7 @@ impl BlockBehaviour for WeepingVinesBlock {
         if args.block == &Block::WEEPING_VINES {
             let state_id = args.world.get_block_state_id(args.position);
             let mut props = WeepingVinesProperties::from_state_id(state_id);
-            if props.age < 25 && rand::rng().random::<f64>() < 0.1 {
+            if props.age < 25 && args.world.random().next_f64() < 0.1 {
                 let growth_pos = args.position.down();
                 if args.world.get_block_state(&growth_pos).is_air() {
                     props.age += 1;
@@ -141,7 +141,7 @@ impl BlockBehaviour for WeepingVinesBlock {
                     && neighbor_block != &Block::WEEPING_VINES_PLANT
                 {
                     let mut props = WeepingVinesProperties::default(&Block::WEEPING_VINES);
-                    props.age = rand::rng().random_range(0..25);
+                    props.age = args.world.random().next_bounded_i32(25) as u8;
                     return props.to_state_id(&Block::WEEPING_VINES);
                 }
             }
@@ -166,7 +166,7 @@ impl BlockBehaviour for WeepingVinesBlock {
             let head_state_id = args.world.get_block_state_id(&head_pos);
             let mut next_age =
                 (WeepingVinesProperties::from_state_id(head_state_id).age + 1).min(25);
-            let blocks_to_grow = Self::get_blocks_to_grow_when_bonemealed();
+            let blocks_to_grow = Self::get_blocks_to_grow_when_bonemealed(args.world.random());
             let mut forward_pos = head_pos.down();
             for _ in 0..blocks_to_grow {
                 if !args.world.is_in_build_limit(forward_pos)

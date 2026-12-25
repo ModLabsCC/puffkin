@@ -10,7 +10,6 @@ use puffkin_data::sound::Sound;
 use puffkin_util::difficulty::Difficulty;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::ai::behavior::fleeing::{self, Flee};
@@ -169,11 +168,11 @@ fn finalize_spider_spawn(
     group_data: Option<SpawnGroupData>,
 ) -> SpawnGroupData {
     mob.finalize_spawn_base();
-    let mut rng = rand::rng();
+    let random = world.random();
     let entity = &mob.living_entity.entity;
     let pos = entity.pos.load();
 
-    if rng.random_range(0..100) == 0 {
+    if random.next_bounded_i32(100) == 0 {
         let skeleton = from_type(&EntityType::SKELETON, pos, world, Uuid::new_v4());
         skeleton.get_entity().set_rotation(entity.yaw.load(), 0.0);
         finalize_spawn(&skeleton, world, reason, None);
@@ -183,8 +182,8 @@ fn finalize_spider_spawn(
     let group_data = group_data.unwrap_or_else(|| {
         let difficulty = RegionalDifficulty::at(world, pos);
         let effect = (difficulty.base_difficulty == Difficulty::Hard
-            && rng.random::<f32>() < 0.1 * difficulty.special_multiplier)
-            .then(|| match rng.random_range(0..5) {
+            && random.next_f32() < 0.1 * difficulty.special_multiplier)
+            .then(|| match random.next_bounded_i32(5) {
                 0 | 1 => &StatusEffect::SPEED,
                 2 => &StatusEffect::STRENGTH,
                 3 => &StatusEffect::REGENERATION,
@@ -223,6 +222,10 @@ pub(super) fn small_vehicle_attachment_point(
 }
 
 impl Mob for SpiderEntity {
+    fn get_ambient_sound(&self) -> Option<Sound> {
+        Some(Sound::EntitySpiderAmbient)
+    }
+
     fn mob_vehicle_attachment_point(&self, vehicle: &dyn EntityBase) -> Option<Vector3<f64>> {
         small_vehicle_attachment_point(&self.mob_entity, vehicle, VEHICLE_SEAT_HEIGHT)
     }

@@ -15,7 +15,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::server::ActorEventID;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use crate::enchantment::EnchantmentHelper;
 use crate::entity::ai::behavior::hunting::{self, Hunt};
@@ -46,7 +45,7 @@ const IRON_INGOT_HEAL_AMOUNT: f32 = 25.0;
 const ATTACK_ANIMATION_TICKS: i32 = 10;
 const OFFER_FLOWER_TICKS: i32 = 400;
 const KNOCKBACK_UP_VELOCITY: f32 = 0.4;
-const PUSH_TARGET_CHANCE: u32 = 20;
+const PUSH_TARGET_CHANCE: i32 = 20;
 const STROLL_SPEED: f64 = 0.6;
 
 /// Represents an Iron Golem, a powerful neutral mob that protects villagers and players.
@@ -215,7 +214,7 @@ impl Mob for IronGolemEntity {
         let entity_type = entity.get_entity().entity_type;
         if TargetMatch::Enemy.matches(entity_type)
             && entity_type != &EntityType::CREEPER
-            && self.get_random().random_range(0..PUSH_TARGET_CHANCE) == 0
+            && self.get_random().next_bounded_i32(PUSH_TARGET_CHANCE) == 0
         {
             self.set_mob_target(Some(entity.clone()), TargetReason::Unknown);
         }
@@ -249,7 +248,7 @@ impl Mob for IronGolemEntity {
             .living_entity
             .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32;
         let damage = if attack_damage as i32 > 0 {
-            attack_damage / 2.0 + self.get_random().random_range(0..attack_damage as i32) as f32
+            attack_damage / 2.0 + self.get_random().next_bounded_i32(attack_damage as i32) as f32
         } else {
             attack_damage
         };
@@ -340,8 +339,8 @@ impl Mob for IronGolemEntity {
             return false;
         }
         let pitch = {
-            let mut random = self.get_random();
-            1.0 + (random.random::<f32>() - random.random::<f32>()) * 0.2
+            let random = self.get_random();
+            1.0 + (random.next_f32() - random.next_f32()) * 0.2
         };
         self.play_entity_sound(Sound::EntityIronGolemRepair, 1.0, pitch);
         item_stack.decrement_unless_creative(player.gamemode.load(), 1);

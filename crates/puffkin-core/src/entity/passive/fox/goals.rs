@@ -15,10 +15,10 @@ use puffkin_data::{Block, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{rot_lerp, signum};
+use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
-use super::{FoxEntity, as_fox, is_thundering};
+use super::{FoxEntity, as_fox};
 use crate::block::blocks::plant::cave_vines::CaveVinesBlock;
 use crate::entity::EntityBase;
 use crate::entity::ai::goal::breed::BreedGoal;
@@ -157,7 +157,7 @@ impl Goal for FoxFloatGoal {
     }
 
     fn tick(&mut self, mob: &dyn Mob) {
-        if mob.get_random().random::<f32>() < 0.8 {
+        if mob.get_random().next_f32() < 0.8 {
             mob.get_mob_entity()
                 .jump_control
                 .lock()
@@ -411,7 +411,7 @@ impl Goal for DefendTrustedTargetGoal {
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
-        if mob.get_random().random_range(0..to_goal_ticks(10)) != 0 {
+        if mob.get_random().next_bounded_i32(to_goal_ticks(10)) != 0 {
             return false;
         }
         let Some(fox) = as_fox(mob) else {
@@ -801,12 +801,12 @@ impl SeekShelterGoal {
         let entity = mob.get_entity();
         let world = entity.world.load();
         let pos = entity.block_pos.load();
-        let mut rng = mob.get_random();
+        let random = mob.get_random();
         for _ in 0..10 {
             let check_pos = BlockPos::new(
-                pos.0.x + rng.random_range(0..20) - 10,
-                pos.0.y + rng.random_range(0..6) - 3,
-                pos.0.z + rng.random_range(0..20) - 10,
+                pos.0.x + random.next_bounded_i32(20) - 10,
+                pos.0.y + random.next_bounded_i32(6) - 3,
+                pos.0.z + random.next_bounded_i32(20) - 10,
             );
             if !world.can_see_sky(&check_pos) && mob.get_walk_target_value(&check_pos) < 0.0 {
                 return Some(Vector3::new(
@@ -850,7 +850,7 @@ impl Goal for SeekShelterGoal {
         let entity = mob.get_entity();
         let world = entity.world.load();
         let pos = entity.block_pos.load();
-        if is_thundering(&world) && world.can_see_sky(&pos) {
+        if world.is_thundering() && world.can_see_sky(&pos) {
             return self.set_wanted_pos(mob);
         }
         if self.interval > 0 {
@@ -895,9 +895,9 @@ impl SleepGoal {
     const WAIT_TIME_BEFORE_SLEEP: i32 = to_goal_ticks(140);
 
     #[must_use]
-    pub fn new() -> Self {
+    pub fn new(random: &RandomSource) -> Self {
         Self {
-            countdown: rand::rng().random_range(0..Self::WAIT_TIME_BEFORE_SLEEP),
+            countdown: random.next_bounded_i32(Self::WAIT_TIME_BEFORE_SLEEP),
         }
     }
 
@@ -911,12 +911,6 @@ impl SleepGoal {
         let in_powder_snow =
             entity.was_in_powder_snow.load(Relaxed) || entity.is_in_powder_snow.load(Relaxed);
         world.is_bright_outside() && has_shelter(mob) && !alertable(mob, fox) && !in_powder_snow
-    }
-}
-
-impl Default for SleepGoal {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -964,7 +958,7 @@ impl Goal for SleepGoal {
     fn stop(&mut self, mob: &dyn Mob) {
         self.countdown = mob
             .get_random()
-            .random_range(0..Self::WAIT_TIME_BEFORE_SLEEP);
+            .next_bounded_i32(Self::WAIT_TIME_BEFORE_SLEEP);
         if let Some(fox) = as_fox(mob) {
             fox.clear_states();
         }
@@ -986,11 +980,11 @@ pub struct PerchAndSearchGoal {
 
 impl PerchAndSearchGoal {
     fn reset_look(&mut self, mob: &dyn Mob) {
-        let mut rng = mob.get_random();
-        let angle = TAU * rng.random::<f64>();
+        let random = mob.get_random();
+        let angle = TAU * random.next_f64();
         self.rel_x = angle.cos();
         self.rel_z = angle.sin();
-        self.look_time = self.get_tick_count(80 + rng.random_range(0..20));
+        self.look_time = self.get_tick_count(80 + random.next_bounded_i32(20));
     }
 }
 
@@ -1009,7 +1003,7 @@ impl Goal for PerchAndSearchGoal {
         };
         let mob_entity = mob.get_mob_entity();
         mob_entity.living_entity.get_last_hurt_by_mob().is_none()
-            && mob.get_random().random::<f32>() < 0.02
+            && mob.get_random().next_f32() < 0.02
             && !fox.is_sleeping()
             && mob_entity.get_target().is_none()
             && mob.is_navigator_idle()
@@ -1024,7 +1018,7 @@ impl Goal for PerchAndSearchGoal {
 
     fn start(&mut self, mob: &dyn Mob) {
         self.reset_look(mob);
-        self.looks_remaining = 2 + mob.get_random().random_range(0..3);
+        self.looks_remaining = 2 + mob.get_random().next_bounded_i32(3);
         if let Some(fox) = as_fox(mob) {
             fox.set_sitting(true);
         }
@@ -1167,7 +1161,7 @@ impl FoxEatBerriesGoal {
         let mut props = NetherWartLikeProperties::from_state_id(state_id);
         let age = props.age;
         props.age = 1;
-        let mut count = 1 + mob.get_random().random_range(0..2) + i32::from(age == 3);
+        let mut count = 1 + world.random().next_bounded_i32(2) + i32::from(age == 3);
         let mob_entity = mob.get_mob_entity();
         if mob_entity.is_slot_empty(&EquipmentSlot::MAIN_HAND) {
             mob_entity.set_item_slot(
@@ -1239,7 +1233,7 @@ impl Goal for FoxEatBerriesGoal {
             } else {
                 self.ticks_waited += 1;
             }
-        } else if mob.get_random().random::<f32>() < 0.05 {
+        } else if mob.get_random().next_f32() < 0.05 {
             mob.play_entity_sound(Sound::EntityFoxSniff, 1.0, 1.0);
         }
         self.inner.tick(mob);
@@ -1310,7 +1304,7 @@ impl Goal for FoxSearchForItemsGoal {
             || mob_entity.get_target().is_some()
             || mob_entity.living_entity.get_last_hurt_by_mob().is_some()
             || !fox.can_move()
-            || mob.get_random().random_range(0..to_goal_ticks(10)) != 0
+            || mob.get_random().next_bounded_i32(to_goal_ticks(10)) != 0
         {
             return false;
         }

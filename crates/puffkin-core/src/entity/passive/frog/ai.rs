@@ -3,7 +3,7 @@ use puffkin_data::environment_attribute::Activity;
 use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use super::FrogEntity;
 use super::shoot_tongue::ShootTongue;
@@ -52,10 +52,8 @@ pub(super) fn make_brain(frog: &FrogEntity, packed: &PackedMemories) -> Brain {
     .make_brain(frog, packed)
 }
 
-pub(super) fn init_memories(brain: &mut BrainState, frog: &FrogEntity) {
-    let cooldown = frog
-        .get_random()
-        .random_range(TIME_BETWEEN_LONG_JUMPS.0..=TIME_BETWEEN_LONG_JUMPS.1);
+pub(super) fn init_memories(brain: &mut BrainState, random: &RandomSource) {
+    let cooldown = random.next_inbetween_i32(TIME_BETWEEN_LONG_JUMPS.0, TIME_BETWEEN_LONG_JUMPS.1);
     brain.set(types::LONG_JUMP_COOLDOWN_TICKS, cooldown);
 }
 

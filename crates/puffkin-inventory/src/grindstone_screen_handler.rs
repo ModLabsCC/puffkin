@@ -13,6 +13,7 @@ use puffkin_data::screen::WindowType;
 use puffkin_data::tag::Enchantment as EnchantmentTag;
 use puffkin_data::tag::Taggable;
 use puffkin_protocol::java::server::play::SlotActionType;
+use puffkin_util::random::RandomSource;
 
 use crate::{
     anvil::anvil_screen_handler::calculate_increased_repair_cost,
@@ -101,7 +102,11 @@ impl Slot for GrindstoneResultSlot {
         let additional = self
             .inventory
             .get_stack(GrindstoneScreenHandler::ADDITIONAL_SLOT);
-        let xp_amount = GrindstoneScreenHandler::calculate_experience_amount(&input, &additional);
+        let xp_amount = GrindstoneScreenHandler::calculate_experience_amount(
+            &input,
+            &additional,
+            &player.level_random(),
+        );
 
         player.use_grindstone(xp_amount);
 
@@ -333,19 +338,18 @@ impl GrindstoneScreenHandler {
     }
 
     #[must_use]
-    pub fn calculate_experience_amount(input: &ItemStack, additional: &ItemStack) -> i32 {
+    pub fn calculate_experience_amount(
+        input: &ItemStack,
+        additional: &ItemStack,
+        random: &RandomSource,
+    ) -> i32 {
         let mut amount = 0;
         amount += Self::get_experience_from_item(input);
         amount += Self::get_experience_from_item(additional);
 
         if amount > 0 {
             let half_amount = ((f64::from(amount)) / 2.0).ceil() as i32;
-            let random_bonus = if half_amount > 0 {
-                (rand::random::<u32>() as usize % half_amount as usize) as i32
-            } else {
-                0
-            };
-            half_amount + random_bonus
+            half_amount + random.next_bounded_i32(half_amount)
         } else {
             0
         }

@@ -20,6 +20,7 @@ use puffkin_protocol::java::client::play::Metadata;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 use puffkin_util::version::JavaMinecraftVersion;
 use std::sync::Arc;
 
@@ -275,9 +276,8 @@ impl PaintingEntity {
         world: &crate::world::World,
         location: BlockPos,
         face: BlockDirection,
+        random: &RandomSource,
     ) -> Option<(PaintingVariant, (u32, u32))> {
-        use rand::seq::IndexedRandom;
-
         let mut fitting_variants = Vec::new();
         let mut max_area = 0;
 
@@ -304,8 +304,7 @@ impl PaintingEntity {
             }
         }
 
-        let mut rng = rand::rng();
-        fitting_variants.choose(&mut rng).copied()
+        random.choose(&fitting_variants).copied()
     }
 
     fn drop_painting(&self, caused_by: Option<&dyn EntityBase>) {

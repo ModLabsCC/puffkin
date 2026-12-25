@@ -1,9 +1,9 @@
 use crate::block::blocks::fire::FireBlockBase;
-use crate::entity::player::Player;
+use crate::entity::{EntityBase, player::Player};
 use crate::world::World;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::tag::Taggable;
-use puffkin_data::{Block, BlockStateId, tag};
+use puffkin_data::{Block, BlockDirection, BlockStateId, HorizontalFacingExt, tag};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
 use std::sync::Arc;
@@ -20,11 +20,12 @@ impl Ignition {
         location: BlockPos,
         fire_pos: BlockPos,
         block: &Block,
+        facing: BlockDirection,
     ) -> bool
     where
         F: FnOnce(Arc<World>, BlockPos, BlockStateId),
     {
-        let Some((pos, _, state)) = Self::target(world, location, fire_pos, block) else {
+        let Some((pos, _, state)) = Self::target(world, location, fire_pos, block, facing) else {
             return false;
         };
         ignite_logic(world.clone(), pos, state);
@@ -36,6 +37,7 @@ impl Ignition {
         location: BlockPos,
         fire_pos: BlockPos,
         block: &Block,
+        facing: BlockDirection,
     ) -> Option<(BlockPos, BlockStateId, BlockStateId)> {
         let clicked = world.get_block_state_id(&location);
         if clicked.to_block().id != block.id {
@@ -45,7 +47,7 @@ impl Ignition {
             return Some((location, clicked, lit));
         }
         let previous = world.get_block_state_if_loaded(&fire_pos)?;
-        if !previous.is_air() || !FireBlockBase::can_place_at(world, &fire_pos) {
+        if !previous.is_air() || !FireBlockBase::can_place_at(world, &fire_pos, facing) {
             return None;
         }
         Some((
@@ -64,7 +66,11 @@ impl Ignition {
         fire_event_pos: BlockPos,
         before_write: impl FnOnce(BlockPos),
     ) -> Option<BlockPos> {
-        let (pos, expected, state) = Self::target(world, location, fire_pos, block)?;
+        let facing = player
+            .get_entity()
+            .get_horizontal_facing()
+            .to_block_direction();
+        let (pos, expected, state) = Self::target(world, location, fire_pos, block, facing)?;
         if !Arc::ptr_eq(world, &player.world()) {
             return None;
         }

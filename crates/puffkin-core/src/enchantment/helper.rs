@@ -21,7 +21,6 @@ use puffkin_inventory::Inventory;
 use puffkin_util::loot_table::LootCondition;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomGenerator, get_seed, xoroshiro128::Xoroshiro};
 
 pub type ActiveLocationEffectKey = (EquipmentSlot, u8, usize);
 
@@ -193,6 +192,8 @@ impl EnchantmentHelper {
         Self::visit_equipped_stacks(living, player, |slot, stack| {
             stacks.push((slot.clone(), stack.clone()));
         });
+        // Vanilla visits `EquipmentSlot.VALUES`, which decides whose effects draw first.
+        stacks.sort_by_key(|(slot, _)| slot.discriminant());
         stacks
     }
 
@@ -287,10 +288,9 @@ impl EnchantmentHelper {
                 max_damage,
                 damage_type,
             } => {
-                let mut rng = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
                 let damage =
                     DamageEntity::new(min_damage.clone(), max_damage.clone(), *damage_type)
-                        .calculate_damage(level, &mut rng);
+                        .calculate_damage(level, &target.random);
                 let damage_type = damage_type.copied().unwrap_or(DamageType::GENERIC);
                 let target_entity = world
                     .get_player_by_id(target.entity_id)
@@ -567,20 +567,6 @@ impl EnchantmentHelper {
             }
         }
         (charge_time as i32).max(0)
-    }
-
-    /// Modifies durability change using data-driven item damage effects (e.g. Unbreaking).
-    #[must_use]
-    pub fn modify_durability_change(item: &ItemStack, base_change: f32) -> f32 {
-        let mut change = base_change;
-        if let Some(enchantments) = item.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                for effect in enchantment.effects.item_damage {
-                    change = effect.effect.process(*level, change);
-                }
-            }
-        }
-        change
     }
 
     /// Modifies block experience using data-driven block experience effects (e.g. Fortune).
@@ -1054,7 +1040,7 @@ impl EnchantmentHelper {
                     // Vanilla gates channeling's `hit_block` effect on trident entity type and
                     // thunderstorm / lightning-rod / sky visibility conditions.
                     if projectile_entity.entity_type == &EntityType::TRIDENT
-                        && world.is_thunderstorm()
+                        && world.is_thundering()
                         && world
                             .get_block(&clamped_block_pos)
                             .has_tag(&tag::Block::MINECRAFT_LIGHTNING_RODS)

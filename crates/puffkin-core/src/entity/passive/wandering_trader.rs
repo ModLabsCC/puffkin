@@ -24,12 +24,12 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::play::CMerchantOffers;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomImpl;
 use puffkin_util::text::TextComponent;
-use rand::RngExt;
 
 use super::villager::{
-    apply_potion, apply_random_dye, apply_random_potion, apply_stew_effect,
-    trigger_trade_advancement,
+    apply_potion, apply_random_dye, apply_random_potion, apply_stew_effect, enchant_trade_item,
+    trigger_trade_advancement, with_trade_random,
 };
 use crate::entity::ageable::{AgeableData, AgeableMob};
 use crate::entity::ai::behavior::fleeing::{self, Flee};
@@ -69,30 +69,40 @@ fn add_offers_from_dynamic_trades(
     offers: &mut Vec<puffkin_protocol::java::client::play::MerchantOffer>,
     trade_pool: &[DynamicVillagerTrade],
     amount: usize,
-    rng: &mut impl rand::Rng,
+    random: &mut impl RandomImpl,
 ) {
     let mut remaining = trade_pool.iter().collect::<Vec<_>>();
     let mut added = 0;
     while added < amount && !remaining.is_empty() {
-        let index = rng.random_range(0..remaining.len());
+        let index = random.next_bounded_i32(remaining.len() as i32) as usize;
         let trade = remaining.remove(index);
         let mut output = ItemStack::new(trade.gives.count as u8, trade.gives.item);
+        let mut additional_cost = 0;
 
         match &trade.modifier {
-            DynamicTradeModifier::RandomDyes => apply_random_dye(rng, &mut output),
-            DynamicTradeModifier::RandomPotion => apply_random_potion(rng, &mut output),
+            DynamicTradeModifier::EnchantWithLevels { min, max } => {
+                let Some((enchanted, cost)) =
+                    enchant_trade_item(random, trade.gives.item, *min, *max)
+                else {
+                    continue;
+                };
+                output = enchanted;
+                additional_cost = cost;
+            }
+            DynamicTradeModifier::RandomDyes => apply_random_dye(random, &mut output),
+            DynamicTradeModifier::RandomPotion => apply_random_potion(random, &mut output),
             DynamicTradeModifier::SuspiciousStew(effects) => {
-                apply_stew_effect(rng, &mut output, effects);
+                apply_stew_effect(random, &mut output, effects);
             }
             DynamicTradeModifier::Potion(potion) => apply_potion(&mut output, potion),
             _ => {}
         }
 
-        let Some(base_cost_a) = trade.wants.to_item_cost(rng, 0) else {
+        let Some(base_cost_a) = trade.wants.to_item_cost(random, additional_cost) else {
             continue;
         };
         let cost_b = match trade.wants_b.as_ref() {
-            Some(cost) => match cost.to_item_cost(rng, 0) {
+            Some(cost) => match cost.to_item_cost(random, 0) {
                 Some(cost) => Some(cost),
                 None => continue,
             },
@@ -105,10 +115,10 @@ fn add_offers_from_dynamic_trades(
             cost_b: cost_b.map(|stack| ItemStackSerializer(Cow::Owned(stack))),
             reward_exp: true,
             uses: 0,
-            max_uses: trade.max_uses.get_int(rng).max(1),
-            xp: trade.xp.get_int(rng).max(0),
+            max_uses: trade.max_uses.get_int(random).max(1),
+            xp: trade.xp.get_int(random).max(0),
             special_price: 0,
-            price_multiplier: trade.price_multiplier.get_float(rng).max(0.0),
+            price_multiplier: trade.price_multiplier.get_float(random).max(0.0),
             demand: 0,
         });
         added += 1;
@@ -119,11 +129,11 @@ fn add_offers_from_trade_set(
     offers: &mut Vec<puffkin_protocol::java::client::play::MerchantOffer>,
     trade_pool: &'static [VillagerTrade],
     amount: usize,
-    rng: &mut impl rand::Rng,
+    random: &mut impl RandomImpl,
 ) {
     let dynamic_trades: Vec<DynamicVillagerTrade> =
         trade_pool.iter().map(DynamicVillagerTrade::from).collect();
-    add_offers_from_dynamic_trades(offers, &dynamic_trades, amount, rng);
+    add_offers_from_dynamic_trades(offers, &dynamic_trades, amount, random);
 }
 
 const TRADER_FLEES: &[Flee] = &[
@@ -291,44 +301,29 @@ impl WanderingTraderEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         offers.clear();
-        let mut rng = rand::rng();
 
-        let datapack_manager = self
-            .get_entity()
-            .world
-            .load()
+        let world = self.get_entity().world.load_full();
+        let datapack_manager = world
             .server
             .upgrade()
             .map(|server| server.datapack_manager.clone());
 
-        if let Some(buying) = datapack_manager
-            .as_ref()
-            .and_then(|dm| dm.get_wandering_trader_trade_set("buying"))
-        {
-            let amount = buying.amount.get_int(&mut rng).max(0) as usize;
-            add_offers_from_dynamic_trades(&mut offers, &buying.trades, amount, &mut rng);
-        } else {
-            add_offers_from_trade_set(&mut offers, TRADES_WANDERING_TRADER_BUYING, 2, &mut rng);
-        }
-
-        if let Some(uncommon) = datapack_manager
-            .as_ref()
-            .and_then(|dm| dm.get_wandering_trader_trade_set("uncommon"))
-        {
-            let amount = uncommon.amount.get_int(&mut rng).max(0) as usize;
-            add_offers_from_dynamic_trades(&mut offers, &uncommon.trades, amount, &mut rng);
-        } else {
-            add_offers_from_trade_set(&mut offers, TRADES_WANDERING_TRADER_UNCOMMON, 2, &mut rng);
-        }
-
-        if let Some(common) = datapack_manager
-            .as_ref()
-            .and_then(|dm| dm.get_wandering_trader_trade_set("common"))
-        {
-            let amount = common.amount.get_int(&mut rng).max(0) as usize;
-            add_offers_from_dynamic_trades(&mut offers, &common.trades, amount, &mut rng);
-        } else {
-            add_offers_from_trade_set(&mut offers, TRADES_WANDERING_TRADER_COMMON, 5, &mut rng);
+        for (tier, trades, amount) in [
+            ("buying", TRADES_WANDERING_TRADER_BUYING, 2),
+            ("uncommon", TRADES_WANDERING_TRADER_UNCOMMON, 2),
+            ("common", TRADES_WANDERING_TRADER_COMMON, 5),
+        ] {
+            let trade_set = datapack_manager
+                .as_ref()
+                .and_then(|dm| dm.get_wandering_trader_trade_set(tier));
+            with_trade_random(&world, &format!("wandering_trader/{tier}"), |random| {
+                if let Some(trade_set) = trade_set {
+                    let amount = trade_set.amount.get_int(random).max(0) as usize;
+                    add_offers_from_dynamic_trades(&mut offers, &trade_set.trades, amount, random);
+                } else {
+                    add_offers_from_trade_set(&mut offers, trades, amount, random);
+                }
+            });
         }
         self.trades_generated.store(true, Ordering::Relaxed);
     }
@@ -495,7 +490,7 @@ impl WanderingTraderEntity {
     }
 
     fn complete_trade(&self, offer_index: usize, world: &Arc<World>, player_uuid: Uuid) {
-        let (reward_exp, reward_amount) = {
+        let reward_exp = {
             let mut offers = self
                 .offers
                 .lock()
@@ -504,8 +499,7 @@ impl WanderingTraderEntity {
                 return;
             };
             offer.uses += 1;
-            let reward_xp = rand::rng().random_range(3..=6);
-            (offer.reward_exp, reward_xp)
+            offer.reward_exp
         };
 
         self.mob_entity
@@ -513,8 +507,9 @@ impl WanderingTraderEntity {
             .store(-self.get_ambient_sound_interval(), Ordering::Relaxed);
 
         if reward_exp {
+            let reward_amount = 3 + self.get_random().next_bounded_i32(4) as u32;
             let position = self.get_entity().pos.load().add_raw(0.0, 0.5, 0.0);
-            ExperienceOrbEntity::spawn(world, position, reward_amount);
+            ExperienceOrbEntity::spawn_single(world, position, reward_amount);
         }
 
         if let Some(player) = world.get_player_by_uuid(player_uuid) {
@@ -1103,6 +1098,8 @@ impl Goal for MoveTowardsRestrictionGoal {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
+    use puffkin_util::random::RandomSource;
+
     use super::*;
 
     #[test]
@@ -1113,10 +1110,15 @@ mod tests {
     #[tokio::test]
     async fn generate_trades_creates_expected_trade_count() {
         let mut offers = Vec::new();
-        let mut rng = rand::rng();
-        add_offers_from_trade_set(&mut offers, TRADES_WANDERING_TRADER_BUYING, 2, &mut rng);
-        add_offers_from_trade_set(&mut offers, TRADES_WANDERING_TRADER_UNCOMMON, 2, &mut rng);
-        add_offers_from_trade_set(&mut offers, TRADES_WANDERING_TRADER_COMMON, 5, &mut rng);
+        let mut random = &RandomSource::default();
+        add_offers_from_trade_set(&mut offers, TRADES_WANDERING_TRADER_BUYING, 2, &mut random);
+        add_offers_from_trade_set(
+            &mut offers,
+            TRADES_WANDERING_TRADER_UNCOMMON,
+            2,
+            &mut random,
+        );
+        add_offers_from_trade_set(&mut offers, TRADES_WANDERING_TRADER_COMMON, 5, &mut random);
 
         assert_eq!(offers.len(), 9);
     }

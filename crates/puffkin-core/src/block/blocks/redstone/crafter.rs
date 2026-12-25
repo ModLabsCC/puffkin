@@ -1,4 +1,3 @@
-use rand::{Rng, RngExt, rng};
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -70,10 +69,6 @@ impl ScreenHandlerFactory for CrafterScreenFactory {
             translation::bedrock::CONTAINER_CRAFTER
         )
     }
-}
-
-fn triangle<R: Rng>(rng: &mut R, min: f64, max: f64) -> f64 {
-    (rng.random::<f64>() - rng.random::<f64>()).mul_add(max, min)
 }
 
 const fn orientation_to_front(orientation: Orientation) -> BlockDirection {
@@ -276,11 +271,12 @@ impl CrafterBlock {
             };
 
             let entity = Entity::new(world.clone(), spawn_pos, &EntityType::ITEM);
-            let rd = rng().random::<f64>().mul_add(0.1, 0.2);
+            let random = world.random();
+            let rd = random.next_f64() * 0.1 + 0.2;
             let velocity = Vector3::new(
-                triangle(&mut rng(), facing_normal.x * rd, 0.017_227_5 * 6.),
-                triangle(&mut rng(), 0.2, 0.017_227_5 * 6.),
-                triangle(&mut rng(), facing_normal.z * rd, 0.017_227_5 * 6.),
+                random.next_triangular(facing_normal.x * rd, 0.017_227_5 * 6.),
+                random.next_triangular(0.2, 0.017_227_5 * 6.),
+                random.next_triangular(facing_normal.z * rd, 0.017_227_5 * 6.),
             );
 
             let item_entity = Arc::new(ItemEntity::new_with_velocity(

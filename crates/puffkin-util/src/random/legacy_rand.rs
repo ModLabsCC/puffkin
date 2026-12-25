@@ -35,9 +35,31 @@ impl LegacyRand {
     #[must_use]
     pub const fn from_seed(seed: u64) -> Self {
         Self {
-            seed: (seed ^ 0x0005_DEEC_E66D) & 0xFFFF_FFFF_FFFF,
+            seed: Self::scramble(seed),
             internal_next_gaussian: None,
         }
+    }
+
+    pub(super) const fn scramble(seed: u64) -> u64 {
+        (seed ^ 0x0005_DEEC_E66D) & 0xFFFF_FFFF_FFFF
+    }
+
+    /// Continues from the [`Self::state`] of another random.
+    pub(super) const fn from_state(state: u64) -> Self {
+        Self {
+            seed: state,
+            internal_next_gaussian: None,
+        }
+    }
+
+    pub(super) const fn state(&self) -> u64 {
+        self.seed
+    }
+
+    /// Vanilla `RandomSource.fork`.
+    #[must_use]
+    pub fn split(&mut self) -> Self {
+        Self::from_seed(self.next_i64() as u64)
     }
 
     /// Generates the next random value and advances the internal state.
@@ -83,10 +105,6 @@ impl RandomImpl for LegacyRand {
         for _ in 0..count {
             self.next_i32();
         }
-    }
-
-    fn split(&mut self) -> Self {
-        Self::from_seed(self.next_i64() as u64)
     }
 
     fn next_splitter(&mut self) -> RandomDeriver {

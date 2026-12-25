@@ -18,8 +18,8 @@ use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId};
 use puffkin_util::gamemode::GameMode;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 pub struct BoneMealItem;
 
@@ -27,23 +27,24 @@ fn is_full_water_source(block: &Block, state: &BlockState) -> bool {
     block == &Block::WATER && WaterLikeProperties::from_state_id(state.id).level == 0
 }
 
-fn pick_random_tagged_block(tag: &tag::Tag, rng: &mut impl RngExt) -> Option<&'static Block> {
+fn pick_random_tagged_block(tag: &tag::Tag, random: &RandomSource) -> Option<&'static Block> {
     let names = tag.values();
     if names.is_empty() {
         return None;
     }
-    Block::from_registry_key(names.get(rng.random_range(0..names.len()))?)
+    Block::from_registry_key(names.get(random.next_index(names.len()))?)
 }
 
 fn pick_coral_growth(
     attempt: usize,
     clicked_face: Option<BlockDirection>,
-    rng: &mut impl RngExt,
+    random: &RandomSource,
 ) -> Option<(&'static Block, BlockStateId)> {
     if attempt == 0
         && let Some(face) = clicked_face
         && let Some(horizontal) = face.to_horizontal_facing()
-        && let Some(wall_coral) = pick_random_tagged_block(&tag::Block::MINECRAFT_WALL_CORALS, rng)
+        && let Some(wall_coral) =
+            pick_random_tagged_block(&tag::Block::MINECRAFT_WALL_CORALS, random)
     {
         let mut state_id = wall_coral.default_state.id;
         if LadderLikeProperties::handles_block_id(wall_coral.id) {
@@ -55,9 +56,9 @@ fn pick_coral_growth(
         return Some((wall_coral, state_id));
     }
 
-    if rng.random_range(0..4u8) == 0
+    if random.next_bounded_i32(4) == 0
         && let Some(underwater) =
-            pick_random_tagged_block(&tag::Block::MINECRAFT_UNDERWATER_BONEMEALS, rng)
+            pick_random_tagged_block(&tag::Block::MINECRAFT_UNDERWATER_BONEMEALS, random)
     {
         let state_id = underwater
             .set_waterlogged(underwater.default_state.id, true)
@@ -93,7 +94,7 @@ impl BoneMealItem {
         }
 
         let server = world.server.upgrade();
-        let mut rng = rand::rng();
+        let random: &RandomSource = world.random();
         let horizontal_facings = [
             HorizontalFacing::North,
             HorizontalFacing::East,
@@ -107,9 +108,9 @@ impl BoneMealItem {
             let mut state_id_to_grow = block_to_grow.default_state.id;
 
             for _ in 0..(j / 16) {
-                let dx = rng.random_range(0..3i32) - 1;
-                let dy = (rng.random_range(0..3i32) - 1) * rng.random_range(0..3i32) / 2;
-                let dz = rng.random_range(0..3i32) - 1;
+                let dx = random.next_bounded_i32(3) - 1;
+                let dy = (random.next_bounded_i32(3) - 1) * random.next_bounded_i32(3) / 2;
+                let dz = random.next_bounded_i32(3) - 1;
                 test_pos = BlockPos::new(test_pos.0.x + dx, test_pos.0.y + dy, test_pos.0.z + dz);
                 if world.get_block_state(&test_pos).is_full_cube() {
                     continue 'attempts;
@@ -119,7 +120,7 @@ impl BoneMealItem {
             let biome = world.get_biome(&test_pos);
             if biome.has_tag(&tag::WorldgenBiome::MINECRAFT_PRODUCES_CORALS_FROM_BONEMEAL)
                 && let Some((coral_block, coral_state_id)) =
-                    pick_coral_growth(j, clicked_face, &mut rng)
+                    pick_coral_growth(j, clicked_face, random)
             {
                 block_to_grow = coral_block;
                 state_id_to_grow = coral_state_id;
@@ -144,7 +145,7 @@ impl BoneMealItem {
                         break;
                     }
                     let mut props = LadderLikeProperties::from_state_id(state_id_to_grow);
-                    props.facing = horizontal_facings[rng.random_range(0..4)];
+                    props.facing = horizontal_facings[random.next_index(horizontal_facings.len())];
                     state_id_to_grow = props.to_state_id(block_to_grow);
                 }
             }
@@ -167,7 +168,10 @@ impl BoneMealItem {
             let (test_block, test_state) = world.get_block_and_state(&test_pos);
             if is_full_water_source(test_block, test_state) {
                 world.set_block_state(&test_pos, state_id_to_grow, BlockFlags::NOTIFY_ALL);
-            } else if test_block == &Block::SEAGRASS && rng.random_range(0..10u8) == 0 {
+            } else if test_block == &Block::SEAGRASS
+                && world.get_block(&test_pos.up()) == &Block::WATER
+                && random.next_bounded_i32(10) == 0
+            {
                 let _ = world
                     .block_registry
                     .bone_meal(test_block, world, &test_pos, test_state.id);

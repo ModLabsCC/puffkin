@@ -1,4 +1,4 @@
-use rand::{Rng, RngExt};
+use puffkin_util::random::RandomSource;
 
 use crate::entity::EntityBase;
 use crate::entity::ai::target_predicate::TargetPredicate;
@@ -159,8 +159,8 @@ impl SensorType {
         }
     }
 
-    pub fn create<R: Rng>(self, rng: &mut R) -> SensorEntry {
-        SensorEntry::new(self, rng)
+    pub fn create(self, random: &RandomSource) -> SensorEntry {
+        SensorEntry::new(self, random)
     }
 }
 
@@ -172,13 +172,13 @@ pub struct SensorEntry {
 }
 
 impl SensorEntry {
-    pub fn new<R: Rng>(ty: SensorType, rng: &mut R) -> Self {
+    pub fn new(ty: SensorType, random: &RandomSource) -> Self {
         let scan_rate = ty.scan_rate();
         Self {
             ty,
             sensor: ty.create_sensor(),
             scan_rate,
-            time_to_tick: i64::from(rng.random_range(0..scan_rate)),
+            time_to_tick: i64::from(random.next_bounded_i32(scan_rate)),
         }
     }
 

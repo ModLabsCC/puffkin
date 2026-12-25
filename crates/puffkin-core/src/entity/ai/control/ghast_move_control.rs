@@ -9,7 +9,6 @@ use puffkin_util::math::block_traversal::for_each_block_intersected_between;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 pub struct GhastMoveControl {
     pub wanted: Vector3<f64>,
@@ -150,7 +149,7 @@ impl MoveControlTrait for GhastMoveControl {
             let timeout = self.float_duration <= 0;
             self.float_duration -= 1;
             if timeout {
-                self.float_duration += mob.get_random().random_range(2..=6);
+                self.float_duration += mob.get_random().next_bounded_i32(5) + 2;
                 let pos = mob.get_entity().pos.load();
                 let travel = self.wanted - pos;
                 if self.can_reach(mob, travel) {

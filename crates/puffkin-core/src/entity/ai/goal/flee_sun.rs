@@ -5,7 +5,6 @@ use crate::entity::ai::pathfinder::NavigatorGoal;
 use crate::entity::mob::Mob;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 /// Vanilla `FleeSunGoal`: a burning mob with a bare head walks to a nearby shaded spot.
 pub struct FleeSunGoal {
@@ -32,20 +31,13 @@ impl FleeSunGoal {
     fn find_hide_pos(mob: &dyn Mob) -> Option<Vector3<f64>> {
         let mob_pos = mob.get_entity().block_pos.load();
         let world = mob.get_entity().world.load();
+        let random = mob.get_random();
 
         for _ in 0..10 {
-            let (offset_x, offset_y, offset_z) = {
-                let mut rng = mob.get_random();
-                (
-                    rng.random_range(0..20) - 10,
-                    rng.random_range(0..6) - 3,
-                    rng.random_range(0..20) - 10,
-                )
-            };
             let check_pos = BlockPos::new(
-                mob_pos.0.x + offset_x,
-                mob_pos.0.y + offset_y,
-                mob_pos.0.z + offset_z,
+                mob_pos.0.x + random.next_bounded_i32(20) - 10,
+                mob_pos.0.y + random.next_bounded_i32(6) - 3,
+                mob_pos.0.z + random.next_bounded_i32(20) - 10,
             );
 
             if !world.can_see_sky(&check_pos) && mob.get_walk_target_value(&check_pos) < 0.0 {

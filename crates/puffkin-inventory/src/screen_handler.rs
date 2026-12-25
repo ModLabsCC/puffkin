@@ -53,7 +53,7 @@ use puffkin_protocol::{
         server::play::SlotActionType,
     },
 };
-use puffkin_util::text::TextComponent;
+use puffkin_util::{random::RandomSource, text::TextComponent};
 
 /// Offhand slot of the player screen handler
 pub const OFF_HAND_SCREEN_SLOT: i32 = 45;
@@ -170,6 +170,16 @@ pub trait InventoryPlayer: Send + Sync {
 
     /// Sets the player's enchantment seed.
     fn set_enchantment_seed(&self, seed: i32);
+
+    /// Vanilla `player.random.nextInt()`.
+    fn next_random_i32(&self) -> i32 {
+        RandomSource::default().next_i32()
+    }
+
+    /// Vanilla `player.level().random`.
+    fn level_random(&self) -> Arc<RandomSource> {
+        Arc::default()
+    }
 
     /// Sends a full container content packet.
     fn enqueue_inventory_packet(
@@ -1115,8 +1125,10 @@ pub trait ScreenHandler: Send + Sync {
                                     slot.safe_take(slot_stack.item_count, max_to_add, player);
                                 if !taken.is_empty()
                                     && let Some(bundle) = cursor_stack.get_data_component_mut::<puffkin_data::data_component_impl::BundleContentsImpl>()
+                                    && bundle.try_insert(&mut taken)
                                 {
-                                    bundle.try_insert(&mut taken);
+                                    // The pitch of `BundleItem.playInsertSound`.
+                                    player.level_random().skip(1);
                                 }
                             }
                         }
@@ -1132,7 +1144,10 @@ pub trait ScreenHandler: Send + Sync {
                             } else {
                                 extracted
                             };
-                            if !remainder.is_empty() {
+                            if remainder.is_empty() {
+                                // The pitch of `BundleItem.playRemoveOneSound`.
+                                player.level_random().skip(1);
+                            } else {
                                 bundle.try_insert(&mut remainder);
                             }
                         }
@@ -1172,6 +1187,8 @@ pub trait ScreenHandler: Send + Sync {
                             if let Some(bundle) = inner_slot_stack.get_data_component_mut::<puffkin_data::data_component_impl::BundleContentsImpl>()
                                 && bundle.try_insert(&mut cursor_stack)
                             {
+                                // The pitch of `BundleItem.playInsertSound`.
+                                player.level_random().skip(1);
                                 if cursor_stack.item_count == 0 {
                                     *cursor_stack = ItemStack::EMPTY.clone();
                                 }
@@ -1186,6 +1203,8 @@ pub trait ScreenHandler: Send + Sync {
                             if let Some(bundle) = inner_slot_stack.get_data_component_mut::<puffkin_data::data_component_impl::BundleContentsImpl>()
                                 && let Some(extracted) = bundle.try_extract()
                             {
+                                // The pitch of `BundleItem.playRemoveOneSound`.
+                                player.level_random().skip(1);
                                 *cursor_stack = extracted;
                                 slot.set_stack(inner_slot_stack);
                             }

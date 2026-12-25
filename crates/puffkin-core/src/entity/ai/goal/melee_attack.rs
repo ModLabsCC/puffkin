@@ -7,7 +7,6 @@ use crate::entity::mob::Mob;
 use crate::entity::predicate::EntityPredicate;
 use crate::plugin::api::events::entity::entity_target::TargetReason;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use std::sync::atomic::Ordering;
 
 const COOLDOWN_BETWEEN_CAN_USE_CHECKS: i64 = 20;
@@ -274,13 +273,13 @@ impl Goal for MeleeAttackGoal {
             && self.update_countdown_ticks <= 0
             && (self.last_target_position.is_none_or(|last_pos| {
                 current_target_pos.squared_distance_to_vec(&last_pos) >= 1.0
-            }) || mob.get_random().random::<f32>() < 0.05);
+            }) || mob.get_random().next_f32() < 0.05);
 
         if should_update_nav {
             let mob_pos = mob.get_entity().pos.load();
             let dist_sq = mob_pos.squared_distance_to_vec(&current_target_pos);
             self.last_target_position = Some(current_target_pos);
-            self.update_countdown_ticks = 4 + mob.get_random().random_range(0..7);
+            self.update_countdown_ticks = 4 + mob.get_random().next_bounded_i32(7);
             if dist_sq > 1024.0 {
                 self.update_countdown_ticks += 10;
             } else if dist_sq > 256.0 {

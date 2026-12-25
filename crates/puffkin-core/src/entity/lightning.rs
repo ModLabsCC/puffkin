@@ -12,9 +12,9 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
-use crate::block::blocks::fire::FireBlockBase;
+use crate::block::blocks::fire::{FireBlockBase, fire::FireBlock};
+use crate::entity::living::LivingEntity;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
 use crate::server::Server;
@@ -34,8 +34,8 @@ pub struct LightningBoltEntity {
 impl LightningBoltEntity {
     pub fn new(entity: Entity) -> Self {
         entity.no_physics.store(true, Ordering::Relaxed);
-        let seed = rand::rng().random::<i64>();
-        let flashes = rand::rng().random_range(1..=3);
+        let seed = entity.random.next_i64();
+        let flashes = entity.random.next_bounded_i32(3) + 1;
         Self {
             entity,
             life: AtomicI32::new(2),
@@ -106,9 +106,12 @@ impl LightningBoltEntity {
         }
 
         let pos = self.entity.block_pos.load();
+        if !FireBlock::can_spread_fire_around(world, &pos) {
+            return;
+        }
 
         let try_place = |p: BlockPos| {
-            if world.get_block_state(&p).is_air() && FireBlockBase::can_place_at(world, &p) {
+            if world.get_block_state(&p).is_air() && FireBlockBase::can_survive_at(world, &p) {
                 let fire = FireBlockBase::get_state(world, &p);
                 world.set_block_state(&p, fire, BlockFlags::NOTIFY_ALL);
                 self.blocks_set_on_fire.fetch_add(1, Ordering::Relaxed);
@@ -117,12 +120,13 @@ impl LightningBoltEntity {
 
         try_place(pos);
 
+        let random = &self.entity.random;
         for _ in 0..additional_sources {
-            let dx = rand::rng().random_range(-1..=1);
-            let dy = rand::rng().random_range(-1..=1);
-            let dz = rand::rng().random_range(-1..=1);
-            let nearby_pos = pos.offset(Vector3::new(dx, dy, dz));
-            try_place(nearby_pos);
+            try_place(pos.add(
+                random.next_bounded_i32(3) - 1,
+                random.next_bounded_i32(3) - 1,
+                random.next_bounded_i32(3) - 1,
+            ));
         }
     }
 
@@ -141,10 +145,11 @@ impl LightningBoltEntity {
                 world.set_block_state(&strike_pos, new_state_id, BlockFlags::NOTIFY_ALL);
             }
 
-            let strikes_count = rand::rng().random_range(3..=5);
+            let random = world.random();
+            let strikes_count = random.next_bounded_i32(3) + 3;
 
             for _ in 0..strikes_count {
-                let step_count = rand::rng().random_range(1..=8);
+                let step_count = random.next_bounded_i32(8) + 1;
                 Self::random_walk_cleaning_copper(world, &strike_pos, step_count);
             }
         }
@@ -167,22 +172,25 @@ impl LightningBoltEntity {
     }
 
     fn random_step_cleaning_copper(world: &Arc<World>, pos: &BlockPos) -> Option<BlockPos> {
-        let candidates = random_in_cube(10, pos, 1);
-        for candidate in candidates {
+        let random = world.random();
+        (0..10).find_map(|_| {
+            let candidate = pos.add(
+                random.next_bounded_i32(3) - 1,
+                random.next_bounded_i32(3) - 1,
+                random.next_bounded_i32(3) - 1,
+            );
             let state = world.get_block_state(&candidate);
             let block = state.id.to_block();
-
-            if is_weathering_copper(block.id)
-                && let Some(prev_block_id) = get_previous_stage_copper(block.id)
-            {
-                let prev_block = prev_block_id.to_block();
-                let new_state_id = prev_block.with_properties_of(block, state.id);
-                world.set_block_state(&candidate, new_state_id, BlockFlags::NOTIFY_ALL);
-                world.sync_world_event(WorldEvent::ParticlesElectricSpark, candidate, -1);
-                return Some(candidate);
+            if !is_weathering_copper(block.id) {
+                return None;
             }
-        }
-        None
+            if let Some(prev_block_id) = get_previous_stage_copper(block.id) {
+                let new_state_id = prev_block_id.to_block().with_properties_of(block, state.id);
+                world.set_block_state(&candidate, new_state_id, BlockFlags::NOTIFY_ALL);
+            }
+            world.sync_world_event(WorldEvent::ParticlesElectricSpark, candidate, -1);
+            Some(candidate)
+        })
     }
 }
 
@@ -195,7 +203,7 @@ impl EntityBase for LightningBoltEntity {
             let world = entity.world.load();
             let pos = entity.pos.load();
 
-            let pitch_thunder = 0.8 + rand::rng().random::<f32>() * 0.2;
+            let pitch_thunder = 0.8 + rand::random::<f32>() * 0.2;
             world.play_sound_fine(
                 Sound::EntityLightningBoltThunder,
                 SoundCategory::Weather,
@@ -203,7 +211,7 @@ impl EntityBase for LightningBoltEntity {
                 10000.0,
                 pitch_thunder,
             );
-            let pitch_impact = 0.5 + rand::rng().random::<f32>() * 0.2;
+            let pitch_impact = 0.5 + rand::random::<f32>() * 0.2;
             world.play_sound_fine(
                 Sound::EntityLightningBoltImpact,
                 SoundCategory::Weather,
@@ -229,10 +237,10 @@ impl EntityBase for LightningBoltEntity {
             if flashes == 0 {
                 entity.remove();
                 return;
-            } else if new_life < -rand::rng().random_range(0..10) {
+            } else if new_life < -entity.random.next_bounded_i32(10) {
                 self.flashes.store(flashes - 1, Ordering::Relaxed);
                 self.life.store(1, Ordering::Relaxed);
-                self.seed.store(rand::random::<i64>(), Ordering::Relaxed);
+                self.seed.store(entity.random.next_i64(), Ordering::Relaxed);
                 let world = entity.world.load();
                 self.spawn_fire(&world, 0);
             }
@@ -251,34 +259,38 @@ impl EntityBase for LightningBoltEntity {
             let entities = world.get_all_at_box(&damage_box);
             if let Ok(mut hit_guard) = self.hit_entities.lock() {
                 for hit_entity in entities {
-                    if hit_entity.get_entity().entity_id == entity.entity_id {
+                    let hit_id = hit_entity.get_entity().entity_id;
+                    let alive = hit_entity.get_living_entity().map_or_else(
+                        || hit_entity.get_entity().is_alive(),
+                        LivingEntity::is_alive,
+                    );
+                    if hit_id == entity.entity_id || !alive {
                         continue;
                     }
-                    let hit_id = hit_entity.get_entity().entity_id;
-                    if hit_guard.insert(hit_id) {
-                        hit_entity.on_lightning_strike(hit_entity.as_ref(), self);
-                        if let Some(player) = self.get_cause() {
-                            let type_name = format!(
-                                "minecraft:{}",
-                                hit_entity.get_entity().entity_type.resource_name
-                            );
-                            player.trigger_advancement(
+                    hit_entity.on_lightning_strike(hit_entity.as_ref(), self);
+                    if hit_guard.insert(hit_id)
+                        && let Some(player) = self.get_cause()
+                    {
+                        let type_name = format!(
+                            "minecraft:{}",
+                            hit_entity.get_entity().entity_type.resource_name
+                        );
+                        player.trigger_advancement(
                                 crate::entity::player::advancement::trigger::AdvancementTrigger::ChanneledLightning {
                                     victim_type: type_name.clone(),
                                 },
                             );
-                            let distance = (player
-                                .position()
-                                .squared_distance_to_vec(&self.entity.pos.load()))
-                            .sqrt();
-                            player.trigger_advancement(
+                        let distance = (player
+                            .position()
+                            .squared_distance_to_vec(&self.entity.pos.load()))
+                        .sqrt();
+                        player.trigger_advancement(
                                 crate::entity::player::advancement::trigger::AdvancementTrigger::LightningStrike {
                                     bystander_type: Some(type_name),
                                     blocks_set_on_fire: self.blocks_set_on_fire.load(Ordering::Relaxed),
                                     distance,
                                 },
                             );
-                        }
                     }
                 }
             }
@@ -291,23 +303,12 @@ impl EntityBase for LightningBoltEntity {
         &self.entity
     }
 
-    fn get_living_entity(&self) -> Option<&crate::entity::living::LivingEntity> {
+    fn get_living_entity(&self) -> Option<&LivingEntity> {
         None
     }
     fn cast_any(&self) -> &dyn std::any::Any {
         self
     }
-}
-
-fn random_in_cube(count: usize, center: &BlockPos, radius: i32) -> Vec<BlockPos> {
-    let mut list = Vec::with_capacity(count);
-    for _ in 0..count {
-        let dx = rand::rng().random_range(-radius..=radius);
-        let dy = rand::rng().random_range(-radius..=radius);
-        let dz = rand::rng().random_range(-radius..=radius);
-        list.push(center.offset(Vector3::new(dx, dy, dz)));
-    }
-    list
 }
 
 #[must_use]

@@ -5,8 +5,8 @@ use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::{Block, BlockStateId, Property};
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockFlags;
-use rand::{Rng, RngExt};
 
 use super::super::super::BrainTick;
 use super::super::super::memory::position_tracker::{BlockPosTracker, PositionTracker};
@@ -45,12 +45,8 @@ impl HarvestFarmland {
         }
     }
 
-    fn get_valid_farmland(&self, random: &mut impl Rng) -> Option<BlockPos> {
-        if self.valid_farmland_around_villager.is_empty() {
-            return None;
-        }
-        let index = random.random_range(0..self.valid_farmland_around_villager.len());
-        Some(self.valid_farmland_around_villager[index])
+    fn get_valid_farmland(&self, random: &RandomSource) -> Option<BlockPos> {
+        random.choose(&self.valid_farmland_around_villager).copied()
     }
 
     fn set_target(tick: &mut BrainTick<'_>, pos: BlockPos) {
@@ -97,7 +93,7 @@ impl Behavior for HarvestFarmland {
             }
         }
 
-        self.above_farmland_pos = self.get_valid_farmland(&mut tick.mob.get_random());
+        self.above_farmland_pos = self.get_valid_farmland(tick.world.random());
         self.above_farmland_pos.is_some()
     }
 
@@ -156,7 +152,7 @@ impl Behavior for HarvestFarmland {
             if is_crop_block(block) && !is_max_age(block, state.id) {
                 self.valid_farmland_around_villager
                     .retain(|pos| *pos != farmland_pos);
-                self.above_farmland_pos = self.get_valid_farmland(&mut tick.mob.get_random());
+                self.above_farmland_pos = self.get_valid_farmland(tick.world.random());
                 if let Some(pos) = self.above_farmland_pos {
                     self.next_ok_start_time = tick.time + 20;
                     Self::set_target(tick, pos);

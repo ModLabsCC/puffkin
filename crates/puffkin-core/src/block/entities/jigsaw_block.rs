@@ -1,5 +1,4 @@
 use crate::block::entities::BlockEntityChanges;
-use rand::Rng;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicI32, Ordering},
@@ -7,12 +6,9 @@ use std::sync::{
 
 use puffkin_data::block_properties::{BlockProperties, JigsawLikeProperties, Orientation};
 use puffkin_nbt::compound::NbtCompound;
-use puffkin_util::{
-    math::position::BlockPos,
-    random::{RandomGenerator, xoroshiro128::Xoroshiro},
-};
+use puffkin_util::math::position::BlockPos;
 use puffkin_world::generation::structure::structures::{
-    StructureGeneratorContext, StructurePosition,
+    StructureGeneratorContext, StructurePosition, create_chunk_random,
     jigsaw::{JigsawJointType, PoolElementStructurePiece},
     jigsaw_placement::{
         DimensionPadding, JigsawPlacement, LiquidSettings, MaxDistance, PoolAliasLookup,
@@ -97,11 +93,13 @@ impl JigsawBlockEntity {
         let position = self.position.offset(front.to_offset());
 
         let structure = {
+            let seed = world.level_info.load().world_gen_settings.seed;
+            let chunk_position = position.chunk_position();
             let mut context = StructureGeneratorContext {
-                seed: world.level_info.load().world_gen_settings.seed,
-                chunk_x: position.chunk_position().x,
-                chunk_z: position.chunk_position().y,
-                random: RandomGenerator::Xoroshiro(Xoroshiro::from_seed(rand::rng().next_u64())),
+                seed,
+                chunk_x: chunk_position.x,
+                chunk_z: chunk_position.y,
+                random: create_chunk_random(seed, chunk_position.x, chunk_position.y),
                 sea_level: 63,
                 min_y: world.dimension.min_y,
                 height: world.dimension.height as u16,

@@ -1,12 +1,11 @@
 use puffkin_data::environment_attribute::Activity;
-use rand::RngExt;
 
 use super::super::OneShot;
 
 #[must_use]
 pub fn create() -> OneShot {
     OneShot::new("ResetRaidStatus", Vec::new(), |tick| {
-        if tick.mob.get_random().random_range(0..20) != 0 {
+        if tick.world.random().next_bounded_i32(20) != 0 {
             return false;
         }
         let pos = tick.mob.get_entity().block_pos.load();

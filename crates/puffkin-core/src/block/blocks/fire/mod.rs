@@ -5,10 +5,7 @@ use puffkin_data::dimension::Dimension;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockStateId, tag};
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::RandomGenerator;
-use puffkin_util::random::xoroshiro128::Xoroshiro;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 use soul_fire::SoulFireBlock;
 
 use crate::block::blocks::fire::fire::FireBlock;
@@ -85,11 +82,19 @@ impl FireBlockBase {
         block.has_tag(&tag::Block::MINECRAFT_SOUL_FIRE_BASE_BLOCKS)
     }
 
-    pub fn can_place_at(world: &Arc<World>, block_pos: &BlockPos) -> bool {
-        let block_state = world.get_block_state(block_pos);
-        if !block_state.is_air() {
-            return false;
-        }
+    /// Vanilla `BaseFireBlock.canBePlacedAt`.
+    pub fn can_place_at(
+        world: &Arc<World>,
+        block_pos: &BlockPos,
+        forward_direction: BlockDirection,
+    ) -> bool {
+        world.get_block_state(block_pos).is_air()
+            && (Self::can_survive_at(world, block_pos)
+                || Self::should_light_portal_at(world, block_pos, forward_direction))
+    }
+
+    /// Whether the fire that burns at this position can survive there.
+    pub fn can_survive_at(world: &Arc<World>, block_pos: &BlockPos) -> bool {
         if Self::is_soul_fire(world, block_pos) {
             SoulFireBlock.can_place_at(CanPlaceAtArgs {
                 server: None,
@@ -113,7 +118,7 @@ impl FireBlockBase {
                 direction: None,
                 player: None,
                 place_context: None,
-            }) || Self::should_light_portal_at(world, block_pos, BlockDirection::Up)
+            })
         }
     }
 
@@ -145,10 +150,7 @@ impl FireBlockBase {
                 .to_horizontal_axis()
                 .unwrap_or(HorizontalAxis::X)
         } else {
-            BlockDirection::random_horizontal(&mut RandomGenerator::Xoroshiro(
-                Xoroshiro::from_seed(rand::rng().random()),
-            ))
-            .to_axis()
+            [HorizontalAxis::X, HorizontalAxis::Z][world.random().next_index(2)]
         };
         NetherPortal::get_new_portal(world, block_pos, dir).is_some()
     }
@@ -176,7 +178,11 @@ impl FireBlockBase {
         if ticks < 0 {
             base.fire_ticks.store(ticks + 1, Ordering::Relaxed);
         } else if entity.get_player().is_some() {
-            let added = rand::rng().random_range(1..3);
+            let added = base
+                .world
+                .load()
+                .random()
+                .next_inbetween_i32_exclusive(1, 3);
             base.fire_ticks.store(ticks + added, Ordering::Relaxed);
         }
         if base.fire_ticks.load(Ordering::Relaxed) >= 0 {

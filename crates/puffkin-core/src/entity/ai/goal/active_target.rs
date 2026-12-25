@@ -13,7 +13,6 @@ use crate::entity::{EntityBase, mob::MobEntity};
 use crate::plugin::api::events::entity::entity_target::TargetReason;
 use crate::world::World;
 use puffkin_data::attributes::Attributes;
-use rand::RngExt;
 use std::sync::{Arc, Weak};
 use uuid::Uuid;
 
@@ -265,7 +264,7 @@ impl Goal for ActiveTargetGoal {
             return false;
         }
         if self.reciprocal_chance > 0
-            && mob.get_random().random_range(0..self.reciprocal_chance) != 0
+            && mob.get_random().next_bounded_i32(self.reciprocal_chance) != 0
         {
             return false;
         }

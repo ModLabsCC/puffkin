@@ -786,69 +786,14 @@ impl Level {
         });
     }
 
-    /// Advances the level tick and fills `ticks` (cleared first) with the due random and block
-    /// ticks. The fluid ticks come from `collect_fluid_ticks` once the block ticks ran.
-    pub fn get_tick_data(
-        &self,
-        ticks: &mut TickData,
-        active_chunks: &FxHashSet<Vector2<i32>>,
-        random_tick_speed: i64,
-    ) {
-        let samples_per_section = random_tick_speed.max(0);
+    /// Advances the level tick and fills `ticks` (cleared first) with the due block ticks. The
+    /// fluid ticks come from `collect_fluid_ticks` once the block ticks ran.
+    pub fn get_tick_data(&self, ticks: &mut TickData, active_chunks: &FxHashSet<Vector2<i32>>) {
         ticks.clear();
-        ticks.random_ticks.reserve(active_chunks.len() * 3);
         self.tick_clock.fetch_add(1, Ordering::Relaxed);
         self.apply_entity_tick_updates(ticks);
 
-        // 1. Process active chunks (random ticks, block entities)
-        for pos in active_chunks {
-            if let Some(chunk) = self.loaded_chunks.get(pos) {
-                let chunk = chunk.value();
-                let chunk_x_base = chunk.x * 16;
-                let chunk_z_base = chunk.z * 16;
-                let section_count = chunk.section.count;
-
-                // Use the bitmask to skip sections
-                let mask = chunk.section.randomly_ticking_mask.load();
-                if mask.iter().any(|&word| word != 0) {
-                    let sections = chunk
-                        .section
-                        .block_sections
-                        .read()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    let min_y = chunk.section.min_y;
-
-                    for i in crate::chunk::iter_random_tick_sections(mask)
-                        .take_while(|&i| i < section_count.min(sections.len()))
-                    {
-                        let y_base = min_y + (i as i32 * 16);
-                        for _ in 0..samples_per_section {
-                            let r = rand::random::<u32>();
-                            let x_offset = (r & 0xF) as usize;
-                            let z_offset = (r >> 8 & 0xF) as usize;
-                            let y_in_section = ((r >> 4) & 0xF) as usize;
-
-                            let block_state_id = sections[i].get(x_offset, y_in_section, z_offset);
-                            let tick_block = has_random_ticks(block_state_id);
-                            let tick_fluid = has_random_ticking_fluid(block_state_id);
-                            if tick_block || tick_fluid {
-                                ticks.random_ticks.push(RandomTickSample {
-                                    position: BlockPos::new(
-                                        chunk_x_base + x_offset as i32,
-                                        y_base + y_in_section as i32,
-                                        chunk_z_base + z_offset as i32,
-                                    ),
-                                    tick_block,
-                                    tick_fluid,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Scheduled block ticks. Fluid ticks follow in `collect_fluid_ticks`.
+        // Fluid ticks follow in `collect_fluid_ticks`.
         self.snapshot_scheduled_chunks(ticks);
         self.collect_due(
             active_chunks,
@@ -865,6 +810,50 @@ impl Level {
             &mut ticks.block_ticks,
             &mut ticks.merge,
         );
+    }
+
+    /// Picks `samples` blocks in every section with random ticks, like vanilla
+    /// `ServerLevel.tickChunk`, and adds those to `ticks` that take one. `pick` gets the lowest
+    /// corner of the section.
+    pub fn collect_random_ticks(
+        &self,
+        pos: &Vector2<i32>,
+        samples: i64,
+        mut pick: impl FnMut(BlockPos) -> BlockPos,
+        ticks: &mut Vec<RandomTickSample>,
+    ) {
+        let Some(chunk) = self.loaded_chunks.get(pos) else {
+            return;
+        };
+        let section = &chunk.section;
+        let mask = section.randomly_ticking_mask.load();
+        if mask.iter().all(|&word| word == 0) {
+            return;
+        }
+        let sections = section
+            .block_sections
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for i in crate::chunk::iter_random_tick_sections(mask)
+            .take_while(|&i| i < section.count.min(sections.len()))
+        {
+            let min = BlockPos::new(chunk.x * 16, section.min_y + i as i32 * 16, chunk.z * 16);
+            for _ in 0..samples {
+                let position = pick(min);
+                let offset = position.0 - min.0;
+                let block_state_id =
+                    sections[i].get(offset.x as usize, offset.y as usize, offset.z as usize);
+                let tick_block = has_random_ticks(block_state_id);
+                let tick_fluid = has_random_ticking_fluid(block_state_id);
+                if tick_block || tick_fluid {
+                    ticks.push(RandomTickSample {
+                        position,
+                        tick_block,
+                        tick_fluid,
+                    });
+                }
+            }
+        }
     }
 
     /// A fluid beside a chunk that is still loading would read air there and lose its spread.
@@ -2010,7 +1999,7 @@ mod tests {
 
     /// One level tick as `World::tick_chunks` drives it.
     fn tick_level(level: &Level, ticks: &mut TickData, active: &FxHashSet<Vector2<i32>>) {
-        level.get_tick_data(ticks, active, 0);
+        level.get_tick_data(ticks, active);
         level.collect_fluid_ticks(ticks, active);
     }
 
@@ -2189,7 +2178,7 @@ mod tests {
         level.schedule_fluid_tick(&Fluid::WATER, due, 1, TickPriority::Normal);
 
         let mut ticks = TickData::default();
-        level.get_tick_data(&mut ticks, &active, 0);
+        level.get_tick_data(&mut ticks, &active);
         // While the block ticks run, the due water tick still counts as scheduled, so a
         // neighbor update can't queue a second one.
         assert!(level.is_fluid_tick_scheduled(&due, &Fluid::WATER));
@@ -2221,7 +2210,7 @@ mod tests {
         );
 
         let mut ticks = TickData::default();
-        level.get_tick_data(&mut ticks, &active, 0);
+        level.get_tick_data(&mut ticks, &active);
         // A save while the block ticks run.
         let saved = level
             .read_chunk_sync(&pos, |chunk| chunk.fluid_ticks.to_vec())
@@ -2254,7 +2243,7 @@ mod tests {
         );
 
         let mut ticks = TickData::default();
-        level.get_tick_data(&mut ticks, &active, 0);
+        level.get_tick_data(&mut ticks, &active);
         assert!(ticks.block_ticks.is_empty());
         // The async activation finishes between the block and the fluid phase.
         set_entities_live(&level, pos, true);
@@ -2309,7 +2298,7 @@ mod tests {
         let water = BlockPos::new(2, 64, 1);
         let mut ticks = TickData::default();
         level.schedule_fluid_tick(&Fluid::WATER, water, 1, TickPriority::Normal);
-        level.get_tick_data(&mut ticks, &active, 0);
+        level.get_tick_data(&mut ticks, &active);
         // A cleanup task evicts the chunk between the block and the fluid phase.
         set_entities_live(&level, pos, false);
         level.loaded_entity_chunks.remove(&pos);

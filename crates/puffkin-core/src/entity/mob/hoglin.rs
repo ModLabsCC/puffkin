@@ -454,11 +454,7 @@ mod tests {
     }
 
     fn seed_world(world: &World, seed: u64) {
-        *world
-            .random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            puffkin_util::random::legacy_rand::LegacyRand::from_seed(seed);
+        world.random().set_seed(seed);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

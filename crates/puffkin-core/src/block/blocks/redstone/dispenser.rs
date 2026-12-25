@@ -3,11 +3,9 @@ use puffkin_data::data_component_impl::DispenseBehaviorImpl;
 use puffkin_data::dispense_behavior::{
     DEFAULT_PROJECTILE, DispenseBehaviorKind, ShootProjectile, behavior_kinds, shoot_projectile,
 };
-use puffkin_util::random::{RandomGenerator, get_seed, xoroshiro128::Xoroshiro};
-use rand::{Rng, RngExt, rng};
+use puffkin_util::random::RandomGenerator;
 use std::sync::Arc;
 use std::sync::Mutex;
-use uuid::Uuid;
 
 use crate::block::blocks::carved_pumpkin::can_spawn_golem;
 use crate::block::blocks::redstone::block_receives_redstone_power;
@@ -19,9 +17,11 @@ use crate::block::{
     BlockBehaviour, GetComparatorOutputArgs, GetScreenHandlerFactoryArgs, NormalUseArgs,
     OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
 };
+use crate::command::facing_y_rot;
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
 use crate::entity::item::ItemEntity;
 use crate::entity::mob::Mob;
+use crate::entity::mob::spawn::EntitySpawnReason;
 use crate::entity::mob::sulfur_cube::{SulfurCubeEntity, is_swallowable_item};
 use crate::entity::passive::abstract_horse::try_equip_dispenser_chest;
 use crate::entity::passive::armadillo::{ArmadilloEntity, BRUSH_DURABILITY_COST};
@@ -37,7 +37,6 @@ use crate::entity::projectile::snowball::SnowballEntity;
 use crate::entity::projectile::splash_potion::SplashPotionEntity;
 use crate::entity::projectile::wind_charge::{WIND_CHARGE_GRAVITY, WindChargeEntity};
 use crate::entity::tnt::TNTEntity;
-use crate::entity::r#type::from_type;
 use crate::entity::vehicle::boat::BoatEntity;
 use crate::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
 use crate::entity::{Entity, EntityBase};
@@ -46,9 +45,8 @@ use crate::item::items::bone_meal::BoneMealItem;
 use crate::item::items::bucket::{dispense_filled_bucket_at, try_pickup_fluid_at};
 use crate::item::items::honeycomb::try_wax_block;
 use crate::item::items::ignite::ignition::Ignition;
-use crate::item::items::spawn_egg::prepare_egg_mob;
+use crate::item::items::spawn_egg::spawn_from_egg;
 use crate::plugin::api::events::block::block_shear_entity::BlockShearEntityEvent;
-use crate::plugin::api::events::entity::creature_spawn::CreatureSpawnReason;
 use crate::world::World;
 
 use crate::block::entities::dispenser::DispenserBlockEntity;
@@ -81,7 +79,6 @@ use puffkin_macros::puffkin_block;
 use puffkin_util::math::boundingbox::{BoundingBox, EntityDimensions};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::wrap_degrees;
 use puffkin_util::text::TextComponent;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
@@ -118,10 +115,6 @@ struct DispenseContext<'a> {
     world: &'a Arc<World>,
     position: &'a BlockPos,
     facing: Facing,
-}
-
-fn triangle<R: Rng>(rng: &mut R, min: f64, max: f64) -> f64 {
-    (rng.random::<f64>() - rng.random::<f64>()).mul_add(max, min)
 }
 
 const fn to_normal(facing: Facing) -> Vector3<f64> {
@@ -279,7 +272,7 @@ impl BlockBehaviour for DispenserBlock {
                 return;
             };
 
-            if let Some((slot_index, mut item)) = dispenser.get_random_slot() {
+            if let Some((slot_index, mut item)) = dispenser.get_random_slot(args.world.random()) {
                 let props = DispenserLikeProperties::from_state_id(state.id);
                 let ctx = DispenseContext {
                     world: args.world,
@@ -451,7 +444,7 @@ impl DispenserBlock {
         match kind {
             DispenseBehaviorKind::ShootProjectile => Self::play_launch_sound(ctx, shoot_config),
             DispenseBehaviorKind::Ignite => {
-                let pitch = rand::rng().random::<f32>() * 0.4 + 0.8;
+                let pitch = ctx.world.random().next_f32() * 0.4 + 0.8;
                 ctx.world.play_sound_fine(
                     Sound::ItemFlintandsteelUse,
                     SoundCategory::Blocks,
@@ -552,7 +545,7 @@ impl DispenserBlock {
             .position
             .to_centered_f64()
             .add(&(to_normal(ctx.facing) * 0.5));
-        let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
+        let mut random = RandomGenerator::Shared(ctx.world.random().clone());
         let (sound, volume, pitch) = config.sound.as_ref().map_or(
             (
                 Sound::BlockDispenserLaunch,
@@ -654,9 +647,8 @@ impl DispenserBlock {
         }
 
         let dispensed = item.split(1);
-        let facing = to_normal(ctx.facing);
         let entity = Entity::new(ctx.world.clone(), spawn_pos, entity_type);
-        entity.set_rotation(facing.x.atan2(facing.z) as f32 * 57.295_776, 0.0);
+        entity.set_rotation(facing_y_rot(ctx.facing), 0.0);
         let boat = Arc::new(BoatEntity::new(entity));
         crate::item::items::spawn_egg::apply_entity_variant(&dispensed, boat.as_ref(), None);
         ctx.world.spawn_entity(boat);
@@ -676,11 +668,11 @@ impl DispenserBlock {
         }
 
         let dispensed = item.split(1);
-        let facing = to_normal(ctx.facing);
         let entity = Entity::new(ctx.world.clone(), spawn_pos, &EntityType::ARMOR_STAND);
-        entity.set_rotation(facing.x.atan2(facing.z) as f32 * 57.295_776, 0.0);
-
         let armor_stand = Arc::new(ArmorStandEntity::new(entity));
+        armor_stand
+            .get_entity()
+            .set_rotation(facing_y_rot(ctx.facing), 0.0);
         crate::item::items::spawn_egg::apply_entity_variant(&dispensed, armor_stand.as_ref(), None);
         ctx.world.spawn_entity(armor_stand);
         ctx.world.play_sound_fine(
@@ -733,22 +725,14 @@ impl DispenserBlock {
 
         let spawn_pos = Self::target_position(ctx).to_f64();
 
-        let mob = from_type(entity_type, spawn_pos, ctx.world, Uuid::new_v4());
-        let yaw = wrap_degrees(rng().random::<f32>() * 360.0) % 360.0;
-        mob.get_entity().set_rotation(yaw, 0.0);
-        // A dispenser has no acting player, matching vanilla's null `user` for this source.
-        prepare_egg_mob(
+        if !spawn_from_egg(
             item,
-            &mob,
+            entity_type,
+            spawn_pos,
             ctx.world,
-            crate::entity::mob::spawn::EntitySpawnReason::Dispenser,
+            EntitySpawnReason::Dispenser,
             None,
-        );
-
-        if !ctx
-            .world
-            .spawn_creature(mob, CreatureSpawnReason::DispenseEgg, None)
-        {
+        ) {
             return false;
         }
         item.decrement(1);
@@ -835,10 +819,11 @@ impl DispenserBlock {
         );
         let fireball = SmallFireballEntity::new(entity);
         let facing = to_normal(ctx.facing);
+        let random = ctx.world.random();
         let dir = Vector3::new(
-            triangle(&mut rng(), facing.x, 0.114_850_000_000_000_01),
-            triangle(&mut rng(), facing.y, 0.114_850_000_000_000_01),
-            triangle(&mut rng(), facing.z, 0.114_850_000_000_000_01),
+            random.next_triangular(facing.x, 0.114_850_000_000_000_01),
+            random.next_triangular(facing.y, 0.114_850_000_000_000_01),
+            random.next_triangular(facing.z, 0.114_850_000_000_000_01),
         )
         .normalize();
         fireball.thrown.assign_directional_movement(dir);
@@ -858,6 +843,8 @@ impl DispenserBlock {
             owner: ProjectileOwner::none(),
             gravity: WIND_CHARGE_GRAVITY,
         };
+        // `WindChargeItem.asProjectile` rolls a direction (six `nextDouble`) that `shoot` replaces.
+        ctx.world.random().skip(12);
         Self::launch_thrown(ctx, &thrown, config);
         ctx.world
             .spawn_entity(Arc::new(WindChargeEntity::new_normal(thrown)));
@@ -960,12 +947,13 @@ impl DispenserBlock {
                 front,
                 front,
                 front_block,
+                ctx.facing.to_block_direction(),
             )
         };
 
         if ignited {
             // `damage_item` already consumes the tool from the stack when it breaks.
-            let _ = item.damage_item(1);
+            let _ = item.damage_item(1, ctx.world.random());
         }
         ignited
     }
@@ -992,7 +980,7 @@ impl DispenserBlock {
                 continue;
             };
             if armadillo.brush_off_scute(None, item) {
-                let _ = item.damage_item(BRUSH_DURABILITY_COST);
+                let _ = item.damage_item(BRUSH_DURABILITY_COST, ctx.world.random());
                 return true;
             }
         }
@@ -1006,8 +994,8 @@ impl DispenserBlock {
             .get_entities_at_box(&BoundingBox::from_block(&target))
         {
             if let Some(sound) = try_equip_dispenser_chest(entity.as_ref()) {
-                let mut random = rng();
-                let pitch = (random.random::<f32>() - random.random::<f32>()).mul_add(0.2, 1.0);
+                let random = ctx.world.random();
+                let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
                 ctx.world.play_sound_fine(
                     sound,
                     SoundCategory::Blocks,
@@ -1083,7 +1071,7 @@ impl DispenserBlock {
             return false;
         }
         // `damage_item` already consumes the tool from the stack when it breaks.
-        let _ = item.damage_item(1);
+        let _ = item.damage_item(1, ctx.world.random());
         true
     }
 
@@ -1111,10 +1099,8 @@ impl DispenserBlock {
                 tool: Some(tool.clone()),
                 ..Default::default()
             };
-            for stack in
-                crate::world::loot::generate_loot_from_handle(&table, rand::random(), &params)
-            {
-                Self::drop_at(ctx.world, target.to_centered_f64(), stack);
+            for stack in crate::world::loot::generate_loot_from_handle(&table, 0, &params) {
+                ctx.world.drop_stack(&target, stack);
             }
         }
 
@@ -1247,13 +1233,17 @@ impl DispenserBlock {
             return false;
         }
 
-        ctx.world.spawn_particle(
-            target.to_centered_f64(),
-            Vector3::new(0.5, 0.5, 0.5),
-            1.0,
-            5,
-            Particle::Splash,
-        );
+        let random = ctx.world.random();
+        let pos = ctx.position.to_f64();
+        for _ in 0..5 {
+            ctx.world.spawn_particle(
+                pos.add_raw(random.next_f64(), 1.0, random.next_f64()),
+                Vector3::new(0.0, 0.0, 0.0),
+                1.0,
+                1,
+                Particle::Splash,
+            );
+        }
         ctx.world
             .play_block_sound(Sound::ItemBottleEmpty, SoundCategory::Blocks, *ctx.position);
         ctx.world
@@ -1371,18 +1361,14 @@ impl DispenserBlock {
     }
 
     fn dispense_equipment(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
-        let (slot, allowed_entities, equip_sound) = {
+        let (slot, allowed_entities) = {
             let Some(equippable) = item.get_data_component::<EquippableImpl>() else {
                 return false;
             };
             if !equippable.dispensable {
                 return false;
             }
-            (
-                equippable.slot,
-                equippable.allowed_entities.clone(),
-                equippable.equip_sound.clone(),
-            )
+            (equippable.slot, equippable.allowed_entities.clone())
         };
 
         let target_box = BoundingBox::from_block(&Self::target_position(ctx));
@@ -1420,30 +1406,17 @@ impl DispenserBlock {
             }
 
             let stack = item.split(1);
-            equipment.put(slot, stack.clone());
+            let previous = equipment.put(slot, stack.clone());
             drop(equipment);
 
-            living.send_equipment_changes(&[(slot.clone(), stack)]);
-            let pos = entity.get_entity().pos.load();
-            ctx.world.emit_game_event(GameEvent::Equip.name(), pos);
+            living.send_equipment_changes(&[(slot.clone(), stack.clone())]);
+            living.on_equip_item(slot, &previous, &stack);
             if let Some(mob) = entity.get_mob() {
                 let mob_entity = mob.get_mob_entity();
                 mob_entity.set_guaranteed_drop(slot);
                 mob_entity
                     .persistence_required
                     .store(true, std::sync::atomic::Ordering::Relaxed);
-                match mob.get_equip_sound(slot) {
-                    Some(sound) => ctx.world.play_sound(sound, SoundCategory::Neutral, &pos),
-                    None => {
-                        if let Some(equip_sound) = &equip_sound {
-                            ctx.world
-                                .play_sound_event(equip_sound, SoundCategory::Blocks, &pos);
-                        }
-                    }
-                }
-            } else if let Some(equip_sound) = &equip_sound {
-                ctx.world
-                    .play_sound_event(equip_sound, SoundCategory::Blocks, &pos);
             }
 
             return true;
@@ -1464,11 +1437,6 @@ impl DispenserBlock {
         } else if let Some(rest) = Self::add_to_first_free_slot(dispenser, remainder) {
             Self::eject_item(ctx, rest);
         }
-    }
-
-    fn drop_at(world: &Arc<World>, position: Vector3<f64>, stack: ItemStack) {
-        let entity = Entity::new(world.clone(), position, &EntityType::ITEM);
-        world.spawn_entity(Arc::new(ItemEntity::new(entity, stack)));
     }
 
     fn drop_item(ctx: &DispenseContext<'_>, item: &mut ItemStack) {
@@ -1502,12 +1470,13 @@ impl DispenserBlock {
         if !can_spawn(&entity, &stack) {
             return false;
         }
-        let rd = rng().random::<f64>().mul_add(0.1, 0.2);
+        let random = world.random();
+        let rd = random.next_f64() * 0.1 + 0.2;
 
         let velocity = Vector3::new(
-            triangle(&mut rng(), facing.x * rd, deviation),
-            triangle(&mut rng(), 0.2, deviation),
-            triangle(&mut rng(), facing.z * rd, deviation),
+            random.next_triangular(facing.x * rd, deviation),
+            random.next_triangular(0.2, deviation),
+            random.next_triangular(facing.z * rd, deviation),
         );
 
         let item_entity = Arc::new(ItemEntity::new_with_velocity(
@@ -1679,6 +1648,30 @@ mod tests {
             wither.get_entity().pos.load(),
             base.to_f64().add_raw(0.0, 0.55, 0.0)
         );
+        assert_eq!(wither.get_entity().yaw.load(), 90.0);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dispensed_armor_stand_faces_away_from_the_dispenser() -> TestResult {
+        use puffkin_world::chunk::ChunkData;
+
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let position = BlockPos::new(6, 64, 6);
+        world
+            .level
+            .loaded_chunks
+            .insert(position.chunk_position(), ChunkData::empty_sync(0, 0));
+        fire_dispenser(
+            &world,
+            position,
+            Facing::East,
+            ItemStack::new(1, &Item::ARMOR_STAND),
+        );
+        let entities = world.entities.load();
+        let armor_stand = entities.first().ok_or("missing armor stand")?;
+        assert_eq!(armor_stand.get_entity().yaw.load(), 270.0);
         Ok(())
     }
 

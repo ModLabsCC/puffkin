@@ -3,6 +3,7 @@ use rustc_hash::FxHashMap;
 use std::sync::atomic::Ordering;
 
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::pathfinder::{
     node::{Node, PATH_TYPE_COUNT, PathType, Target},
@@ -14,7 +15,7 @@ use crate::world::World;
 pub trait NodeEvaluator {
     fn prepare(&mut self, context: PathfindingContext, mob_data: MobData);
     fn done(&mut self);
-    fn get_start(&mut self) -> Option<Node>;
+    fn get_start(&mut self, random: &RandomSource) -> Option<Node>;
     fn get_target(&mut self, pos: BlockPos) -> Target;
     fn get_neighbors(&mut self, current: &Node, out: &mut Vec<Node>);
     fn get_path_type_of_mob(

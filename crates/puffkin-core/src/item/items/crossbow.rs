@@ -17,8 +17,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::statistic::StatisticCategory;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::xoroshiro128::Xoroshiro;
-use puffkin_util::random::{RandomImpl, get_seed};
+use puffkin_util::random::RandomSource;
 use puffkin_util::{GameMode, Hand};
 
 pub struct CrossbowItem;
@@ -167,7 +166,7 @@ impl CrossbowItem {
             category,
             pos,
             1.0,
-            1.0 / (rand::random::<f32>() * 0.5 + 1.0) + 0.2,
+            1.0 / (world.random().next_f32() * 0.5 + 1.0) + 0.2,
         );
     }
 
@@ -422,7 +421,7 @@ impl CrossbowItem {
         !event.cancelled
     }
 
-    fn shot_sound_pitch(index: usize) -> f32 {
+    fn shot_sound_pitch(random: &RandomSource, index: usize) -> f32 {
         if index == 0 {
             return 1.0;
         }
@@ -431,7 +430,7 @@ impl CrossbowItem {
         } else {
             Self::LOW_SHOT_PITCH
         };
-        1.0 / (Xoroshiro::from_seed(get_seed()).next_f32() * 0.5 + 1.8) + base
+        1.0 / (random.next_f32() * 0.5 + 1.8) + base
     }
 
     /// Fires a mob's crossbow toward `target`, matching vanilla `CrossbowItem.performShooting`
@@ -493,7 +492,7 @@ impl CrossbowItem {
                 mob.sound_source(),
                 &mob_pos,
                 1.0,
-                Self::shot_sound_pitch(i),
+                Self::shot_sound_pitch(&entity.random, i),
             );
             if !world.spawn_entity(spawned) {
                 if !living.damage_equipped_item_matching(&world, &slot, &mut expected_weapon, 0) {
@@ -764,7 +763,7 @@ impl CrossbowItem {
                 player.sound_source(),
                 &shooter.pos.load(),
                 1.0,
-                Self::shot_sound_pitch(i),
+                Self::shot_sound_pitch(&shooter.random, i),
             );
             if !world.spawn_entity(spawned) {
                 continue;

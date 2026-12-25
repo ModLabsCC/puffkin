@@ -202,12 +202,13 @@ impl CommandExecutor for EntityReplaceExecutor {
                 }
             } else if let Some(living) = target.get_living_entity() {
                 if let Some(eq) = get_equipment_slot(mojang_slot) {
-                    living
+                    let previous = living
                         .entity_equipment
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .put(&eq, item_stack.clone());
-                    living.send_equipment_changes(&[(eq, item_stack.clone())]);
+                    living.send_equipment_changes(&[(eq.clone(), item_stack.clone())]);
+                    living.on_equip_item(&eq, &previous, &item_stack);
                     modified_count += 1;
                 } else if target
                     .get_mob()

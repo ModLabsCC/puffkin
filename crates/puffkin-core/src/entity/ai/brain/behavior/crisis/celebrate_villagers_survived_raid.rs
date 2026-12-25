@@ -8,7 +8,6 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use super::super::super::BrainTick;
 use super::super::super::memory::{MemoryModuleId, MemoryStatus};
@@ -85,21 +84,21 @@ impl Behavior for CelebrateVillagersSurvivedRaid {
     }
 
     fn tick(&mut self, tick: &mut BrainTick<'_>) {
-        let mut random = tick.mob.get_random();
-        if random.random_range(0..100) == 0
+        let random = tick.mob.get_random();
+        if random.next_bounded_i32(100) == 0
             && let Some(villager) = tick.mob.cast_any().downcast_ref::<VillagerEntity>()
         {
             villager.play_celebrate_sound();
         }
-        if random.random_range(0..200) == 0
+        if random.next_bounded_i32(200) == 0
             && has_no_blocks_above(
                 tick.world,
                 tick.mob.get_entity().pos.load().y,
                 &tick.mob.get_entity().block_pos.load(),
             )
         {
-            let color = DyeColor::ALL[random.random_range(0..DyeColor::ALL.len())];
-            let flight_power = random.random_range(0..3);
+            let color = DyeColor::ALL[random.next_index(DyeColor::ALL.len())];
+            let flight_power = random.next_bounded_i32(3);
             let body = tick.mob.get_entity();
             let position = body.pos.load();
             let rocket = Entity::new(

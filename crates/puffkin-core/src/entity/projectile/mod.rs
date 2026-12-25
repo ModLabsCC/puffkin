@@ -14,6 +14,7 @@ use puffkin_protocol::java::client::play::CEntityVelocity;
 use puffkin_util::GameMode;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::random::RandomSource;
 use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 use std::{sync::Arc, sync::atomic::Ordering};
 pub mod abstract_arrow;
@@ -74,6 +75,24 @@ fn shooter_movement(shooter: &Entity) -> Vector3<f64> {
     movement
 }
 
+/// Vanilla `Projectile.getMovementToShoot`.
+fn movement_to_shoot(
+    random: &RandomSource,
+    direction: Vector3<f64>,
+    power: f64,
+    uncertainty: f64,
+) -> Vector3<f64> {
+    let spread = 0.017_227_5 * uncertainty;
+    direction
+        .normalize()
+        .add_raw(
+            random.next_triangular(0.0, spread),
+            random.next_triangular(0.0, spread),
+            random.next_triangular(0.0, spread),
+        )
+        .multiply(power, power, power)
+}
+
 pub struct ThrownItemEntity {
     pub entity: Entity,
     pub owner: owner::ProjectileOwner,
@@ -131,17 +150,12 @@ impl ThrownItemEntity {
     }
 
     pub fn set_velocity(&self, x: f64, y: f64, z: f64, power: f64, uncertainty: f64) {
-        fn next_triangular(mode: f64, deviation: f64) -> f64 {
-            deviation.mul_add(rand::random::<f64>() - rand::random::<f64>(), mode)
-        }
-        let velocity = Vector3::new(x, y, z)
-            .normalize()
-            .add_raw(
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-            )
-            .multiply(power, power, power);
+        let velocity = movement_to_shoot(
+            &self.entity.random,
+            Vector3::new(x, y, z),
+            power,
+            uncertainty,
+        );
 
         self.entity.velocity.store(velocity);
         let len = velocity.horizontal_length();

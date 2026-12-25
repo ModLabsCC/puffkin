@@ -4,13 +4,13 @@ use crate::block::blocks::redstone::block_receives_redstone_power;
 use crate::block::registry::BlockActionResult;
 use crate::block::{
     BlockBehaviour, ExplodeArgs, GetStateForNeighborUpdateArgs, NormalUseArgs,
-    OnNeighborUpdateArgs, OnPlaceArgs, PathComputationType,
+    OnNeighborUpdateArgs, OnPlaceArgs, PathComputationType, play_block_toggle_sound_expect,
 };
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
 use crate::world::World;
 use puffkin_data::block_properties::HorizontalFacing;
-use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_data::sound::Sound;
 use puffkin_data::tag;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockState, BlockStateId};
@@ -53,8 +53,14 @@ pub fn toggle_fence_gate(
         fence_gate_props.open = true;
     }
 
+    world.set_block_state(
+        block_pos,
+        fence_gate_props.to_state_id(block),
+        BlockFlags::NOTIFY_LISTENERS,
+    );
+
     if let Some(sound) = get_sound(block, fence_gate_props.open) {
-        world.play_block_sound_expect(player, sound, SoundCategory::Blocks, *block_pos);
+        play_block_toggle_sound_expect(world, player, sound, block_pos);
     }
 
     let game_event = if fence_gate_props.open {
@@ -63,12 +69,6 @@ pub fn toggle_fence_gate(
         puffkin_data::game_event::GameEvent::BlockClose
     };
     world.emit_game_event(game_event.name(), block_pos.to_centered_f64());
-
-    world.set_block_state(
-        block_pos,
-        fence_gate_props.to_state_id(block),
-        BlockFlags::NOTIFY_LISTENERS,
-    );
     fence_gate_props.to_state_id(block)
 }
 
@@ -196,8 +196,7 @@ impl BlockBehaviour for FenceGateBlock {
 
             if open_changed {
                 if let Some(sound) = get_sound(args.block, powered) {
-                    args.world
-                        .play_block_sound(sound, SoundCategory::Blocks, *args.position);
+                    args.world.play_block_toggle_sound(sound, *args.position);
                 }
                 let game_event = if powered {
                     puffkin_data::game_event::GameEvent::BlockOpen

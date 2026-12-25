@@ -1,5 +1,6 @@
 use super::super::BrainTick;
 use super::super::memory::{MemoryModuleId, MemoryModuleType};
+use super::timed::{DEFAULT_DURATION, pick_duration};
 use super::{BehaviorControl, Status};
 
 pub struct CountDownCooldownTicks {
@@ -32,6 +33,8 @@ impl BehaviorControl for CountDownCooldownTicks {
         if !tick.state.has_memory_value(self.memory.id()) {
             return false;
         }
+        // It never times out, but vanilla picks a duration all the same.
+        pick_duration(tick, DEFAULT_DURATION, DEFAULT_DURATION);
         self.status = Status::Running;
         true
     }

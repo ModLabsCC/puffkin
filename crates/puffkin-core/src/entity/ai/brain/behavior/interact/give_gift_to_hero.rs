@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use puffkin_data::effect::StatusEffect;
 use puffkin_data::villager::VillagerProfession;
-use rand::RngExt;
 
 use super::super::super::BrainTick;
 use super::super::super::memory::{MemoryModuleId, MemoryStatus, types};
@@ -97,7 +96,7 @@ fn throw_gift(tick: &BrainTick<'_>, target: &Arc<dyn EntityBase>) {
         this_entity: Some(tick.mob),
         ..Default::default()
     };
-    for stack in generate_loot_from_handle(&table, tick.mob.get_random().random::<i64>(), &params) {
+    for stack in generate_loot_from_handle(&table, 0, &params) {
         utils::throw_item(tick.mob, stack, target.get_entity().pos.load());
     }
 }
@@ -177,9 +176,9 @@ impl Behavior for GiveGiftToHero {
 fn calculate_time_until_next_gift(tick: &BrainTick<'_>) -> i32 {
     MIN_TIME_BETWEEN_GIFTS
         + tick
-            .mob
-            .get_random()
-            .random_range(0..=MAX_TIME_BETWEEN_GIFTS - MIN_TIME_BETWEEN_GIFTS)
+            .world
+            .random()
+            .next_bounded_i32(MAX_TIME_BETWEEN_GIFTS - MIN_TIME_BETWEEN_GIFTS + 1)
 }
 
 const fn loot_table_to_throw(is_baby: bool, profession: VillagerProfession) -> &'static str {

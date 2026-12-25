@@ -137,7 +137,8 @@ impl CommandExecutor for AddExecutor {
             return Err(ERROR_CREATE_FAILED.create_without_context(TextComponent::text(namespace)));
         }
 
-        let bossbar = Bossbar::new(text_component);
+        let mut bossbar = Bossbar::new(text_component);
+        bossbar.uuid = context.source.world().random().next_uuid();
         let mut bossbars = server.bossbars.lock().unwrap();
 
         bossbars.create_bossbar(namespace.clone(), bossbar.clone());

@@ -104,14 +104,19 @@ const MERGE_DISTANCE: f64 = 0.5;
 impl ItemEntity {
     pub const DEFAULT_PICKUP_DELAY: u8 = 10;
 
+    /// The draws of every vanilla constructor: `bobOffs`, which only clients use, and the yaw.
+    fn roll_yaw(entity: &Entity) {
+        entity.random.skip(1);
+        entity.yaw.store(entity.random.next_f32() * 360.0);
+    }
+
     pub fn new(entity: Entity, item_stack: ItemStack) -> Self {
-        // TODO: vanilla rolls velocity and yaw from the entity `random`; not seed-reproducible.
+        Self::roll_yaw(&entity);
         entity.velocity.store(Vector3::new(
-            rand::random::<f64>().mul_add(0.2, -0.1),
+            entity.random.next_f64() * 0.2 - 0.1,
             0.2,
-            rand::random::<f64>().mul_add(0.2, -0.1),
+            entity.random.next_f64() * 0.2 - 0.1,
         ));
-        entity.yaw.store(rand::random::<f32>() * 360.0);
         Self::update_fire_immune(&entity, &item_stack);
 
         Self {
@@ -131,9 +136,8 @@ impl ItemEntity {
         velocity: Vector3<f64>,
         pickup_delay: u8,
     ) -> Self {
+        Self::roll_yaw(&entity);
         entity.velocity.store(velocity);
-        // TODO: vanilla rolls yaw from the entity `random`; same odds, not seed-reproducible.
-        entity.yaw.store(rand::random::<f32>() * 360.0);
         Self::update_fire_immune(&entity, &item_stack);
 
         Self {
@@ -150,6 +154,7 @@ impl ItemEntity {
     /// Creates an `ItemEntity` for restoring from NBT without random velocity.
     /// The velocity and position will be set by `Entity::read_nbt_non_mut`.
     pub fn new_empty(entity: Entity) -> Self {
+        Self::roll_yaw(&entity);
         Self {
             entity,
             item_stack: Mutex::new(ItemStack::new(1, &puffkin_data::item::Item::AIR)),

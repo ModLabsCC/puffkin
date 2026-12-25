@@ -1,7 +1,6 @@
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::chunk::ChunkHeightmapType;
-use rand::RngExt;
 
 use super::super::super::BrainTick;
 use super::super::super::memory::{MemoryModuleId, MemoryStatus, types, walk_target::WalkTarget};
@@ -16,15 +15,15 @@ fn no_blocks_above(can_see_sky: bool, heightmap_y: i32, body_y: f64) -> bool {
 }
 
 fn get_outdoor_position(tick: &BrainTick<'_>) -> Option<Vector3<f64>> {
-    let mut random = tick.mob.get_random();
+    let random = tick.mob.get_random();
     let pos = tick.mob.get_entity().block_pos.load();
     let body_y = tick.mob.get_entity().pos.load().y;
 
     for _ in 0..10 {
         let random_pos = pos.offset(Vector3::new(
-            random.random_range(0..20) - 10,
-            random.random_range(0..6) - 3,
-            random.random_range(0..20) - 10,
+            random.next_bounded_i32(20) - 10,
+            random.next_bounded_i32(6) - 3,
+            random.next_bounded_i32(20) - 10,
         ));
         if has_no_blocks_above(tick.world, body_y, &random_pos) {
             return Some(random_pos.to_f64());

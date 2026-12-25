@@ -7,6 +7,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 
 use crate::world::World;
+use crate::world::loot::ContainerLoot;
 use puffkin_data::BlockStateId;
 use puffkin_inventory::Inventory;
 
@@ -95,7 +96,7 @@ pub trait BlockEntity: Any + Send + Sync {
     /// before generation, then place into still-empty slots.
     // TODO vanilla `RandomizableContainerBlockEntity`: shulker boxes, dispensers, droppers, hoppers,
     // crafters and decorated pots hold loot tables too. Chests and barrels implement this.
-    fn unpack_loot_table_with(&self, _generate: &mut dyn FnMut(String, i64) -> Vec<ItemStack>) {}
+    fn unpack_loot_table_with(&self, _generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {}
 
     /// Returns `true` if this block entity has a pending deferred loot table that has
     /// not yet been unpacked. Does not consume the loot table.

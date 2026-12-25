@@ -13,7 +13,7 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -48,12 +48,12 @@ pub struct ParrotEntity {
 impl ParrotEntity {
     pub(crate) fn imitate_nearby(entity: &dyn EntityBase) -> bool {
         let e = entity.get_entity();
-        if !e.is_alive() || e.is_silent() || rand::rng().random_range(0..2) != 0 {
+        let world = e.world.load();
+        let random = world.random();
+        if !e.is_alive() || e.is_silent() || random.next_bounded_i32(2) != 0 {
             return false;
         }
-        let candidates: Vec<_> = e
-            .world
-            .load()
+        let candidates: Vec<_> = world
             .get_entities_at_box(&e.bounding_box.load().expand(20.0, 20.0, 20.0))
             .into_iter()
             .filter(|m| {
@@ -64,37 +64,34 @@ impl ParrotEntity {
                         .any(|(kind, _)| *kind == m.get_entity().entity_type)
             })
             .collect();
-        if candidates.is_empty() {
+        let Some(target) = random.choose(&candidates) else {
             return false;
-        }
-        let target = &candidates[rand::rng().random_range(0..candidates.len())];
+        };
         if let Some((_, sound)) = IMITATIONS
             .iter()
             .find(|(kind, _)| *kind == target.get_entity().entity_type)
         {
-            e.world.load().play_sound_fine(
+            world.play_sound_fine(
                 *sound,
                 entity.sound_source(),
                 &e.pos.load(),
                 IMITATION_VOLUME,
-                Self::pitch(),
+                Self::pitch(random),
             );
             return true;
         }
         false
     }
 
-    pub(crate) fn pitch() -> f32 {
-        let mut rng = rand::rng();
-        (rng.random::<f32>() - rng.random::<f32>()) * 0.2 + 1.0
+    pub(crate) fn pitch(random: &RandomSource) -> f32 {
+        (random.next_f32() - random.next_f32()) * 0.2 + 1.0
     }
 
-    pub(crate) fn ambient(world: &crate::world::World) -> Sound {
-        let mut rng = rand::rng();
+    pub(crate) fn ambient(world: &crate::world::World, random: &RandomSource) -> Sound {
         if world.level_info.load().difficulty != puffkin_util::Difficulty::Peaceful
-            && rng.random_range(0..AMBIENT_IMITATION_INTERVAL) == 0
+            && random.next_bounded_i32(AMBIENT_IMITATION_INTERVAL) == 0
         {
-            IMITATIONS[rng.random_range(0..IMITATIONS.len())].1
+            IMITATIONS[random.next_index(IMITATIONS.len())].1
         } else {
             Sound::EntityParrotAmbient
         }
@@ -249,7 +246,8 @@ impl Mob for ParrotEntity {
         other.get_player().is_none()
     }
     fn get_ambient_sound(&self) -> Option<Sound> {
-        Some(Self::ambient(&self.get_entity().world.load()))
+        let world = self.get_entity().world.load();
+        Some(Self::ambient(&world, world.random()))
     }
     fn has_global_tick_reach(&self) -> bool {
         true
@@ -290,9 +288,7 @@ impl Mob for ParrotEntity {
         _reason: crate::entity::mob::spawn::EntitySpawnReason,
         group: Option<crate::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<crate::entity::mob::spawn::SpawnGroupData> {
-        self.set_variant(
-            ParrotVariant::ALL[self.get_random().random_range(0..ParrotVariant::ALL.len())],
-        );
+        self.set_variant(ParrotVariant::ALL[world.random().next_index(ParrotVariant::ALL.len())]);
         self.default_finalize_spawn(world, group)
     }
     fn mob_set_variant_name(&self, name: &str) {
@@ -338,10 +334,20 @@ impl Mob for ParrotEntity {
         crate::entity::passive::animal::experience_reward(self)
     }
 
-    fn mob_ai_step(&self) {
-        if self.get_random().random_range(0..NEARBY_IMITATION_INTERVAL) == 0 {
+    fn before_mob_ai_step(&self) {
+        let imitates = self
+            .get_entity()
+            .world
+            .load()
+            .random()
+            .next_bounded_i32(NEARBY_IMITATION_INTERVAL)
+            == 0;
+        if imitates {
             Self::imitate_nearby(self);
         }
+    }
+
+    fn mob_ai_step(&self) {
         // Vanilla `calculateFlapping`.
         let entity = self.get_entity();
         let on_ground = entity.on_ground.load(Ordering::Relaxed);
@@ -383,10 +389,12 @@ impl Mob for ParrotEntity {
         use super::tamable::TamableAnimal;
         if !self.is_tame() && item_stack.item.has_tag(&tag::Item::MINECRAFT_PARROT_FOOD) {
             item_stack.decrement_unless_creative(player.gamemode.load(), 1);
-            let pitch =
-                1.0 + (self.get_random().random::<f32>() - self.get_random().random::<f32>()) * 0.2;
-            self.play_entity_sound(Sound::EntityParrotEat, 1.0, pitch);
-            let success = self.get_random().random_range(0..10) == 0 && self.approve_taming(player);
+            let random = self.get_random();
+            if !self.get_entity().is_silent() {
+                let pitch = 1.0 + (random.next_f32() - random.next_f32()) * 0.2;
+                self.play_entity_sound(Sound::EntityParrotEat, 1.0, pitch);
+            }
+            let success = random.next_bounded_i32(10) == 0 && self.approve_taming(player);
             if success {
                 self.tame(player.gameprofile.id);
             }

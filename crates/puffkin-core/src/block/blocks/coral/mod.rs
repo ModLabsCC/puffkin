@@ -2,7 +2,6 @@ use puffkin_data::Block;
 use puffkin_data::BlockDirection;
 use puffkin_data::tag::Taggable;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use crate::world::World;
 
@@ -43,7 +42,7 @@ fn is_dead_coral(block: &Block) -> bool {
         || block == &Block::DEAD_TUBE_CORAL_WALL_FAN
 }
 pub fn try_schedule_die_tick(block: &Block, world: &World, pos: &BlockPos) {
-    let tick_delay = 60 + rand::rng().random_range(0..40);
+    let tick_delay = 60 + world.random().next_bounded_i32(40);
     world.schedule_block_tick(
         block,
         *pos,

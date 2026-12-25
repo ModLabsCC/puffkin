@@ -22,7 +22,6 @@ use puffkin_nbt::tag::NbtTag;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use std::any::Any;
 use std::array::from_fn;
 use std::sync::Arc;
@@ -306,11 +305,10 @@ impl HopperBlockEntity {
             .into_iter()
             .filter(|entity| entity.get_entity().is_alive() && entity.has_container_inventory())
             .collect();
-        if candidates.is_empty() {
-            return None;
-        }
-        let index = rand::rng().random_range(0..candidates.len());
-        candidates[index].get_container_inventory()
+        world
+            .random()
+            .choose(&candidates)?
+            .get_container_inventory()
     }
 
     /// Vanilla `getSlots`: a `WorldlyContainer` names the slots of a face, any other container

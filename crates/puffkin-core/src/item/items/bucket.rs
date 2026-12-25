@@ -27,7 +27,7 @@ use puffkin_inventory::screen_handler::ScreenHandler;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
     GameMode, Hand,
-    math::{position::BlockPos, vector3::Vector3},
+    math::{position::BlockPos, vector3::Vector3, wrap_degrees},
 };
 use puffkin_world::world::BlockFlags;
 use uuid::Uuid;
@@ -445,7 +445,7 @@ fn play_bucket_evaporation(world: &Arc<World>, position: &Vector3<f64>) {
         SoundCategory::Blocks,
         position,
         0.5,
-        (rand::random::<f32>() - rand::random::<f32>()).mul_add(0.8, 2.6),
+        2.6 + (world.random().next_f32() - world.random().next_f32()) * 0.8,
     );
 }
 
@@ -645,6 +645,8 @@ fn finish_empty_filled_bucket(
             f64::from(place_pos.0.z) + 0.5,
         );
         let mob = from_type(entity_type, spawn_coord, world, Uuid::new_v4());
+        let yaw = wrap_degrees(world.random().next_f32() * 360.0);
+        mob.get_entity().set_rotation(yaw, 0.0);
         if mob.get_mob().and_then(|mob| mob.as_bucketable()).is_some() {
             crate::entity::mob::spawn::finalize_spawn(
                 &mob,

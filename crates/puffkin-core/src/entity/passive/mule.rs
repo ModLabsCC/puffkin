@@ -7,7 +7,6 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -52,10 +51,11 @@ crate::impl_abstract_horse!(MuleEntity, {
     }
 
     fn randomize_attributes(&self) {
-        let mut rng = self.get_random();
+        let world = self.get_entity().world.load();
+        let random = world.random();
         self.mob_entity
             .living_entity
-            .set_max_health(generate_max_health(|bound| rng.random_range(0..bound)));
+            .set_max_health(generate_max_health(|bound| random.next_bounded_i32(bound)));
     }
 
     fn get_chest_equip_sound(&self) -> Sound {

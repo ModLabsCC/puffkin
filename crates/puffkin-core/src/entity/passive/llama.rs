@@ -21,7 +21,7 @@ use puffkin_protocol::bedrock::client::set_actor_data::{
 };
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::behavior::hunting::{self, Hunt};
 use crate::entity::ai::goal::llama_follow_caravan::LlamaFollowCaravanGoal;
@@ -31,7 +31,8 @@ use crate::entity::custom_sound::CustomSound;
 use crate::entity::mob::spawn::SpawnGroupData;
 use crate::entity::passive::abstract_horse::{
     AbstractHorse, AbstractHorseData, BEDROCK_CHESTED_INVENTORY_SIZE, FLAG_TAME,
-    bedrock_equip_slot_nbt, follow_mommy, generate_max_health, spawn_age_up_particle, start_riding,
+    bedrock_equip_slot_nbt, follow_mommy, generate_max_health, roll_tail_flick,
+    spawn_age_up_particle, start_riding,
 };
 use crate::entity::passive::tamable::is_untamed;
 use crate::entity::{
@@ -183,14 +184,13 @@ impl LlamaEntity {
             .set_synced_data(tracked_data::llama::DATA_STRENGTH_ID, VarInt(strength));
     }
 
-    fn set_random_strength(&self) {
-        let mut rng = self.get_random();
-        let max_strength = if rng.random::<f32>() < 0.04 {
+    fn set_random_strength(&self, random: &RandomSource) {
+        let max_strength = if random.next_f32() < 0.04 {
             MAX_STRENGTH
         } else {
             3
         };
-        self.set_strength(1 + rng.random_range(0..max_strength));
+        self.set_strength(1 + random.next_bounded_i32(max_strength));
     }
 
     #[must_use]
@@ -263,12 +263,7 @@ impl LlamaEntity {
         spit.thrown.set_velocity(dx, dy + yo, dz, 1.5, 10.0);
         world.spawn_entity(Arc::new(spit));
 
-        let mut rng = self.get_random();
-        self.play_entity_sound(
-            Sound::EntityLlamaSpit,
-            1.0,
-            1.0 + (rng.random::<f32>() - rng.random::<f32>()) * 0.2,
-        );
+        self.play_varied_sound(Sound::EntityLlamaSpit);
         self.did_spit.store(true, Relaxed);
     }
 
@@ -313,15 +308,15 @@ impl Animal for LlamaEntity {
             && let Some(other) = as_llama(partner)
         {
             self.set_offspring_attributes(partner, baby.as_ref());
-            let mut rng = self.get_random();
+            let random = self.get_random();
             // A summoned llama has strength 0, which would make the range empty.
             let mut strength =
-                rng.random_range(0..self.get_strength().max(other.get_strength()).max(1)) + 1;
-            if rng.random::<f32>() < 0.03 {
+                random.next_bounded_i32(self.get_strength().max(other.get_strength()).max(1)) + 1;
+            if random.next_f32() < 0.03 {
                 strength += 1;
             }
             baby_llama.set_strength(strength);
-            baby_llama.set_variant(if rng.random::<bool>() {
+            baby_llama.set_variant(if random.next_bool() {
                 self.get_variant()
             } else {
                 other.get_variant()
@@ -357,8 +352,9 @@ impl AbstractHorse for LlamaEntity {
     }
 
     fn randomize_attributes(&self) {
-        let mut rng = self.get_random();
-        let max_health = generate_max_health(|bound| rng.random_range(0..bound));
+        let world = self.get_entity().world.load();
+        let random = world.random();
+        let max_health = generate_max_health(|bound| random.next_bounded_i32(bound));
         self.mob_entity.living_entity.set_max_health(max_health);
     }
 
@@ -393,7 +389,7 @@ impl AbstractHorse for LlamaEntity {
         }
 
         if self.is_baby() && age_up > 0 && !self.is_age_locked() {
-            spawn_age_up_particle(self.get_entity(), &mut self.get_random());
+            spawn_age_up_particle(self.get_entity(), self.get_random());
             self.age_up(age_up, false);
             item_used = true;
         }
@@ -571,17 +567,26 @@ impl Mob for LlamaEntity {
         self.caravan_head.load().into_iter().collect()
     }
 
+    fn on_damage(&self, _damage_type: DamageType, _source: Option<&dyn EntityBase>) {
+        self.on_hurt();
+    }
+
+    fn before_mob_ai_step(&self) {
+        roll_tail_flick(self);
+    }
+
     fn mob_ai_step(&self) {
         self.horse_ai_step();
     }
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<World>,
+        world: &Arc<World>,
         _reason: crate::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        self.set_random_strength();
+        let random = world.random();
+        self.set_random_strength(random);
         let (variant, group_size) = if let Some(SpawnGroupData::Llama {
             variant,
             group_size,
@@ -590,10 +595,7 @@ impl Mob for LlamaEntity {
             (variant, group_size)
         } else {
             let variants = LlamaVariant::ALL;
-            (
-                variants[self.get_random().random_range(0..variants.len())],
-                0,
-            )
+            (variants[random.next_index(variants.len())], 0)
         };
         self.set_variant(variant);
         self.randomize_attributes();

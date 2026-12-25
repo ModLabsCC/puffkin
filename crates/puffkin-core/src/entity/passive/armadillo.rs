@@ -13,8 +13,7 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
-use rand::rngs::ThreadRng;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -44,8 +43,8 @@ pub const BRUSH_DURABILITY_COST: i32 = 16;
 /// Vanilla `getMaxHeadYRot` while it is not rolled up.
 const MAX_HEAD_Y_ROT: f32 = 32.0;
 
-fn pick_next_scute_drop_time(random: &mut ThreadRng) -> i32 {
-    random.random_range(0..SCUTE_DROP_TICKS) + SCUTE_DROP_TICKS
+fn pick_next_scute_drop_time(random: &RandomSource) -> i32 {
+    random.next_bounded_i32(SCUTE_DROP_TICKS) + SCUTE_DROP_TICKS
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -139,13 +138,20 @@ impl ArmadilloEntity {
             .get_mut()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .set_can_float(true);
-        Arc::new(Self {
+        let armadillo = Arc::new(Self {
             mob_entity,
             ageable_data: AgeableData::default(),
             state: AtomicI32::new(ArmadilloState::Idle.id()),
             in_state_ticks: AtomicU32::new(0),
-            scute_time: AtomicI32::new(pick_next_scute_drop_time(&mut rand::rng())),
-        })
+            scute_time: AtomicI32::new(0),
+        });
+        // Vanilla makes the brain before it draws the scute time.
+        armadillo.mob_entity.with_brain(armadillo.as_ref(), |_| {});
+        armadillo.scute_time.store(
+            pick_next_scute_drop_time(armadillo.get_random()),
+            Ordering::Relaxed,
+        );
+        armadillo
     }
 
     #[must_use]
@@ -246,11 +252,7 @@ impl ArmadilloEntity {
                 tool: Some(tool.clone()),
                 ..Default::default()
             };
-            for drop_stack in crate::world::loot::generate_loot_from_handle(
-                &table,
-                self.get_random().random(),
-                &params,
-            ) {
+            for drop_stack in crate::world::loot::generate_loot_from_handle(&table, 0, &params) {
                 entity.spawn_at_location(drop_stack);
             }
         }
@@ -303,13 +305,13 @@ impl ArmadilloEntity {
         if drop_from_gift_loot_table(self, ARMADILLO_SHED_LOOT_TABLE, |drop_stack| {
             entity.spawn_at_location(drop_stack);
         }) {
-            let mut random = self.get_random();
-            let pitch = (random.random::<f32>() - random.random::<f32>()).mul_add(0.2, 1.0);
+            let random = self.get_random();
+            let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
             self.play_entity_sound(Sound::EntityArmadilloScuteDrop, 1.0, pitch);
             self.emit_game_event(GameEvent::EntityPlace);
         }
         self.scute_time.store(
-            pick_next_scute_drop_time(&mut self.get_random()),
+            pick_next_scute_drop_time(self.get_random()),
             Ordering::Relaxed,
         );
     }

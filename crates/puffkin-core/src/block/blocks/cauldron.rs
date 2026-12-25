@@ -28,7 +28,6 @@ use puffkin_data::{Block, BlockId, BlockState, BlockStateId};
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 const RAIN_FILL_CHANCE: f32 = 0.05;
 const POWDER_SNOW_FILL_CHANCE: f32 = 0.1;
@@ -226,7 +225,7 @@ impl CauldronBlock {
         } else {
             POWDER_SNOW_FILL_CHANCE
         };
-        if rand::rng().random::<f32>() >= chance {
+        if world.random().next_f32() >= chance {
             return;
         }
         match block_id {

@@ -5,7 +5,6 @@ use puffkin_data::damage::DamageType;
 use puffkin_data::entity::EntityStatus;
 use puffkin_protocol::bedrock::server::ActorEventID;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::RandomImpl;
 
 use crate::enchantment::EnchantmentHelper;
 use crate::entity::mob::Mob;
@@ -45,12 +44,7 @@ impl AttackAnimation {
 
 #[must_use]
 pub fn should_spawn_as_baby(world: &World) -> bool {
-    world
-        .random
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .next_f32()
-        < PROBABILITY_OF_SPAWNING_AS_BABY
+    world.random().next_f32() < PROBABILITY_OF_SPAWNING_AS_BABY
 }
 
 // Vanilla `Vec3.normalize()` treats lengths below `1.0e-5F` as zero.
@@ -66,9 +60,7 @@ pub fn hurt_and_throw_target(body: &dyn Mob, target: &dyn EntityBase) -> bool {
             .entity
             .world
             .load()
-            .random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .random()
             .next_bounded_i32(attack_damage as i32);
         attack_damage / 2.0 + roll as f32
     } else {
@@ -117,10 +109,7 @@ pub fn throw_target(body: &dyn Mob, target: &dyn EntityBase) {
 
     let (horizontal_push_angle, horizontal_scale, vertical_scale) = {
         let world = body_living.entity.world.load();
-        let mut random = world
-            .random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let random = world.random();
         let angle = (random.next_bounded_i32(21) - 10) as f32;
         let horizontal = effective_knockback_power * f64::from(random.next_f32() * 0.5 + 0.2);
         let vertical = effective_knockback_power * f64::from(random.next_f32()) * 0.5;

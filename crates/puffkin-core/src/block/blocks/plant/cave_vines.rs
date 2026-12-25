@@ -7,7 +7,6 @@ use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 use crate::block::registry::BlockActionResult;
 use crate::block::{
@@ -74,7 +73,7 @@ impl CaveVinesBlock {
         };
 
         Self::drop_berries(world, pos, state_id, picker);
-        let pitch = rand::rng().random_range(0.8f32..1.2f32);
+        let pitch = world.random().next_inbetween_f32(0.8, 1.2);
         world.play_sound_fine(
             Sound::BlockCaveVinesPickBerries,
             SoundCategory::Blocks,
@@ -109,7 +108,7 @@ impl CaveVinesBlock {
                         this_entity: picker,
                         ..Default::default()
                     };
-                    crate::world::loot::generate_loot_from_handle(&handle, rand::random(), &params)
+                    crate::world::loot::generate_loot_from_handle(&handle, 0, &params)
                 },
             );
         for stack in drops {
@@ -130,7 +129,7 @@ impl BlockBehaviour for CaveVinesBlock {
                 return Block::CAVE_VINES_PLANT.default_state.id;
             }
             let mut props = CaveVinesLikeProperties::default(&Block::CAVE_VINES);
-            props.age = rand::rng().random_range(0..25);
+            props.age = args.world.random().next_bounded_i32(25) as u8;
             props.to_state_id(&Block::CAVE_VINES)
         } else {
             Block::CAVE_VINES_PLANT.default_state.id
@@ -145,11 +144,11 @@ impl BlockBehaviour for CaveVinesBlock {
         if args.block == &Block::CAVE_VINES {
             let state_id = args.world.get_block_state_id(args.position);
             let mut props = CaveVinesLikeProperties::from_state_id(state_id);
-            if props.age < 25 && rand::rng().random::<f64>() < 0.1 {
+            if props.age < 25 && args.world.random().next_f64() < 0.1 {
                 let growth_pos = args.position.down();
                 if args.world.get_block_state(&growth_pos).is_air() {
                     props.age += 1;
-                    props.berries = rand::rng().random::<f32>() < 0.11;
+                    props.berries = args.world.random().next_f32() < 0.11;
                     args.world.set_block_state(
                         &growth_pos,
                         props.to_state_id(&Block::CAVE_VINES),
@@ -217,7 +216,7 @@ impl BlockBehaviour for CaveVinesBlock {
                 {
                     let body_props = CaveVinesPlantLikeProperties::from_state_id(args.state_id);
                     let mut head_props = CaveVinesLikeProperties::default(&Block::CAVE_VINES);
-                    head_props.age = rand::rng().random_range(0..25);
+                    head_props.age = args.world.random().next_bounded_i32(25) as u8;
                     head_props.berries = body_props.berries;
                     return head_props.to_state_id(&Block::CAVE_VINES);
                 }

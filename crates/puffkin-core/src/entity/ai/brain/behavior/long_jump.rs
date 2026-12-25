@@ -8,8 +8,6 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
-use rand::seq::SliceRandom;
 
 use super::super::BrainTick;
 use super::super::memory::{
@@ -33,7 +31,7 @@ const ALLOWED_ANGLES: [i32; 4] = [65, 70, 75, 80];
 pub type TimeBetweenLongJumps = (i32, i32);
 
 fn sample(tick: &BrainTick<'_>, range: TimeBetweenLongJumps) -> i32 {
-    tick.mob.get_random().random_range(range.0..=range.1)
+    tick.world.random().next_inbetween_i32(range.0, range.1)
 }
 
 /// Keeps the mob in its jumping pose until it lands, then starts the cooldown.
@@ -185,7 +183,7 @@ impl LongJumpToRandomPos {
         if total_weight <= 0 {
             return None;
         }
-        let mut selection = tick.mob.get_random().random_range(0..total_weight);
+        let mut selection = tick.world.random().next_bounded_i32(total_weight);
         let index = self.jump_candidates.iter().position(|jump| {
             selection -= jump.weight;
             selection < 0
@@ -263,7 +261,8 @@ impl LongJumpToRandomPos {
         target: Vector3<f64>,
     ) -> Option<Vector3<f64>> {
         let mut angles = ALLOWED_ANGLES;
-        angles.shuffle(&mut rand::rng());
+        let world = mob.get_entity().world.load();
+        world.random.separate().shuffle(&mut angles);
         let max_jump_velocity = (mob
             .get_mob_entity()
             .living_entity
@@ -356,7 +355,7 @@ impl Behavior for LongJumpToRandomPos {
         if let Some(preferred) = &self.preferred {
             self.not_preferred_jump_candidates.clear();
             self.currently_wanting_preferred_ones =
-                tick.mob.get_random().random::<f32>() < preferred.chance;
+                tick.mob.get_random().next_f32() < preferred.chance;
         }
     }
 

@@ -6,6 +6,7 @@ use crate::block::{
     OnScheduledTickArgs,
 };
 use crate::entity::EntityBase;
+use crate::entity::mob::spawn::EntitySpawnReason;
 use crate::entity::mob::warden::WardenEntity;
 use crate::entity::mob::warden_spawn_tracker::{MAX_WARNING_LEVEL, WardenSpawnTracker};
 use crate::entity::player::Player;
@@ -24,7 +25,6 @@ use puffkin_util::Difficulty;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 const WARNING_SOUND_RADIUS: i32 = 10;
 const WARDEN_SPAWN_ATTEMPTS: i32 = 20;
@@ -172,11 +172,8 @@ impl SculkShriekerBlock {
         }
         try_spawn_mob(
             &EntityType::WARDEN,
-            |entity| {
-                let warden = WardenEntity::new(entity);
-                warden.emerge();
-                warden
-            },
+            WardenEntity::new,
+            EntitySpawnReason::Triggered,
             world,
             pos,
             WARDEN_SPAWN_ATTEMPTS,
@@ -197,14 +194,12 @@ impl SculkShriekerBlock {
             _ => return,
         };
         let radius = WARNING_SOUND_RADIUS;
-        let sound_pos = {
-            let mut random = rand::rng();
-            pos.add(
-                random.random_range(-radius..=radius),
-                random.random_range(-radius..=radius),
-                random.random_range(-radius..=radius),
-            )
-        };
+        let random = world.random();
+        let sound_pos = pos.add(
+            random.next_inbetween_i32(-radius, radius),
+            random.next_inbetween_i32(-radius, radius),
+            random.next_inbetween_i32(-radius, radius),
+        );
         world.play_sound_fine(sound, SoundCategory::Hostile, &sound_pos.to_f64(), 5.0, 1.0);
     }
 }

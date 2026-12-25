@@ -59,7 +59,7 @@ impl FishingRodItem {
             SoundCategory::Neutral,
             &player.position(),
             0.5,
-            0.4 / (rand::random::<f32>() * 0.4 + 0.8),
+            0.4 / (world.random().next_f32() * 0.4 + 0.8),
         );
         let bobber_id = bobber.entity.entity_id;
         player.fishing_bobber.store(bobber_id, Ordering::Relaxed);
@@ -123,7 +123,7 @@ impl FishingRodItem {
             SoundCategory::Neutral,
             &player.position(),
             1.0,
-            0.4 / (rand::random::<f32>() * 0.4 + 0.8),
+            0.4 / (world.random().next_f32() * 0.4 + 0.8),
         );
         player
             .living_entity

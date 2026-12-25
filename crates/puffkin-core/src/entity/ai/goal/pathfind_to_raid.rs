@@ -4,7 +4,7 @@ use puffkin_util::math::vector3::Vector3;
 
 use crate::entity::ai::goal::{Controls, Goal};
 use crate::entity::ai::pathfinder::NavigatorGoal;
-use crate::entity::ai::util::default_random_pos;
+use crate::entity::ai::util::{default_random_pos, random_pos::HALF_PI};
 use crate::entity::mob::Mob;
 
 pub struct PathfindToRaidGoal {
@@ -147,13 +147,9 @@ impl Goal for PathfindToRaidGoal {
                 f64::from(raid_center.0.y),
                 f64::from(raid_center.0.z) + 0.5,
             );
-            if let Some(dest) = default_random_pos::get_pos_towards(
-                mob,
-                15,
-                4,
-                raid_center,
-                std::f64::consts::FRAC_PI_2,
-            ) {
+            if let Some(dest) =
+                default_random_pos::get_pos_towards(mob, 15, 4, raid_center, HALF_PI)
+            {
                 mob.get_mob_entity()
                     .steered()
                     .navigator()
@@ -175,7 +171,7 @@ mod tests {
     use crate::entity::r#type::from_type;
     use crate::world::raid::Raid;
     use puffkin_data::entity::EntityType;
-    use puffkin_util::{Difficulty, math::position::BlockPos};
+    use puffkin_util::{Difficulty, math::position::BlockPos, random::RandomSource};
     use uuid::Uuid;
 
     #[tokio::test]
@@ -192,7 +188,12 @@ mod tests {
             world.add_entity_silent(vindicator.clone());
             vindicator
         });
-        let mut raid = Raid::new(1, BlockPos::new(0, 64, 0), Difficulty::Hard);
+        let mut raid = Raid::new(
+            1,
+            BlockPos::new(0, 64, 0),
+            Difficulty::Hard,
+            RandomSource::default(),
+        );
         raid.groups_spawned = 2;
         raid.join_raid(2, member.get_entity().entity_uuid, &member);
         world

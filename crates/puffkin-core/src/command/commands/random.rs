@@ -80,7 +80,7 @@ impl CommandExecutor for RandomExecutor {
                 .get_or_create(&sequence, world_seed)
                 .random_between_inclusive(min, max)
         } else {
-            rand::random_range(min..=max)
+            context.source.world().random().next_inbetween_i32(min, max)
         };
 
         if self.roll {

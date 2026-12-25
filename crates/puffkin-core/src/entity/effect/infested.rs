@@ -1,3 +1,5 @@
+use std::f32::consts::FRAC_PI_2;
+
 use uuid::Uuid;
 
 use puffkin_data::damage::DamageType;
@@ -28,10 +30,11 @@ impl MobEffect for InfestedMobEffect {
         }
 
         let world = living.entity.world.load();
+        let random = &living.entity.random;
 
         // 10% chance to spawn
-        if rand::random::<f32>() <= 0.1 {
-            let count = rand::random::<u32>() % 2 + 1;
+        if random.next_f32() <= 0.1 {
+            let count = random.next_inbetween_i32(1, 2);
             let bbox = living.entity.bounding_box.load();
             let center = Vector3::new(
                 f64::midpoint(bbox.min.x, bbox.max.x),
@@ -45,7 +48,7 @@ impl MobEffect for InfestedMobEffect {
             let vz = rot.z * 0.3;
 
             for _ in 0..count {
-                let random_angle = (rand::random::<f32>() - 0.5) * std::f32::consts::PI;
+                let random_angle = random.next_inbetween_f32(-FRAC_PI_2, FRAC_PI_2);
                 let cos_a = random_angle.cos();
                 let sin_a = random_angle.sin();
                 let rx = vx * cos_a + vz * sin_a;
@@ -54,6 +57,7 @@ impl MobEffect for InfestedMobEffect {
                 let silver = from_type(&EntityType::SILVERFISH, center, &world, Uuid::new_v4());
                 let silver_entity = silver.get_entity();
                 silver_entity.set_pos(center);
+                silver_entity.yaw.store(world.random().next_f32() * 360.0);
                 silver_entity.velocity.store(Vector3::new(
                     f64::from(rx),
                     f64::from(vy),

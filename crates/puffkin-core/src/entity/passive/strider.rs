@@ -15,7 +15,6 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::block::PathComputationType;
@@ -340,9 +339,11 @@ impl Animal for StriderEntity {
     }
 
     fn play_eating_sound(&self) {
-        let mut rng = self.get_random();
-        let pitch = 1.0 + (rng.random::<f32>() - rng.random::<f32>()) * 0.2;
-        self.play_entity_sound(Sound::EntityStriderEat, 1.0, pitch);
+        if !self.get_entity().is_silent() {
+            let random = self.get_random();
+            let pitch = 1.0 + (random.next_f32() - random.next_f32()) * 0.2;
+            self.play_entity_sound(Sound::EntityStriderEat, 1.0, pitch);
+        }
     }
 }
 
@@ -383,10 +384,10 @@ impl Mob for StriderEntity {
     }
 
     fn mob_tick(&self, _caller: &dyn EntityBase) {
-        let mut rng = self.get_random();
-        if self.is_being_tempted() && rng.random_range(0..140) == 0 {
+        let random = self.get_random();
+        if self.is_being_tempted() && random.next_bounded_i32(140) == 0 {
             self.make_sound(Sound::EntityStriderHappy);
-        } else if self.is_panicking() && rng.random_range(0..60) == 0 {
+        } else if self.is_panicking() && random.next_bounded_i32(60) == 0 {
             self.make_sound(Sound::EntityStriderRetreat);
         }
 
@@ -472,14 +473,14 @@ impl Mob for StriderEntity {
             return self.finalize_spawn_super(group_data);
         }
 
-        let mut rng = self.get_random();
+        let random = world.random();
         let entity = self.get_entity();
         let pos = entity.pos.load();
 
-        let group_data = if rng.random_range(0..30) == 0 && world.is_spawning_monsters() {
+        let group_data = if random.next_bounded_i32(30) == 0 && world.is_spawning_monsters() {
             let zp = from_type(&EntityType::ZOMBIFIED_PIGLIN, pos, world, Uuid::new_v4());
             zp.get_entity().set_rotation(entity.yaw.load(), 0.0);
-            let is_baby = rng.random::<f32>() < zombie::BABY_CHANCE;
+            let is_baby = random.next_f32() < zombie::BABY_CHANCE;
             finalize_spawn(
                 &zp,
                 world,
@@ -505,7 +506,7 @@ impl Mob for StriderEntity {
                 should_spawn_baby: true,
                 baby_spawn_chance: 0.0,
             })
-        } else if rng.random_range(0..10) == 0 {
+        } else if random.next_bounded_i32(10) == 0 {
             let baby = from_type(&EntityType::STRIDER, pos, world, Uuid::new_v4());
             baby.get_entity().set_rotation(entity.yaw.load(), 0.0);
             if let Some(ageable) = baby.get_mob().and_then(Mob::as_ageable) {
@@ -602,8 +603,7 @@ impl Mob for StriderEntity {
 
 impl ItemSteerable for StriderEntity {
     fn boost(&self) -> bool {
-        let mut rng = self.get_random();
-        self.steering.boost(self.get_entity(), &mut rng)
+        self.steering.boost(self.get_entity(), self.get_random())
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -772,6 +772,7 @@ mod tests {
             Vector3::new(0.5, 64.5, 0.5),
             &EntityType::COW,
         ));
+        rider.get_entity().set_rotation(0.0, 0.0);
         world.add_entity_silent(rider.clone());
         strider
             .get_entity()

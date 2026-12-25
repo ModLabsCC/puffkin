@@ -7,7 +7,6 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_data::world::WorldEvent;
 use puffkin_protocol::bedrock::server::ActorEventID;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 const MAX_TIMER: i32 = 40;
 const MAX_INTERVAL: i32 = 1000;
@@ -49,7 +48,7 @@ impl Goal for EatGrassGoal {
         } else {
             MAX_INTERVAL
         });
-        if mob.get_random().random_range(0..interval) != 0 {
+        if mob.get_random().next_bounded_i32(interval) != 0 {
             return false;
         }
 
@@ -128,10 +127,6 @@ impl Goal for EatGrassGoal {
 
     fn stop(&mut self, _mob: &dyn Mob) {
         self.timer = 0;
-    }
-
-    fn should_run_every_tick(&self) -> bool {
-        true
     }
 
     fn controls(&self) -> Controls {

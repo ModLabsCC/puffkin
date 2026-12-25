@@ -1,7 +1,7 @@
 use super::BlockEntity;
 use crate::block::entities::BlockEntityChanges;
 use crate::world::World;
-use crate::world::loot::{LootContextParameters, generate_loot_from_handle, place_items_in_slots};
+use crate::world::loot::{LootContextParameters, generate_container_loot};
 use puffkin_data::data_component_impl::{
     ContainerImpl, ContainerLootImpl, DataComponentImpl, PotDecorationsImpl,
 };
@@ -229,7 +229,7 @@ impl DecoratedPotBlockEntity {
             // Generate without the item lock, then check the slot and place under one lock so a
             // concurrently inserted item is kept. Like vanilla `LootTable.fill` with no empty
             // slot, the loot is dropped with a warning.
-            let generated = generate_loot_from_handle(
+            let loot = generate_container_loot(
                 &handle,
                 seed,
                 &LootContextParameters {
@@ -244,7 +244,7 @@ impl DecoratedPotBlockEntity {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut slots = [item.take().unwrap_or_else(|| ItemStack::EMPTY.clone())];
-            place_items_in_slots(&mut slots, generated, seed);
+            loot.place_in_slots(&mut slots);
             let [slot] = slots;
             *item = (!slot.is_empty()).then_some(slot);
             drop(item);

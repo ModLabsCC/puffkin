@@ -7,17 +7,15 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_data::{Block, BlockStateId, Property};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use puffkin_world::{poi::Occupancy, world::BlockFlags};
-use rand::RngExt;
 
-use super::{
-    BeeEntity, COOLDOWN_BEFORE_LOCATING_NEW_HIVE, MAX_CROPS_GROWABLE,
-    MAX_FIND_FLOWER_RETRY_COOLDOWN, MIN_FIND_FLOWER_RETRY_COOLDOWN, TOO_FAR_DISTANCE,
-};
+use super::{BeeEntity, COOLDOWN_BEFORE_LOCATING_NEW_HIVE, MAX_CROPS_GROWABLE, TOO_FAR_DISTANCE};
 use crate::block::{BonemealArgs, entities::beehive::BeehiveBlockEntity};
 use crate::entity::EntityBase;
 use crate::entity::ai::goal::{Controls, Goal};
 use crate::entity::ai::pathfinder::path::Path;
-use crate::entity::ai::util::{air_and_water_random_pos, air_random_pos, hover_random_pos};
+use crate::entity::ai::util::{
+    air_and_water_random_pos, air_random_pos, hover_random_pos, random_pos::HALF_PI,
+};
 use crate::entity::mob::{Mob, neutral::NeutralMob};
 use crate::world::World;
 
@@ -66,14 +64,14 @@ pub(super) fn register(bee: &BeeEntity) {
     selector.add_goal(
         3,
         Box::new(ValidateHiveGoal {
-            cooldown: bee.get_random().random_range(20..=40),
+            cooldown: i64::from(bee.get_random().next_inbetween_i32(20, 40)),
             last_validate_tick: -1,
         }),
     );
     selector.add_goal(
         3,
         Box::new(ValidateFlowerGoal {
-            cooldown: bee.get_random().random_range(20..=40),
+            cooldown: i64::from(bee.get_random().next_inbetween_i32(20, 40)),
             last_validate_tick: -1,
         }),
     );
@@ -189,11 +187,7 @@ impl Goal for BeePollinateGoal {
             return false;
         }
         let Some(pos) = self.find_nearby_flower(bee) else {
-            bee.flower_cooldown.store(
-                bee.get_random()
-                    .random_range(MIN_FIND_FLOWER_RETRY_COOLDOWN..=MAX_FIND_FLOWER_RETRY_COOLDOWN),
-                Relaxed,
-            );
+            bee.retry_finding_flower_later();
             return false;
         };
         bee.set_saved_flower_pos(pos);
@@ -215,7 +209,7 @@ impl Goal for BeePollinateGoal {
                 && bee.flower_pos.load().is_some()
                 && !bee.get_entity().world.load().is_raining()
                 && (self.successful_ticks <= MIN_POLLINATION_TICKS
-                    || bee.get_random().random::<f32>() < 0.2)
+                    || bee.get_random().next_f32() < 0.2)
                 && !bee.is_angry()
         })
     }
@@ -270,11 +264,11 @@ impl Goal for BeePollinateGoal {
         }
 
         let hover = self.hover_pos.get_or_insert(flower);
-        let mut rng = bee.get_random();
+        let random = bee.get_random();
         let arrived = pos.squared_distance_to_vec(hover) <= ARRIVAL_THRESHOLD * ARRIVAL_THRESHOLD;
-        let change_pos = arrived && rng.random_range(0..POSITION_CHANGE_CHANCE) == 0;
+        let change_pos = arrived && random.next_bounded_i32(POSITION_CHANGE_CHANCE) == 0;
         if change_pos {
-            let mut offset = || f64::from((rng.random::<f32>() * 2.0 - 1.0) * HOVER_POS_OFFSET);
+            let offset = || f64::from((random.next_f32() * 2.0 - 1.0) * HOVER_POS_OFFSET);
             *hover = Vector3::new(flower.x + offset(), flower.y, flower.z + offset());
             steered.navigator().stop();
         }
@@ -294,7 +288,7 @@ impl Goal for BeePollinateGoal {
             );
         }
         self.successful_ticks += 1;
-        if rng.random::<f32>() < 0.05 && self.successful_ticks > self.last_sound_tick + 60 {
+        if random.next_f32() < 0.05 && self.successful_ticks > self.last_sound_tick + 60 {
             self.last_sound_tick = self.successful_ticks;
             bee.play_entity_sound(Sound::EntityBeePollinate, 1.0, 1.0);
         }
@@ -314,7 +308,7 @@ struct BeeWanderGoal;
 impl Goal for BeeWanderGoal {
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         mob.get_mob_entity().steered().navigator().is_done()
-            && mob.get_random().random_range(0..10) == 0
+            && mob.get_random().next_bounded_i32(10) == 0
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
@@ -322,7 +316,6 @@ impl Goal for BeeWanderGoal {
     }
 
     fn start(&mut self, mob: &dyn Mob) {
-        use std::f64::consts::FRAC_PI_2;
         let Some(bee) = bee(mob) else { return };
         let reduction = if bee.hive_pos.load().is_none() && bee.flower_pos.load().is_none() {
             DEFAULT_WANDER_DISTANCE_REDUCTION
@@ -339,19 +332,10 @@ impl Goal for BeeWanderGoal {
                 || mob.get_looking_vector(),
                 |pos| (pos.to_centered_f64() - bee.get_entity().pos.load()).normalize(),
             );
-        let target =
-            hover_random_pos::get_pos(mob, 8, 7, direction.x, direction.z, FRAC_PI_2, 3, 1)
-                .or_else(|| {
-                    air_and_water_random_pos::get_pos(
-                        mob,
-                        8,
-                        4,
-                        -2,
-                        direction.x,
-                        direction.z,
-                        FRAC_PI_2,
-                    )
-                });
+        let target = hover_random_pos::get_pos(mob, 8, 7, direction.x, direction.z, HALF_PI, 3, 1)
+            .or_else(|| {
+                air_and_water_random_pos::get_pos(mob, 8, 4, -2, direction.x, direction.z, HALF_PI)
+            });
         if let Some(target) = target {
             let living = &mob.get_mob_entity().living_entity;
             let steered = mob.get_mob_entity().steered();
@@ -691,7 +675,7 @@ impl Goal for BeeGrowCropGoal {
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         bee(mob).is_some_and(|bee| {
             bee.crops_grown_since_pollination.load(Relaxed) < MAX_CROPS_GROWABLE
-                && bee.get_random().random::<f32>() >= 0.3
+                && bee.get_random().next_f32() >= 0.3
                 && bee.has_nectar()
                 && bee.hive().is_some()
                 && !bee.is_angry()
@@ -702,7 +686,7 @@ impl Goal for BeeGrowCropGoal {
         let Some(bee) = bee(mob) else { return };
         if bee
             .get_random()
-            .random_range(0..self.get_tick_count(GROW_CHANCE))
+            .next_bounded_i32(self.get_tick_count(GROW_CHANCE))
             != 0
         {
             return;

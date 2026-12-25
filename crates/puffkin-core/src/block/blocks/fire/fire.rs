@@ -8,7 +8,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 use std::sync::Arc;
 
 use crate::block::blocks::tnt::TNTBlock;
@@ -26,9 +25,9 @@ use super::FireBlockBase;
 pub struct FireBlock;
 
 impl FireBlock {
-    #[must_use]
-    pub fn get_fire_tick_delay() -> i32 {
-        30 + rand::rng().random_range(0..10)
+    /// Vanilla `FireBlock.getFireTickDelay`.
+    fn get_fire_tick_delay(world: &World) -> i32 {
+        30 + world.random().next_bounded_i32(10)
     }
 
     fn is_flammable(id: BlockStateId) -> bool {
@@ -115,7 +114,7 @@ impl FireBlock {
     }
 
     /// Vanilla `ServerLevel.canSpreadFireAround`.
-    fn can_spread_fire_around(world: &World, pos: &BlockPos) -> bool {
+    pub(crate) fn can_spread_fire_around(world: &World, pos: &BlockPos) -> bool {
         let spread_radius = world
             .level_info
             .load()
@@ -154,11 +153,13 @@ impl FireBlock {
     fn try_spreading_fire(world: &Arc<World>, pos: &BlockPos, chance: i32, age: u8) {
         let state_id = world.get_block_state_id(pos);
         let block = state_id.to_block();
-        if block.is_waterlogged(state_id) {
-            return;
-        }
-        let odds = Self::get_burn_odds(block);
-        if rand::rng().random_range(0..chance) < odds {
+        let odds = if block.is_waterlogged(state_id) {
+            0
+        } else {
+            Self::get_burn_odds(block)
+        };
+        let random = world.random();
+        if random.next_bounded_i32(chance) < odds {
             let event = crate::plugin::api::events::block::block_burn::BlockBurnEvent {
                 world: world.clone(),
                 igniting_block: &Block::FIRE,
@@ -170,8 +171,9 @@ impl FireBlock {
                 return;
             }
             let old_block = block;
-            if rand::rng().random_range(0..(age + 10) as i32) < 5 && !world.is_raining_at(pos) {
-                let new_age = (age + (rand::rng().random_range(0..5) / 4)).min(15) as u8;
+            let age = i32::from(age);
+            if random.next_bounded_i32(age + 10) < 5 && !world.is_raining_at(pos) {
+                let new_age = (age + random.next_bounded_i32(5) / 4).min(15) as u8;
                 let new_state_id = Self::get_state_with_age(world, pos, new_age);
                 world.set_block_state(pos, new_state_id, BlockFlags::NOTIFY_ALL);
             } else {
@@ -187,13 +189,14 @@ impl FireBlock {
 }
 
 impl BlockBehaviour for FireBlock {
-    fn placed(&self, args: PlacedArgs<'_>) {
+    /// Vanilla `FireBlock.onPlace` also draws a delay when only the age or the sides change.
+    fn on_state_placed(&self, args: PlacedArgs<'_>) {
         FireBlockBase::on_place(&args);
 
         args.world.schedule_block_tick(
             args.block,
             *args.position,
-            Self::get_fire_tick_delay() as u8,
+            Self::get_fire_tick_delay(args.world),
             TickPriority::Normal,
         );
     }
@@ -235,12 +238,13 @@ impl BlockBehaviour for FireBlock {
     #[expect(clippy::too_many_lines)]
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
         let (world, block, pos) = (args.world, args.block, args.position);
+        let random = world.random();
 
         // Schedule next tick first
         world.schedule_block_tick(
             block,
             *pos,
-            Self::get_fire_tick_delay() as u8,
+            Self::get_fire_tick_delay(world),
             TickPriority::Normal,
         );
 
@@ -248,7 +252,7 @@ impl BlockBehaviour for FireBlock {
             return;
         }
 
-        // Check if fire can survive
+        // Vanilla goes on with the rest of the tick when the fire can't survive.
         if !self.can_place_at(CanPlaceAtArgs {
             server: None,
             world: Some(world),
@@ -261,10 +265,8 @@ impl BlockBehaviour for FireBlock {
             place_context: None,
         }) {
             world.set_block_state(pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
-            return;
         }
 
-        let block_state = world.get_block_state(pos);
         let block_below = world.get_block(&pos.down());
 
         // Check for infiniburn blocks (depending on dimension)
@@ -281,21 +283,20 @@ impl BlockBehaviour for FireBlock {
             _ => false,
         };
 
-        let mut fire_props = FireProperties::from_state_id(block_state.id);
+        let mut fire_props = FireProperties::from_state_id(args.state_id);
         let age = fire_props.age;
 
         // Check if rain should extinguish the fire
         if !infiniburn && Self::is_near_rain(world.as_ref(), pos) {
             let rain_chance = 0.2 + (age as f32) * 0.03;
-            if rand::random::<f32>() < rain_chance {
+            if random.next_f32() < rain_chance {
                 world.set_block_state(pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
                 return;
             }
         }
 
         // Clients don't show the age, and the rest of the tick still uses the old one.
-        let random = (rand::rng().random_range(0..3) / 2) as u8;
-        let new_age = (age + random).min(15);
+        let new_age = (age + (random.next_bounded_i32(3) / 2) as u8).min(15);
         if new_age != age {
             fire_props.age = new_age;
             let new_state_id = fire_props.to_state_id(&Block::FIRE);
@@ -314,7 +315,7 @@ impl BlockBehaviour for FireBlock {
 
             // At max age, fire has a chance to extinguish if not on flammable block
             if age == 15
-                && rand::rng().random_range(0..4) == 0
+                && random.next_bounded_i32(4) == 0
                 && !Self::is_flammable(world.get_block_state_id(&pos.down()))
             {
                 world.set_block_state(pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
@@ -364,11 +365,11 @@ impl BlockBehaviour for FireBlock {
                             }
 
                             if odds > 0
-                                && rand::rng().random_range(0..rate) <= odds
+                                && random.next_bounded_i32(rate) <= odds
                                 && !Self::is_near_rain(world.as_ref(), &offset_pos)
                             {
                                 let spread_age =
-                                    (age + rand::rng().random_range(0..5) / 4).min(15) as u8;
+                                    (age + (random.next_bounded_i32(5) / 4) as u8).min(15);
                                 let new_state_id =
                                     Self::get_state_with_age(world, &offset_pos, spread_age);
 

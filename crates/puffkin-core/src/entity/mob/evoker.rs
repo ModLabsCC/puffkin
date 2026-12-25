@@ -6,7 +6,6 @@ use std::sync::{Arc, Weak};
 use crossbeam::atomic::AtomicCell;
 
 use puffkin_data::BlockDirection;
-use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::dye_color::DyeColor;
 use puffkin_data::entity::EntityType;
 use puffkin_data::game_event::GameEvent;
@@ -16,7 +15,6 @@ use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::ai::behavior::fleeing::{self, Flee};
@@ -112,16 +110,16 @@ impl EvokerEntity {
         {
             let goal_selector = &mob_arc.mob_entity.goals_selector;
 
+            goal_selector.add_goal(4, Box::new(LongDistancePatrolGoal::new(0.7, 0.595)));
+            goal_selector.add_goal(1, Box::new(ObtainRaidLeaderBannerGoal));
+            goal_selector.add_goal(3, Box::new(PathfindToRaidGoal::default()));
+            goal_selector.add_goal(4, Box::new(RaiderMoveThroughVillageGoal::new(1.05)));
+            goal_selector.add_goal(5, Box::new(RaiderCelebrationGoal));
             goal_selector.add_goal(0, Box::new(SwimGoal::default()));
             goal_selector.add_goal(1, Box::new(EvokerCastingSpellGoal::new(mob_weak.clone())));
-            goal_selector.add_goal(1, Box::new(ObtainRaidLeaderBannerGoal));
             fleeing::apply(goal_selector, EVOKER_FLEES);
-            goal_selector.add_goal(3, Box::new(PathfindToRaidGoal::default()));
             goal_selector.add_goal(4, Box::new(EvokerSummonSpellGoal::new(mob_weak.clone())));
-            goal_selector.add_goal(4, Box::new(RaiderMoveThroughVillageGoal::new(1.05)));
-            goal_selector.add_goal(4, Box::new(LongDistancePatrolGoal::new(0.7, 0.595)));
             goal_selector.add_goal(5, Box::new(EvokerAttackSpellGoal::new(mob_weak.clone())));
-            goal_selector.add_goal(5, Box::new(RaiderCelebrationGoal));
             goal_selector.add_goal(6, Box::new(EvokerWololoSpellGoal::new(mob_weak)));
             goal_selector.add_goal(8, Box::new(WanderAroundGoal::new(0.6)));
             goal_selector.add_goal(
@@ -205,23 +203,7 @@ impl Mob for EvokerEntity {
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.set_can_join_raid(true);
-        if !matches!(
-            reason,
-            EntitySpawnReason::Patrol | EntitySpawnReason::Event | EntitySpawnReason::Structure
-        ) && self.get_random().random::<f32>() < 0.06
-            && self.can_be_leader()
-        {
-            self.set_patrol_leader(true);
-        }
-        if self.is_patrol_leader() {
-            self.mob_entity.set_item_slot_and_drop_when_killed(
-                &EquipmentSlot::HEAD,
-                raider::create_ominous_banner(),
-            );
-        }
-        if reason == EntitySpawnReason::Patrol {
-            self.set_patrolling(true);
-        }
+        self.finalize_patrol_spawn(reason);
         self.default_finalize_spawn(world, group_data)
     }
 
@@ -624,7 +606,7 @@ impl Goal for EvokerSummonSpellGoal {
                     && vex_targeting.test(&world, Some(evoker.as_ref()), e.as_ref())
             })
             .count();
-        (mob.get_random().random_range(0..8) + 1) as usize > vex_count
+        (mob.get_random().next_bounded_i32(8) + 1) as usize > vex_count
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
@@ -664,11 +646,11 @@ impl Goal for EvokerSummonSpellGoal {
 
         for _ in 0..3 {
             let (dx, dz, life_ticks) = {
-                let mut rng = mob.get_random();
+                let random = mob.get_random();
                 (
-                    rng.random_range(0..5) - 2,
-                    rng.random_range(0..5) - 2,
-                    20 * (30 + rng.random_range(0..90)),
+                    random.next_bounded_i32(5) - 2,
+                    random.next_bounded_i32(5) - 2,
+                    20 * (30 + random.next_bounded_i32(90)),
                 )
             };
             let spawn_block = BlockPos(Vector3::new(
@@ -761,11 +743,9 @@ impl Goal for EvokerWololoSpellGoal {
             })
             .collect();
 
-        if blue_sheep.is_empty() {
+        let Some(&picked) = mob.get_random().choose(&blue_sheep) else {
             return false;
-        }
-
-        let picked = blue_sheep[mob.get_random().random_range(0..blue_sheep.len())];
+        };
         evoker.wololo_target_id.store(Some(picked));
         true
     }

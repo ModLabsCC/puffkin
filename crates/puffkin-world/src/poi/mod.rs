@@ -10,7 +10,7 @@ use puffkin_data::poi_type::PoiType;
 use puffkin_data::tag::{PointOfInterestType, Taggable};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::seq::SliceRandom;
+use puffkin_util::random::RandomSource;
 use serde::{Deserialize, Serialize};
 
 mod record;
@@ -721,17 +721,17 @@ impl PoiStorage {
         self.acquire_ticket(&record.pos).then_some(record.pos)
     }
 
-    pub fn get_random<R: rand::Rng + ?Sized>(
+    pub fn get_random(
         &mut self,
         predicate: &dyn Fn(PoiType) -> bool,
         filter: &dyn Fn(BlockPos) -> bool,
         occupancy: Occupancy,
         center: BlockPos,
         radius: i32,
-        rng: &mut R,
+        random: &RandomSource,
     ) -> Option<BlockPos> {
         let mut records = self.get_records_in_range(predicate, center, radius, occupancy);
-        records.shuffle(rng);
+        random.shuffle(&mut records);
         records
             .into_iter()
             .find(|record| filter(record.pos))

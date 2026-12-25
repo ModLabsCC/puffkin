@@ -4,7 +4,6 @@ use crate::world::World;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 pub struct RandomFloatAroundGoal {
     pub distance_to_blocks: i32,
@@ -30,10 +29,10 @@ impl RandomFloatAroundGoal {
     }
 
     fn choose_random_position(center: Vector3<f64>, mob: &dyn Mob) -> Vector3<f64> {
-        let mut rng = mob.get_random();
-        let target_x = center.x + f64::from(rng.random::<f32>() * 2.0 - 1.0) * 16.0;
-        let target_y = center.y + f64::from(rng.random::<f32>() * 2.0 - 1.0) * 16.0;
-        let target_z = center.z + f64::from(rng.random::<f32>() * 2.0 - 1.0) * 16.0;
+        let random = mob.get_random();
+        let target_x = center.x + f64::from(random.next_f32() * 2.0 - 1.0) * 16.0;
+        let target_y = center.y + f64::from(random.next_f32() * 2.0 - 1.0) * 16.0;
+        let target_z = center.z + f64::from(random.next_f32() * 2.0 - 1.0) * 16.0;
         Vector3::new(target_x, target_y, target_z)
     }
 

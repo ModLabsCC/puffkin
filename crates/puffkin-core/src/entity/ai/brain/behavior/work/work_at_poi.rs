@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use super::super::super::BrainTick;
 use super::super::super::memory::position_tracker::{BlockPosTracker, PositionTracker};
@@ -56,7 +55,7 @@ impl Behavior for WorkAtPoi {
         if tick.time - self.last_check < CHECK_COOLDOWN {
             return false;
         }
-        if tick.mob.get_random().random_range(0..2) != 0 {
+        if tick.world.random().next_bounded_i32(2) != 0 {
             return false;
         }
         self.last_check = tick.time;

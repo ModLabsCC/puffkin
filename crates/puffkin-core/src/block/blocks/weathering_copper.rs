@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
 use puffkin_data::block_properties::{
-    ChestLikeProperties, ChestType, CopperGolemPose, CopperGolemStatueLikeProperties,
-    DoubleBlockHalf, EnumVariants, HorizontalFacing, MangroveRootsLikeProperties,
-    OakDoorLikeProperties,
+    ChestLikeProperties, ChestType, CopperGolemPose, CopperGolemStatueLikeProperties, EnumVariants,
+    HorizontalFacing, MangroveRootsLikeProperties,
 };
 use puffkin_data::block_transformer::{get_next_weathering, get_previous_weathering};
 use puffkin_data::entity::EntityType;
@@ -267,8 +266,6 @@ pub fn scan_neighbor_oxidation_levels(
 
 /// Executes a random tick change-over-time attempt on a weathering copper block using vanilla's probability formula.
 pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) {
-    use rand::RngExt;
-
     let Some(current_age) = get_weather_state(block) else {
         return;
     };
@@ -276,7 +273,7 @@ pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) 
         return;
     };
 
-    if rand::rng().random::<f32>() >= BASE_DEGRADATION_CHANCE {
+    if world.random().next_f32() >= BASE_DEGRADATION_CHANCE {
         return;
     }
 
@@ -289,7 +286,7 @@ pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) 
     let ratio = (higher_age_count + 1) as f32 / (higher_age_count + same_age_count + 1) as f32;
     let chance = ratio * ratio * get_chance_modifier(current_age);
 
-    if rand::rng().random::<f32>() >= chance {
+    if world.random().next_f32() >= chance {
         return;
     }
 
@@ -298,19 +295,8 @@ pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) 
 
     world.set_block_state(position, new_state_id, BlockFlags::NOTIFY_ALL);
 
-    if block.has_tag(&puffkin_data::tag::Block::MINECRAFT_DOORS) {
-        let door_props = OakDoorLikeProperties::from_state_id(current_state_id);
-        if door_props.half == DoubleBlockHalf::Lower {
-            let top_pos = position.up();
-            let (top_block, top_state_id) = world.get_block_and_state_id(&top_pos);
-            if top_block == block {
-                let top_new_state_id = next_block.with_properties_of(top_block, top_state_id);
-                world.set_block_state(&top_pos, top_new_state_id, BlockFlags::NOTIFY_ALL);
-            }
-        }
-    }
     // Chest: update right companion chest if double chest
-    else if block == &Block::COPPER_CHEST
+    if block == &Block::COPPER_CHEST
         || block == &Block::EXPOSED_COPPER_CHEST
         || block == &Block::WEATHERED_COPPER_CHEST
     {
@@ -520,7 +506,7 @@ impl BlockBehaviour for CopperGolemStatueBlock {
                 args.world.spawn_entity(golem);
 
                 if args.player.gamemode.load() != GameMode::Creative {
-                    let _ = args.item_stack.damage_item(1);
+                    let _ = args.item_stack.damage_item(1, args.world.random());
                 }
                 return BlockActionResult::Success;
             }

@@ -27,7 +27,6 @@ use puffkin_protocol::java::client::play::MinecartStep;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::block::BlockStateCodec;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::projectile::abstract_arrow::is_abstract_arrow;
@@ -446,8 +445,8 @@ impl AbstractMinecart {
         {
             if !minecart.is_primed() {
                 minecart.prime_fuse(entity);
-                let mut rng = rand::rng();
-                minecart.set_fuse(rng.random_range(0..20) + rng.random_range(0..20));
+                let random = &entity.random;
+                minecart.set_fuse(random.next_bounded_i32(20) + random.next_bounded_i32(20));
             }
             return;
         }

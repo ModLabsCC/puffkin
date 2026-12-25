@@ -10,7 +10,6 @@ use puffkin_data::{Block, BlockDirection, BlockStateId};
 use puffkin_macros::puffkin_block;
 use puffkin_util::{gamemode::GameMode, math::position::BlockPos};
 use puffkin_world::{chunk::io::Dirtiable, tick::TickPriority, world::BlockFlags};
-use rand::RngExt;
 
 use crate::block::entities::{BlockEntity, creaking_heart::CreakingHeartBlockEntity};
 use crate::block::{
@@ -179,9 +178,13 @@ impl CreakingHeartBlock {
             player.gamemode.load(),
             GameMode::Creative | GameMode::Spectator
         ) && CreakingHeartLikeProperties::from_state_id(state).natural
-            && world.level_info.load().game_rules.block_drops
         {
-            rand::rng().random_range(20..=24)
+            let experience = world.random().next_inbetween_i32(20, 24) as u32;
+            if world.level_info.load().game_rules.block_drops {
+                experience
+            } else {
+                0
+            }
         } else {
             0
         }

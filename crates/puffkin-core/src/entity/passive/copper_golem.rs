@@ -19,7 +19,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::{GameMode, Hand};
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::block::blocks::chests;
@@ -47,8 +46,8 @@ pub(crate) mod ai;
 pub const EQUIPMENT_SLOT_ANTENNA: EquipmentSlot = EquipmentSlot::SADDLE;
 pub const IGNORE_WEATHERING_TICK: i64 = -2;
 pub const UNSET_WEATHERING_TICK: i64 = -1;
-pub const WEATHERING_TICK_FROM: i64 = 504_000;
-pub const WEATHERING_TICK_TO: i64 = 552_000;
+pub const WEATHERING_TICK_FROM: i32 = 504_000;
+pub const WEATHERING_TICK_TO: i32 = 552_000;
 pub const TURN_TO_STATUE_CHANCE: f32 = 0.0058;
 pub const SPAWN_COOLDOWN_MIN: i32 = 60;
 pub const SPAWN_COOLDOWN_MAX: i32 = 100;
@@ -126,10 +125,11 @@ impl CopperGolemEntity {
             last_lightning_bolt_uuid: Mutex::new(None),
         };
         let mob_arc = Arc::new(golem);
-        let initial_cooldown = mob_arc
-            .get_random()
-            .random_range(SPAWN_COOLDOWN_MIN..SPAWN_COOLDOWN_MAX);
         mob_arc.mob_entity.with_brain(mob_arc.as_ref(), |brain| {
+            // Drawn here: vanilla makes the brain first.
+            let initial_cooldown = mob_arc
+                .get_random()
+                .next_inbetween_i32_exclusive(SPAWN_COOLDOWN_MIN, SPAWN_COOLDOWN_MAX);
             brain.set(types::TRANSPORT_ITEMS_COOLDOWN_TICKS, initial_cooldown);
         });
 
@@ -241,11 +241,11 @@ impl CopperGolemEntity {
         let game_time = world.get_world_age();
 
         if next_tick == UNSET_WEATHERING_TICK {
-            let delay = self
-                .get_random()
-                .random_range(WEATHERING_TICK_FROM..=WEATHERING_TICK_TO);
+            let delay = world
+                .random()
+                .next_inbetween_i32(WEATHERING_TICK_FROM, WEATHERING_TICK_TO);
             self.next_weathering_tick
-                .store(game_time + delay, Ordering::Relaxed);
+                .store(game_time + i64::from(delay), Ordering::Relaxed);
             return;
         }
 
@@ -258,9 +258,11 @@ impl CopperGolemEntity {
                 0
             } else {
                 next_tick
-                    + self
-                        .get_random()
-                        .random_range(WEATHERING_TICK_FROM..=WEATHERING_TICK_TO)
+                    + i64::from(
+                        world
+                            .random()
+                            .next_inbetween_i32(WEATHERING_TICK_FROM, WEATHERING_TICK_TO),
+                    )
             };
             self.next_weathering_tick.store(new_next, Ordering::Relaxed);
         }
@@ -272,14 +274,13 @@ impl CopperGolemEntity {
 
     fn can_turn_to_statue(&self, world: &crate::world::World) -> bool {
         let pos = self.get_entity().block_pos.load();
-        world.get_block_state(&pos).is_air()
-            && self.get_random().random::<f32>() <= TURN_TO_STATUE_CHANCE
+        world.get_block_state(&pos).is_air() && world.random().next_f32() <= TURN_TO_STATUE_CHANCE
     }
 
     fn turn_to_statue(&self, world: &Arc<crate::world::World>) {
         let entity = self.get_entity();
         let pos = entity.block_pos.load();
-        let pose_idx = self.get_random().random_range(0..STATUE_POSES.len());
+        let pose_idx = self.get_random().next_index(STATUE_POSES.len());
         let mut props =
             CopperGolemStatueLikeProperties::default(&Block::OXIDIZED_COPPER_GOLEM_STATUE);
         props.copper_golem_pose = STATUE_POSES[pose_idx];

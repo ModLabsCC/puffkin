@@ -33,7 +33,7 @@ impl FurnaceMinecart {
         );
     }
 
-    /// Vanilla `MinecartFurnace.tick` after `super.tick()`. Smoke is client side.
+    /// Vanilla `MinecartFurnace.tick` after `super.tick()`.
     pub(super) fn tick(&self, entity: &Entity) {
         let mut fuel = self.fuel.load(Ordering::Relaxed);
         if fuel > 0 {
@@ -44,6 +44,10 @@ impl FurnaceMinecart {
             self.push.store(Vector3::new(0.0, 0.0, 0.0));
         }
         Self::set_has_fuel(entity, fuel > 0);
+        if fuel > 0 {
+            // Decides on the smoke, which only the client shows
+            entity.random.skip(1);
+        }
     }
 
     /// Vanilla `MinecartFurnace.applyNaturalSlowdown` before `super`.

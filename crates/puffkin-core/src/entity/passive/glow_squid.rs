@@ -8,7 +8,6 @@ use puffkin_data::{
     sound::{Sound, SoundCategory},
 };
 use puffkin_nbt::compound::NbtCompound;
-use rand::RngExt;
 
 use super::{
     ageable_water_creature::AgeableWaterCreature,
@@ -64,13 +63,8 @@ impl Mob for GlowSquidEntity {
         if dark_ticks > 0 {
             self.set_dark_ticks(dark_ticks - 1);
         }
-        // The server discards GLOW particles but still draws their coordinates.
-        let mut rng = self.get_random();
-        let _ = (
-            rng.random::<f64>(),
-            rng.random::<f64>(),
-            rng.random::<f64>(),
-        );
+        // The coordinates of a glow particle, which only the client shows
+        self.get_random().skip(6);
     }
 
     fn mob_init_data_tracker(&self) {

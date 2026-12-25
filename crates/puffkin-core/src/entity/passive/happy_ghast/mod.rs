@@ -73,6 +73,7 @@ impl HappyGhastEntity {
             self_weak: weak.clone(),
         });
 
+        mob_arc.mob_entity.with_brain(mob_arc.as_ref(), |_| {});
         if mob_arc.is_baby() {
             mob_arc.baby_ghast_setup();
         } else {

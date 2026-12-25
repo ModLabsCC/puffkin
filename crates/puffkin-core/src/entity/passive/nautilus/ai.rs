@@ -4,7 +4,6 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::environment_attribute::Activity;
 use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
-use rand::RngExt;
 
 use crate::entity::EntityBase;
 use crate::entity::ageable::AgeableMob;
@@ -69,9 +68,10 @@ pub fn attack_target_conditions() -> TargetPredicate {
 }
 
 pub fn init_memories(mob: &dyn Mob) {
-    let cooldown = mob
-        .get_random()
-        .random_range(TIME_BETWEEN_NON_PLAYER_ATTACKS_MIN..=TIME_BETWEEN_NON_PLAYER_ATTACKS_MAX);
+    let cooldown = mob.get_entity().world.load().random().next_inbetween_i32(
+        TIME_BETWEEN_NON_PLAYER_ATTACKS_MIN,
+        TIME_BETWEEN_NON_PLAYER_ATTACKS_MAX,
+    );
     mob.get_mob_entity().with_brain(mob, |brain| {
         brain.set(types::ATTACK_TARGET_COOLDOWN, cooldown);
     });
@@ -184,11 +184,13 @@ fn find_nearest_valid_attack_target_mut(tick: &mut BrainTick<'_>) -> Option<Arc<
         return None;
     }
 
-    let mut rng = mob.get_random();
-    let cooldown =
-        rng.random_range(TIME_BETWEEN_NON_PLAYER_ATTACKS_MIN..=TIME_BETWEEN_NON_PLAYER_ATTACKS_MAX);
+    let random = tick.world.random();
+    let cooldown = random.next_inbetween_i32(
+        TIME_BETWEEN_NON_PLAYER_ATTACKS_MIN,
+        TIME_BETWEEN_NON_PLAYER_ATTACKS_MAX,
+    );
     tick.state.set(types::ATTACK_TARGET_COOLDOWN, cooldown);
-    if rng.random::<f32>() < 0.5 {
+    if random.next_f32() < 0.5 {
         return None;
     }
 

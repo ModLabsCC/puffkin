@@ -8,10 +8,7 @@ use crate::entity::EntityBase;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, tag};
 use puffkin_macros::puffkin_block;
-use puffkin_util::{
-    math::position::BlockPos,
-    random::{RandomImpl, get_seed, legacy_rand::LegacyRand},
-};
+use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 type SeaPickleProperties = puffkin_data::block_properties::SeaPickleLikeProperties;
@@ -33,7 +30,7 @@ impl BlockBehaviour for SeaPickleBlock {
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
-        let mut random = LegacyRand::from_seed(get_seed());
+        let random = args.world.random();
         let mut z_span = 1;
         let x_start = args.position.0.x - 2;
         let mut z_offset = 0;

@@ -11,7 +11,6 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::world::WorldEvent;
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 const GRAVITY: f64 = 0.07;
 const WATER_COLOR: i32 = -13_083_194; // 0xFF385DC6
@@ -94,9 +93,8 @@ impl EntityBase for ExperienceBottleEntity {
             world.sync_world_event(WorldEvent::SoundSpellPotionSplash, block_pos, 0);
         }
 
-        let mut rng = rand::rng();
-        let xp_count = 3 + rng.random_range(0..5) + rng.random_range(0..5);
-        ExperienceOrbEntity::spawn(&world, hit_pos, xp_count);
+        let xp_count = 3 + entity.random.next_bounded_i32(5) + entity.random.next_bounded_i32(5);
+        ExperienceOrbEntity::spawn(&world, hit_pos, xp_count as u32);
     }
 
     fn cast_any(&self) -> &dyn std::any::Any {

@@ -15,7 +15,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{approach, approach_degrees, degrees_difference_abs, wrap_degrees};
 use puffkin_world::chunk::ChunkHeightmapType;
-use rand::RngExt;
 
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::ai::control::move_control::MoveControl;
@@ -408,7 +407,7 @@ impl PhantomAttackStrategyGoal {
             .get_entity()
             .block_pos
             .load()
-            .up_height(20 + phantom.get_random().random_range(0..20));
+            .up_height(20 + phantom.get_random().next_bounded_i32(20));
         let sea_level = phantom.get_entity().world.load().sea_level;
         if anchor.0.y < sea_level {
             anchor.0.y = sea_level + 1;
@@ -446,7 +445,7 @@ impl Goal for PhantomAttackStrategyGoal {
         let height =
             world.get_heightmap_height(ChunkHeightmapType::MotionBlocking, anchor.0.x, anchor.0.z)
                 + 1;
-        let rise = 10 + phantom.get_random().random_range(0..20);
+        let rise = 10 + phantom.get_random().next_bounded_i32(20);
         phantom
             .anchor_point
             .store(Some(BlockPos::new(anchor.0.x, height + rise, anchor.0.z)));
@@ -465,10 +464,9 @@ impl Goal for PhantomAttackStrategyGoal {
         }
         phantom.set_attack_phase(AttackPhase::Swoop);
         Self::set_anchor_above_target(phantom);
-        let mut rng = phantom.get_random();
-        let delay = (8 + rng.random_range(0..4)) * 20;
-        let pitch = rng.random::<f32>().mul_add(0.1, 0.95);
-        drop(rng);
+        let random = phantom.get_random();
+        let delay = (8 + random.next_bounded_i32(4)) * 20;
+        let pitch = 0.95 + random.next_f32() * 0.1;
         self.next_sweep_tick = self.get_tick_count(delay);
         phantom.play_entity_sound(Sound::EntityPhantomSwoop, SWOOP_SOUND_VOLUME, pitch);
     }
@@ -511,11 +509,10 @@ impl Goal for PhantomCircleAroundAnchorGoal {
         let Some(phantom) = as_phantom(mob) else {
             return;
         };
-        let mut rng = phantom.get_random();
-        self.distance = rng.random::<f32>().mul_add(10.0, 5.0);
-        self.height = rng.random::<f32>().mul_add(9.0, -4.0);
-        self.clockwise = if rng.random::<bool>() { 1.0 } else { -1.0 };
-        drop(rng);
+        let random = phantom.get_random();
+        self.distance = 5.0 + random.next_f32() * 10.0;
+        self.height = -4.0 + random.next_f32() * 9.0;
+        self.clockwise = if random.next_bool() { 1.0 } else { -1.0 };
         self.select_next(phantom);
     }
 
@@ -523,23 +520,20 @@ impl Goal for PhantomCircleAroundAnchorGoal {
         let Some(phantom) = as_phantom(mob) else {
             return;
         };
-        {
-            let mut rng = phantom.get_random();
-            if rng.random_range(0..self.get_tick_count(350)) == 0 {
-                self.height = rng.random::<f32>().mul_add(9.0, -4.0);
+        let random = phantom.get_random();
+        if random.next_bounded_i32(self.get_tick_count(350)) == 0 {
+            self.height = -4.0 + random.next_f32() * 9.0;
+        }
+        if random.next_bounded_i32(self.get_tick_count(250)) == 0 {
+            self.distance += 1.0;
+            if self.distance > 15.0 {
+                self.distance = 5.0;
+                self.clockwise = -self.clockwise;
             }
-            if rng.random_range(0..self.get_tick_count(250)) == 0 {
-                self.distance += 1.0;
-                if self.distance > 15.0 {
-                    self.distance = 5.0;
-                    self.clockwise = -self.clockwise;
-                }
-            }
-            if rng.random_range(0..self.get_tick_count(450)) == 0 {
-                self.angle = rng.random::<f32>() * 2.0 * PI;
-                drop(rng);
-                self.select_next(phantom);
-            }
+        }
+        if random.next_bounded_i32(self.get_tick_count(450)) == 0 {
+            self.angle = random.next_f32() * 2.0 * PI;
+            self.select_next(phantom);
         }
 
         let entity = phantom.get_entity();

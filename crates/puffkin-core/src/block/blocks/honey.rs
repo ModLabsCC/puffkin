@@ -5,7 +5,6 @@ use puffkin_macros::puffkin_block;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use crate::block::{BlockBehaviour, OnEntityCollisionArgs, OnLandedUponArgs, PathComputationType};
 use crate::entity::EntityBase;
@@ -25,7 +24,7 @@ const SHAPE_HALF_WIDTH: f64 = 0.4375;
 const GRAVITY: f64 = 0.08;
 const DRAG: f64 = 0.98f32 as f64;
 /// Vanilla rolls `nextInt(5) == 0` for each slide sound and particle event.
-const SLIDE_EFFECT_CHANCE: u32 = 5;
+const SLIDE_EFFECT_CHANCE: i32 = 5;
 
 #[puffkin_block("minecraft:honey_block")]
 pub struct HoneyBlock;
@@ -106,15 +105,15 @@ impl HoneyBlock {
         if !Self::does_entity_do_honey_block_slide_effects(entity) {
             return;
         }
-        let mut rng = rand::rng();
-        if rng.random_range(0..SLIDE_EFFECT_CHANCE) == 0 {
+        let world = entity.get_entity().world.load();
+        let random = world.random();
+        if random.next_bounded_i32(SLIDE_EFFECT_CHANCE) == 0 {
             entity.play_entity_sound(Sound::BlockHoneyBlockSlide, 1.0, 1.0);
         }
-        if rng.random_range(0..SLIDE_EFFECT_CHANCE) == 0 {
-            let base = entity.get_entity();
+        if random.next_bounded_i32(SLIDE_EFFECT_CHANCE) == 0 {
             // Bedrock has no honey slide actor event.
-            base.world.load().send_entity_status(
-                base,
+            world.send_entity_status(
+                entity.get_entity(),
                 EntityStatus::HoneySlide,
                 ActorEventID::None,
             );

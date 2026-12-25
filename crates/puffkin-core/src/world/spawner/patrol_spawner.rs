@@ -7,7 +7,6 @@ use puffkin_data::fluid::Fluid;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::chunk::ChunkHeightmapType;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::EntityBase;
@@ -35,19 +34,19 @@ impl PatrolSpawner {
         if !spawn_enemies || !world.level_info.load().game_rules.spawn_patrols {
             return;
         }
-        let mut rng = rand::rng();
+        let random = world.random();
         if self.next_tick.fetch_sub(1, Relaxed) - 1 > 0 {
             return;
         }
         self.next_tick.fetch_add(
-            BASE_COOLDOWN_TICKS + rng.random_range(0..EXTRA_COOLDOWN_TICKS),
+            BASE_COOLDOWN_TICKS + random.next_bounded_i32(EXTRA_COOLDOWN_TICKS),
             Relaxed,
         );
 
         if !world.is_bright_outside() {
             return;
         }
-        if rng.random_range(0..5) != 0 {
+        if random.next_bounded_i32(5) != 0 {
             return;
         }
 
@@ -55,7 +54,7 @@ impl PatrolSpawner {
         if players.is_empty() {
             return;
         }
-        let player = &players[rng.random_range(0..players.len())];
+        let player = &players[random.next_index(players.len())];
         if player.is_spectator() {
             return;
         }
@@ -64,10 +63,10 @@ impl PatrolSpawner {
             return;
         }
 
-        let dx = (SPAWN_OFFSET_MIN + rng.random_range(0..SPAWN_OFFSET_RANGE))
-            * if rng.random::<bool>() { -1 } else { 1 };
-        let dz = (SPAWN_OFFSET_MIN + rng.random_range(0..SPAWN_OFFSET_RANGE))
-            * if rng.random::<bool>() { -1 } else { 1 };
+        let dx = (SPAWN_OFFSET_MIN + random.next_bounded_i32(SPAWN_OFFSET_RANGE))
+            * if random.next_bool() { -1 } else { 1 };
+        let dz = (SPAWN_OFFSET_MIN + random.next_bounded_i32(SPAWN_OFFSET_RANGE))
+            * if random.next_bool() { -1 } else { 1 };
         let mut x = player_pos.0.x.saturating_add(dx);
         let mut z = player_pos.0.z.saturating_add(dz);
 
@@ -103,8 +102,8 @@ impl PatrolSpawner {
             } else {
                 Self::spawn_patrol_member(world, spawn_block, false, &mut leader_target);
             }
-            x += rng.random_range(0..5) - rng.random_range(0..5);
-            z += rng.random_range(0..5) - rng.random_range(0..5);
+            x += random.next_bounded_i32(5) - random.next_bounded_i32(5);
+            z += random.next_bounded_i32(5) - random.next_bounded_i32(5);
         }
     }
 
@@ -126,16 +125,11 @@ impl PatrolSpawner {
         ) {
             return false;
         }
-        let is_thundering = world
-            .weather
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .thundering;
         if !check_spawn_rules(
             &EntityType::PILLAGER,
             world.as_ref(),
             &pos,
-            is_thundering,
+            world.is_thundering(),
             EntitySpawnReason::Patrol,
         ) {
             return false;

@@ -1,4 +1,4 @@
-use rand::Rng;
+use puffkin_util::random::RandomSource;
 
 use super::super::BrainTick;
 use super::super::memory::{MemoryModuleId, MemoryStatus};
@@ -60,9 +60,9 @@ impl GateBehavior {
         }
     }
 
-    pub fn pick_order<R: Rng>(&mut self, rng: &mut R) {
+    fn pick_order(&mut self, source: impl FnOnce() -> RandomSource) {
         if self.order_policy == OrderPolicy::Shuffled {
-            self.behaviors.shuffle(rng);
+            self.behaviors.shuffle(source);
         }
     }
 }
@@ -81,8 +81,7 @@ impl BehaviorControl for GateBehavior {
             return false;
         }
         self.status = Status::Running;
-        let mut rng = tick.mob.get_random();
-        self.pick_order(&mut rng);
+        self.pick_order(|| tick.world.random.separate());
         for behavior in self.behaviors.iter_mut() {
             if behavior.status() == Status::Stopped
                 && behavior.try_start(tick)
@@ -154,8 +153,6 @@ pub fn run_one_with_conditions(
 
 #[cfg(test)]
 mod tests {
-    use rand::{SeedableRng, rngs::StdRng};
-
     use super::super::super::memory::types;
     use super::super::OneShot;
     use super::*;
@@ -206,9 +203,8 @@ mod tests {
             RunningPolicy::RunOne,
             vec![named("a"), named("b"), named("c")],
         );
-        let mut rng = StdRng::seed_from_u64(3);
         for _ in 0..8 {
-            gate.pick_order(&mut rng);
+            gate.pick_order(RandomSource::default);
             assert_eq!(names(&gate), ["a", "b", "c"]);
         }
     }
@@ -216,10 +212,9 @@ mod tests {
     #[test]
     fn shuffled_gates_permute_without_losing_entries() {
         let mut gate = run_one(vec![named("a"), named("b"), named("c")]);
-        let mut rng = StdRng::seed_from_u64(3);
         let mut permuted = false;
         for _ in 0..32 {
-            gate.pick_order(&mut rng);
+            gate.pick_order(RandomSource::default);
             let mut order = names(&gate);
             permuted |= order != ["a", "b", "c"];
             order.sort();

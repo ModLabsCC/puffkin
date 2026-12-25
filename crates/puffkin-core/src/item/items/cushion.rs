@@ -98,6 +98,8 @@ impl ItemBehaviour for CushionItem {
         let (player_yaw, _) = player.rotation();
         let rotation = ((wrap_degrees(player_yaw) + 45.0) / 90.0).floor() * 90.0;
         let entity = Entity::new(world.clone(), bottom_center, &EntityType::CUSHION);
+        // The yaw `EntityType.create` rolls before it is replaced.
+        world.random().skip(1);
         entity.set_rotation(rotation, 0.0);
 
         let pos = entity.pos.load();

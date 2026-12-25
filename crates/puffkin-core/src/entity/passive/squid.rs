@@ -10,7 +10,6 @@ use puffkin_data::{
 };
 use puffkin_protocol::bedrock::server::ActorEventID;
 use puffkin_util::math::{cos, sin, vector3::Vector3};
-use rand::RngExt;
 
 use super::ageable_water_creature::AgeableWaterCreature;
 use crate::entity::{
@@ -51,12 +50,11 @@ impl SquidData {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .set_pathfinding_malus(PathType::Water, 0.0);
+        let random = &mob.living_entity.entity.random;
         let data = Arc::new(Self {
             movement_vector: AtomicCell::new(Vector3::default()),
             tentacle_movement: AtomicCell::new(0.0),
-            tentacle_speed: AtomicCell::new(
-                1.0 / (rand::rng().random::<f32>() + 1.0) * TENTACLE_SPEED_SCALE,
-            ),
+            tentacle_speed: AtomicCell::new(1.0 / (random.next_f32() + 1.0) * TENTACLE_SPEED_SCALE),
             x_body_rot: AtomicCell::new(0.0),
             x_body_rot_o: AtomicCell::new(0.0),
             y_body_rot_o: AtomicCell::new(0.0),
@@ -100,9 +98,9 @@ pub trait Squid: AgeableWaterCreature {
         let mut tentacle_movement = data.tentacle_movement.load() + data.tentacle_speed.load();
         if f64::from(tentacle_movement) > std::f64::consts::TAU {
             tentacle_movement -= std::f32::consts::TAU;
-            if self.get_random().random_range(0..10) == 0 {
+            if self.get_random().next_bounded_i32(10) == 0 {
                 data.tentacle_speed
-                    .store(1.0 / (self.get_random().random::<f32>() + 1.0) * TENTACLE_SPEED_SCALE);
+                    .store(1.0 / (self.get_random().next_f32() + 1.0) * TENTACLE_SPEED_SCALE);
             }
             entity.world.load().send_entity_status(
                 entity,
@@ -179,15 +177,15 @@ pub trait Squid: AgeableWaterCreature {
         self.make_sound(self.squirt_sound());
         let entity = self.get_entity();
         let pos = self.rotate_vector(Vector3::new(0.0, -1.0, 0.0)) + entity.pos.load();
-        let mut rng = self.get_random();
+        let random = self.get_random();
         for _ in 0..INK_PARTICLE_COUNT {
             let dir = self.rotate_vector(Vector3::new(
-                f64::from(rng.random::<f32>()) * INK_DIRECTION_SPREAD - INK_DIRECTION_SPREAD / 2.0,
+                f64::from(random.next_f32()) * INK_DIRECTION_SPREAD - INK_DIRECTION_SPREAD / 2.0,
                 -1.0,
-                f64::from(rng.random::<f32>()) * INK_DIRECTION_SPREAD - INK_DIRECTION_SPREAD / 2.0,
+                f64::from(random.next_f32()) * INK_DIRECTION_SPREAD - INK_DIRECTION_SPREAD / 2.0,
             ));
             let ink_pos_offset_scale = if self.is_baby() { 0.1f32 } else { 0.3f32 };
-            let offset = dir * f64::from(ink_pos_offset_scale + rng.random::<f32>() * 2.0);
+            let offset = dir * f64::from(ink_pos_offset_scale + random.next_f32() * 2.0);
             entity.world.load().spawn_particle(
                 pos.add_raw(0.0, 0.5, 0.0),
                 Vector3::new(offset.x as f32, offset.y as f32, offset.z as f32),
@@ -235,7 +233,7 @@ impl Goal for SquidRandomMovementGoal {
 
     fn tick(&mut self, mob: &dyn Mob) {
         let entity = mob.get_entity();
-        let mut rng = mob.get_random();
+        let random = mob.get_random();
         if mob
             .get_mob_entity()
             .living_entity
@@ -244,14 +242,14 @@ impl Goal for SquidRandomMovementGoal {
             > MAX_NO_ACTION_TIME
         {
             self.data.movement_vector.store(Vector3::default());
-        } else if rng.random_range(0..self.get_tick_count(RANDOM_MOVEMENT_INTERVAL)) == 0
+        } else if random.next_bounded_i32(self.get_tick_count(RANDOM_MOVEMENT_INTERVAL)) == 0
             || !entity.is_in_water()
             || self.data.movement_vector.load().length_squared() <= MOVEMENT_VECTOR_THRESHOLD
         {
-            let angle = rng.random::<f32>() * std::f32::consts::TAU;
+            let angle = random.next_f32() * std::f32::consts::TAU;
             self.data.movement_vector.store(Vector3::new(
                 f64::from(cos(angle) * MOVEMENT_SPEED),
-                f64::from(VERTICAL_MOVEMENT_OFFSET + rng.random::<f32>() * MOVEMENT_SPEED),
+                f64::from(VERTICAL_MOVEMENT_OFFSET + random.next_f32() * MOVEMENT_SPEED),
                 f64::from(sin(angle) * MOVEMENT_SPEED),
             ));
         }

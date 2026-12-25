@@ -16,9 +16,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::clamp_angle;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::RandomImpl;
-use puffkin_util::random::legacy_rand::LegacyRand;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -69,13 +67,15 @@ impl GoatEntity {
         navigator.set_can_float(true);
         navigator.set_pathfinding_malus(PathType::PowderSnow, -1.0);
         navigator.set_pathfinding_malus(PathType::DangerPowderSnow, -1.0);
-        Arc::new(Self {
+        let goat = Arc::new(Self {
             mob_entity,
             ageable_data: AgeableData::default(),
             is_screaming: AtomicBool::new(DEFAULT_IS_SCREAMING),
             has_left_horn: AtomicBool::new(DEFAULT_HAS_LEFT_HORN),
             has_right_horn: AtomicBool::new(DEFAULT_HAS_RIGHT_HORN),
-        })
+        });
+        goat.mob_entity.with_brain(goat.as_ref(), |_| {});
+        goat
     }
 
     #[must_use]
@@ -130,8 +130,7 @@ impl GoatEntity {
             return stack;
         }
         let seed = java_uuid_hash_code(self.get_entity().entity_uuid) as i64 as u64;
-        let mut rng = LegacyRand::from_seed(seed);
-        let idx = rng.next_bounded_i32(instruments.len() as i32) as usize;
+        let idx = RandomSource::from_seed(seed).next_index(instruments.len());
         if let Some(instrument) = instruments.get(idx) {
             stack.set_data_component(InstrumentImpl {
                 instrument: Cow::Owned(if instrument.contains(':') {
@@ -160,7 +159,7 @@ impl GoatEntity {
         } else if !has_right {
             true
         } else {
-            self.get_random().random::<bool>()
+            self.get_random().next_bool()
         };
         if drop_left {
             self.set_has_left_horn(false);
@@ -172,11 +171,11 @@ impl GoatEntity {
         let world = entity.world.load_full();
         let pos = entity.pos.load();
         let stack = self.create_horn();
-        let mut rng = self.get_random();
+        let random = self.get_random();
         let velocity = Vector3::new(
-            f64::from(rng.random_range(-0.2f32..0.2f32)),
-            f64::from(rng.random_range(0.3f32..0.7f32)),
-            f64::from(rng.random_range(-0.2f32..0.2f32)),
+            f64::from(random.next_inbetween_f32(-0.2, 0.2)),
+            f64::from(random.next_inbetween_f32(0.3, 0.7)),
+            f64::from(random.next_inbetween_f32(-0.2, 0.2)),
         );
         let item_entity_base = Entity::new(world.clone(), pos, &EntityType::ITEM);
         if world.fire_item_spawn_event(&item_entity_base, &stack) {
@@ -224,7 +223,12 @@ impl Animal for GoatEntity {
         } else {
             Sound::EntityGoatEat
         };
-        let pitch = 0.8 + self.get_random().random::<f32>() * 0.4;
+        let pitch = self
+            .get_entity()
+            .world
+            .load()
+            .random()
+            .next_inbetween_f32(0.8, 1.2);
         self.play_entity_sound(sound, 1.0, pitch);
     }
 
@@ -234,24 +238,25 @@ impl Animal for GoatEntity {
 
     fn get_breed_offspring(&self, partner: &dyn EntityBase) -> Arc<dyn EntityBase> {
         let entity = self.get_entity();
+        let world = entity.world.load_full();
+        let random = world.random();
         let offspring = Self::new(Entity::new(
-            entity.world.load_full(),
+            world.clone(),
             entity.pos.load(),
             &EntityType::GOAT,
         ));
         offspring
             .mob_entity
             .with_brain(offspring.as_ref(), |brain| {
-                ai::init_memories(brain, offspring.as_ref());
+                ai::init_memories(brain, random);
             });
-        let mut rng = self.get_random();
-        let selected_parent = if rng.random::<bool>() {
+        let selected_parent = if random.next_bool() {
             Some(self)
         } else {
             partner.cast_any().downcast_ref::<Self>()
         };
         let baby_is_screaming = selected_parent.is_some_and(Self::is_screaming)
-            || rng.random::<f64>() < GOAT_SCREAMING_CHANCE;
+            || random.next_f64() < GOAT_SCREAMING_CHANCE;
         offspring.set_screaming(baby_is_screaming);
         offspring
     }
@@ -324,17 +329,17 @@ impl Mob for GoatEntity {
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<World>,
+        world: &Arc<World>,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let mut rng = self.get_random();
+        let random = world.random();
         self.mob_entity
-            .with_brain(self, |brain| ai::init_memories(brain, self));
-        self.set_screaming(rng.random::<f64>() < GOAT_SCREAMING_CHANCE);
+            .with_brain(self, |brain| ai::init_memories(brain, random));
+        self.set_screaming(random.next_f64() < GOAT_SCREAMING_CHANCE);
         self.age_boundary_reached();
-        if !self.is_baby() && rng.random::<f32>() < UNIHORN_CHANCE {
-            if rng.random::<bool>() {
+        if !self.is_baby() && random.next_f32() < UNIHORN_CHANCE {
+            if random.next_bool() {
                 self.set_has_left_horn(false);
             } else {
                 self.set_has_right_horn(false);

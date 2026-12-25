@@ -1,5 +1,4 @@
 use std::collections::VecDeque;
-use std::f64::consts::FRAC_PI_2;
 
 use puffkin_data::poi_type::PoiType;
 use puffkin_data::tag::{PointOfInterestType, Taggable};
@@ -10,7 +9,7 @@ use puffkin_world::poi::Occupancy;
 use super::{Controls, Goal};
 use crate::block::blocks::doors::DoorBlock;
 use crate::entity::ai::pathfinder::path::Path;
-use crate::entity::ai::util::{default_random_pos, land_random_pos};
+use crate::entity::ai::util::{default_random_pos, land_random_pos, random_pos::HALF_PI};
 use crate::entity::mob::Mob;
 use crate::world::World;
 
@@ -131,7 +130,7 @@ impl Goal for MoveThroughVillageGoal {
                     f64::from(poi_pos.0.y),
                     f64::from(poi_pos.0.z) + 0.5,
                 ),
-                FRAC_PI_2,
+                HALF_PI,
             ) else {
                 return false;
             };

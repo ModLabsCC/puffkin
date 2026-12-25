@@ -97,6 +97,12 @@ pub trait NeutralMob: Mob {
         DEFAULT_ANGER_DURATION
     }
 
+    fn roll_anger_duration(&self) -> i32 {
+        let duration = self.anger_duration();
+        self.get_random()
+            .next_inbetween_i32(*duration.start(), *duration.end())
+    }
+
     /// A fresh grudge against `target` for `ticks`. `None` refuses it, e.g. a cancelled plugin event.
     fn approve_grudge(&self, _target: &dyn EntityBase, ticks: i32) -> Option<i32> {
         Some(ticks)
@@ -138,7 +144,7 @@ pub trait NeutralMob: Mob {
 
     /// `start_persistent_anger_timer` with a world age the caller already read.
     fn start_persistent_anger_timer_at(&self, now: i64) {
-        let ticks = rand::random_range(self.anger_duration());
+        let ticks = self.roll_anger_duration();
         self.set_anger_end_time(now + i64::from(ticks));
     }
 
@@ -257,7 +263,7 @@ pub trait NeutralMob: Mob {
             let is_new =
                 anger_target.is_none_or(|angry_at| angry_at != target.get_entity().entity_uuid);
             if is_new {
-                let ticks = rand::random_range(self.anger_duration());
+                let ticks = self.roll_anger_duration();
                 let Some(ticks) = self.approve_grudge(target.as_ref(), ticks) else {
                     // Refused: drop the target too, else the grudge is offered again every tick.
                     self.set_mob_target(None, TargetReason::ForgotTarget);

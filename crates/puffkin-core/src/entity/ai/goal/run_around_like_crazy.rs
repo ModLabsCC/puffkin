@@ -1,6 +1,5 @@
 use puffkin_data::entity::EntityStatus;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
-use rand::RngExt;
 
 use super::{Controls, Goal};
 use crate::entity::ai::pathfinder::NavigatorGoal;
@@ -69,7 +68,7 @@ impl Goal for RunAroundLikeCrazyGoal {
     }
 
     fn tick(&mut self, mob: &dyn Mob) {
-        if mob.is_tamed() || mob.get_random().random_range(0..self.get_tick_count(50)) != 0 {
+        if mob.is_tamed() || mob.get_random().next_bounded_i32(self.get_tick_count(50)) != 0 {
             return;
         }
         let Some(horse) = mob.as_abstract_horse() else {
@@ -89,7 +88,7 @@ impl Goal for RunAroundLikeCrazyGoal {
             let temper = horse.get_temper();
             let max_temper = horse.get_max_temper();
             if max_temper > 0
-                && mob.get_random().random_range(0..max_temper) < temper
+                && mob.get_random().next_bounded_i32(max_temper) < temper
                 && mob.approve_taming(&player)
             {
                 horse.tame_with_name(&player);

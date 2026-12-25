@@ -1,4 +1,3 @@
-use rand::RngExt;
 use std::any::Any;
 use std::sync::Arc;
 
@@ -46,7 +45,7 @@ impl ItemBehaviour for ExperienceBottleItem {
             SoundCategory::Neutral,
             &pos,
             0.5,
-            0.4 / (rand::rng().random::<f32>() * 0.4 + 0.8),
+            0.4 / (world.random().next_f32() * 0.4 + 0.8),
         );
 
         let inventory = player.inventory();

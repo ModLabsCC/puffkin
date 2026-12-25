@@ -3,6 +3,7 @@ use puffkin_data::{BlockId, item_stack::ItemStack, recipes::CookingRecipe};
 use crate::block::entities::{BlockEntity, PropertyDelegate};
 pub use puffkin_inventory::ExperienceContainer;
 use puffkin_inventory::{Clearable, Inventory};
+use puffkin_util::random::RandomSource;
 
 /// `FurnaceLikeProperties::handles_block_id` also matches `REDSTONE_WALL_TORCH`, which shares the
 /// same `lit`+`facing` property layout as the cooking blocks - so it can't be used to guard
@@ -28,7 +29,7 @@ pub trait CookingBlockEntityBase:
     fn add_recipe_used(&self, recipe: &CookingRecipe);
     /// Extract and reset accumulated experience, returning the total as an integer
     /// Calculates XP from tracked recipes and clears the `recipes_used` map
-    fn extract_experience_from_recipes(&self) -> i32;
+    fn extract_experience_from_recipes(&self, random: &RandomSource) -> i32;
 
     fn get_input_item(&self) -> ItemStack;
     fn get_fuel_item(&self) -> ItemStack;
@@ -119,7 +120,10 @@ macro_rules! impl_cooking_block_entity_base {
                 *recipes.entry(recipe_id).or_insert(0) += 1;
             }
 
-            fn extract_experience_from_recipes(&self) -> i32 {
+            fn extract_experience_from_recipes(
+                &self,
+                random: &puffkin_util::random::RandomSource,
+            ) -> i32 {
                 let recipes = std::mem::take(
                     &mut *self
                         .recipes_used
@@ -133,7 +137,8 @@ macro_rules! impl_cooking_block_entity_base {
                     .filter_map(|(recipe_id, count)| {
                         let xp = puffkin_data::recipes::get_recipe_experience(recipe_id)?;
                         let reward = xp * (*count as f32);
-                        let extra = rand::random::<f32>() < reward.fract();
+                        let fraction = reward.fract();
+                        let extra = fraction != 0.0 && random.next_f32() < fraction;
                         Some(reward as i32 + i32::from(extra))
                     })
                     .sum()
@@ -271,9 +276,9 @@ macro_rules! impl_experience_container_for_cooking {
         impl $crate::block::entities::furnace_like_block_entity::ExperienceContainer
             for $struct_name
         {
-            fn extract_experience(&self) -> i32 {
+            fn extract_experience(&self, random: &puffkin_util::random::RandomSource) -> i32 {
                 // Delegate to the CookingBlockEntityBase method
-                self.extract_experience_from_recipes()
+                self.extract_experience_from_recipes(random)
             }
         }
     };

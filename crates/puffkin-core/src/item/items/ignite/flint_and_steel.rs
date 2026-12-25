@@ -53,7 +53,7 @@ impl ItemBehaviour for FlintAndSteelItem {
         }
 
         let play_sound = |pos: BlockPos| {
-            let pitch = rand::RngExt::random::<f32>(&mut rand::rng()).mul_add(0.4, 0.8);
+            let pitch = world.random().next_f32() * 0.4 + 0.8;
             world.play_sound_raw(
                 puffkin_data::sound::Sound::ItemFlintandsteelUse as u16,
                 puffkin_data::sound::SoundCategory::Players,
@@ -81,7 +81,7 @@ impl ItemBehaviour for FlintAndSteelItem {
             play_sound(pos);
         }
         if player.gamemode.load() != puffkin_util::GameMode::Creative {
-            let _ = item.damage_item(1);
+            let _ = item.damage_item(1, world.random());
         }
         BlockActionResult::Success
     }

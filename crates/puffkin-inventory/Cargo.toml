@@ -21,7 +21,6 @@ puffkin-data = { workspace = true, features = [
 puffkin-util.workspace = true
 puffkin-nbt.workspace = true
 
-rand.workspace = true
 tracing.workspace = true
 thiserror.workspace = true
 rustc-hash.workspace = true

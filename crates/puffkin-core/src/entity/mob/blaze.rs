@@ -17,13 +17,12 @@ use crate::entity::{
             move_towards_restriction::MoveTowardsRestrictionGoal, wander_around::WanderAroundGoal,
         },
         pathfinder::node::PathType,
-        util::RandomExt,
     },
     mob::{Mob, MobEntity},
 };
 
 /// Vanilla `allowedHeightOffset` start value and the center of its re-roll.
-const INITIAL_HEIGHT_OFFSET: f32 = 0.5;
+const INITIAL_HEIGHT_OFFSET: f64 = 0.5;
 
 const BLAZE_HUNTS: &[Hunt] = &[Hunt::new(2, TargetMatch::Type(&EntityType::PLAYER), true)];
 
@@ -40,7 +39,7 @@ impl BlazeEntity {
         let blaze = Self {
             entity,
             is_charged: AtomicBool::new(false),
-            allowed_height_offset: AtomicCell::new(INITIAL_HEIGHT_OFFSET),
+            allowed_height_offset: AtomicCell::new(INITIAL_HEIGHT_OFFSET as f32),
             next_height_offset_change_tick: AtomicI32::new(0),
         };
         let mob_arc = Arc::new(blaze);
@@ -136,7 +135,7 @@ impl Mob for BlazeEntity {
                 .store(100, Ordering::Relaxed);
             self.allowed_height_offset.store(
                 self.get_random()
-                    .triangle(INITIAL_HEIGHT_OFFSET.into(), 6.891) as f32,
+                    .next_triangular(INITIAL_HEIGHT_OFFSET, 6.891) as f32,
             );
         }
 

@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering::Relaxed;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{cos, sin};
-use rand::RngExt;
 
 use super::{PandaEntity, as_panda};
 use crate::entity::EntityBase;
@@ -163,8 +162,8 @@ impl Goal for PandaRollGoal {
             None => false,
             Some(true) => true,
             Some(false) => {
-                let mut rng = mob.get_random();
-                rolls_roll(panda.is_playful(), |bound| rng.random_range(0..bound))
+                let random = mob.get_random();
+                rolls_roll(panda.is_playful(), |bound| random.next_bounded_i32(bound))
             }
         }
     }

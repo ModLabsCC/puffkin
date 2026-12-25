@@ -4,10 +4,12 @@ use std::sync::atomic::Ordering;
 use crate::enchantment::EnchantmentHelper;
 use puffkin_data::damage::DamageType;
 use puffkin_data::effect::StatusEffect;
+use puffkin_data::entity::EntityType;
 
 use crate::entity::EntityBase;
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
 use crate::entity::living::LivingEntity;
+use crate::entity::mob::Mob;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::Taggable;
 use puffkin_data::world::WorldEvent;
@@ -18,6 +20,7 @@ use puffkin_data::{
 };
 use puffkin_protocol::java::client::play::CEntityVelocity;
 use puffkin_util::math::vector3::Vector3;
+use uuid::Uuid;
 
 use crate::{
     entity::{Entity, player::Player},
@@ -910,6 +913,45 @@ impl CombatTracker {
                 [victim_name],
             )
         }
+    }
+}
+
+/// The player a hit is credited to, as in `resolvePlayerResponsibleForDamage`.
+#[derive(Clone, Copy)]
+pub enum PlayerDamageCredit {
+    Retain,
+    Replace(Option<Uuid>),
+}
+
+impl PlayerDamageCredit {
+    pub fn from_attacker(attacker: Option<&dyn EntityBase>) -> Self {
+        let Some(attacker) = attacker else {
+            return Self::Retain;
+        };
+        if let Some(player) = attacker.get_player() {
+            return Self::Replace(Some(player.gameprofile.id));
+        }
+        if attacker.get_entity().entity_type == &EntityType::WOLF
+            && let Some(wolf) = attacker.get_mob().and_then(Mob::as_tamable)
+            && wolf.is_tame()
+        {
+            return Self::Replace(wolf.get_owner());
+        }
+        Self::Retain
+    }
+
+    pub fn resolves_to_player(&self, living: &LivingEntity) -> bool {
+        let player = match *self {
+            Self::Retain => living.last_hurt_by_player.load(),
+            Self::Replace(owner) => owner,
+        };
+        player.is_some_and(|uuid| {
+            let world = living.entity.world.load();
+            world.server.upgrade().map_or_else(
+                || world.get_player_by_uuid(uuid).is_some(),
+                |server| server.get_player_by_uuid(uuid).is_some(),
+            )
+        })
     }
 }
 

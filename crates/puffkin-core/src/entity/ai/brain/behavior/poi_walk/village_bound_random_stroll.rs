@@ -1,11 +1,9 @@
-use std::f64::consts::FRAC_PI_2;
-
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::poi::SectionPos;
 
 use super::super::OneShot;
 use crate::entity::ai::brain::memory::{MemoryStatus, types, walk_target::WalkTarget};
-use crate::entity::ai::util::{default_random_pos, land_random_pos};
+use crate::entity::ai::util::{default_random_pos, land_random_pos, random_pos::HALF_PI};
 use crate::world::World;
 
 const MAX_XZ_DIST: i32 = 10;
@@ -48,7 +46,7 @@ pub fn create_with_distances(speed_modifier: f32, max_xz_dist: i32, max_y_dist: 
                         max_xz_dist,
                         max_y_dist,
                         center.to_f64(),
-                        FRAC_PI_2,
+                        HALF_PI,
                         Some(&*tick.state),
                     )
                 }

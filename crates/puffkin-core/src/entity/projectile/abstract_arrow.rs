@@ -10,6 +10,7 @@ use puffkin_protocol::java::client::play::CEntityVelocity;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::signum;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 use puffkin_world::block::BlockStateCodec;
 use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 
@@ -169,7 +170,7 @@ pub fn stick_in_block<A: AbstractArrow + ?Sized>(arrow: &A, sound: Sound) {
         * f64::from(0.05f32);
     entity.set_pos(entity.pos.load() - offset);
     entity.velocity.store(Vector3::new(0.0, 0.0, 0.0));
-    arrow.play_entity_sound(sound, 1.0, hit_sound_pitch());
+    arrow.play_entity_sound(sound, 1.0, hit_sound_pitch(&entity.random));
     arrow.set_in_ground(true);
     arrow
         .flight()
@@ -180,8 +181,8 @@ pub fn stick_in_block<A: AbstractArrow + ?Sized>(arrow: &A, sound: Sound) {
 
 /// Pitch of the sound an arrow makes when it hits something.
 #[must_use]
-pub fn hit_sound_pitch() -> f32 {
-    1.2 / rand::random::<f32>().mul_add(0.2, 0.9)
+pub fn hit_sound_pitch(random: &RandomSource) -> f32 {
+    1.2 / (random.next_f32() * 0.2 + 0.9)
 }
 
 /// Removes the arrow once it lay in the ground for [`DESPAWN_TIME`] ticks.
@@ -384,10 +385,11 @@ fn start_falling<A: AbstractArrow + ?Sized>(arrow: &A) {
     let entity = arrow.get_entity();
     arrow.set_in_ground(false);
     let velocity = entity.velocity.load();
+    let random = &entity.random;
     entity.velocity.store(Vector3::new(
-        velocity.x * f64::from(rand::random::<f32>() * 0.2),
-        velocity.y * f64::from(rand::random::<f32>() * 0.2),
-        velocity.z * f64::from(rand::random::<f32>() * 0.2),
+        velocity.x * f64::from(random.next_f32() * 0.2),
+        velocity.y * f64::from(random.next_f32() * 0.2),
+        velocity.z * f64::from(random.next_f32() * 0.2),
     ));
     arrow.flight().life.store(0, Ordering::Relaxed);
 }

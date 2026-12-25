@@ -3,7 +3,6 @@ use std::sync::{Arc, atomic::Ordering};
 use puffkin_data::{
     attributes::Attributes, entity::EntityPose, environment_attribute::Activity, sound::Sound,
 };
-use puffkin_util::random::RandomImpl;
 
 use super::{EMERGE_DURATION, WardenEntity, anger::ANGRY, sonic_boom::SonicBoom};
 use crate::entity::{
@@ -267,13 +266,7 @@ fn try_to_sniff() -> OneShot {
             (types::DISTURBANCE_LOCATION.id(), ValueAbsent),
         ],
         |tick| {
-            let cooldown = 100
-                + tick
-                    .world
-                    .random
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .next_bounded_i32(101);
+            let cooldown = tick.world.random().next_inbetween_i32(100, 200);
             tick.state.set(types::IS_SNIFFING, ());
             tick.state
                 .set_with_expiry(types::SNIFF_COOLDOWN, (), i64::from(cooldown));

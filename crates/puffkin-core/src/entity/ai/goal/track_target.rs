@@ -5,7 +5,6 @@ use crate::entity::ai::target_predicate::TargetPredicate;
 use crate::entity::mob::{Mob, MobEntity};
 use crate::plugin::api::events::entity::entity_target::TargetReason;
 use puffkin_data::attributes::Attributes;
-use rand::RngExt;
 use std::sync::{Arc, Weak};
 
 const UNSET: i32 = 0;
@@ -84,7 +83,7 @@ impl TrackTargetGoal {
     }
 
     fn can_navigate_to_entity(&mut self, mob: &dyn Mob) -> bool {
-        self.check_can_navigate_cooldown = to_goal_ticks(10 + mob.get_random().random_range(0..5));
+        self.check_can_navigate_cooldown = to_goal_ticks(10 + mob.get_random().next_bounded_i32(5));
         // TODO: after implementing path
         // Path inside `can_start`, claim `TARGET` only afterwards: the selector runs
         // `can_replace_all` -> `can_start` -> claim -> `start`, so a failed path must not evict revenge.

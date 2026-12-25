@@ -115,8 +115,7 @@ pub fn trigger_gate(
     }
     OneShot::new(name, Vec::new(), move |tick| {
         if order == OrderPolicy::Shuffled {
-            let mut rng = tick.mob.get_random();
-            triggers.shuffle(&mut rng);
+            triggers.shuffle(|| tick.world.random.separate());
         }
         for trigger in triggers.iter_mut() {
             if trigger(tick) && running == RunningPolicy::RunOne {

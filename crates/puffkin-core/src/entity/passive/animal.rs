@@ -15,7 +15,6 @@ use crate::entity::{EntityBase, mob::Mob, player::Player, r#type::from_type};
 use crate::world::World;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 pub const DEFAULT_AMBIENT_SOUND_INTERVAL: i32 = 120;
 
@@ -210,7 +209,7 @@ fn find_color_mix_in_recipes(
 #[must_use]
 pub fn get_mixed_color(world: &World, color1: DyeColor, color2: DyeColor) -> DyeColor {
     find_color_mix_in_recipes(world, color1, color2).unwrap_or_else(|| {
-        if rand::rng().random::<bool>() {
+        if world.random().next_bool() {
             color1
         } else {
             color2
@@ -220,5 +219,5 @@ pub fn get_mixed_color(world: &World, color1: DyeColor, color2: DyeColor) -> Dye
 
 /// Base experience of animals and water creatures, rolled on every death.
 pub fn experience_reward<M: Mob + ?Sized>(mob: &M) -> u32 {
-    1 + mob.get_random().random_range(0..3)
+    1 + mob.get_random().next_bounded_i32(3) as u32
 }

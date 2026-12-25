@@ -18,7 +18,7 @@ use puffkin_data::sound::Sound;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::pathfinder::node::PathType;
 use crate::entity::custom_sound::CustomSound;
@@ -36,10 +36,14 @@ use crate::entity::{
 };
 use crate::world::World;
 
-const EGG_LAY_TIME: std::ops::Range<i32> = 6000..12000;
+const MIN_EGG_LAY_TIME: i32 = 6000;
 const CHICKEN_JOCKEY_EXPERIENCE_REWARD: u32 = 10;
 
 const CHICKEN_LAY_LOOT_TABLE: &str = "minecraft:gameplay/chicken_lay";
+
+fn next_egg_lay_time(random: &RandomSource) -> i32 {
+    random.next_bounded_i32(MIN_EGG_LAY_TIME) + MIN_EGG_LAY_TIME
+}
 
 /// Represents a Chicken, a passive mob that lays eggs and is immune to fall damage.
 ///
@@ -58,7 +62,7 @@ pub struct ChickenEntity {
 impl ChickenEntity {
     pub fn new(entity: Entity) -> Arc<Self> {
         let mob_entity = MobEntity::new(entity);
-        let egg_lay_time = rand::rng().random_range(EGG_LAY_TIME);
+        let egg_lay_time = next_egg_lay_time(&mob_entity.living_entity.entity.random);
         let chicken = Self {
             mob_entity,
             variant: AtomicU8::new(ChickenVariant::default().id()),
@@ -191,7 +195,7 @@ impl Animal for ChickenEntity {
             &EntityType::CHICKEN,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
-            let parent = if self.get_random().random::<bool>() {
+            let parent = if self.get_random().next_bool() {
                 self
             } else {
                 partner
@@ -249,11 +253,11 @@ impl Mob for ChickenEntity {
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let biome = world.get_biome(&self.get_entity().block_pos.load());
+        // Vanilla `VariantUtils.selectVariantToSpawn` also draws when only one variant matches.
+        world.random().skip(1);
         self.set_variant(ChickenVariant::select_for_biome(biome.registry_id));
         let sound_variants = ChickenSoundVariant::ALL;
-        self.set_sound_variant(
-            sound_variants[self.get_random().random_range(0..sound_variants.len())],
-        );
+        self.set_sound_variant(sound_variants[world.random().next_index(sound_variants.len())]);
         self.finalize_spawn_super(group_data)
     }
 
@@ -381,12 +385,12 @@ impl Mob for ChickenEntity {
             && !self.is_chicken_jockey()
             && self.egg_lay_time.fetch_sub(1, Ordering::Relaxed) <= 1
         {
-            let mut rng = self.get_random();
+            let random = self.get_random();
             if self.lay_egg() {
                 self.play_entity_sound(
                     Sound::EntityChickenEgg,
                     1.0,
-                    (rng.random::<f32>() - rng.random::<f32>()).mul_add(0.2, 1.0),
+                    (random.next_f32() - random.next_f32()) * 0.2 + 1.0,
                 );
                 entity
                     .world
@@ -394,7 +398,7 @@ impl Mob for ChickenEntity {
                     .emit_game_event(GameEvent::EntityPlace.name(), entity.pos.load());
             }
             self.egg_lay_time
-                .store(rng.random_range(EGG_LAY_TIME), Ordering::Relaxed);
+                .store(next_egg_lay_time(random), Ordering::Relaxed);
         }
     }
 

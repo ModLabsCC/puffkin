@@ -152,7 +152,7 @@ macro_rules! impl_block_entity_for_chest {
 
             fn unpack_loot_table_with(
                 &self,
-                generate: &mut dyn FnMut(String, i64) -> Vec<ItemStack>,
+                generate: &mut dyn FnMut(String, i64) -> $crate::world::loot::ContainerLoot,
             ) {
                 if $crate::world::loot::unpack_loot_into_slots(
                     &self.loot_table,
@@ -410,10 +410,6 @@ macro_rules! impl_chest_helper_methods {
             }
 
             fn play_sound(&self, world: &Arc<$crate::world::World>, open: bool) {
-                let mut rng = puffkin_util::random::xoroshiro128::Xoroshiro::from_seed(
-                    puffkin_util::random::get_seed(),
-                );
-
                 let (block, state) = world.get_block_and_state(&self.position);
                 // `ChestLikeProperties` also covers the copper chest variants, which this entity
                 // does not represent, so compare against the exact block this entity belongs to.
@@ -460,7 +456,7 @@ macro_rules! impl_chest_helper_methods {
                     puffkin_data::sound::SoundCategory::Blocks,
                     &position,
                     0.5,
-                    puffkin_util::random::RandomImpl::next_f32(&mut rng) * 0.1 + 0.9,
+                    world.random().next_f32() * 0.1 + 0.9,
                 );
                 let bedrock_sound = if open { "chest.open" } else { "chest.closed" };
                 world.play_bedrock_level_sound(bedrock_sound, &position, 0);
@@ -549,6 +545,7 @@ mod tests {
                 ItemStack::new(1, &Item::STONE),
                 ItemStack::new(1, &Item::DIRT),
             ]
+            .into()
         });
         assert_eq!(chest.get_stack(0).item.id, Item::DIAMOND.id);
         let placed: Vec<_> = (1..ChestBlockEntity::INVENTORY_SIZE)
@@ -568,7 +565,9 @@ mod tests {
                 .is_none()
         );
 
-        chest.unpack_loot_table_with(&mut |_key, _seed| vec![ItemStack::new(1, &Item::GOLD_INGOT)]);
+        chest.unpack_loot_table_with(&mut |_key, _seed| {
+            vec![ItemStack::new(1, &Item::GOLD_INGOT)].into()
+        });
         assert_eq!(chest.get_stack(0).item.id, Item::DIAMOND.id);
         assert!(
             (0..ChestBlockEntity::INVENTORY_SIZE)

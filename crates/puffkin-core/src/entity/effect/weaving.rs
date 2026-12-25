@@ -1,4 +1,5 @@
 use puffkin_data::Block;
+use puffkin_data::BlockDirection;
 use puffkin_data::damage::DamageType;
 use puffkin_data::world::WorldEvent;
 use puffkin_util::math::position::BlockPos;
@@ -22,15 +23,16 @@ impl MobEffect for WeavingMobEffect {
         }
 
         let center_pos = living.entity.block_pos.load();
-        let cobweb_count = (rand::random::<u32>() % 2 + 2) as usize; // 2 to 3 cobwebs
+        let random = &living.entity.random;
+        let cobweb_count = random.next_inbetween_i32(2, 3) as usize;
 
         let mut positions_to_transform = FxHashSet::default();
 
         // Sample up to 15 random positions in a cube of radius 1
         for _ in 0..15 {
-            let dx = (rand::random::<u32>() % 3) as i32 - 1;
-            let dy = (rand::random::<u32>() % 3) as i32 - 1;
-            let dz = (rand::random::<u32>() % 3) as i32 - 1;
+            let dx = random.next_bounded_i32(3) - 1;
+            let dy = random.next_bounded_i32(3) - 1;
+            let dz = random.next_bounded_i32(3) - 1;
 
             let target_pos = BlockPos(center_pos.0 + Vector3::new(dx, dy, dz));
             let below_pos = BlockPos(target_pos.0 + Vector3::new(0, -1, 0));
@@ -38,8 +40,8 @@ impl MobEffect for WeavingMobEffect {
             let target_state = world.get_block_state(&target_pos);
             let below_state = world.get_block_state(&below_pos);
 
-            if target_state.is_air()
-                && !below_state.is_air()
+            if target_state.replaceable()
+                && below_state.is_side_solid(BlockDirection::Up)
                 && positions_to_transform.insert(target_pos)
                 && positions_to_transform.len() >= cobweb_count
             {

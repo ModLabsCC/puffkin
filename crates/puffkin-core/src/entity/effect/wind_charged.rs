@@ -17,8 +17,7 @@ impl MobEffect for WindChargedMobEffect {
         let height = living.entity.height();
         let center = Vector3::new(pos.x, pos.y + f64::from(height) / 2.0, pos.z);
 
-        // gustStrength = 3.0 + random * 2.0
-        let gust_strength = 3.0 + rand::random::<f32>() * 2.0;
+        let gust_strength = 3.0 + living.entity.random.next_f32() * 2.0;
 
         let explosion = Explosion::new(
             gust_strength,

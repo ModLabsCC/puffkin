@@ -6,7 +6,6 @@ use puffkin_util::{
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
 };
 use puffkin_world::chunk::ChunkHeightmapType;
-use rand::RngExt;
 use tracing::{error, warn};
 
 use crate::{entity::Entity, world::World};
@@ -114,7 +113,7 @@ impl World {
             let side = radius * 2 + 1;
             let count = side.saturating_mul(side).min(ABSOLUTE_MAX_ATTEMPTS);
             let step = if count <= 16 { count - 1 } else { 17 };
-            let offset = rand::rng().random_range(0..count);
+            let offset = self.random.next_spawn_search().next_bounded_i32(count);
             for index in 0..count {
                 let value = (offset + step * index) % count;
                 let x = spawn.0.x + value % side - radius;

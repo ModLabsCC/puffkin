@@ -14,7 +14,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::{
     boundingbox::BoundingBox, position::BlockPos, vector2::Vector2, vector3::Vector3,
 };
-use rand::{RngExt, seq::IndexedRandom};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicI64, Ordering},
@@ -153,7 +152,7 @@ impl ConduitBlockEntity {
                     && entity.is_in_water_or_rain()
             })
             .collect();
-        candidates.choose(&mut rand::rng()).cloned()
+        world.random().choose(&candidates).cloned()
     }
 
     fn update_destroy_target(
@@ -273,7 +272,7 @@ impl BlockEntity for ConduitBlockEntity {
             }
             if game_time > self.next_ambient_sound_activation.load(Ordering::Relaxed) {
                 self.next_ambient_sound_activation.store(
-                    game_time + 60 + rand::rng().random_range(0..40),
+                    game_time + 60 + i64::from(world.random().next_bounded_i32(40)),
                     Ordering::Relaxed,
                 );
                 world.play_sound(

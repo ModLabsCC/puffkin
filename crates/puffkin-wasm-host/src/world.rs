@@ -922,11 +922,11 @@ impl puffkin::plugin::world::HostWorld for PluginHostState {
     }
 
     fn is_raining(&mut self, world: Resource<World>) -> wasmtime::Result<bool> {
-        Ok(self.get(&world)?.is_raining())
+        Ok(self.get(&world)?.weather_flags().0)
     }
 
     fn is_thundering(&mut self, world: Resource<World>) -> wasmtime::Result<bool> {
-        Ok(self.get(&world)?.is_thundering())
+        Ok(self.get(&world)?.weather_flags().1)
     }
 
     fn get_weather_duration(&mut self, world: Resource<World>) -> wasmtime::Result<i32> {
@@ -2272,10 +2272,11 @@ impl puffkin::plugin::world::HostWorldWithStore<PluginHostState> for HasSelf<Plu
         let world = accessor.with(|mut host| world_from_state(host.get(), &world))?;
         let pos_vec = super::events::from_wasm_position(pos);
         let height = f64::from(puffkin_data::entity::EntityType::ITEM.dimension[1]) / 2.0;
+        let random = world.random();
         let natural_pos = puffkin_util::math::vector3::Vector3::new(
-            pos_vec.x + 0.5 + rand::random_range(-0.25..0.25),
-            pos_vec.y + 0.5 + rand::random_range(-0.25..0.25) - height,
-            pos_vec.z + 0.5 + rand::random_range(-0.25..0.25),
+            pos_vec.x + 0.5 + (random.next_f64() * 0.5 - 0.25),
+            pos_vec.y + 0.5 + (random.next_f64() * 0.5 - 0.25) - height,
+            pos_vec.z + 0.5 + (random.next_f64() * 0.5 - 0.25),
         );
         let entity = puffkin_core::entity::Entity::new(
             Arc::clone(&world),

@@ -85,9 +85,10 @@ python3 tools/parity/soulshale.py repeat --soulshale "$SOULSHALE" --old "$OLD" -
 
 `run` counts the scenarios that match in every tick, and `--details` also
 prints the first difference of each. A full run takes a few minutes and leaves
-out the natural spawning scenarios unless you name them. `repeat` runs two
-builds several times and lists only what is better or worse in every run,
-because most of our random numbers are not seeded like vanilla's.
+out the natural spawning scenarios unless you name them. The replay seeds the
+world and every entity like the recording, so nearly all scenarios give the
+same result in every run. `repeat` runs two builds several times and lists only
+what is better or worse in every run, for the few that don't.
 
 ## The parity report
 
@@ -132,7 +133,7 @@ A run uses its own build of Puffkin, so it never touches the normal one.
 | :-- | :-- |
 | Matches | At least one scenario that runs this line agrees with vanilla in every tick. |
 | Differs | Every scenario that runs it differs from vanilla in the same way each time, or stops with an error. |
-| Random | The scenarios that run it differ, but not in the same way each time. Our random numbers are not seeded like vanilla's yet. |
+| Random | The scenarios that run it differ, but not in the same way each time. |
 | Not runnable | Only scenarios that our runner cannot start run it. |
 | No scenario | No scenario runs it. |
 
@@ -150,8 +151,8 @@ motion, head turns, targets, scheduled ticks and the rest of what we compare.
   the same scenarios. The list of files that a class or scenario links to is a
   guess, made from names, comments and the scenarios both ran in. Files that
   run in few matching scenarios come first.
-- **The numbers vary.** Scenarios with random numbers can match in one report
-  and not in the next. A single category can move by up to ten points.
+- **The numbers vary a little.** A few scenarios, most of them with other
+  dimensions or trial spawners, don't give the same result in every run.
 - **Some things are never compared:** what a command answers, advancements and
   statistics, scoreboards and storage, who sleeps, packets, AI goals and paths,
   random states and a player's velocity. Code for them can count as a

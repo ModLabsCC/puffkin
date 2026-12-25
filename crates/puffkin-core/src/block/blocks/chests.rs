@@ -8,7 +8,6 @@ use crate::block::entities::jukebox::JukeboxBlockEntity;
 use puffkin_data::BlockStateId;
 use puffkin_data::block_properties::{ChestLikeProperties, ChestType, HorizontalFacing};
 use puffkin_data::block_transformer::{get_unwaxed, get_waxed};
-use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::{Block, BlockDirection, BlockId, translation};
@@ -43,7 +42,7 @@ use crate::entity::passive::tamable::TamableAnimal;
 use crate::entity::player::Player;
 use crate::plugin::api::events::world::loot_generate::LootGenerateEvent;
 use crate::world::World;
-use crate::world::loot::{LootContextParameters, generate_loot_from_handle};
+use crate::world::loot::{ContainerLoot, LootContextParameters, generate_container_loot};
 use puffkin_data::BlockState;
 
 struct ChestScreenFactory {
@@ -248,13 +247,13 @@ pub(crate) fn unpack_loot_table(world: &World, entity: &dyn BlockEntity, player:
     let mut unpacked = None;
     entity.unpack_loot_table_with(&mut |loot_key, seed| {
         // The cancel only covers the key the event saw.
-        let items = if cancelled_key.as_deref() == Some(loot_key.as_str()) {
-            Vec::new()
+        let loot = if cancelled_key.as_deref() == Some(loot_key.as_str()) {
+            ContainerLoot::empty()
         } else {
             generate_chest_loot(world, entity, player, &loot_key, seed)
         };
         unpacked = Some(loot_key);
-        items
+        loot
     });
     // Outside the loot lock: advancement handlers must not run while it is held.
     // TODO vanilla `CriteriaTriggers.GENERATE_LOOT` runs before `setLootTable(null)` and `LootTable.fill`.
@@ -273,10 +272,10 @@ fn generate_chest_loot(
     player: Option<&Player>,
     loot_key: &str,
     seed: i64,
-) -> Vec<ItemStack> {
+) -> ContainerLoot {
     // Vanilla resolves an unknown key to `LootTable.EMPTY`: the key is cleared, nothing is placed.
     let Some(table) = world.get_loot_table(loot_key) else {
-        return Vec::new();
+        return ContainerLoot::empty();
     };
     let params = LootContextParameters {
         world: Some(world),
@@ -290,7 +289,7 @@ fn generate_chest_loot(
         }),
         ..Default::default()
     };
-    generate_loot_from_handle(&table, seed, &params)
+    generate_container_loot(&table, seed, &params)
 }
 
 /// Vanilla `ChestBlock.getContainer` with `ignoreBeingBlocked = true`: a double chest is one container.
@@ -750,10 +749,16 @@ impl BlockBehaviour for CopperChestBlock {
         }
 
         // Only oxidize if no players are viewing the chest
-        if let Some(block_entity) = args.world.get_block_entity(args.position)
-            && let Some(chest_entity) = block_entity.as_any().downcast_ref::<ChestBlockEntity>()
-            && chest_entity.get_viewer_count() > 0
-        {
+        let is_closed = args
+            .world
+            .get_block_entity(args.position)
+            .is_some_and(|block_entity| {
+                block_entity
+                    .as_any()
+                    .downcast_ref::<ChestBlockEntity>()
+                    .is_some_and(|chest| chest.get_viewer_count() == 0)
+            });
+        if !is_closed {
             return;
         }
 

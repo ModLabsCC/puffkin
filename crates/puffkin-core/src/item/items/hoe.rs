@@ -62,9 +62,8 @@ impl ItemBehaviour for HoeItem {
             if let Some(loot_key) = result.entry.loot
                 && let Some(loot_table) = world.get_loot_table(loot_key)
             {
-                let seed = rand::random::<i64>();
                 let drops = loot_table.generate_loot_with_context(
-                    seed,
+                    0,
                     &crate::world::loot::LootContextParameters {
                         world: Some(&world),
                         ..Default::default()
@@ -80,7 +79,8 @@ impl ItemBehaviour for HoeItem {
             }
 
             if player.gamemode.load() != GameMode::Creative {
-                let _ = item.damage_item(i32::from(result.entry.item_damage_per_use));
+                let _ =
+                    item.damage_item(i32::from(result.entry.item_damage_per_use), world.random());
             }
             return BlockActionResult::Success;
         }

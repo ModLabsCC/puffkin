@@ -19,7 +19,7 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::GameMode;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -90,8 +90,6 @@ const TOTAL_UNHAPPY_TIME: i32 = 32;
 const UNHAPPY_SOUND_TICKS: [i32; 2] = [29, 14];
 /// Vanilla turns the panda to its target by up to this many degrees per axis while it sulks.
 const UNHAPPY_LOOK_ANGLE: f32 = 90.0;
-/// Vanilla `isThundering` needs the thunder level above this.
-const THUNDERING_LEVEL: f32 = 0.9;
 
 /// A sitting panda that holds an item starts to eat with a chance of 1 in this many per tick.
 const EATING_START_ODDS: i32 = 80;
@@ -102,6 +100,8 @@ const EATING_STOP_ODDS: i32 = 20;
 const EATING_MIN_TICKS_TO_FINISH_ITEM: i32 = 100;
 /// The eat sound and the client's item particles come every this many ticks of the eat counter.
 const EATING_EFFECT_INTERVAL: i32 = 5;
+/// Numbers vanilla draws for the 6 item particles of `addEatingParticles`.
+const EATING_PARTICLE_DRAWS: i32 = 6 * 6;
 
 const GENE_RANDOM_BOUND: i32 = 16;
 const MUTATION_CHANCE: i32 = 32;
@@ -117,9 +117,8 @@ fn get_variant_from_genes(main_gene: PandaGene, hidden_gene: PandaGene) -> Panda
     }
 }
 
-/// `next_int(bound)` stands for vanilla's `RandomSource.nextInt`.
-fn get_random_gene(mut next_int: impl FnMut(i32) -> i32) -> PandaGene {
-    match next_int(GENE_RANDOM_BOUND) {
+fn get_random_gene(random: &RandomSource) -> PandaGene {
+    match random.next_bounded_i32(GENE_RANDOM_BOUND) {
         0 => PandaGene::Lazy,
         1 => PandaGene::Worried,
         2 => PandaGene::Playful,
@@ -130,44 +129,6 @@ fn get_random_gene(mut next_int: impl FnMut(i32) -> i32) -> PandaGene {
     }
 }
 
-fn next_boolean(next_int: &mut impl FnMut(i32) -> i32) -> bool {
-    next_int(2) != 0
-}
-
-/// Vanilla `getOneOfGenesRandomly` for a panda's (main, hidden) genes.
-fn get_one_of_genes_randomly(
-    genes: (PandaGene, PandaGene),
-    next_int: &mut impl FnMut(i32) -> i32,
-) -> PandaGene {
-    if next_boolean(next_int) {
-        genes.0
-    } else {
-        genes.1
-    }
-}
-
-/// Vanilla `setGeneFromParents`: the (main, hidden) genes of a foal of two pandas.
-fn genes_from_parents(
-    parent1: (PandaGene, PandaGene),
-    parent2: (PandaGene, PandaGene),
-    mut next_int: impl FnMut(i32) -> i32,
-) -> (PandaGene, PandaGene) {
-    let (first, second) = if next_boolean(&mut next_int) {
-        (parent1, parent2)
-    } else {
-        (parent2, parent1)
-    };
-    let mut main_gene = get_one_of_genes_randomly(first, &mut next_int);
-    let mut hidden_gene = get_one_of_genes_randomly(second, &mut next_int);
-    if next_int(MUTATION_CHANCE) == 0 {
-        main_gene = get_random_gene(&mut next_int);
-    }
-    if next_int(MUTATION_CHANCE) == 0 {
-        hidden_gene = get_random_gene(&mut next_int);
-    }
-    (main_gene, hidden_gene)
-}
-
 /// The panda behind a goal's mob.
 fn as_panda(mob: &dyn Mob) -> Option<&PandaEntity> {
     mob.cast_any().downcast_ref::<PandaEntity>()
@@ -176,12 +137,6 @@ fn as_panda(mob: &dyn Mob) -> Option<&PandaEntity> {
 /// Whether a worried panda may flee: vanilla `PandaAvoidGoal.canUse` before the avoid check.
 fn is_worried_and_can_perform_action(mob: &dyn Mob) -> bool {
     as_panda(mob).is_some_and(|panda| panda.is_worried() && panda.can_perform_action())
-}
-
-/// Vanilla `Level.isThundering`, without the check that the dimension has weather.
-fn is_thundering(world: &World) -> bool {
-    let weather = world.weather.lock().unwrap_or_else(PoisonError::into_inner);
-    weather.thunder_level * weather.rain_level > THUNDERING_LEVEL
 }
 
 pub struct PandaEntity {
@@ -253,15 +208,18 @@ impl PandaEntity {
             );
             fleeing::apply(goal_selector, PANDA_FLEES);
             goal_selector.add_goal(7, Box::new(PandaSitGoal::default()));
-            goal_selector.add_goal(8, Box::new(PandaSneezeGoal));
             goal_selector.add_goal(8, Box::new(PandaLieOnBackGoal::default()));
+            goal_selector.add_goal(8, Box::new(PandaSneezeGoal));
             goal_selector.add_goal(
                 9,
-                Box::new(PandaGoal::new(
-                    (*LookAtEntityGoal::with_default(mob_weak, &EntityType::PLAYER, 6.0))
-                        .with_target_slot(look_target),
-                    Self::can_perform_action,
-                )),
+                Box::new(
+                    PandaGoal::new(
+                        (*LookAtEntityGoal::with_default(mob_weak, &EntityType::PLAYER, 6.0))
+                            .with_target_slot(look_target),
+                        Self::can_perform_action,
+                    )
+                    .checking_last(),
+                ),
             );
             goal_selector.add_goal(10, Box::new(RandomLookAroundGoal::default()));
             goal_selector.add_goal(12, Box::new(PandaRollGoal));
@@ -351,14 +309,29 @@ impl PandaEntity {
     }
 
     pub fn set_gene_from_parents(&self, parent1: &Self, parent2: &Self) {
-        let mut rng = self.get_random();
-        let (main_gene, hidden_gene) = genes_from_parents(
-            (parent1.get_main_gene(), parent1.get_hidden_gene()),
-            (parent2.get_main_gene(), parent2.get_hidden_gene()),
-            |bound| rng.random_range(0..bound),
-        );
-        self.set_main_gene(main_gene);
-        self.set_hidden_gene(hidden_gene);
+        let random = self.get_random();
+        let (first, second) = if random.next_bool() {
+            (parent1, parent2)
+        } else {
+            (parent2, parent1)
+        };
+        self.set_main_gene(first.get_one_of_genes_randomly());
+        self.set_hidden_gene(second.get_one_of_genes_randomly());
+        if random.next_bounded_i32(MUTATION_CHANCE) == 0 {
+            self.set_main_gene(get_random_gene(random));
+        }
+        if random.next_bounded_i32(MUTATION_CHANCE) == 0 {
+            self.set_hidden_gene(get_random_gene(random));
+        }
+    }
+
+    /// Draws from the parent it is called on, not from the baby.
+    fn get_one_of_genes_randomly(&self) -> PandaGene {
+        if self.get_random().next_bool() {
+            self.get_main_gene()
+        } else {
+            self.get_hidden_gene()
+        }
     }
 
     #[must_use]
@@ -562,10 +535,11 @@ impl PandaEntity {
 
         let counter = self.get_eat_counter();
         if counter % EATING_EFFECT_INTERVAL == 0 {
-            let mut rng = self.get_random();
-            let volume = 0.5 + 0.5 * f32::from(rng.random_range(0i8..2));
-            let pitch = (rng.random::<f32>() - rng.random::<f32>()).mul_add(0.2, 1.0);
+            let random = self.get_random();
+            let volume = 0.5 + 0.5 * random.next_bounded_i32(2) as f32;
+            let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
             self.play_entity_sound(Sound::EntityPandaEat, volume, pitch);
+            random.skip(EATING_PARTICLE_DRAWS);
         }
         if counter > EATING_MIN_TICKS_BEFORE_STOP && next_int(EATING_STOP_ODDS) == 1 {
             if counter > EATING_MIN_TICKS_TO_FINISH_ITEM
@@ -586,14 +560,14 @@ impl PandaEntity {
     }
 
     fn handle_eating(&self) {
-        let mut rng = self.get_random();
-        self.handle_eating_with(|bound| rng.random_range(0..bound));
+        let random = self.get_random();
+        self.handle_eating_with(|bound| random.next_bounded_i32(bound));
     }
 
     /// Vanilla `isScared`: a worried panda during a thunderstorm.
     #[must_use]
     pub fn is_scared(&self) -> bool {
-        self.is_worried() && is_thundering(&self.get_entity().world.load())
+        self.is_worried() && self.get_entity().world.load().is_thundering()
     }
 
     /// The last branch of vanilla `Panda.mobInteract` for food: it drops what the panda held (unless the
@@ -762,14 +736,12 @@ impl Mob for PandaEntity {
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<World>,
+        world: &Arc<World>,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let mut rng = self.get_random();
-        let mut next_int = |bound| rng.random_range(0..bound);
-        self.set_main_gene(get_random_gene(&mut next_int));
-        self.set_hidden_gene(get_random_gene(&mut next_int));
+        self.set_main_gene(get_random_gene(world.random()));
+        self.set_hidden_gene(get_random_gene(world.random()));
         self.set_attributes();
         self.finalize_spawn_super(group_data)
     }
@@ -927,6 +899,7 @@ mod test_support {
             Vector3::new(x, 64.0, z),
             &EntityType::PANDA,
         ));
+        panda.get_entity().set_rotation(0.0, 0.0);
         panda.get_entity().on_ground.store(true, Relaxed);
         world.spawn_entity(panda.clone());
         panda
@@ -980,27 +953,43 @@ mod tests {
             .count()
     }
 
-    #[test]
-    fn foal_genes_come_from_the_parents_and_mutate_independently() {
-        let parent1 = (PandaGene::Lazy, PandaGene::Worried);
-        let parent2 = (PandaGene::Playful, PandaGene::Aggressive);
-        let inherit = |calls: &[(i32, i32)]| {
-            scripted(calls, |next| genes_from_parents(parent1, parent2, next))
+    #[tokio::test]
+    async fn foal_genes_come_from_the_parents_and_mutate_independently() -> TestResult {
+        /// First `nextBoolean` of these seeds.
+        const TRUE_SEED: u64 = 0;
+        const FALSE_SEED: u64 = 4096;
+        /// `nextBoolean` true, then only the first `nextInt(32)` is 0 and the gene is weak.
+        const MAIN_MUTATION_SEED: u64 = 81;
+
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let parent1 = spawn_panda(&world, 0.5, 0.5);
+        parent1.set_main_gene(PandaGene::Lazy);
+        parent1.set_hidden_gene(PandaGene::Worried);
+        let parent2 = spawn_panda(&world, 1.5, 0.5);
+        parent2.set_main_gene(PandaGene::Playful);
+        parent2.set_hidden_gene(PandaGene::Aggressive);
+        let foal = spawn_panda(&world, 2.5, 0.5);
+        let inherit = |seed: u64| {
+            foal.get_random().set_seed(seed);
+            parent1.get_random().set_seed(TRUE_SEED);
+            parent2.get_random().set_seed(FALSE_SEED);
+            foal.set_gene_from_parents(&parent1, &parent2);
+            (foal.get_main_gene(), foal.get_hidden_gene())
         };
-        // The first boolean picks the parent of the main gene, then each parent gives one gene.
+        // The foal picks the parent of the main gene, then each parent picks one of its genes.
+        assert_eq!(inherit(TRUE_SEED), (PandaGene::Lazy, PandaGene::Aggressive));
         assert_eq!(
-            inherit(&[(2, 1), (2, 1), (2, 0), (32, 5), (32, 7)]),
-            (PandaGene::Lazy, PandaGene::Aggressive)
-        );
-        assert_eq!(
-            inherit(&[(2, 0), (2, 0), (2, 1), (32, 5), (32, 7)]),
+            inherit(FALSE_SEED),
             (PandaGene::Aggressive, PandaGene::Lazy)
         );
         // A 1 in 32 mutation hits one gene and not the other.
         assert_eq!(
-            inherit(&[(2, 1), (2, 1), (2, 0), (32, 0), (16, 3), (32, 4)]),
+            inherit(MAIN_MUTATION_SEED),
             (PandaGene::Weak, PandaGene::Aggressive)
         );
+        world.level.shutdown().await;
+        Ok(())
     }
 
     #[tokio::test]

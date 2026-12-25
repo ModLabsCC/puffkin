@@ -3,8 +3,8 @@ use puffkin_data::BlockStateId;
 use puffkin_data::block_properties::NetherWartLikeProperties;
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockAccessor;
-use rand::RngExt;
 
 use crate::block::blocks::plant::PlantBlockBase;
 use crate::block::blocks::plant::crop::CropBlockBase;
@@ -48,7 +48,7 @@ impl BlockBehaviour for BeetrootBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if rand::rng().random_range(0..3) != 0 {
+        if args.world.random().next_bounded_i32(3) != 0 {
             <Self as CropBlockBase>::random_tick(self, args.world, args.position);
         }
     }
@@ -63,8 +63,8 @@ impl PlantBlockBase for BeetrootBlock {
 }
 
 impl CropBlockBase for BeetrootBlock {
-    fn bonemeal_age_increase(&self) -> i32 {
-        rand::rng().random_range(2..=5) / 3
+    fn bonemeal_age_increase(&self, random: &RandomSource) -> i32 {
+        random.next_inbetween_i32(2, 5) / 3
     }
 
     fn max_age(&self) -> i32 {

@@ -24,8 +24,8 @@ use puffkin_data::{
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 const STUCK_SPEED: Vector3<f64> = Vector3::new(0.8f32 as f64, 0.75, 0.8f32 as f64);
 /// Slower entities are not hurt by the thorns.
@@ -53,9 +53,9 @@ impl BlockBehaviour for SweetBerryBushBlock {
                     .get_loot_table("minecraft:harvest/sweet_berry_bush")
                     .map_or_else(
                         || {
-                            let index = props.age;
-                            let count: u8 = rand::rng().random_range((index - 1)..=index);
-                            vec![ItemStack::new(count, &Item::SWEET_BERRIES)]
+                            let index = i32::from(props.age);
+                            let count = args.world.random().next_inbetween_i32(index - 1, index);
+                            vec![ItemStack::new(count as u8, &Item::SWEET_BERRIES)]
                         },
                         |handle| {
                             let params = crate::world::loot::LootContextParameters {
@@ -67,11 +67,7 @@ impl BlockBehaviour for SweetBerryBushBlock {
                                 ),
                                 ..Default::default()
                             };
-                            crate::world::loot::generate_loot_from_handle(
-                                &handle,
-                                rand::random(),
-                                &params,
-                            )
+                            crate::world::loot::generate_loot_from_handle(&handle, 0, &params)
                         },
                     );
                 let Some(player_arc) = args.world.get_player_by_uuid(args.player.gameprofile.id)
@@ -113,7 +109,7 @@ impl BlockBehaviour for SweetBerryBushBlock {
                 for stack in drops {
                     args.world.drop_stack(args.position, stack);
                 }
-                let pitch = rand::rng().random_range(0.8f32..1.2f32);
+                let pitch = 0.8 + args.world.random().next_f32() * 0.4;
                 args.world.play_sound_fine(
                     Sound::BlockSweetBerryBushPickBerries,
                     SoundCategory::Blocks,
@@ -179,9 +175,7 @@ impl BlockBehaviour for SweetBerryBushBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if rand::rng().random_range(0..5) == 0 {
-            <Self as CropBlockBase>::random_tick(self, args.world, args.position);
-        }
+        <Self as CropBlockBase>::random_tick(self, args.world, args.position);
     }
 }
 
@@ -204,7 +198,7 @@ impl PlantBlockBase for SweetBerryBushBlock {
 }
 
 impl CropBlockBase for SweetBerryBushBlock {
-    fn bonemeal_age_increase(&self) -> i32 {
+    fn bonemeal_age_increase(&self, _random: &RandomSource) -> i32 {
         1
     }
 
@@ -226,7 +220,10 @@ impl CropBlockBase for SweetBerryBushBlock {
     fn random_tick(&self, world: &Arc<World>, pos: &BlockPos) {
         let (block, state) = world.get_block_and_state_id(pos);
         let age = self.get_age(state, block);
-        if age < self.max_age() && world.get_raw_brightness(&pos.up(), 0) >= MIN_GROWTH_LIGHT {
+        if age < self.max_age()
+            && world.random().next_bounded_i32(5) == 0
+            && world.get_raw_brightness(&pos.up(), 0) >= MIN_GROWTH_LIGHT
+        {
             world.set_block_state(
                 pos,
                 self.state_with_age(block, state, age + 1),

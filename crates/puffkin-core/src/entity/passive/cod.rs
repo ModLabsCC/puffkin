@@ -30,10 +30,11 @@ impl CodEntity {
             schooling_data: SchoolingFishData::new(weak.clone()),
         });
         super::abstract_fish::register_fish_goals(&mob_arc.mob_entity);
+        let follow_leader = FollowFlockLeaderGoal::new(mob_arc.as_ref());
         mob_arc
             .mob_entity
             .goals_selector
-            .add_goal(5, Box::new(FollowFlockLeaderGoal::default()));
+            .add_goal(5, Box::new(follow_leader));
 
         mob_arc
     }

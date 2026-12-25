@@ -18,12 +18,14 @@ use puffkin_nbt::tag::NbtTag;
 use puffkin_util::Difficulty;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 use puffkin_world::chunk::io::Dirtiable;
-use rand::RngExt;
-use rand::seq::IndexedRandom;
 use uuid::Uuid;
 
-use super::{BlockEntity, spawn_data::SpawnData};
+use super::{
+    BlockEntity,
+    spawn_data::{SpawnData, choose_weighted},
+};
 use crate::block::blocks::redstone::dispenser::DispenserBlock;
 use crate::entity::{EntityBase, living::LivingEntity};
 use crate::world::{World, game_event::GameEventContext};
@@ -299,19 +301,13 @@ impl TrialSpawnerConfig {
     }
 
     #[must_use]
-    fn pick_spawn_data(&self) -> Option<SpawnData> {
-        self.spawn_potentials
-            .choose_weighted(&mut rand::rng(), |p| p.weight)
-            .ok()
-            .map(|p| p.data.clone())
+    fn pick_spawn_data(&self, random: &RandomSource) -> Option<SpawnData> {
+        choose_weighted(&self.spawn_potentials, |p| p.weight, random).map(|p| p.data.clone())
     }
 
     #[must_use]
-    pub fn pick_loot_table(&self) -> Option<String> {
-        self.loot_tables_to_eject
-            .choose_weighted(&mut rand::rng(), |p| p.weight)
-            .ok()
-            .map(|p| p.data.clone())
+    pub fn pick_loot_table(&self, random: &RandomSource) -> Option<String> {
+        choose_weighted(&self.loot_tables_to_eject, |p| p.weight, random).map(|p| p.data.clone())
     }
 
     #[must_use]
@@ -783,7 +779,7 @@ impl TrialSpawner {
         };
         self.data.next_spawn_data.get_or_insert_with(|| {
             Self::mark_updated(world, pos);
-            config.pick_spawn_data().unwrap_or_default()
+            config.pick_spawn_data(world.random()).unwrap_or_default()
         })
     }
 
@@ -963,9 +959,12 @@ impl TrialSpawner {
         let data = self.next_spawn_data(world, spawner_pos);
         let entity_type = data.entity_type()?;
         let entity_nbt = &data.entity;
-        let mut rng = rand::rng();
-        let spawn_pos =
-            super::mob_spawner::spawn_position(Some(entity_nbt), spawner_pos, spawn_range);
+        let spawn_pos = super::mob_spawner::spawn_position(
+            Some(entity_nbt),
+            spawner_pos,
+            spawn_range,
+            world.random(),
+        );
         let spawn_block_pos = BlockPos::floored_v(spawn_pos);
         if !Self::can_spawn_at(
             world,
@@ -984,7 +983,7 @@ impl TrialSpawner {
         for loaded in &entities {
             let base = loaded.get_entity();
             base.set_pos(spawn_pos);
-            base.set_rotation(rng.random::<f32>() * 360.0, 0.0);
+            base.set_rotation(world.random().next_f32() * 360.0, 0.0);
         }
 
         if entity
@@ -1132,8 +1131,8 @@ impl TrialSpawner {
         let dispensing = self
             .data
             .get_dispensing_items(world, &self.config.ominous, spawner_pos);
-        let mut rng = rand::rng();
-        let Ok((item, _)) = dispensing.choose_weighted(&mut rng, |(_, weight)| *weight) else {
+        let random: &RandomSource = world.random();
+        let Some((item, _)) = choose_weighted(dispensing, |(_, weight)| *weight, random) else {
             return;
         };
         if game_time < cooldown_ends_at {
@@ -1155,7 +1154,7 @@ impl TrialSpawner {
             return;
         }
 
-        let pitch = (rng.random::<f32>() - rng.random::<f32>()) * 0.2 + 1.0;
+        let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
         let sound_pos = BlockPos::floored_v(pos).to_centered_f64();
         world.play_sound_fine(
             Sound::BlockTrialSpawnerSpawnItemBegin,
@@ -1211,8 +1210,8 @@ impl TrialSpawner {
             })
             .collect();
 
-        let mut rng = rand::rng();
-        let eligible = if rng.random_bool(0.5) {
+        let random: &RandomSource = world.random();
+        let eligible = if random.next_bool() {
             &nearby_mobs
         } else {
             &nearby_players
@@ -1223,12 +1222,12 @@ impl TrialSpawner {
         let (entity_pos, entity_height) = if eligible.len() == 1 {
             eligible[0]
         } else {
-            eligible[rng.random_range(0..eligible.len())]
+            eligible[random.next_index(eligible.len())]
         };
 
         let try_spawn_pos = Vector3::new(
             entity_pos.x,
-            entity_pos.y + f64::from(entity_height + 2.0 + rng.random_range(0..4) as f32),
+            entity_pos.y + f64::from(entity_height + 2.0 + random.next_bounded_i32(4) as f32),
             entity_pos.z,
         );
         let hit = world.clip(&puffkin_world::clip::ClipContext::new(
@@ -1259,9 +1258,8 @@ impl TrialSpawner {
         if let Some(key) = ejecting_loot_table
             && let Some(loot_table) = world.get_loot_table(key)
         {
-            let seed = rand::random::<i64>();
             let items = loot_table.generate_loot_with_context(
-                seed,
+                0,
                 &crate::world::loot::LootContextParameters {
                     world: Some(world),
                     ..Default::default()
@@ -1433,7 +1431,7 @@ impl TrialSpawner {
                         } else {
                             self.normal_config()
                         };
-                        if let Some(data) = config.pick_spawn_data() {
+                        if let Some(data) = config.pick_spawn_data(world.random()) {
                             self.data.next_spawn_data = Some(data);
                             Self::mark_updated(world, spawner_pos);
                         }
@@ -1472,7 +1470,8 @@ impl TrialSpawner {
                     return TrialSpawnerState::Cooldown;
                 };
                 if self.data.ejecting_loot_table.is_none() {
-                    self.data.ejecting_loot_table = self.active_config().pick_loot_table();
+                    self.data.ejecting_loot_table =
+                        self.active_config().pick_loot_table(world.random());
                 }
                 self.eject_reward(world, spawner_pos, self.data.ejecting_loot_table.as_deref());
                 self.data.registered_players.remove(&player_id);

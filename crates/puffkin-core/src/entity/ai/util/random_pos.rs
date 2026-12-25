@@ -1,27 +1,30 @@
+use puffkin_util::math::atan2;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::mob::Mob;
 
 pub const RANDOM_POS_ATTEMPTS: usize = 10;
-const SQRT_OF_TWO: f64 = std::f64::consts::SQRT_2;
+// Vanilla computes both as floats.
+const SQRT_OF_TWO: f64 = std::f32::consts::SQRT_2 as f64;
+pub const HALF_PI: f64 = std::f32::consts::FRAC_PI_2 as f64;
 
 pub fn generate_random_direction(
-    rng: &mut impl RngExt,
+    random: &RandomSource,
     horizontal_dist: i32,
     vertical_dist: i32,
 ) -> Vector3<i32> {
     Vector3::new(
-        rng.random_range(0..2 * horizontal_dist + 1) - horizontal_dist,
-        rng.random_range(0..2 * vertical_dist + 1) - vertical_dist,
-        rng.random_range(0..2 * horizontal_dist + 1) - horizontal_dist,
+        random.next_bounded_i32(2 * horizontal_dist + 1) - horizontal_dist,
+        random.next_bounded_i32(2 * vertical_dist + 1) - vertical_dist,
+        random.next_bounded_i32(2 * horizontal_dist + 1) - horizontal_dist,
     )
 }
 
 #[allow(clippy::too_many_arguments, reason = "mirrors the upstream signature")]
 pub fn generate_random_direction_within_radians(
-    rng: &mut impl RngExt,
+    random: &RandomSource,
     min_horizontal_dist: f64,
     max_horizontal_dist: f64,
     vertical_dist: i32,
@@ -30,11 +33,11 @@ pub fn generate_random_direction_within_radians(
     z_dir: f64,
     max_xz_radians_from_dir: f64,
 ) -> Option<Vector3<i32>> {
-    let y_radians_center = z_dir.atan2(x_dir) - std::f64::consts::FRAC_PI_2;
-    let y_radians = f64::from(2.0f32.mul_add(rng.random::<f32>(), -1.0))
-        .mul_add(max_xz_radians_from_dir, y_radians_center);
-    let lerped = (max_horizontal_dist - min_horizontal_dist)
-        .mul_add(rng.random::<f64>().sqrt(), min_horizontal_dist);
+    let y_radians_center = atan2(z_dir, x_dir) - HALF_PI;
+    let y_radians =
+        y_radians_center + f64::from(2.0 * random.next_f32() - 1.0) * max_xz_radians_from_dir;
+    let lerped = min_horizontal_dist
+        + random.next_f64().sqrt() * (max_horizontal_dist - min_horizontal_dist);
     let dist = lerped * SQRT_OF_TWO;
 
     let xt = -dist * y_radians.sin();
@@ -43,7 +46,7 @@ pub fn generate_random_direction_within_radians(
         return None;
     }
 
-    let yt = rng.random_range(0..2 * vertical_dist + 1) - vertical_dist + flying_height;
+    let yt = random.next_bounded_i32(2 * vertical_dist + 1) - vertical_dist + flying_height;
     Some(Vector3::new(
         xt.floor() as i32,
         f64::from(yt).floor() as i32,
@@ -127,7 +130,7 @@ pub fn generate_random_pos(
 pub fn generate_random_pos_toward_direction(
     mob: &dyn Mob,
     xz_dist: f64,
-    rng: &mut impl RngExt,
+    random: &RandomSource,
     direction: Vector3<i32>,
 ) -> BlockPos {
     let mob_entity = mob.get_mob_entity();
@@ -138,15 +141,15 @@ pub fn generate_random_pos_toward_direction(
     if mob_entity.has_position_target() && xz_dist > 1.0 {
         let center = mob_entity.position_target.load();
         if mob_pos.x > f64::from(center.0.x) {
-            xt -= rng.random::<f64>() * xz_dist / 2.0;
+            xt -= random.next_f64() * xz_dist / 2.0;
         } else {
-            xt += rng.random::<f64>() * xz_dist / 2.0;
+            xt += random.next_f64() * xz_dist / 2.0;
         }
 
         if mob_pos.z > f64::from(center.0.z) {
-            zt -= rng.random::<f64>() * xz_dist / 2.0;
+            zt -= random.next_f64() * xz_dist / 2.0;
         } else {
-            zt += rng.random::<f64>() * xz_dist / 2.0;
+            zt += random.next_f64() * xz_dist / 2.0;
         }
     }
 

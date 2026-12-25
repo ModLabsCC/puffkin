@@ -11,7 +11,6 @@ use puffkin_world::{
     tick::TickPriority,
     world::{BlockAccessor, BlockFlags},
 };
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::{
@@ -23,8 +22,9 @@ use crate::{
     world::World,
 };
 
-const MIN_TADPOLES_SPAWN: u8 = 2;
-const MAX_TADPOLES_SPAWN: u8 = 5;
+const MIN_TADPOLES_SPAWN: i32 = 2;
+const MAX_TADPOLES_SPAWN: i32 = 5;
+const TADPOLE_HITBOX_CENTER: f64 = 0.2f32 as f64;
 const DEFAULT_MIN_HATCH_TICK_DELAY: i32 = 3600;
 const DEFAULT_MAX_HATCH_TICK_DELAY: i32 = 12000;
 
@@ -69,7 +69,10 @@ impl BlockBehaviour for FrogspawnBlock {
         args.world.schedule_block_tick(
             args.block,
             *args.position,
-            rand::rng().random_range(DEFAULT_MIN_HATCH_TICK_DELAY..DEFAULT_MAX_HATCH_TICK_DELAY),
+            args.world.random().next_inbetween_i32_exclusive(
+                DEFAULT_MIN_HATCH_TICK_DELAY,
+                DEFAULT_MAX_HATCH_TICK_DELAY,
+            ),
             TickPriority::Normal,
         );
     }
@@ -97,17 +100,23 @@ impl BlockBehaviour for FrogspawnBlock {
             SoundCategory::Blocks,
             &args.position.to_f64(),
         );
-        let count = rand::rng().random_range(MIN_TADPOLES_SPAWN..=MAX_TADPOLES_SPAWN);
+        let random = args.world.random();
+        let position_offset = || {
+            random
+                .next_f64()
+                .clamp(TADPOLE_HITBOX_CENTER, 1.0 - TADPOLE_HITBOX_CENTER)
+        };
+        let count = random.next_inbetween_i32(MIN_TADPOLES_SPAWN, MAX_TADPOLES_SPAWN);
         for _ in 0..count {
-            let x_offset = rand::rng().random_range(0.2..0.8);
-            let z_offset = rand::rng().random_range(0.2..0.8);
+            let x_offset = position_offset();
+            let z_offset = position_offset();
             let spawn_pos = Vector3::new(
                 f64::from(args.position.0.x) + x_offset,
                 f64::from(args.position.0.y) - 0.5,
                 f64::from(args.position.0.z) + z_offset,
             );
             let tadpole = from_type(&EntityType::TADPOLE, spawn_pos, args.world, Uuid::new_v4());
-            let yaw = rand::rng().random::<f32>() * 360.0;
+            let yaw = random.next_inbetween_i32_exclusive(1, 361) as f32;
             tadpole.get_entity().set_rotation(yaw, 0.0);
             if let Some(mob) = tadpole.get_mob() {
                 mob.get_mob_entity()

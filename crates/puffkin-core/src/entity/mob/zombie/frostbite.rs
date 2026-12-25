@@ -14,7 +14,7 @@ use puffkin_data::world::WorldEvent;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::Difficulty;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::behavior::hunting;
 use crate::entity::ai::goal::ranged_attack::{AttackInterval, RangedAttackGoal};
@@ -200,7 +200,7 @@ impl RangedAttackMob for FrostbiteEntity {
         let trajectory_correction = projectile.thrown.gravity * 4.0;
         projectile.thrown.set_velocity(
             xd,
-            distance_to_target.mul_add(trajectory_correction, yd),
+            yd + distance_to_target * trajectory_correction,
             zd,
             1.6,
             f64::from(Self::ranged_attack_uncertainty(&world)),
@@ -210,7 +210,7 @@ impl RangedAttackMob for FrostbiteEntity {
         self.play_entity_sound(
             Sound::EntityFrostbiteThrow,
             1.0,
-            0.4 / (rand::rng().random::<f32>() * 0.4 + 0.8),
+            0.4 / (self.get_random().next_f32() * 0.4 + 0.8),
         );
         self.entity.mob_entity.swing_for_attack();
     }
@@ -255,10 +255,10 @@ impl Mob for FrostbiteEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        random: &RandomSource,
         _difficulty: &RegionalDifficulty,
     ) {
-        if rand::random::<f32>() > 0.75 {
+        if random.next_f32() > 0.75 {
             self.entity.mob_entity.set_item_slot(
                 &EquipmentSlot::MAIN_HAND,
                 ItemStack::new(1, &Item::ICE_BALL),

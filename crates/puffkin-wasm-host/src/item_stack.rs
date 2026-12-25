@@ -29,6 +29,7 @@ use puffkin_data::data_component_impl::{
 };
 use puffkin_nbt::tag::NbtTag;
 use puffkin_protocol::codec::data_component::{deserialize, serialize};
+use puffkin_util::random::RandomSource;
 use std::borrow::Cow;
 
 pub(crate) fn to_wit_data_component(id: DataComponent) -> WitDataComponent {
@@ -235,7 +236,8 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
     ) -> wasmtime::Result<bool> {
         let stack = accessor.get_res(&res)?;
         let mut stack = stack.lock().await;
-        Ok(stack.damage_item(amount) == puffkin_data::item_stack::DamageResult::Broken)
+        let result = stack.damage_item(amount, &RandomSource::default());
+        Ok(result == puffkin_data::item_stack::DamageResult::Broken)
     }
 
     async fn get_max_damage(

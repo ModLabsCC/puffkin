@@ -15,7 +15,7 @@ use crate::{Block, Enchantment};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::GameMode;
-use rand;
+use puffkin_util::random::RandomSource;
 use std::borrow::Cow;
 use std::cmp::{max, min};
 use std::num::NonZero;
@@ -487,17 +487,30 @@ impl ItemStack {
     /// Core logic: apply Unbreaking chance with precomputed armor category and level.
     /// Extracted for use in damage_item where these values are hoisted outside the loop.
     /// Private to prevent incorrect usage; only call through damage_item.
-    fn should_apply_durability_damage_with(is_armor: bool, unbreaking_level: i32) -> bool {
+    fn should_apply_durability_damage_with(
+        is_armor: bool,
+        unbreaking_level: i32,
+        random: &RandomSource,
+    ) -> bool {
         if unbreaking_level <= 0 {
             return true;
         }
 
         let mut damage = 1.0f32;
-        Enchantment::UNBREAKING.modify_durability_damage(unbreaking_level, is_armor, &mut damage);
+        Enchantment::UNBREAKING.modify_durability_damage(
+            unbreaking_level,
+            is_armor,
+            &mut damage,
+            random,
+        );
         damage > 0.0
     }
 
-    fn compute_durability_damage_applied(&self, amount: i32) -> Option<(i32, i32)> {
+    fn compute_durability_damage_applied(
+        &self,
+        amount: i32,
+        random: &RandomSource,
+    ) -> Option<(i32, i32)> {
         if amount <= 0 || !self.is_damageable() || self.is_unbreakable() {
             return None;
         }
@@ -514,7 +527,7 @@ impl ItemStack {
         // TODO: Short-circuit once applied >= (max_damage - current_damage) to avoid
         // iterating the full amount for high-damage hits on high-durability items.
         for _ in 0..amount {
-            if Self::should_apply_durability_damage_with(is_armor, unbreaking_level) {
+            if Self::should_apply_durability_damage_with(is_armor, unbreaking_level, random) {
                 applied += 1;
             }
         }
@@ -528,8 +541,9 @@ impl ItemStack {
     /// implement proper `DamageResult::Broken` handling instead of suppressing with `let _ =`.
     /// Without this enforcement, the fix is incomplete vs vanilla break behavior.
     #[must_use]
-    pub fn damage_item(&mut self, amount: i32) -> DamageResult {
-        let Some((applied, max_damage)) = self.compute_durability_damage_applied(amount) else {
+    pub fn damage_item(&mut self, amount: i32, random: &RandomSource) -> DamageResult {
+        let Some((applied, max_damage)) = self.compute_durability_damage_applied(amount, random)
+        else {
             return DamageResult::Untouched;
         };
 
@@ -554,8 +568,13 @@ impl ItemStack {
     /// Vanilla `ItemStack.hurtWithoutBreaking`: applies durability damage after Unbreaking,
     /// clamping at `max_damage - 1` so the item never breaks from this call.
     #[must_use]
-    pub fn damage_item_without_breaking(&mut self, amount: i32) -> DamageResult {
-        let Some((applied, max_damage)) = self.compute_durability_damage_applied(amount) else {
+    pub fn damage_item_without_breaking(
+        &mut self,
+        amount: i32,
+        random: &RandomSource,
+    ) -> DamageResult {
+        let Some((applied, max_damage)) = self.compute_durability_damage_applied(amount, random)
+        else {
             return DamageResult::Untouched;
         };
 
@@ -1483,7 +1502,10 @@ mod tests {
     #[test]
     fn damage_zero_amount_is_noop() {
         let mut stack = iron_sword();
-        assert_eq!(stack.damage_item(0), DamageResult::Untouched);
+        assert_eq!(
+            stack.damage_item(0, &RandomSource::default()),
+            DamageResult::Untouched
+        );
         assert_eq!(stack.get_damage(), 0);
     }
 
@@ -1493,7 +1515,7 @@ mod tests {
         for &amount in cases {
             let mut stack = iron_sword();
             assert_eq!(
-                stack.damage_item(amount),
+                stack.damage_item(amount, &RandomSource::default()),
                 DamageResult::Untouched,
                 "expected no damage for amount={amount}"
             );
@@ -1505,7 +1527,10 @@ mod tests {
     fn damage_non_damageable_item_is_noop() {
         // AIR has no MaxDamage component.
         let mut stack = ItemStack::new(1, &Item::AIR);
-        assert_eq!(stack.damage_item(1), DamageResult::Untouched);
+        assert_eq!(
+            stack.damage_item(1, &RandomSource::default()),
+            DamageResult::Untouched
+        );
     }
 
     #[test]
@@ -1517,7 +1542,7 @@ mod tests {
                 .patch
                 .push((DataComponent::Unbreakable, Some(UnbreakableImpl.to_dyn())));
             assert_eq!(
-                stack.damage_item(amount),
+                stack.damage_item(amount, &RandomSource::default()),
                 DamageResult::Untouched,
                 "expected no damage for unbreakable item, amount={amount}"
             );
@@ -1537,7 +1562,7 @@ mod tests {
         for &(amount, expected) in cases {
             let mut stack = iron_sword();
             assert_eq!(
-                stack.damage_item(amount),
+                stack.damage_item(amount, &RandomSource::default()),
                 DamageResult::Damaged,
                 "expected damage_item to return Damaged for amount={amount}"
             );
@@ -1555,8 +1580,8 @@ mod tests {
         let cases: &[(i32, i32, i32)] = &[(100, 50, 150), (10, 20, 30), (1, 1, 2), (50, 100, 150)];
         for &(first, second, expected) in cases {
             let mut stack = iron_sword();
-            let _ = stack.damage_item(first);
-            let _ = stack.damage_item(second);
+            let _ = stack.damage_item(first, &RandomSource::default());
+            let _ = stack.damage_item(second, &RandomSource::default());
             assert_eq!(
                 stack.get_damage(),
                 expected,
@@ -1572,7 +1597,7 @@ mod tests {
         for &amount in cases {
             let mut stack = iron_sword();
             assert_eq!(
-                stack.damage_item(amount),
+                stack.damage_item(amount, &RandomSource::default()),
                 DamageResult::Broken,
                 "expected item to break for amount={amount}"
             );
@@ -1587,7 +1612,10 @@ mod tests {
     fn damage_item_changes_component_equality() {
         let mut stack = iron_sword();
         let original = stack.clone();
-        assert_eq!(stack.damage_item(1), DamageResult::Damaged);
+        assert_eq!(
+            stack.damage_item(1, &RandomSource::default()),
+            DamageResult::Damaged
+        );
         assert!(
             !stack.are_equal(&original),
             "durability patch must differ so inventory sync sends SET_SLOT"
@@ -1598,7 +1626,7 @@ mod tests {
     #[test]
     fn damage_breaks_single_item_to_empty() {
         let mut stack = iron_sword();
-        let _ = stack.damage_item(300);
+        let _ = stack.damage_item(300, &RandomSource::default());
         assert!(stack.is_empty());
         assert_eq!(stack.item_count, 0);
     }
@@ -1730,7 +1758,7 @@ mod tests {
         let mut stack = ItemStack::new(2, &Item::IRON_SWORD);
         stack.set_damage(249);
 
-        let result = stack.damage_item(1);
+        let result = stack.damage_item(1, &RandomSource::default());
 
         assert_eq!(
             result,
@@ -1859,14 +1887,12 @@ mod tests {
 
     /// Unbreaking III tool: 25% apply probability. 4 000 trials, expect ~1 000 hits (window 865–1135).
     /// ±5σ confidence window ensures regressions are caught; CI-safe and statistically meaningful.
-    /// Note: uses thread-local rand::random().
-    /// Could be made fully deterministic by refactoring should_apply_durability_damage_with to accept RNG parameter.
     #[test]
     fn unbreaking_iii_tool_applies_roughly_25_percent_of_hits() {
         let mut stack = with_unbreaking(&Item::NETHERITE_PICKAXE, 3);
         let mut applied: u32 = 0;
         for _ in 0..4_000 {
-            if stack.damage_item(1) != DamageResult::Untouched {
+            if stack.damage_item(1, &RandomSource::default()) != DamageResult::Untouched {
                 applied += 1;
             }
         }
@@ -1877,13 +1903,12 @@ mod tests {
     }
 
     /// Unbreaking III armor: 70% apply probability. 500 trials, expect ~350 hits (window 300–400).
-    /// See tool test notes on thread-local RNG; refactor would allow full determinism via seeded RNG parameter.
     #[test]
     fn unbreaking_iii_armor_applies_roughly_70_percent_of_hits() {
         let mut stack = with_unbreaking(&Item::DIAMOND_CHESTPLATE, 3);
         let mut applied: u32 = 0;
         for _ in 0..500 {
-            if stack.damage_item(1) != DamageResult::Untouched {
+            if stack.damage_item(1, &RandomSource::default()) != DamageResult::Untouched {
                 applied += 1;
             }
         }
@@ -2042,7 +2067,7 @@ mod tests {
         assert_eq!(trident.get_max_damage(), Some(250));
 
         assert_eq!(
-            trident.damage_item_without_breaking(300),
+            trident.damage_item_without_breaking(300, &RandomSource::default()),
             DamageResult::Damaged
         );
         assert_eq!(trident.get_damage(), 249);
@@ -2050,7 +2075,7 @@ mod tests {
         assert!(trident.next_damage_will_break());
 
         assert_eq!(
-            trident.damage_item_without_breaking(1),
+            trident.damage_item_without_breaking(1, &RandomSource::default()),
             DamageResult::Untouched
         );
         assert_eq!(trident.get_damage(), 249);

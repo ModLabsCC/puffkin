@@ -210,7 +210,7 @@ impl BowItem {
             Self::shot_rotation,
         );
 
-        let sound_pitch = 1.0 / (rand::random::<f32>() * 0.4 + 1.2) + power * 0.5;
+        let sound_pitch = 1.0 / (world.random().next_f32() * 0.4 + 1.2) + power * 0.5;
         let sound_packet = CSoundEffect::new(
             IdOr::Id(Sound::EntityArrowShoot as u16),
             SoundCategory::Players,

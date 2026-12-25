@@ -11,6 +11,7 @@ use puffkin_data::sound::Sound;
 use puffkin_data::world::WorldEvent;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use std::sync::Arc;
 
 pub struct ZombieEntity {
@@ -70,11 +71,11 @@ impl Mob for ZombieEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        world: &Arc<World>,
+        random: &RandomSource,
         difficulty: &RegionalDifficulty,
     ) {
         self.entity
-            .populate_default_equipment_slots(world, difficulty);
+            .populate_default_equipment_slots(random, difficulty);
     }
 
     fn mob_write_nbt(&self, nbt: &mut NbtCompound) {

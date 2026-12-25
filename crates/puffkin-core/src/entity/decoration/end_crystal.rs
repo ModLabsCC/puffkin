@@ -31,8 +31,10 @@ pub struct EndCrystalEntity {
 
 impl EndCrystalEntity {
     #[must_use]
-    pub const fn new(mut entity: Entity) -> Self {
+    pub fn new(mut entity: Entity) -> Self {
         entity.blocks_building = true;
+        // The time, which only clients use.
+        entity.random.skip(1);
         Self {
             entity,
             beam_target: Mutex::new(None),

@@ -8,6 +8,7 @@ use std::{
     error::Error,
     fmt::Write as _,
     fs,
+    num::NonZeroU8,
     path::Path,
     sync::{Arc, atomic::Ordering},
     time::Duration,
@@ -34,12 +35,12 @@ use puffkin_core::{
         java::{JavaClient, pending::PendingConnection},
     },
     server::Server,
-    world::World,
+    world::{World, chunker, random::EntitySeeds},
 };
 use puffkin_data::{
-    Block, BlockStateId, damage::DamageType, dimension::Dimension, effect::StatusEffect,
-    entity::EntityType, item::Item, item_stack::ItemStack, packet::serverbound::play as packets,
-    potion::Effect,
+    Block, BlockStateId, attributes::Attributes, damage::DamageType, dimension::Dimension,
+    effect::StatusEffect, entity::EntityType, item::Item, item_stack::ItemStack,
+    packet::serverbound::play as packets, potion::Effect,
 };
 use puffkin_nbt::{NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
@@ -77,6 +78,10 @@ const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The view distance of a scenario without its own.
 const VIEW_DISTANCE: u8 = 2;
+/// The simulation distance of the server that made the recordings.
+const SIMULATION_DISTANCE: NonZeroU8 = NonZeroU8::new(2).unwrap();
+/// Java's `Random.setSeed` mixes this in. The recordings hold the state after it.
+const SCRAMBLE: u64 = 0x5_DEEC_E66D;
 
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
@@ -236,6 +241,7 @@ const INVENTORY_SLOTS: std::ops::RangeInclusive<usize> = 0..=40;
 
 struct Run {
     server: Arc<Server>,
+    seeds: Arc<EntitySeeds>,
     level: Arc<World>,
     spec: Value,
     min: BlockPos,
@@ -254,6 +260,17 @@ struct Run {
 }
 
 impl Run {
+    /// Restarts the random numbers of every level the scenario runs in.
+    fn seed_worlds(&self, seed: i64) {
+        if flag(&self.spec, "dimensions") {
+            for world in self.server.worlds.load().iter() {
+                world.seed_random(seed);
+            }
+        } else {
+            self.level.seed_random(seed);
+        }
+    }
+
     fn world_of(&self, op: &Value) -> Result<Arc<World>> {
         let Some(name) = text(op, "dimension") else {
             return Ok(self.server.get_world_from_dimension(&Dimension::OVERWORLD));
@@ -306,14 +323,15 @@ impl Run {
         Ok(())
     }
 
-    async fn join(&mut self, spec: &Value) -> Result<()> {
+    async fn join(&mut self, spec: &Value, index: usize) -> Result<()> {
         let name = require(spec, "name")?.to_owned();
+        let seed = spec.get("seed").and_then(Value::as_i64).unwrap_or(0);
         let world = match text(spec, "dimension") {
             Some(dimension) => world(&self.server, dimension)?,
             None => self.server.get_world_from_dimension(&Dimension::OVERWORLD),
         };
         let profile = GameProfile {
-            id: uuid::Uuid::new_v4(),
+            id: entity_uuid(index, seed),
             name: name.clone(),
             properties: arc_swap::ArcSwap::default(),
             profile_actions: None,
@@ -335,9 +353,9 @@ impl Run {
             let mut buffer = vec![0; 1 << 16];
             while far.read(&mut buffer).await.is_ok_and(|read| read > 0) {}
         });
+        self.seeds.set_next(seed);
         let config = PlayerConfig {
-            view_distance: std::num::NonZeroU8::new(view_distance(&self.spec)?)
-                .ok_or("view distance")?,
+            view_distance: NonZeroU8::new(view_distance(&self.spec)?).ok_or("view distance")?,
             ..PlayerConfig::default()
         };
         let mut client = JavaClient::from_pending(pending, profile.clone(), config.clone());
@@ -375,10 +393,14 @@ impl Run {
         entity.head_yaw.store(rotation.x);
         entity.body_yaw.store(rotation.x);
         entity.last_pos.store(position);
+        chunker::update_position(&player);
         for entry in list(spec, "inventory") {
             let slot = entry.get(0).and_then(Value::as_u64).ok_or("bad slot")?;
             let item = json!({"item": entry[1], "count": entry[2]});
             set_slot(&player, usize::try_from(slot)?, stack(&item)?);
+        }
+        if let Some(state) = spec.get("random_state").and_then(Value::as_i64) {
+            entity.random.set_seed(state.cast_unsigned() ^ SCRAMBLE);
         }
         if let Some(food) = spec.get("food").and_then(Value::as_u64) {
             player.hunger_manager.level.store(u8::try_from(food)?);
@@ -403,11 +425,9 @@ impl Run {
         let kind = kind.strip_prefix("minecraft:").unwrap_or(kind);
         let kind = EntityType::from_name(kind).ok_or_else(|| format!("unknown entity {kind}"))?;
         let seed = spec.get("seed").and_then(Value::as_i64).unwrap_or(0);
-        let uuid = uuid::Uuid::from_u64_pair(
-            0x5641_4E49_0000_0000 | (index as u64 + 1),
-            seed.cast_unsigned(),
-        );
+        let uuid = entity_uuid(index, seed);
         let world = self.server.get_world_from_dimension(&Dimension::OVERWORLD);
+        self.seeds.set_next(seed);
         let mob = from_type(kind, vector(spec.get("pos"))?, &world, uuid);
         let rotation = rotation(spec)?;
         let entity = mob.get_entity();
@@ -607,7 +627,13 @@ impl Run {
                 VarInt(target).encode(&mut payload)?;
                 // The main hand at the entity's origin, not sneaking.
                 payload.extend([0, 0, 0]);
-                self.handle(player, packets::INTERACT.0, payload)?;
+                // The recorder clicked from any distance.
+                let living = &player.living_entity;
+                let range = living.get_attribute_base(&Attributes::ENTITY_INTERACTION_RANGE);
+                living.set_attribute_base(&Attributes::ENTITY_INTERACTION_RANGE, 64.0);
+                let result = self.handle(player, packets::INTERACT.0, payload);
+                living.set_attribute_base(&Attributes::ENTITY_INTERACTION_RANGE, range);
+                result?;
             }
             _ => {
                 let entity = player.get_entity();
@@ -668,6 +694,24 @@ impl Run {
         settle(&self.level, &self.forced).await
     }
 
+    /// Waits for what the server does in tasks and vanilla does at once, like a respawn or a
+    /// change of dimension.
+    async fn settle_tasks(&self) -> Result<()> {
+        let deadline = std::time::Instant::now() + SETTLE_TIMEOUT;
+        // The task that sends the packets of a player keeps running.
+        while self.server.task_count() > 0
+            || self.players.values().any(|player| {
+                matches!(player.client.as_ref(), ClientPlatform::Java(client) if client.task_count() > 1)
+            })
+        {
+            if std::time::Instant::now() > deadline {
+                return Err("the server's tasks do not finish".into());
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        Ok(())
+    }
+
     /// Loads and unloads the chunks around the players of worlds with several dimensions.
     /// Vanilla's recording did so before every tick.
     async fn settle_players(&self) -> Result<()> {
@@ -695,6 +739,7 @@ impl Run {
         )?;
         self.rules()?;
         self.time_and_difficulty()?;
+        self.level.seed_random(world_settings(&self.spec)?.seed);
         let forced: Vec<_> = self
             .level
             .forced_chunks
@@ -894,6 +939,7 @@ impl Run {
         ticks.into_inner()
     }
 
+    #[expect(clippy::too_many_lines)]
     fn detail(&self, entity: &dyn EntityBase) -> Map<String, Value> {
         let base = entity.get_entity();
         let bits = |value: f32| json!(value.to_bits().cast_signed());
@@ -977,6 +1023,9 @@ impl Run {
                 "rot".into(),
                 json!([bits(base.yaw.load()), bits(base.pitch.load())]),
             );
+        }
+        if entity.get_mob().is_some() {
+            out.insert("rng".into(), json!(base.random.state()));
         }
         if let Some(mob) = entity.get_mob()
             && let Some(target) = mob.get_mob_entity().get_target()
@@ -1137,6 +1186,9 @@ impl Run {
             );
         }
         frame.insert("entities".into(), json!(entities));
+        if !self.entities.is_empty() || flag(&self.spec, "level_rng") {
+            frame.insert("level_rng".into(), json!(self.level.random().state()));
+        }
         if flag(&self.spec, "light") {
             frame.insert("light".into(), json!(self.light()));
         }
@@ -1145,6 +1197,14 @@ impl Run {
         }
         Ok(Value::Object(frame))
     }
+}
+
+/// The UUID that the recordings give the entity at `index` of the scenario.
+const fn entity_uuid(index: usize, seed: i64) -> uuid::Uuid {
+    uuid::Uuid::from_u64_pair(
+        0x5641_4E49_0000_0000 | (index as u64 + 1),
+        seed.cast_unsigned(),
+    )
 }
 
 fn hand(op: &Value) -> Hand {
@@ -1337,12 +1397,20 @@ fn set_weather(world: &World, weather: &str) -> Result<()> {
     Ok(())
 }
 
+#[expect(clippy::too_many_lines)]
 async fn run(setup: &Setup, server: &mut Arc<Server>, spec: Value) -> Result<Value> {
     let region = spec.get("region").ok_or("missing region")?;
     let (min, max) = (block_pos(region.get(0))?, block_pos(region.get(1))?);
     let level = world(server, text(&spec, "dimension").unwrap_or(OVERWORLD))?;
+    let seed = world_settings(&spec)?.seed;
+    // The recording gives the setup its own stream too.
+    let seeds = Arc::new(EntitySeeds::new(!seed));
+    for world in server.worlds.load().iter() {
+        world.set_entity_seeds(seeds.clone());
+    }
     let mut run = Run {
         server: server.clone(),
+        seeds: seeds.clone(),
         level: level.clone(),
         min,
         max,
@@ -1371,23 +1439,47 @@ async fn run(setup: &Setup, server: &mut Arc<Server>, spec: Value) -> Result<Val
             .map_err(|_| "poisoned lock")?
             .world_age = 0;
     }
+    run.seed_worlds(seed);
     for op in list(&spec, "setup") {
         run.apply_block(op, false)?;
     }
     run.time_and_difficulty()?;
+    if !flag(&spec, "dimensions") {
+        for world in server.worlds.load().iter() {
+            world.ignore_players();
+        }
+    }
 
     let specs = list(&spec, "entities");
     let is_player = |spec: &Value| text(spec, "type") == Some("minecraft:player");
-    for entity in specs {
+    for (index, entity) in specs.iter().enumerate() {
         if is_player(entity) && entity.get("join").is_none() {
-            run.join(entity).await?;
+            run.join(entity, index).await?;
         }
+    }
+    run.seed_worlds(seed);
+    let overworld = spec
+        .get("world")
+        .and_then(|world| world.get("overworld_random_state"))
+        .and_then(Value::as_i64);
+    let world_spec = spec.get("world").unwrap_or(&Value::Null);
+    for seed in list(world_spec, "spawn_seeds")
+        .iter()
+        .filter_map(Value::as_i64)
+    {
+        seeds.add_spawn_search(seed);
+    }
+    if let Some(state) = overworld {
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        world.random().set_seed(state.cast_unsigned() ^ SCRAMBLE);
     }
     for (index, entity) in specs.iter().enumerate() {
         if !is_player(entity) {
             run.summon(entity, index)?;
         }
     }
+    let entity_seed = spec.get("entity_seed").and_then(Value::as_i64);
+    seeds.restart(entity_seed.unwrap_or(seed));
 
     let mut frames = vec![run.frame(0)?];
     let mut notes = Vec::new();
@@ -1396,9 +1488,9 @@ async fn run(setup: &Setup, server: &mut Arc<Server>, spec: Value) -> Result<Val
         .and_then(Value::as_u64)
         .ok_or("no ticks")?;
     for tick in 1..=ticks {
-        for entity in specs {
+        for (index, entity) in specs.iter().enumerate() {
             if entity.get("join").and_then(Value::as_u64) == Some(tick) {
-                run.join(entity).await?;
+                run.join(entity, index).await?;
             }
         }
         for client in &run.clients {
@@ -1418,12 +1510,18 @@ async fn run(setup: &Setup, server: &mut Arc<Server>, spec: Value) -> Result<Val
                 run.handle(client, packets::CLIENT_TICK_END.0, Vec::new())?;
             }
         }
-        if flag(&spec, "dimensions")
-            && let Err(error) = run.settle_players().await
-        {
+        let mut settled = run.settle_tasks().await;
+        if settled.is_ok() && flag(&spec, "dimensions") {
+            settled = run.settle_players().await;
+        }
+        if let Err(error) = settled {
             notes.push(json!([tick, error.to_string()]));
         }
+        server.tick_rate_manager.tick();
         server.tick();
+        if let Err(error) = run.settle_tasks().await {
+            notes.push(json!([tick, error.to_string()]));
+        }
         frames.push(run.frame(tick)?);
     }
     Ok(json!({
@@ -1447,6 +1545,7 @@ impl Setup {
         advanced.networking.bedrock.enabled = false;
         advanced.networking.management.enabled = false;
         advanced.plugins.enabled = false;
+        advanced.networking.java.simulation_distance = SIMULATION_DISTANCE;
         // The configuration has no `Clone`, and a server takes it.
         let basic = serde_json::from_value(serde_json::to_value(&self.basic)?)?;
         Ok(Server::new(basic, advanced, VanillaData::load(), Vec::new()).await?)

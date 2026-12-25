@@ -3,8 +3,6 @@ use std::sync::{
     atomic::{AtomicI32, Ordering::Relaxed},
 };
 
-use rand::RngExt;
-
 use super::abstract_fish::AbstractFish;
 use crate::entity::{EntityBase, mob::spawn::SpawnGroupData, weak_slot::WeakSlot};
 
@@ -132,7 +130,13 @@ pub trait AbstractSchoolingFish: AbstractFish {
 
     fn schooling_tick(&self) {
         if self.has_followers()
-            && self.get_random().random_range(0..SCHOOL_CHECK_INTERVAL) == 1
+            && self
+                .get_entity()
+                .world
+                .load()
+                .random()
+                .next_bounded_i32(SCHOOL_CHECK_INTERVAL)
+                == 1
             && self.school_neighbors().len() <= 1
         {
             self.schooling_data().school_size.store(1, Relaxed);

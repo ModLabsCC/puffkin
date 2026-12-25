@@ -1,5 +1,6 @@
 use puffkin_data::BlockDirection;
 use puffkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
+use puffkin_util::random::RandomSource;
 use rustc_hash::FxHashMap;
 
 use crate::entity::ai::pathfinder::{
@@ -441,7 +442,7 @@ impl NodeEvaluator for WalkNodeEvaluator {
         self.reusable_neighbors = [None, None, None, None];
     }
 
-    fn get_start(&mut self) -> Option<Node> {
+    fn get_start(&mut self, _random: &RandomSource) -> Option<Node> {
         let mob_data = self.base.mob_data?;
         let mob_x = mob_data.position.x;
         let mob_y = mob_data.position.y;

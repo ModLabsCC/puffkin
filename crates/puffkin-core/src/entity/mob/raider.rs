@@ -14,12 +14,13 @@ use puffkin_data::dye_color::DyeColor;
 use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
+use puffkin_data::poi_type::PoiType;
 use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
-use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::math::position::BlockPos;
+use puffkin_world::poi::Occupancy;
 
 use crate::entity::EntityBase;
 use crate::entity::ai::behavior::fleeing::Flee;
@@ -27,9 +28,10 @@ use crate::entity::ai::goal::revenge::RevengeGoal;
 use crate::entity::ai::goal::{Controls, Goal, to_goal_ticks};
 use crate::entity::ai::pathfinder::NavigatorGoal;
 use crate::entity::ai::target_match::TargetMatch;
+use crate::entity::ai::util::{default_random_pos, random_pos::HALF_PI};
 use crate::entity::item::ItemEntity;
 use crate::entity::mob::Mob;
-use crate::entity::mob::patrol::{PatrolData, PatrollingMonster};
+use crate::entity::mob::patrol::{PatrolData, PatrollingMonster, move_to};
 use crate::world::raid::Raid;
 
 #[must_use]
@@ -372,7 +374,7 @@ pub fn try_pick_up_raid_banner(raider: &dyn Raider, item: &ItemEntity) -> bool {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&EquipmentSlot::HEAD);
     let drop_chance = mob_entity.drop_chance(&EquipmentSlot::HEAD);
-    if !current.is_empty() && (rand::random::<f32>() - 0.1).max(0.0) < drop_chance {
+    if !current.is_empty() && (raider.get_random().next_f32() - 0.1).max(0.0) < drop_chance {
         living.entity.spawn_at_location(current);
     }
 
@@ -496,7 +498,7 @@ impl Goal for HoldGroundAttackGoal {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .look_at_entity_with_range(&target, 30.0, 30.0);
-            if rand::random_range(0..AMBIENT_SOUND_CHANCE) == 0 {
+            if mob.get_random().next_bounded_i32(AMBIENT_SOUND_CHANCE) == 0 {
                 mob.play_ambient_sound();
             }
         } else {
@@ -676,17 +678,15 @@ impl Goal for RaiderCelebrationGoal {
             return;
         };
         let entity = mob.get_entity();
-        if !entity.has_vehicle() && mob.get_random().random_range(0..to_goal_ticks(50)) == 0 {
+        if !entity.is_silent() && mob.get_random().next_bounded_i32(to_goal_ticks(100)) == 0 {
+            mob.make_sound(raider.get_celebrate_sound());
+        }
+        if !entity.has_vehicle() && mob.get_random().next_bounded_i32(to_goal_ticks(50)) == 0 {
             mob.get_mob_entity()
                 .jump_control
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .jump();
-        }
-        if mob.get_random().random_range(0..to_goal_ticks(100)) == 0
-            && !entity.silent.load(Ordering::Relaxed)
-        {
-            mob.play_entity_sound(raider.get_celebrate_sound(), 1.0, 1.0);
         }
     }
 }
@@ -694,39 +694,101 @@ impl Goal for RaiderCelebrationGoal {
 /// Goal for moving through village homes during active raids.
 pub struct RaiderMoveThroughVillageGoal {
     speed_modifier: f64,
+    poi_pos: BlockPos,
+    visited: Vec<BlockPos>,
+    stuck: bool,
 }
 
 impl RaiderMoveThroughVillageGoal {
+    /// How close the raider comes to a bed, `distanceToPoi` of every raider in vanilla.
+    const DISTANCE_TO_POI: f64 = 1.0;
+    const POI_SEARCH_RADIUS: i32 = 48;
+
     #[must_use]
     pub const fn new(speed_modifier: f64) -> Self {
-        Self { speed_modifier }
+        Self {
+            speed_modifier,
+            poi_pos: BlockPos::ZERO,
+            visited: Vec::new(),
+            stuck: false,
+        }
+    }
+
+    fn is_within(&self, mob: &dyn Mob, distance: f64) -> bool {
+        let pos = mob.get_entity().pos.load();
+        self.poi_pos.dist_to_center_sqr(pos.x, pos.y, pos.z) < distance * distance
+    }
+
+    fn has_suitable_poi(&mut self, mob: &dyn Mob) -> bool {
+        let entity = mob.get_entity();
+        let home = entity
+            .world
+            .load()
+            .portal_poi
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_random(
+                &|poi_type| poi_type == PoiType::Home,
+                &|pos| !self.visited.contains(&pos),
+                Occupancy::Any,
+                entity.block_pos.load(),
+                Self::POI_SEARCH_RADIUS,
+                mob.get_random(),
+            );
+        let Some(home) = home else {
+            return false;
+        };
+        self.poi_pos = home;
+        true
     }
 }
 
 impl Goal for RaiderMoveThroughVillageGoal {
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
+        if self.visited.len() > 2 {
+            self.visited.remove(0);
+        }
         let Some(raider) = mob.as_raider() else {
             return false;
         };
         let Some(raid_id) = raider.get_raider_data().raid_id.load() else {
             return false;
         };
-        let world = mob.get_entity().world.load();
-        let is_ongoing_raid = world
+        let is_ongoing_raid = mob
+            .get_entity()
+            .world
+            .load()
             .raids
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(raid_id)
             .is_some_and(|raid| raid.is_active() && !raid.is_over());
-        if !is_ongoing_raid {
-            return false;
-        }
-        let target = mob.get_mob_entity().get_target().clone();
-        target.is_none()
+        is_ongoing_raid && self.has_suitable_poi(mob) && mob.get_mob_entity().get_target().is_none()
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
-        self.can_start(mob)
+        !mob.is_navigator_idle()
+            && mob.get_mob_entity().get_target().is_none()
+            && !self.is_within(
+                mob,
+                f64::from(mob.get_entity().width()) + Self::DISTANCE_TO_POI,
+            )
+            && !self.stuck
+    }
+
+    fn start(&mut self, mob: &dyn Mob) {
+        mob.get_mob_entity()
+            .living_entity
+            .no_action_time
+            .store(0, Ordering::Relaxed);
+        move_to(mob, self.poi_pos.0.to_f64(), self.speed_modifier);
+        self.stuck = false;
+    }
+
+    fn stop(&mut self, mob: &dyn Mob) {
+        if self.is_within(mob, Self::DISTANCE_TO_POI) {
+            self.visited.push(self.poi_pos);
+        }
     }
 
     fn controls(&self) -> Controls {
@@ -734,20 +796,18 @@ impl Goal for RaiderMoveThroughVillageGoal {
     }
 
     fn tick(&mut self, mob: &dyn Mob) {
-        let entity = mob.get_entity();
-        let pos = entity.pos.load();
-        let steered = mob.get_mob_entity().steered();
-        let mut nav = steered.navigator();
-
-        if nav.is_idle() {
-            let dx: f64 = (rand::random::<f64>() - 0.5) * 32.0;
-            let dz: f64 = (rand::random::<f64>() - 0.5) * 32.0;
-            let dest = Vector3::new(pos.x + dx, pos.y, pos.z + dz);
-            nav.set_progress(NavigatorGoal {
-                current_progress: pos,
-                destination: dest,
-                speed: self.speed_modifier,
-            });
+        if !mob.is_navigator_idle() {
+            return;
+        }
+        let poi = self.poi_pos.to_f64();
+        let tenth_of_pi = f64::from((std::f64::consts::PI / 10.0) as f32);
+        let next_pos = default_random_pos::get_pos_towards(mob, 16, 7, poi, tenth_of_pi)
+            .or_else(|| default_random_pos::get_pos_towards(mob, 8, 7, poi, HALF_PI));
+        match next_pos {
+            Some(next_pos) => {
+                move_to(mob, next_pos, self.speed_modifier);
+            }
+            None => self.stuck = true,
         }
     }
 }
@@ -761,7 +821,8 @@ mod tests {
     use crate::entity::ai::test_support::world;
     use crate::entity::r#type::from_type;
     use puffkin_util::Difficulty;
-    use puffkin_util::math::position::BlockPos;
+    use puffkin_util::math::vector3::Vector3;
+    use puffkin_util::random::RandomSource;
     use uuid::Uuid;
 
     #[tokio::test]
@@ -810,7 +871,14 @@ mod tests {
                 .and_then(Mob::as_raider)
                 .is_some_and(Raider::has_active_raid)
         };
-        let raid = || Raid::new(1, BlockPos::new(0, 64, 0), Difficulty::Hard);
+        let raid = || {
+            Raid::new(
+                1,
+                BlockPos::new(0, 64, 0),
+                Difficulty::Hard,
+                RandomSource::default(),
+            )
+        };
         let raids = || {
             world
                 .raids

@@ -10,7 +10,6 @@ use puffkin_data::game_event::GameEvent;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 pub struct PickUpBlockGoal {
     enderman: Weak<EndermanEntity>,
@@ -38,11 +37,7 @@ impl Goal for PickUpBlockGoal {
             return false;
         }
 
-        if mob.get_random().random_range(0..to_goal_ticks(20)) != 0 {
-            return false;
-        }
-
-        true
+        mob.get_random().next_bounded_i32(to_goal_ticks(20)) == 0
     }
 
     fn tick(&mut self, mob: &dyn Mob) {
@@ -53,11 +48,11 @@ impl Goal for PickUpBlockGoal {
         let pos = entity.pos.load();
 
         let (bx, by, bz) = {
-            let mut rng = mob.get_random();
+            let random = mob.get_random();
             (
-                (pos.x - 2.0 + rng.random::<f64>() * 4.0).floor() as i32,
-                (pos.y + rng.random::<f64>() * 3.0).floor() as i32,
-                (pos.z - 2.0 + rng.random::<f64>() * 4.0).floor() as i32,
+                (pos.x - 2.0 + random.next_f64() * 4.0).floor() as i32,
+                (pos.y + random.next_f64() * 3.0).floor() as i32,
+                (pos.z - 2.0 + random.next_f64() * 4.0).floor() as i32,
             )
         };
 

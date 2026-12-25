@@ -5,7 +5,7 @@ use puffkin_data::{
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::{RandomGenerator, xoroshiro128::Xoroshiro};
+use puffkin_util::random::RandomGenerator;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 use crate::block::blocks::plant::tree_grower::TreeGrower;
@@ -72,8 +72,7 @@ impl MangrovePropaguleBlock {
             if world.fire_block_event(pos, block, event).is_none() {
                 return;
             }
-            let mut random =
-                RandomGenerator::Xoroshiro(Xoroshiro::from_seed(rand::random::<u64>()));
+            let mut random = RandomGenerator::Shared(world.random().clone());
             TreeGrower::MANGROVE.grow_tree(
                 world,
                 pos,
@@ -115,7 +114,7 @@ impl BlockBehaviour for MangrovePropaguleBlock {
         let state_id = args.world.get_block_state_id(args.position);
         let mut props = MangrovePropaguleLikeProperties::from_state_id(state_id);
         if !props.hanging {
-            if rand::random::<u8>().is_multiple_of(7) {
+            if args.world.random().next_bounded_i32(7) == 0 {
                 Self::advance_tree(args.world, args.position, args.block, props, false);
             }
         } else if props.age < MAX_AGE {
@@ -138,7 +137,7 @@ impl BlockBehaviour for MangrovePropaguleBlock {
         if props.hanging {
             props.age < MAX_AGE
         } else {
-            rand::random::<f32>() < 0.45
+            f64::from(args.world.random().next_f32()) < 0.45
         }
     }
 

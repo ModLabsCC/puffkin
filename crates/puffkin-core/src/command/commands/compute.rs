@@ -10,7 +10,6 @@ use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use puffkin_util::text::TextComponent;
-use rand::RngExt;
 
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
 use crate::command::argument_types::FromStringReader;
@@ -558,10 +557,15 @@ fn evaluate_compound_int(
                     .ok_or_else(|| ERROR_EVALUATION_FAILED.create_without_context())?,
                 ctx,
             )?;
-            if min > max {
-                return Err(ERROR_EVALUATION_FAILED.create_without_context());
+            if min >= max {
+                return Ok(min);
             }
-            Ok(rand::rng().random_range(min..=max))
+            let (Ok(min), Ok(max)) = (i32::try_from(min), i32::try_from(max)) else {
+                return Err(ERROR_EVALUATION_FAILED.create_without_context());
+            };
+            Ok(i64::from(
+                ctx.source.world().random().next_inbetween_i32(min, max),
+            ))
         }
         Some("score") => evaluate_score_provider_int(compound, ctx),
         _ => compound.get("value").map_or_else(
@@ -878,10 +882,15 @@ fn evaluate_compound_float(
                     .ok_or_else(|| ERROR_EVALUATION_FAILED.create_without_context())?,
                 ctx,
             )?;
-            if min > max {
-                return Err(ERROR_EVALUATION_FAILED.create_without_context());
+            if min >= max {
+                return Ok(min);
             }
-            Ok(rand::rng().random_range(min..=max))
+            Ok(f64::from(
+                ctx.source
+                    .world()
+                    .random()
+                    .next_inbetween_f32(min as f32, max as f32),
+            ))
         }
         Some("sqrt") => {
             let input = evaluate_tag_float(

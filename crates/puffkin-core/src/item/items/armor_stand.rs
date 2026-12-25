@@ -1,9 +1,9 @@
 use crate::block::registry::BlockActionResult;
 use std::sync::Arc;
 
-use crate::entity::Entity;
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
 use crate::entity::player::Player;
+use crate::entity::{Entity, EntityBase};
 use crate::item::{ItemBehaviour, ItemMetadata};
 use crate::server::Server;
 use puffkin_data::entity::EntityType;
@@ -78,7 +78,8 @@ impl ItemBehaviour for ArmorStandItem {
 
             let entity = Entity::new(world.clone(), bottom_center, &EntityType::ARMOR_STAND);
 
-            entity.set_rotation(rotation, 0.0);
+            // The yaw `EntityType.create` rolls before it is replaced.
+            world.random().skip(1);
 
             let pos = entity.pos.load();
             world.play_sound_fine(
@@ -90,6 +91,7 @@ impl ItemBehaviour for ArmorStandItem {
             );
 
             let armor_stand = Arc::new(ArmorStandEntity::new(entity));
+            armor_stand.get_entity().set_rotation(rotation, 0.0);
             crate::item::items::spawn_egg::apply_entity_variant(
                 item,
                 armor_stand.as_ref(),

@@ -15,13 +15,13 @@ use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::{
     Entity, EntityBase,
     ageable::{AgeableData, AgeableMob},
-    ai::behavior::neutral::apply_targets,
     ai::goal::{
         active_target::TargetCondition, escape_danger::EscapeDangerGoal,
         follow_parent::FollowParentGoal, look_around::RandomLookAroundGoal,
         look_at_entity::LookAtEntityGoal, melee_attack::MeleeAttackGoal,
-        polar_bear_attack_players::PolarBearAttackPlayersGoal, revenge::RevengeGoal,
-        swim::SwimGoal, wander_around::WanderAroundGoal,
+        polar_bear_attack_players::PolarBearAttackPlayersGoal,
+        reset_universal_anger::ResetUniversalAngerGoal, revenge::RevengeGoal, swim::SwimGoal,
+        wander_around::WanderAroundGoal,
     },
     mob::{
         Mob, MobEntity,
@@ -35,8 +35,10 @@ fn is_baby(mob: &dyn Mob) -> bool {
     mob.as_ageable().is_some_and(AgeableMob::is_baby)
 }
 
-const POLAR_BEAR_HUNTS: &[Hunt] =
-    &[Hunt::new(4, TargetMatch::Type(&EntityType::FOX), true).when(TargetCondition::Adult)];
+const POLAR_BEAR_HUNTS: &[Hunt] = &[
+    Hunt::new(3, TargetMatch::Type(&EntityType::PLAYER), true).when(TargetCondition::AngryAt),
+    Hunt::new(4, TargetMatch::Type(&EntityType::FOX), true).when(TargetCondition::Adult),
+];
 
 /// Ticks between two warning growls (`playWarningSound`).
 const WARNING_SOUND_COOLDOWN: i32 = 40;
@@ -155,8 +157,8 @@ impl PolarBearEntity {
                 ),
             );
             target_selector.add_goal(2, PolarBearAttackPlayersGoal::new(&mob_arc.mob_entity));
-            apply_targets(target_selector, &mob_arc.mob_entity, 3, 5, false);
             hunting::apply(target_selector, &mob_arc.mob_entity, POLAR_BEAR_HUNTS);
+            target_selector.add_goal(5, ResetUniversalAngerGoal::new(false));
         };
 
         mob_arc

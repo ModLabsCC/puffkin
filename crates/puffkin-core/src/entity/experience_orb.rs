@@ -10,7 +10,7 @@ use puffkin_util::math::{
     boundingbox::BoundingBox,
     vector3::{Axis, Vector3},
 };
-use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
+use puffkin_util::random::RandomSource;
 
 use crate::{
     block::blocks::bubble_column::SURFACE_UPWARD_ACCELERATION,
@@ -42,8 +42,7 @@ impl ExperienceOrbEntity {
     const LAVA_BOUNCE: f32 = 0.2;
     const MAX_PLAYER_ATTRACTION: f64 = 0.1;
 
-    pub fn new(entity: Entity, amount: u32) -> Self {
-        entity.yaw.store(rand::random::<f32>() * 360.0);
+    pub const fn new(entity: Entity, amount: u32) -> Self {
         Self {
             entity,
             amount,
@@ -79,10 +78,12 @@ impl ExperienceOrbEntity {
     ) -> Self {
         let entity = Entity::new(world.clone(), position, &EntityType::EXPERIENCE_ORB);
         let orb = Self::new(entity, amount);
+        let random = &orb.entity.random;
+        orb.entity.yaw.store(random.next_f32() * 360.0);
         let mut velocity = Vector3::new(
-            (rand::random::<f64>() * 0.2 - 0.1) * 2.0,
-            rand::random::<f64>() * 0.2 * 2.0,
-            (rand::random::<f64>() * 0.2 - 0.1) * 2.0,
+            (random.next_f64() * 0.2 - 0.1) * 2.0,
+            random.next_f64() * 0.2 * 2.0,
+            (random.next_f64() * 0.2 - 0.1) * 2.0,
         );
         if direction.length_squared() > 0.0 && direction.dot(&velocity) < 0.0 {
             velocity = velocity.multiply(-1.0, -1.0, -1.0);
@@ -142,6 +143,8 @@ impl ExperienceOrbEntity {
         while amount > 0 {
             let i = Self::round_to_orb_size(amount);
             amount -= i;
+            // Vanilla `tryMergeToExisting` picks which orbs may take the value.
+            world.random().skip(1);
             let orb = Arc::new(Self::new_with_direction(world, position, direction, i));
             world.spawn_entity(orb);
         }
@@ -195,9 +198,8 @@ impl ExperienceOrbEntity {
 
     /// The client predicts the same bounce from the synchronized random.
     fn lava_bounce(&self) -> Vector3<f64> {
-        let mut random = LegacyRand::from_seed(self.entity.synchronized_random_seed());
-        let mut horizontal =
-            || f64::from((random.next_f32() - random.next_f32()) * Self::LAVA_BOUNCE);
+        let random = RandomSource::from_seed(self.entity.synchronized_random_seed());
+        let horizontal = || f64::from((random.next_f32() - random.next_f32()) * Self::LAVA_BOUNCE);
         let x = horizontal();
         Vector3::new(x, f64::from(Self::LAVA_BOUNCE), horizontal())
     }
@@ -284,7 +286,8 @@ impl EntityBase for ExperienceOrbEntity {
         let world = entity.world.load();
         let fluid_push = super::max_fluid_push_speed(world.dimension.fast_lava);
         let velocity = entity.velocity.load();
-        // Lava replaces the velocity, then a nearby player attracts the orb.
+        // Lava replaces the velocity, then a nearby player attracts the orb or, which is faster,
+        // solid blocks push it out.
         let bounce = f64::from(Self::LAVA_BOUNCE);
         let horizontal = velocity.x.hypot(velocity.z) + fluid_push;
         let vertical =
@@ -292,8 +295,8 @@ impl EntityBase for ExperienceOrbEntity {
         let mut reach = AuditedReach {
             bounding_box: entity.bounding_box.load(),
             motion: (
-                horizontal.max(bounce * std::f64::consts::SQRT_2) + Self::MAX_PLAYER_ATTRACTION,
-                vertical.max(bounce) + Self::MAX_PLAYER_ATTRACTION,
+                horizontal.max(bounce * std::f64::consts::SQRT_2) + super::MAX_PUSH_OUT_SPEED,
+                vertical.max(bounce) + super::MAX_PUSH_OUT_SPEED,
             ),
             entities: 0.0,
             players: 0.0,
@@ -350,6 +353,21 @@ impl EntityBase for ExperienceOrbEntity {
 
         entity.velocity.store(velo);
         self.follow_nearby_player();
+        if no_physics
+            && self.following_player.get().is_none()
+            && !entity
+                .world
+                .load()
+                .is_space_empty(bounding_box.shift(entity.velocity.load()))
+        {
+            let pos = entity.pos.load();
+            entity.push_out_of_blocks(Vector3::new(
+                pos.x,
+                f64::midpoint(bounding_box.min.y, bounding_box.max.y),
+                pos.z,
+            ));
+            entity.velocity_dirty.store(true, Ordering::SeqCst);
+        }
         let velo = entity.velocity.load();
 
         entity.move_entity(caller, velo);

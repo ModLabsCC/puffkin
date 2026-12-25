@@ -2,7 +2,6 @@ use std::sync::atomic::Ordering;
 
 use super::{Controls, Goal, GoalReach};
 use crate::entity::mob::Mob;
-use rand::RngExt;
 
 pub struct SwimGoal {
     goal_control: Controls,
@@ -45,7 +44,7 @@ impl Goal for SwimGoal {
     }
 
     fn tick(&mut self, mob: &dyn Mob) {
-        if mob.get_random().random::<f32>() < 0.8 {
+        if mob.get_random().next_f32() < 0.8 {
             mob.get_mob_entity()
                 .jump_control
                 .lock()

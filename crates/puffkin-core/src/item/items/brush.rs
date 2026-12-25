@@ -10,6 +10,7 @@ use crate::entity::{EntityBase, hand_equipment_slot};
 use crate::item::{ItemBehaviour, ItemMetadata};
 use crate::plugin::api::events::block::block_brush::BlockBrushEvent;
 use crate::server::Server;
+use crate::world::World;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::{Sound, SoundCategory};
@@ -38,12 +39,33 @@ impl BrushItem {
         }
     }
 
+    /// The draws of `BrushItem.spawnDustParticles`, which only clients see.
+    fn skip_dust_particles(world: &World, block: &Block) {
+        // Blocks without terrain particles or with `RenderShape.INVISIBLE`.
+        if matches!(
+            block.id,
+            BlockId::FIRE
+                | BlockId::SOUL_FIRE
+                | BlockId::BARRIER
+                | BlockId::STRUCTURE_VOID
+                | BlockId::LIGHT
+                | BlockId::END_PORTAL
+                | BlockId::END_GATEWAY
+                | BlockId::MOVING_PISTON
+        ) {
+            return;
+        }
+        let particles = world.random().next_inbetween_i32_exclusive(7, 12);
+        world.random().skip(particles * 4);
+    }
+
     fn stroke(player: &Player, hand: Hand, stack: &ItemStack, pos: BlockPos, face: BlockDirection) {
         let world = player.world();
+        let block = world.get_block(&pos);
+        Self::skip_dust_particles(&world, block);
         if world.is_in_spawn_protection(player, &pos) {
             return;
         }
-        let block = world.get_block(&pos);
         let sound = match block.id {
             BlockId::SUSPICIOUS_SAND => Sound::ItemBrushBrushingSand,
             BlockId::SUSPICIOUS_GRAVEL => Sound::ItemBrushBrushingGravel,

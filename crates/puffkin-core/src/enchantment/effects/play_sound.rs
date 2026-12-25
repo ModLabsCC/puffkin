@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
-use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_data::sound::Sound;
 use puffkin_util::math::float_provider::FloatProvider;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomGenerator, get_seed, xoroshiro128::Xoroshiro};
 
 use super::EnchantmentEntityEffectExt;
 use crate::entity::Entity;
@@ -41,9 +40,14 @@ impl EnchantmentEntityEffectExt for PlaySound {
         entity: Option<&Entity>,
         position: Vector3<f64>,
     ) {
-        if entity.is_some_and(Entity::is_silent) {
+        let Some(entity) = entity else {
+            return;
+        };
+        if entity.is_silent() {
             return;
         }
+        let volume = self.volume.get(&mut &entity.random);
+        let pitch = self.pitch.get(&mut &entity.random);
         let index = usize::try_from(enchantment_level.saturating_sub(1))
             .unwrap_or(0)
             .min(self.sounds.len().saturating_sub(1));
@@ -51,14 +55,9 @@ impl EnchantmentEntityEffectExt for PlaySound {
             return;
         };
         if let Some(snd) = Sound::from_name(name.strip_prefix("minecraft:").unwrap_or(name)) {
-            let category = entity.map_or(SoundCategory::Neutral, |e| {
-                world
-                    .get_entity_by_id(e.entity_id)
-                    .map_or(e.entity_type.sound_source, |base| base.sound_source())
-            });
-            let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
-            let volume = self.volume.get(&mut random);
-            let pitch = self.pitch.get(&mut random);
+            let category = world
+                .get_entity_by_id(entity.entity_id)
+                .map_or(entity.entity_type.sound_source, |base| base.sound_source());
             world.play_sound_fine(snd, category, &position, volume, pitch);
         }
     }

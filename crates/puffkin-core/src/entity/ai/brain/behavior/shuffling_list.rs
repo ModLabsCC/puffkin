@@ -1,4 +1,4 @@
-use rand::{Rng, RngExt};
+use puffkin_util::random::RandomSource;
 
 pub struct WeightedEntry<T> {
     pub data: T,
@@ -15,12 +15,14 @@ impl<T> WeightedEntry<T> {
 
 pub struct ShufflingList<T> {
     entries: Vec<WeightedEntry<T>>,
+    random: Option<RandomSource>,
 }
 
 impl<T> Default for ShufflingList<T> {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            random: None,
         }
     }
 }
@@ -39,10 +41,12 @@ impl<T> ShufflingList<T> {
         });
     }
 
-    // Java computes `1.0F / weight` in float before widening, so the float division stays.
-    pub fn shuffle<R: Rng>(&mut self, rng: &mut R) {
+    /// Vanilla gives every list its own random source, which `source` creates the first time.
+    pub fn shuffle(&mut self, source: impl FnOnce() -> RandomSource) {
+        let random = self.random.get_or_insert_with(source);
         for entry in &mut self.entries {
-            let sample: f32 = rng.random();
+            let sample = random.next_f32();
+            // Java computes `1.0F / weight` in float before widening, so the float division stays.
             entry.rand_weight = -f64::from(sample).powf(f64::from(1.0f32 / entry.weight as f32));
         }
         self.entries
@@ -75,39 +79,15 @@ impl<T> ShufflingList<T> {
 
 #[cfg(test)]
 mod tests {
-    use core::convert::Infallible;
-
-    use rand::{SeedableRng, TryRng, rngs::StdRng};
-
     use super::*;
-
-    struct ConstantRng;
-
-    impl TryRng for ConstantRng {
-        type Error = Infallible;
-
-        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-            Ok(0x4000_0000)
-        }
-
-        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-            Ok(0x4000_0000_4000_0000)
-        }
-
-        fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
-            dst.fill(0x40);
-            Ok(())
-        }
-    }
 
     #[test]
     fn heavier_weights_sort_first() {
         let mut list = ShufflingList::new();
         list.add("light", 1);
         list.add("heavy", i32::MAX);
-        let mut rng = StdRng::seed_from_u64(7);
         for _ in 0..50 {
-            list.shuffle(&mut rng);
+            list.shuffle(|| RandomSource::from_seed(7));
             assert_eq!(list.iter().next(), Some(&"heavy"));
         }
     }
@@ -118,8 +98,7 @@ mod tests {
         for index in 0..32 {
             list.add(index, 1);
         }
-        let mut rng = StdRng::seed_from_u64(11);
-        list.shuffle(&mut rng);
+        list.shuffle(|| RandomSource::from_seed(11));
         for entry in list.entries() {
             assert!(entry.rand_weight() > -1.0 && entry.rand_weight() <= 0.0);
         }
@@ -128,10 +107,11 @@ mod tests {
     #[test]
     fn equal_random_weights_keep_insertion_order() {
         let mut list = ShufflingList::new();
+        // Weight 0 turns every number into the same random weight.
         for index in 0..8 {
-            list.add(index, 1);
+            list.add(index, 0);
         }
-        list.shuffle(&mut ConstantRng);
+        list.shuffle(RandomSource::default);
         assert_eq!(
             list.iter().copied().collect::<Vec<_>>(),
             (0..8).collect::<Vec<_>>()

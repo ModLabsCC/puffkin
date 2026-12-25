@@ -699,9 +699,7 @@ impl DatapackManager {
             return Some(LootTableHandle::Dynamic(table.clone()));
         }
 
-        puffkin_data::loot_table::get_loot_table(key)
-            .or_else(|| puffkin_data::loot_table::get_loot_table(&full_key))
-            .map(LootTableHandle::Static)
+        crate::world::loot::get_loot_table(key)
     }
 
     #[must_use]

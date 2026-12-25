@@ -4,15 +4,12 @@
 //! vanilla Minecraft's `populateDefaultEquipmentSlots` and
 //! `populateDefaultEquipmentEnchantments` behaviour. It features:
 //!
-//! - A data-driven `EQUIPMENT_REGISTRY` mapping mob types to their weapon/armor
-//!   configurations.
+//! - An `EQUIPMENT_REGISTRY` with the weapons of the skeleton family.
 //! - Exact vanilla `RegionalDifficulty` computation (game time, chunk inhabited time,
 //!   moon phase).
 //! - Weighted enchantment selection with exclusive-set conflict resolution and
 //!   cost-based level determination.
 //! - Per-slot drop chances with looting bonus on death.
-//!
-//! Mobs not listed in the registry roll their own equipment in `finalize_spawn`, or have none.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -27,14 +24,12 @@ use puffkin_data::data_component_impl::{
 };
 use puffkin_data::enchantment_provider::EnchantmentProvider;
 use puffkin_data::entity::EntityType;
-use puffkin_data::game_event::GameEvent;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
-use puffkin_data::sound::SoundCategory;
 use puffkin_data::tag::{Tag, Taggable};
 use puffkin_util::difficulty::Difficulty;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::EntityBase;
 use crate::entity::mob::{Mob, MobEntity};
@@ -46,236 +41,21 @@ use crate::entity::player::Player;
 // EnchantmentsByCostWithDifficulty.java
 // ══════════════════════════════════════════════════════════════════
 
-/// Base chance (before `specialMultiplier` scaling) that a mob will wear armor.
-/// From vanilla `Mob.MAX_WEARING_ARMOR_CHANCE`.
-pub const WEARING_ARMOR_CHANCE: f32 = 0.15;
-
-/// Chance per attempt to promote the armor tier to the next material.
-/// From vanilla `Mob.WEARING_ARMOR_UPGRADE_MATERIAL_CHANCE`.
-pub const ARMOR_UPGRADE_MATERIAL_CHANCE: f32 = 0.1087;
-
-/// Maximum number of upgrade attempts for armor tier selection.
-/// From vanilla `Mob.WEARING_ARMOR_UPGRADE_MATERIAL_ATTEMPTS`.
-pub const ARMOR_UPGRADE_MATERIAL_ATTEMPTS: f32 = 3.0;
-
 /// Default per-slot drop chance for equipment on mob death.
 /// From vanilla `Mob.DEFAULT_EQUIPMENT_DROP_CHANCE`.
 pub const DEFAULT_EQUIPMENT_DROP_CHANCE: f32 = 0.085;
 
-/// Base chance (before `specialMultiplier`) for weapon enchantments at spawn.
-/// From vanilla `Mob.MAX_ENCHANTED_WEAPON_CHANCE`.
-pub const WEAPON_ENCHANT_CHANCE: f32 = 0.25;
-
-/// Base chance (before `specialMultiplier`) for armor enchantments at spawn.
-/// From vanilla `Mob.MAX_ENCHANTED_ARMOR_CHANCE`.
-pub const ARMOR_ENCHANT_CHANCE: f32 = 0.5;
-
-/// Minimum enchantment cost for mob spawn equipment.
-/// From vanilla `mob_spawn_equipment.json`.
-pub const MOB_SPAWN_ENCHANT_MIN_COST: i32 = 5;
-
-/// Cost span added to the minimum, scaled by `specialMultiplier`.
-/// From vanilla `mob_spawn_equipment.json`.
-pub const MOB_SPAWN_ENCHANT_COST_SPAN: i32 = 17;
-
-// ══════════════════════════════════════════════════════════════════
-// Armor tiers — exact match to vanilla Mob.getEquipmentForSlot()
-// Vanilla approximation: armor type selection (base 0-2 + 3 upgrade
-// attempts at 10.87% per vanilla Mob.populateDefaultEquipmentSlots) and
-// partial armor chance (0.1 on Hard / 0.25 otherwise).
-// Type 0=Leather, 1=Copper, 2=Gold, 3=Chainmail, 4=Iron, 5=Diamond
-// Slot order: HEAD, CHEST, LEGS, FEET
-// ══════════════════════════════════════════════════════════════════
-
-static ARMOR_TIERS: LazyLock<[[&'static Item; 4]; 6]> = LazyLock::new(|| {
-    [
-        [
-            &Item::LEATHER_HELMET,
-            &Item::LEATHER_CHESTPLATE,
-            &Item::LEATHER_LEGGINGS,
-            &Item::LEATHER_BOOTS,
-        ],
-        [
-            &Item::COPPER_HELMET,
-            &Item::COPPER_CHESTPLATE,
-            &Item::COPPER_LEGGINGS,
-            &Item::COPPER_BOOTS,
-        ],
-        [
-            &Item::GOLDEN_HELMET,
-            &Item::GOLDEN_CHESTPLATE,
-            &Item::GOLDEN_LEGGINGS,
-            &Item::GOLDEN_BOOTS,
-        ],
-        [
-            &Item::CHAINMAIL_HELMET,
-            &Item::CHAINMAIL_CHESTPLATE,
-            &Item::CHAINMAIL_LEGGINGS,
-            &Item::CHAINMAIL_BOOTS,
-        ],
-        [
-            &Item::IRON_HELMET,
-            &Item::IRON_CHESTPLATE,
-            &Item::IRON_LEGGINGS,
-            &Item::IRON_BOOTS,
-        ],
-        [
-            &Item::DIAMOND_HELMET,
-            &Item::DIAMOND_CHESTPLATE,
-            &Item::DIAMOND_LEGGINGS,
-            &Item::DIAMOND_BOOTS,
-        ],
-    ]
-});
-
-static ARMOR_POPULATION_ORDER: [EquipmentSlot; 4] = [
-    EquipmentSlot::HEAD,
-    EquipmentSlot::CHEST,
-    EquipmentSlot::LEGS,
-    EquipmentSlot::FEET,
-];
-
-// ══════════════════════════════════════════════════════════════════
-// Equipment Table Registry
-// ══════════════════════════════════════════════════════════════════
-
-/// A weighted entry in a weapon selection table.
-/// Matches vanilla's weighted random selection in mob `populateDefaultEquipmentSlots`.
-#[derive(Clone, Copy)]
-pub struct WeaponEntry {
-    /// The item to potentially give.
-    pub item: &'static Item,
-    /// Relative weight in the selection pool.
-    pub weight: f32,
-}
-
-/// How a mob's main-hand weapon is selected on spawn.
-#[derive(Clone, Copy)]
-pub enum WeaponConfig {
-    /// Always give this exact item (e.g. skeleton → bow).
-    Always(&'static Item),
-    /// Always give one of the weighted items (e.g. piglin weapons).
-    AlwaysWeighted(&'static [WeaponEntry]),
-    /// Give a weighted weapon with a difficulty-dependent chance.
-    Chance {
-        /// Chance when the base difficulty is Hard.
-        on_hard: f32,
-        /// Chance on all other difficulties.
-        otherwise: f32,
-        /// Weighted item pool to select from.
-        items: &'static [WeaponEntry],
-    },
-    /// No weapon.
-    None,
-}
-
-/// A per-slot armor entry with an independent spawn chance.
-pub struct ArmorSlotEntry {
-    /// Which equipment slot this armor occupies.
-    pub slot: &'static EquipmentSlot,
-    /// The armor item.
-    pub item: &'static Item,
-    /// Independent chance this slot receives armor.
-    pub chance: f32,
-}
-
-/// How a mob's armor is selected on spawn.
-#[derive(Clone, Copy)]
-pub enum ArmorConfig {
-    /// Use the vanilla algorithm: random tier (0-2 base + 3 upgrade attempts at
-    /// 10.87% each), partial armor break chance (10% on Hard, 25% otherwise).
-    /// See [`select_vanilla_armor`].
-    Vanilla,
-    /// Custom per-slot entries with independent chances (e.g. piglin golden armor).
-    CustomPerSlot(&'static [ArmorSlotEntry]),
-    /// No armor.
-    None,
-}
-
-/// Equipment definition for a single mob type. All equipment is randomized at spawn
-/// using [`RegionalDifficulty`] to compute per-world/per-chunk scaling factors.
-pub struct MobEquipmentDef {
-    /// The entity resource name (e.g. `"zombie"`, `"skeleton"`).
-    pub entity_type: &'static str,
-    /// Main-hand weapon configuration.
-    pub weapon: WeaponConfig,
-    /// Armor configuration.
-    pub armor: ArmorConfig,
-    /// Whether spawn-time enchantments can be applied.
-    pub enchanted: bool,
-    /// Whether this mob can randomly pick up loot from the ground.
-    pub can_pick_up_loot: bool,
-}
-
-/// Spawn equipment of the skeleton family.
-///
-/// Maps entity resource names to their equipment definitions. Every other mob rolls its own
-/// equipment in `Mob::finalize_spawn`.
-pub static EQUIPMENT_REGISTRY: LazyLock<HashMap<&'static str, MobEquipmentDef>> =
+/// The spawn weapons of the skeleton family. Every other mob picks its own in
+/// `Mob::populate_default_equipment_slots`.
+pub static EQUIPMENT_REGISTRY: LazyLock<HashMap<&'static str, &'static Item>> =
     LazyLock::new(|| {
-        let mut m = HashMap::new();
-
-        // ─── Skeleton ───
-        m.insert(
-            "skeleton",
-            MobEquipmentDef {
-                entity_type: "skeleton",
-                weapon: WeaponConfig::Always(&Item::BOW),
-                armor: ArmorConfig::Vanilla,
-                enchanted: true,
-                can_pick_up_loot: true,
-            },
-        );
-
-        // ─── Stray ───
-        m.insert(
-            "stray",
-            MobEquipmentDef {
-                entity_type: "stray",
-                weapon: WeaponConfig::Always(&Item::BOW),
-                armor: ArmorConfig::Vanilla,
-                enchanted: true,
-                can_pick_up_loot: true,
-            },
-        );
-
-        // ─── Bogged ───
-        m.insert(
-            "bogged",
-            MobEquipmentDef {
-                entity_type: "bogged",
-                weapon: WeaponConfig::Always(&Item::BOW),
-                armor: ArmorConfig::Vanilla,
-                enchanted: true,
-                can_pick_up_loot: true,
-            },
-        );
-
-        m.insert(
-            "parched",
-            MobEquipmentDef {
-                entity_type: "parched",
-                weapon: WeaponConfig::Always(&Item::BOW),
-                armor: ArmorConfig::Vanilla,
-                enchanted: true,
-                can_pick_up_loot: true,
-            },
-        );
-
-        // ─── Wither Skeleton ───
-        m.insert(
-            "wither_skeleton",
-            MobEquipmentDef {
-                entity_type: "wither_skeleton",
-                weapon: WeaponConfig::Always(&Item::STONE_SWORD),
-                armor: ArmorConfig::None,
-                enchanted: false,
-                // Rolled by the inherited `AbstractSkeleton.finalizeSpawn`.
-                can_pick_up_loot: true,
-            },
-        );
-
-        m
+        HashMap::from([
+            ("skeleton", &Item::BOW),
+            ("stray", &Item::BOW),
+            ("bogged", &Item::BOW),
+            ("parched", &Item::BOW),
+            ("wither_skeleton", &Item::STONE_SWORD),
+        ])
     });
 
 // ══════════════════════════════════════════════════════════════════
@@ -381,16 +161,6 @@ impl RegionalDifficulty {
             special_multiplier,
         }
     }
-
-    /// Random check scaled by `special_multiplier`.
-    ///
-    /// Returns `true` with probability `base_chance * special_multiplier`. When
-    /// `special_multiplier` is `0.0` this always returns `false` (matching vanilla
-    /// behaviour on fresh Normal/Easy worlds).
-    #[must_use]
-    pub fn should_happen(&self, base_chance: f32) -> bool {
-        rand::random::<f32>() < base_chance * self.special_multiplier
-    }
 }
 
 /// Moon brightness factor for the given time of day (0.0 to 1.0).
@@ -409,273 +179,79 @@ fn moon_brightness(time_of_day: i64) -> f32 {
 /// `minecraft:mob_spawn_equipment` enchantment provider.
 pub fn apply_vanilla_enchantments(
     stack: &mut ItemStack,
-    _slot: &EquipmentSlot,
     special_multiplier: f32,
+    random: &RandomSource,
 ) {
-    EnchantmentProvider::MOB_SPAWN_EQUIPMENT.apply_to_stack(stack, special_multiplier);
+    EnchantmentProvider::MOB_SPAWN_EQUIPMENT.apply_to_stack(stack, special_multiplier, random);
 }
 
 /// Applies pillager crossbow enchantments based on raid wave or default spawn provider.
-pub fn apply_pillager_crossbow_enchantments(stack: &mut ItemStack, wave: Option<u32>) {
+pub fn apply_pillager_crossbow_enchantments(
+    stack: &mut ItemStack,
+    wave: Option<u32>,
+    random: &RandomSource,
+) {
     match wave {
         Some(w) if w >= 5 => {
-            EnchantmentProvider::RAID_PILLAGER_POST_WAVE_5.apply_to_stack(stack, 0.0);
+            EnchantmentProvider::RAID_PILLAGER_POST_WAVE_5.apply_to_stack(stack, 0.0, random);
         }
         Some(w) if w >= 3 => {
-            EnchantmentProvider::RAID_PILLAGER_POST_WAVE_3.apply_to_stack(stack, 0.0);
+            EnchantmentProvider::RAID_PILLAGER_POST_WAVE_3.apply_to_stack(stack, 0.0, random);
         }
         _ => {
-            EnchantmentProvider::PILLAGER_SPAWN_CROSSBOW.apply_to_stack(stack, 0.0);
+            EnchantmentProvider::PILLAGER_SPAWN_CROSSBOW.apply_to_stack(stack, 0.0, random);
         }
     }
 }
 
 /// Applies vindicator weapon enchantments based on raid wave.
-pub fn apply_vindicator_weapon_enchantments(stack: &mut ItemStack, wave: Option<u32>) {
+pub fn apply_vindicator_weapon_enchantments(
+    stack: &mut ItemStack,
+    wave: Option<u32>,
+    random: &RandomSource,
+) {
     match wave {
         Some(w) if w >= 5 => {
-            EnchantmentProvider::RAID_VINDICATOR_POST_WAVE_5.apply_to_stack(stack, 0.0);
+            EnchantmentProvider::RAID_VINDICATOR_POST_WAVE_5.apply_to_stack(stack, 0.0, random);
         }
         Some(_) => {
-            EnchantmentProvider::RAID_VINDICATOR.apply_to_stack(stack, 0.0);
+            EnchantmentProvider::RAID_VINDICATOR.apply_to_stack(stack, 0.0, random);
         }
         None => {}
     }
 }
 
-// ══════════════════════════════════════════════════════════════════
-// Equipment population
-//
-// Mirrors mob-specific `finalizeSpawn` / `populateDefaultEquipmentSlots`
-// from Vanilla's Zombie, AbstractSkeleton, WitherSkeleton, Piglin,
-// Pillager, Vindicator, Drowned, and ZombifiedPiglin.
-// ══════════════════════════════════════════════════════════════════
-
-/// Weighted random selection from a table of weapon entries.
-#[must_use]
-fn weighted_select_item(items: &[WeaponEntry]) -> &'static Item {
-    let total: f32 = items.iter().map(|e| e.weight).sum();
-    let mut rng = rand::rng();
-    let mut roll: f32 = rng.random_range(0.0..total);
-    for entry in items {
-        roll -= entry.weight;
-        if roll <= 0.0 {
-            return entry.item;
-        }
+/// Vanilla `Mob.populateDefaultEquipmentSlots`.
+pub fn populate_default_armor(
+    mob: &MobEntity,
+    random: &RandomSource,
+    difficulty: &RegionalDifficulty,
+) {
+    if random.next_f32() >= MobEntity::MAX_WEARING_ARMOR_CHANCE * difficulty.special_multiplier {
+        return;
     }
-    items.last().map_or(&Item::AIR, |e| e.item)
-}
-
-/// Selects armor using the vanilla algorithm.
-///
-/// 1. Random base tier (0-2) with up to 3 upgrade attempts at 10.87% each.
-/// 2. Iterates HEAD→CHEST→LEGS→FEET, with a chance to stop early (10% Hard,
-///    25% otherwise) — higher difficulty produces fewer pieces.
-/// 3. Each piece gets the default equipment drop chance.
-#[must_use]
-fn select_vanilla_armor(difficulty: &RegionalDifficulty) -> Vec<(EquipmentSlot, ItemStack, f32)> {
-    let mut rng = rand::rng();
-
-    let mut armor_type = rng.random_range(0..3);
-    let mut i = 1;
-    while (i as f32) <= ARMOR_UPGRADE_MATERIAL_ATTEMPTS {
-        if rng.random::<f32>() < ARMOR_UPGRADE_MATERIAL_CHANCE {
+    let mut armor_type = random.next_bounded_i32(3);
+    for _ in 0..MobEntity::WEARING_ARMOR_UPGRADE_MATERIAL_ATTEMPTS {
+        if random.next_f32() < MobEntity::WEARING_ARMOR_UPGRADE_MATERIAL_CHANCE {
             armor_type += 1;
         }
-        i += 1;
     }
-    armor_type = armor_type.min(5);
-
-    let tier = &ARMOR_TIERS[armor_type];
 
     let partial_chance = if difficulty.base_difficulty == Difficulty::Hard {
-        0.1f32
+        0.1
     } else {
-        0.25f32
+        0.25
     };
-
-    let mut pieces = Vec::new();
-    let mut first = true;
-    for (i, slot) in ARMOR_POPULATION_ORDER.iter().enumerate() {
-        if !first && rng.random::<f32>() < partial_chance {
+    for (index, slot) in MobEntity::EQUIPMENT_POPULATION_ORDER.iter().enumerate() {
+        if index > 0 && random.next_f32() < partial_chance {
             break;
         }
-        first = false;
-        pieces.push((
-            slot.clone(),
-            create_equipment_item(tier[i]),
-            DEFAULT_EQUIPMENT_DROP_CHANCE,
-        ));
+        if mob.is_slot_empty(slot)
+            && let Some(item) = MobEntity::get_equipment_for_slot(slot, armor_type)
+        {
+            mob.set_item_slot(slot, ItemStack::new(1, item));
+        }
     }
-    pieces
-}
-
-/// Creates a fresh, full-durability `ItemStack` for mob equipment.
-/// Vanilla mobs always spawn with equipment at full durability.
-#[must_use]
-fn create_equipment_item(item: &'static Item) -> ItemStack {
-    ItemStack::new(1, item)
-}
-
-/// Generates the equipment items, slots, and drop chances for a mob definition.
-///
-/// Handles the full weapon + armor selection logic, including enchantment
-/// application when both `def.enchanted` is true and the difficulty-dependent
-/// random check passes.
-#[must_use]
-fn equip_mob_from_def(
-    def: &MobEquipmentDef,
-    difficulty: &RegionalDifficulty,
-) -> Vec<(EquipmentSlot, ItemStack, f32)> {
-    let mut changes: Vec<(EquipmentSlot, ItemStack, f32)> = Vec::new();
-
-    // ── Weapon ──
-    match def.weapon {
-        WeaponConfig::Always(item) => {
-            let mut stack = create_equipment_item(item);
-            if def.enchanted && difficulty.should_happen(WEAPON_ENCHANT_CHANCE) {
-                apply_vanilla_enchantments(
-                    &mut stack,
-                    &EquipmentSlot::MAIN_HAND,
-                    difficulty.special_multiplier,
-                );
-            }
-            changes.push((
-                EquipmentSlot::MAIN_HAND,
-                stack,
-                DEFAULT_EQUIPMENT_DROP_CHANCE,
-            ));
-        }
-        WeaponConfig::AlwaysWeighted(items) => {
-            let item = weighted_select_item(items);
-            let mut stack = create_equipment_item(item);
-            if def.enchanted && difficulty.should_happen(WEAPON_ENCHANT_CHANCE) {
-                apply_vanilla_enchantments(
-                    &mut stack,
-                    &EquipmentSlot::MAIN_HAND,
-                    difficulty.special_multiplier,
-                );
-            }
-            changes.push((
-                EquipmentSlot::MAIN_HAND,
-                stack,
-                DEFAULT_EQUIPMENT_DROP_CHANCE,
-            ));
-        }
-        WeaponConfig::Chance {
-            on_hard,
-            otherwise,
-            items,
-        } => {
-            let chance = if difficulty.base_difficulty == Difficulty::Hard {
-                on_hard
-            } else {
-                otherwise
-            };
-            if rand::random::<f32>() < chance {
-                let item = weighted_select_item(items);
-                let mut stack = create_equipment_item(item);
-                if def.enchanted && difficulty.should_happen(WEAPON_ENCHANT_CHANCE) {
-                    apply_vanilla_enchantments(
-                        &mut stack,
-                        &EquipmentSlot::MAIN_HAND,
-                        difficulty.special_multiplier,
-                    );
-                }
-                changes.push((
-                    EquipmentSlot::MAIN_HAND,
-                    stack,
-                    DEFAULT_EQUIPMENT_DROP_CHANCE,
-                ));
-            }
-        }
-        WeaponConfig::None => {}
-    }
-
-    // ── Armor ──
-    match def.armor {
-        ArmorConfig::Vanilla => {
-            if difficulty.should_happen(WEARING_ARMOR_CHANCE) {
-                let armor_pieces = select_vanilla_armor(difficulty);
-                for (slot, mut stack, drop_chance) in armor_pieces {
-                    if def.enchanted && difficulty.should_happen(ARMOR_ENCHANT_CHANCE) {
-                        apply_vanilla_enchantments(
-                            &mut stack,
-                            &slot,
-                            difficulty.special_multiplier,
-                        );
-                    }
-                    changes.push((slot, stack, drop_chance));
-                }
-            }
-        }
-        ArmorConfig::CustomPerSlot(entries) => {
-            for entry in entries {
-                if rand::random::<f32>() < entry.chance {
-                    let mut stack = create_equipment_item(entry.item);
-                    if def.enchanted && difficulty.should_happen(ARMOR_ENCHANT_CHANCE) {
-                        apply_vanilla_enchantments(
-                            &mut stack,
-                            entry.slot,
-                            difficulty.special_multiplier,
-                        );
-                    }
-                    changes.push((entry.slot.clone(), stack, DEFAULT_EQUIPMENT_DROP_CHANCE));
-                }
-            }
-        }
-        ArmorConfig::None => {}
-    }
-
-    changes
-}
-
-// ══════════════════════════════════════════════════════════════════
-// Public entry point
-// ══════════════════════════════════════════════════════════════════
-
-/// Equips a mob with weapons/armor/enchantments when it spawns.
-///
-/// Only for spawns that vanilla finalizes, never for a mob restored from NBT.
-/// Looks up the mob's equipment definition in
-/// [`EQUIPMENT_REGISTRY`], computes [`RegionalDifficulty`] at the mob's
-/// position, generates equipment, stores it in the entity's equipment slots,
-/// and broadcasts the changes to nearby players.
-///
-/// Mobs not listed in the registry silently receive no equipment.
-pub fn equip_mob_on_spawn(mob: &MobEntity, world: &Arc<crate::world::World>) {
-    let living = &mob.living_entity;
-    let entity_type = living.entity.entity_type;
-    let difficulty = RegionalDifficulty::at(world, living.entity.pos.load());
-
-    let entity_name = entity_type.resource_name;
-
-    let Some(def) = EQUIPMENT_REGISTRY.get(entity_name) else {
-        return;
-    };
-
-    let mut equipment = living
-        .entity_equipment
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut drop_chances = living
-        .equipment_drop_chances
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let changes_with_drops = equip_mob_from_def(def, &difficulty);
-
-    let mut equipment_changes: Vec<(EquipmentSlot, ItemStack)> = Vec::new();
-
-    for (slot, stack, drop_chance) in changes_with_drops {
-        equipment.put(&slot, stack.clone());
-        drop_chances.insert(slot.clone(), drop_chance);
-        equipment_changes.push((slot, stack));
-    }
-
-    drop(equipment);
-    drop(drop_chances);
-
-    living.send_equipment_changes(&equipment_changes);
 }
 
 #[must_use]
@@ -707,35 +283,16 @@ pub fn equip_on_target(mob: &dyn Mob, player: &Player, stack: &mut ItemStack) ->
         return false;
     };
     let slot = equippable.slot;
-    let equip_sound = equippable.equip_sound.clone();
     let mob_entity = mob.get_mob_entity();
-    let living = &mob_entity.living_entity;
     if !mob.is_equippable_in_slot(stack, slot)
         || !mob_entity.is_slot_empty(slot)
-        || !living.entity.is_alive()
+        || !mob_entity.living_entity.entity.is_alive()
     {
         return false;
     }
 
     let equipped = stack.split_unless_creative(player.gamemode.load(), 1);
     mob_entity.set_item_slot_and_drop_when_killed(slot, equipped);
-    let entity = &living.entity;
-    if !entity.is_silent() {
-        let world = entity.world.load();
-        let pos = entity.pos.load();
-        match mob.get_equip_sound(slot) {
-            Some(sound) => world.play_sound(sound, SoundCategory::Neutral, &pos),
-            None => {
-                if let Some(equip_sound) = &equip_sound {
-                    world.play_sound_event(equip_sound, SoundCategory::Neutral, &pos);
-                }
-            }
-        }
-    }
-    entity
-        .world
-        .load()
-        .emit_game_event(GameEvent::Equip.name(), entity.pos.load());
     true
 }
 
@@ -938,7 +495,7 @@ pub fn equip_in_slot<M: Mob + ?Sized>(mob: &M, slot: &EquipmentSlot, to_equip: I
     let mob_entity = mob.get_mob_entity();
     let current = item_in(mob_entity, slot);
     let drop_chance = mob_entity.drop_chance(slot);
-    if !current.is_empty() && (rand::random::<f32>() - 0.1).max(0.0) < drop_chance {
+    if !current.is_empty() && (mob.get_random().next_f32() - 0.1).max(0.0) < drop_chance {
         mob_entity.living_entity.entity.spawn_at_location(current);
     }
 
@@ -1067,12 +624,12 @@ fn is_halloween() -> bool {
 
 /// Vanilla zombie and skeleton `finalizeSpawn`: on Halloween an empty head slot may get a
 /// pumpkin that never drops.
-pub fn roll_halloween_head(mob: &MobEntity, rng: &mut impl rand::Rng) {
+pub fn roll_halloween_head(mob: &MobEntity, random: &RandomSource) {
     if mob.is_slot_empty(&EquipmentSlot::HEAD)
         && is_halloween()
-        && rng.random::<f32>() < HALLOWEEN_HEAD_CHANCE
+        && random.next_f32() < HALLOWEEN_HEAD_CHANCE
     {
-        let head = if rng.random::<f32>() < JACK_O_LANTERN_CHANCE {
+        let head = if random.next_f32() < JACK_O_LANTERN_CHANCE {
             &Item::JACK_O_LANTERN
         } else {
             &Item::CARVED_PUMPKIN
@@ -1088,7 +645,7 @@ pub fn roll_halloween_head(mob: &MobEntity, rng: &mut impl rand::Rng) {
 
 #[cfg(test)]
 mod tests {
-    use super::moon_brightness;
+    use super::{RandomSource, moon_brightness};
 
     #[test]
     fn moon_brightness_matches_the_vanilla_phase_table() {
@@ -1116,12 +673,11 @@ mod tests {
 
     #[test]
     fn mob_spawn_equipment_enchantment_provider_applies_enchantments() {
-        use puffkin_data::data_component_impl::EquipmentSlot;
         use puffkin_data::item::Item;
         use puffkin_data::item_stack::ItemStack;
 
         let mut stack = ItemStack::new(1, &Item::DIAMOND_SWORD);
-        super::apply_vanilla_enchantments(&mut stack, &EquipmentSlot::MAIN_HAND, 1.0);
+        super::apply_vanilla_enchantments(&mut stack, 1.0, &RandomSource::from_seed(0));
         assert!(stack.has_enchantments());
     }
 
@@ -1131,16 +687,17 @@ mod tests {
         use puffkin_data::item::Item;
         use puffkin_data::item_stack::ItemStack;
 
+        let random = RandomSource::from_seed(0);
         let mut stack = ItemStack::new(1, &Item::CROSSBOW);
-        super::apply_pillager_crossbow_enchantments(&mut stack, None);
+        super::apply_pillager_crossbow_enchantments(&mut stack, None, &random);
         assert_eq!(stack.get_enchantment_level(&Enchantment::PIERCING), 1);
 
         let mut stack3 = ItemStack::new(1, &Item::CROSSBOW);
-        super::apply_pillager_crossbow_enchantments(&mut stack3, Some(3));
+        super::apply_pillager_crossbow_enchantments(&mut stack3, Some(3), &random);
         assert_eq!(stack3.get_enchantment_level(&Enchantment::QUICK_CHARGE), 1);
 
         let mut stack5 = ItemStack::new(1, &Item::CROSSBOW);
-        super::apply_pillager_crossbow_enchantments(&mut stack5, Some(5));
+        super::apply_pillager_crossbow_enchantments(&mut stack5, Some(5), &random);
         assert_eq!(stack5.get_enchantment_level(&Enchantment::QUICK_CHARGE), 2);
     }
 
@@ -1150,12 +707,13 @@ mod tests {
         use puffkin_data::item::Item;
         use puffkin_data::item_stack::ItemStack;
 
+        let random = RandomSource::from_seed(0);
         let mut stack = ItemStack::new(1, &Item::IRON_AXE);
-        super::apply_vindicator_weapon_enchantments(&mut stack, Some(1));
+        super::apply_vindicator_weapon_enchantments(&mut stack, Some(1), &random);
         assert_eq!(stack.get_enchantment_level(&Enchantment::SHARPNESS), 1);
 
         let mut stack5 = ItemStack::new(1, &Item::IRON_AXE);
-        super::apply_vindicator_weapon_enchantments(&mut stack5, Some(5));
+        super::apply_vindicator_weapon_enchantments(&mut stack5, Some(5), &random);
         assert_eq!(stack5.get_enchantment_level(&Enchantment::SHARPNESS), 2);
     }
 }

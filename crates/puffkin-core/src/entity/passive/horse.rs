@@ -19,7 +19,6 @@ use puffkin_protocol::bedrock::client::set_actor_data::{
 };
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use crate::entity::{
     Entity, EntityBase, GearDamage,
@@ -97,19 +96,19 @@ impl HorseEntity {
 crate::impl_abstract_horse!(HorseEntity, {
     fn finalize_horse_spawn(
         &self,
-        _world: &Arc<World>,
+        world: &Arc<World>,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let mut rng = self.get_random();
+        let random = world.random();
         let (color, group_size) = match group_data {
             Some(SpawnGroupData::Horse { color, group_size }) => (color, group_size),
             _ => (
-                HorseVariant::ALL[rng.random_range(0..HorseVariant::ALL.len())],
+                HorseVariant::ALL[random.next_index(HorseVariant::ALL.len())],
                 0,
             ),
         };
-        let markings = HorseMarkings::ALL[rng.random_range(0..HorseMarkings::ALL.len())];
+        let markings = HorseMarkings::ALL[random.next_index(HorseMarkings::ALL.len())];
         self.set_variant(pack_variant(color.id(), markings.id()));
         self.randomize_attributes();
         let group_size = match self.finalize_ageable_spawn(Some(SpawnGroupData::Ageable {
@@ -139,7 +138,7 @@ crate::impl_abstract_horse!(HorseEntity, {
 
     fn play_gallop_sound(&self, sound_type: &SoundType) {
         play_horse_gallop_sound(self, sound_type);
-        if self.get_random().random_range(0..BREATHE_CHANCE) == 0 {
+        if self.get_random().next_bounded_i32(BREATHE_CHANCE) == 0 {
             let breathe = if self.is_baby() {
                 Sound::EntityBabyHorseBreathe
             } else {
@@ -178,13 +177,17 @@ crate::impl_abstract_horse!(HorseEntity, {
     }
 
     fn randomize_attributes(&self) {
-        let mut rng = self.get_random();
+        let world = self.get_entity().world.load();
+        let random = world.random();
         let living = &self.mob_entity.living_entity;
-        living.set_max_health(generate_max_health(|bound| rng.random_range(0..bound)));
-        living.set_attribute_base(&Attributes::MOVEMENT_SPEED, generate_speed(|| rng.random()));
+        living.set_max_health(generate_max_health(|bound| random.next_bounded_i32(bound)));
+        living.set_attribute_base(
+            &Attributes::MOVEMENT_SPEED,
+            generate_speed(|| random.next_f64()),
+        );
         living.set_attribute_base(
             &Attributes::JUMP_STRENGTH,
-            generate_jump_strength(|| rng.random()),
+            generate_jump_strength(|| random.next_f64()),
         );
     }
 });
@@ -202,21 +205,25 @@ impl Animal for HorseEntity {
         let Some(other) = partner.cast_any().downcast_ref::<Self>() else {
             return self.breed_offspring(partner, &EntityType::MULE);
         };
-        let baby = self.breed_offspring(partner, &EntityType::HORSE);
-        if let Some(foal) = baby.cast_any().downcast_ref::<Self>() {
-            let mut rng = self.get_random();
-            let color = match rng.random_range(0..9) {
-                0..4 => color_id(self.get_variant()),
-                4..8 => color_id(other.get_variant()),
-                _ => rng.random_range(0..HorseVariant::ALL.len() as i32),
-            };
-            let markings = match rng.random_range(0..5) {
-                0..2 => markings_id(self.get_variant()),
-                2..4 => markings_id(other.get_variant()),
-                _ => rng.random_range(0..HorseMarkings::ALL.len() as i32),
-            };
-            foal.set_variant(pack_variant(color, markings));
-        }
+        let entity = self.get_entity();
+        let baby = Self::new(Entity::new(
+            entity.world.load_full(),
+            entity.pos.load(),
+            &EntityType::HORSE,
+        ));
+        let random = self.get_random();
+        let color = match random.next_bounded_i32(9) {
+            0..4 => color_id(self.get_variant()),
+            4..8 => color_id(other.get_variant()),
+            _ => random.next_bounded_i32(HorseVariant::ALL.len() as i32),
+        };
+        let markings = match random.next_bounded_i32(5) {
+            0..2 => markings_id(self.get_variant()),
+            2..4 => markings_id(other.get_variant()),
+            _ => random.next_bounded_i32(HorseMarkings::ALL.len() as i32),
+        };
+        baby.set_variant(pack_variant(color, markings));
+        self.set_offspring_attributes(partner, baby.as_ref());
         baby
     }
 }

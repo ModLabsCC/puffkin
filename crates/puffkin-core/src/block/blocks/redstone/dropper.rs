@@ -1,4 +1,3 @@
-use rand::{Rng, RngExt, rng};
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -57,10 +56,6 @@ impl ScreenHandlerFactory for DropperScreenFactory {
 pub struct DropperBlock;
 
 type DispenserLikeProperties = puffkin_data::block_properties::DispenserLikeProperties;
-
-fn triangle<R: Rng>(rng: &mut R, min: f64, max: f64) -> f64 {
-    (rng.random::<f64>() - rng.random::<f64>()).mul_add(max, min)
-}
 
 const fn to_normal(facing: Facing) -> Vector3<f64> {
     match facing {
@@ -172,7 +167,7 @@ impl BlockBehaviour for DropperBlock {
                 return;
             };
 
-            if let Some((slot_index, item)) = dropper.get_random_slot() {
+            if let Some((slot_index, item)) = dropper.get_random_slot(args.world.random()) {
                 let props = DispenserLikeProperties::from_state_id(state.id);
                 let direction = props.facing.to_block_direction();
                 let target_pos = args.position.offset(direction.to_offset());
@@ -214,12 +209,13 @@ impl BlockBehaviour for DropperBlock {
                 };
 
                 let entity = Entity::new(args.world.clone(), pos, &EntityType::ITEM);
-                let rd = rng().random::<f64>().mul_add(0.1, 0.2);
+                let random = args.world.random();
+                let rd = random.next_f64() * 0.1 + 0.2;
 
                 let velocity = Vector3::new(
-                    triangle(&mut rng(), facing.x * rd, 0.017_227_5 * 6.),
-                    triangle(&mut rng(), 0.2, 0.017_227_5 * 6.),
-                    triangle(&mut rng(), facing.z * rd, 0.017_227_5 * 6.),
+                    random.next_triangular(facing.x * rd, 0.017_227_5 * 6.),
+                    random.next_triangular(0.2, 0.017_227_5 * 6.),
+                    random.next_triangular(facing.z * rd, 0.017_227_5 * 6.),
                 );
 
                 let item_entity = Arc::new(ItemEntity::new_with_velocity(

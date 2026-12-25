@@ -3,7 +3,7 @@ use puffkin_data::{Block, BlockId, BlockState};
 
 use puffkin_data::BlockStateId;
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::{RandomGenerator, get_seed, xoroshiro128::Xoroshiro};
+use puffkin_util::random::RandomGenerator;
 
 use crate::entity::block_effects::InsideBlockEffects;
 use crate::entity::experience_orb::ExperienceOrbEntity;
@@ -29,6 +29,7 @@ use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
+use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_inventory::screen_handler::ScreenHandlerFactory;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
@@ -597,8 +598,6 @@ pub(crate) fn roll_loot(
     let Some(loot_table) = block.loot_table.and_then(|key| world.get_loot_table(key)) else {
         return Vec::new();
     };
-    // TODO: vanilla rolls from the loot table's `random_sequence`, which is seeded per world.
-    let seed: i64 = rand::random();
     let params = LootContextParameters {
         world: Some(world),
         tool: Some(
@@ -609,7 +608,7 @@ pub(crate) fn roll_loot(
         ),
         ..params.clone()
     };
-    crate::world::loot::generate_loot_from_handle(&loot_table, seed, &params)
+    crate::world::loot::generate_loot_from_handle(&loot_table, 0, &params)
 }
 
 pub(crate) fn finish_loot(
@@ -691,13 +690,13 @@ pub(crate) fn drop_rolled_loot(
             .is_some_and(|e| tool.get_enchantment_level(e) > 0)
     });
 
-    if experience
-        && !has_silk_touch
-        && let Some(experience) = &block.experience
-    {
-        let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
+    if experience && let Some(experience) = &block.experience {
+        // Vanilla `tryDropExperience` rolls the amount before silk touch sets it to zero.
+        let mut random = RandomGenerator::Shared(world.random().clone());
         let amount = experience.experience.get(&mut random);
-        pop_experience(world, pos, pos.to_f64(), amount);
+        if !has_silk_touch {
+            pop_experience(world, pos, pos.to_f64(), amount);
+        }
     }
 }
 
@@ -713,6 +712,24 @@ fn pop_experience(world: &Arc<World>, pos: &BlockPos, origin: Vector3<f64>, amou
     if event.exp > 0 {
         ExperienceOrbEntity::spawn(world, origin, event.exp as u32);
     }
+}
+
+/// Plays the sound of a block `player` opened or closed, except to `player`, who predicts it.
+pub(crate) fn play_block_toggle_sound_expect(
+    world: &World,
+    player: &Player,
+    sound: Sound,
+    position: &BlockPos,
+) {
+    let pitch = world.random().next_f32() * 0.1 + 0.9;
+    world.play_sound_raw_expect(
+        player,
+        sound as u16,
+        SoundCategory::Blocks,
+        &position.to_centered_f64(),
+        1.0,
+        pitch,
+    );
 }
 
 pub fn calc_block_breaking(player: &Player, state: &BlockState, block: &'static Block) -> f32 {

@@ -3,7 +3,7 @@ use crate::block::blocks::weathering_copper::change_over_time;
 use crate::block::registry::BlockActionResult;
 use crate::block::{
     BlockBehaviour, ExplodeArgs, NormalUseArgs, OnNeighborUpdateArgs, OnPlaceArgs,
-    PathComputationType, RandomTickArgs,
+    PathComputationType, RandomTickArgs, play_block_toggle_sound_expect,
 };
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
@@ -12,7 +12,7 @@ use puffkin_data::BlockDirection;
 use puffkin_data::block_properties::Half;
 use puffkin_data::block_properties::HorizontalFacing;
 use puffkin_data::fluid::Fluid;
-use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_data::sound::Sound;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockState, BlockStateId, tag};
 use puffkin_macros::puffkin_block_from_tag;
@@ -56,7 +56,7 @@ fn toggle_trapdoor(player: Option<&Player>, world: &Arc<World>, block_pos: &Bloc
 
     if let Some(sound) = get_sound(block, trapdoor_props.open) {
         if let Some(player) = player {
-            world.play_block_sound_expect(player, sound, SoundCategory::Blocks, *block_pos);
+            play_block_toggle_sound_expect(world, player, sound, block_pos);
         } else {
             world.play_block_toggle_sound(sound, *block_pos);
         }
@@ -198,23 +198,12 @@ impl BlockBehaviour for TrapDoorBlock {
             }
             trapdoor_props.powered = powered;
 
-            if args
-                .world
-                .set_block_state_if(
-                    args.position,
-                    trapdoor_props.to_state_id(args.block),
-                    BlockFlags::NOTIFY_LISTENERS,
-                    |current| current == block_state.id,
-                )
-                .is_none()
-            {
+            if args.world.get_block_state_id(args.position) != block_state.id {
                 return;
             }
-
             if open_changed {
                 if let Some(sound) = get_sound(args.block, powered) {
-                    args.world
-                        .play_block_sound(sound, SoundCategory::Blocks, *args.position);
+                    args.world.play_block_toggle_sound(sound, *args.position);
                 }
                 let game_event = if powered {
                     puffkin_data::game_event::GameEvent::BlockOpen
@@ -224,6 +213,12 @@ impl BlockBehaviour for TrapDoorBlock {
                 args.world
                     .emit_game_event(game_event.name(), args.position.to_centered_f64());
             }
+            args.world.set_block_state_if(
+                args.position,
+                trapdoor_props.to_state_id(args.block),
+                BlockFlags::NOTIFY_LISTENERS,
+                |current| current == block_state.id,
+            );
         }
     }
 

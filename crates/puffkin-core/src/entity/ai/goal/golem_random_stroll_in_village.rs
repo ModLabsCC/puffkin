@@ -2,7 +2,6 @@ use puffkin_data::entity::EntityType;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::poi::{Occupancy, SectionPos};
-use rand::RngExt;
 
 use super::wander_around::WanderAroundGoal;
 use crate::entity::EntityBase;
@@ -25,11 +24,12 @@ pub const fn golem_random_stroll_in_village(speed: f64) -> WanderAroundGoal {
 }
 
 fn get_position(mob: &dyn Mob) -> Option<Vector3<f64>> {
-    let mut random = mob.get_random();
-    if random.random::<f32>() < 0.3 {
+    let world = mob.get_entity().world.load();
+    let random = world.random();
+    if random.next_f32() < 0.3 {
         return get_position_towards_anywhere(mob);
     }
-    let target = if random.random::<f32>() < 0.7 {
+    let target = if random.next_f32() < 0.7 {
         get_position_towards_villager_who_wants_golem(mob).or_else(|| get_position_towards_poi(mob))
     } else {
         get_position_towards_poi(mob).or_else(|| get_position_towards_villager_who_wants_golem(mob))
@@ -55,10 +55,7 @@ fn get_position_towards_villager_who_wants_golem(mob: &dyn Mob) -> Option<Vector
         .filter(|entity| entity.get_entity().entity_type == &EntityType::VILLAGER)
         .filter(|entity| does_villager_want_golem(entity.as_ref(), game_time))
         .collect();
-    if villagers.is_empty() {
-        return None;
-    }
-    let villager = &villagers[mob.get_random().random_range(0..villagers.len())];
+    let villager = world.random().choose(&villagers)?;
     land_random_pos::get_pos_towards(
         mob,
         RANDOM_POS_XY_DISTANCE,
@@ -102,10 +99,7 @@ fn get_random_village_section(mob: &dyn Mob) -> Option<SectionPos> {
         })
         .filter(|section| world.sections_to_village(*section) == 0)
         .collect();
-    if village_sections.is_empty() {
-        return None;
-    }
-    Some(village_sections[mob.get_random().random_range(0..village_sections.len())])
+    world.random().choose(&village_sections).copied()
 }
 
 fn get_random_poi_within_section(mob: &dyn Mob, section: SectionPos) -> Option<BlockPos> {
@@ -120,8 +114,5 @@ fn get_random_poi_within_section(mob: &dyn Mob, section: SectionPos) -> Option<B
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get_records_in_range(&|_| true, center, POI_SEARCH_RADIUS, Occupancy::IsOccupied);
-    if pois.is_empty() {
-        return None;
-    }
-    Some(pois[mob.get_random().random_range(0..pois.len())].pos)
+    world.random().choose(&pois).map(|poi| poi.pos)
 }

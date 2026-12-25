@@ -1,5 +1,3 @@
-use rand::RngExt;
-
 use super::super::OneShot;
 use super::closer_to_center_than;
 use crate::entity::ai::brain::memory::{
@@ -37,8 +35,7 @@ pub fn create(
             if stroll_to.is_empty() {
                 return false;
             }
-            let mut rng = tick.mob.get_random();
-            let index = rng.random_range(0..stroll_to.len());
+            let index = tick.world.random().next_index(stroll_to.len());
             let Some(target_pos) = stroll_to.get(index).copied() else {
                 return false;
             };

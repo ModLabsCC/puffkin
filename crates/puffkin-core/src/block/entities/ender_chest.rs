@@ -2,8 +2,6 @@ use puffkin_data::Block;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::xoroshiro128::Xoroshiro;
-use puffkin_util::random::{RandomImpl, get_seed};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -110,14 +108,12 @@ impl EnderChestBlockEntity {
     }
 
     fn play_sound(&self, world: &Arc<World>, sound: Sound) {
-        let mut rng = Xoroshiro::from_seed(get_seed());
-
         world.play_sound_fine(
             sound,
             SoundCategory::Blocks,
             &self.position.to_centered_f64(),
             0.5,
-            rng.next_f32() * 0.1 + 0.9,
+            world.random().next_f32() * 0.1 + 0.9,
         );
     }
 }

@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use puffkin_data::tracked_data::TrackedData;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::Entity;
 
@@ -37,12 +37,12 @@ impl ItemBasedSteering {
     }
 
     #[must_use]
-    pub fn boost(&self, entity: &Entity, random: &mut impl RngExt) -> bool {
+    pub fn boost(&self, entity: &Entity, random: &RandomSource) -> bool {
         if self.boosting.swap(true, Ordering::AcqRel) {
             return false;
         }
         self.boost_time.store(0, Ordering::Relaxed);
-        let random_time = random.random_range(Self::MIN_BOOST_TIME..=Self::MAX_BOOST_TIME);
+        let random_time = random.next_inbetween_i32(Self::MIN_BOOST_TIME, Self::MAX_BOOST_TIME);
         self.set_boost_time_total(entity, random_time);
         true
     }

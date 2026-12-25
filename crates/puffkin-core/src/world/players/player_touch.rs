@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use puffkin_data::entity::EntityType;
 use puffkin_util::math::boundingbox::BoundingBox;
-use rand::RngExt;
 
 use crate::entity::{EntityBase, player::Player};
 
@@ -59,7 +58,7 @@ pub(in crate::world) fn touch_entities(world: &World, player: &Arc<Player>) {
         }
     }
     if !orbs.is_empty() {
-        let orb = &orbs[rand::rng().random_range(0..orbs.len())];
+        let orb = &orbs[player.get_entity().random.next_index(orbs.len())];
         if pickup_area(player).intersects(&orb.get_entity().bounding_box.load()) {
             orb.on_player_collision(player);
         }

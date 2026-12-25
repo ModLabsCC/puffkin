@@ -278,6 +278,14 @@ impl Mob for TraderLlamaEntity {
         self.llama.tick_links()
     }
 
+    fn on_damage(&self, damage_type: DamageType, source: Option<&dyn EntityBase>) {
+        self.llama.on_damage(damage_type, source);
+    }
+
+    fn before_mob_ai_step(&self) {
+        self.llama.before_mob_ai_step();
+    }
+
     fn mob_ai_step(&self) {
         self.llama.mob_ai_step();
         self.maybe_despawn();

@@ -7,7 +7,6 @@ use crate::entity::mob::Mob;
 use crate::entity::predicate::EntityPredicate;
 use puffkin_data::data_component_impl::MobVisibilityImpl;
 use puffkin_data::entity::EntityType;
-use rand::RngExt;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 /// A hand on a [`LookAtEntityGoal`] that is already registered: the owner of the mob sets the
@@ -170,7 +169,7 @@ impl Goal for LookAtEntityGoal {
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.take_slot_target();
-        if mob.get_random().random::<f32>() >= self.chance {
+        if mob.get_random().next_f32() >= self.chance {
             return false;
         }
         if self.target_slot.is_some() && self.target.is_some() {
@@ -225,7 +224,7 @@ impl Goal for LookAtEntityGoal {
     }
 
     fn start(&mut self, mob: &dyn Mob) {
-        self.look_time = self.get_tick_count(40 + mob.get_random().random_range(0..40));
+        self.look_time = self.get_tick_count(40 + mob.get_random().next_bounded_i32(40));
     }
 
     fn stop(&mut self, _mob: &dyn Mob) {

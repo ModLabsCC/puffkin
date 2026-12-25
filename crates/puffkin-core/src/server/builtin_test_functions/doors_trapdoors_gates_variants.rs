@@ -165,6 +165,25 @@ pub(super) async fn test_door_breaks_when_lower_half_removed(
     Ok(())
 }
 
+pub(super) async fn test_door_half_follows_a_weathered_half(
+    test: GameTestContext,
+) -> GameTestResult<()> {
+    test.set_dimensions(5, 4, 4).await?;
+    test.build_floor(4, 4, &Block::STONE).await?;
+    let lower = BlockPos::new(1, 1, 2);
+    place_door(&test, &lower, &Block::COPPER_DOOR).await?;
+
+    let weathered = Block::EXPOSED_COPPER_DOOR
+        .with_properties_of(&Block::COPPER_DOOR, test.block_state_id(&lower).await);
+    test.set_block(&lower, weathered).await?;
+    test.assert_block_present(&lower, &Block::EXPOSED_COPPER_DOOR)
+        .await?;
+    test.assert_block_present(&lower.up(), &Block::EXPOSED_COPPER_DOOR)
+        .await?;
+    test.succeed();
+    Ok(())
+}
+
 pub(super) async fn test_wooden_trapdoors_variants_redstone(
     test: GameTestContext,
 ) -> GameTestResult<()> {

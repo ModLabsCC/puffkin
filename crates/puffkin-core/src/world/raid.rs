@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
+use puffkin_data::Block;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::effect::StatusEffect;
 use puffkin_data::entity::EntityType;
@@ -11,7 +12,10 @@ use puffkin_data::sound::Sound;
 use puffkin_util::difficulty::Difficulty;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{cos, sin};
+use puffkin_util::random::RandomSource;
 use puffkin_util::text::TextComponent;
+use puffkin_world::chunk::ChunkHeightmapType;
 use puffkin_world::world_info::data_files::{RaidSaveEntry, RaidsData};
 
 use crate::entity::EntityBase;
@@ -21,6 +25,7 @@ use crate::entity::player::Player;
 use crate::entity::r#type::from_type;
 use crate::world::World;
 use crate::world::bossbar::{Bossbar, BossbarColor, BossbarDivisions};
+use crate::world::natural_spawner::is_spawn_position_ok;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RaidStatus {
@@ -105,6 +110,7 @@ pub struct Raid {
     pub groups_spawned: i32,
     pub num_groups: i32,
     pub raid_cooldown_ticks: i32,
+    random: RandomSource,
     pub post_raid_ticks: i32,
     pub celebration_ticks: u32,
     pub total_health: f32,
@@ -120,6 +126,9 @@ pub struct Raid {
 
 pub(crate) const RAID_CHUNK_RADIUS: i32 = 7;
 
+const MAX_NO_SPAWN_POS_ATTEMPTS: i32 = 5;
+const SPAWN_POS_LOADED_RADIUS: i32 = 10;
+
 impl Raid {
     pub const VALID_RAID_RADIUS: f64 = 96.0;
     pub const VALID_RAID_RADIUS_SQR: f64 = 9216.0;
@@ -127,8 +136,9 @@ impl Raid {
     pub const MAX_RAID_OMEN_LEVEL: i32 = 5;
 
     #[must_use]
-    fn default_bossbar() -> Bossbar {
+    fn default_bossbar(random: &RandomSource) -> Bossbar {
         let mut bossbar = Bossbar::new(TextComponent::translate("event.minecraft.raid", []));
+        bossbar.uuid = random.next_uuid();
         bossbar.color = BossbarColor::Red;
         bossbar.division = BossbarDivisions::Notches10;
         bossbar.health = 0.0;
@@ -136,8 +146,8 @@ impl Raid {
     }
 
     #[must_use]
-    pub fn new(id: i32, center: BlockPos, difficulty: Difficulty) -> Self {
-        let bossbar = Self::default_bossbar();
+    pub fn new(id: i32, center: BlockPos, difficulty: Difficulty, random: RandomSource) -> Self {
+        let bossbar = Self::default_bossbar(&random);
         let num_groups = Self::get_num_groups(difficulty);
 
         Self {
@@ -151,6 +161,7 @@ impl Raid {
             groups_spawned: 0,
             num_groups,
             raid_cooldown_ticks: 300,
+            random,
             post_raid_ticks: 0,
             celebration_ticks: 0,
             total_health: 0.0,
@@ -167,6 +178,7 @@ impl Raid {
     #[must_use]
     pub fn from_save_entry(entry: RaidSaveEntry) -> Option<Self> {
         let status = RaidStatus::from_serialized_name(&entry.status)?;
+        let random = RandomSource::default();
         Some(Self {
             id: entry.id,
             center: BlockPos::new(entry.center[0], entry.center[1], entry.center[2]),
@@ -181,7 +193,8 @@ impl Raid {
             post_raid_ticks: entry.post_raid_ticks.max(0),
             celebration_ticks: 0,
             total_health: entry.total_health.max(0.0),
-            bossbar: Self::default_bossbar(),
+            bossbar: Self::default_bossbar(&random),
+            random,
             group_to_leader_map: HashMap::new(),
             group_raider_map: HashMap::new(),
             heroes_of_the_village: entry.heroes_of_the_village.into_iter().collect(),
@@ -428,6 +441,7 @@ impl Raid {
     }
 
     fn get_potential_bonus_spawns(
+        &self,
         raider_type: RaiderType,
         wave: i32,
         difficulty: Difficulty,
@@ -438,7 +452,7 @@ impl Raid {
         let bonus_spawns = match raider_type {
             RaiderType::Vindicator | RaiderType::Pillager => {
                 if is_easy {
-                    rand::random::<u32>() % 2
+                    self.random.next_bounded_i32(2)
                 } else if is_normal {
                     1
                 } else {
@@ -446,11 +460,11 @@ impl Raid {
                 }
             }
             RaiderType::Evoker => 0,
-            RaiderType::Witch => u32::from(!(is_easy || wave <= 2 || wave == 4)),
-            RaiderType::Ravager => u32::from(!is_easy && is_bonus_wave),
+            RaiderType::Witch => i32::from(!(is_easy || wave <= 2 || wave == 4)),
+            RaiderType::Ravager => i32::from(!is_easy && is_bonus_wave),
         };
         if bonus_spawns > 0 {
-            (rand::random::<u32>() % (bonus_spawns + 1)) as i32
+            self.random.next_bounded_i32(bonus_spawns + 1)
         } else {
             0
         }
@@ -466,7 +480,7 @@ impl Raid {
 
         for raider_type in RaiderType::VALUES {
             let num_spawns = self.get_default_num_spawns(raider_type, group_number, is_bonus_group)
-                + Self::get_potential_bonus_spawns(
+                + self.get_potential_bonus_spawns(
                     raider_type,
                     group_number,
                     difficulty,
@@ -565,31 +579,54 @@ impl Raid {
         }
     }
 
-    #[must_use]
-    pub fn find_random_spawn_pos(&self, max_tries: usize) -> Option<BlockPos> {
+    /// Vanilla `Raid.findRandomSpawnPos`: a spot outside the village, unless time runs out.
+    fn find_random_spawn_pos(&self, world: &Arc<World>, max_tries: i32) -> Option<BlockPos> {
         let seconds_remaining = self.raid_cooldown_ticks / 20;
         let how_far = 0.22 * (seconds_remaining as f32) - 0.24;
-        let start_angle = rand::random::<f32>() * std::f32::consts::PI * 2.0;
+        let start_angle = self.random.next_f32() * std::f32::consts::TAU;
 
         for i in 0..max_tries {
             let angle = start_angle + std::f32::consts::PI * (i as f32) / 8.0;
             let spawn_x = self.center.0.x
-                + ((angle.cos() * 32.0 * how_far) as i32)
-                + (rand::random::<i32>().rem_euclid(3)) * (how_far as i32);
+                + (cos(angle) * 32.0 * how_far).floor() as i32
+                + self.random.next_bounded_i32(3) * how_far.floor() as i32;
             let spawn_z = self.center.0.z
-                + ((angle.sin() * 32.0 * how_far) as i32)
-                + (rand::random::<i32>().rem_euclid(3)) * (how_far as i32);
-            let spawn_y = self.center.0.y;
+                + (sin(angle) * 32.0 * how_far).floor() as i32
+                + self.random.next_bounded_i32(3) * how_far.floor() as i32;
+            let spawn_y =
+                world.get_heightmap_height(ChunkHeightmapType::WorldSurface, spawn_x, spawn_z) + 1;
+            let spawn_pos = BlockPos::new(spawn_x, spawn_y, spawn_z);
 
-            if (spawn_y - self.center.0.y).abs() <= 96 {
-                let spawn_pos = BlockPos(Vector3::new(spawn_x, spawn_y, spawn_z));
+            if (spawn_y - self.center.0.y).abs() <= 96
+                && (!world.is_village(&spawn_pos) || seconds_remaining <= 7)
+                && world.has_chunks_at(
+                    spawn_x - SPAWN_POS_LOADED_RADIUS,
+                    spawn_z - SPAWN_POS_LOADED_RADIUS,
+                    spawn_x + SPAWN_POS_LOADED_RADIUS,
+                    spawn_z + SPAWN_POS_LOADED_RADIUS,
+                )
+                && Self::is_entity_ticking(world, &spawn_pos)
+                && (is_spawn_position_ok(world, &spawn_pos, &EntityType::RAVAGER)
+                    || world.get_block(&spawn_pos.down()).id == Block::SNOW.id
+                        && world.get_block_state(&spawn_pos).is_air())
+            {
                 return Some(spawn_pos);
             }
         }
         None
     }
 
+    fn is_entity_ticking(world: &World, pos: &BlockPos) -> bool {
+        world
+            .active_chunks
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&pos.chunk_position())
+    }
+
     pub fn play_sound(&self, world: &World, pos: BlockPos) {
+        // The seed of vanilla's sound packets.
+        self.random.skip(2);
         let sound_pos = pos.to_centered_f64();
         world.play_sound_fine(
             Sound::EventRaidHorn,
@@ -787,8 +824,12 @@ impl Raid {
                         self.bossbar.title = TextComponent::translate("event.minecraft.raid", []);
                     }
                 } else {
-                    if self.wave_spawn_pos.is_none() && self.raid_cooldown_ticks % 5 == 0 {
-                        self.wave_spawn_pos = self.find_random_spawn_pos(8);
+                    let search = self.wave_spawn_pos.map_or_else(
+                        || self.raid_cooldown_ticks % 5 == 0,
+                        |pos| !Self::is_entity_ticking(world, &pos),
+                    );
+                    if search {
+                        self.wave_spawn_pos = self.find_random_spawn_pos(world, 8);
                     }
 
                     if self.raid_cooldown_ticks == 300 || self.raid_cooldown_ticks % 20 == 0 {
@@ -816,15 +857,26 @@ impl Raid {
                 self.update_bossbar(world);
             }
 
+            let mut sound_played = false;
+            let mut attempts = 0;
             while self.should_spawn_group() {
-                let spawn_pos = self
+                if let Some(spawn_pos) = self
                     .wave_spawn_pos
-                    .or_else(|| self.find_random_spawn_pos(20))
-                    .unwrap_or(self.center);
-
-                self.started = true;
-                self.spawn_group(world, spawn_pos);
-                self.play_sound(world, spawn_pos);
+                    .or_else(|| self.find_random_spawn_pos(world, 20))
+                {
+                    self.started = true;
+                    self.spawn_group(world, spawn_pos);
+                    if !sound_played {
+                        self.play_sound(world, spawn_pos);
+                        sound_played = true;
+                    }
+                } else {
+                    attempts += 1;
+                }
+                if attempts > MAX_NO_SPAWN_POS_ATTEMPTS {
+                    self.stop(world);
+                    break;
+                }
             }
 
             let raiders_alive = self.get_total_raiders_alive();
@@ -995,7 +1047,12 @@ impl Raids {
             let id = self.next_id;
             self.raid_map.insert(
                 id,
-                Raid::new(id, raid_center_pos, world.level_info.load().difficulty),
+                Raid::new(
+                    id,
+                    raid_center_pos,
+                    world.level_info.load().difficulty,
+                    world.random.next_raid(),
+                ),
             );
             id
         });

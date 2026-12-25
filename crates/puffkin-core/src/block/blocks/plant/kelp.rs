@@ -12,7 +12,6 @@ use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId, tag};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 pub struct KelpBlock;
 
@@ -54,7 +53,7 @@ impl BlockBehaviour for KelpBlock {
                 return Block::KELP_PLANT.default_state.id;
             }
             let mut props = KelpProperties::default(&Block::KELP);
-            props.age = rand::rng().random_range(0..25);
+            props.age = args.world.random().next_bounded_i32(25) as u8;
             props.to_state_id(&Block::KELP)
         } else {
             Block::KELP_PLANT.default_state.id
@@ -69,7 +68,7 @@ impl BlockBehaviour for KelpBlock {
         if args.block == &Block::KELP {
             let state_id = args.world.get_block_state_id(args.position);
             let mut props = KelpProperties::from_state_id(state_id);
-            if props.age < 25 && rand::rng().random::<f64>() < 0.14 {
+            if props.age < 25 && args.world.random().next_f64() < 0.14 {
                 let growth_pos = args.position.up();
                 if args.world.get_block(&growth_pos) == &Block::WATER {
                     props.age += 1;
@@ -127,7 +126,7 @@ impl BlockBehaviour for KelpBlock {
                 let neighbor_block = args.world.get_block(args.neighbor_position);
                 if neighbor_block != &Block::KELP && neighbor_block != &Block::KELP_PLANT {
                     let mut props = KelpProperties::default(&Block::KELP);
-                    props.age = rand::rng().random_range(0..25);
+                    props.age = args.world.random().next_bounded_i32(25) as u8;
                     return props.to_state_id(&Block::KELP);
                 }
             }

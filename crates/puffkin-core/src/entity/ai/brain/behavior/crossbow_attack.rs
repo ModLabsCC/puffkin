@@ -1,7 +1,6 @@
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_util::Hand;
-use rand::RngExt;
 
 use super::super::BrainTick;
 use super::super::memory::{MemoryModuleId, MemoryStatus, types};
@@ -95,7 +94,7 @@ impl CrossbowAttack {
         };
         if pull_time >= CrossbowItem::get_charge_duration(&current) {
             self.state = CrossbowState::Charged;
-            self.attack_delay = 20 + mob.get_random().random_range(0..20);
+            self.attack_delay = 20 + mob.get_random().next_bounded_i32(20);
             if let Some(crossbow_mob) = mob.as_crossbow_attack_mob() {
                 crossbow_mob.set_charging_crossbow(false);
             }

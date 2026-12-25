@@ -1,10 +1,14 @@
-use rand::RngExt;
-
 use super::super::BrainTick;
 use super::super::memory::{MemoryModuleId, MemoryStatus};
 use super::{BehaviorControl, Status, required_memories_of};
 
 pub const DEFAULT_DURATION: i32 = 60;
+
+/// The duration vanilla `Behavior.tryStart` picks. It takes a number even when both ends are
+/// the same.
+pub(super) fn pick_duration(tick: &BrainTick<'_>, min: i32, max: i32) -> i32 {
+    min + tick.world.random().next_bounded_i32((max + 1 - min).max(1))
+}
 
 pub trait Behavior: Send + Sync {
     fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)];
@@ -89,13 +93,7 @@ impl<B: Behavior> BehaviorControl for Timed<B> {
         {
             return false;
         }
-        let min = self.inner.min_duration();
-        let max = self.inner.max_duration();
-        let duration = min
-            + tick
-                .mob
-                .get_random()
-                .random_range(0..(max + 1 - min).max(1));
+        let duration = pick_duration(tick, self.inner.min_duration(), self.inner.max_duration());
         self.start_at(tick.time, duration);
         self.inner.start(tick);
         true

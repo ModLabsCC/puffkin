@@ -5,8 +5,6 @@ use puffkin_data::{Block, FacingExt, item_stack::ItemStack};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::xoroshiro128::Xoroshiro;
-use puffkin_util::random::{RandomImpl, get_seed};
 use std::any::Any;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, RwLock, Weak};
@@ -14,6 +12,7 @@ use std::{array::from_fn, sync::Arc};
 
 use crate::block::blocks::chests::unpack_loot_table;
 use crate::block::viewer::{ViewerCountListener, ViewerCountTracker, ViewerCountTrackerExt};
+use crate::world::loot::ContainerLoot;
 use crate::world::{BlockFlags, World};
 use puffkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
 
@@ -152,7 +151,7 @@ impl BlockEntity for BarrelBlockEntity {
             .is_some()
     }
 
-    fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> Vec<ItemStack>) {
+    fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {
         if crate::world::loot::unpack_loot_into_slots(
             &self.loot_table,
             self.loot_table_seed.load(Ordering::Relaxed),
@@ -283,8 +282,6 @@ impl BarrelBlockEntity {
     }
 
     fn play_sound(&self, world: &Arc<World>, sound: Sound) {
-        let mut rng = Xoroshiro::from_seed(get_seed());
-
         let (block, state) = world.get_block_and_state(&self.position);
         if !BarrelLikeProperties::handles_block_id(block.id) {
             return;
@@ -301,7 +298,7 @@ impl BarrelBlockEntity {
             SoundCategory::Blocks,
             &position,
             0.5,
-            rng.next_f32() * 0.1 + 0.9,
+            world.random().next_f32() * 0.1 + 0.9,
         );
     }
 }
@@ -435,11 +432,11 @@ mod tests {
             calls += 1;
             assert_eq!(key, "minecraft:barrels/abandoned_camp_barrel");
             assert_eq!(seed, 42);
-            vec![ItemStack::new(1, &Item::DIAMOND)]
+            vec![ItemStack::new(1, &Item::DIAMOND)].into()
         });
         barrel.unpack_loot_table_with(&mut |_, _| {
             calls += 1;
-            Vec::new()
+            ContainerLoot::empty()
         });
         assert_eq!(calls, 1);
         assert!(!barrel.has_loot_table());

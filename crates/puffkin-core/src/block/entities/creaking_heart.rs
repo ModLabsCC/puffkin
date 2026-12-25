@@ -16,19 +16,16 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::{
     client::level_event::CCreakingHeartTrail, server::actor_event::ActorEventID,
 };
-use puffkin_util::math::{
-    boundingbox::BoundingBox, position::BlockPos, vector3::Vector3, wrap_degrees,
-};
+use puffkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
 use puffkin_world::chunk::io::Dirtiable;
 use puffkin_world::world::BlockFlags;
-use rand::{RngExt, seq::SliceRandom};
 use rustc_hash::FxHashSet;
 use uuid::Uuid;
 
 use crate::block::blocks::creaking_heart::CreakingHeartBlock;
+use crate::entity::EntityBase;
 use crate::entity::mob::{Mob, creaking::CreakingEntity, spawn::EntitySpawnReason};
 use crate::entity::spawn_util::{SpawnStrategy, try_spawn_mob};
-use crate::entity::{Entity, EntityBase};
 use crate::world::{World, entity_islands::BLOCK_UPDATE_REACH, game_event::GameEventContext};
 
 use super::BlockEntity;
@@ -242,7 +239,7 @@ impl BlockEntity for CreakingHeartBlockEntity {
             if !tick_due || state.retired {
                 return;
             }
-            state.ticker = UPDATE_TICKS + rand::rng().random_range(0..UPDATE_TICKS_VARIANCE);
+            state.ticker = UPDATE_TICKS + world.random().next_bounded_i32(UPDATE_TICKS_VARIANCE);
             state.protector.is_some()
         };
         let active = CreakingHeartBlock::active_state(world, &self.position);
@@ -449,7 +446,8 @@ impl CreakingHeartBlockEntity {
         }
         let Some(creaking) = try_spawn_mob(
             &EntityType::CREAKING,
-            Self::create_protector,
+            CreakingEntity::new,
+            EntitySpawnReason::Spawner,
             world,
             &self.position,
             ATTEMPTS_PER_SPAWN,
@@ -479,10 +477,6 @@ impl CreakingHeartBlockEntity {
     }
 
     fn finish_spawn_protector(&self, world: &Arc<World>, creaking: &Arc<CreakingEntity>) {
-        if !self.validate_spawn(world, creaking) {
-            return;
-        }
-        creaking.play_ambient_sound();
         if !self.validate_spawn(world, creaking) {
             return;
         }
@@ -535,15 +529,6 @@ impl CreakingHeartBlockEntity {
                 &self.position.to_centered_f64(),
             );
         }
-    }
-
-    fn create_protector(entity: Entity) -> Arc<CreakingEntity> {
-        let world = entity.world.load_full();
-        entity.set_rotation(wrap_degrees(rand::rng().random_range(0.0..360.0)), 0.0);
-        entity.body_yaw.store(entity.yaw.load());
-        let creaking = CreakingEntity::new(entity);
-        creaking.finalize_spawn(&world, EntitySpawnReason::Spawner, None);
-        creaking
     }
 
     #[must_use]
@@ -626,7 +611,7 @@ impl CreakingHeartBlockEntity {
         if CreakingHeartLikeProperties::from_state_id(state_id).creaking_heart_state
             == CreakingHeartState::Awake
         {
-            let clumps = rand::rng().random_range(2..=3);
+            let clumps = world.random().next_inbetween_i32(2, 3);
             for _ in 0..clumps {
                 if !self.can_notify_protector(world, creaking) || !self.is_current_and_awake(world)
                 {
@@ -721,7 +706,7 @@ impl CreakingHeartBlockEntity {
         count: usize,
         towards_creaking: bool,
     ) {
-        let mut rng = rand::rng();
+        let random = world.random();
         let color = if towards_creaking {
             CREAKING_ORANGE
         } else {
@@ -729,27 +714,23 @@ impl CreakingHeartBlockEntity {
         };
         for _ in 0..count {
             let creaking = Vector3::new(
-                bounds.min.x + rng.random::<f64>() * (bounds.max.x - bounds.min.x),
-                bounds.min.y + rng.random::<f64>() * (bounds.max.y - bounds.min.y),
-                bounds.min.z + rng.random::<f64>() * (bounds.max.z - bounds.min.z),
+                bounds.min.x + random.next_f64() * (bounds.max.x - bounds.min.x),
+                bounds.min.y + random.next_f64() * (bounds.max.y - bounds.min.y),
+                bounds.min.z + random.next_f64() * (bounds.max.z - bounds.min.z),
             );
             let heart = self.position.0.to_f64()
-                + Vector3::new(
-                    rng.random::<f64>(),
-                    rng.random::<f64>(),
-                    rng.random::<f64>(),
-                );
+                + Vector3::new(random.next_f64(), random.next_f64(), random.next_f64());
             let (source, target) = if towards_creaking {
                 (heart, creaking)
             } else {
                 (creaking, heart)
             };
-            world.spawn_trail_particle(source, target, color, rng.random_range(10..50), true);
+            let duration = random.next_bounded_i32(40) + 10;
+            world.spawn_trail_particle(source, target, color, duration, true);
         }
     }
 
     fn spread_resin(&self, world: &Arc<World>) -> Option<BlockPos> {
-        let mut rng = rand::rng();
         let mut pending = std::collections::VecDeque::from([(self.position, 0)]);
         let mut visited = FxHashSet::default();
         while let Some((pos, depth)) = pending.pop_front() {
@@ -762,7 +743,7 @@ impl CreakingHeartBlockEntity {
                 .has_tag(&tag::Block::MINECRAFT_PALE_OAK_LOGS)
             {
                 let mut faces = BlockDirection::all();
-                faces.shuffle(&mut rng);
+                world.random().shuffle(&mut faces);
                 for face in faces {
                     let target = pos.offset(face.to_offset());
                     if Self::place_resin(world, target, face.opposite()) {
@@ -775,7 +756,7 @@ impl CreakingHeartBlockEntity {
             }
             if depth < MAX_DEPTH {
                 let mut faces = BlockDirection::all();
-                faces.shuffle(&mut rng);
+                world.random().shuffle(&mut faces);
                 for face in faces {
                     let neighbor = pos.offset(face.to_offset());
                     if world
@@ -844,6 +825,8 @@ mod tests {
 
     use puffkin_data::dimension::Dimension;
     use puffkin_world::chunk::{ChunkData, format::anvil::SingleChunkDataSerializer};
+
+    use crate::entity::Entity;
 
     use super::*;
     use crate::{

@@ -7,7 +7,6 @@ use puffkin_data::{
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::block::{
     BlockBehaviour, BlockMetadata, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnPlaceArgs,
@@ -15,17 +14,8 @@ use crate::block::{
 };
 use crate::world::World;
 
-const ALL_DIRECTIONS: [BlockDirection; 6] = [
-    BlockDirection::Down,
-    BlockDirection::Up,
-    BlockDirection::North,
-    BlockDirection::South,
-    BlockDirection::West,
-    BlockDirection::East,
-];
-
 fn play_projectile_hit_chime(world: &Arc<World>, pos: &BlockPos) {
-    let pitch = 0.5 + rand::rng().random::<f32>() * 1.2;
+    let pitch = 0.5 + world.random().next_f32() * 1.2;
     world.play_sound_raw(
         Sound::BlockAmethystBlockChime as u16,
         SoundCategory::Blocks,
@@ -106,11 +96,10 @@ impl BlockBehaviour for BuddingAmethystBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if rand::rng().random_range(0..5) == 0 {
-            let grow_direction = {
-                let mut rng = rand::rng();
-                ALL_DIRECTIONS[rng.random_range(0..ALL_DIRECTIONS.len())]
-            };
+        let random = args.world.random();
+        if random.next_bounded_i32(5) == 0 {
+            let directions = BlockDirection::all();
+            let grow_direction = directions[random.next_index(directions.len())];
             let grow_pos = args.position.offset(grow_direction.to_offset());
             let (relative_block, relative_state) = args.world.get_block_and_state(&grow_pos);
             let relative_state_id = relative_state.id;

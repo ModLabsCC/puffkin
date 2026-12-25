@@ -16,7 +16,7 @@ use puffkin_data::{Block, BlockState, tracked_data};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::attributes::{Modifier, ModifierOperation};
 use crate::entity::item::ItemEntity;
@@ -63,7 +63,7 @@ impl PiglinEntity {
         mob_entity.brain_attack_target_filter = Some(|_| true);
         abstract_piglin::init_abstract_piglin(&mob_entity);
 
-        Arc::new(Self {
+        let piglin = Arc::new(Self {
             mob_entity,
             abstract_piglin: AbstractPiglinData::default(),
             is_baby: AtomicBool::new(false),
@@ -72,7 +72,9 @@ impl PiglinEntity {
             is_dancing: AtomicBool::new(false),
             inventory: Mutex::new(std::array::from_fn(|_| ItemStack::EMPTY.clone())),
             previous_activity: AtomicCell::new(Activity::Idle),
-        })
+        });
+        piglin.mob_entity.with_brain(piglin.as_ref(), |_| {});
+        piglin
     }
 
     #[must_use]
@@ -325,10 +327,10 @@ impl PiglinEntity {
     }
 
     fn create_spawn_weapon(&self) -> ItemStack {
-        let mut rng = self.get_random();
-        let item = if rng.random::<f32>() < 0.5 {
+        let random = self.get_random();
+        let item = if random.next_f32() < 0.5 {
             &Item::CROSSBOW
-        } else if rng.random_range(0..10) == 0 {
+        } else if random.next_bounded_i32(10) == 0 {
             &Item::GOLDEN_SPEAR
         } else {
             &Item::GOLDEN_SWORD
@@ -336,8 +338,8 @@ impl PiglinEntity {
         ItemStack::new(1, item)
     }
 
-    fn maybe_wear_armor(&self, slot: &EquipmentSlot, item: &'static Item) {
-        if self.get_random().random::<f32>() < 0.1 {
+    fn maybe_wear_armor(&self, slot: &EquipmentSlot, item: &'static Item, random: &RandomSource) {
+        if random.next_f32() < 0.1 {
             self.mob_entity.set_item_slot(slot, ItemStack::new(1, item));
         }
     }
@@ -438,8 +440,9 @@ impl Mob for PiglinEntity {
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
+        let random = world.random();
         if reason != EntitySpawnReason::Structure {
-            if self.get_random().random::<f32>() < BABY_CONVERT_PROBABILITY {
+            if random.next_f32() < BABY_CONVERT_PROBABILITY {
                 self.set_baby(true);
             } else if self.is_adult() {
                 self.mob_entity
@@ -447,23 +450,23 @@ impl Mob for PiglinEntity {
             }
         }
         self.mob_entity
-            .with_brain(self, |brain| PiglinAi::init_memories(self, brain));
+            .with_brain(self, |brain| PiglinAi::init_memories(brain, random));
         let difficulty = RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world, &difficulty);
-        self.populate_default_equipment_enchantments(&difficulty);
+        self.populate_default_equipment_slots(random, &difficulty);
+        self.populate_default_equipment_enchantments(random, &difficulty);
         self.finalize_spawn_super(group_data)
     }
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        random: &RandomSource,
         _difficulty: &RegionalDifficulty,
     ) {
         if self.is_adult() {
-            self.maybe_wear_armor(&EquipmentSlot::HEAD, &Item::GOLDEN_HELMET);
-            self.maybe_wear_armor(&EquipmentSlot::CHEST, &Item::GOLDEN_CHESTPLATE);
-            self.maybe_wear_armor(&EquipmentSlot::LEGS, &Item::GOLDEN_LEGGINGS);
-            self.maybe_wear_armor(&EquipmentSlot::FEET, &Item::GOLDEN_BOOTS);
+            self.maybe_wear_armor(&EquipmentSlot::HEAD, &Item::GOLDEN_HELMET, random);
+            self.maybe_wear_armor(&EquipmentSlot::CHEST, &Item::GOLDEN_CHESTPLATE, random);
+            self.maybe_wear_armor(&EquipmentSlot::LEGS, &Item::GOLDEN_LEGGINGS, random);
+            self.maybe_wear_armor(&EquipmentSlot::FEET, &Item::GOLDEN_BOOTS, random);
         }
     }
 

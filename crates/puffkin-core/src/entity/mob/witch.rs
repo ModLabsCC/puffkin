@@ -15,7 +15,6 @@ use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::tracked_data;
 use puffkin_protocol::bedrock::server::ActorEventID;
-use rand::RngExt;
 
 use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::{
@@ -174,7 +173,7 @@ impl WitchEntity {
         if entity.silent.load(Ordering::Relaxed) {
             return;
         }
-        let pitch = 0.8 + rand::random::<f32>() * 0.4;
+        let pitch = 0.8 + self.get_random().next_f32() * 0.4;
         entity.world.load().play_sound_raw(
             sound as u16,
             SoundCategory::Hostile,
@@ -224,7 +223,7 @@ impl WitchEntity {
                 potion = &Potion::POISON;
             } else if dist <= 3.0
                 && !target_living.has_effect(&StatusEffect::WEAKNESS)
-                && rand::random::<f32>() < 0.25
+                && self.get_random().next_f32() < 0.25
             {
                 potion = &Potion::WEAKNESS;
             }
@@ -267,19 +266,21 @@ impl WitchEntity {
                 damage_type.has_tag(&tag::DamageType::MINECRAFT_IS_FIRE)
             });
 
-        if rand::random::<f32>() < 0.15
+        if self.get_random().next_f32() < 0.15
             && entity.is_submerged_in_water()
             && !living.has_effect(&StatusEffect::WATER_BREATHING)
         {
             Some(&Potion::WATER_BREATHING)
-        } else if rand::random::<f32>() < 0.15
+        } else if self.get_random().next_f32() < 0.15
             && on_fire
             && !living.has_effect(&StatusEffect::FIRE_RESISTANCE)
         {
             Some(&Potion::FIRE_RESISTANCE)
-        } else if rand::random::<f32>() < 0.05 && living.health.load() < living.get_max_health() {
+        } else if self.get_random().next_f32() < 0.05
+            && living.health.load() < living.get_max_health()
+        {
             Some(&Potion::HEALING)
-        } else if rand::random::<f32>() < 0.5
+        } else if self.get_random().next_f32() < 0.5
             && let Some(target) = self.mob_entity.get_target()
             && !living.has_effect(&StatusEffect::SPEED)
             && target
@@ -393,7 +394,7 @@ impl Goal for NearestHealableRaiderTargetGoal {
         let Some(witch) = mob.cast_any().downcast_ref::<WitchEntity>() else {
             return false;
         };
-        if witch.heal_cooldown.load(Ordering::Relaxed) > 0 || !mob.get_random().random::<bool>() {
+        if witch.heal_cooldown.load(Ordering::Relaxed) > 0 || !mob.get_random().next_bool() {
             return false;
         }
         witch.has_active_raid() && self.target_goal.can_start(mob)
@@ -480,7 +481,7 @@ impl Mob for WitchEntity {
     }
 
     /// Vanilla `Witch.aiStep`.
-    fn mob_tick(&self, _caller: &dyn EntityBase) {
+    fn before_mob_ai_step(&self) {
         let living = &self.mob_entity.living_entity;
         if !living.is_alive() {
             return;
@@ -492,7 +493,7 @@ impl Mob for WitchEntity {
             });
         self.tick_drinking();
 
-        if rand::random::<f32>() < 7.5E-4 {
+        if self.get_random().next_f32() < 7.5E-4 {
             living.entity.world.load().send_entity_status(
                 &living.entity,
                 EntityStatus::WitchHatMagic,

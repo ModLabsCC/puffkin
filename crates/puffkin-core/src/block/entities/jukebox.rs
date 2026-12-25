@@ -18,7 +18,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::block::entities::BlockEntity;
 use crate::entity::Entity;
@@ -357,7 +356,7 @@ impl JukeboxBlockEntity {
     fn spawn_music_particles(&self, world: &Arc<World>) {
         let y: f32 = 1.2 + if self.should_loop(world) { 1.0 } else { 0.0 };
         let pos = self.position.to_f64().add_raw(0.0, f64::from(y), 0.0);
-        let random_color = rand::rng().random_range(0..4) as f32 / 24.0;
+        let random_color = world.random().next_bounded_i32(4) as f32 / 24.0;
         world.spawn_particle(
             pos,
             Vector3::new(random_color, 0.0, 0.0),
@@ -392,11 +391,11 @@ impl JukeboxBlockEntity {
         let item_pos = if Self::is_in_playlist_mode(world, &pos) {
             pos.to_f64().add_raw(0.0, f64::from(2.2f32), 0.0)
         } else {
-            let mut rng = rand::rng();
+            let random = world.random();
             pos.to_f64().add_raw(
-                rng.random_range(-0.35..0.35),
+                f64::from((random.next_f32() - 0.5) * 0.7),
                 1.01,
-                rng.random_range(-0.35..0.35),
+                f64::from((random.next_f32() - 0.5) * 0.7),
             )
         };
         let entity = Entity::new(world.clone(), item_pos, &EntityType::ITEM);

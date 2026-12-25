@@ -10,10 +10,11 @@ use crate::world::brightness::DAYLIGHT_BRIGHTNESS;
 /// Fire an unprotected mob is set alight for.
 const BURN_SECONDS: f32 = 8.0;
 
-/// Vanilla `isSunBurnTick` dice: rarer the dimmer the sun. `roll` is 0..1.
+/// Vanilla `isSunBurnTick` dice: rarer the dimmer the sun. `roll` gives 0..1 and is only drawn
+/// in daylight.
 #[must_use]
-pub fn passes_burn_roll(sunlight: f32, roll: f32) -> bool {
-    sunlight > DAYLIGHT_BRIGHTNESS && roll * 30.0 < (sunlight - 0.4) * 2.0
+pub fn passes_burn_roll(sunlight: f32, roll: impl FnOnce() -> f32) -> bool {
+    sunlight > DAYLIGHT_BRIGHTNESS && roll() * 30.0 < (sunlight - 0.4) * 2.0
 }
 
 /// Sun reaches the mob this tick and the dice agree.
@@ -29,7 +30,7 @@ fn is_sun_burn_tick(entity: &Entity) -> bool {
     // Vanilla getLightLevelDependentMagicValue: block light counts too.
     let brightness = world.light_level_dependent_magic_value_with_sky(&eye, sky_light);
     // Nearly every tick ends at the roll: the sky and wet checks stay behind it.
-    if !passes_burn_roll(brightness, rand::random()) {
+    if !passes_burn_roll(brightness, || entity.random.next_f32()) {
         return false;
     }
     if !world.can_see_sky_with_light(&eye, sky_light) {
@@ -64,7 +65,8 @@ fn burn(mob: &dyn Mob) {
     }
 
     // 0 or 1 wear, thinned out by Unbreaking.
-    match stack.damage_item(rand::random_range(0..2)) {
+    let world = entity.world.load();
+    match stack.damage_item(entity.random.next_bounded_i32(2), world.random()) {
         DamageResult::Untouched => {}
         DamageResult::Damaged => {
             mob_entity.set_item_slot(&slot, stack);
@@ -82,11 +84,11 @@ fn burn(mob: &dyn Mob) {
 
 /// Daylight burning, once per tick for every mob.
 pub fn tick(mob: &dyn Mob) {
-    let entity = &mob.get_mob_entity().living_entity.entity;
-    if !entity.is_alive() || !mob.burns_in_daylight() {
+    let living = &mob.get_mob_entity().living_entity;
+    if !living.is_alive() || !mob.burns_in_daylight() {
         return;
     }
-    if is_sun_burn_tick(entity) {
+    if is_sun_burn_tick(&living.entity) {
         burn(mob);
     }
 }
@@ -98,23 +100,23 @@ mod tests {
     #[test]
     fn dim_light_never_burns() {
         for roll in [0.0, 0.5, 0.99] {
-            assert!(!passes_burn_roll(0.5, roll));
-            assert!(!passes_burn_roll(0.1, roll));
+            assert!(!passes_burn_roll(0.5, || roll));
+            assert!(!passes_burn_roll(0.1, || roll));
         }
     }
 
     #[test]
     fn full_sun_burns_on_a_low_roll_only() {
         // (1.0 - 0.4) * 2 = 1.2, so the roll has to land under 1.2 / 30 = 0.04.
-        assert!(passes_burn_roll(1.0, 0.0));
-        assert!(passes_burn_roll(1.0, 0.039));
-        assert!(!passes_burn_roll(1.0, 0.041));
-        assert!(!passes_burn_roll(1.0, 0.99));
+        assert!(passes_burn_roll(1.0, || 0.0));
+        assert!(passes_burn_roll(1.0, || 0.039));
+        assert!(!passes_burn_roll(1.0, || 0.041));
+        assert!(!passes_burn_roll(1.0, || 0.99));
     }
 
     #[test]
     fn dimmer_sun_burns_less_often() {
-        assert!(passes_burn_roll(1.0, 0.03));
-        assert!(!passes_burn_roll(0.6, 0.03));
+        assert!(passes_burn_roll(1.0, || 0.03));
+        assert!(!passes_burn_roll(0.6, || 0.03));
     }
 }

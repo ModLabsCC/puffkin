@@ -139,7 +139,6 @@ pub trait AgeableMob: Mob {
         group_data: Option<crate::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<crate::entity::mob::spawn::SpawnGroupData> {
         use crate::entity::mob::spawn::SpawnGroupData;
-        use puffkin_util::random::RandomImpl;
 
         let (group_size, should_spawn_baby, baby_spawn_chance) = match group_data {
             Some(SpawnGroupData::Ageable {
@@ -155,15 +154,7 @@ pub trait AgeableMob: Mob {
         };
         if should_spawn_baby
             && group_size > 0
-            && self
-                .get_entity()
-                .world
-                .load()
-                .random
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .next_f32()
-                <= baby_spawn_chance
+            && self.get_entity().world.load().random().next_f32() <= baby_spawn_chance
         {
             self.set_baby(true);
         }
@@ -216,10 +207,26 @@ pub trait AgeableMob: Mob {
         true
     }
 
+    fn tick_forced_age_timer(&self) {
+        let timer = &self.get_ageable_data().forced_age_timer;
+        let ticks = timer.load(Relaxed);
+        if ticks > 0 {
+            if ticks % 4 == 0 {
+                // The position of vanilla's growth particle.
+                self.get_random().skip(6);
+            }
+            timer.store(ticks - 1, Relaxed);
+        }
+    }
+
     fn tick_age_lock_particle_timer(&self) {
         let timer = &self.get_ageable_data().age_lock_particle_timer;
         let ticks = timer.load(Relaxed);
         if ticks > 0 {
+            if ticks % 2 == 0 {
+                // The position of vanilla's age lock particle.
+                self.get_random().skip(6);
+            }
             timer.store(ticks - 1, Relaxed);
         }
     }
@@ -278,7 +285,7 @@ pub trait AgeableMob: Mob {
     }
 
     fn ageable_ai_step(&self) {
-        self.tick_age_lock_particle_timer();
+        self.tick_forced_age_timer();
         if self.can_age_up() {
             let age = self.get_age() + 1;
             self.set_age(age);
@@ -286,5 +293,6 @@ pub trait AgeableMob: Mob {
             let age = self.get_age() - 1;
             self.set_age(age);
         }
+        self.tick_age_lock_particle_timer();
     }
 }

@@ -38,13 +38,6 @@ impl GaussianGenerator for WorldgenRandom {
 }
 
 impl RandomImpl for WorldgenRandom {
-    fn split(&mut self) -> Self {
-        Self {
-            source: self.source.split(),
-            internal_next_gaussian: None,
-        }
-    }
-
     fn next_splitter(&mut self) -> RandomDeriver {
         RandomDeriver::Xoroshiro(self.source.next_splitter())
     }

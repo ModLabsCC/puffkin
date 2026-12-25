@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering::Relaxed;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_protocol::codec::var_int::VarInt;
-use rand::RngExt;
 
 use super::{PandaEntity, as_panda};
 use crate::entity::EntityBase;
@@ -105,7 +104,7 @@ impl PandaEntity {
             }
         }
 
-        self.drop_sneeze_gift(self.get_random().random());
+        self.drop_sneeze_gift(0);
     }
 
     fn roll_sneeze_gift(&self, seed: i64) -> Vec<ItemStack> {
@@ -153,8 +152,8 @@ impl Goal for PandaSneezeGoal {
         if !panda.can_sneeze() {
             return false;
         }
-        let mut rng = mob.get_random();
-        rolls_sneeze(panda.is_weak(), |bound| rng.random_range(0..bound))
+        let random = mob.get_random();
+        rolls_sneeze(panda.is_weak(), |bound| random.next_bounded_i32(bound))
     }
 
     /// Vanilla `PandaSneezeGoal.canContinueToUse`: never, the goal is over right after `start`.

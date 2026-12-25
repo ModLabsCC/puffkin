@@ -246,6 +246,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:door_breaking_lower_removes_upper" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/door_breaking_lower_removes_upper.json"
         )),
+        "puffkin:door_half_follows_a_weathered_half" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/door_half_follows_a_weathered_half.json"
+        )),
         "puffkin:doors_trapdoors_fence_gates_redstone" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/doors_trapdoors_fence_gates_redstone.json"
         )),
@@ -1185,6 +1188,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:dispenser_shears_harvest_full_beehive",
         "puffkin:dispenser_tnt_spawns_primed_tnt",
         "puffkin:door_breaking_lower_removes_upper",
+        "puffkin:door_half_follows_a_weathered_half",
         "puffkin:doors_trapdoors_fence_gates_redstone",
         "puffkin:dropper_drops_bucket_as_item_entity",
         "puffkin:dropper_transfers_into_hopper_and_barrel",

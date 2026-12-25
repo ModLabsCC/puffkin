@@ -14,7 +14,7 @@ use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::behavior::hunting::{self, Hunt};
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
@@ -173,14 +173,14 @@ impl Mob for VexEntity {
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let difficulty = equipment::RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world, &difficulty);
-        self.populate_default_equipment_enchantments(&difficulty);
+        self.populate_default_equipment_slots(world.random(), &difficulty);
+        self.populate_default_equipment_enchantments(world.random(), &difficulty);
         self.default_finalize_spawn(world, group_data)
     }
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        _random: &RandomSource,
         _difficulty: &equipment::RegionalDifficulty,
     ) {
         self.mob_entity.set_item_slot(
@@ -209,18 +209,9 @@ impl Mob for VexEntity {
         !self.mob_entity.living_entity.entity.is_removed()
     }
 
-    fn mob_tick(&self, caller: &dyn EntityBase) {
+    fn mob_tick(&self, _caller: &dyn EntityBase) {
         let entity = &self.mob_entity.living_entity.entity;
         entity.no_physics.store(true, Ordering::Relaxed);
-
-        if self.has_limited_life.load(Ordering::Relaxed)
-            && self.limited_life_ticks.fetch_sub(1, Ordering::Relaxed) <= 1
-        {
-            self.limited_life_ticks.store(20, Ordering::Relaxed);
-            self.mob_entity
-                .living_entity
-                .damage(caller, 1.0, DamageType::STARVE);
-        }
     }
 
     fn post_tick(&self) {
@@ -228,6 +219,14 @@ impl Mob for VexEntity {
         entity.no_physics.store(false, Ordering::Relaxed);
         if !entity.has_no_gravity() {
             entity.set_has_no_gravity(true);
+        }
+        if self.has_limited_life.load(Ordering::Relaxed)
+            && self.limited_life_ticks.fetch_sub(1, Ordering::Relaxed) <= 1
+        {
+            self.limited_life_ticks.store(20, Ordering::Relaxed);
+            self.mob_entity
+                .living_entity
+                .damage(self, 1.0, DamageType::STARVE);
         }
     }
 
@@ -357,7 +356,7 @@ impl Goal for VexChargeAttackGoal {
         if mob.get_mob_entity().steered().move_control().has_wanted() {
             return false;
         }
-        if mob.get_random().random_range(0..to_goal_ticks(7)) != 0 {
+        if mob.get_random().next_bounded_i32(to_goal_ticks(7)) != 0 {
             return false;
         }
         mob.get_entity()
@@ -444,7 +443,7 @@ impl Goal for VexRandomMoveGoal {
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         !mob.get_mob_entity().steered().move_control().has_wanted()
-            && mob.get_random().random_range(0..self.get_tick_count(7)) == 0
+            && mob.get_random().next_bounded_i32(self.get_tick_count(7)) == 0
     }
 
     fn should_continue(&mut self, _mob: &dyn Mob) -> bool {
@@ -462,14 +461,12 @@ impl Goal for VexRandomMoveGoal {
         let world = entity.world.load();
 
         for _ in 0..3 {
-            let (dx, dy, dz) = {
-                let mut rng = mob.get_random();
-                (
-                    rng.random_range(0..15) - 7,
-                    rng.random_range(0..11) - 5,
-                    rng.random_range(0..15) - 7,
-                )
-            };
+            let random = mob.get_random();
+            let (dx, dy, dz) = (
+                random.next_bounded_i32(15) - 7,
+                random.next_bounded_i32(11) - 5,
+                random.next_bounded_i32(15) - 7,
+            );
             let (Some(px), Some(py), Some(pz)) = (
                 origin.0.x.checked_add(dx),
                 origin.0.y.checked_add(dy),

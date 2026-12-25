@@ -3,7 +3,7 @@ use std::sync::Arc;
 use puffkin_data::damage::DamageType;
 use puffkin_data::enchantment::LevelBasedValue;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomGenerator, RandomImpl, get_seed, xoroshiro128::Xoroshiro};
+use puffkin_util::random::RandomSource;
 
 use super::EnchantmentEntityEffectExt;
 use crate::entity::Entity;
@@ -33,14 +33,11 @@ impl DamageEntity {
     }
 
     #[must_use]
-    pub fn calculate_damage(&self, level: i32, rng: &mut impl RandomImpl) -> f32 {
-        let min = self.min_damage.calculate(level);
-        let max = self.max_damage.calculate(level);
-        if (max - min).abs() < f32::EPSILON || min >= max {
-            min
-        } else {
-            rng.next_f32().mul_add(max - min, min)
-        }
+    pub fn calculate_damage(&self, level: i32, random: &RandomSource) -> f32 {
+        random.next_inbetween_f32(
+            self.min_damage.calculate(level),
+            self.max_damage.calculate(level),
+        )
     }
 
     pub fn apply(
@@ -54,8 +51,7 @@ impl DamageEntity {
             return;
         };
 
-        let mut rng = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
-        let damage = self.calculate_damage(enchantment_level, &mut rng);
+        let damage = self.calculate_damage(enchantment_level, &entity.random);
         let damage_type = self.damage_type.copied().unwrap_or(DamageType::GENERIC);
 
         let target_entity = world

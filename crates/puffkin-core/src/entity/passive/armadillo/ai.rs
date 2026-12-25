@@ -5,7 +5,6 @@ use puffkin_data::environment_attribute::Activity;
 use puffkin_data::sound::Sound;
 use puffkin_data::tag;
 use puffkin_protocol::bedrock::server::ActorEventID;
-use rand::RngExt;
 
 use super::{ArmadilloEntity, ArmadilloState};
 use crate::entity::EntityBase;
@@ -295,7 +294,7 @@ struct ArmadilloBallUp {
 impl ArmadilloBallUp {
     fn pick_next_peek_timer(tick: &BrainTick<'_>) -> i32 {
         i32::from(ArmadilloState::Scared.animation_duration())
-            + tick.mob.get_random().random_range(100..=400)
+            + tick.mob.get_random().next_inbetween_i32(100, 400)
     }
 }
 

@@ -21,7 +21,6 @@ use puffkin_data::{Block, BlockStateId, Enchantment};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::RandomImpl;
 use puffkin_world::world::BlockFlags;
 use std::sync::{
     Arc, Mutex,
@@ -175,17 +174,10 @@ impl BlockEntity for BeehiveBlockEntity {
             return;
         }
         self.tick_occupants(world, state);
-        if !self.is_empty() {
-            let roll = world
-                .random
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .next_f64();
-            if roll < 0.005 {
-                let mut pos = self.position.to_centered_f64();
-                pos.y -= 0.5;
-                world.play_sound(Sound::BlockBeehiveWork, SoundCategory::Blocks, &pos);
-            }
+        if !self.is_empty() && world.random().next_f64() < 0.005 {
+            let mut pos = self.position.to_centered_f64();
+            pos.y -= 0.5;
+            world.play_sound(Sound::BlockBeehiveWork, SoundCategory::Blocks, &pos);
         }
     }
 
@@ -325,13 +317,7 @@ impl BeehiveBlockEntity {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .is_some();
-            if !has_flower
-                || world
-                    .random
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .next_bool()
-            {
+            if !has_flower || world.random().next_bool() {
                 *self
                     .flower_pos
                     .lock()
@@ -542,16 +528,9 @@ impl BeehiveBlockEntity {
         let bee = self.restore_occupant(world, occupant)?;
         if let Some(flower) = flower
             && bee.saved_flower_pos().is_none()
+            && world.random().next_f32() < 0.9
         {
-            let copy_flower = world
-                .random
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .next_f32()
-                < 0.9;
-            if copy_flower {
-                bee.set_saved_flower_pos(flower);
-            }
+            bee.set_saved_flower_pos(flower);
         }
         if status == BeeReleaseStatus::HoneyDelivered {
             bee.drop_off_nectar();
@@ -573,12 +552,7 @@ impl BeehiveBlockEntity {
                 && block.has_tag(&tag::Block::MINECRAFT_BEEHIVES)
                 && props.honey_level < MAX_HONEY_LEVEL
             {
-                let bonus = world
-                    .random
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .next_bounded_i32(100)
-                    == 0;
+                let bonus = world.random().next_bounded_i32(100) == 0;
                 let increase = if bonus { 2 } else { 1 };
                 props.honey_level = (props.honey_level + increase).min(MAX_HONEY_LEVEL);
                 let next = props.to_state_id(block);

@@ -5,7 +5,6 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_inventory::entity_equipment::EntityEquipment;
 use puffkin_util::{Difficulty, Hand};
-use rand::RngExt;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -248,7 +247,7 @@ impl BowAttackGoal {
         }
         world_full.spawn_entity(arrow);
 
-        let pitch = 1.0 / mob.get_random().random::<f32>().mul_add(0.4, 0.8);
+        let pitch = 1.0 / (mob.get_random().next_f32() * 0.4 + 0.8);
         mob.play_entity_sound(Sound::EntitySkeletonShoot, 1.0, pitch);
     }
 }
@@ -330,10 +329,10 @@ impl Goal for BowAttackGoal {
         }
 
         if self.strafing_time >= 20 {
-            if mob.get_random().random::<f32>() < 0.3 {
+            if f64::from(mob.get_random().next_f32()) < 0.3 {
                 self.strafing_clockwise = !self.strafing_clockwise;
             }
-            if mob.get_random().random::<f32>() < 0.3 {
+            if f64::from(mob.get_random().next_f32()) < 0.3 {
                 self.strafing_backwards = !self.strafing_backwards;
             }
             self.strafing_time = 0;

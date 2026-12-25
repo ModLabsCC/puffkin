@@ -11,9 +11,9 @@ use puffkin_nbt::{NbtCompound, tag::NbtTag};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 use puffkin_world::CURRENT_MC_DATA_VERSION;
 use puffkin_world::world::BlockFlags;
-use rand::{RngExt, SeedableRng, rngs::StdRng};
 
 use crate::server::server_test_manager::ServerGameTestWorld;
 use crate::world::World;
@@ -82,13 +82,13 @@ pub async fn place_editor_structure(
     } else {
         BlockFlags::NOTIFY_LISTENERS
     };
-    let mut rng = StdRng::seed_from_u64(if seed == 0 {
-        rand::random::<u64>()
+    let random = if seed == 0 {
+        RandomSource::default()
     } else {
-        seed as u64
-    });
+        RandomSource::from_seed(seed as u64)
+    };
     for block in template.blocks() {
-        if integrity < 1.0 && rng.random::<f32>() > integrity.clamp(0.0, 1.0) {
+        if integrity < 1.0 && random.next_f32() > integrity.clamp(0.0, 1.0) {
             continue;
         }
         if block.state == Block::STRUCTURE_VOID.default_state.id {

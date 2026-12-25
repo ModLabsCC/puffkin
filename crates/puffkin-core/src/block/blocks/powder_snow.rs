@@ -81,7 +81,8 @@ pub(crate) fn collision_shape_for_entity(
 }
 
 fn spawn_snowflake(world: &World, entity_pos: Vector3<f64>, position: &BlockPos) {
-    let speed = || rand::random_range(-1.0..1.0) * 0.083_333_336;
+    let random = world.random();
+    let speed = || random.next_inbetween_f32(-1.0, 1.0) * 0.083_333_336;
     let position = Vector3::new(entity_pos.x, f64::from(position.0.y + 1), entity_pos.z);
     let mut packet = CParticle::new(
         false,
@@ -119,7 +120,7 @@ impl BlockBehaviour for PowderSnowBlock {
         {
             entity.slow_movement(args.state, STUCK_SPEED);
             let movement = args.entity.known_movement();
-            if (movement.x != 0.0 || movement.z != 0.0) && rand::random() {
+            if (movement.x != 0.0 || movement.z != 0.0) && args.world.random().next_bool() {
                 spawn_snowflake(args.world, entity.pos.load(), args.position);
             }
         }

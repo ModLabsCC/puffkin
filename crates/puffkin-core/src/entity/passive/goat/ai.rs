@@ -1,7 +1,7 @@
 use puffkin_data::entity::EntityType;
 use puffkin_data::environment_attribute::Activity;
 use puffkin_data::sound::Sound;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use super::GoatEntity;
 use crate::entity::ageable::AgeableMob;
@@ -85,15 +85,14 @@ pub(super) fn make_brain(goat: &GoatEntity, packed: &PackedMemories) -> Brain {
     .make_brain(goat, packed)
 }
 
-pub(super) fn init_memories(brain: &mut Brain, goat: &GoatEntity) {
-    let mut rng = goat.get_random();
+pub(super) fn init_memories(brain: &mut Brain, random: &RandomSource) {
     brain.set(
         types::LONG_JUMP_COOLDOWN_TICKS,
-        rng.random_range(TIME_BETWEEN_LONG_JUMPS.0..=TIME_BETWEEN_LONG_JUMPS.1),
+        random.next_inbetween_i32(TIME_BETWEEN_LONG_JUMPS.0, TIME_BETWEEN_LONG_JUMPS.1),
     );
     brain.set(
         types::RAM_COOLDOWN_TICKS,
-        rng.random_range(TIME_BETWEEN_RAMS.0..=TIME_BETWEEN_RAMS.1),
+        random.next_inbetween_i32(TIME_BETWEEN_RAMS.0, TIME_BETWEEN_RAMS.1),
     );
 }
 

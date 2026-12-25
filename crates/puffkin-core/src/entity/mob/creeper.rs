@@ -18,7 +18,6 @@ use puffkin_data::{
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::Hand;
-use rand::RngExt;
 
 use crate::entity::ai::behavior::hunting::{self, Hunt};
 use crate::entity::{
@@ -361,7 +360,7 @@ impl Mob for CreeperEntity {
             SoundCategory::Hostile,
             &entity.pos.load(),
             1.0,
-            self.get_random().random::<f32>() * 0.4 + 0.8,
+            self.get_random().next_f32() * 0.4 + 0.8,
         );
         self.set_ignited(true);
         if item_stack.is_damageable() {
@@ -409,7 +408,7 @@ impl Mob for CreeperEntity {
             position: Some(victim.pos.load()),
             ..Default::default()
         };
-        for stack in generate_loot_from_handle(&table, rand::random(), &params) {
+        for stack in generate_loot_from_handle(&table, 0, &params) {
             if victim.try_spawn_at_location(stack) {
                 self.dropped_skulls.store(true, Ordering::Relaxed);
             }

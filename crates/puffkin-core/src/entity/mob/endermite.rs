@@ -6,7 +6,6 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::sound::Sound;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use crate::entity::ai::behavior::hunting::{self, Hunt};
 use crate::entity::ai::goal::revenge::RevengeGoal;
@@ -107,30 +106,6 @@ impl Mob for EndermiteEntity {
         }
         if self.lifetime.load(Ordering::Relaxed) >= MAX_LIFETIME {
             entity.remove();
-            return;
-        }
-
-        let dimensions = entity.entity_dimension.load();
-        let position = entity.pos.load();
-        let mut rng = self.get_random();
-        for _ in 0..2 {
-            let particle_position = puffkin_util::math::vector3::Vector3::new(
-                position.x + (rng.random::<f64>() - 0.5) * f64::from(dimensions.width),
-                position.y + rng.random::<f64>() * f64::from(dimensions.height),
-                position.z + (rng.random::<f64>() - 0.5) * f64::from(dimensions.width),
-            );
-            let velocity = puffkin_util::math::vector3::Vector3::new(
-                (rng.random::<f64>() - 0.5) * 2.0,
-                -rng.random::<f64>(),
-                (rng.random::<f64>() - 0.5) * 2.0,
-            );
-            entity.world.load().spawn_particle(
-                particle_position,
-                velocity.to_f32_lossy(),
-                1.0,
-                0,
-                puffkin_data::particle::Particle::Portal,
-            );
         }
     }
 }

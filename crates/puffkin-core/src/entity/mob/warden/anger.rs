@@ -2,7 +2,7 @@ use std::{cmp::Reverse, collections::HashMap, sync::Arc};
 
 use puffkin_data::entity::EntityType;
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 use uuid::Uuid;
 
 use super::WardenEntity;
@@ -29,7 +29,7 @@ impl Default for AngerManagement {
         Self {
             suspects: Vec::new(),
             unresolved: HashMap::new(),
-            conversion_delay: rand::rng().random_range(0..=CONVERSION_DELAY),
+            conversion_delay: RandomSource::default().next_inbetween_i32(0, CONVERSION_DELAY),
         }
     }
 }

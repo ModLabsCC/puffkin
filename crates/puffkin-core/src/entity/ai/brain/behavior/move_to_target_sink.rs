@@ -1,16 +1,14 @@
-use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
 
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use super::super::BrainTick;
 use super::super::memory::position_tracker::PositionTracker;
 use super::super::memory::{MemoryModuleId, MemoryStatus, types};
 use super::timed::Behavior;
 use crate::entity::ai::pathfinder::path::Path;
-use crate::entity::ai::util::default_random_pos;
+use crate::entity::ai::util::{default_random_pos, random_pos::HALF_PI};
 use crate::entity::mob::Mob;
 
 const MAX_COOLDOWN_BEFORE_RETRYING: i32 = 40;
@@ -123,7 +121,7 @@ impl MoveToTargetSink {
             PARTIAL_STEP_HORIZONTAL_DIST,
             PARTIAL_STEP_VERTICAL_DIST,
             bottom_center,
-            FRAC_PI_2,
+            HALF_PI,
             Some(&*tick.state),
         ) else {
             return false;
@@ -217,9 +215,9 @@ impl Behavior for MoveToTargetSink {
             && steered.navigator().is_stuck()
         {
             self.remaining_cooldown = tick
-                .mob
-                .get_random()
-                .random_range(0..MAX_COOLDOWN_BEFORE_RETRYING);
+                .world
+                .random()
+                .next_bounded_i32(MAX_COOLDOWN_BEFORE_RETRYING);
         }
         steered.navigator().stop();
         tick.state.erase(types::WALK_TARGET.id());

@@ -2,7 +2,6 @@ use super::{Controls, Goal, GoalReach, to_goal_ticks};
 use crate::entity::ai::util::{default_random_pos, land_random_pos};
 use crate::entity::{ai::pathfinder::NavigatorGoal, mob::Mob};
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -111,7 +110,7 @@ impl WanderAroundGoal {
         };
         if mob.get_entity().is_in_water() {
             land_random_pos::get_pos(mob, 15, 7).or_else(|| default_random_pos::get_pos(mob, 10, 7))
-        } else if mob.get_random().random::<f32>() >= probability {
+        } else if mob.get_random().next_f32() >= probability {
             land_random_pos::get_pos(mob, 10, 7)
         } else {
             default_random_pos::get_pos(mob, 10, 7)
@@ -161,7 +160,7 @@ impl Goal for WanderAroundGoal {
 
             if mob
                 .get_random()
-                .random_range(0..to_goal_ticks(self.interval))
+                .next_bounded_i32(to_goal_ticks(self.interval))
                 != 0
             {
                 return false;

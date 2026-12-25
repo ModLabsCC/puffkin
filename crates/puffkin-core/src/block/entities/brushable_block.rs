@@ -10,7 +10,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::RandomImpl;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
 
@@ -21,7 +20,7 @@ use crate::entity::item::ItemEntity;
 use crate::entity::player::Player;
 use crate::entity::player::advancement::trigger::AdvancementTrigger;
 use crate::world::World;
-use crate::world::loot::{LootContextParameters, generate_archaeology_loot};
+use crate::world::loot::{LootContextParameters, generate_loot_from_handle};
 
 const REQUIRED_BRUSHES_TO_BREAK: u8 = 10;
 const BRUSH_RESET_TICKS: i64 = 40;
@@ -135,7 +134,7 @@ impl BrushableBlockBlockEntity {
             luck: player.living_entity.get_attribute_value(&Attributes::LUCK) as f32,
             ..Default::default()
         };
-        let items = generate_archaeology_loot(world, key, &table, seed, &params);
+        let items = generate_loot_from_handle(&table, seed, &params);
         if items.len() > 1 {
             tracing::warn!("Expected at most one item from {key}, got {}", items.len());
         }
@@ -272,20 +271,13 @@ impl BrushableBlockBlockEntity {
             .to_centered_f64()
             .add_raw(0., f64::from(EntityType::ITEM.dimension[1]) / 2., 0.);
         let entity = Entity::new(world.clone(), pos, &EntityType::ITEM);
-        let count = world
-            .random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .next_bounded_i32(21)
-            + 10;
+        let count = world.random().next_bounded_i32(21) + 10;
         let stack = item.split(count as u8);
         if world.fire_item_spawn_event(&entity, &stack) {
-            world.spawn_entity(Arc::new(ItemEntity::new_with_velocity(
-                entity,
-                stack,
-                Vector3::default(),
-                0,
-            )));
+            let item_entity = ItemEntity::new_with_velocity(entity, stack, Vector3::default(), 0);
+            // The velocity vanilla's constructor rolls and then drops.
+            item_entity.get_entity().random.skip(4);
+            world.spawn_entity(Arc::new(item_entity));
         }
     }
 }

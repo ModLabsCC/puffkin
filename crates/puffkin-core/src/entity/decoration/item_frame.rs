@@ -427,7 +427,7 @@ impl ItemFrameEntity {
 
         if !item_stack.is_empty() {
             let drop_chance = self.item_drop_chance.load();
-            if rand::random::<f32>() < drop_chance {
+            if self.entity.random.next_f32() < drop_chance {
                 self.entity
                     .spawn_at_location_with_offset(item_stack, offset);
             }

@@ -10,7 +10,6 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
-use rand::RngExt;
 
 use crate::entity::mob::spawn::SpawnRuleLevel;
 use crate::entity::{
@@ -31,6 +30,7 @@ const AMBIENT_SOUND_INTERVAL: i32 = 900;
 /// How far away a player can be and still feed it.
 const FEED_DISTANCE_SQ: f64 = 9.0;
 const DESPAWN_MIN_AGE_TICKS: i32 = 2400;
+const TRUSTING_PARTICLES: i32 = 7;
 
 const OCELOT_FLEES: &[Flee] = &[feline::flee_players(4, is_wary)];
 
@@ -74,8 +74,9 @@ impl OcelotEntity {
 
             goal_selector.add_goal(1, Box::new(SwimGoal::default()));
             goal_selector.add_goal(3, Box::new(OcelotTemptGoal::new(ocelot_weak)));
-            fleeing::apply(goal_selector, OCELOT_FLEES);
             feline::apply_tail(goal_selector, mob_weak, 7);
+            // Vanilla adds it in `reassessTrustingGoals`, after all others.
+            fleeing::apply(goal_selector, OCELOT_FLEES);
         };
 
         {
@@ -94,6 +95,18 @@ impl OcelotEntity {
         self.is_trusting.store(trusting, Ordering::Relaxed);
         let entity = self.get_entity();
         entity.set_synced_data(puffkin_data::tracked_data::ocelot::TRUSTING, trusting);
+    }
+
+    /// Vanilla `spawnTrustingParticles`: the server only draws the numbers.
+    fn draw_trusting_particles(&self) {
+        let random = self.get_random();
+        for _ in 0..TRUSTING_PARTICLES {
+            for _ in 0..3 {
+                random.next_gaussian();
+            }
+            // Position, 3 doubles
+            random.skip(6);
+        }
     }
 }
 
@@ -203,14 +216,16 @@ impl Mob for OcelotEntity {
         {
             self.use_player_item(player, item_stack);
 
-            if self.get_random().random_range(0..3) == 0 {
+            if self.get_random().next_bounded_i32(3) == 0 {
                 self.set_trusting(true);
+                self.draw_trusting_particles();
                 self.get_entity().world.load().send_entity_status(
                     self.get_entity(),
                     EntityStatus::TrustingSucceeded,
                     ActorEventID::TamingSucceeded,
                 );
             } else {
+                self.draw_trusting_particles();
                 self.get_entity().world.load().send_entity_status(
                     self.get_entity(),
                     EntityStatus::TrustingFailed,

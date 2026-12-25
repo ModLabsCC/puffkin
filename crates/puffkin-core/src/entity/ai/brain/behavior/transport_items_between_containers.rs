@@ -23,6 +23,7 @@ use crate::world::World;
 use super::super::BrainTick;
 use super::super::memory::position_tracker::BlockPosTracker;
 use super::super::memory::{GlobalPos, MemoryModuleId, MemoryStatus, types};
+use super::timed::{DEFAULT_DURATION, pick_duration};
 use super::{BehaviorControl, Status, utils};
 
 pub const TARGET_INTERACTION_TIME: i32 = 60;
@@ -886,6 +887,8 @@ impl BehaviorControl for TransportItemsBetweenContainers {
         if !tick.state.check_all(&ENTRY_CONDITIONS) || tick.mob.get_entity().is_leashed() {
             return false;
         }
+        // It never times out, but vanilla picks a duration all the same.
+        pick_duration(tick, DEFAULT_DURATION, DEFAULT_DURATION);
         self.status = Status::Running;
         tick.mob
             .get_mob_entity()

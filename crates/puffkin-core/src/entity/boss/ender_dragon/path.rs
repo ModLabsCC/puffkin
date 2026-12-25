@@ -2,7 +2,6 @@ use std::f32::consts::{FRAC_PI_4, FRAC_PI_8, PI};
 
 use puffkin_util::math::{cos, position::BlockPos, sin, vector3::Vector3};
 use puffkin_world::chunk::ChunkHeightmapType;
-use rand::RngExt;
 
 use super::EnderDragonEntity;
 use crate::{
@@ -168,7 +167,7 @@ impl Flight {
         if self.path.as_ref().is_none_or(Path::is_done) {
             let start = dragon.closest_node(dragon.get_entity().pos.load());
             let mut end = start as i32;
-            if dragon.get_random().random_range(0..8) == 0 {
+            if dragon.get_random().next_bounded_i32(8) == 0 {
                 self.clockwise = !self.clockwise;
                 end += 6;
             }
@@ -192,7 +191,7 @@ impl Flight {
         {
             path.advance();
             let mut target = pos.0.to_f64();
-            target.y = f64::from(pos.0.y as f32 + dragon.get_random().random::<f32>() * 20.0);
+            target.y = f64::from(pos.0.y as f32 + dragon.get_random().next_f32() * 20.0);
             self.target = Some(target);
         }
     }

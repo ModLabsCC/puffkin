@@ -71,7 +71,7 @@ impl CamelEntity {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         navigator.set_can_float(true);
         navigator.set_can_walk_over_fences(true);
-        let camel = Self {
+        let camel = Arc::new(Self {
             husk,
             mob_entity,
             ageable_data: AgeableData::default(),
@@ -79,8 +79,9 @@ impl CamelEntity {
             dashing: AtomicBool::new(false),
             dash_cooldown: AtomicI32::new(0),
             last_pose_change_tick: AtomicI64::new(0),
-        };
-        Arc::new(camel)
+        });
+        camel.mob_entity.with_brain(camel.as_ref(), |_| {});
+        camel
     }
 
     #[must_use]
@@ -386,7 +387,7 @@ crate::impl_abstract_horse!(
             }
             let could_age_up = self.can_age_up();
             if could_age_up {
-                spawn_age_up_particle(self.get_entity(), &mut self.get_random());
+                spawn_age_up_particle(self.get_entity(), self.get_random());
                 self.age_up(CAMEL_AGE_UP_SECONDS, false);
             }
             if !could_heal && !could_set_in_love && !could_age_up {

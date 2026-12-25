@@ -7,7 +7,6 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
-use rand::RngExt;
 
 use crate::entity::projectile::owner::ProjectileOwner;
 use crate::entity::projectile::{ProjectileHit, ThrownItemEntity};
@@ -124,7 +123,7 @@ impl EntityBase for IceBallEntity {
                 SoundCategory::Neutral,
                 &hit.hit_pos(),
                 0.5,
-                0.4 / (rand::rng().random::<f32>() * 0.4 + 0.8),
+                0.4 / (world.random().next_f32() * 0.4 + 0.8),
             );
         }
     }
