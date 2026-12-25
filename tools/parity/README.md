@@ -120,7 +120,7 @@ A run uses its own build of Puffkin, so it never touches the normal one.
 
 1. **Records vanilla.** Soulshale's recorder runs its scenarios on Mojang's
    server, and [JaCoCo](https://www.jacoco.org/jacoco/) notes the lines that
-   each one runs. The same server generates 30 small areas of all dimensions.
+   each one runs. The same server generates 100 small areas of all dimensions.
 2. **Checks the game data.** [The extractor](../extractor/README.md) compares
    `assets/` with the server jar.
 3. **Replays on Puffkin.** The scenarios run three times and are compared in
