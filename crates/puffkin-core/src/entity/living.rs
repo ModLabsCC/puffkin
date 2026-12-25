@@ -34,7 +34,8 @@ use crate::entity::attributes::ModifierOperation;
 use crate::entity::attributes::{AttributeInstance, apply_attributes, pack_attributes};
 use crate::entity::breath::DROWNING_INTERVAL;
 use crate::entity::combat::{
-    CombatRules, CombatTracker, FallLocation, knockback_after_resistance, sync_hit_player_velocity,
+    CombatRules, CombatTracker, FallLocation, PlayerDamageCredit, knockback_after_resistance,
+    sync_hit_player_velocity,
 };
 use crate::entity::mob::neutral::find_by_uuid;
 use crate::entity::mob::{Mob, equipment::DEFAULT_EQUIPMENT_DROP_CHANCE};
@@ -4979,6 +4980,11 @@ impl LivingEntity {
         let play_sound = took_full_damage && self.health.load() > 0.0;
 
         self.resolve_mob_responsible_for_damage(damage_type, cause.or(source));
+        if let PlayerDamageCredit::Replace(player) =
+            PlayerDamageCredit::from_attacker(cause.or(source))
+        {
+            self.set_last_hurt_by_player(player);
+        }
         let config = &server.advanced_config.pvp;
 
         // Vanilla flashes only for a full hit, not the rest landing within the cooldown
@@ -5147,7 +5153,6 @@ impl LivingEntity {
                     CustomStatistic::DamageDealt as i32,
                     (dmg_to_health * 10.0).round() as i32,
                 );
-                self.set_last_hurt_by_player(Some(attacker_player.gameprofile.id));
             }
         }
 

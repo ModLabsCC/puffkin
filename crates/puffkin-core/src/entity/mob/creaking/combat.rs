@@ -3,7 +3,6 @@ use std::sync::{Arc, atomic::Ordering::Relaxed};
 use puffkin_data::Block;
 use puffkin_data::block_properties::{CreakingHeartLikeProperties, CreakingHeartState};
 use puffkin_data::damage::DamageType;
-use puffkin_data::entity::EntityType;
 use puffkin_data::entity_status::EntityStatus;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::sound::Sound;
@@ -16,57 +15,19 @@ use puffkin_protocol::{
     codec::var_int::VarInt,
 };
 use puffkin_util::math::vector3::Vector3;
-use uuid::Uuid;
 
 use super::{
     ATTACK_ANIMATION_DURATION, CreakingEntity, INVULNERABILITY_ANIMATION_DURATION,
     TWITCH_DEATH_DURATION,
 };
 use crate::block::entities::creaking_heart::CreakingHeartBlockEntity;
+use crate::entity::combat::PlayerDamageCredit;
 use crate::entity::custom_sound::CustomSound;
-use crate::entity::{EntityBase, living::LivingEntity, mob::Mob};
+use crate::entity::{EntityBase, mob::Mob};
 use crate::world::{BlockEntityLookup, World};
 
 // Reserve the hit during plugin callbacks without starting the animation timer.
 const DAMAGE_IN_PROGRESS: i32 = -1;
-
-#[derive(Clone, Copy)]
-enum PlayerDamageCredit {
-    Retain,
-    Replace(Option<Uuid>),
-}
-
-impl PlayerDamageCredit {
-    fn from_attacker(attacker: Option<&dyn EntityBase>) -> Self {
-        let Some(attacker) = attacker else {
-            return Self::Retain;
-        };
-        if let Some(player) = attacker.get_player() {
-            return Self::Replace(Some(player.gameprofile.id));
-        }
-        if attacker.get_entity().entity_type == &EntityType::WOLF
-            && let Some(wolf) = attacker.get_mob().and_then(Mob::as_tamable)
-            && wolf.is_tame()
-        {
-            return Self::Replace(wolf.get_owner());
-        }
-        Self::Retain
-    }
-
-    fn resolves_to_player(&self, living: &LivingEntity) -> bool {
-        let player = match *self {
-            Self::Retain => living.last_hurt_by_player.load(),
-            Self::Replace(owner) => owner,
-        };
-        player.is_some_and(|uuid| {
-            let world = living.entity.world.load();
-            world.server.upgrade().map_or_else(
-                || world.get_player_by_uuid(uuid).is_some(),
-                |server| server.get_player_by_uuid(uuid).is_some(),
-            )
-        })
-    }
-}
 
 impl CreakingEntity {
     pub(super) fn attack_target(&self, target: &dyn EntityBase) -> bool {
@@ -281,6 +242,7 @@ impl CustomSound for CreakingEntity {
 
 #[cfg(test)]
 mod tests {
+    use puffkin_data::entity::EntityType;
     use puffkin_nbt::compound::NbtCompound;
     use puffkin_util::math::position::BlockPos;
 
