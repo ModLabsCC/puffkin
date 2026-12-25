@@ -13,11 +13,25 @@ import subprocess
 import sys
 from pathlib import Path
 
-ASPECTS = ("blocks", "ticks", "presence", "items", "health", "player", "position", "motion", "rotation")
-WORLD_ASPECTS = {"blocks", "presence", "items", "health", "player"}
+ASPECTS = (
+    "blocks",
+    "block_entities",
+    "light",
+    "ticks",
+    "presence",
+    "items",
+    "health",
+    "player",
+    "target",
+    "position",
+    "motion",
+    "rotation",
+)
+WORLD_ASPECTS = {"blocks", "block_entities", "light", "presence", "items", "health", "player"}
 # Vanilla's natural spawning needs minutes of loaded chunks around a player.
 SLOW = ("mob_928_natural_spawn", "mob_natural_spawn")
 EXACT = 10**9
+NO_COMPONENTS = '"components":{},'
 
 
 def f64(bits):
@@ -49,26 +63,25 @@ def scenario_names(root, only):
     return [name for _, name in sorted(names, reverse=True)]
 
 
+def replay(binary, scenarios, out, name, limit, env=None):
+    """Runs a scenario in its own process, so a crash only costs that one."""
+    trace = out / f"{name}.json"
+    trace.unlink(missing_ok=True)
+    command = [str(binary), str(scenarios), str(out), name]
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        code = subprocess.run(command, **quiet, timeout=limit, env=env).returncode
+    except subprocess.TimeoutExpired:
+        code = "timeout"
+    if not trace.exists():
+        trace.write_text(json.dumps({"error": f"crashed: {code}"}), encoding="utf-8")
+
+
 def run(binary, root, out, only, jobs, limit):
-    """Runs every scenario in its own process, so a crash only costs that one."""
     out.mkdir(parents=True, exist_ok=True)
-
-    def one(name):
-        trace = out / f"{name}.json"
-        trace.unlink(missing_ok=True)
-        command = [str(binary), str(suite(root) / "scenarios"), str(out), name]
-        try:
-            code = subprocess.run(
-                command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=limit
-            ).returncode
-        except subprocess.TimeoutExpired:
-            code = "timeout"
-        if not trace.exists():
-            trace.write_text(json.dumps({"error": f"crashed: {code}"}), encoding="utf-8")
-
     names = scenario_names(root, only)
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(one, names))
+        list(pool.map(lambda name: replay(binary, suite(root) / "scenarios", out, name, limit), names))
     return names
 
 
@@ -127,6 +140,10 @@ def differs(expected, got, tolerance=1e-6):
     return any(abs(a - b) > tolerance for a, b in zip(expected, got))
 
 
+def expand(runs):
+    return [value for i in range(0, len(runs), 2) for value in [runs[i + 1]] * runs[i]]
+
+
 def compare(vanilla, ours):
     """The first difference of each aspect as {aspect: [tick, text]}."""
     first = {}
@@ -145,6 +162,18 @@ def compare(vanilla, ours):
             if a != b:
                 missing, extra = [x for x in a if x not in b][:2], [x for x in b if x not in a][:2]
                 note("ticks", tick, f"{kind}: missing {missing}, extra {extra}")
+        if "block_entities" in g:
+            # Only one side writes an empty list of components, which loads the same.
+            want, have = ([e.replace(NO_COMPONENTS, "") for e in f["block_entities"]] for f in (g, o))
+            missing, extra = [e for e in want if e not in have], [e for e in have if e not in want]
+            if missing or extra:
+                note("block_entities", tick, f"missing {missing[:2]}, extra {extra[:2]}")
+        if "light" in g and g["light"] != o["light"]:
+            pair = zip(expand(g["light"]), expand(o["light"]))
+            changed = [(i, a, b) for i, (a, b) in enumerate(pair) if a != b]
+            i, a, b = changed[0]
+            levels = lambda value: f"sky {value >> 4} block {value & 15}"
+            note("light", tick, f"{len(changed)} blocks, {at(i)}: expected {levels(a)}, got {levels(b)}")
         pairs, missing, extra = match(entities(g), entities(o))
         if missing or extra:
             missing, extra = [label(e) for e in missing][:4], [label(e) for e in extra][:4]
@@ -160,6 +189,8 @@ def compare(vanilla, ours):
             for key in ("food", "hands", "inv"):
                 if key in want and want[key] != have.get(key):
                     note("player", tick, f"{name}.{key}: expected {want[key]}, got {have.get(key)}")
+            if want.get("target") != have.get("target"):
+                note("target", tick, f"{name}: expected {want.get('target')}, got {have.get('target')}")
             if differs(e[1], a[1]):
                 note("position", tick, f"{name}: expected {e[1]}, got {a[1]}")
             if differs(e[2], a[2]):

@@ -4583,7 +4583,12 @@ impl World {
             (rand_value >> 16) & 15,
             (chunk_pos.y << 4) + ((rand_value >> 8) & 15),
         ));
-        let pos = self.find_lightning_target_around(random_pos);
+        self.strike_lightning_around(random_pos);
+    }
+
+    /// The part of vanilla's `ServerLevel.tickThunder` after the random column is drawn.
+    pub fn strike_lightning_around(self: &Arc<Self>, column: BlockPos) {
+        let pos = self.find_lightning_target_around(column);
         if !self.is_raining_at(&pos) {
             return;
         }
