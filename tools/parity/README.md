@@ -1,5 +1,8 @@
 # Vanilla parity
 
+[The parity report](#the-parity-report) shows where Puffkin stands and what is
+off. The other sections are about checking single changes.
+
 Run from the repository root with Python 3.11+ and the project Rust toolchain.
 Rebuild after changing Puffkin. The Python commands use the debug example
 in Cargo's target directory or a path supplied with `--binary`.
@@ -85,3 +88,71 @@ prints the first difference of each. A full run takes a few minutes and leaves
 out the natural spawning scenarios unless you name them. `repeat` runs two
 builds several times and lists only what is better or worse in every run,
 because most of our random numbers are not seeded like vanilla's.
+
+## The parity report
+
+[coverage.py](coverage.py) builds a report like the ones for code coverage. It
+says which lines of vanilla's code Puffkin is known to match, by category,
+class and method, and which Puffkin files the differences point to.
+
+```sh
+rustup component add llvm-tools
+git clone https://github.com/hthoene/soulshale "$SOULSHALE"
+git -C "$SOULSHALE" checkout 7afe047eb17fe6fc0657e24a7785d0de122b76e0
+python3 tools/parity/coverage.py --soulshale "$SOULSHALE" --java-home "$JDK25" --accept-eula
+```
+
+Open `target/parity/report/index.html` in a browser. `summary.md` beside it
+has the main tables as text, `report.json` has everything. Pass
+`--accept-eula` only if you accept the
+[Minecraft EULA](https://aka.ms/MinecraftEULA), because the recording runs
+Mojang's server.
+
+With 32 threads the first run takes about 40 minutes and later ones, which keep
+vanilla's recordings, about 20. It needs 16 GB of free memory and 15 GB of disk
+space. Delete
+`target/parity/recorded` after changing the Java sources here or the
+Soulshale checkout. `--report-only` rebuilds the pages from the last results.
+A run uses its own build of Puffkin, so it never touches the normal one.
+
+### What it does
+
+1. **Records vanilla.** Soulshale's recorder runs its scenarios on Mojang's
+   server, and [JaCoCo](https://www.jacoco.org/jacoco/) notes the lines that
+   each one runs. The same server generates 30 small areas of all dimensions.
+2. **Checks the game data.** [The extractor](../extractor/README.md) compares
+   `assets/` with the server jar.
+3. **Replays on Puffkin.** The scenarios run three times and are compared in
+   every tick. The first time also notes which lines of Puffkin run. Then
+   Puffkin generates the same areas.
+4. **Puts it together.** A line of vanilla gets the best state of all the
+   scenarios that ran it.
+
+| State | Meaning |
+| :-- | :-- |
+| Matches | At least one scenario that runs this line agrees with vanilla in every tick. |
+| Differs | Every scenario that runs it differs from vanilla in the same way each time, or stops with an error. |
+| Random | The scenarios that run it differ, but not in the same way each time. Our random numbers are not seeded like vanilla's yet. |
+| Not runnable | Only scenarios that our runner cannot start run it. |
+| No scenario | No scenario runs it. |
+
+Lines that an empty server already runs don't count, and neither does the code
+for the network, storage and old save files. The switch at the top of the page
+chooses what has to match. "Gameplay" is blocks, block entities, light, items,
+health, inventories and which entities exist. "Everything" adds position,
+motion, head turns, targets, scheduled ticks and the rest of what we compare.
+
+### How to read it
+
+- **A line that matches isn't proven right.** It ran in a scenario whose result
+  matches. A mistake that doesn't change the result stays hidden.
+- **A line that differs isn't proven wrong.** The mistake can be anywhere in
+  the same scenarios. The list of files that a class or scenario links to is a
+  guess, made from names, comments and the scenarios both ran in. Files that
+  run in few matching scenarios come first.
+- **The numbers vary.** Scenarios with random numbers can match in one report
+  and not in the next. A single category can move by up to ten points.
+- **Some things are never compared:** what a command answers, advancements and
+  statistics, scoreboards and storage, who sleeps, packets, AI goals and paths,
+  random states and a player's velocity. Code for them can count as a
+  match and still be wrong.
