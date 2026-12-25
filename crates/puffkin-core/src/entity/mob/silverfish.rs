@@ -77,6 +77,10 @@ impl SilverfishEntity {
 }
 
 impl Mob for SilverfishEntity {
+    fn get_ambient_sound(&self) -> Option<Sound> {
+        Some(Sound::EntitySilverfishAmbient)
+    }
+
     fn get_walk_target_value_in(&self, pos: &BlockPos, level: &dyn SpawnRuleLevel) -> f32 {
         if level.get_block(&pos.down()).id.infested_by_host().is_some() {
             10.0

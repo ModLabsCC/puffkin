@@ -362,6 +362,10 @@ impl Animal for RabbitEntity {
 }
 
 impl Mob for RabbitEntity {
+    fn get_ambient_sound(&self) -> Option<Sound> {
+        Some(Sound::EntityRabbitAmbient)
+    }
+
     fn mob_sound_source(&self) -> SoundCategory {
         if self.get_variant() == RabbitVariant::Evil {
             SoundCategory::Hostile

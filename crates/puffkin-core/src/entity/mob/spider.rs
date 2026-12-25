@@ -222,6 +222,10 @@ pub(super) fn small_vehicle_attachment_point(
 }
 
 impl Mob for SpiderEntity {
+    fn get_ambient_sound(&self) -> Option<Sound> {
+        Some(Sound::EntitySpiderAmbient)
+    }
+
     fn mob_vehicle_attachment_point(&self, vehicle: &dyn EntityBase) -> Option<Vector3<f64>> {
         small_vehicle_attachment_point(&self.mob_entity, vehicle, VEHICLE_SEAT_HEIGHT)
     }
