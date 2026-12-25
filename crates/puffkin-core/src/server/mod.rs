@@ -424,7 +424,7 @@ impl Server {
             dimensions,
             command_dispatcher,
             block_registry: block_registry.clone(),
-            item_registry: super::item::items::default_registry(),
+            item_registry: (content.items)(),
             key_store: OnceCell::new(),
             bedrock_oidc_keys: Arc::new(OnceCell::new()),
             listing,

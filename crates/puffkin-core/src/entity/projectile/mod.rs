@@ -664,7 +664,7 @@ pub fn get_hit_result_on_move_vector(
     )
 }
 
-pub(crate) fn get_hit_result_on_view_vector(
+pub fn get_hit_result_on_view_vector(
     entity: &Entity,
     from: Vector3<f64>,
     to: Vector3<f64>,

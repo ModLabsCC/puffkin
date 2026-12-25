@@ -20,6 +20,7 @@ members = [
     "crates/puffkin-scheduler",
     "crates/puffkin-gametest",
     "crates/puffkin-inventory",
+    "crates/puffkin-items",
     "crates/puffkin-macros",
     "crates/puffkin-nbt",
     "crates/puffkin-native-wit",
@@ -275,6 +276,7 @@ puffkin-data = { path = "crates/puffkin-data", default-features = false }
 puffkin-datafix = { path = "crates/puffkin-datafix", default-features = false }
 puffkin-gametest = { path = "crates/puffkin-gametest", default-features = false }
 puffkin-inventory = { path = "crates/puffkin-inventory", default-features = false }
+puffkin-items = { path = "crates/puffkin-items", default-features = false }
 puffkin-macros = { path = "crates/puffkin-macros", default-features = false }
 puffkin-nbt = { path = "crates/puffkin-nbt", default-features = false }
 puffkin-native-wit = { path = "crates/puffkin-native-wit", default-features = false }

@@ -62,7 +62,7 @@ use crate::entity::{
     },
     player::Player,
 };
-use crate::item::items::spawn_egg::entity_type_from_spawn_egg_stack;
+use crate::item::common::spawn_egg::entity_type_from_spawn_egg_stack;
 use crate::plugin::api::events::entity::entity_target::TargetReason;
 
 const WOLF_PREY: TargetMatch =

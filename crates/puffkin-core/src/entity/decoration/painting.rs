@@ -156,7 +156,7 @@ impl PaintingEntity {
     }
 
     /// The direction the painting faces, from the spawn packet's data field.
-    pub(crate) fn facing(&self) -> BlockDirection {
+    pub fn facing(&self) -> BlockDirection {
         BlockDirection::from_index(self.entity.data.load(Ordering::Relaxed) as u8)
             .unwrap_or(BlockDirection::South)
     }

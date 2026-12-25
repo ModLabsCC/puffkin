@@ -325,7 +325,7 @@ fn register_permissions(registry: &PermissionRegistry) {
     // Checked with vanilla's isOp mapped to level One, see `NBT_PLACE_PERMISSION`.
     registry
         .register_permission(Permission::new(
-            puffkin_core::item::items::spawn_egg::NBT_PLACE_PERMISSION,
+            puffkin_core::item::common::spawn_egg::NBT_PLACE_PERMISSION,
             "Allows a player to place op-only entity data from spawn eggs",
             PermissionDefault::Op(PermissionLvl::One),
         ))

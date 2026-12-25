@@ -1697,7 +1697,6 @@ impl TrialSpawnerBlockEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     use crate::entity::{
         Entity,
         mob::{Mob, MobEntity},

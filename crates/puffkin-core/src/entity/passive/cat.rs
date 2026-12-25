@@ -635,6 +635,20 @@ impl Mob for CatEntity {
         }
     }
 
+    fn mob_apply_implicit_component(
+        &self,
+        component: puffkin_data::data_component::DataComponent,
+        value: &str,
+    ) {
+        use puffkin_data::data_component::DataComponent;
+        if component == DataComponent::CatCollar
+            && let Some(color) =
+                DyeColor::by_name(value.strip_prefix("minecraft:").unwrap_or(value))
+        {
+            self.set_collar_color(color.id());
+        }
+    }
+
     fn mob_is_stepping_carefully(&self) -> bool {
         feline::is_stepping_carefully(self)
     }

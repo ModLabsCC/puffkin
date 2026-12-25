@@ -401,7 +401,7 @@ impl Animal for AxolotlEntity {
 
     fn use_player_item(&self, player: &Arc<Player>, item_stack: &mut ItemStack) {
         if let Some(remainder) = fed_item_remainder(item_stack.get_item()) {
-            crate::item::items::bucket::create_filled_result(
+            crate::item::common::bucket::create_filled_result(
                 item_stack,
                 player,
                 ItemStack::new(1, remainder),

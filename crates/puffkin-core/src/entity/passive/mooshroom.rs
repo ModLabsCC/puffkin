@@ -43,7 +43,7 @@ use crate::entity::{
     player::Player,
     shearable::{Shearable, shear_by_player, shearing_loot},
 };
-use crate::item::items::bucket::{create_filled_result, fill_bucket_stack};
+use crate::item::common::bucket::{create_filled_result, fill_bucket_stack};
 
 const MUTATE_CHANCE: i32 = 1024;
 const SOUND_VOLUME: f32 = 0.4;

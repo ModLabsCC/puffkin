@@ -1376,7 +1376,7 @@ impl Player {
         self.try_send_client_packet(&CTabList::new(header, footer));
     }
 
-    pub(crate) fn apply_use_cooldown(&self, stack: &ItemStack) {
+    pub fn apply_use_cooldown(&self, stack: &ItemStack) {
         if let Some(cooldown) = stack.get_use_cooldown() {
             let group = cooldown
                 .cooldown_group
@@ -4267,7 +4267,7 @@ impl Player {
     }
 
     /// Resends the block at `position`, unless an event moved the player out of `world`.
-    pub(crate) fn sync_block_state(&self, world: &Arc<World>, position: BlockPos) {
+    pub fn sync_block_state(&self, world: &Arc<World>, position: BlockPos) {
         if !Arc::ptr_eq(&self.world(), world) {
             return;
         }
@@ -9619,7 +9619,7 @@ impl Player {
 
         // Check offhand first
         let stack = inventory.get_slot(PlayerInventory::OFF_HAND_SLOT);
-        if crate::item::items::projectile_weapon::ProjectileWeaponItem::is_arrow(stack.item)
+        if crate::item::projectile_weapon::ProjectileWeaponItem::is_arrow(stack.item)
             && stack.item_count > 0
         {
             return Some(PlayerInventory::OFF_HAND_SLOT);
@@ -9628,7 +9628,7 @@ impl Player {
         // Check hotbar and main inventory
         for slot in 0..PlayerInventory::MAIN_SIZE {
             let stack = inventory.get_slot(slot);
-            if crate::item::items::projectile_weapon::ProjectileWeaponItem::is_arrow(stack.item)
+            if crate::item::projectile_weapon::ProjectileWeaponItem::is_arrow(stack.item)
                 && stack.item_count > 0
             {
                 return Some(slot);
@@ -9643,16 +9643,15 @@ impl Player {
         let inventory = &self.inventory;
 
         let off_hand = inventory.get_slot(PlayerInventory::OFF_HAND_SLOT);
-        if crate::item::items::projectile_weapon::ProjectileWeaponItem::is_arrow_or_firework(
-            off_hand.item,
-        ) && off_hand.item_count > 0
+        if crate::item::projectile_weapon::ProjectileWeaponItem::is_arrow_or_firework(off_hand.item)
+            && off_hand.item_count > 0
         {
             return Some(PlayerInventory::OFF_HAND_SLOT);
         }
 
         let selected = inventory.get_selected_slot() as usize;
         let main_hand = inventory.get_slot(selected);
-        if crate::item::items::projectile_weapon::ProjectileWeaponItem::is_arrow_or_firework(
+        if crate::item::projectile_weapon::ProjectileWeaponItem::is_arrow_or_firework(
             main_hand.item,
         ) && main_hand.item_count > 0
         {

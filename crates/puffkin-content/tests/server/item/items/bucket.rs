@@ -1,8 +1,8 @@
 use crate::test_support;
-use puffkin_core::item::items::bucket::{try_pickup_fluid_at, try_place_liquid};
 use puffkin_data::dimension::Dimension;
 use puffkin_data::item::Item;
 use puffkin_data::{Block, BlockDirection};
+use puffkin_items::bucket::{try_pickup_fluid_at, try_place_liquid};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::chunk::ChunkData;
 use puffkin_world::world::BlockFlags;

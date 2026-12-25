@@ -1,3 +1,4 @@
+use puffkin_data::item::Item;
 use std::sync::Arc;
 
 use crate::vine::get_nearest_looking_directions;
@@ -42,7 +43,6 @@ use puffkin_core::block::UseWithItemArgs;
 use puffkin_core::block::registry::BlockActionResult;
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::player::Player;
-use puffkin_core::item::registry::SignApplicator;
 use puffkin_core::world::World;
 use puffkin_protocol::java::client::play::CPlayShowDialog;
 
@@ -378,12 +378,8 @@ impl BlockBehaviour for SignBlock {
                 is_facing_front_text(args.world, args.position, args.block, args.player);
             let text = sign_entity.get_text(is_front_text);
 
-            let result = match applicator {
-                SignApplicator::Wax(item) => item.apply_to_sign(&args, &block_entity, &sign_entity),
-                SignApplicator::Glow(item) => item.apply_to_sign(&args, &block_entity, text),
-                SignApplicator::Ink(item) => item.apply_to_sign(&args, &block_entity, text),
-                SignApplicator::Dye(item) => item.apply_to_sign(&args, &block_entity, text),
-            };
+            let result =
+                applicator.try_apply_to_sign(&args, &block_entity, &sign_entity, is_front_text);
 
             if result == BlockActionResult::Success {
                 execute_click_commands_if_present(
@@ -393,7 +389,7 @@ impl BlockBehaviour for SignBlock {
                     text,
                     sign_entity.allow_op_features(),
                 );
-                if matches!(applicator, SignApplicator::Glow(_)) {
+                if args.item_stack.item.id == Item::GLOW_INK_SAC.id {
                     args.player.trigger_advancement(
                         puffkin_core::entity::player::advancement::trigger::AdvancementTrigger::GlowedSign,
                     );

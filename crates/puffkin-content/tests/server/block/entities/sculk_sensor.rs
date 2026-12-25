@@ -452,8 +452,9 @@ async fn sculk_sensor_filters_steps_on_wool_and_selects_landing()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sculk_sensor_checks_the_block_supporting_a_rail() -> Result<(), Box<dyn std::error::Error>>
 {
-    use puffkin_core::item::{ItemBehaviour, items::minecart::MinecartItem};
+    use puffkin_core::item::ItemBehaviour;
     use puffkin_data::{item::Item, item_stack::ItemStack};
+    use puffkin_items::minecart::MinecartItem;
     let folder = tempfile::tempdir()?;
     let server = test_support::server(&folder).await?;
     let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
@@ -1139,11 +1140,9 @@ async fn sculk_sensor_only_hears_successful_placement() -> Result<(), Box<dyn st
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sculk_sensor_only_hears_successful_ignition() -> Result<(), Box<dyn std::error::Error>> {
     use puffkin_core::block::registry::BlockActionResult;
-    use puffkin_core::item::{
-        ItemBehaviour,
-        items::ignite::{fire_charge::FireChargeItem, flint_and_steel::FlintAndSteelItem},
-    };
+    use puffkin_core::item::ItemBehaviour;
     use puffkin_data::{item::Item, item_stack::ItemStack};
+    use puffkin_items::ignite::{fire_charge::FireChargeItem, flint_and_steel::FlintAndSteelItem};
     let folder = tempfile::tempdir()?;
     let server = test_support::server(&folder).await?;
     let world = server.get_world_from_dimension(&Dimension::OVERWORLD);

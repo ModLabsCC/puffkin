@@ -32,7 +32,7 @@ use crate::entity::{
     passive::animal::{self, Animal},
     player::Player,
 };
-use crate::item::items::bucket::fill_bucket_stack;
+use crate::item::common::bucket::fill_bucket_stack;
 use crate::world::World;
 
 mod ai;

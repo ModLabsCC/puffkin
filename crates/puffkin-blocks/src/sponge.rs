@@ -4,7 +4,6 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 
 use puffkin_core::block::{BlockBehaviour, OnNeighborUpdateArgs, PlacedArgs, drop_loot};
-use puffkin_core::item::items::bucket::take_fluid_at;
 use puffkin_core::plugin::api::events::block::sponge_absorb::SpongeAbsorbEvent;
 use puffkin_core::world::World;
 use puffkin_core::world::loot::LootContextParameters;
@@ -13,6 +12,7 @@ use puffkin_data::particle::Particle;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::{Block, BlockDirection, BlockStateId};
+use puffkin_items::bucket::take_fluid_at;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
 

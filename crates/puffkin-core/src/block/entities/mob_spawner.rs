@@ -450,7 +450,7 @@ impl MobSpawnerBlockEntity {
         self.set_entity_data(entity_type, None, random);
     }
 
-    pub(crate) fn set_entity_data(
+    pub fn set_entity_data(
         &self,
         ty: &'static EntityType,
         tag: Option<&NbtCompound>,

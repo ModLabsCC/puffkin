@@ -324,7 +324,7 @@ pub(super) fn consume_nautilus_food(player: &Arc<Player>, item_stack: &mut ItemS
         .item
         .has_tag(&tag::Item::MINECRAFT_NAUTILUS_BUCKET_FOOD)
     {
-        crate::item::items::bucket::fill_bucket_stack(
+        crate::item::common::bucket::fill_bucket_stack(
             item_stack,
             player,
             &puffkin_data::item::Item::WATER_BUCKET,

@@ -206,7 +206,7 @@ impl AreaEffectCloudEntity {
         })
     }
 
-    pub(crate) fn shrink_for_bottle(&self) {
+    pub fn shrink_for_bottle(&self) {
         self.adjust_radius(-Self::MINIMAL_RADIUS);
     }
 

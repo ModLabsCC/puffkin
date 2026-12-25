@@ -1,3 +1,4 @@
+use crate::item::common::crossbow;
 use std::sync::Arc;
 
 use puffkin_data::data_component_impl::EquipmentSlot;
@@ -10,7 +11,6 @@ use crate::entity::ai::goal::{Controls, Goal};
 use crate::entity::ai::pathfinder::NavigatorGoal;
 use crate::entity::living::LivingEntity;
 use crate::entity::mob::Mob;
-use crate::item::items::crossbow::CrossbowItem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CrossbowState {
@@ -76,7 +76,7 @@ impl RangedCrossbowAttackGoal {
     }
 
     fn shoot(mob: &dyn Mob, target: &Arc<dyn EntityBase>) {
-        CrossbowItem::perform_mob_crossbow_attack(mob, target.as_ref(), Self::ARROW_SPEED as f32);
+        crossbow::perform_mob_crossbow_attack(mob, target.as_ref(), Self::ARROW_SPEED as f32);
     }
 }
 
@@ -172,7 +172,7 @@ impl Goal for RangedCrossbowAttackGoal {
                     mob.get_mob_entity().living_entity.set_active_hand(
                         hand,
                         stack,
-                        CrossbowItem::USE_DURATION,
+                        crossbow::USE_DURATION,
                     );
                     self.state = CrossbowState::Charging;
                     if let Some(crossbow_mob) = mob.as_crossbow_attack_mob() {
@@ -192,8 +192,8 @@ impl Goal for RangedCrossbowAttackGoal {
                     }
                     return;
                 }
-                let pull_time = CrossbowItem::USE_DURATION - remaining;
-                let Some((_, _, current)) = CrossbowItem::read_charging_stack(mob) else {
+                let pull_time = crossbow::USE_DURATION - remaining;
+                let Some((_, _, current)) = crossbow::read_charging_stack(mob) else {
                     living.clear_active_hand();
                     self.state = CrossbowState::Uncharged;
                     if let Some(crossbow_mob) = mob.as_crossbow_attack_mob() {
@@ -201,8 +201,8 @@ impl Goal for RangedCrossbowAttackGoal {
                     }
                     return;
                 };
-                if pull_time >= CrossbowItem::get_charge_duration(&current) {
-                    CrossbowItem::release_using_mob(mob);
+                if pull_time >= crossbow::get_charge_duration(&current) {
+                    crossbow::release_using_mob(mob);
                     self.state = CrossbowState::Charged;
                     self.attack_delay = 20 + mob.get_random().next_bounded_i32(20);
                     if let Some(crossbow_mob) = mob.as_crossbow_attack_mob() {

@@ -3,10 +3,10 @@ use puffkin_core::block::{
     BlockBehaviour, GetStateForNeighborUpdateArgs, NormalUseArgs, OnPlaceArgs, PathComputationType,
     is_exception_for_connection,
 };
-use puffkin_core::item::items::lead::LeadItem;
 use puffkin_data::block_properties::HorizontalFacing;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt, tag};
+use puffkin_items::lead::LeadItem;
 use puffkin_macros::puffkin_block_from_tag;
 
 type FenceGateProperties = puffkin_data::block_properties::OakFenceGateLikeProperties;

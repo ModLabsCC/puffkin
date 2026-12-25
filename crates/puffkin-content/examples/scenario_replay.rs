@@ -2,6 +2,7 @@
 //!
 //! The scenarios and the traces have the format of Soulshale's parity suite, see
 //! `tools/parity/README.md`.
+use puffkin_core::item::common::bone_meal;
 use std::{
     collections::HashMap,
     env,
@@ -29,7 +30,6 @@ use puffkin_core::{
         },
         r#type::from_type,
     },
-    item::items::bone_meal::BoneMealItem,
     net::{
         ClientPlatform, GameProfile, PacketRateLimiter, PlayerConfig,
         java::{JavaClient, pending::PendingConnection},
@@ -843,7 +843,7 @@ impl Run {
             }
             "bonemeal" => {
                 let mut stack = ItemStack::new(1, &Item::BONE_MEAL);
-                BoneMealItem::grow_crop(&mut stack, &self.level, &block_pos(op.get("pos"))?);
+                bone_meal::grow_crop(&mut stack, &self.level, &block_pos(op.get("pos"))?);
                 Ok(())
             }
             "set" | "place" | "fill" => self.apply_block(op, true),

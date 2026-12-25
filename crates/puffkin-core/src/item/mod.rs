@@ -1,13 +1,15 @@
-pub mod items;
+pub mod common;
 pub mod potion;
+pub mod projectile_weapon;
 pub mod registry;
 
 use std::any::Any;
 use std::sync::Arc;
 
-use crate::block::BlockPlaceContext;
+use crate::block::entities::{BlockEntity, sign::SignEntityRef};
 use crate::block::placement::PlacementTarget;
 use crate::block::registry::BlockActionResult;
+use crate::block::{BlockPlaceContext, UseWithItemArgs};
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
 use crate::server::Server;
@@ -30,6 +32,17 @@ pub fn record_item_use(player: &Player, item: &Item) {
             1,
         );
     }
+}
+
+/// An item that changes a sign it is used on. Vanilla `SignApplicator`.
+pub trait SignApplicator: Send + Sync {
+    fn try_apply_to_sign(
+        &self,
+        args: &UseWithItemArgs<'_>,
+        block_entity: &Arc<dyn BlockEntity>,
+        sign: &SignEntityRef<'_>,
+        is_front_text: bool,
+    ) -> BlockActionResult;
 }
 
 pub trait ItemMetadata {
@@ -172,6 +185,10 @@ pub trait ItemBehaviour: Send + Sync {
 
         let end_pos = start_pos.add(&direction);
         (start_pos, end_pos)
+    }
+
+    fn as_sign_applicator(&self) -> Option<&dyn SignApplicator> {
+        None
     }
 
     fn as_any(&self) -> &dyn Any;

@@ -1,3 +1,4 @@
+use crate::item::common::crossbow;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_util::Hand;
@@ -6,7 +7,6 @@ use super::super::BrainTick;
 use super::super::memory::{MemoryModuleId, MemoryStatus, types};
 use super::{Behavior, Timed, utils};
 use crate::entity::mob::Mob;
-use crate::item::items::crossbow::CrossbowItem;
 
 const TIMEOUT: i32 = 1200;
 
@@ -57,7 +57,7 @@ impl CrossbowAttack {
     }
 
     fn has_charged_crossbow(mob: &dyn Mob) -> bool {
-        Self::holding_crossbow(mob).is_some_and(|(_, stack)| CrossbowItem::is_charged(&stack))
+        Self::holding_crossbow(mob).is_some_and(|(_, stack)| crossbow::is_charged(&stack))
     }
 
     fn is_using_item(mob: &dyn Mob) -> bool {
@@ -78,11 +78,11 @@ impl CrossbowAttack {
             }
             return;
         }
-        let pull_time = CrossbowItem::USE_DURATION
+        let pull_time = crossbow::USE_DURATION
             - living
                 .item_use_time
                 .load(std::sync::atomic::Ordering::Relaxed);
-        let Some((_, _, current)) = CrossbowItem::read_charging_stack(mob) else {
+        let Some((_, _, current)) = crossbow::read_charging_stack(mob) else {
             self.state = CrossbowState::Uncharged;
             if let Some(crossbow_mob) = mob.as_crossbow_attack_mob() {
                 crossbow_mob.set_charging_crossbow(false);
@@ -92,13 +92,13 @@ impl CrossbowAttack {
             });
             return;
         };
-        if pull_time >= CrossbowItem::get_charge_duration(&current) {
+        if pull_time >= crossbow::get_charge_duration(&current) {
             self.state = CrossbowState::Charged;
             self.attack_delay = 20 + mob.get_random().next_bounded_i32(20);
             if let Some(crossbow_mob) = mob.as_crossbow_attack_mob() {
                 crossbow_mob.set_charging_crossbow(false);
             }
-            tick.defer(|mob| CrossbowItem::release_using_mob(mob));
+            tick.defer(|mob| crossbow::release_using_mob(mob));
         }
     }
 }
@@ -151,7 +151,7 @@ impl Behavior for CrossbowAttack {
                     mob.get_mob_entity().living_entity.set_active_hand(
                         hand,
                         stack,
-                        CrossbowItem::USE_DURATION,
+                        crossbow::USE_DURATION,
                     );
                 });
             }
@@ -299,7 +299,7 @@ mod tests {
             .mob_entity
             .living_entity
             .item_use_time
-            .store(CrossbowItem::USE_DURATION - 15, Ordering::Relaxed);
+            .store(crossbow::USE_DURATION - 15, Ordering::Relaxed);
         tick_and_flush(&mut behavior, &mut state, &world, &piglin, 1);
 
         let finished = piglin.main_hand_item();
@@ -328,7 +328,7 @@ mod tests {
             .mob_entity
             .living_entity
             .item_use_time
-            .store(CrossbowItem::USE_DURATION - 25, Ordering::Relaxed);
+            .store(crossbow::USE_DURATION - 25, Ordering::Relaxed);
         tick_and_flush(&mut restart_behavior, &mut state, &world, &piglin, 2);
 
         assert_eq!(piglin.main_hand_item().item.id, Item::GOLDEN_SWORD.id);
@@ -409,7 +409,7 @@ mod tests {
             .mob_entity
             .living_entity
             .item_use_time
-            .store(CrossbowItem::USE_DURATION - 25, Ordering::Relaxed);
+            .store(crossbow::USE_DURATION - 25, Ordering::Relaxed);
         tick_and_flush(&mut behavior, &mut state, &world, &piglin, 0);
 
         // Replace with an uncharged crossbow just as delay reaches ReadyToAttack.
@@ -431,7 +431,7 @@ mod tests {
             .mob_entity
             .living_entity
             .item_use_time
-            .store(CrossbowItem::USE_DURATION - 25, Ordering::Relaxed);
+            .store(crossbow::USE_DURATION - 25, Ordering::Relaxed);
         tick_and_flush(&mut behavior, &mut state, &world, &piglin, 4);
         let mut stop_tick = BrainTick {
             state: &mut state,
@@ -481,7 +481,7 @@ mod tests {
             .mob_entity
             .living_entity
             .item_use_time
-            .store(CrossbowItem::USE_DURATION - 5, Ordering::Relaxed);
+            .store(crossbow::USE_DURATION - 5, Ordering::Relaxed);
         piglin.set_charging_crossbow(true);
 
         tick_and_flush(&mut behavior, &mut state, &world, &piglin, 0);

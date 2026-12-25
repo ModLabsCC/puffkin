@@ -14,6 +14,7 @@ puffkin-blocks.workspace = true
 puffkin-builtin-tests.workspace = true
 puffkin-commands.workspace = true
 puffkin-core.workspace = true
+puffkin-items.workspace = true
 
 [dev-dependencies]
 puffkin-command.workspace = true

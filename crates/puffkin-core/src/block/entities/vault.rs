@@ -649,7 +649,6 @@ impl VaultBlockEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     use puffkin_data::dimension::Dimension;
     use puffkin_data::entity::EntityType;
     use puffkin_world::chunk::ChunkData;

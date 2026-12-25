@@ -1,3 +1,4 @@
+use crate::item::common::bow;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
@@ -13,7 +14,6 @@ use crate::entity::ai::pathfinder::NavigatorGoal;
 use crate::entity::mob::Mob;
 use crate::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
 use crate::entity::{Entity, EntityBase};
-use crate::item::items::bow::BowItem;
 
 /// Ranged bow attack used by skeletons and illusioners.
 /// Mirrors vanilla `RangedBowAttackGoal`: the mob keeps its distance, draws the bow
@@ -376,7 +376,7 @@ impl Goal for BowAttackGoal {
             if !has_line_of_sight && self.see_time < -60 {
                 self.stop_drawing(mob);
             } else if has_line_of_sight && self.draw_ticks >= Self::DRAW_TIME {
-                let power = BowItem::get_power_for_time(self.draw_ticks);
+                let power = bow::get_power_for_time(self.draw_ticks);
                 self.stop_drawing(mob);
                 Self::shoot(mob, &target, power);
                 self.attack_time = self.min_attack_interval;
@@ -385,11 +385,9 @@ impl Goal for BowAttackGoal {
             self.attack_time -= 1;
             if self.attack_time <= 0 && self.see_time >= -60 {
                 let (hand, stack) = Self::bow_hand(mob);
-                mob.get_mob_entity().living_entity.set_active_hand(
-                    hand,
-                    stack,
-                    BowItem::USE_DURATION,
-                );
+                mob.get_mob_entity()
+                    .living_entity
+                    .set_active_hand(hand, stack, bow::USE_DURATION);
                 self.draw_ticks = 0;
             }
         }

@@ -28,7 +28,7 @@ use crate::entity::{
     passive::animal::Animal,
     player::Player,
 };
-use crate::item::items::bucket::fill_bucket_stack;
+use crate::item::common::bucket::fill_bucket_stack;
 use crate::world::World;
 
 const SOUND_VOLUME: f32 = 0.4;

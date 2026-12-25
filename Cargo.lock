@@ -3236,6 +3236,7 @@ dependencies = [
  "puffkin-core",
  "puffkin-data",
  "puffkin-inventory",
+ "puffkin-items",
  "puffkin-macros",
  "puffkin-nbt",
  "puffkin-protocol",
@@ -3417,6 +3418,7 @@ dependencies = [
  "puffkin-core",
  "puffkin-data",
  "puffkin-inventory",
+ "puffkin-items",
  "puffkin-nbt",
  "puffkin-protocol",
  "puffkin-test-support",
@@ -3586,6 +3588,29 @@ dependencies = [
  "rustc-hash",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "puffkin-items"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-macros",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rand 0.10.5",
+ "rustc-hash",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

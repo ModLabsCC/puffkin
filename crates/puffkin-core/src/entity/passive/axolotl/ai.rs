@@ -362,7 +362,6 @@ mod tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::*;
-
     use crate::entity::ai::brain::activity::ActivityData;
 
     use crate::test_support::world;

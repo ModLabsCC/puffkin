@@ -10,8 +10,7 @@ use puffkin_core::block::{
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::block_effects::InsideBlockEffectType;
 use puffkin_core::entity::player::Player;
-use puffkin_core::item::items::bucket::create_filled_result;
-use puffkin_core::item::items::glass_bottle::water_bottle;
+use puffkin_core::item::common::bucket::create_filled_result;
 use puffkin_core::plugin::block::cauldron_level_change::{
     CauldronChangeReason, CauldronLevelChangeEvent,
 };
@@ -28,6 +27,7 @@ use puffkin_data::statistic::{CustomStatistic, StatisticCategory};
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::world::WorldEvent;
 use puffkin_data::{Block, BlockId, BlockState, BlockStateId};
+use puffkin_items::glass_bottle::water_bottle;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;

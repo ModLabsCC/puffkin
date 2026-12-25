@@ -1,3 +1,4 @@
+use crate::item::common::bone_meal;
 use std::sync::Arc;
 
 use puffkin_data::data_component_impl::EquipmentSlot;
@@ -14,7 +15,6 @@ use super::super::super::memory::{MemoryModuleId, MemoryStatus, types};
 use super::super::timed::Behavior;
 use super::harvest_farmland::{is_crop_block, is_max_age};
 use crate::entity::passive::villager::VillagerEntity;
-use crate::item::items::bone_meal::BoneMealItem;
 use crate::world::World;
 
 const BONEMEALING_DURATION: i32 = 80;
@@ -147,7 +147,7 @@ impl Behavior for UseBonemeal {
         if let Some(index) = inventory
             .iter()
             .position(|stack| stack.item.id == Item::BONE_MEAL.id)
-            && BoneMealItem::grow_crop(&mut inventory[index], tick.world, &target_pos)
+            && bone_meal::grow_crop(&mut inventory[index], tick.world, &target_pos)
         {
             tick.world
                 .sync_world_event(WorldEvent::ParticlesAndSoundPlantGrowth, target_pos, 15);

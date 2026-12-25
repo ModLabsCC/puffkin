@@ -1,5 +1,6 @@
 mod explosion;
 mod late_peaceful_tests;
+mod map;
 mod scoreboard;
 mod tnt_bench;
 

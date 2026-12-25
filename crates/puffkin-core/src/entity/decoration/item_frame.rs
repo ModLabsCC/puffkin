@@ -89,7 +89,7 @@ impl ItemFrameEntity {
     }
 
     /// Vanilla `ItemFrame.survives`. `None` while a block it needs is in an unloaded chunk.
-    pub(crate) fn survives(&self) -> Option<bool> {
+    pub fn survives(&self) -> Option<bool> {
         if self.is_fixed() {
             return Some(true);
         }

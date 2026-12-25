@@ -121,7 +121,7 @@ pub mod weak_slot;
 
 pub use lightning::LightningBoltEntity;
 
-pub(crate) mod combat;
+pub mod combat;
 pub mod predicate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4122,7 +4122,7 @@ impl Entity {
     }
 
     /// Vanilla `gameEvent(event)`: at the entity, with itself as the source.
-    pub(crate) fn emit_own_game_event(&self, caller: &dyn EntityBase, event: GameEvent) {
+    pub fn emit_own_game_event(&self, caller: &dyn EntityBase, event: GameEvent) {
         self.world.load().emit_game_event_with_context(
             event.name(),
             self.pos.load(),

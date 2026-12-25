@@ -1,6 +1,6 @@
 use crate::entity::EntityBase;
 use crate::entity::mob::Mob;
-use crate::item::items::crossbow::CrossbowItem;
+use crate::item::common::crossbow;
 
 pub trait CrossbowAttackMob: Send + Sync {
     fn set_charging_crossbow(&self, is_charging: bool);
@@ -8,6 +8,6 @@ pub trait CrossbowAttackMob: Send + Sync {
     fn on_crossbow_attack_performed(&self) {}
 
     fn perform_ranged_attack(&self, mob: &dyn Mob, target: &dyn EntityBase, _distance_factor: f32) {
-        CrossbowItem::perform_mob_crossbow_attack(mob, target, CrossbowItem::MOB_ARROW_POWER);
+        crossbow::perform_mob_crossbow_attack(mob, target, crossbow::MOB_ARROW_POWER);
     }
 }

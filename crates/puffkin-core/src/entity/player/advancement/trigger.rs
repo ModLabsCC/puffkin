@@ -360,11 +360,7 @@ impl Player {
     }
 
     /// Evaluates `minecraft:player_interacted_with_entity` against the clicked entity.
-    pub(crate) fn trigger_interacted_with_entity(
-        &self,
-        target: &dyn EntityBase,
-        stack: &ItemStack,
-    ) {
+    pub fn trigger_interacted_with_entity(&self, target: &dyn EntityBase, stack: &ItemStack) {
         let origin = self.position();
         self.trigger_criterion_event(
             "minecraft:player_interacted_with_entity",

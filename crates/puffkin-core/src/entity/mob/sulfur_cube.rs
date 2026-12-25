@@ -338,7 +338,7 @@ impl SulfurCubeEntity {
         world.spawn_entity(Arc::new(item_entity));
     }
 
-    pub(crate) fn detect_body_item_change(&self) {
+    pub fn detect_body_item_change(&self) {
         let current = self.body_item();
         let previous = {
             let mut last = self

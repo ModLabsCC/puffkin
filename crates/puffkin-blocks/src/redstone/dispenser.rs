@@ -1,5 +1,6 @@
 use puffkin_core::block::common::dispenser;
 use puffkin_core::entity::projectile::owner::ProjectileOwner;
+use puffkin_core::item::common::bone_meal;
 use puffkin_data::data_component_impl::DispenseBehaviorImpl;
 use puffkin_data::dispense_behavior::{DispenseBehaviorKind, ShootProjectile, behavior_kinds};
 use puffkin_util::random::RandomGenerator;
@@ -38,14 +39,14 @@ use puffkin_core::entity::tnt::TNTEntity;
 use puffkin_core::entity::vehicle::boat::BoatEntity;
 use puffkin_core::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
 use puffkin_core::entity::{Entity, EntityBase};
-use puffkin_core::item::items::boat::BoatItem;
-use puffkin_core::item::items::bone_meal::BoneMealItem;
-use puffkin_core::item::items::bucket::{dispense_filled_bucket_at, try_pickup_fluid_at};
-use puffkin_core::item::items::honeycomb::try_wax_block;
-use puffkin_core::item::items::ignite::ignition::Ignition;
-use puffkin_core::item::items::spawn_egg::spawn_from_egg;
 use puffkin_core::plugin::api::events::block::block_shear_entity::BlockShearEntityEvent;
 use puffkin_core::world::World;
+use puffkin_items::boat::BoatItem;
+use puffkin_items::bone_meal::BoneMealItem;
+use puffkin_items::bucket::{dispense_filled_bucket_at, try_pickup_fluid_at};
+use puffkin_items::honeycomb::try_wax_block;
+use puffkin_items::ignite::ignition::Ignition;
+use puffkin_items::spawn_egg::spawn_from_egg;
 
 use puffkin_core::block::entities::dispenser::DispenserBlockEntity;
 use puffkin_core::block::entities::hopper::HopperBlockEntity;
@@ -402,7 +403,7 @@ impl DispenserBlock {
             DispenseBehaviorKind::EquipChest => Self::dispense_chest(ctx, item).into(),
             DispenseBehaviorKind::TransformBlock => Self::dispense_honeycomb(ctx, item).into(),
             DispenseBehaviorKind::SpawnMob => {
-                (puffkin_core::item::items::spawn_egg::entity_type_from_spawn_egg_stack(item)
+                (puffkin_core::item::common::spawn_egg::entity_type_from_spawn_egg_stack(item)
                     .is_some()
                     && entity_from_egg(item.item.id).is_some()
                     && Self::dispense_spawn_egg(ctx, item))
@@ -633,7 +634,11 @@ impl DispenserBlock {
         let entity = Entity::new(ctx.world.clone(), spawn_pos, entity_type);
         entity.set_rotation(facing_y_rot(ctx.facing), 0.0);
         let boat = Arc::new(BoatEntity::new(entity));
-        puffkin_core::item::items::spawn_egg::apply_entity_variant(&dispensed, boat.as_ref(), None);
+        puffkin_core::item::common::spawn_egg::apply_entity_variant(
+            &dispensed,
+            boat.as_ref(),
+            None,
+        );
         ctx.world.spawn_entity(boat);
         true
     }
@@ -656,7 +661,7 @@ impl DispenserBlock {
         armor_stand
             .get_entity()
             .set_rotation(facing_y_rot(ctx.facing), 0.0);
-        puffkin_core::item::items::spawn_egg::apply_entity_variant(
+        puffkin_core::item::common::spawn_egg::apply_entity_variant(
             &dispensed,
             armor_stand.as_ref(),
             None,
@@ -705,7 +710,7 @@ impl DispenserBlock {
 
     fn dispense_spawn_egg(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
         let Some(entity_type) =
-            puffkin_core::item::items::spawn_egg::entity_type_from_spawn_egg_stack(item)
+            puffkin_core::item::common::spawn_egg::entity_type_from_spawn_egg_stack(item)
         else {
             return false;
         };
@@ -947,7 +952,7 @@ impl DispenserBlock {
 
     fn dispense_bone_meal(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
         let target = Self::target_position(ctx);
-        if !BoneMealItem::grow_crop(item, ctx.world, &target)
+        if !bone_meal::grow_crop(item, ctx.world, &target)
             && !BoneMealItem::grow_water_plant(item, ctx.world, &target, None)
         {
             return false;

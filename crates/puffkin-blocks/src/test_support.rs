@@ -6,6 +6,7 @@ use puffkin_world::world_info::WorldInfoError;
 
 const CONTENT: Content = Content {
     blocks: crate::registry::default_registry,
+    items: puffkin_items::default_registry,
     ..Content::EMPTY
 };
 
