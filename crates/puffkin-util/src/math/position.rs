@@ -351,6 +351,7 @@ impl BlockPos {
     /// A tuple containing:
     /// - The chunk position as a `Vector2<i32>`.
     /// - The relative position within the chunk as a `Vector3<i32>`.
+    #[inline]
     #[must_use]
     pub const fn chunk_and_chunk_relative_position(&self) -> (Vector2<i32>, Vector3<i32>) {
         (self.chunk_position(), self.chunk_relative_position())
@@ -360,6 +361,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A `Vector2<i32>` representing the chunk coordinates (X and Z only).
+    #[inline]
     #[must_use]
     pub const fn chunk_position(&self) -> Vector2<i32> {
         let z_chunk = self.0.z.div_euclid(16);
@@ -482,6 +484,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A `Vector3<f64>` representing the centered block position.
+    #[inline]
     #[must_use]
     pub fn to_f64(&self) -> Vector3<f64> {
         Vector3::new(
@@ -495,6 +498,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A `Vector3<f64>` representing the fully centered block position.
+    #[inline]
     #[must_use]
     pub fn to_centered_f64(&self) -> Vector3<f64> {
         Vector3::new(
@@ -511,6 +515,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at the offset position.
+    #[inline]
     #[must_use]
     pub fn offset(&self, offset: Vector3<i32>) -> Self {
         Self(self.0 + offset)
@@ -525,6 +530,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at the offset position.
+    #[inline]
     #[must_use]
     pub const fn add(&self, x: i32, y: i32, z: i32) -> Self {
         Self::new(self.0.x + x, self.0.y + y, self.0.z + z)
@@ -538,6 +544,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at the offset position.
+    #[inline]
     #[must_use]
     pub const fn offset_dir(&self, offset: Vector3<i32>, direction: i32) -> Self {
         Self(Vector3::new(
@@ -551,6 +558,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at (x, y+1, z).
+    #[inline]
     #[must_use]
     pub fn up(&self) -> Self {
         self.offset(Vector3::new(0, 1, 0))
@@ -563,6 +571,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at (x, y+height, z).
+    #[inline]
     #[must_use]
     pub fn up_height(&self, height: i32) -> Self {
         self.offset(Vector3::new(0, height, 0))
@@ -572,6 +581,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at (x, y-1, z).
+    #[inline]
     #[must_use]
     pub fn down(&self) -> Self {
         self.offset(Vector3::new(0, -1, 0))
@@ -584,6 +594,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at (x, y-height, z).
+    #[inline]
     #[must_use]
     pub fn down_height(&self, height: i32) -> Self {
         self.offset(Vector3::new(0, -height, 0))
@@ -593,6 +604,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at (x-1, y, z).
+    #[inline]
     #[must_use]
     pub fn west(&self) -> Self {
         self.offset(Vector3::new(-1, 0, 0))
@@ -602,6 +614,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at (x, y, z-1).
+    #[inline]
     #[must_use]
     pub fn north(&self) -> Self {
         self.offset(Vector3::new(0, 0, -1))
@@ -611,6 +624,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at (x+1, y, z).
+    #[inline]
     #[must_use]
     pub fn east(&self) -> Self {
         self.offset(Vector3::new(1, 0, 0))
@@ -620,6 +634,7 @@ impl BlockPos {
     ///
     /// # Returns
     /// A new `BlockPos` at (x, y, z+1).
+    #[inline]
     #[must_use]
     pub fn south(&self) -> Self {
         self.offset(Vector3::new(0, 0, 1))

@@ -298,6 +298,7 @@ impl RandomTickMask {
             .is_some_and(|word| word.load(Ordering::Relaxed) & (1u64 << (section_index % 64)) != 0)
     }
 
+    #[inline]
     #[must_use]
     pub fn load(&self) -> RandomTickMaskBits {
         std::array::from_fn(|i| self.0[i].load(Ordering::Relaxed))
@@ -305,6 +306,7 @@ impl RandomTickMask {
 }
 
 /// Section indices whose bit is set, in ascending order.
+#[inline]
 pub fn iter_random_tick_sections(bits: RandomTickMaskBits) -> impl Iterator<Item = usize> {
     bits.into_iter()
         .enumerate()

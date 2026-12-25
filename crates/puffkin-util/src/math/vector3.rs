@@ -70,6 +70,7 @@ impl<T: Copy> Vector3<T> {
     ///
     /// # Returns
     /// The component value at the specified axis.
+    #[inline]
     pub const fn get_axis(&self, a: Axis) -> T {
         match a {
             Axis::X => self.x,
@@ -83,6 +84,7 @@ impl<T: Copy> Vector3<T> {
     /// # Arguments
     /// - `a` – The axis to set the value for.
     /// - `value` – The new value for the axis.
+    #[inline]
     pub const fn set_axis(&mut self, a: Axis, value: T) {
         match a {
             Axis::X => self.x = value,
@@ -102,6 +104,7 @@ impl<T> Vector3<T> {
     ///
     /// # Returns
     /// A new `Vector3` with the specified components.
+    #[inline]
     #[must_use]
     pub const fn new(x: T, y: T, z: T) -> Self {
         Self { x, y, z }
@@ -134,6 +137,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// The squared length of the vector.
+    #[inline]
     #[must_use]
     pub fn length_squared(&self) -> T {
         self.x * self.x + self.y * self.y + self.z * self.z
@@ -143,6 +147,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// The squared horizontal length of the vector.
+    #[inline]
     #[must_use]
     pub fn horizontal_length_squared(&self) -> T {
         self.x * self.x + self.z * self.z
@@ -155,6 +160,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// A new vector representing the component-wise sum.
+    #[inline]
     #[must_use]
     pub fn add(&self, other: &Self) -> Self {
         Self {
@@ -173,6 +179,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// A new vector with the raw values added to each component.
+    #[inline]
     #[must_use]
     pub fn add_raw(&self, x: T, y: T, z: T) -> Self {
         Self {
@@ -189,6 +196,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// A new vector representing the component-wise difference.
+    #[inline]
     #[must_use]
     pub fn sub(&self, other: &Self) -> Self {
         Self {
@@ -207,6 +215,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// A new vector with the raw values subtracted from each component.
+    #[inline]
     #[must_use]
     pub fn sub_raw(&self, x: T, y: T, z: T) -> Self {
         Self {
@@ -225,6 +234,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// A new vector with each component multiplied by its corresponding raw value.
+    #[inline]
     #[must_use]
     pub fn multiply(self, x: T, y: T, z: T) -> Self {
         Self {
@@ -242,6 +252,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// The interpolated vector at the given factor `t`.
+    #[inline]
     #[must_use]
     pub fn lerp(&self, other: &Self, t: T) -> Self {
         Self {
@@ -258,6 +269,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     /// - `1` if the original component is positive.
     /// - `-1` if the original component is negative.
     /// - `0` if the original component is zero.
+    #[inline]
     #[must_use]
     pub fn sign(&self) -> Vector3<i32>
     where
@@ -295,6 +307,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// The squared Euclidean distance between the two vectors.
+    #[inline]
     #[must_use]
     pub fn squared_distance_to_vec(&self, other: &Self) -> T {
         self.squared_distance_to(other.x, other.y, other.z)
@@ -309,6 +322,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// The squared Euclidean distance to the specified coordinates.
+    #[inline]
     #[must_use]
     pub fn squared_distance_to(&self, x: T, y: T, z: T) -> T {
         let delta_x = self.x - x;
@@ -324,6 +338,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// The squared horizontal distance between the two vectors.
+    #[inline]
     pub fn squared_distance_to_vec_xz(&self, other: Self) -> T {
         self.squared_distance_to_xz(other.x, other.z)
     }
@@ -336,6 +351,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// The squared horizontal distance to the specified coordinates.
+    #[inline]
     pub fn squared_distance_to_xz(&self, x: T, z: T) -> T {
         let delta_x = self.x - x;
         let delta_z = self.z - z;
@@ -352,6 +368,7 @@ impl<T: Math + PartialOrd + Copy> Vector3<T> {
     ///
     /// # Returns
     /// `true` if the vector is within the bounds, `false` otherwise.
+    #[inline]
     #[must_use]
     pub fn is_within_bounds(&self, block_pos: Self, x: T, y: T, z: T) -> bool {
         let min_x = block_pos.x - x;
@@ -409,6 +426,7 @@ impl<T: Math + Copy + Float> Vector3<T> {
     ///
     /// # Returns
     /// The length of the vector.
+    #[inline]
     pub fn length(&self) -> T {
         self.length_squared().sqrt()
     }
@@ -417,6 +435,7 @@ impl<T: Math + Copy + Float> Vector3<T> {
     ///
     /// # Returns
     /// The horizontal length of the vector.
+    #[inline]
     pub fn horizontal_length(&self) -> T {
         self.horizontal_length_squared().sqrt()
     }
@@ -428,6 +447,7 @@ impl<T: Math + Copy + Float> Vector3<T> {
     ///
     /// # Returns
     /// A new unit vector pointing in the same direction.
+    #[inline]
     #[must_use]
     pub fn normalize(&self) -> Self {
         let length_recip = self.length().recip();
@@ -455,6 +475,7 @@ impl<T: Math + Copy + Float> Vector3<T> {
     ///
     /// # Returns
     /// A unit vector representing the direction.
+    #[inline]
     pub fn rotation_vector(pitch: T, yaw: T) -> Self {
         let h = pitch.to_radians();
         let i = (-yaw).to_radians();
@@ -471,6 +492,7 @@ impl<T: Math + Copy + Float> Vector3<T> {
 impl<T: Math + Copy> Mul<T> for Vector3<T> {
     type Output = Self;
 
+    #[inline]
     fn mul(self, scalar: T) -> Self {
         Self {
             x: self.x * scalar,
@@ -483,6 +505,7 @@ impl<T: Math + Copy> Mul<T> for Vector3<T> {
 impl<T: Math + Copy> Div<T> for Vector3<T> {
     type Output = Self;
 
+    #[inline]
     fn div(self, scalar: T) -> Self {
         Self {
             x: self.x / scalar,
@@ -495,6 +518,7 @@ impl<T: Math + Copy> Div<T> for Vector3<T> {
 impl<T: Math + Copy> Add for Vector3<T> {
     type Output = Self;
 
+    #[inline]
     fn add(self, rhs: Self) -> Self::Output {
         Self {
             x: self.x + rhs.x,
@@ -507,6 +531,7 @@ impl<T: Math + Copy> Add for Vector3<T> {
 impl<T: Math + Copy> Sub for Vector3<T> {
     type Output = Self;
 
+    #[inline]
     fn sub(self, rhs: Self) -> Self::Output {
         Self {
             x: self.x - rhs.x,
@@ -517,6 +542,7 @@ impl<T: Math + Copy> Sub for Vector3<T> {
 }
 
 impl<T: Math + Copy> AddAssign for Vector3<T> {
+    #[inline]
     fn add_assign(&mut self, other: Self) {
         self.x += other.x;
         self.y += other.y;
@@ -528,6 +554,7 @@ impl<T: Math + Copy> AddAssign for Vector3<T> {
 impl<T: Math + Copy> Neg for Vector3<T> {
     type Output = Self;
 
+    #[inline]
     fn neg(self) -> Self {
         Vector3 {
             x: -self.x,
@@ -539,12 +566,14 @@ impl<T: Math + Copy> Neg for Vector3<T> {
 */
 
 impl<T> From<(T, T, T)> for Vector3<T> {
+    #[inline]
     fn from((x, y, z): (T, T, T)) -> Self {
         Self { x, y, z }
     }
 }
 
 impl<T> From<Vector3<T>> for (T, T, T) {
+    #[inline]
     fn from(vector: Vector3<T>) -> Self {
         (vector.x, vector.y, vector.z)
     }
@@ -570,6 +599,7 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
     ///
     /// # Returns
     /// A new `Vector3<f64>` with each component converted to `f64`.
+    #[inline]
     pub fn to_f64(&self) -> Vector3<f64> {
         Vector3 {
             x: self.x.into(),
@@ -584,6 +614,7 @@ impl<T: Math + Copy + Into<f32>> Vector3<T> {
     ///
     /// # Returns
     /// A new `Vector3<f32>` with each component converted to `f32`.
+    #[inline]
     pub fn to_f32(&self) -> Vector3<f32> {
         Vector3 {
             x: self.x.into(),
@@ -598,6 +629,7 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
     ///
     /// # Returns
     /// A new `Vector3<i32>` with each component rounded to the nearest integer.
+    #[inline]
     pub fn to_i32(&self) -> Vector3<i32> {
         let x: f64 = self.x.into();
         let y: f64 = self.y.into();
@@ -613,6 +645,7 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
     ///
     /// # Returns
     /// A new `Vector2<i32>` with the X and Z components rounded to the nearest integer.
+    #[inline]
     pub fn to_vec2_i32(&self) -> Vector2<i32> {
         let x: f64 = self.x.into();
         let z: f64 = self.z.into();
@@ -628,6 +661,7 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
     ///
     /// # Returns
     /// A new `Vector3<i32>` with each component floored to the nearest integer.
+    #[inline]
     pub fn floor_to_i32(&self) -> Vector3<i32> {
         let x: f64 = self.x.into();
         let y: f64 = self.y.into();
@@ -643,6 +677,7 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
     ///
     /// # Returns
     /// A new `Vector2<i32>` with the X and Z components floored to the nearest integer.
+    #[inline]
     pub fn floor_to_vec2_i32(&self) -> Vector2<i32> {
         let x: f64 = self.x.into();
         let z: f64 = self.z.into();
@@ -658,6 +693,7 @@ impl<T: Math + Copy + Into<f64>> Vector3<T> {
     ///
     /// # Returns
     /// A new `BlockPos` representing the rounded position.
+    #[inline]
     pub fn to_block_pos(&self) -> BlockPos {
         BlockPos(self.to_i32())
     }

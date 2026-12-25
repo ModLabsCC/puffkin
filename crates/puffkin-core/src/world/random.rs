@@ -171,6 +171,7 @@ impl WorldRandom {
     }
 
     /// Vanilla `Level.getBlockRandomPos`.
+    #[inline]
     pub fn next_block_pos(&self, min: BlockPos, y_mask: i32) -> BlockPos {
         const ADDEND: i32 = 1_013_904_223;
         let next = self
