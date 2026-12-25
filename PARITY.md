@@ -93,24 +93,23 @@ These Puffkin files are named most often as the likely place of a difference. La
 
 ## World generation
 
-367 of 480 chunks have the same blocks as vanilla.
+397 of 480 chunks have the same blocks as vanilla.
 
 | World | Chunks | Same blocks | Same biomes | Same height maps |
 | :-- | --: | --: | --: | --: |
-| Overworld | 192 | 116 | 192 | 175 |
-| Large biomes | 32 | 17 | 32 | 31 |
+| Overworld | 192 | 142 | 192 | 175 |
+| Large biomes | 32 | 19 | 32 | 31 |
 | Nether | 96 | 77 | 96 | 96 |
-| Amplified | 32 | 29 | 32 | 32 |
+| Amplified | 32 | 31 | 32 | 32 |
 | End | 96 | 96 | 96 | 96 |
 | Flat | 32 | 32 | 32 | 32 |
 
-The chunks that differ, by their main cause:
+The chunks that differ, by the cause with the most blocks:
 
-- **Sulfur caves (37):** they have another shape.
-- **Geodes (25):** ours never appear, although `geode.rs` has the code.
+- **Sulfur caves (40):** they have another shape.
 - **Nether forests (17):** huge fungi and the plants around them.
-- **Lush caves (11) and dripstone (10):** moss, azaleas and dripstone clusters are placed elsewhere.
-- **The rest (13):** warm ocean ruins, dried ghasts, nether fossils and single blocks.
+- **Dripstone (8):** clusters are placed elsewhere.
+- **The rest (18):** spruces and mossy boulders, fossils, moss, dried ghasts, gravel and single blocks.
 
 ## Game data
 
@@ -169,6 +168,7 @@ The report has the first difference of every scenario. These are sorted by topic
 | 21 | The rule that new features aim for a high parity score |
 | 22 | The attack cooldown |
 | 23 | Seeded random numbers, and what they brought to light: goal order, weather levels, lightning, equip sounds, spawn eggs, ambient sounds, copper doors |
+| 25 | Amethyst geodes, which never appeared before |
 
 Pull request 19 follows vanilla's tick order: `ServerPlayer.tick` runs with the entities, then the block entities tick, entity changes are sent, and `ServerPlayer.doTick` comes last. Vanilla also moves its own copy of a player each tick and puts it back afterwards. That move decides whether the player stands on the ground, which mining speed, critical hits and magma blocks depend on.
 

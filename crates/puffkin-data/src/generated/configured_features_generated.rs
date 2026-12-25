@@ -154,8 +154,12 @@ fn build_configured_features()
                     properties: None,
                 },
             ],
-            cannot_replace: BlockWrapper::Single("#minecraft:features_cannot_replace".to_string()),
-            invalid_blocks: BlockWrapper::Single("#minecraft:geode_invalid_blocks".to_string()),
+            cannot_replace: puffkin_data::loaded_tags::HolderSet::Tag(
+                &puffkin_data::tag::Block::MINECRAFT_FEATURES_CANNOT_REPLACE,
+            ),
+            invalid_blocks: puffkin_data::loaded_tags::HolderSet::Tag(
+                &puffkin_data::tag::Block::MINECRAFT_GEODE_INVALID_BLOCKS,
+            ),
             filling: 1.7f64,
             inner_layer: 2.2f64,
             middle_layer: 3.2f64,
@@ -172,8 +176,16 @@ fn build_configured_features()
                     max_inclusive: 6i32,
                 },
             )),
-            distribution_points: IntProvider::Constant(0),
-            point_offset: IntProvider::Constant(0),
+            distribution_points: IntProvider::Object(NormalIntProvider::Uniform(
+                UniformIntProvider {
+                    min_inclusive: 3i32,
+                    max_inclusive: 4i32,
+                },
+            )),
+            point_offset: IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
+                min_inclusive: 1i32,
+                max_inclusive: 2i32,
+            })),
             min_gen_offset: -16i32,
             max_gen_offset: 16i32,
             noise_multiplier: 0.05f64,
