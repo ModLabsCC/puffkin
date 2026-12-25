@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::block::entities::mob_spawner::MobSpawnerBlockEntity;
 use crate::entity::EntityBase;
-use crate::entity::mob::spawn::finalize_spawn;
+use crate::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
 use crate::entity::player::Player;
 use crate::entity::r#type::from_type;
 use crate::item::{ItemBehaviour, ItemMetadata};
@@ -228,16 +228,37 @@ fn apply_variant(item: &ItemStack, mob: &dyn EntityBase) {
     }
 }
 
-/// Finalizes a mob spawned by a spawn egg, then applies the egg's components (vanilla order).
-pub(crate) fn prepare_egg_mob(
+/// Vanilla `EntityType.spawn` with the stack of a spawn egg.
+pub(crate) fn spawn_from_egg(
     item: &ItemStack,
-    mob: &Arc<dyn EntityBase>,
+    entity_type: &'static EntityType,
+    pos: Vector3<f64>,
     world: &Arc<World>,
-    reason: crate::entity::mob::spawn::EntitySpawnReason,
+    reason: EntitySpawnReason,
     user: Option<&Player>,
-) {
-    finalize_spawn(mob, world, reason, None);
+) -> bool {
+    let mob = from_type(entity_type, pos, world, Uuid::new_v4());
+    let entity = mob.get_entity();
+    let yaw = wrap_degrees(world.random().next_f32() * 360.0);
+    entity.set_rotation(yaw, 0.0);
+    entity.head_yaw.store(yaw);
+    entity.body_yaw.store(yaw);
+    finalize_spawn(&mob, world, reason, None);
     apply_entity_variant(item, mob.as_ref(), user);
+
+    let event_reason = if reason == EntitySpawnReason::Dispenser {
+        CreatureSpawnReason::DispenseEgg
+    } else {
+        CreatureSpawnReason::SpawnerEgg
+    };
+    let player = user.and_then(|user| world.get_player_by_uuid(user.gameprofile.id));
+    if !world.spawn_creature(mob.clone(), event_reason, player) {
+        return false;
+    }
+    if let Some(mob) = mob.get_mob() {
+        mob.play_ambient_sound();
+    }
+    true
 }
 
 impl ItemBehaviour for SpawnEggItem {
@@ -286,21 +307,13 @@ impl ItemBehaviour for SpawnEggItem {
                 f64::from(hit_pos.0.y),
                 f64::from(hit_pos.0.z) + 0.5,
             );
-            let spawn_yaw = wrap_degrees(world.random().next_f32() * 360.0) % 360.0;
-            let mob = from_type(entity_type, pos, &world, Uuid::new_v4());
-            mob.get_entity().set_rotation(spawn_yaw, 0.0);
-
-            prepare_egg_mob(
+            if !spawn_from_egg(
                 &stack,
-                &mob,
+                entity_type,
+                pos,
                 &world,
-                crate::entity::mob::spawn::EntitySpawnReason::SpawnItemUse,
+                EntitySpawnReason::SpawnItemUse,
                 Some(player),
-            );
-            if !world.spawn_creature(
-                mob,
-                CreatureSpawnReason::SpawnerEgg,
-                world.get_player_by_uuid(player.gameprofile.id),
             ) {
                 return BlockActionResult::Fail;
             }
@@ -399,24 +412,13 @@ impl ItemBehaviour for SpawnEggItem {
                 f64::from(spawn_block_pos.0.y),
                 f64::from(spawn_block_pos.0.z) + 0.5,
             );
-            let yaw = wrap_degrees(world.random().next_f32() * 360.0) % 360.0;
-
-            let mob = from_type(entity_type, pos, &world, Uuid::new_v4());
-
-            mob.get_entity().set_rotation(yaw, 0.0);
-
-            prepare_egg_mob(
+            if spawn_from_egg(
                 item,
-                &mob,
+                entity_type,
+                pos,
                 &world,
-                crate::entity::mob::spawn::EntitySpawnReason::SpawnItemUse,
+                EntitySpawnReason::SpawnItemUse,
                 Some(player),
-            );
-
-            if world.spawn_creature(
-                mob,
-                CreatureSpawnReason::SpawnerEgg,
-                world.get_player_by_uuid(player.gameprofile.id),
             ) {
                 item.decrement_unless_creative(player.gamemode.load(), 1);
                 world.emit_game_event(GameEvent::EntityPlace.name(), spawn_block_pos.to_f64());
@@ -457,8 +459,7 @@ impl ItemBehaviour for SpawnEggItem {
             {
                 return false;
             }
-            mob.get_entity()
-                .set_rotation(world.random().next_f32() * 360.0, 0.0);
+            mob.get_entity().set_rotation(0.0, 0.0);
             apply_entity_variant(item, mob.as_ref(), Some(player));
             if world.spawn_creature(
                 mob.clone(),

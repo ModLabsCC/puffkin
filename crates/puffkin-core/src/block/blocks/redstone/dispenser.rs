@@ -6,7 +6,6 @@ use puffkin_data::dispense_behavior::{
 use puffkin_util::random::RandomGenerator;
 use std::sync::Arc;
 use std::sync::Mutex;
-use uuid::Uuid;
 
 use crate::block::blocks::carved_pumpkin::can_spawn_golem;
 use crate::block::blocks::redstone::block_receives_redstone_power;
@@ -21,6 +20,7 @@ use crate::block::{
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
 use crate::entity::item::ItemEntity;
 use crate::entity::mob::Mob;
+use crate::entity::mob::spawn::EntitySpawnReason;
 use crate::entity::mob::sulfur_cube::{SulfurCubeEntity, is_swallowable_item};
 use crate::entity::passive::abstract_horse::try_equip_dispenser_chest;
 use crate::entity::passive::armadillo::{ArmadilloEntity, BRUSH_DURABILITY_COST};
@@ -36,7 +36,6 @@ use crate::entity::projectile::snowball::SnowballEntity;
 use crate::entity::projectile::splash_potion::SplashPotionEntity;
 use crate::entity::projectile::wind_charge::{WIND_CHARGE_GRAVITY, WindChargeEntity};
 use crate::entity::tnt::TNTEntity;
-use crate::entity::r#type::from_type;
 use crate::entity::vehicle::boat::BoatEntity;
 use crate::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
 use crate::entity::{Entity, EntityBase};
@@ -45,9 +44,8 @@ use crate::item::items::bone_meal::BoneMealItem;
 use crate::item::items::bucket::{dispense_filled_bucket_at, try_pickup_fluid_at};
 use crate::item::items::honeycomb::try_wax_block;
 use crate::item::items::ignite::ignition::Ignition;
-use crate::item::items::spawn_egg::prepare_egg_mob;
+use crate::item::items::spawn_egg::spawn_from_egg;
 use crate::plugin::api::events::block::block_shear_entity::BlockShearEntityEvent;
-use crate::plugin::api::events::entity::creature_spawn::CreatureSpawnReason;
 use crate::world::World;
 
 use crate::block::entities::dispenser::DispenserBlockEntity;
@@ -80,7 +78,6 @@ use puffkin_macros::puffkin_block;
 use puffkin_util::math::boundingbox::{BoundingBox, EntityDimensions};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::wrap_degrees;
 use puffkin_util::text::TextComponent;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
@@ -729,22 +726,14 @@ impl DispenserBlock {
 
         let spawn_pos = Self::target_position(ctx).to_f64();
 
-        let mob = from_type(entity_type, spawn_pos, ctx.world, Uuid::new_v4());
-        let yaw = wrap_degrees(ctx.world.random().next_f32() * 360.0) % 360.0;
-        mob.get_entity().set_rotation(yaw, 0.0);
-        // A dispenser has no acting player, matching vanilla's null `user` for this source.
-        prepare_egg_mob(
+        if !spawn_from_egg(
             item,
-            &mob,
+            entity_type,
+            spawn_pos,
             ctx.world,
-            crate::entity::mob::spawn::EntitySpawnReason::Dispenser,
+            EntitySpawnReason::Dispenser,
             None,
-        );
-
-        if !ctx
-            .world
-            .spawn_creature(mob, CreatureSpawnReason::DispenseEgg, None)
-        {
+        ) {
             return false;
         }
         item.decrement(1);
