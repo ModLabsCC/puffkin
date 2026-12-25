@@ -59,6 +59,18 @@ Vanilla defines observable behavior and outcomes, not a required internal algori
 
 If you couldn't check part of a port against vanilla, say which part in the PR.
 
+### Parity score
+
+Every new feature has to aim for a high parity score, and so does every change to existing gameplay. The score is the share of scenarios and vanilla code that match in [the parity report](tools/parity/README.md#the-parity-report). [PARITY.md](PARITY.md) has the current numbers.
+
+1. **Before you write code,** look up the vanilla classes you port in the report. It lists the scenarios that run them.
+2. **Run those scenarios** with `tools/parity/soulshale.py` on the starting commit and on your change. `run --details` shows the first difference of each one, `repeat` compares two builds.
+3. **Fix what differs.** Aim for a match in every tick on the "Everything" level, not only on "Gameplay". A scenario that matched before must still match.
+4. **No scenario runs the code?** Write one in Soulshale's format and record it on vanilla. Never take the expected values from Puffkin.
+5. **In the PR,** give the number of matching scenarios before and after, and name every one that still differs with the reason.
+
+Only leave out parity where Puffkin differs on purpose. Say so in the PR.
+
 ## Game data and constants
 
 Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `puffkin-data`, which is generated from the JSON in `assets/`. [tools/extractor](tools/extractor/README.md) writes the JSON from Mojang's official server jar, and the data packs come from the same jar. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
