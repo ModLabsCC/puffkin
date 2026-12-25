@@ -139,6 +139,8 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:loot_entity_context_and_nested_tables", loot_tables::test_loot_entity_context_and_nested_tables);
         register_test_function("puffkin:simulated_player_lifecycle", simulated_player::test_simulated_player_lifecycle);
         register_test_function("puffkin:simulated_player_actions", simulated_player::test_simulated_player_actions);
+        register_test_function("puffkin:player_finds_ground_by_itself", simulated_player::test_player_finds_ground_by_itself);
+        register_test_function("puffkin:fed_player_heals_nine_ticks_after_hit", simulated_player::test_fed_player_heals_nine_ticks_after_hit);
         register_test_function("puffkin:simulated_player_is_ephemeral", simulated_player::test_simulated_player_is_ephemeral);
         register_test_function("puffkin:simulated_player_slot_change_stops_item_use", simulated_player::test_simulated_player_slot_change_stops_item_use);
         register_test_function("puffkin:world_block_use_and_break", world_interaction::test_world_block_use_and_break);

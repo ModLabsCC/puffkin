@@ -128,12 +128,12 @@ mod tests {
             .await?;
         let player = spectator.player();
         player.set_camera_entity_id(tail_id);
-        player.tick(&server);
+        player.tick();
         assert_eq!(player.get_camera_entity_id(), tail_id);
         assert_eq!(player.position(), tail.get_entity().pos.load());
 
         world.remove_entity(dragon.as_ref());
-        player.tick(&server);
+        player.tick();
         assert_eq!(player.get_camera_entity_id(), player.entity_id());
         assert!(world.get_entity_or_part(tail_id).is_none());
         assert!(world.get_entities_at_box(&tip).is_empty());

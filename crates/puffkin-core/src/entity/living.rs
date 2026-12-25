@@ -37,6 +37,7 @@ use crate::entity::combat::{
 };
 use crate::entity::mob::neutral::find_by_uuid;
 use crate::entity::mob::{Mob, equipment::DEFAULT_EQUIPMENT_DROP_CHANCE};
+use crate::entity::player::Player;
 use crate::entity::player::statistics::{CustomStatistic, StatisticCategory};
 use crate::server::Server;
 use crate::world::loot::LootContextParameters;
@@ -2409,8 +2410,8 @@ impl LivingEntity {
         }
     }
 
-    /// Vanilla `LivingEntity.travel`, without gliding yet. Returns the horizontal friction.
-    fn travel(&self, caller: &dyn EntityBase) -> f64 {
+    /// Vanilla `LivingEntity.travel`. Returns the horizontal friction.
+    pub(crate) fn travel(&self, caller: &dyn EntityBase) -> f64 {
         let should_swim_in_fluids = caller.get_player().is_none_or(|player| !player.is_flying());
         let touching_water = self.entity.touching_water.load(SeqCst);
         let can_stand_on_fluid = || {
@@ -2421,9 +2422,73 @@ impl LivingEntity {
         };
         if self.entity.is_in_liquid() && should_swim_in_fluids && !can_stand_on_fluid() {
             self.travel_in_fluid(caller, touching_water)
+        } else if self.entity.is_fall_flying()
+            && let Some(player) = caller.get_player()
+        {
+            self.travel_fall_flying(player)
         } else {
             self.travel_in_air(caller)
         }
+    }
+
+    /// Vanilla `LivingEntity.travelFallFlying`. Returns the horizontal friction.
+    fn travel_fall_flying(&self, player: &Player) -> f64 {
+        const DRAG: f64 = 0.99f32 as f64;
+        const VERTICAL_DRAG: f64 = 0.98f32 as f64;
+
+        if EntityBase::on_climbable(player) {
+            let friction = self.travel_in_air(player);
+            if player.glide_stop_allowed() {
+                self.entity.set_fall_flying(false);
+            }
+            return friction;
+        }
+        let last_movement = self.entity.velocity.load();
+        self.entity.velocity.store(
+            self.update_fall_flying_movement(player, last_movement)
+                .multiply(DRAG, VERTICAL_DRAG, DRAG),
+        );
+        self.make_move(player);
+        if self.entity.horizontal_collision.load(SeqCst) {
+            player.handle_fall_flying_collision(
+                last_movement.horizontal_length(),
+                self.entity.velocity.load().horizontal_length(),
+            );
+        }
+        DRAG
+    }
+
+    /// Vanilla `updateFallFlyingMovement` before its drag.
+    fn update_fall_flying_movement(
+        &self,
+        player: &Player,
+        mut movement: Vector3<f64>,
+    ) -> Vector3<f64> {
+        let pitch = self.entity.pitch.load();
+        let look = Vector3::rotation_vector(f64::from(pitch), f64::from(self.entity.yaw.load()));
+        let lean_angle = f64::from(pitch.to_radians());
+        let look_length = look.horizontal_length();
+        let move_length = movement.horizontal_length();
+        let lift_force = lean_angle.cos().powi(2);
+        movement.y += self.get_effective_gravity(player) * lift_force.mul_add(0.75, -1.0);
+        if look_length <= 0.0 {
+            return movement;
+        }
+        if movement.y < 0.0 {
+            let convert = movement.y * -0.1 * lift_force;
+            movement.x += look.x * convert / look_length;
+            movement.y += convert;
+            movement.z += look.z * convert / look_length;
+        }
+        if lean_angle < 0.0 {
+            let convert = move_length * -lean_angle.sin() * 0.04;
+            movement.x -= look.x * convert / look_length;
+            movement.y += convert * 3.2;
+            movement.z -= look.z * convert / look_length;
+        }
+        movement.x += (look.x / look_length * move_length - movement.x) * 0.1;
+        movement.z += (look.z / look_length * move_length - movement.z) * 0.1;
+        movement
     }
 
     pub(crate) fn compute_modified_friction(friction: f32, modifier: f32) -> f64 {
@@ -2691,38 +2756,7 @@ impl LivingEntity {
     }
 
     pub(crate) fn make_move(&self, caller: &dyn EntityBase) {
-        if self.entity.entity_type == &EntityType::PLAYER {
-            // The client owns the position, only the landing of `move` applies
-            let mut velo = self.entity.velocity.load();
-            if self.entity.on_ground.load(Relaxed) && velo.y < 0.0 {
-                velo.y = 0.0;
-            }
-            // Vanilla `restituteMovementAfterCollisions`: a wall stops or bounces that axis
-            let moved = if velo.horizontal_length_squared() > 0.0 {
-                self.entity.collide(velo, caller).movement
-            } else {
-                velo
-            };
-            let x_hit = (velo.x - moved.x).abs() >= 1.0e-5;
-            let z_hit = (velo.z - moved.z).abs() >= 1.0e-5;
-            if x_hit || z_hit {
-                let bounce = if caller.is_suppressing_bounce() {
-                    0.0
-                } else {
-                    -super::bouncy::entity_bounciness(caller)
-                };
-                if x_hit {
-                    velo.x *= bounce;
-                }
-                if z_hit {
-                    velo.z *= bounce;
-                }
-            }
-            self.entity.velocity.store(velo);
-        } else {
-            self.entity.move_entity(caller, self.entity.velocity.load());
-        }
-
+        self.entity.move_entity(caller, self.entity.velocity.load());
         self.check_climbing(caller);
     }
 
@@ -5242,22 +5276,9 @@ impl EntityBase for LivingEntity {
         } else if is_alive {
             // Vanilla `aiStep`: tiny leftovers stop before travel
             self.entity.check_zero_velo();
-            // Vanilla server `travel` for a player, which has no input. Unsent knockback
-            // goes out undecayed.
-            if !self.entity.sync_velocity.load(Ordering::SeqCst) {
-                let old_y = self.entity.velocity.load().y;
-                let friction = self.travel(caller);
-                let player = caller.get_player();
-                if let Some(player) = player {
-                    player.tick_push_residual(friction);
-                }
-                // Vanilla `Player.travel` while flying keeps 0.6 of the old vertical speed
-                if player.is_some_and(super::player::Player::is_flying) {
-                    let velo = self.entity.velocity.load();
-                    self.entity
-                        .velocity
-                        .store(Vector3::new(velo.x, old_y * 0.6, velo.z));
-                }
+            if let Some(player) = caller.get_player() {
+                player.tick_fall_flying();
+                player.travel();
             }
 
             self.entity.apply_effects_from_blocks(caller);
@@ -5412,7 +5433,8 @@ impl EntityBase for LivingEntity {
             }
         }
 
-        if self.hurt_cooldown.load(Relaxed) > 0 {
+        // Players count it down in `Player::tick`.
+        if caller.get_player().is_none() && self.hurt_cooldown.load(Relaxed) > 0 {
             self.hurt_cooldown.fetch_sub(1, Relaxed);
         }
 
@@ -6317,7 +6339,7 @@ mod tests {
         let stack = ItemStack::new(2, &Item::GLOW_BERRIES);
         player.inventory.set_held_item(stack.clone());
         player.living_entity.set_active_hand(Hand::Right, stack, 1);
-        player.tick(&server);
+        player.do_tick(&server);
 
         let held = player.inventory.held_item();
         assert_eq!(held.item.id, Item::GLOW_BERRIES.id);
@@ -6382,14 +6404,14 @@ mod tests {
         player
             .living_entity
             .set_active_hand(Hand::Left, berries.clone(), 1);
-        player.tick(&server);
+        player.do_tick(&server);
         assert_eq!(player.inventory.held_item().item_count, 2);
         assert_eq!(player.inventory.off_hand_item().item_count, 1);
 
         let horn = ItemStack::new(1, &Item::GOAT_HORN);
         player.inventory.set_held_item(horn.clone());
         player.living_entity.set_active_hand(Hand::Right, horn, 1);
-        player.tick(&server);
+        player.do_tick(&server);
         assert_eq!(player.inventory.held_item().item_count, 1);
 
         player.hunger_manager.level.store(10);
@@ -6399,7 +6421,7 @@ mod tests {
         player
             .inventory
             .set_held_item(ItemStack::new(2, &Item::STONE));
-        player.tick(&server);
+        player.do_tick(&server);
         let held = player.inventory.held_item();
         assert_eq!((held.item.id, held.item_count), (Item::STONE.id, 2));
         assert_eq!(player.hunger_manager.level.load(), 10);
@@ -6486,7 +6508,7 @@ mod tests {
         player.hunger_manager.level.store(10);
         player.inventory.set_held_item(fruit.clone());
         player.living_entity.set_active_hand(Hand::Right, fruit, 1);
-        player.tick(&server);
+        player.do_tick(&server);
         assert!(player.has_advancement(diet));
         assert!(player.inventory.held_item().is_empty());
         assert_eq!(player.hunger_manager.level.load(), 10);
@@ -6500,7 +6522,7 @@ mod tests {
         let apples = ItemStack::new(2, &Item::GOLDEN_APPLE);
         player.inventory.set_held_item(apples.clone());
         player.living_entity.set_active_hand(Hand::Right, apples, 1);
-        player.tick(&server);
+        player.do_tick(&server);
         assert!(player.inventory.held_item().is_empty());
 
         server.shutdown().await;
@@ -6564,7 +6586,7 @@ mod tests {
             .inventory
             .set_stack_in_hand(Hand::Left, honey.clone());
         player.living_entity.set_active_hand(Hand::Left, honey, 1);
-        player.tick(&server);
+        player.do_tick(&server);
         assert_eq!(player.inventory.held_item().item_count, 2);
         assert!(player.inventory.off_hand_item().is_empty());
 
@@ -6612,7 +6634,7 @@ mod tests {
         let blowback = Advancement::ADVENTURE_BLOWBACK;
         assert!(!player.has_advancement(blowback));
         player.add_experience_points(3);
-        player.tick(&server);
+        player.do_tick(&server);
         assert!(player.has_advancement(blowback));
         assert_eq!(
             (player.get_experience_level(), player.get_total_experience()),
@@ -7559,6 +7581,7 @@ mod fall_damage_tests {
 #[cfg(test)]
 mod player_wall_tests {
     use puffkin_data::attributes::Attributes;
+    use puffkin_data::dimension::Dimension;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::position::BlockPos;
     use puffkin_util::math::vector3::Vector3;
@@ -7566,14 +7589,15 @@ mod player_wall_tests {
 
     use super::LivingEntity;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::world;
+    use crate::entity::ai::test_support::{self, world};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn pushed_player_stops_at_a_wall() -> TestResult {
         let folder = tempfile::tempdir()?;
-        let world = world(&folder);
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
         world.level.loaded_chunks.insert(
             puffkin_util::math::vector2::Vector2::new(0, 0),
             puffkin_world::chunk::ChunkData::empty_sync(0, 0),
@@ -7583,33 +7607,31 @@ mod player_wall_tests {
             puffkin_data::Block::STONE.default_state.id,
             BlockFlags::SKIP_BLOCK_ADDED_CALLBACK | BlockFlags::UPDATE_KNOWN_SHAPE,
         );
-        let living = LivingEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::PLAYER,
-        ));
-        let position = living.entity.pos.load();
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Pushed")?;
+        let living = &player.living_entity;
+        let position = Vector3::new(0.5, 64.0, 0.5);
+        living.entity.set_pos(position);
 
         // Into the wall on x: that axis stops, z keeps going, the position stays the client's
         living.entity.velocity.store(Vector3::new(0.5, 0.0, 0.1));
-        living.make_move(&living);
+        living.make_move(player.as_ref());
         assert_eq!(living.entity.velocity.load(), Vector3::new(0.0, 0.0, 0.1));
         assert_eq!(living.entity.pos.load(), position);
 
         // Bounciness 0.5 sends half of it back, sneaking suppresses that
         living.set_attribute_base(&Attributes::BOUNCINESS, 0.5);
         living.entity.velocity.store(Vector3::new(0.5, 0.0, 0.0));
-        living.make_move(&living);
+        living.make_move(player.as_ref());
         assert_eq!(living.entity.velocity.load().x, -0.25);
         living
             .entity
             .sneaking
             .store(true, std::sync::atomic::Ordering::Relaxed);
         living.entity.velocity.store(Vector3::new(0.5, 0.0, 0.0));
-        living.make_move(&living);
+        living.make_move(player.as_ref());
         assert_eq!(living.entity.velocity.load().x, 0.0);
 
-        world.level.shutdown().await;
+        server.shutdown().await;
         Ok(())
     }
 

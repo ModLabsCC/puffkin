@@ -2050,7 +2050,7 @@ mod tests {
         server
             .plugin_manager
             .register_blocking(handler.clone(), EventPriority::Normal, None);
-        player.tick(&server);
+        player.do_tick(&server);
 
         let deadline = Duration::from_secs(3);
         for pos in [center, next] {

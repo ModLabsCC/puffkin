@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "function": "puffkin:fed_player_heals_nine_ticks_after_hit",
+  "max_ticks": 60,
+  "setup_ticks": 0
+}

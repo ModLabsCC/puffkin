@@ -1163,7 +1163,7 @@ async fn busy_advancements_preserve_blowback_on_tick_or_disconnect()
             saved.load()?;
             assert!(saved.progress.get_mut_or_start_progress(blowback).is_done());
         } else {
-            player.tick(&server);
+            player.do_tick(&server);
         }
         assert!(player.pending_kills.try_read()?.is_empty());
         assert!(player.has_advancement(blowback));
