@@ -6,12 +6,16 @@ use crate::entity::mob::equipment::equip_on_target;
 use crate::entity::player::Player;
 use crate::item::items::dye::DyeItem;
 use crate::item::items::glowing_ink_sac::GlowingInkSacItem;
+use crate::item::items::goat_horn::GoatHornItem;
 use crate::item::items::honeycomb::HoneyCombItem;
 use crate::item::items::ink_sac::InkSacItem;
+use crate::item::items::knowledge_book::KnowledgeBookItem;
+use crate::item::items::spear::SpearItem;
 use crate::server::Server;
 use crate::world::World;
 use puffkin_data::Block;
 use puffkin_data::BlockDirection;
+use puffkin_data::data_component_impl::{InstrumentImpl, KineticWeaponImpl, RecipesImpl};
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_util::Hand;
@@ -75,9 +79,9 @@ impl ItemRegistry {
         self.sign_applicator(item).is_none() || !target().has_tag(&tag::Block::MINECRAFT_ALL_SIGNS)
     }
 
-    pub fn on_use(&self, stack: &ItemStack, player: &Player, hand: Hand) {
+    pub fn on_use(&self, stack: &ItemStack, player: &Player, hand: Hand) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.on_use_with_rotation(stack, player, yaw, pitch, hand);
+        self.on_use_with_rotation(stack, player, yaw, pitch, hand)
     }
 
     pub fn on_use_with_rotation(
@@ -87,7 +91,7 @@ impl ItemRegistry {
         yaw: f32,
         pitch: f32,
         hand: Hand,
-    ) {
+    ) -> BlockActionResult {
         let item = stack.item;
         let cooldown = stack.get_use_cooldown();
         let cooldown_group = cooldown
@@ -95,36 +99,35 @@ impl ItemRegistry {
             .unwrap_or_else(|| item.registry_key.to_string());
 
         if player.is_on_cooldown(&cooldown_group) {
-            return;
+            return BlockActionResult::Pass;
         }
 
-        if let Some(puffkin_item) = self.get_puffkin_item(item.id) {
-            puffkin_item.normal_use_with_hand(item, player, yaw, pitch, hand);
-        } else if stack
-            .get_data_component::<puffkin_data::data_component_impl::KineticWeaponImpl>()
-            .is_some()
-        {
-            crate::item::items::spear::SpearItem
-                .normal_use_with_hand(item, player, yaw, pitch, hand);
-        } else if stack
-            .get_data_component::<puffkin_data::data_component_impl::InstrumentImpl>()
-            .is_some()
-        {
-            crate::item::items::goat_horn::GoatHornItem
-                .normal_use_with_hand(item, player, yaw, pitch, hand);
-        } else if stack
-            .get_data_component::<puffkin_data::data_component_impl::RecipesImpl>()
-            .is_some()
-        {
-            crate::item::items::knowledge_book::KnowledgeBookItem
-                .normal_use_with_hand(item, player, yaw, pitch, hand);
-        }
+        let result = self
+            .get_puffkin_item(item.id)
+            .map(AsRef::as_ref)
+            .or_else(|| Self::behaviour_of_components(stack))
+            .map_or(BlockActionResult::Pass, |behaviour| {
+                behaviour.normal_use_with_hand(item, player, yaw, pitch, hand)
+            });
 
         if let Some(cooldown) = cooldown
             && self.get_use_duration(item.id).is_none()
             && stack.get_max_use_time() == 0
         {
             player.start_cooldown(cooldown_group, (cooldown.seconds * 20.0) as i32);
+        }
+        result
+    }
+
+    fn behaviour_of_components(stack: &ItemStack) -> Option<&'static dyn ItemBehaviour> {
+        if stack.get_data_component::<KineticWeaponImpl>().is_some() {
+            Some(&SpearItem)
+        } else if stack.get_data_component::<InstrumentImpl>().is_some() {
+            Some(&GoatHornItem)
+        } else if stack.get_data_component::<RecipesImpl>().is_some() {
+            Some(&KnowledgeBookItem)
+        } else {
+            None
         }
     }
 

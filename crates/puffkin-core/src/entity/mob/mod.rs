@@ -45,6 +45,7 @@ use puffkin_data::tracked_data;
 use puffkin_data::{Block, BlockId, BlockState};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::Difficulty;
+use puffkin_util::Hand;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
@@ -1454,6 +1455,15 @@ impl MobEntity {
             .load()
             .get_light_level_dependent_magic_value(&entity.get_eye_pos().to_block_pos())
             >= DAYLIGHT_BRIGHTNESS
+    }
+
+    /// Vanilla `swingForAttack`, always with the main hand.
+    pub fn swing_for_attack(&self) {
+        let animation = self
+            .living_entity
+            .held_item_from_equipment()
+            .get_swing_animation();
+        self.living_entity.swing(Hand::Right, &animation, false);
     }
 
     fn transfer_player_leashes(&self, player: &Arc<Player>, can_be_leashed: bool) -> bool {

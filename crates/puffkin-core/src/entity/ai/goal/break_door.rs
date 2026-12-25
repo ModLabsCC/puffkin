@@ -127,7 +127,7 @@ impl Goal for BreakDoorGoal {
                 self.door_interact_goal.door_pos,
                 0,
             );
-            mob.get_mob_entity().living_entity.swing_hand();
+            mob.get_mob_entity().swing_for_attack();
         }
 
         self.break_time += 1;

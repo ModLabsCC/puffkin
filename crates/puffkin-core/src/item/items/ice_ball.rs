@@ -1,6 +1,7 @@
 use rand::{RngExt, rng};
 use std::sync::Arc;
 
+use crate::block::registry::BlockActionResult;
 use crate::entity::Entity;
 use crate::entity::EntityBase;
 use crate::entity::player::Player;
@@ -23,9 +24,9 @@ const PROJECTILE_SHOOT_POWER: f32 = 1.5;
 const THROW_SOUND_VOLUME: f32 = 0.5;
 
 impl ItemBehaviour for IceBallItem {
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, puffkin_util::Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, puffkin_util::Hand::Right)
     }
 
     fn normal_use_with_hand(
@@ -35,13 +36,13 @@ impl ItemBehaviour for IceBallItem {
         yaw: f32,
         pitch: f32,
         hand: puffkin_util::Hand,
-    ) {
+    ) -> BlockActionResult {
         let mut stack = match hand {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
         if stack.is_empty() || stack.item.id != Item::ICE_BALL.id {
-            return;
+            return BlockActionResult::Pass;
         }
 
         let position = player.position();
@@ -75,6 +76,7 @@ impl ItemBehaviour for IceBallItem {
                 .set_stack_in_hand(puffkin_util::Hand::Left, stack),
         }
         player.increment_stat(StatisticCategory::Used, i32::from(item_id), 1);
+        BlockActionResult::Success
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

@@ -16,7 +16,7 @@ fn perform(world: &Arc<World>, mob: &dyn Mob, target: &dyn EntityBase) {
     };
     // Validation at effect entry is handled by the dispatcher. The swing packet
     // can synchronously call plugins, so validate both participants after it.
-    mob.get_mob_entity().living_entity.swing_hand();
+    mob.get_mob_entity().swing_for_attack();
     if still_present()
         && mob.do_hurt_target(target)
         && !attacker.is_removed()

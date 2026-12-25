@@ -23,6 +23,7 @@ impl JavaClient {
         self.update_sequence(use_item.sequence.0);
 
         let mut item_in_hand = inventory.get_stack_in_hand(hand);
+        let swing_animation = item_in_hand.get_interact_animation();
 
         let mut consume_event =
             crate::plugin::api::events::player::player_item_consume::PlayerItemConsumeEvent::new(
@@ -78,20 +79,27 @@ impl JavaClient {
         } else {
             player.rotation()
         };
-        Self::prepare_hand_item_for_use(player, hand, &mut item_in_hand);
+        let prepared = Self::prepare_hand_item_for_use(player, hand, &mut item_in_hand);
 
         send_cancellable_blocking! {{
             server;
             event;
             'after: {
-                server
+                let used = server
                     .item_registry
                     .on_use_with_rotation(&stack_for_use, player, use_yaw, use_pitch, hand);
+                let result = if prepared.consumes_action() { &prepared } else { &used };
+                player.swing_after_use(hand, &swing_animation, result);
             }
         }}
     }
 
-    fn prepare_hand_item_for_use(player: &Arc<Player>, hand: Hand, held: &mut ItemStack) {
+    /// The part of vanilla `Item.use` that depends on components instead of the item.
+    fn prepare_hand_item_for_use(
+        player: &Arc<Player>,
+        hand: Hand,
+        held: &mut ItemStack,
+    ) -> BlockActionResult {
         let inventory = player.inventory();
 
         let group = held
@@ -99,9 +107,10 @@ impl JavaClient {
             .and_then(|c| c.cooldown_group.clone())
             .unwrap_or_else(|| held.item.registry_key.to_string());
         if player.is_on_cooldown(&group) {
-            return;
+            return BlockActionResult::Pass;
         }
 
+        let mut result = BlockActionResult::Pass;
         if held.get_data_component::<ConsumableImpl>().is_some()
             || held.get_data_component::<BlocksAttacksImpl>().is_some()
             || held
@@ -116,11 +125,13 @@ impl JavaClient {
                         held.clone(),
                         held.get_max_use_time(),
                     );
+                    result = BlockActionResult::Consume;
                 }
             } else {
                 player
                     .living_entity
                     .set_active_hand(hand, held.clone(), held.get_max_use_time());
+                result = BlockActionResult::Consume;
             }
         }
         let equipment_slot = held
@@ -147,7 +158,7 @@ impl JavaClient {
             if (current_equipped.has_prevent_armor_change() && gamemode != GameMode::Creative)
                 || current_equipped.are_items_and_components_equal(held)
             {
-                return;
+                return result;
             }
 
             let equipped = if held.item_count <= 1 {
@@ -181,6 +192,8 @@ impl JavaClient {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .send_content_updates();
+            result = BlockActionResult::Success;
         }
+        result
     }
 }

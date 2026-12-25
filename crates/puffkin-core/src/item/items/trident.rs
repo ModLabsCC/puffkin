@@ -2,6 +2,7 @@ use std::any::Any;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use crate::block::registry::BlockActionResult;
 use crate::enchantment::EnchantmentHelper;
 use crate::entity::player::Player;
 use crate::entity::projectile::arrow::ArrowPickup;
@@ -155,20 +156,21 @@ impl ItemBehaviour for TridentItem {
         _yaw: f32,
         _pitch: f32,
         hand: Hand,
-    ) {
+    ) -> BlockActionResult {
         let stack = player.inventory().get_stack_in_hand(hand);
         if stack.next_damage_will_break() {
-            return;
+            return BlockActionResult::Fail;
         }
         if EnchantmentHelper::modify_trident_spin_attack_strength(&stack, 0.0) > 0.0
             && !player.get_entity().is_in_water_or_rain()
         {
-            return;
+            return BlockActionResult::Fail;
         }
 
         player
             .living_entity
             .set_active_hand(hand, stack, Self::USE_DURATION);
+        BlockActionResult::Consume
     }
 
     fn on_stopped_using(&self, _stack: &ItemStack, player: &Player) {

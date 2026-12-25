@@ -2,6 +2,7 @@ use std::any::Any;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use crate::block::registry::BlockActionResult;
 use crate::enchantment::helper::EnchantmentHelper;
 use crate::entity::Entity;
 use crate::entity::player::Player;
@@ -137,9 +138,9 @@ impl ItemMetadata for FishingRodItem {
 }
 
 impl ItemBehaviour for FishingRodItem {
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right)
     }
 
     fn normal_use_with_hand(
@@ -149,7 +150,7 @@ impl ItemBehaviour for FishingRodItem {
         yaw: f32,
         pitch: f32,
         hand: Hand,
-    ) {
+    ) -> BlockActionResult {
         let bobber_id = player.fishing_bobber.load(Ordering::Relaxed);
         if bobber_id == -1 {
             Self::cast(player, yaw, pitch, hand);
@@ -157,6 +158,7 @@ impl ItemBehaviour for FishingRodItem {
             let rod = player.inventory().get_stack_in_hand(hand);
             Self::reel_in(player, bobber_id, &rod, hand);
         }
+        BlockActionResult::Success
     }
 
     fn as_any(&self) -> &dyn Any {

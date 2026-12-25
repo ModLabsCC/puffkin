@@ -300,7 +300,11 @@ impl AllayEntity {
         } else if !self.sample().is_empty() && hand == Hand::Right && stack.is_empty() {
             let sample = self.sample();
             self.set_sample(ItemStack::EMPTY.clone());
-            self.mob_entity.living_entity.swing_hand();
+            self.mob_entity.living_entity.swing(
+                Hand::Right,
+                &stack.get_interact_animation(),
+                false,
+            );
             let stored = std::mem::replace(
                 &mut *self
                     .inventory

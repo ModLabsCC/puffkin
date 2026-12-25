@@ -1,6 +1,7 @@
 use super::{AccessorExt, in_active_context, run_blocking};
 use crate::LockIgnorePoison;
 use crate::RequireServer;
+use puffkin_data::data_component_impl::SwingAnimationImpl;
 
 use crate::forms::FormsHostStateExt;
 use puffkin_protocol::bedrock::client::PackIdVersion;
@@ -3379,7 +3380,9 @@ impl puffkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
         let player = accessor.get_res(&player)?;
         let internal_hand = from_wasm_hand(hand);
         run_blocking(accessor, move || {
-            player.swing_hand(internal_hand, true);
+            player
+                .living_entity
+                .swing(internal_hand, &SwingAnimationImpl::DEFAULT, true);
         })
         .await
     }

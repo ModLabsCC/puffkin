@@ -1,5 +1,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::entity::interaction::InteractionEntity;
 
 impl JavaClient {
     #[expect(clippy::too_many_lines)]
@@ -132,6 +133,17 @@ impl JavaClient {
                                 interacted = server
                                     .item_registry
                                     .use_on_entity(&mut stack, player, event.target.clone());
+                            }
+                            // TODO: vanilla also tells the player's own client to swing when it
+                            // could not predict the result, and some interactions don't swing.
+                            if interacted
+                                && !event.target.cast_any().is::<InteractionEntity>()
+                            {
+                                player.swing_after_use(
+                                    hand,
+                                    &before.get_interact_animation(),
+                                    &BlockActionResult::Success,
+                                );
                             }
                             if interacted || !stack.are_equal(&before) {
                                 player.trigger_interacted_with_entity(

@@ -170,9 +170,7 @@ impl JavaClient {
                 }
                 sync_used_hand_item(player, hand, slot_index, &before, &item);
 
-                if matches!(result, BlockActionResult::SuccessServer) {
-                    player.swing_hand(hand, true);
-                }
+                player.swing_after_use(hand, &before.get_interact_animation(), &result);
                 return Ok(());
             }
             // a block event may have moved the player
@@ -220,7 +218,12 @@ impl JavaClient {
             }
         }
 
-        if defer_item_stat && (should_try_decrement || item_result.consumes_action()) {
+        let item_result = if should_try_decrement {
+            BlockActionResult::Success
+        } else {
+            item_result
+        };
+        if defer_item_stat && item_result.consumes_action() {
             crate::item::record_item_use(player, before.item);
         }
 
@@ -233,9 +236,7 @@ impl JavaClient {
             trigger_item_used_on_block_advancement(player, &world, &position, block, &before);
         }
 
-        if matches!(item_result, BlockActionResult::SuccessServer) {
-            player.swing_hand(hand, true);
-        }
+        player.swing_after_use(hand, &before.get_interact_animation(), &item_result);
 
         sync_used_hand_item(player, hand, slot_index, &before, &item);
 

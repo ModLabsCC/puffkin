@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use crate::block::registry::BlockActionResult;
 use crate::{
     block::fluid::place_source_water,
     entity::{EntityBase, player::Player, r#type::from_type},
@@ -690,16 +691,29 @@ pub(crate) fn dispense_filled_bucket_at(
 }
 
 impl ItemBehaviour for EmptyBucketItem {
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right)
     }
 
-    fn normal_use_with_rotation(&self, item: &Item, player: &Player, yaw: f32, pitch: f32) {
-        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right);
+    fn normal_use_with_rotation(
+        &self,
+        item: &Item,
+        player: &Player,
+        yaw: f32,
+        pitch: f32,
+    ) -> BlockActionResult {
+        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right)
     }
 
-    fn normal_use_with_hand(&self, item: &Item, player: &Player, yaw: f32, pitch: f32, hand: Hand) {
+    fn normal_use_with_hand(
+        &self,
+        item: &Item,
+        player: &Player,
+        yaw: f32,
+        pitch: f32,
+        hand: Hand,
+    ) -> BlockActionResult {
         let world = player.world();
         let (start_pos, end_pos) = self.get_start_and_end_pos_with_rotation(player, yaw, pitch);
 
@@ -710,17 +724,17 @@ impl ItemBehaviour for EmptyBucketItem {
             puffkin_world::clip::ClipFluid::SourceOnly,
         ));
         if hit.is_miss {
-            return;
+            return BlockActionResult::Pass;
         }
 
         let block_pos = hit.block_pos;
         let Some((pickup, target_state_id)) = identify_fluid_pickup(&world, block_pos) else {
-            return;
+            return BlockActionResult::Fail;
         };
         if world.is_in_spawn_protection(player, &block_pos) {
             player.sync_block_state(&world, block_pos);
             resync_bucket_hand(player, hand);
-            return;
+            return BlockActionResult::Fail;
         }
         let filled_item = pickup.item();
 
@@ -737,14 +751,14 @@ impl ItemBehaviour for EmptyBucketItem {
             event = server.plugin_manager.fire_blocking(&server, event);
             if event.cancelled || !Arc::ptr_eq(&player.world(), &world) {
                 resync_bucket_hand(player, hand);
-                return;
+                return BlockActionResult::Fail;
             }
         }
 
         let Some(filled_item) = remove_fluid_pickup(&world, block_pos, pickup, target_state_id)
         else {
             resync_bucket_hand(player, hand);
-            return;
+            return BlockActionResult::Fail;
         };
 
         world.play_sound(
@@ -756,6 +770,7 @@ impl ItemBehaviour for EmptyBucketItem {
         player.increment_stat(StatisticCategory::Used, i32::from(item.id), 1);
 
         give_player_bucket_item(player, hand, filled_item);
+        BlockActionResult::Success
     }
 
     fn use_on_entity(
@@ -787,16 +802,29 @@ impl ItemBehaviour for EmptyBucketItem {
 }
 
 impl ItemBehaviour for FilledBucketItem {
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right)
     }
 
-    fn normal_use_with_rotation(&self, item: &Item, player: &Player, yaw: f32, pitch: f32) {
-        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right);
+    fn normal_use_with_rotation(
+        &self,
+        item: &Item,
+        player: &Player,
+        yaw: f32,
+        pitch: f32,
+    ) -> BlockActionResult {
+        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right)
     }
 
-    fn normal_use_with_hand(&self, item: &Item, player: &Player, yaw: f32, pitch: f32, hand: Hand) {
+    fn normal_use_with_hand(
+        &self,
+        item: &Item,
+        player: &Player,
+        yaw: f32,
+        pitch: f32,
+        hand: Hand,
+    ) -> BlockActionResult {
         let world = player.world();
         let (start_pos, end_pos) = self.get_start_and_end_pos_with_rotation(player, yaw, pitch);
         let hit = world.clip(&puffkin_world::clip::ClipContext::new(
@@ -806,13 +834,13 @@ impl ItemBehaviour for FilledBucketItem {
             puffkin_world::clip::ClipFluid::None,
         ));
         if hit.is_miss {
-            return;
+            return BlockActionResult::Pass;
         }
 
         let pos = hit.block_pos;
         if world.is_in_spawn_protection(player, &pos) {
             resync_bucket_hand(player, hand);
-            return;
+            return BlockActionResult::Fail;
         }
         let direction = hit.direction;
         let is_sneaking = player.get_entity().is_sneaking();
@@ -822,7 +850,7 @@ impl ItemBehaviour for FilledBucketItem {
         else {
             // The client may already show the empty bucket.
             resync_bucket_hand(player, hand);
-            return;
+            return BlockActionResult::Fail;
         };
 
         let bucket_stack = player.inventory.get_stack_in_hand(hand);
@@ -840,6 +868,7 @@ impl ItemBehaviour for FilledBucketItem {
             );
             player.inventory.set_stack_in_hand(hand, updated_stack);
         }
+        BlockActionResult::Success
     }
 
     fn use_on_entity(
@@ -878,8 +907,9 @@ impl ItemBehaviour for FilledBucketItem {
 }
 
 impl ItemBehaviour for MilkBucketItem {
-    fn normal_use(&self, _item: &Item, _player: &Player) {
+    fn normal_use(&self, _item: &Item, _player: &Player) -> BlockActionResult {
         // Drinking is handled by the consumable flow in the server (active hand + consumption tick).
+        BlockActionResult::Pass
     }
 
     fn get_use_duration(&self) -> i32 {

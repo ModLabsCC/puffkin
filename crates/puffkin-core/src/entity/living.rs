@@ -1,5 +1,7 @@
+use crate::entity::swing::SwingState;
 use crate::plugin::api::events::entity::entity_death::EntityDeathEvent;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
+use puffkin_data::data_component_impl::SwingAnimationImpl;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::particle::Particle;
 use puffkin_data::potion::Effect;
@@ -101,6 +103,7 @@ pub struct LivingEntity {
     remove_arrow_time: AtomicI32,
     stinger_count: AtomicI32,
     remove_stinger_time: AtomicI32,
+    swing_state: std::sync::Mutex<SwingState>,
     /// Stores the amount of damage the entity last received.
     pub last_damage_taken: AtomicCell<f32>,
     /// The current health level of the entity.
@@ -540,6 +543,7 @@ impl LivingEntity {
             remove_arrow_time: AtomicI32::new(0),
             stinger_count: AtomicI32::new(0),
             remove_stinger_time: AtomicI32::new(0),
+            swing_state: std::sync::Mutex::new(SwingState::default()),
             last_damage_taken: AtomicCell::new(0.0),
             absorption: AtomicCell::new(0.0),
             death_time: AtomicU8::new(0),
@@ -2203,37 +2207,61 @@ impl LivingEntity {
         }
     }
 
-    pub fn swing_hand(&self) {
-        let world = self.entity.world.load();
-        let entity_id = self.entity_id();
-
-        let je_packet =
-            puffkin_protocol::java::client::play::CSwingArm::new(entity_id.into(), false);
-        let be_packet = puffkin_protocol::bedrock::server::animate::SAnimate {
-            action: puffkin_protocol::bedrock::server::animate::AnimateAction::SwingArm,
-            target_actor_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(entity_id as u64),
-            data: 0.0,
-            swing_source: None,
-            hand: 0,
-        };
-
-        world.broadcast_editioned(&je_packet, &be_packet);
+    /// Vanilla `MobEffectUtil.getDigSpeedAmplification`, `None` without `hasDigSpeed`.
+    pub(crate) fn dig_speed_amplification(&self) -> Option<u8> {
+        [&StatusEffect::HASTE, &StatusEffect::CONDUIT_POWER]
+            .into_iter()
+            .filter_map(|effect| self.get_effect(effect))
+            .map(|effect| effect.amplifier)
+            .max()
     }
 
-    pub fn swing_off_hand(&self) {
-        let world = self.entity.world.load();
-        let entity_id = self.entity_id();
+    fn modified_swing_duration(&self, duration: i32) -> i32 {
+        self.dig_speed_amplification().map_or_else(
+            || {
+                self.get_effect(&StatusEffect::MINING_FATIGUE)
+                    .map_or(duration, |fatigue| {
+                        duration + (1 + i32::from(fatigue.amplifier)) * 2
+                    })
+            },
+            |amplifier| duration - (1 + i32::from(amplifier)),
+        )
+    }
 
-        let je_packet = CSwingArm::new(entity_id.into(), true);
+    /// Vanilla `LivingEntity.swing`. Returns whether the swing started: one that is still in its
+    /// first half keeps going.
+    pub fn swing(&self, hand: Hand, animation: &SwingAnimationImpl, send_to_self: bool) -> bool {
+        if !self
+            .swing_state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .start_if_able(self.modified_swing_duration(animation.duration))
+        {
+            return false;
+        }
+
+        let entity_id = self.entity_id();
+        let off_hand = hand == Hand::Left;
+        let je_packet = CSwingArm::new(entity_id.into(), off_hand);
         let be_packet = puffkin_protocol::bedrock::server::animate::SAnimate {
             action: puffkin_protocol::bedrock::server::animate::AnimateAction::SwingArm,
             target_actor_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(entity_id as u64),
             data: 0.0,
             swing_source: None,
-            hand: 1,
+            hand: u8::from(off_hand),
         };
 
-        world.broadcast_editioned(&je_packet, &be_packet);
+        let world = self.entity.world.load();
+        if send_to_self {
+            world.broadcast_editioned(&je_packet, &be_packet);
+        } else {
+            world.broadcast_packet_except_editioned(
+                &[self.entity.entity_uuid],
+                &je_packet,
+                &be_packet,
+            );
+        }
+        true
     }
 
     fn tick_movement(&self, caller: &dyn EntityBase) {
@@ -5218,6 +5246,11 @@ impl EntityBase for LivingEntity {
         // Vanilla `LivingEntity.onAttributeUpdated(SCALE)`: resize when the attribute moves.
         self.update_scale();
 
+        self.swing_state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .tick();
+
         let pre_tick_pos = self.entity.last_pos.load();
         self.entity.tick(caller, server);
         // Vanilla `LivingEntity.isInWall`: sleeping entities are never in a wall.
@@ -7966,7 +7999,7 @@ mod equipment_enchantment_tests {
             uuid::Uuid::new_v4(),
         );
         player
-            .last_attacked_ticks
+            .attack_strength_ticker
             .store(40, std::sync::atomic::Ordering::Relaxed);
         player.set_sprinting(true);
         player.attack(&target);

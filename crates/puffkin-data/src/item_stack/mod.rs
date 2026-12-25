@@ -3,9 +3,9 @@ use crate::data_component::DataComponent;
 use crate::data_component_impl::{
     BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
     DataComponentImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, IDSet,
-    MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity, RarityImpl,
-    StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl, UseCooldownImpl, get,
-    get_mut, read_data,
+    InteractAnimationImpl, MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity,
+    RarityImpl, StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl,
+    UseCooldownImpl, get, get_mut, read_data,
 };
 
 use crate::item::Item;
@@ -713,6 +713,18 @@ impl ItemStack {
         self.get_data_component::<SwingAnimationImpl>()
             .copied()
             .unwrap_or(SwingAnimationImpl::DEFAULT)
+    }
+
+    /// The swing when this item is used, not when it attacks.
+    #[must_use]
+    pub fn get_interact_animation(&self) -> SwingAnimationImpl {
+        self.get_data_component::<InteractAnimationImpl>().map_or(
+            SwingAnimationImpl::DEFAULT,
+            |animation| SwingAnimationImpl {
+                animation_type: animation.animation_type,
+                duration: animation.duration,
+            },
+        )
     }
 
     #[must_use]

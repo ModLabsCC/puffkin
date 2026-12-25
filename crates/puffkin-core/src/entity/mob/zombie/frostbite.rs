@@ -212,7 +212,7 @@ impl RangedAttackMob for FrostbiteEntity {
             1.0,
             0.4 / (rand::rng().random::<f32>() * 0.4 + 0.8),
         );
-        self.entity.mob_entity.living_entity.swing_hand();
+        self.entity.mob_entity.swing_for_attack();
     }
 }
 

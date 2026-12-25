@@ -42,12 +42,19 @@ impl ItemBehaviour for PlaceOnWaterBlockItem {
         BlockActionResult::Fail
     }
 
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, Hand::Right)
     }
 
-    fn normal_use_with_hand(&self, item: &Item, player: &Player, yaw: f32, pitch: f32, hand: Hand) {
+    fn normal_use_with_hand(
+        &self,
+        item: &Item,
+        player: &Player,
+        yaw: f32,
+        pitch: f32,
+        hand: Hand,
+    ) -> BlockActionResult {
         let world = player.world();
         let (start_pos, end_pos) = self.get_start_and_end_pos_with_rotation(player, yaw, pitch);
         let hit = world.clip(&puffkin_world::clip::ClipContext::new(
@@ -57,17 +64,17 @@ impl ItemBehaviour for PlaceOnWaterBlockItem {
             puffkin_world::clip::ClipFluid::SourceOnly,
         ));
         if hit.is_miss {
-            return;
+            return BlockActionResult::Fail;
         }
 
         let hit_pos = hit.block_pos;
         let above_pos = hit_pos.up();
         if !world.is_in_build_limit(above_pos) {
-            return;
+            return BlockActionResult::Fail;
         }
         let above_state = world.get_block_state(&above_pos);
         if !above_state.is_air() || *world.get_fluid(&above_pos) != Fluid::EMPTY {
-            return;
+            return BlockActionResult::Fail;
         }
 
         let hit_block = world.get_block(&hit_pos);
@@ -81,7 +88,7 @@ impl ItemBehaviour for PlaceOnWaterBlockItem {
                 || hit_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_FROGSPAWN)
         };
         if !can_support {
-            return;
+            return BlockActionResult::Fail;
         }
 
         let (placed_block, sound) = if item.id == Item::LILY_PAD.id {
@@ -99,7 +106,7 @@ impl ItemBehaviour for PlaceOnWaterBlockItem {
             )
             .is_none()
         {
-            return;
+            return BlockActionResult::Fail;
         }
         world.play_sound(sound, SoundCategory::Blocks, &above_pos.to_f64());
         world.emit_game_event_with_context(
@@ -122,6 +129,7 @@ impl ItemBehaviour for PlaceOnWaterBlockItem {
             player.sync_hand_slot(slot_index, stack);
         }
         player.increment_stat(StatisticCategory::Used, i32::from(item.id), 1);
+        BlockActionResult::Success
     }
 
     fn as_any(&self) -> &dyn Any {

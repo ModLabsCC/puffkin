@@ -1,3 +1,4 @@
+use crate::block::registry::BlockActionResult;
 use crate::world::portal::TeleportTransition;
 pub mod advancement;
 pub mod client_move;
@@ -15,7 +16,7 @@ use std::f64::consts::TAU;
 use std::num::NonZero;
 use std::str::FromStr;
 use std::sync::atomic::{
-    AtomicBool, AtomicI8, AtomicI32, AtomicU8, AtomicU32, AtomicUsize, Ordering,
+    AtomicBool, AtomicI8, AtomicI32, AtomicU8, AtomicU16, AtomicU32, AtomicUsize, Ordering,
 };
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -305,9 +306,11 @@ use puffkin_data::HorizontalFacingExt;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageScaling;
 use puffkin_data::damage::DamageType;
-use puffkin_data::data_component_impl::{AttributeModifiersImpl, EnchantmentsImpl, Operation};
 use puffkin_data::data_component_impl::{
     BlockEntityDataImpl, EquipmentSlot, EquippableImpl, GliderImpl, ToolImpl, WeaponImpl,
+};
+use puffkin_data::data_component_impl::{
+    EnchantmentsImpl, MinimumAttackChargeImpl, SwingAnimationImpl,
 };
 use puffkin_data::effect::StatusEffect;
 use puffkin_data::entity::{EntityPose, EntityStatus, EntityType, MovementEmission};
@@ -403,8 +406,8 @@ use bytes::Bytes;
 
 use super::breath::BreathManager;
 use super::combat::{
-    self, AttackType, can_smash_attack, mace_smash_damage_bonus, mace_smash_knockback,
-    player_attack_sound,
+    self, AttackType, base_damage_scale_factor, can_smash_attack, mace_smash_damage_bonus,
+    mace_smash_knockback, player_attack_sound,
 };
 use super::hunger::HungerManager;
 use super::item::ItemEntity;
@@ -799,8 +802,10 @@ pub struct Player {
     pub last_action_time: AtomicCell<Instant>,
     /// The ping in millis.
     pub ping: AtomicU32,
-    /// The amount of ticks since the player's last attack.
-    pub last_attacked_ticks: AtomicU32,
+    /// Vanilla `Player.attackStrengthTicker`: ticks since the attack cooldown last started.
+    pub attack_strength_ticker: AtomicU32,
+    /// Id of the item in the main hand last tick, vanilla `Player.lastItemInMainHand`.
+    last_item_in_main_hand: AtomicU16,
     /// The player's last known experience level.
     pub last_sent_xp: AtomicI32,
     pub last_sent_health: AtomicI32,
@@ -1179,7 +1184,8 @@ impl Player {
             )),
             last_action_time: AtomicCell::new(std::time::Instant::now()),
             ping: AtomicU32::new(0),
-            last_attacked_ticks: AtomicU32::new(0),
+            attack_strength_ticker: AtomicU32::new(0),
+            last_item_in_main_hand: AtomicU16::new(puffkin_data::item::Item::AIR.id),
             client_loaded: AtomicBool::new(initially_loaded),
             bedrock_spawned: AtomicBool::new(false),
             client_loaded_timeout: AtomicU32::new(if initially_loaded { 0 } else { 60 }),
@@ -1962,35 +1968,17 @@ impl Player {
         }
 
         let base_damage = if is_spin_attack {
-            f64::from(self.living_entity.auto_spin_attack_dmg.load())
+            self.living_entity.auto_spin_attack_dmg.load()
         } else {
             self.living_entity
-                .get_attribute_value(&Attributes::ATTACK_DAMAGE)
+                .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32
         };
-        let base_attack_speed = 4.0;
 
-        let mut damage_multiplier = 1.0;
-        let mut add_speed = 0.0;
         let mut extra_ench_damage = 0.0;
         let mut knockback_level = 0u32;
 
         {
             let stack = &item_stack;
-            if stack.is_empty() {
-                // Vanilla fist: base_attack_speed = -2.4
-                add_speed = -2.4;
-            } else if let Some(modifiers) = stack.get_data_component::<AttributeModifiersImpl>() {
-                // Only attack speed is read from the item here.
-                // Attack damage is already  part of `base_damage` via the held item's live
-                // ATTACK_DAMAGE modifier, re-adding it here would double it.
-                for item_mod in modifiers.attribute_modifiers.iter() {
-                    if item_mod.operation == Operation::AddValue
-                        && item_mod.id == "minecraft:base_attack_speed"
-                    {
-                        add_speed = item_mod.amount;
-                    }
-                }
-            }
             knockback_level +=
                 crate::enchantment::EnchantmentHelper::modify_melee_knockback(stack, 0.0) as u32;
             if let Some(enchantments) = stack.get_data_component::<EnchantmentsImpl>() {
@@ -2004,46 +1992,26 @@ impl Player {
             }
         }
 
-        let attack_speed = base_attack_speed + add_speed;
-
         let is_bedrock = matches!(self.client.as_ref(), ClientPlatform::Bedrock(_));
-        if !is_bedrock
-            && let Some(min_charge) = item_stack
-                .get_data_component::<puffkin_data::data_component_impl::MinimumAttackChargeImpl>(
-            )
-            && min_charge.charge > 0.0
-        {
-            let charge_progress = self.get_attack_cooldown_progress(
-                f64::from(server.basic_config.tps),
-                5.0,
-                attack_speed,
-            );
-            if (charge_progress as f32) < min_charge.charge {
-                return;
-            }
+        if !is_bedrock && self.cannot_attack_with_item(&item_stack, server.basic_config.tps) {
+            return;
         }
-        let attack_cooldown_progress = if is_bedrock {
+        let attack_strength_scale = if is_bedrock {
             1.0
         } else {
-            self.get_attack_cooldown_progress(f64::from(server.basic_config.tps), 0.5, attack_speed)
+            self.get_attack_strength_scale(server.basic_config.tps, 0.5)
         };
-        self.last_attacked_ticks.store(0, Ordering::Relaxed);
+        self.reset_attack_strength_ticker();
 
         if self.deflect_projectile(victim.as_ref()) {
             return;
         }
 
-        // Only reduce attack damage if in cooldown
-        // TODO: Enchantments are reduced in the same way, just without the square.
-        if attack_cooldown_progress < 1.0 {
-            damage_multiplier = attack_cooldown_progress.powi(2).mul_add(0.8, 0.2);
-        }
-
         // Strength and weakness are modifiers of the attribute behind `base_damage`.
-        let mut damage = (base_damage * damage_multiplier).max(0.0);
+        let mut damage = base_damage * base_damage_scale_factor(attack_strength_scale);
 
         let pos = victim_entity.pos.load();
-        let attack_type = AttackType::new(self, victim.as_ref(), attack_cooldown_progress as f32);
+        let attack_type = AttackType::new(self, victim.as_ref(), attack_strength_scale);
 
         let is_mace_smash = item_stack.item.id == puffkin_data::item::Item::MACE.id
             && can_smash_attack(&self.living_entity);
@@ -2056,15 +2024,16 @@ impl Player {
                     enchantment.modify_fall_based_damage(*level, &mut smash_bonus_per_block);
                 }
             }
-            damage += smash_bonus_per_block
-                .mul_add(fall_distance, mace_smash_damage_bonus(fall_distance));
+            damage += (mace_smash_damage_bonus(fall_distance)
+                + smash_bonus_per_block * fall_distance) as f32;
         }
 
         if matches!(attack_type, AttackType::Critical) {
             damage *= 1.5;
         }
 
-        let magic_boost = extra_ench_damage * attack_cooldown_progress;
+        let base_damage = damage;
+        let magic_boost = attack_strength_scale * extra_ench_damage as f32;
         damage = (damage + magic_boost).max(0.0);
 
         let old_movement = victim_entity.velocity.load();
@@ -2077,7 +2046,7 @@ impl Player {
         };
         if !victim.damage_with_context(
             victim.as_ref(),
-            damage as f32,
+            damage,
             damage_type,
             None,
             Some(self),
@@ -2184,7 +2153,7 @@ impl Player {
                     attacker_entity,
                     victim.as_ref(),
                     knockback_strength,
-                    damage as f32,
+                    damage,
                 );
             } else {
                 let strength = knockback_strength / 2.0;
@@ -2208,10 +2177,10 @@ impl Player {
             combat::sweep_attack(
                 self,
                 victim.as_ref(),
-                damage - extra_ench_damage * attack_cooldown_progress,
+                base_damage,
                 &item_stack,
                 damage_type,
-                attack_cooldown_progress as f32,
+                attack_strength_scale,
                 config.knockback,
             );
         }
@@ -4113,9 +4082,17 @@ impl Player {
             self.stop_sleep_in_bed(true, true);
         }
 
-        self.last_attacked_ticks.fetch_add(1, Ordering::Relaxed);
-
         self.living_entity.tick(self, server);
+
+        self.attack_strength_ticker.fetch_add(1, Ordering::Relaxed);
+        let main_hand_item = self.inventory().held_item().item.id;
+        if self
+            .last_item_in_main_hand
+            .swap(main_hand_item, Ordering::Relaxed)
+            != main_hand_item
+        {
+            self.reset_attack_strength_ticker();
+        }
 
         self.breath_manager.tick(self);
 
@@ -4671,12 +4648,24 @@ impl Player {
         }
     }
 
-    pub fn get_attack_cooldown_progress(&self, tps: f64, base_time: f64, attack_speed: f64) -> f64 {
-        let x = f64::from(self.last_attacked_ticks.load(Ordering::Acquire)) + base_time;
+    /// Vanilla `Player.getAttackStrengthScale`.
+    pub fn get_attack_strength_scale(&self, tps: f32, partial_ticks: f32) -> f32 {
+        let attack_speed = self
+            .living_entity
+            .get_attribute_value(&Attributes::ATTACK_SPEED);
+        let delay = (1.0 / attack_speed * f64::from(tps)) as f32;
+        let ticks = self.attack_strength_ticker.load(Ordering::Relaxed) as f32;
+        ((ticks + partial_ticks) / delay).clamp(0.0, 1.0)
+    }
 
-        let progress_per_tick = tps / attack_speed;
-        let progress = x / progress_per_tick;
-        progress.clamp(0.0, 1.0)
+    /// Vanilla `Player.cannotAttackWithItem`, with the tolerance of the packet handlers.
+    pub fn cannot_attack_with_item(&self, stack: &ItemStack, tps: f32) -> bool {
+        const TOLERANCE: f32 = 5.0;
+        stack
+            .get_data_component::<MinimumAttackChargeImpl>()
+            .is_some_and(|required| {
+                self.get_attack_strength_scale(tps, TOLERANCE) < required.charge
+            })
     }
 
     pub async fn fire_packet_sent<P: Send + Sync + std::any::Any>(
@@ -7864,10 +7853,8 @@ impl Player {
                 .get_attribute_value(&Attributes::MINING_EFFICIENCY) as f32;
         }
         // Haste
-        if self.living_entity.has_effect(&StatusEffect::HASTE)
-            || self.living_entity.has_effect(&StatusEffect::CONDUIT_POWER)
-        {
-            speed *= ((self.get_haste_amplifier() + 1) as f32).mul_add(0.2, 1.0);
+        if let Some(amplifier) = self.living_entity.dig_speed_amplification() {
+            speed *= (f32::from(amplifier) + 1.0).mul_add(0.2, 1.0);
         }
         // Fatigue
         if let Some(fatigue) = self.living_entity.get_effect(&StatusEffect::MINING_FATIGUE) {
@@ -7891,18 +7878,6 @@ impl Player {
         speed
     }
 
-    fn get_haste_amplifier(&self) -> u32 {
-        let mut i = 0;
-        let mut j = 0;
-        if let Some(effect) = self.living_entity.get_effect(&StatusEffect::HASTE) {
-            i = effect.amplifier;
-        }
-        if let Some(effect) = self.living_entity.get_effect(&StatusEffect::CONDUIT_POWER) {
-            j = effect.amplifier;
-        }
-        u32::from(i.max(j))
-    }
-
     pub fn send_message(
         &self,
         message: &TextComponent,
@@ -7919,7 +7894,14 @@ impl Player {
     }
 
     pub fn drop_item(&self, item_stack: ItemStack) {
+        self.swing_for_drop();
         self.spawn_dropped_item(Arc::new(self.create_dropped_item(item_stack)));
+    }
+
+    /// Vanilla `LivingEntity.drop` always swings the main hand.
+    fn swing_for_drop(&self) {
+        self.living_entity
+            .swing(Hand::Right, &SwingAnimationImpl::DEFAULT, false);
     }
 
     fn spawn_dropped_item(&self, item: Arc<ItemEntity>) {
@@ -7985,6 +7967,7 @@ impl Player {
         let mut item_stack = self.inventory().held_item();
 
         if item_stack.is_empty() {
+            self.reset_attack_strength_ticker();
             return;
         }
 
@@ -8012,6 +7995,8 @@ impl Player {
         let updated_stack = item_stack.clone();
         self.inventory().set_held_item(updated_stack.clone());
 
+        self.swing_for_drop();
+        self.reset_attack_strength_ticker();
         // A plugin may have taken the item for itself
         if !dropped.get_entity().is_removed() {
             self.spawn_dropped_item(dropped);
@@ -9569,28 +9554,37 @@ impl Player {
             && self.world().level_info.load().difficulty != Difficulty::Peaceful
     }
 
-    /// Swing the hand of the player
-    pub fn swing_hand(&self, hand: Hand, all: bool) {
-        let world = self.world();
-        let entity_id = self.entity_id();
+    /// Vanilla `Player.resetAttackStrengthTicker`.
+    pub fn reset_attack_strength_ticker(&self) {
+        self.attack_strength_ticker.store(0, Ordering::Relaxed);
+    }
 
-        let je_packet = puffkin_protocol::java::client::play::CSwingArm::new(
-            VarInt(entity_id),
-            hand == Hand::Left,
-        );
+    /// Vanilla `ServerPlayer.swingAndResetAttackStrength`.
+    pub fn swing_and_reset_attack_strength(
+        &self,
+        hand: Hand,
+        animation: &SwingAnimationImpl,
+        send_to_self: bool,
+    ) {
+        if self.living_entity.swing(hand, animation, send_to_self) {
+            self.reset_attack_strength_ticker();
+        }
+    }
 
-        let be_packet = puffkin_protocol::bedrock::server::animate::SAnimate {
-            action: puffkin_protocol::bedrock::server::animate::AnimateAction::SwingArm,
-            target_actor_runtime_id: puffkin_protocol::codec::var_ulong::VarULong(entity_id as u64),
-            data: 0.0,
-            swing_source: None,
-            hand: u8::from(hand == Hand::Left),
-        };
-
-        if all {
-            world.broadcast_editioned(&je_packet, &be_packet);
-        } else {
-            world.broadcast_packet_except_editioned(&[self.gameprofile.id], &je_packet, &be_packet);
+    /// Swings after a use that succeeded. The client already predicted
+    /// [`BlockActionResult::Success`], so only the others see it.
+    pub fn swing_after_use(
+        &self,
+        hand: Hand,
+        animation: &SwingAnimationImpl,
+        result: &BlockActionResult,
+    ) {
+        if result.should_swing() {
+            self.swing_and_reset_attack_strength(
+                hand,
+                animation,
+                *result == BlockActionResult::SuccessServer,
+            );
         }
     }
 
@@ -11828,6 +11822,66 @@ mod tests {
         let velocity = entity.velocity.load();
         assert!(velocity.x < -0.3);
         assert!((velocity.y - 0.42).abs() < 1.0e-6);
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn attack_cooldown_restarts_without_a_hit() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{block::registry::BlockActionResult, entity::ai::test_support};
+        use puffkin_data::{
+            data_component_impl::SwingAnimationImpl, effect::StatusEffect, item::Item,
+            item_stack::ItemStack, potion::Effect,
+        };
+        use puffkin_util::Hand;
+
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
+        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Swinger")?;
+        let ticks_after = |action: &dyn Fn()| {
+            for _ in 0..10 {
+                player.do_tick(&server);
+            }
+            action();
+            player.attack_strength_ticker.load(Ordering::Relaxed)
+        };
+        let hold = |item, count| {
+            player
+                .inventory()
+                .set_held_item(ItemStack::new(count, item));
+            player.do_tick(&server);
+        };
+        let use_item = |result| {
+            player.swing_after_use(Hand::Right, &SwingAnimationImpl::DEFAULT, &result);
+        };
+
+        hold(&Item::DIAMOND_SWORD, 1);
+        assert_eq!(ticks_after(&|| hold(&Item::DIAMOND_SWORD, 1)), 11);
+        assert_eq!(ticks_after(&|| hold(&Item::DIRT, 2)), 0);
+        assert_eq!(ticks_after(&|| hold(&Item::DIRT, 1)), 11);
+
+        assert_eq!(ticks_after(&|| use_item(BlockActionResult::Consume)), 21);
+        assert_eq!(ticks_after(&|| use_item(BlockActionResult::Success)), 0);
+        // The arm is still in the first half of that swing.
+        player.do_tick(&server);
+        use_item(BlockActionResult::Success);
+        assert_eq!(player.attack_strength_ticker.load(Ordering::Relaxed), 1);
+
+        assert_eq!(ticks_after(&|| player.drop_held_item(false)), 0);
+        assert_eq!(ticks_after(&|| player.drop_held_item(false)), 0);
+
+        // An empty hand attacks 4 times per second, Haste makes it 10% faster.
+        player.do_tick(&server);
+        player.attack_strength_ticker.store(4, Ordering::Relaxed);
+        assert_eq!(player.get_attack_strength_scale(20.0, 0.0), 4.0 / 5.0);
+        player
+            .living_entity
+            .add_effect(Effect::new(&StatusEffect::HASTE, 100, 0));
+        assert_eq!(
+            player.get_attack_strength_scale(20.0, 0.0),
+            4.0 / (20.0 / 4.4)
+        );
         server.shutdown().await;
         Ok(())
     }

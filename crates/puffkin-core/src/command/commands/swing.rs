@@ -1,3 +1,5 @@
+use puffkin_data::data_component_impl::SwingAnimationImpl;
+use puffkin_util::Hand;
 use std::sync::Arc;
 
 use crate::command::argument_builder::{ArgumentBuilder, argument, command, literal};
@@ -40,10 +42,14 @@ fn perform_swing(
 
     for target in targets {
         if let Some(living) = target.get_living_entity() {
-            match hand {
-                HandType::MainHand => living.swing_hand(),
-                HandType::OffHand => living.swing_off_hand(),
-            }
+            living.swing(
+                match hand {
+                    HandType::MainHand => Hand::Right,
+                    HandType::OffHand => Hand::Left,
+                },
+                &SwingAnimationImpl::DEFAULT,
+                true,
+            );
             if first_living.is_none() {
                 first_living = Some(target);
             }

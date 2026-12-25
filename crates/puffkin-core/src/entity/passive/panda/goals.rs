@@ -211,7 +211,7 @@ pub fn bite(mob: &dyn Mob, target: &dyn EntityBase) {
     if !panda.is_aggressive() {
         panda.did_bite.store(true, Relaxed);
     }
-    panda.mob_entity.living_entity.swing_hand();
+    panda.mob_entity.swing_for_attack();
     if panda.mob_entity.try_attack(panda.get_entity(), target) {
         panda.on_attack(target);
     }

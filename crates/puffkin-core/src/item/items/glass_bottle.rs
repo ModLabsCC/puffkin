@@ -67,9 +67,9 @@ impl GlassBottleItem {
 }
 
 impl ItemBehaviour for GlassBottleItem {
-    fn normal_use(&self, item: &Item, player: &Player) {
+    fn normal_use(&self, item: &Item, player: &Player) -> BlockActionResult {
         let (yaw, pitch) = player.rotation();
-        self.normal_use_with_hand(item, player, yaw, pitch, puffkin_util::Hand::Right);
+        self.normal_use_with_hand(item, player, yaw, pitch, puffkin_util::Hand::Right)
     }
 
     fn normal_use_with_hand(
@@ -79,13 +79,13 @@ impl ItemBehaviour for GlassBottleItem {
         yaw: f32,
         pitch: f32,
         hand: puffkin_util::Hand,
-    ) {
+    ) -> BlockActionResult {
         let held = match hand {
             puffkin_util::Hand::Right => player.inventory().held_item(),
             puffkin_util::Hand::Left => player.inventory().off_hand_item(),
         };
         if held.is_empty() || held.item.id != Item::GLASS_BOTTLE.id {
-            return;
+            return BlockActionResult::Pass;
         }
 
         let world = player.world();
@@ -118,7 +118,7 @@ impl ItemBehaviour for GlassBottleItem {
                     held,
                     ItemStack::new(1, &Item::DRAGON_BREATH),
                 );
-                return;
+                return BlockActionResult::Success;
             }
         }
 
@@ -141,8 +141,10 @@ impl ItemBehaviour for GlassBottleItem {
                 );
                 world.emit_game_event(GameEvent::FluidPickup.name(), hit_pos.to_f64());
                 Self::turn_bottle_into_item(player, hand, held, water_bottle());
+                return BlockActionResult::Success;
             }
         }
+        BlockActionResult::Pass
     }
 
     fn use_on_block(
