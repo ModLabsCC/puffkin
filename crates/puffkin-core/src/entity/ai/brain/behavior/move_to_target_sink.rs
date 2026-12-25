@@ -255,8 +255,8 @@ mod tests {
     use crate::entity::ai::brain::behavior::Timed;
     use crate::entity::ai::brain::memory::walk_target::WalkTarget;
     use crate::entity::ai::pathfinder::Navigator;
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::MobEntity;
+    use crate::test_support::world;
     use crate::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

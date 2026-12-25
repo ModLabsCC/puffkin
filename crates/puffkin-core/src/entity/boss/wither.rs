@@ -742,11 +742,12 @@ impl Goal for WitherDoNothingGoal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{ai::test_support, r#type::from_type};
+    use crate::entity::r#type::from_type;
     use crate::plugin::{
         EventPriority, EventRwHandler, api::events::entity::entity_damage::EntityDamageEvent,
     };
     use crate::server::Server;
+    use crate::test_support;
     use futures::future::BoxFuture;
     use puffkin_data::{dimension::Dimension, packet::CURRENT_MC_VERSION};
     use puffkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};

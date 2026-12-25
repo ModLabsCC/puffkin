@@ -25,19 +25,17 @@ use super::{
     timed::Timed,
     work::harvest_farmland::HarvestFarmland,
 };
+use crate::test_support::{
+    java_sound_recipient, read_on_other_thread, server, wait_for_java_packets,
+};
 use crate::{
     entity::{
         Entity, EntityBase,
         ageable::AgeableMob,
-        ai::{
-            brain::{
-                Brain,
-                activity::ActivityData,
-                memory::{GlobalPos, nearest_visible::NearestVisibleLivingEntities, types},
-            },
-            test_support::{
-                java_sound_recipient, read_on_other_thread, server, wait_for_java_packets,
-            },
+        ai::brain::{
+            Brain,
+            activity::ActivityData,
+            memory::{GlobalPos, nearest_visible::NearestVisibleLivingEntities, types},
         },
         mob::Mob,
         passive::villager::{VillagerData, VillagerEntity, VillagerType},

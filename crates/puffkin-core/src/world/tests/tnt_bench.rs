@@ -39,9 +39,15 @@ pub(super) async fn test_server(world_dir: &std::path::Path) -> Arc<crate::serve
         user_cache: std::sync::RwLock::new(crate::data::usercache::UserCache::default()),
         whitelist_config: std::sync::RwLock::new(crate::data::whitelist::WhitelistConfig::default()),
     };
-    crate::server::Server::new(basic_config, advanced_config, vanilla_data, Vec::new())
-        .await
-        .expect("the test server must start")
+    crate::server::Server::new(
+        basic_config,
+        advanced_config,
+        vanilla_data,
+        Vec::new(),
+        crate::content::Content::EMPTY,
+    )
+    .await
+    .expect("the test server must start")
 }
 
 /// Loads empty chunks around the origin, marks them ticking (as a player nearby would) and
@@ -116,7 +122,7 @@ async fn tnt_chain_bench() -> Result<(), Box<dyn std::error::Error>> {
     let server_dir = tempfile::tempdir()?;
     let server = test_server(server_dir.path()).await;
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
 
     let setup = Instant::now();
     let center = build_tnt_cube(&world, side);
@@ -177,7 +183,7 @@ async fn tnt_cube_chain_reaction_clears_every_block() -> Result<(), Box<dyn std:
     let server_dir = tempfile::tempdir()?;
     let server = test_server(server_dir.path()).await;
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let center = build_tnt_cube(&world, side);
     world.explode(center, 4.0, ExplosionInteraction::Tnt);
     assert!(live_tnt(&world) > 0, "the blast must prime the cube");

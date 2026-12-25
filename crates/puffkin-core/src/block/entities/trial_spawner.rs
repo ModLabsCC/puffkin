@@ -120,7 +120,7 @@ impl PlayerDetector {
 
 #[derive(Clone, Debug)]
 pub struct WeightedSpawnData {
-    pub(crate) data: SpawnData,
+    pub data: SpawnData,
     pub weight: i32,
 }
 
@@ -528,7 +528,7 @@ pub struct TrialSpawnerStateData {
     pub cooldown_ends_at: i64,
     pub next_mob_spawns_at: i64,
     pub total_mobs_spawned: i32,
-    pub(crate) next_spawn_data: Option<SpawnData>,
+    pub next_spawn_data: Option<SpawnData>,
     pub ejecting_loot_table: Option<String>,
     dispensing: DispensingCache,
 }
@@ -656,8 +656,8 @@ pub struct TrialSpawner {
     pub is_ominous: bool,
 }
 
-pub(crate) struct TrialSpawnerSpawn {
-    pub(crate) entity: Arc<dyn EntityBase>,
+pub struct TrialSpawnerSpawn {
+    pub entity: Arc<dyn EntityBase>,
     position: BlockPos,
 }
 
@@ -950,7 +950,7 @@ impl TrialSpawner {
         level_info.game_rules.spawn_mobs
     }
 
-    pub(crate) fn spawn_mob(
+    pub fn spawn_mob(
         &mut self,
         world: &Arc<World>,
         spawner_pos: BlockPos,
@@ -1700,9 +1700,9 @@ mod tests {
 
     use crate::entity::{
         Entity,
-        ai::test_support,
         mob::{Mob, MobEntity},
     };
+    use crate::test_support;
     use crate::world::game_event::GameEventListener;
     use puffkin_data::{Block, dimension::Dimension};
     use puffkin_world::chunk::ChunkData;

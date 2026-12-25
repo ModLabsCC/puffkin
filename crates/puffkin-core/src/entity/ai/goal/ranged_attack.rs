@@ -224,12 +224,10 @@ mod tests {
     use super::*;
     use crate::entity::{
         Entity,
-        ai::{
-            pathfinder::{node::Node, path::Path},
-            test_support::world,
-        },
+        ai::pathfinder::{node::Node, path::Path},
         passive::snow_golem::SnowGolemEntity,
     };
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 

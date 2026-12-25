@@ -147,8 +147,8 @@ mod tests {
 
     use super::*;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::server;
     use crate::entity::r#type::load_entity_from_nbt;
+    use crate::test_support::server;
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn sleep_survives_saving() -> Result<(), Box<dyn std::error::Error>> {

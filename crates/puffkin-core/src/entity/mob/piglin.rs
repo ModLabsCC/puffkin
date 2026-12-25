@@ -675,7 +675,7 @@ impl CrossbowAttackMob for PiglinEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world_in_dimension;
+    use crate::test_support::world_in_dimension;
     use puffkin_data::attributes::Attributes;
     use puffkin_data::data_component_impl::EquipmentSlot;
     use puffkin_data::dimension::Dimension;

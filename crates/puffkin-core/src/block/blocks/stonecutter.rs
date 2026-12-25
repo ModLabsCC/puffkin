@@ -92,8 +92,9 @@ impl ScreenHandlerFactory for StonecutterScreenFactory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support;
     use crate::{
-        entity::{ai::test_support, player::Player},
+        entity::player::Player,
         plugin::{
             BoxFuture, EventPriority, EventRwHandler,
             api::events::{inventory::InventoryOpenEvent, player::InventoryCloseEvent},

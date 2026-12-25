@@ -71,7 +71,7 @@ impl CommandBlockEntity {
         );
     }
 
-    pub(crate) fn set_command(&self, command: &str) {
+    pub fn set_command(&self, command: &str) {
         self.write_command(command);
         self.reset_success();
     }

@@ -345,9 +345,9 @@ fn is_acceptable_landing_spot(mob: &dyn Mob, target_pos: BlockPos) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
     use crate::entity::passive::cow::CowEntity;
     use crate::entity::{Entity, EntityBase};
+    use crate::test_support::world;
     use puffkin_util::math::vector3::Vector3;
 
     #[tokio::test]

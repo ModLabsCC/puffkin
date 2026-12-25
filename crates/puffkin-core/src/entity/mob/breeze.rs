@@ -240,7 +240,7 @@ mod tests {
         behavior::OneShot,
         memory::{MemoryStatus, types},
     };
-    use crate::entity::ai::test_support;
+    use crate::test_support;
 
     #[tokio::test]
     async fn breeze_rejects_damage_from_a_breeze_but_accepts_an_ownerless_charge()

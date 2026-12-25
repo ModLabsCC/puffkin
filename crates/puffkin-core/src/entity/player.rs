@@ -682,11 +682,11 @@ pub struct PendingTransfer {
 }
 
 impl PendingTransfer {
-    pub(crate) const fn is_tracked(&self) -> bool {
+    pub const fn is_tracked(&self) -> bool {
         matches!(self.outcome, Enqueued::Tracked(_))
     }
 
-    pub(crate) fn finish_if_ready(self) -> Result<Option<(String, u16)>, Self> {
+    pub fn finish_if_ready(self) -> Result<Option<(String, u16)>, Self> {
         match self.outcome {
             Enqueued::Dropped => Ok(None),
             Enqueued::Queued => Ok(Some((self.host, self.port))),
@@ -1748,7 +1748,7 @@ impl Player {
         data.and(advancements)
     }
 
-    pub(crate) fn has_open_container(&self) -> bool {
+    pub fn has_open_container(&self) -> bool {
         !self
             .current_screen_handler
             .lock()
@@ -3273,12 +3273,7 @@ impl Player {
     }
 
     /// Applies a client sign edit after checking the editor, reach, and wax state.
-    pub(crate) fn update_sign_text(
-        &self,
-        location: BlockPos,
-        is_front_text: bool,
-        lines: [&str; 4],
-    ) {
+    pub fn update_sign_text(&self, location: BlockPos, is_front_text: bool, lines: [&str; 4]) {
         let world = self.world();
         // Vanilla checks the chunk before looking up the block entity. The reusable
         // `may_update_text` gate repeats this for the Bedrock path, which has no pre-check.
@@ -11784,10 +11779,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn teleport_on_bed_leave_finishes_the_wake_once() -> Result<(), Box<dyn std::error::Error>>
     {
-        use crate::{
-            entity::{EntityBase, ai::test_support},
-            plugin::player::player_bed::PlayerBedLeaveEvent,
-        };
+        use crate::test_support;
+        use crate::{entity::EntityBase, plugin::player::player_bed::PlayerBedLeaveEvent};
 
         struct TeleportOnLeave(Vector3<f64>);
         impl EventRwHandler<PlayerBedLeaveEvent> for TeleportOnLeave {
@@ -11828,7 +11821,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn knockback_after_a_jump_keeps_the_upward_motion()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
+        use crate::test_support;
 
         let folder = tempfile::tempdir()?;
         let server = test_support::server(&folder).await?;
@@ -11849,7 +11842,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn attack_cooldown_restarts_without_a_hit() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::{block::registry::BlockActionResult, entity::ai::test_support};
+        use crate::block::registry::BlockActionResult;
+        use crate::test_support;
         use puffkin_data::{
             data_component_impl::SwingAnimationImpl, effect::StatusEffect, item::Item,
             item_stack::ItemStack, potion::Effect,
@@ -11910,9 +11904,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn block_destroy_slot_change_cannot_redirect_tool_damage_or_usage()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::{
-            entity::ai::test_support, plugin::api::events::world::generic_game::GenericGameEvent,
-        };
+        use crate::plugin::api::events::world::generic_game::GenericGameEvent;
+        use crate::test_support;
         use puffkin_data::{
             game_event::GameEvent, item::Item, item_stack::ItemStack, statistic::StatisticCategory,
         };
@@ -12159,7 +12152,14 @@ mod tests {
         };
         let mut advanced = AdvancedConfiguration::default();
         advanced.networking.bedrock.online_mode = false;
-        let server = Server::new(basic, advanced, VanillaData::default(), vec![]).await?;
+        let server = Server::new(
+            basic,
+            advanced,
+            VanillaData::default(),
+            vec![],
+            crate::content::Content::EMPTY,
+        )
+        .await?;
         let world = server.worlds.load().first().cloned().ok_or("No world")?;
         let (transport, peer) = tokio::io::duplex(8192);
         let (read, write) = tokio::io::split(transport);
@@ -12252,7 +12252,7 @@ mod tests {
     async fn teleport_to_created_world(
         stalled: bool,
     ) -> Result<Vec<puffkin_protocol::RawPacket>, Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{java_sound_recipient, server};
+        use crate::test_support::{java_sound_recipient, server};
 
         let timeout = Duration::from_secs(60);
         let folder = tempfile::tempdir()?;
@@ -12343,7 +12343,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn set_respawn_point_announces_the_key_of_the_world_it_is_set_in()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{java_sound_recipient, server};
+        use crate::test_support::{java_sound_recipient, server};
         use puffkin_protocol::{java::client::play::CPlayerSpawnPosition, ser::NetworkReadExt};
 
         let timeout = Duration::from_secs(60);
@@ -12387,7 +12387,7 @@ mod tests {
     /// the earlier ones have placed the player. Returns the x of every position the client gets
     /// once it reads again.
     async fn superseded_arrivals(route: &[&str]) -> Result<Vec<f64>, Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{java_sound_recipient, server};
+        use crate::test_support::{java_sound_recipient, server};
         use puffkin_protocol::{java::client::play::CPlayerPosition, ser::NetworkReadExt};
 
         let timeout = Duration::from_secs(60);

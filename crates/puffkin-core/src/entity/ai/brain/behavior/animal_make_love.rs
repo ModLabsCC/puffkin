@@ -223,8 +223,8 @@ mod tests {
 
     use super::*;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::world;
     use crate::entity::passive::pig::PigEntity;
+    use crate::test_support::world;
 
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -232,13 +232,13 @@ mod tests {
     use puffkin_data::{dimension::Dimension, environment_attribute::Activity};
 
     use crate::entity::ai::brain::{Brain, activity::ActivityData, behavior::OneShot};
-    use crate::entity::ai::test_support::{read_on_other_thread, server};
     use crate::entity::passive::frog::FrogEntity;
     use crate::plugin::{
         BoxFuture, EventRwHandler,
         api::events::{EventPriority, entity::entity_breed::EntityBreedEvent},
     };
     use crate::server::Server;
+    use crate::test_support::{read_on_other_thread, server};
 
     enum BreedingEdit {
         None,

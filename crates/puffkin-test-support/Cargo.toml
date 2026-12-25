@@ -1,0 +1,26 @@
+[package]
+name = "puffkin-test-support"
+version.workspace = true
+description = "Helpers for the unit tests of the Puffkin server."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+puffkin-core.workspace = true
+puffkin-config.workspace = true
+puffkin-data = { workspace = true, features = ["default"] }
+puffkin-protocol = { workspace = true, features = ["default"] }
+puffkin-util.workspace = true
+puffkin-world.workspace = true
+
+arc-swap.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "time"] }
+uuid.workspace = true
+
+[lints]
+workspace = true

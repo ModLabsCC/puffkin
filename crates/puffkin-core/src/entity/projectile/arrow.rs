@@ -1240,7 +1240,7 @@ mod tests {
     async fn creative_pickup_with_full_inventory_respects_spawner_owner()
     -> Result<(), Box<dyn std::error::Error>> {
         use super::{AbstractArrow, ArrowPickup, Entity, EntityBase};
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_data::data_component_impl::IntangibleProjectileImpl;
         use puffkin_data::dimension::Dimension;
         use puffkin_inventory::player::player_inventory::PlayerInventory;
@@ -1291,7 +1291,7 @@ mod tests {
     async fn arrow_and_spectral_nbt_round_trip_and_absent_reset()
     -> Result<(), Box<dyn std::error::Error>> {
         use super::{ArrowPickup, Entity, EntityBase, Ordering};
-        use crate::entity::ai::test_support::world;
+        use crate::test_support::world;
         use puffkin_data::sound::Sound;
         use puffkin_nbt::compound::NbtCompound;
         use puffkin_util::math::vector3::Vector3;
@@ -1389,9 +1389,9 @@ mod tests {
     #[tokio::test]
     async fn weapon_enchantments_apply_on_hit() -> Result<(), Box<dyn std::error::Error>> {
         use super::{ArrowPickup, Entity, EntityBase, Ordering, ProjectileHit};
-        use crate::entity::ai::test_support::server;
         use crate::entity::mob::Mob;
         use crate::entity::passive::cow::CowEntity;
+        use crate::test_support::server;
         use puffkin_data::Enchantment;
         use puffkin_data::data_component_impl::EnchantmentsImpl;
         use puffkin_data::dimension::Dimension;
@@ -1491,9 +1491,9 @@ mod tests {
     async fn spectral_arrow_uses_duration_and_ignores_potion_contents()
     -> Result<(), Box<dyn std::error::Error>> {
         use super::{ArrowPickup, Entity, EntityBase, Ordering, ProjectileHit};
-        use crate::entity::ai::test_support::server;
         use crate::entity::mob::Mob;
         use crate::entity::passive::cow::CowEntity;
+        use crate::test_support::server;
         use puffkin_data::data_component_impl::StatusEffectInstance;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::effect::StatusEffect;
@@ -1565,7 +1565,7 @@ mod tests {
     async fn piston_move_dislodges_in_ground_arrow() -> Result<(), Box<dyn std::error::Error>> {
         use super::{AbstractArrow, Entity, EntityBase, Ordering};
         use crate::entity::MoverType;
-        use crate::entity::ai::test_support::world;
+        use crate::test_support::world;
         use puffkin_data::Block;
         use puffkin_util::math::position::BlockPos;
         use puffkin_util::math::vector2::Vector2;
@@ -1608,7 +1608,6 @@ mod tests {
     async fn cancelled_hit_passes_entities_and_keeps_blocks_from_reacting()
     -> Result<(), Box<dyn std::error::Error>> {
         use super::{ArrowPickup, Entity, EntityBase, Ordering, ProjectileHit};
-        use crate::entity::ai::test_support::server;
         use crate::entity::mob::Mob;
         use crate::entity::passive::cow::CowEntity;
         use crate::entity::projectile::{HitOutcome, hit_target_or_deflect_self};
@@ -1616,6 +1615,7 @@ mod tests {
         use crate::plugin::api::events::entity::projectile_hit::ProjectileHitEvent;
         use crate::plugin::{BoxFuture, EventRwHandler};
         use crate::server::Server;
+        use crate::test_support::server;
         use puffkin_data::Enchantment;
         use puffkin_data::data_component_impl::EnchantmentsImpl;
         use puffkin_data::dimension::Dimension;

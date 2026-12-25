@@ -74,7 +74,8 @@ impl BlockBehaviour for BeaconBlock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{EntityBase, ai::test_support};
+    use crate::entity::EntityBase;
+    use crate::test_support;
     use puffkin_command::{snbt::SnbtParser, string_reader::StringReader};
     use puffkin_data::{Block, dimension::Dimension, item_stack::ItemStack};
     use puffkin_util::math::position::BlockPos;

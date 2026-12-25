@@ -309,11 +309,11 @@ impl BlockBehaviour for CarvedPumpkinBlock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support;
     use crate::plugin::{
         EventPriority, EventRwHandler, api::events::entity::entity_spawn::EntitySpawnEvent,
     };
     use crate::server::Server;
+    use crate::test_support;
     use futures::future::BoxFuture;
     use puffkin_data::dimension::Dimension;
     use puffkin_util::Difficulty;

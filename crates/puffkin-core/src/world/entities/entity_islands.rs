@@ -1200,8 +1200,9 @@ impl DisjointSets {
 mod tests {
     use super::*;
     use crate::Server;
+    use crate::test_support;
     use crate::{
-        entity::{Entity, ai::test_support, r#type::from_type},
+        entity::{Entity, r#type::from_type},
         plugin::{EventPriority, EventRwHandler, api::events::Payload, player::PlayerChatEvent},
         world::BlockFlags,
     };
@@ -1644,7 +1645,7 @@ mod tests {
         use puffkin_nbt::compound::NbtCompound;
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let tnt = TNTEntity::new(
             Entity::new(
                 world.clone(),
@@ -1683,7 +1684,7 @@ mod tests {
         use crate::entity::{Entity, mob::zombie::zombie::ZombieEntity};
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let zombie = ZombieEntity::new(Entity::new(
             world.clone(),
             Vector3::new(0.0, 64.0, 0.0),
@@ -1807,7 +1808,7 @@ mod tests {
     async fn large_contact_scans_request_serial_ticking() -> Result<(), Box<dyn std::error::Error>>
     {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let EntityReach::Audited(mut reach) = audited(0.0) else {
             return Err("expected audited reach".into());
         };
@@ -1837,7 +1838,7 @@ mod tests {
         };
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let zombie = ZombieEntity::new(Entity::new(
             world.clone(),
             Vector3::new(0.0, 64.0, 0.0),
@@ -1909,7 +1910,7 @@ mod tests {
     async fn oversized_write_queries_leave_pruning_results_unused()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         world.level.loaded_chunks.insert(
             Vector2::new(0, 0),
             puffkin_world::chunk::ChunkData::empty_sync(0, 0),
@@ -1972,7 +1973,7 @@ mod tests {
     async fn contact_writers_propagate_through_a_reverse_ordered_chain()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         for x in 0..=4 {
             world.level.loaded_chunks.insert(
                 Vector2::new(x, 0),
@@ -2018,7 +2019,7 @@ mod tests {
     async fn final_contact_region_keeps_hazards_and_missing_chunks_conservative()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let chunk = puffkin_world::chunk::ChunkData::empty_sync(0, 0);
         world
             .level
@@ -2075,7 +2076,7 @@ mod tests {
         use crate::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let chunk = puffkin_world::chunk::ChunkData::empty_sync(0, 0);
         // The cart's contact area is its whole body, which spans the neighbouring chunks.
         for x in -1..=1 {

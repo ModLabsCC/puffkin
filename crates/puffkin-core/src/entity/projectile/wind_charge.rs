@@ -255,7 +255,8 @@ impl EntityBase for WindChargeEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{ai::test_support, r#type::load_entity};
+    use crate::entity::r#type::load_entity;
+    use crate::test_support;
 
     #[tokio::test]
     async fn old_wind_charges_load_without_acceleration_and_keep_explicit_values()

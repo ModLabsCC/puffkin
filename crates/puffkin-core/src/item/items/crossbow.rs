@@ -797,9 +797,9 @@ mod tests {
 
     use super::*;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::world_in_dimension;
     use crate::entity::mob::piglin::PiglinEntity;
     use crate::entity::passive::cow::CowEntity;
+    use crate::test_support::world_in_dimension;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -945,8 +945,8 @@ mod tests {
     -> TestResult {
         use std::sync::atomic::{AtomicU8, Ordering};
 
-        use crate::entity::ai::test_support::server;
         use crate::plugin::api::events::EventPriority;
+        use crate::test_support::server;
 
         let folder = tempfile::tempdir()?;
         let srv = server(&folder).await?;
@@ -1017,8 +1017,8 @@ mod tests {
         use puffkin_data::Enchantment;
         use puffkin_data::data_component_impl::EnchantmentsImpl;
 
-        use crate::entity::ai::test_support::server;
         use crate::entity::mob::pillager::PillagerEntity;
+        use crate::test_support::server;
 
         let folder = tempfile::tempdir()?;
         let srv = server(&folder).await?;

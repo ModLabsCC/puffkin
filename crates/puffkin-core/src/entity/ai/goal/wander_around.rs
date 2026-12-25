@@ -202,7 +202,8 @@ impl Goal for WanderAroundGoal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{Entity, ai::test_support::world, passive::cow::CowEntity};
+    use crate::entity::{Entity, passive::cow::CowEntity};
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
     use std::sync::atomic::Ordering::Relaxed;
 

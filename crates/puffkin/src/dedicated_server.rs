@@ -149,6 +149,7 @@ pub async fn run(options: DedicatedServerOptions) {
         config.advanced,
         vanilla_data,
         plugin_loaders,
+        puffkin::CONTENT,
         true,
     )
     .await

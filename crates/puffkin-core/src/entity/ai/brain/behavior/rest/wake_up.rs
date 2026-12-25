@@ -55,13 +55,13 @@ mod tests {
 
     use super::*;
     use crate::entity::ai::brain::{Brain, activity::ActivityData};
-    use crate::entity::ai::test_support::server;
     use crate::entity::{Entity, EntityBase};
     use crate::plugin::{
         BoxFuture, EventRwHandler,
         api::events::{EventPriority, entity::entity_pose_change::EntityPoseChangeEvent},
     };
     use crate::server::Server;
+    use crate::test_support::server;
 
     struct VetoSleepingPose;
 

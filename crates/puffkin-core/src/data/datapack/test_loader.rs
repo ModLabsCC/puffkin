@@ -46,7 +46,6 @@ pub fn load_test_environments<S: std::hash::BuildHasher>(
 pub fn load_embedded_test_instances(registry: &mut TestInstanceRegistry) -> usize {
     let before = registry.len();
 
-    crate::server::builtin_test_functions::ensure_builtin_test_functions_registered();
     for &id in puffkin_world::test_instance::all_names() {
         let Some(content) = puffkin_world::test_instance::json(id) else {
             warn!("Embedded test instance '{id}' has no JSON payload");

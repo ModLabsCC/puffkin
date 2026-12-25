@@ -4,9 +4,10 @@ mod tnt_bench;
 #[tokio::test]
 async fn gateway_result_only_completes_the_original_use() -> Result<(), Box<dyn std::error::Error>>
 {
+    use crate::test_support;
     use crate::{
         block::entities::end_gateway::EndGatewayBlockEntity,
-        entity::{EntityBase, ai::test_support, r#type::from_type},
+        entity::{EntityBase, r#type::from_type},
         world::portal::PortalType,
     };
     use puffkin_data::{dimension::Dimension, entity::EntityType};
@@ -147,7 +148,7 @@ use std::sync::{Arc, Mutex};
 async fn java_login_skips_a_departed_player_from_its_snapshot()
 -> Result<(), Box<dyn std::error::Error>> {
     use super::World;
-    use crate::entity::ai::test_support;
+    use crate::test_support;
     use puffkin_data::{dimension::Dimension, packet::CURRENT_MC_VERSION};
     use puffkin_protocol::{
         java::{
@@ -222,10 +223,8 @@ fn own_attributes(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn java_join_and_respawn_send_all_attributes() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::{
-        ai::test_support,
-        attributes::{Modifier, ModifierOperation},
-    };
+    use crate::entity::attributes::{Modifier, ModifierOperation};
+    use crate::test_support;
     use puffkin_data::{
         attributes::Attributes, dimension::Dimension, effect::StatusEffect,
         packet::CURRENT_MC_VERSION, potion::Effect,
@@ -313,7 +312,7 @@ async fn java_join_and_respawn_send_all_attributes() -> Result<(), Box<dyn std::
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tab_list_cleanup_keeps_a_reconnected_players_entry()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::ai::test_support;
+    use crate::test_support;
     use puffkin_data::{dimension::Dimension, packet::CURRENT_MC_VERSION};
     use puffkin_protocol::{
         java::{
@@ -368,8 +367,9 @@ async fn tab_list_cleanup_keeps_a_reconnected_players_entry()
 async fn bedrock_login_skips_a_departed_player_from_its_snapshot()
 -> Result<(), Box<dyn std::error::Error>> {
     use super::{CPlayerList, World};
+    use crate::test_support;
     use crate::{
-        entity::{ai::test_support, player::Player},
+        entity::player::Player,
         net::{
             ClientPlatform, GameProfile, PlayerConfig,
             bedrock::nethernet::{test_client, test_packets},
@@ -489,10 +489,8 @@ impl EventRwHandler<PacketSentEvent> for TogglePitches {
 async fn wind_burst_block_toggles_draw_from_the_world_random()
 -> Result<(), Box<dyn std::error::Error>> {
     use super::{BlockFlags, BlockInteraction, Explosion, RandomSource};
-    use crate::{
-        entity::{EntityBase, ai::test_support},
-        plugin::EventPriority,
-    };
+    use crate::test_support;
+    use crate::{entity::EntityBase, plugin::EventPriority};
     use puffkin_data::{block_properties::OakTrapdoorLikeProperties, dimension::Dimension};
 
     let folder = tempfile::tempdir()?;
@@ -588,7 +586,8 @@ fn force_test_chunk(world: &super::World) {
 #[tokio::test]
 async fn breeze_wind_charge_bursts_only_above_the_flight_limit()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::{ai::test_support, r#type::from_type};
+    use crate::entity::r#type::from_type;
+    use crate::test_support;
     use puffkin_data::{dimension::Dimension, entity::EntityType};
     use puffkin_util::math::vector3::Vector3;
 
@@ -638,9 +637,8 @@ async fn breeze_wind_charge_bursts_only_above_the_flight_limit()
 #[tokio::test]
 async fn mounted_wither_ticks_in_peaceful_only_if_its_vehicle_goes_first()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::{
-        Entity, EntityBase, ai::test_support, boss::wither::WitherEntity, r#type::from_type,
-    };
+    use crate::entity::{Entity, EntityBase, boss::wither::WitherEntity, r#type::from_type};
+    use crate::test_support;
     use puffkin_data::{dimension::Dimension, entity::EntityType};
     use puffkin_util::{Difficulty, math::vector3::Vector3};
     use std::{sync::Arc, sync::atomic::Ordering::Relaxed};
@@ -693,7 +691,8 @@ async fn mounted_wither_ticks_in_peaceful_only_if_its_vehicle_goes_first()
 #[tokio::test]
 async fn passenger_of_a_player_ticks_once_with_or_without_a_root_vehicle()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::{EntityBase, ai::test_support, r#type::from_type};
+    use crate::entity::{EntityBase, r#type::from_type};
+    use crate::test_support;
     use puffkin_data::{dimension::Dimension, entity::EntityType};
     use puffkin_util::math::vector3::Vector3;
     use std::{sync::Arc, sync::atomic::Ordering::Relaxed};
@@ -782,7 +781,7 @@ async fn free_creaking_damage_listener_changes_the_island_plan()
     }
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let entities = (0..16)
         .map(|index| {
             let entity = Entity::new(
@@ -839,7 +838,7 @@ async fn idle_linked_creaking_connects_attackers_to_remote_heart_readers()
     use std::sync::Arc;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let position = Vector3::new(0.5, 64.0, 0.5);
     let creaking = CreakingEntity::new(Entity::new(world.clone(), position, &EntityType::CREAKING));
     let mut entities = (0..16)
@@ -909,7 +908,7 @@ async fn comparator_callback_updates_and_saves_a_second_chest_in_the_same_flush(
     }
 
     let folder = tempfile::tempdir()?;
-    let server = crate::entity::ai::test_support::server(&folder).await?;
+    let server = crate::test_support::server(&folder).await?;
     let world = server
         .worlds
         .load()
@@ -1001,7 +1000,7 @@ async fn comparator_callbacks_revisit_chests_and_cycles_end()
     }
 
     let folder = tempfile::tempdir()?;
-    let server = crate::entity::ai::test_support::server(&folder).await?;
+    let server = crate::test_support::server(&folder).await?;
     let world = server
         .worlds
         .load()
@@ -1061,7 +1060,7 @@ async fn block_entities_without_their_block_tick_without_a_panic()
     use std::sync::atomic::Ordering;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 8);
 
     DaylightDetectorBlock::update_signal_strength(&world, &pos);
@@ -1083,7 +1082,7 @@ async fn delayed_chest_removal_preserves_the_replacement_inventory()
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 8);
     let chunk = ChunkData::empty_sync(0, 0);
     world
@@ -1138,7 +1137,7 @@ async fn delayed_removal_does_not_retire_a_new_heart() -> Result<(), Box<dyn std
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let position = BlockPos::new(8, 64, 8);
     let chunk_pos = position.chunk_position();
     let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
@@ -1183,7 +1182,7 @@ async fn generated_wet_veins_keep_order_across_a_missing_neighbor()
     use puffkin_world::{chunk::ChunkData, generation::feature::features::sculk::vein::VeinRules};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk = ChunkData::empty_sync(0, 0);
     let edge = BlockPos::new(5, 64, 8);
     let inner = BlockPos::new(7, 64, 8);
@@ -1222,7 +1221,7 @@ async fn generated_wet_vein_retries_an_owner_reserved_as_a_neighbor()
     use rustc_hash::FxHashSet;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let source = Block::WATER.default_state.id;
     let first = BlockPos::new(8, 64, 0);
     let second = BlockPos::new(8, 64, -16);
@@ -1278,7 +1277,7 @@ async fn generated_wet_vein_rechecks_discharged_water_after_reload()
     use rustc_hash::FxHashSet;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk = ChunkData::empty_sync(0, 0);
     let owner = Vector2::new(0, 0);
     let mut sensor = SculkSensorLikeProperties::default(&Block::SCULK_SENSOR);
@@ -1346,7 +1345,7 @@ async fn generated_wet_vein_resumes_after_neighbor_unload_without_ticking_twice(
     use puffkin_nbt::tag::NbtTag;
     use puffkin_world::{chunk::ChunkData, generation::feature::features::sculk::vein::VeinRules};
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 0);
     let owner = pos.chunk_position();
     let neighbor = pos.north().chunk_position();
@@ -1447,7 +1446,7 @@ async fn generated_wet_vein_handles_partial_face_removal_and_discharge()
     use rustc_hash::FxHashSet;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk = ChunkData::empty_sync(0, 0);
     let pos = BlockPos::new(8, 64, 8);
     let owner = pos.chunk_position();
@@ -1486,7 +1485,7 @@ async fn generated_wet_vein_defers_only_its_owner_unload() -> Result<(), Box<dyn
     let pos = BlockPos::new(3960, 160, 2472);
     let owner = pos.chunk_position();
     let other = Vector2::new(owner.x + 1, owner.y);
-    let server = crate::entity::ai::test_support::server(&folder).await?;
+    let server = crate::test_support::server(&folder).await?;
     let world = server
         .worlds
         .load()
@@ -1524,12 +1523,9 @@ async fn generated_wet_vein_defers_only_its_owner_unload() -> Result<(), Box<dyn
             paused.recv_timeout(Duration::from_secs(10)).unwrap();
         });
     });
-    tokio::time::timeout(
-        crate::entity::ai::test_support::HANG_TIMEOUT,
-        barrier.recv(),
-    )
-    .await?
-    .ok_or("missing water update")?;
+    tokio::time::timeout(crate::test_support::HANG_TIMEOUT, barrier.recv())
+        .await?
+        .ok_or("missing water update")?;
     set_test_ticket(&world, owner, false);
     set_test_ticket(&world, other, false);
     world.level.should_unload.store(true, Ordering::Relaxed);
@@ -1547,7 +1543,7 @@ async fn generated_wet_vein_defers_only_its_owner_unload() -> Result<(), Box<dyn
     .await?;
     server.shutdown().await;
 
-    let reopened = crate::entity::ai::test_support::server(&folder).await?;
+    let reopened = crate::test_support::server(&folder).await?;
     let next = reopened
         .worlds
         .load()
@@ -1580,7 +1576,7 @@ async fn generated_wet_vein_releases_neighbors_after_reservation_conflict()
     use puffkin_world::{chunk::ChunkData, generation::feature::features::sculk::vein::VeinRules};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(0, 64, 0);
     let owner = ChunkData::empty_sync(0, 0);
     let north = ChunkData::empty_sync(0, -1);
@@ -1624,7 +1620,7 @@ async fn generated_wet_vein_ticks_before_shape_update_after_neighbor_load()
     use rustc_hash::FxHashSet;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 0);
     let owner = pos.chunk_position();
     let neighbor = pos.north().chunk_position();
@@ -1726,7 +1722,7 @@ async fn heart_replacement_keeps_the_updated_furnace_state()
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 8);
     let chunk = ChunkData::empty_sync(0, 0);
     world
@@ -1792,7 +1788,7 @@ async fn summon_updates_support_only_after_the_last_write_succeeds()
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let arm = BlockPos::new(7, 65, 8);
     let other = BlockPos::new(9, 65, 8);
     world
@@ -1821,7 +1817,7 @@ async fn heart_removal_updates_support_after_a_silent_replacement()
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 8);
     let above = BlockPos::new(8, 65, 8);
     world
@@ -1865,7 +1861,7 @@ async fn suspended_creaking_releases_pending_home_ticket() -> Result<(), Box<dyn
     use puffkin_data::entity::EntityType;
     use puffkin_world::chunk::ChunkData;
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(0, 64, 0);
     let chunk = pos.chunk_position();
     let home = BlockPos::new(32, 64, 0);
@@ -1889,7 +1885,7 @@ async fn suspended_creaking_releases_pending_home_ticket() -> Result<(), Box<dyn
 
     active.clear();
     let other_folder = tempfile::tempdir()?;
-    let other = crate::entity::ai::test_support::world(&other_folder);
+    let other = crate::test_support::world(&other_folder);
     assert!(other.tickable_entities(&entities, &active).is_empty());
     assert!(world.level.is_chunk_retained(&home.chunk_position()));
     other.level.shutdown().await;
@@ -1926,7 +1922,7 @@ async fn pistons_finish_in_the_block_ticking_ring() -> Result<(), Box<dyn std::e
     // Vanilla `shouldTickBlocksAt` reaches one chunk past entity ticking, for block events
     // and block entities.
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let active: Arc<rustc_hash::FxHashSet<_>> =
         Arc::new(std::iter::once(Vector2::new(0, 0)).collect());
     *world.active_chunks.write().map_err(|_| "active chunks")? = active.clone();
@@ -1984,7 +1980,7 @@ async fn saved_moving_blocks_resume_in_the_block_ticking_ring()
 
     // Vanilla creates the block entities of every loaded chunk, also in the ring.
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     world
         .forced_chunks
         .lock()
@@ -2042,7 +2038,7 @@ async fn moving_block_keeps_its_entity_when_the_chunk_unloads()
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 8);
     let chunk_pos = pos.chunk_position();
     let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
@@ -2098,7 +2094,7 @@ async fn moving_block_lands_dry_or_breaks_without_support() -> Result<(), Box<dy
     use puffkin_world::chunk::ChunkData;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 8);
     let chunk_pos = pos.chunk_position();
     let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
@@ -2133,7 +2129,7 @@ async fn moving_block_takes_space_where_it_is_drawn() -> Result<(), Box<dyn std:
     use puffkin_world::chunk::ChunkData;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 8);
     let chunk_pos = pos.chunk_position();
     let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
@@ -2159,7 +2155,7 @@ async fn moving_block_takes_space_where_it_is_drawn() -> Result<(), Box<dyn std:
 #[tokio::test]
 async fn scheduled_ticks_load_entities_outside_player_view()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_world::{chunk::ChunkData, tick::TickPriority, world::BlockFlags};
 
     let folder = tempfile::tempdir()?;
@@ -2212,7 +2208,7 @@ async fn chunks_stay_loaded_while_scheduled_ticks_run() -> Result<(), Box<dyn st
     }
 
     let folder = tempfile::tempdir()?;
-    let server = crate::entity::ai::test_support::server(&folder).await?;
+    let server = crate::test_support::server(&folder).await?;
     let world = server
         .worlds
         .load()
@@ -2266,7 +2262,7 @@ async fn chunks_stay_loaded_while_scheduled_ticks_run() -> Result<(), Box<dyn st
 #[tokio::test]
 async fn observer_pulse_survives_a_save_and_reload_mid_tick()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::ai::test_support::{load_entities, world as test_world};
+    use crate::test_support::{load_entities, world as test_world};
     use crate::world::World;
     use puffkin_data::block_properties::{Facing, ObserverLikeProperties};
     use puffkin_world::{
@@ -2336,7 +2332,7 @@ async fn observer_pulse_survives_a_save_and_reload_mid_tick()
 #[tokio::test]
 async fn reloaded_heart_retry_runs_without_another_neighbor_update()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::ai::test_support::load_entities;
+    use crate::test_support::load_entities;
     use puffkin_data::block_properties::{
         Axis, CreakingHeartLikeProperties, CreakingHeartState, PaleOakWoodLikeProperties,
     };
@@ -2350,7 +2346,7 @@ async fn reloaded_heart_retry_runs_without_another_neighbor_update()
     let log = PaleOakWoodLikeProperties { axis: Axis::X }.to_state_id(&Block::PALE_OAK_LOG);
     let (drained, saved) = {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let chunk = ChunkData::empty_sync(0, 0);
         let heart = CreakingHeartLikeProperties {
             axis: Axis::X,
@@ -2414,7 +2410,7 @@ async fn reloaded_heart_retry_runs_without_another_neighbor_update()
     );
     for chunk in [drained, retried] {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         world
             .level
             .loaded_chunks
@@ -2453,7 +2449,7 @@ async fn recovered_natural_heart_ticks_without_a_block_entity_lookup()
     };
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk_pos = Vector2::new(0, 0);
     let position = BlockPos::new(8, 64, 8);
     let mut legacy = NbtCompound::new();
@@ -2676,12 +2672,10 @@ async fn listener_collision_changes_in_ticking_chunks_invalidate_nearby_routes()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::entity::{
         Entity,
-        ai::{
-            pathfinder::{Navigator, node::Node, path::Path},
-            test_support::world,
-        },
+        ai::pathfinder::{Navigator, node::Node, path::Path},
         passive::cow::CowEntity,
     };
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::{vector2::Vector2, vector3::Vector3};
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
@@ -2767,9 +2761,8 @@ async fn listener_collision_changes_in_ticking_chunks_invalidate_nearby_routes()
 
 #[tokio::test]
 async fn unwatched_worldgen_entity_survives_unload() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::{
-        Entity, EntityBase, ai::test_support::world as test_world, passive::cow::CowEntity,
-    };
+    use crate::entity::{Entity, EntityBase, passive::cow::CowEntity};
+    use crate::test_support::world as test_world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
 
@@ -2807,9 +2800,8 @@ async fn unwatched_worldgen_entity_survives_unload() -> Result<(), Box<dyn std::
 #[tokio::test]
 async fn watching_during_entity_unload_restores_mobs_once() -> Result<(), Box<dyn std::error::Error>>
 {
-    use crate::entity::{
-        Entity, EntityBase, ai::test_support::world as test_world, passive::cow::CowEntity,
-    };
+    use crate::entity::{Entity, EntityBase, passive::cow::CowEntity};
+    use crate::test_support::world as test_world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
 
@@ -2858,9 +2850,8 @@ async fn watching_during_entity_unload_restores_mobs_once() -> Result<(), Box<dy
 #[tokio::test]
 async fn repeated_entity_unload_preserves_saved_records() -> Result<(), Box<dyn std::error::Error>>
 {
-    use crate::entity::{
-        Entity, EntityBase, ai::test_support::world as test_world, passive::cow::CowEntity,
-    };
+    use crate::entity::{Entity, EntityBase, passive::cow::CowEntity};
+    use crate::test_support::world as test_world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::{vector2::Vector2, vector3::Vector3};
     use std::sync::Arc;
@@ -2911,12 +2902,10 @@ async fn removal_clears_brain_memories_after_unload_serialization()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::entity::{
         Entity, EntityBase, RemovalReason,
-        ai::{
-            brain::memory::{GlobalPos, types},
-            test_support::world,
-        },
+        ai::brain::memory::{GlobalPos, types},
         passive::cow::CowEntity,
     };
+    use crate::test_support::world;
     use puffkin_data::{dimension::Dimension, entity::EntityType};
     use puffkin_util::math::{vector2::Vector2, vector3::Vector3};
     use std::sync::Arc;
@@ -2970,7 +2959,8 @@ async fn removal_clears_brain_memories_after_unload_serialization()
 #[tokio::test]
 async fn removing_a_wither_clears_its_bossbar_registration_without_dropping_loot()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::{Entity, EntityBase, ai::test_support::world, boss::wither::WitherEntity};
+    use crate::entity::{Entity, EntityBase, boss::wither::WitherEntity};
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
     use std::sync::Arc;
@@ -3030,7 +3020,7 @@ async fn passive_cadence_selects_persistent_categories_by_world_age()
     use puffkin_data::entity::MobCategory;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let mut state = SpawnState::empty();
     state.set_spawnable_chunk_count(289);
 
@@ -3096,7 +3086,7 @@ fn set_test_ticket(world: &super::World, chunk_pos: Vector2<i32>, add: bool) {
 async fn stale_block_entity_snapshot_cannot_undo_a_save_or_removal()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::block::entities::{BlockEntity, chest::ChestBlockEntity};
-    use crate::entity::ai::test_support::HANG_TIMEOUT;
+    use crate::test_support::HANG_TIMEOUT;
     use puffkin_world::chunk::ChunkData;
     use std::{
         any::Any,
@@ -3138,7 +3128,7 @@ async fn stale_block_entity_snapshot_cannot_undo_a_save_or_removal()
     }
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk = ChunkData::empty_sync(0, 0);
     world
         .level
@@ -3200,7 +3190,7 @@ async fn block_entity_save_refreshes_hopper_and_spawner_countdowns()
     use std::{sync::Arc, sync::atomic::Ordering::Relaxed};
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk = ChunkData::empty_sync(0, 0);
     world
         .level
@@ -3260,7 +3250,7 @@ async fn block_entity_save_refreshes_moving_block_progress()
     use std::sync::Arc;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk = ChunkData::empty_sync(0, 0);
     world
         .level
@@ -3314,7 +3304,7 @@ async fn block_entity_save_refreshes_changed_timers_and_custom_data()
     use std::sync::Arc;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk_pos = Vector2::new(0, 0);
     let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
     world.level.loaded_chunks.insert(chunk_pos, chunk.clone());
@@ -3406,7 +3396,7 @@ async fn chest_items_survive_chunk_unload_after_clean_save()
     use std::sync::{Arc, atomic::Ordering};
 
     let folder = tempfile::tempdir()?;
-    let server = crate::entity::ai::test_support::server(&folder).await?;
+    let server = crate::test_support::server(&folder).await?;
     let world = server
         .worlds
         .load()
@@ -3446,7 +3436,7 @@ async fn chest_items_survive_chunk_unload_after_clean_save()
     .await?;
     server.shutdown().await;
 
-    let reopened = crate::entity::ai::test_support::server(&folder).await?;
+    let reopened = crate::test_support::server(&folder).await?;
     let world2 = reopened
         .worlds
         .load()
@@ -3469,7 +3459,7 @@ async fn chest_items_survive_chunk_unload_after_clean_save()
 #[tokio::test]
 async fn dragon_fight_periodic_autosave() -> Result<(), Box<dyn std::error::Error>> {
     use super::dragon_fight::SAVE_FILE;
-    use crate::entity::ai::test_support::world_in_dimension;
+    use crate::test_support::world_in_dimension;
     use puffkin_data::dimension::Dimension;
     use puffkin_world::world_info::data_files::{minecraft_data_dir, read_saved_data};
 
@@ -3499,7 +3489,7 @@ async fn dragon_fight_periodic_autosave() -> Result<(), Box<dyn std::error::Erro
 
 #[tokio::test]
 async fn world_border_survives_a_reload_after_autosave() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::ai::test_support::world_in_dimension;
+    use crate::test_support::world_in_dimension;
     use puffkin_data::dimension::Dimension;
     use puffkin_world::world_info::data_files::minecraft_data_dir;
 
@@ -3550,7 +3540,7 @@ async fn world_border_survives_a_reload_after_autosave() -> Result<(), Box<dyn s
 
 #[tokio::test]
 async fn custom_data_is_saved_for_each_dimension() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::ai::test_support::world_in_dimension;
+    use crate::test_support::world_in_dimension;
     use puffkin_data::dimension::Dimension;
     use puffkin_nbt::tag::NbtTag;
 
@@ -3579,9 +3569,8 @@ async fn custom_data_is_saved_for_each_dimension() -> Result<(), Box<dyn std::er
 
 #[tokio::test]
 async fn autosave_writes_loaded_entities_to_disk() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::{
-        Entity, EntityBase, ai::test_support::world as test_world, passive::cow::CowEntity,
-    };
+    use crate::entity::{Entity, EntityBase, passive::cow::CowEntity};
+    use crate::test_support::world as test_world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
 
@@ -3640,7 +3629,7 @@ async fn chest_items_persist_on_autosave_when_only_chest_modified()
     use std::sync::{Arc, atomic::Ordering};
 
     let folder = tempfile::tempdir()?;
-    let server = crate::entity::ai::test_support::server(&folder).await?;
+    let server = crate::test_support::server(&folder).await?;
     let world = server
         .worlds
         .load()
@@ -3685,7 +3674,7 @@ async fn chest_items_persist_on_autosave_when_only_chest_modified()
     world.ticking_block_entities.clear();
     server.shutdown().await;
 
-    let reopened = crate::entity::ai::test_support::server(&folder).await?;
+    let reopened = crate::test_support::server(&folder).await?;
     let world2 = reopened
         .worlds
         .load()
@@ -3714,7 +3703,7 @@ async fn player_disconnect_releases_tickets_and_persists_chest_on_unload()
     use std::sync::{Arc, atomic::Ordering};
 
     let folder = tempfile::tempdir()?;
-    let server = crate::entity::ai::test_support::server(&folder).await?;
+    let server = crate::test_support::server(&folder).await?;
     let world = server
         .worlds
         .load()
@@ -3722,7 +3711,7 @@ async fn player_disconnect_releases_tickets_and_persists_chest_on_unload()
         .cloned()
         .ok_or("missing overworld")?;
     let (player, _peer) =
-        crate::entity::ai::test_support::java_sound_recipient(&server, &world, "chest_tester")?;
+        crate::test_support::java_sound_recipient(&server, &world, "chest_tester")?;
 
     let chunk_pos = Vector2::new(0, 0);
     let chest_pos = BlockPos::new(0, 64, 0);
@@ -3779,7 +3768,7 @@ async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn st
     use rustc_hash::FxHashSet;
 
     let folder = tempfile::tempdir()?;
-    let world = crate::entity::ai::test_support::world(&folder);
+    let world = crate::test_support::world(&folder);
     let chunk_pos = Vector2::new(0, 0);
     world
         .level

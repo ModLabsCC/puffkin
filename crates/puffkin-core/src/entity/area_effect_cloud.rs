@@ -643,7 +643,8 @@ impl EntityBase for AreaEffectCloudEntity {
 #[cfg(test)]
 mod tests {
     use super::{AreaEffectCloudEntity, EntityBase};
-    use crate::entity::{Entity, ai::test_support};
+    use crate::entity::Entity;
+    use crate::test_support;
     use puffkin_data::{
         data_component_impl::{DataComponentImpl, PotionContentsImpl, StatusEffectInstance},
         effect::StatusEffect,

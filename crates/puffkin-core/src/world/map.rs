@@ -879,7 +879,8 @@ pub fn resolve_map_post_processing(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{block::registry::BlockActionResult, entity::ai::test_support};
+    use crate::block::registry::BlockActionResult;
+    use crate::test_support;
     use puffkin_data::{Block, BlockDirection, item::Item};
     use puffkin_util::math::vector3::Vector3;
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};

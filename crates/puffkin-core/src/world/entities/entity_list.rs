@@ -179,7 +179,8 @@ mod tests {
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::{boundingbox::BoundingBox, vector3::Vector3};
 
-    use crate::entity::{EntityBase, ai::test_support::world, r#type::from_type};
+    use crate::entity::{EntityBase, r#type::from_type};
+    use crate::test_support::world;
 
     struct Lcg(u64);
 

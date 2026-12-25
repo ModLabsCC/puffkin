@@ -122,9 +122,8 @@ impl EntityBase for SnowballEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{
-        ai::test_support::world, mob::blaze::BlazeEntity, passive::snow_golem::SnowGolemEntity,
-    };
+    use crate::entity::{mob::blaze::BlazeEntity, passive::snow_golem::SnowGolemEntity};
+    use crate::test_support::world;
     use puffkin_util::math::vector3::Vector3;
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

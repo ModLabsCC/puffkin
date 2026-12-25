@@ -597,7 +597,7 @@ fn facing_front(state: BlockStateId, block: &Block, relative: Vector3<f64>) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support;
+    use crate::test_support;
     use puffkin_data::{
         data_component_impl::BlockEntityDataImpl, dimension::Dimension, item::Item,
         item_stack::ItemStack,

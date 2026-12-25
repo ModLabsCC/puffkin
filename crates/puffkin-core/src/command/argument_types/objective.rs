@@ -11,17 +11,17 @@ use crate::world::scoreboard::{Scoreboard, ScoreboardObjective};
 use puffkin_data::translation;
 use puffkin_util::text::TextComponent;
 
-pub(crate) const OBJECTIVE_NOT_FOUND_ERROR: CommandErrorType<1> = CommandErrorType::new(
+pub const OBJECTIVE_NOT_FOUND_ERROR: CommandErrorType<1> = CommandErrorType::new(
     translation::java::ARGUMENTS_OBJECTIVE_NOTFOUND,
     translation::java::ARGUMENTS_OBJECTIVE_NOTFOUND,
 );
 
-pub(crate) const OBJECTIVE_READ_ONLY_ERROR: CommandErrorType<1> = CommandErrorType::new(
+pub const OBJECTIVE_READ_ONLY_ERROR: CommandErrorType<1> = CommandErrorType::new(
     translation::java::ARGUMENTS_OBJECTIVE_READONLY,
     translation::java::ARGUMENTS_OBJECTIVE_READONLY,
 );
 
-pub(crate) fn criterion_is_read_only(criterion: &str) -> bool {
+pub fn criterion_is_read_only(criterion: &str) -> bool {
     matches!(
         criterion,
         "health" | "food" | "air" | "armor" | "xp" | "level"

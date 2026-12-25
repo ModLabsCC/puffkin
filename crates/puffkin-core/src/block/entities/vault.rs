@@ -654,7 +654,7 @@ mod tests {
     use puffkin_data::entity::EntityType;
     use puffkin_world::chunk::ChunkData;
 
-    use crate::entity::ai::test_support;
+    use crate::test_support;
 
     #[test]
     fn rewarded_players_forget_the_oldest_past_the_limit() {

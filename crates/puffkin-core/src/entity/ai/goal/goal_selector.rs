@@ -444,11 +444,8 @@ mod tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::*;
-    use crate::entity::{
-        Entity,
-        ai::test_support::{HANG_TIMEOUT, world},
-        mob::MobEntity,
-    };
+    use crate::entity::{Entity, mob::MobEntity};
+    use crate::test_support::{HANG_TIMEOUT, world};
     use crate::world::World;
 
     struct ProbeMob(MobEntity);

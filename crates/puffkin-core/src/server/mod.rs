@@ -1,6 +1,5 @@
 use crate::block::registry::BlockRegistry;
-use crate::command::commands::default_dispatcher;
-use crate::command::commands::defaultgamemode::DefaultGamemode;
+use crate::content::Content;
 use crate::data::VanillaData;
 use crate::data::datapack::DatapackManager;
 use crate::data::player_server::ServerPlayerData;
@@ -72,9 +71,8 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-pub mod builtin_test_functions;
 mod connection_cache;
-pub(crate) mod debug_profiler;
+pub mod debug_profiler;
 pub mod enchantment;
 mod key_store;
 pub mod perf_profiler;
@@ -112,6 +110,10 @@ impl Default for SimulatedPlayerOptions {
             counts_toward_sleep: true,
         }
     }
+}
+
+pub struct DefaultGamemode {
+    pub gamemode: GameMode,
 }
 
 /// Vanilla `PlayerList.SEND_PLAYER_INFO_INTERVAL`.
@@ -203,7 +205,7 @@ pub struct Server {
     /// Vanilla `PlayerList.sendAllPlayerInfoIn`.
     send_all_player_info_in: AtomicI32,
     /// Owns the server-wide tick profiling session used by `/debug`.
-    pub(crate) debug_profiler: debug_profiler::DebugProfiler,
+    pub debug_profiler: debug_profiler::DebugProfiler,
     /// The metrics recording session driven by `/perf`
     pub perf_profiler: perf_profiler::PerfProfiler,
     /// Tick history, captures and live monitors behind `/profiler` and `/tps`.
@@ -248,10 +250,12 @@ impl Server {
         advanced_config: AdvancedConfiguration,
         vanilla_data: VanillaData,
         plugin_loaders: Vec<Arc<dyn PluginLoader>>,
+        content: Content,
     ) -> Result<Arc<Self>, WorldInfoError> {
+        (content.register_test_functions)();
         let permission_manager = Arc::new(PermissionManager::new());
         // First register the default commands. After that, plugins can put in their own.
-        let command_dispatcher = ArcSwap::from_pointee(default_dispatcher(
+        let command_dispatcher = ArcSwap::from_pointee((content.commands)(
             &permission_manager,
             &advanced_config.commands,
         ));
@@ -1101,6 +1105,27 @@ impl Server {
         )
     }
 
+    pub fn kick_non_whitelisted_players(&self) {
+        let whitelist = self.data.whitelist_config.read().unwrap();
+        let ops = self.data.operator_config.read().unwrap();
+        if self.basic_config.enforce_whitelist && self.white_list.load(Ordering::Relaxed) {
+            for player in self.get_all_players() {
+                if ops.get_entry(&player.gameprofile.id).is_some()
+                    || whitelist.is_whitelisted(&player.gameprofile)
+                {
+                    continue;
+                }
+                player.kick(
+                    DisconnectReason::Kicked,
+                    &puffkin_macros::translate_cross!(
+                        translation::java::MULTIPLAYER_DISCONNECT_NOT_WHITELISTED,
+                        translation::bedrock::DISCONNECT_KICKED
+                    ),
+                );
+            }
+        }
+    }
+
     /// Turns the whitelist on or off and saves the setting. Returns whether it was on before.
     pub fn set_white_list(&self, enabled: bool) -> bool {
         let previous = self.white_list.swap(enabled, Ordering::Relaxed);
@@ -1680,7 +1705,7 @@ impl Server {
     }
 
     /// Adds the player to `world` unless shutdown already closed admission.
-    pub(crate) fn admit_player(&self, world: &World, player: &Arc<Player>) -> bool {
+    pub fn admit_player(&self, world: &World, player: &Arc<Player>) -> bool {
         let closed = self
             .admission_closed
             .read()
@@ -1696,7 +1721,7 @@ impl Server {
     }
 
     /// Enqueues the first scoreboard snapshot once the client can receive play packets.
-    pub(crate) fn initialize_scoreboard(&self, player: &Arc<Player>) {
+    pub fn initialize_scoreboard(&self, player: &Arc<Player>) {
         let shared = self
             .scoreboard
             .lock()
@@ -2543,7 +2568,7 @@ mod autosave_tests {
 
     use puffkin_world::world_info::data_files::read_saved_data;
 
-    use crate::entity::ai::test_support;
+    use crate::test_support;
 
     #[tokio::test]
     async fn world_info_is_saved_on_the_configured_tick() -> Result<(), Box<dyn std::error::Error>>
@@ -2572,7 +2597,7 @@ mod worldgen_tests {
     #[tokio::test]
     async fn worker_world_creation_uses_storage_identity_and_saved_generator()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_data::{dimension::Dimension, noise_settings::NoiseSettings};
         use puffkin_util::world_seed::Seed;
         use puffkin_world::world_info::{
@@ -2680,7 +2705,7 @@ mod worldgen_tests {
         use std::sync::Arc;
 
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let path = folder.path().join("imported");
         let original = WorldGenSettings::new(Seed(125));
         write_world_gen_settings(&path, &original, MAXIMUM_SUPPORTED_WORLD_DATA_VERSION)?;
@@ -2766,7 +2791,7 @@ mod worldgen_tests {
             }
         }
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let primary = server.level_info.load_full();
         let world = tokio::task::spawn_blocking({
             let server = server.clone();
@@ -2875,9 +2900,7 @@ mod tests {
 
     #[tokio::test]
     async fn measured_ping_is_sent_to_the_tab_list() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{
-            java_sound_recipient, read_java_packets_through_marker, server,
-        };
+        use crate::test_support::{java_sound_recipient, read_java_packets_through_marker, server};
         use puffkin_data::packet::CURRENT_MC_VERSION;
         use puffkin_protocol::{
             MultiVersionJavaPacket,
@@ -2942,7 +2965,7 @@ mod tests {
 
     #[tokio::test]
     async fn disconnect_releases_player_and_inventory() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{java_sound_recipient, server};
+        use crate::test_support::{java_sound_recipient, server};
 
         let folder = tempfile::tempdir()?;
         let server = server(&folder).await?;
@@ -2973,7 +2996,7 @@ mod tests {
     #[tokio::test]
     async fn created_worlds_get_unique_keys() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let default = server
             .worlds
             .load()
@@ -3051,9 +3074,15 @@ mod tests {
         };
         let mut advanced = AdvancedConfiguration::default();
         advanced.world.chunk = ChunkConfig::Anvil(AnvilChunkConfig::default());
-        let server = Server::new(basic, advanced, VanillaData::default(), vec![])
-            .await
-            .unwrap();
+        let server = Server::new(
+            basic,
+            advanced,
+            VanillaData::default(),
+            vec![],
+            crate::content::Content::EMPTY,
+        )
+        .await
+        .unwrap();
 
         let pos = Vector2::new(64, 64);
         let reopen = Arc::new(ReopenRegionOnUnload {

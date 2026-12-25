@@ -582,7 +582,7 @@ mod tests {
         use std::sync::Arc;
 
         let folder = tempfile::tempdir().expect("test directory");
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = BlockPos::new(0, 64, 0);
         let chest = Arc::new(ChestBlockEntity::new(pos));
         *chest

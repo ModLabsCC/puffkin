@@ -180,12 +180,9 @@ mod tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::*;
+    use crate::test_support::{read_on_other_thread, server};
     use crate::{
-        entity::{
-            Entity,
-            ai::test_support::{read_on_other_thread, server},
-            passive::cow::CowEntity,
-        },
+        entity::{Entity, passive::cow::CowEntity},
         plugin::{
             BoxFuture, EventRwHandler,
             api::events::{EventPriority, entity::entity_target::EntityTargetEvent},

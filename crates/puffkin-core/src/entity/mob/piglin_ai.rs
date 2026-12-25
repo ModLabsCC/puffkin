@@ -1826,10 +1826,10 @@ mod tests {
     use super::*;
     use crate::entity::Entity;
     use crate::entity::ai::brain::memory::NearestVisibleLivingEntities;
-    use crate::entity::ai::test_support::{java_sound_recipient, server, world_in_dimension};
     use crate::entity::mob::piglin::PiglinEntity;
     use crate::plugin::{BoxFuture, EventRwHandler, api::events::EventPriority};
     use crate::server::Server;
+    use crate::test_support::{java_sound_recipient, server, world_in_dimension};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

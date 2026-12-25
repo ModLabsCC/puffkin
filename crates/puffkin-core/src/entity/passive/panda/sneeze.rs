@@ -178,11 +178,10 @@ impl Goal for PandaSneezeGoal {
 mod tests {
     use std::sync::Arc;
 
-    use puffkin_data::item::Item;
-
     use super::super::test_support::{TestResult, scripted, spawn_panda, stone_floor};
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
+    use puffkin_data::item::Item;
 
     #[test]
     fn weak_babies_roll_the_short_odds_first_and_others_only_the_long_ones() {

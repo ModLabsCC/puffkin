@@ -249,7 +249,7 @@ mod test {
     async fn logout_in_a_disabled_dimension_joins_at_the_world_spawn()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let uuid = Uuid::new_v4();
         let mut saved = NbtCompound::new();
         saved.put_string(

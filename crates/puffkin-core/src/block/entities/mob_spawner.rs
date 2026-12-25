@@ -560,7 +560,7 @@ impl BlockEntity for MobSpawnerBlockEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support;
+    use crate::test_support;
     use puffkin_data::dimension::Dimension;
     use puffkin_util::GameMode;
     use puffkin_world::chunk::ChunkData;

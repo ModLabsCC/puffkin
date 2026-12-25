@@ -1123,7 +1123,7 @@ impl Player {
 #[tokio::test]
 async fn busy_advancements_preserve_blowback_on_tick_or_disconnect()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::ai::test_support;
+    use crate::test_support;
     use puffkin_data::{Advancement, dimension::Dimension};
 
     let folder = tempfile::tempdir()?;

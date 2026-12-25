@@ -188,10 +188,8 @@ fn vibration_payload(entity_id: i32, eye_offset: f32, delay: i32) -> Result<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{
-        Entity,
-        ai::{brain::memory::types, test_support::world},
-    };
+    use crate::entity::{Entity, ai::brain::memory::types};
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
 
     #[test]

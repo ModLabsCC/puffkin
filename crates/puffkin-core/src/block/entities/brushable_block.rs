@@ -393,7 +393,7 @@ mod tests {
     {
         use crate::block::blocks::brushable_block::BrushableBlock;
         use crate::block::{BlockBehaviour, OnScheduledTickArgs};
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_world::chunk::ChunkData;
 
         let folder = tempfile::tempdir()?;

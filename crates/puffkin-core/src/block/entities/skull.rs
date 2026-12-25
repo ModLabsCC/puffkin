@@ -211,7 +211,8 @@ impl BlockEntity for SkullBlockEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{EntityBase, ai::test_support};
+    use crate::entity::EntityBase;
+    use crate::test_support;
     use puffkin_data::{Block, dimension::Dimension};
     use puffkin_protocol::java::server::play::SPickItemFromBlock;
     use puffkin_util::{GameMode, PermissionLvl, math::vector3::Vector3};

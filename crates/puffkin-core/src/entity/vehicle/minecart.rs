@@ -862,7 +862,7 @@ impl EntityBase for AbstractMinecart {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_util::text::TextComponent;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

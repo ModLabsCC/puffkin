@@ -11,11 +11,11 @@ use puffkin_util::{
 use puffkin_world::chunk::ChunkData;
 
 use super::{IllusionerEntity, spell_effect};
+use crate::test_support;
 use crate::{
     entity::{
         Entity, EntityBase,
         ageable::AgeableMob,
-        ai::test_support,
         living::LivingEntity,
         mob::{Mob, spawn::EntitySpawnReason},
         passive::villager::VillagerEntity,

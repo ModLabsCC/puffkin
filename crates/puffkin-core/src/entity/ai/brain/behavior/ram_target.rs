@@ -354,7 +354,6 @@ mod tests {
     use crate::entity::ai::brain::Brain;
     use crate::entity::ai::brain::activity::ActivityData;
     use crate::entity::ai::brain::behavior::Timed;
-    use crate::entity::ai::test_support::{java_sound_recipient, read_on_other_thread, server};
     use crate::entity::passive::cow::CowEntity;
     use crate::entity::passive::goat::GoatEntity;
     use crate::plugin::{
@@ -367,6 +366,7 @@ mod tests {
         },
     };
     use crate::server::Server;
+    use crate::test_support::{java_sound_recipient, read_on_other_thread, server};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

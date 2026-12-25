@@ -92,7 +92,7 @@ impl Weather {
         f64::from(self.thunder_level * self.rain_level) > 0.9
     }
 
-    pub(crate) const fn to_data(&self) -> WeatherData {
+    pub const fn to_data(&self) -> WeatherData {
         WeatherData {
             clear_weather_time: self.clear_weather_time,
             rain_time: self.rain_time,
@@ -234,7 +234,7 @@ mod tests {
     use puffkin_data::game_rules::{GameRule, GameRuleValue};
 
     use super::Weather;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     #[tokio::test]
     async fn countdowns_follow_advance_weather_rule() -> Result<(), Box<dyn std::error::Error>> {

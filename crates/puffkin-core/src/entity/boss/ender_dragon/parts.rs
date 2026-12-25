@@ -90,7 +90,8 @@ impl EntityBase for EnderDragonPart {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{ai::test_support, projectile::owner::ProjectileOwner};
+    use crate::entity::projectile::owner::ProjectileOwner;
+    use crate::test_support;
     use puffkin_data::{dimension::Dimension, entity::EntityType};
     use puffkin_util::math::boundingbox::BoundingBox;
 

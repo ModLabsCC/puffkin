@@ -200,11 +200,11 @@ pub struct GameTestQueueEntry {
 }
 
 impl Server {
-    pub(crate) async fn clear_running_game_tests(&self) {
+    pub async fn clear_running_game_tests(&self) {
         self.game_test_driver.shutdown().await;
     }
 
-    pub(crate) fn record_failed_game_test(&self, id: &str, required: bool) {
+    pub fn record_failed_game_test(&self, id: &str, required: bool) {
         self.game_test_state
             .failed_tests
             .lock()
@@ -212,7 +212,7 @@ impl Server {
             .insert(id.to_string(), required);
     }
 
-    pub(crate) fn failed_game_tests(&self, only_required: bool) -> Vec<String> {
+    pub fn failed_game_tests(&self, only_required: bool) -> Vec<String> {
         let failed = self
             .game_test_state
             .failed_tests
@@ -227,7 +227,7 @@ impl Server {
         ids
     }
 
-    pub(crate) fn forget_failed_game_tests(&self) {
+    pub fn forget_failed_game_tests(&self) {
         self.game_test_state
             .failed_tests
             .lock()
@@ -1061,7 +1061,6 @@ pub async fn prepare_test_run_with_reporter(
     request: GameTestQueueEntry,
     report_sink: Arc<dyn GameTestReporter>,
 ) -> GameTestResult<GameTestManager> {
-    crate::server::builtin_test_functions::ensure_builtin_test_functions_registered();
     let test_instance = server
         .datapack_manager
         .get_test_instance(&request.test_id)
@@ -1122,14 +1121,14 @@ pub async fn prepare_test_run_with_reporter(
     ))
 }
 
-pub(crate) struct ServerGameTestWorld {
+pub struct ServerGameTestWorld {
     world: Arc<World>,
     /// Chunks leased by this test across copy-reset retries.
     forced_chunks: StdMutex<HashSet<(i32, i32)>>,
     simulated_players: StdMutex<Vec<(String, Arc<ServerGameTestSimulatedPlayer>)>>,
 }
 
-pub(crate) fn server_world(test: &GameTestContext) -> GameTestResult<Arc<World>> {
+pub fn server_world(test: &GameTestContext) -> GameTestResult<Arc<World>> {
     test.world_as_ref()
         .as_any()
         .downcast_ref::<ServerGameTestWorld>()
@@ -1374,7 +1373,7 @@ impl GameTestSimulatedPlayer for ServerGameTestSimulatedPlayer {
 }
 
 impl ServerGameTestWorld {
-    pub(crate) fn new(world: Arc<World>) -> Self {
+    pub fn new(world: Arc<World>) -> Self {
         Self {
             world,
             forced_chunks: StdMutex::new(HashSet::new()),
@@ -2131,7 +2130,7 @@ impl GameTestWorld for ServerGameTestWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world as create_world;
+    use crate::test_support::world as create_world;
     use puffkin_util::math::vector3::Vector3;
     use puffkin_world::chunk::ChunkData;
     use std::time::Duration;

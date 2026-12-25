@@ -791,7 +791,7 @@ mod tests {
     use super::*;
     use crate::entity::Entity;
     use crate::entity::ai::brain::memory::GlobalPos;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     fn villager_brain(world: &Arc<World>, baby: bool) -> Brain {
         let entity = Entity::new(

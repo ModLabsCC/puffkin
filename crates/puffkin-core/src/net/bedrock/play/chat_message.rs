@@ -91,6 +91,7 @@ mod tests {
             advanced,
             VanillaData::default(),
             vec![],
+            crate::content::Content::EMPTY,
         )
         .await?;
 

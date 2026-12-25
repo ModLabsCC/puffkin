@@ -179,7 +179,7 @@ mod tests {
     use puffkin_data::entity::EntityType;
 
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     #[tokio::test]
     async fn jumps_grow_with_the_size() -> Result<(), Box<dyn std::error::Error>> {

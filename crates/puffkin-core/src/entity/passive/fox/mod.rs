@@ -973,7 +973,7 @@ mod tests {
     use crate::entity::ai::goal::Goal;
     use crate::entity::ai::goal::GoalReach;
     use crate::entity::ai::goal::goal_selector::GoalSelector;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::Block;
     use puffkin_util::math::boundingbox::BoundingBox;
     use puffkin_util::math::position::BlockPos;

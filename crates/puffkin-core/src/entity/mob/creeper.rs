@@ -473,9 +473,10 @@ impl CreeperEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::{goal::Goal, test_support};
+    use crate::entity::ai::goal::Goal;
     use crate::entity::item::ItemEntity;
     use crate::entity::r#type::from_type;
+    use crate::test_support;
     use puffkin_data::{dimension::Dimension, effect::StatusEffect, potion::Effect};
     use puffkin_util::math::vector3::Vector3;
     use uuid::Uuid;

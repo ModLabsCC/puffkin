@@ -214,10 +214,11 @@ impl GameEventListener for SculkShriekerBlockEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support;
     use crate::{
         block::{BlockBehaviour, OnEntityStepArgs},
         entity::{
-            Entity, EntityBase, ai::test_support, item::ItemEntity, player::Player,
+            Entity, EntityBase, item::ItemEntity, player::Player,
             projectile::snowball::SnowballEntity,
         },
         server::Server,

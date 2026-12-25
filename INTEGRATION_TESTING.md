@@ -5,7 +5,7 @@
 For changes to mechanics, start with a small deterministic scenario. This workflow draws on [Soulshale's parity tests](https://github.com/hthoene/soulshale/blob/f904556d085647f86f3bb1dbb3856ea5908ca675/docs/development.md#parity-tests). Puffkin's [recorder and replay runner](tools/parity/README.md) compares block ticks, inventory transfers, text displays, item displays, block displays and interaction entities with vanilla. The fixed cases run without Java after building the Rust example.
 
 ```sh
-cargo build --locked -p puffkin-core --example parity_replay
+cargo build --locked -p puffkin --example parity_replay
 python3 tools/parity/parity.py quick
 ```
 
@@ -21,7 +21,7 @@ Run commands from the repository root in a disposable checkout. Check the output
 cargo test --locked -p puffkin-world --lib no_blend_no_beard_surface_13579_minus2_15
 ```
 
-**Gameplay.** The [activator rail test](crates/puffkin-core/src/server/builtin_test_functions/rails_and_fluids_extended.rs) places ten rails and powers the first. After one idle tick it expects the ninth rail to be powered and the tenth to be off. This tests the distance boundary. A change to propagation timing also needs observations before and after that check.
+**Gameplay.** The [activator rail test](crates/puffkin-builtin-tests/src/rails_and_fluids_extended.rs) places ten rails and powers the first. After one idle tick it expects the ninth rail to be powered and the tenth to be off. This tests the distance boundary. A change to propagation timing also needs observations before and after that check.
 
 ```sh
 cargo run --locked --bin puffkin -- --tests puffkin:activator_rail_deenergizes_beyond_8_blocks --verify
@@ -64,11 +64,11 @@ The structure ID must match the saved structure path. Set `max_ticks` long enoug
 
 ## Function tests
 
-A builtin function test needs a Rust function, a registry entry, and a test instance JSON file. Use a nearby test in `crates/puffkin-core/src/server/builtin_test_functions/` as a model.
+A builtin function test needs a Rust function, a registry entry, and a test instance JSON file. Use a nearby test in `crates/puffkin-builtin-tests/src/` as a model.
 
 ### 1. Write the test function
 
-Add the function to an existing module or a new module under `crates/puffkin-core/src/server/builtin_test_functions/`. A new module also needs a `mod` declaration in that directory's `mod.rs`.
+Add the function to an existing module or a new module under `crates/puffkin-builtin-tests/src/`. A new module also needs a `mod` declaration in `lib.rs`.
 
 ```rust
 use puffkin_data::Block;
@@ -92,7 +92,7 @@ Call `set_dimensions(width, height, depth)` first. Coordinates are relative to t
 
 ### 2. Register the function
 
-Add a line inside `ensure_builtin_test_functions_registered()` in `crates/puffkin-core/src/server/builtin_test_functions/mod.rs`:
+Add a line inside `ensure_builtin_test_functions_registered()` in `crates/puffkin-builtin-tests/src/lib.rs`:
 
 ```rust
 register_test_function("puffkin:stone_example", example::test_stone_example);

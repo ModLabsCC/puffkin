@@ -365,7 +365,7 @@ mod tests {
 
     use crate::entity::ai::brain::activity::ActivityData;
 
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     use crate::entity::passive::cod::CodEntity;
     use crate::entity::{Entity, EntityBase};

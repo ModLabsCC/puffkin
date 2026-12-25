@@ -382,7 +382,7 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         use crate::entity::vehicle::boat::BoatEntity;
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = Vector3::new(0.5, 64.0, 0.5);
         let boat = Arc::new(BoatEntity::new(Entity::new(
             world.clone(),
@@ -411,7 +411,7 @@ mod tests {
         use puffkin_world::chunk::ChunkData;
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         world.level_info.rcu(|info| {
             let mut info = (**info).clone();
             info.game_rules.mob_griefing = false;
@@ -466,9 +466,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn spawn_excludes_survival_players_strictly_inside_five_blocks()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{
-            ai::test_support, mob::spawn::EntitySpawnReason, r#type::check_spawn_rules,
-        };
+        use crate::entity::{mob::spawn::EntitySpawnReason, r#type::check_spawn_rules};
+        use crate::test_support;
         use puffkin_util::GameMode;
         use puffkin_world::chunk::ChunkData;
 
@@ -513,7 +512,7 @@ mod tests {
         use puffkin_world::chunk::ChunkData;
 
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
         let nest = BlockPos::new(8, 64, 9);
         world
@@ -571,7 +570,7 @@ mod tests {
         use crate::entity::ai::goal::goal_selector::GoalSelector;
 
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
         let pos = Vector3::new(0.0, 64.0, 0.0);
         let silverfish =
@@ -602,7 +601,7 @@ mod tests {
     async fn looking_to_the_side_continues_across_ticks() -> Result<(), Box<dyn std::error::Error>>
     {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let silverfish = SilverfishEntity::new(Entity::new(
             world.clone(),
             Vector3::new(0.0, 64.0, 0.0),

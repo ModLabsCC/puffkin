@@ -289,12 +289,12 @@ impl Goal for AvoidEntityGoal {
 mod tests {
     use super::*;
     use crate::entity::ai::goal::wander_around::WanderAroundGoal;
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::creeper::CreeperEntity;
     use crate::entity::mob::skeleton::SkeletonEntityBase;
     use crate::entity::mob::spider::SpiderEntity;
     use crate::entity::passive::wolf::WolfEntity;
     use crate::entity::{Entity, EntityBase};
+    use crate::test_support::world;
     use puffkin_data::Block;
     use puffkin_util::math::position::BlockPos;
     use puffkin_util::math::vector2::Vector2;

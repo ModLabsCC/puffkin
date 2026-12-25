@@ -437,9 +437,9 @@ fn sync_used_hand_item(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support;
     use crate::plugin::block::block_place::BlockPlaceEvent;
     use crate::plugin::{BoxFuture, EventRwHandler, api::events::EventPriority};
+    use crate::test_support;
     use puffkin_data::{
         item::Item,
         item_stack::ItemStack,

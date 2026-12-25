@@ -1493,7 +1493,6 @@ impl DispenserBlock {
 mod tests {
     use super::*;
     use crate::entity::ageable::AgeableMob;
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::skeleton::bogged::BoggedSkeletonEntity;
     use crate::entity::passive::abstract_horse::AbstractHorse;
     use crate::entity::passive::copper_golem::CopperGolemEntity;
@@ -1501,6 +1500,7 @@ mod tests {
     use crate::entity::passive::donkey::DonkeyEntity;
     use crate::entity::passive::snow_golem::SnowGolemEntity;
     use crate::entity::shearable::Shearable;
+    use crate::test_support::world;
     use puffkin_data::data_component_impl::SulfurCubeContentImpl;
 
     #[tokio::test]

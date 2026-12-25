@@ -288,7 +288,7 @@ mod tests {
     use super::*;
     use crate::block::blocks::redstone::bell::{BellBlock, ring_bell};
     use crate::block::{BlockBehaviour, OnSyncedBlockEventArgs};
-    use crate::entity::ai::test_support::{self, world};
+    use crate::test_support::{self, world};
     use crate::world::{BlockInteraction, Explosion};
     use puffkin_data::Block;
     use puffkin_data::dimension::Dimension;
@@ -310,7 +310,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn breeze_burst_sends_one_bell_event_when_mob_griefing_is_enabled() -> TestResult {
-        use crate::entity::ai::test_support::read_java_packets_through_marker;
+        use crate::test_support::read_java_packets_through_marker;
 
         let folder = tempfile::tempdir()?;
         let server = test_support::server(&folder).await?;
@@ -366,7 +366,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn block_event_reaches_players_within_64_blocks_only() -> TestResult {
-        use crate::entity::ai::test_support::read_java_packets_through_marker;
+        use crate::test_support::read_java_packets_through_marker;
 
         // Vanilla `runBlockEvents` sends to players within 64 blocks, not to chunk viewers.
         let folder = tempfile::tempdir()?;

@@ -4226,21 +4226,21 @@ mod tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::Mob;
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::zombie::zombie::ZombieEntity;
     use crate::entity::{Entity, EntityBase};
+    use crate::test_support::world;
     use crate::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     use super::{Brain, MobEntity, TargetReason, types};
     use crate::entity::ai::brain::{activity::ActivityData, behavior::start_attacking};
-    use crate::entity::ai::test_support::server;
     use crate::plugin::{
         BoxFuture, EventRwHandler,
         api::events::{EventPriority, entity::entity_target::EntityTargetEvent},
     };
     use crate::server::Server;
+    use crate::test_support::server;
     use puffkin_data::{dimension::Dimension, environment_attribute::Activity};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -4514,8 +4514,8 @@ mod navigation_update_tests {
     use crate::entity::ai::{
         goal::Goal,
         pathfinder::{node::Node, path::Path},
-        test_support::world,
     };
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -4729,11 +4729,8 @@ mod navigation_update_tests {
 #[cfg(test)]
 mod lifecycle_tests {
     use super::*;
-    use crate::entity::{
-        ai::{goal::Goal, test_support::world},
-        mob::slime::SlimeEntity,
-        passive::cow::CowEntity,
-    };
+    use crate::entity::{ai::goal::Goal, mob::slime::SlimeEntity, passive::cow::CowEntity};
+    use crate::test_support::world;
 
     struct ControlProbe(Controls, Arc<AtomicBool>);
 

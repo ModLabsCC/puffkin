@@ -1122,7 +1122,7 @@ mod tests {
     #[tokio::test]
     async fn destroyed_bundle_spills_contents() -> Result<(), Box<dyn std::error::Error>> {
         use super::{Entity, ItemEntity};
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_data::data_component_impl::BundleContentsImpl;
         use puffkin_data::entity::EntityType;
 

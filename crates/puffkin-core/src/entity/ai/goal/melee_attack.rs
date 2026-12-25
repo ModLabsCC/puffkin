@@ -320,10 +320,8 @@ mod tests {
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     use super::*;
-    use crate::entity::{
-        Entity, ai::test_support::world, mob::zombie::ZombieEntityBase,
-        passive::villager::VillagerEntity,
-    };
+    use crate::entity::{Entity, mob::zombie::ZombieEntityBase, passive::villager::VillagerEntity};
+    use crate::test_support::world;
     use crate::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

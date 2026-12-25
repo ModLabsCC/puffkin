@@ -2765,10 +2765,8 @@ mod tests {
     use puffkin_util::math::boundingbox::EntityDimensions;
 
     use super::*;
-    use crate::entity::{
-        Entity,
-        ai::test_support::{world, world_in_dimension},
-    };
+    use crate::entity::Entity;
+    use crate::test_support::{world, world_in_dimension};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

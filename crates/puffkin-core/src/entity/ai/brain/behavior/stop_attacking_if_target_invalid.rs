@@ -125,13 +125,13 @@ mod tests {
     use crate::entity::Entity;
     use crate::entity::ai::brain::Brain;
     use crate::entity::ai::brain::activity::ActivityData;
-    use crate::entity::ai::test_support::{server, world};
     use crate::entity::passive::cow::CowEntity;
     use crate::plugin::{
         BoxFuture, EventRwHandler,
         api::events::{EventPriority, entity::entity_target::EntityTargetEvent},
     };
     use crate::server::Server;
+    use crate::test_support::{server, world};
     use crate::world::World;
     use puffkin_data::dimension::Dimension;
 

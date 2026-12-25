@@ -235,7 +235,7 @@ Pick the tests from your diff:
 ```bash
 # Find the tests
 ls assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance | grep -i hopper
-grep -rli hopper crates/puffkin-core/src/server/builtin_test_functions
+grep -rli hopper crates/puffkin-builtin-tests/src
 
 # Run a selection, then everything
 cargo run --locked --bin puffkin -- --tests "puffkin:*hopper*" --packs assets/tests/worldgen-datapacks

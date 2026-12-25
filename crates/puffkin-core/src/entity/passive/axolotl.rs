@@ -622,7 +622,7 @@ mod tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

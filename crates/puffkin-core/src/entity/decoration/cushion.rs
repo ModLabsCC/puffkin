@@ -302,9 +302,7 @@ impl EntityBase for CushionEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::{
-        java_sound_recipient, read_java_packets_through_marker, server,
-    };
+    use crate::test_support::{java_sound_recipient, read_java_packets_through_marker, server};
     use puffkin_data::packet::{CURRENT_MC_VERSION, clientbound::play::SOUND};
     use puffkin_data::{dimension::Dimension, entity::EntityType};
     use puffkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};

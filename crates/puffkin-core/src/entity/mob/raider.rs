@@ -818,8 +818,8 @@ pub use crate::entity::ai::goal::pathfind_to_raid::PathfindToRaidGoal;
 mod tests {
     use super::*;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::world;
     use crate::entity::r#type::from_type;
+    use crate::test_support::world;
     use puffkin_util::Difficulty;
     use puffkin_util::math::vector3::Vector3;
     use puffkin_util::random::RandomSource;

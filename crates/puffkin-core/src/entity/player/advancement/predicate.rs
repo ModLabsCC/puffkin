@@ -3182,9 +3182,9 @@ mod tests {
     #[tokio::test]
     async fn whole_pack_only_counts_wolves_of_the_variant() -> Result<(), std::io::Error> {
         use crate::entity::Entity;
-        use crate::entity::ai::test_support::world;
         use crate::entity::passive::horse::HorseEntity;
         use crate::entity::passive::wolf::WolfEntity;
+        use crate::test_support::world;
         use puffkin_data::advancement::Advancement;
         use puffkin_data::entity::EntityType;
         use puffkin_data::wolf_variant::WolfVariant;

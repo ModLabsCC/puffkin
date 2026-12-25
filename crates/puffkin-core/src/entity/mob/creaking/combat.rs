@@ -249,11 +249,11 @@ mod tests {
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     use super::*;
+    use crate::test_support::world;
     use crate::{
         block::entities::BlockEntity,
         entity::{
             Entity,
-            ai::test_support::world,
             passive::{cow::CowEntity, iron_golem::IronGolemEntity, wolf::WolfEntity},
             projectile::{ProjectileHit, arrow::ArrowEntity},
             vehicle::minecart::{AbstractMinecart, MinecartType},
@@ -289,7 +289,7 @@ mod tests {
         use puffkin_data::dimension::Dimension;
 
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
         let other_world =
             server.create_world("target-transfer".into(), Dimension::THE_NETHER.clone());

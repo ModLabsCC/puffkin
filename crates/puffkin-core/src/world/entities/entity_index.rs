@@ -705,9 +705,8 @@ impl EntityIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{
-        Entity, ai::test_support::world, interaction::InteractionEntity, passive::cow::CowEntity,
-    };
+    use crate::entity::{Entity, interaction::InteractionEntity, passive::cow::CowEntity};
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
 
@@ -879,9 +878,9 @@ mod incremental_tests {
     use puffkin_util::math::{boundingbox::BoundingBox, vector3::Vector3};
 
     use crate::entity::{
-        Entity, EntityBase, ai::test_support::world, interaction::InteractionEntity,
-        passive::cow::CowEntity,
+        Entity, EntityBase, interaction::InteractionEntity, passive::cow::CowEntity,
     };
+    use crate::test_support::world;
     use crate::world::World;
 
     /// Small deterministic generator, so a failure replays.

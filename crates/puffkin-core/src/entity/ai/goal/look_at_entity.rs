@@ -265,8 +265,8 @@ mod tests {
 
     use super::*;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::world;
     use crate::entity::passive::cow::CowEntity;
+    use crate::test_support::world;
 
     #[tokio::test]
     async fn a_target_set_through_the_slot_is_looked_at_and_cleared_again()

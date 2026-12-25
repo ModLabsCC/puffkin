@@ -616,7 +616,8 @@ pub fn build_jukebox_actor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{Entity, ai::test_support::world, passive::allay::AllayEntity};
+    use crate::entity::{Entity, passive::allay::AllayEntity};
+    use crate::test_support::world;
     use puffkin_data::{entity::EntityType, item::Item};
     use puffkin_util::math::{vector2::Vector2, vector3::Vector3};
 

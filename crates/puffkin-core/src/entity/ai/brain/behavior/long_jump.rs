@@ -510,9 +510,6 @@ mod tests {
     use puffkin_data::{dimension::Dimension, entity::EntityType, environment_attribute::Activity};
 
     use super::*;
-    use crate::entity::ai::test_support::{
-        java_sound_recipient, read_on_other_thread, server, wait_for_java_packets,
-    };
     use crate::entity::passive::cow::CowEntity;
     use crate::entity::{
         Entity, EntityBase,
@@ -522,6 +519,9 @@ mod tests {
         BoxFuture, EventRwHandler, api::events::EventPriority, server::packet::PacketSentEvent,
     };
     use crate::server::Server;
+    use crate::test_support::{
+        java_sound_recipient, read_on_other_thread, server, wait_for_java_packets,
+    };
 
     struct LandingPackets {
         mob: Arc<CowEntity>,

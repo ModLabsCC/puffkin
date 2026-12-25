@@ -67,7 +67,7 @@ def functions_of(job):
 
 
 class Puffkin:
-    """The examples of puffkin-core, built so that they say which code ran."""
+    """The examples of the server, built so that they say which code ran."""
 
     def __init__(self, target, jobs):
         self.target, self.jobs = target, jobs
@@ -86,7 +86,7 @@ class Puffkin:
             "RUSTC_WORKSPACE_WRAPPER": str(wrapper),
         }
         names = [value for name in EXAMPLES for value in ("--example", name)]
-        command = ["cargo", "build", "--locked", "-p", "puffkin-core", *names]
+        command = ["cargo", "build", "--locked", "-p", "puffkin", *names]
         subprocess.run(command, cwd=REPOSITORY, env=env, check=True)
 
     def example(self, name):

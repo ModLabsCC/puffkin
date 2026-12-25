@@ -41,7 +41,7 @@ impl BossbarColor {
         }
     }
 
-    pub(crate) fn from_name(name: &str) -> Option<Self> {
+    pub fn from_name(name: &str) -> Option<Self> {
         [
             Self::Pink,
             Self::Blue,
@@ -91,7 +91,7 @@ impl BossbarDivisions {
         }
     }
 
-    pub(crate) fn from_name(name: &str) -> Option<Self> {
+    pub fn from_name(name: &str) -> Option<Self> {
         [
             Self::NoDivision,
             Self::Notches6,

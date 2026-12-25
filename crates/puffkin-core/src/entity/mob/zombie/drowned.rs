@@ -839,8 +839,8 @@ impl Goal for DrownedSwimUpGoal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
     use crate::entity::passive::zombie_nautilus::ZombieNautilusEntity;
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

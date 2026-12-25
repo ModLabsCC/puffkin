@@ -829,8 +829,8 @@ mod tests {
     use crate::entity::Entity;
 
     use super::*;
+    use crate::test_support::{load_entities, server, world};
     use crate::{
-        entity::ai::test_support::{load_entities, server, world},
         plugin::{
             BoxFuture, EventRwHandler,
             api::events::{EventPriority, world::generic_game::GenericGameEvent},

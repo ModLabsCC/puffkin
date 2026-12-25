@@ -2030,7 +2030,7 @@ mod tests {
     use puffkin_util::version::JavaMinecraftVersion;
 
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     #[tokio::test]
     async fn completed_trade_saturates_villager_xp() -> Result<(), Box<dyn std::error::Error>> {

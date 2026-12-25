@@ -97,7 +97,6 @@ mod tests {
     use crate::entity::ai::brain::Brain;
     use crate::entity::ai::brain::activity::ActivityData;
     use crate::entity::ai::brain::memory::NearestVisibleLivingEntities;
-    use crate::entity::ai::test_support::{read_on_other_thread, server, world};
     use crate::entity::mob::{Mob, MobEntity};
     use crate::entity::passive::axolotl::AxolotlEntity;
     use crate::entity::passive::cow::CowEntity;
@@ -106,6 +105,7 @@ mod tests {
         api::events::{EventPriority, entity::entity_damage_by_entity::EntityDamageByEntityEvent},
     };
     use crate::server::Server;
+    use crate::test_support::{read_on_other_thread, server, world};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

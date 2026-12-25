@@ -192,7 +192,7 @@ impl BlockBehaviour for NetherPortalBlock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::attributes::Attributes;
     use puffkin_world::chunk::ChunkData;
     use puffkin_world::world::BlockFlags;

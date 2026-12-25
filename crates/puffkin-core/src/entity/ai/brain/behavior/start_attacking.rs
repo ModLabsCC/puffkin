@@ -141,8 +141,8 @@ mod tests {
     use crate::entity::Entity;
     use crate::entity::ai::brain::Brain;
     use crate::entity::ai::brain::activity::ActivityData;
-    use crate::entity::ai::test_support::world;
     use crate::entity::passive::cow::CowEntity;
+    use crate::test_support::world;
     use crate::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

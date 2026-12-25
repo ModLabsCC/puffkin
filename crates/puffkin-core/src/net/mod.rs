@@ -181,7 +181,7 @@ impl ClientPlatform {
         }
     }
 
-    pub(crate) fn visible_in_list(&self) -> bool {
+    pub fn visible_in_list(&self) -> bool {
         match self {
             Self::SimulatedPlayer(client) => client.list_visible.load(Ordering::Relaxed),
             Self::Java(_) | Self::Bedrock(_) => true,
@@ -203,7 +203,7 @@ impl ClientPlatform {
     }
 
     /// Returns the client's network IP, if it has a connection.
-    pub(crate) fn remote_ip(&self) -> Option<IpAddr> {
+    pub fn remote_ip(&self) -> Option<IpAddr> {
         match self {
             Self::SimulatedPlayer(_) => None,
             Self::Java(_) | Self::Bedrock(_) => Some(self.address().ip()),

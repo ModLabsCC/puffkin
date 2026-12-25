@@ -655,7 +655,7 @@ impl Mob for AllayEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::item::Item;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

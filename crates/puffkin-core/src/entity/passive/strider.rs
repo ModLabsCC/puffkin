@@ -614,7 +614,7 @@ impl ItemSteerable for StriderEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_util::math::position::BlockPos;
     use puffkin_util::math::vector2::Vector2;
     use puffkin_util::math::vector3::Vector3;

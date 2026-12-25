@@ -320,7 +320,7 @@ impl CustomSound for BatEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
 
     #[tokio::test]

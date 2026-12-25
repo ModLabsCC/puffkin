@@ -511,9 +511,8 @@ const IMITATIONS: &[(&EntityType, Sound)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{
-        ageable::AgeableMob, ai::test_support::world, passive::tamable::TamableAnimal,
-    };
+    use crate::entity::{ageable::AgeableMob, passive::tamable::TamableAnimal};
+    use crate::test_support::world;
     use puffkin_data::item::Item;
     use puffkin_data::tag::{self, Taggable};
     use puffkin_util::math::vector3::Vector3;

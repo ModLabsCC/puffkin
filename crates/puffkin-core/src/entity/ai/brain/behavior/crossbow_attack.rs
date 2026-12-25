@@ -222,9 +222,9 @@ mod tests {
     use crate::entity::Entity;
     use crate::entity::ai::brain::BrainState;
     use crate::entity::ai::brain::memory::NearestVisibleLivingEntities;
-    use crate::entity::ai::test_support::world_in_dimension;
     use crate::entity::mob::piglin::PiglinEntity;
     use crate::entity::passive::cow::CowEntity;
+    use crate::test_support::world_in_dimension;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

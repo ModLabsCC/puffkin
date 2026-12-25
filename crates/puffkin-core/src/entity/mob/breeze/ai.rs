@@ -124,10 +124,11 @@ mod tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::*;
-    use crate::entity::{Entity, ai::test_support, r#type::from_type};
+    use crate::entity::{Entity, r#type::from_type};
     use crate::plugin::api::events::entity::entity_target::EntityTargetEvent;
     use crate::plugin::{EventPriority, EventRwHandler};
     use crate::server::Server;
+    use crate::test_support;
 
     struct TargetListener {
         breeze: Arc<BreezeEntity>,

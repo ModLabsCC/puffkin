@@ -133,7 +133,7 @@ impl World {
 mod tests {
     use super::*;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::{load_entities, server};
+    use crate::test_support::{load_entities, server};
     use puffkin_data::Block;
     use puffkin_data::dimension::Dimension;
     use puffkin_data::entity::EntityType;

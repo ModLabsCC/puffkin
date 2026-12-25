@@ -7718,7 +7718,7 @@ impl Entity {
         }
     }
 
-    pub(crate) fn join_team(&self, team_name: &str) {
+    pub fn join_team(&self, team_name: &str) {
         if self.entity_type == &EntityType::PLAYER {
             return;
         }
@@ -7950,7 +7950,8 @@ mod tests {
     #[tokio::test]
     async fn concurrent_leash_shearing_drops_one_lead_per_connection()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support::world, passive::snow_golem::SnowGolemEntity};
+        use crate::entity::passive::snow_golem::SnowGolemEntity;
+        use crate::test_support::world;
         use std::sync::{Barrier, atomic::AtomicUsize};
 
         let folder = tempfile::tempdir()?;
@@ -8074,7 +8075,7 @@ mod tests {
     #[tokio::test]
     async fn drop_leash_drops_when_the_holder_is_gone() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = Vector3::new(0.0, 64.0, 0.0);
         let cow = Entity::new(world.clone(), pos, &EntityType::COW);
         let knot: Arc<dyn EntityBase> = Arc::new(LeashKnotEntity::new(Entity::new(
@@ -8093,9 +8094,8 @@ mod tests {
     #[tokio::test]
     async fn save_keeps_expired_leash_holder_until_the_leashee_ticks()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{
-            ai::test_support::world, mob::ghast::GhastEntity, passive::cow::CowEntity,
-        };
+        use crate::entity::{mob::ghast::GhastEntity, passive::cow::CowEntity};
+        use crate::test_support::world;
         use puffkin_data::item::Item;
 
         let folder = tempfile::tempdir()?;
@@ -8173,7 +8173,7 @@ mod tests {
     async fn unleash_held_by_keeps_a_leash_moved_to_another_holder()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = Vector3::new(0.0, 64.0, 0.0);
         let knot = |world: &Arc<crate::world::World>| -> Arc<dyn EntityBase> {
             Arc::new(LeashKnotEntity::new(Entity::new(
@@ -8204,11 +8204,11 @@ mod dimension_tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::{Entity, EntityBase};
-    use crate::entity::ai::test_support::world;
     use crate::entity::decoration::armor_stand::ArmorStandEntity;
     use crate::entity::interaction::InteractionEntity;
     use crate::entity::mob::warden::WardenEntity;
     use crate::entity::passive::sniffer::{SnifferEntity, SnifferState};
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -8218,7 +8218,8 @@ mod dimension_tests {
 
     #[tokio::test]
     async fn horizontal_piston_push_preserves_player_driven_boat_support() -> TestResult {
-        use crate::entity::{MoverType, ai::test_support, r#type::from_type};
+        use crate::entity::{MoverType, r#type::from_type};
+        use crate::test_support;
         use puffkin_util::math::position::BlockPos;
         use std::sync::atomic::Ordering::Relaxed;
 
@@ -8416,7 +8417,7 @@ mod velocity_sync_tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::Entity;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -8465,9 +8466,9 @@ mod cross_dimension_teleport_tests {
     use uuid::Uuid;
 
     use super::{Entity, RemovalReason};
-    use crate::entity::ai::test_support::world_in_dimension;
     use crate::entity::r#type::from_type;
     use crate::plugin::api::events::player::player_teleport::TeleportCause;
+    use crate::test_support::world_in_dimension;
     use crate::world::portal::TeleportTransition;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

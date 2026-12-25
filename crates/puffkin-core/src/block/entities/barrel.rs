@@ -458,7 +458,7 @@ mod tests {
     #[tokio::test]
     async fn accessing_a_barrel_generates_abandoned_camp_loot() {
         let folder = tempfile::tempdir().expect("test directory");
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let mut nbt = NbtCompound::new();
         nbt.put_string(
             "LootTable",

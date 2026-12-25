@@ -524,14 +524,12 @@ mod tests {
     use puffkin_data::environment_attribute::Activity;
 
     use super::*;
-    use crate::entity::ai::{
-        brain::{Brain, activity::ActivityData},
-        test_support,
-    };
+    use crate::entity::ai::brain::{Brain, activity::ActivityData};
     use crate::entity::{EntityBase, mob::Mob, r#type::from_type};
     use crate::plugin::api::events::entity::entity_pose_change::EntityPoseChangeEvent;
     use crate::plugin::{EventPriority, EventRwHandler};
     use crate::server::Server;
+    use crate::test_support;
 
     struct VetoPose {
         entity_id: i32,

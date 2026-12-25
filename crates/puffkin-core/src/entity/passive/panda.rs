@@ -932,7 +932,7 @@ mod tests {
     use super::test_support::{TestResult, scripted, set_tick, spawn_panda, stone_floor};
     use super::*;
     use crate::entity::ai::goal::{Goal, goal_selector::GoalSelector};
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::Block;
     use puffkin_data::item::Item;
     use puffkin_world::world::BlockFlags;

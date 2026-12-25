@@ -160,12 +160,11 @@ mod tests {
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     use super::*;
+    use crate::test_support::world;
     use crate::{
         block::entities::BlockEntity,
         entity::{
-            Entity,
-            ai::{brain::memory::codec::block_pos_from_tag, test_support::world},
-            mob::Mob,
+            Entity, ai::brain::memory::codec::block_pos_from_tag, mob::Mob,
             passive::iron_golem::IronGolemEntity,
         },
     };

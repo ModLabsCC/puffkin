@@ -7,6 +7,10 @@
 #[macro_use]
 extern crate puffkin_macros;
 
+// The macros name this crate, because the crates built on top of it use them too.
+extern crate self as puffkin_core;
+
+use crate::content::Content;
 use crate::crash::CrashReport;
 use crate::data::VanillaData;
 use crate::logging::{
@@ -59,6 +63,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 pub mod block;
 pub mod build_info;
 pub mod command;
+pub mod content;
 pub mod crash;
 pub mod data;
 pub mod enchantment;
@@ -71,6 +76,8 @@ pub mod logging;
 pub mod net;
 pub mod plugin;
 pub mod server;
+#[cfg(test)]
+mod test_support;
 pub mod world;
 
 pub struct LoggingConfig {
@@ -336,10 +343,17 @@ impl PuffkinServer {
         advanced_config: AdvancedConfiguration,
         vanilla_data: VanillaData,
         plugin_loaders: Vec<Arc<dyn PluginLoader>>,
+        content: Content,
         standalone: bool,
     ) -> Result<Self, ServerSetupError> {
-        let server =
-            Server::new(basic_config, advanced_config, vanilla_data, plugin_loaders).await?;
+        let server = Server::new(
+            basic_config,
+            advanced_config,
+            vanilla_data,
+            plugin_loaders,
+            content,
+        )
+        .await?;
 
         let result = Self::setup(server.clone(), standalone).await;
         if result.is_err() {

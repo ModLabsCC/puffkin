@@ -844,7 +844,7 @@ mod tests {
     use crate::entity::{Entity, EntityBase, mob::MobEntity};
 
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
 

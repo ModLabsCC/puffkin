@@ -222,12 +222,12 @@ mod tests {
     use puffkin_nbt::compound::NbtCompound;
 
     use super::*;
-    use crate::entity::ai::test_support::world;
     use crate::plugin::{
         BoxFuture, EventRwHandler,
         api::events::{EventPriority, entity::entity_dismount::EntityDismountEvent},
     };
     use crate::server::Server;
+    use crate::test_support::world;
 
     struct CancelDismount(AtomicUsize);
 
@@ -247,7 +247,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn split_attempts_dismount_once() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
         let listener = Arc::new(CancelDismount(AtomicUsize::new(0)));
         server

@@ -228,11 +228,9 @@ mod tests {
     use puffkin_world::chunk::ChunkData;
 
     use super::*;
+    use crate::test_support::server;
     use crate::{
-        entity::{
-            Entity,
-            ai::{brain::memory::types, test_support::server},
-        },
+        entity::{Entity, ai::brain::memory::types},
         plugin::{
             BoxFuture, EventRwHandler,
             api::events::{

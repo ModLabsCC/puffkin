@@ -435,7 +435,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use crate::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

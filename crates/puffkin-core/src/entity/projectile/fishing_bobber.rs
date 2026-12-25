@@ -941,11 +941,11 @@ fn throw_setup(yaw: f32, pitch: f32, random: &RandomSource) -> (Vector3<f64>, Ve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::{java_sound_recipient, server};
     use crate::item::ItemBehaviour;
     use crate::item::items::fishing_rod::FishingRodItem;
     use crate::plugin::api::events::EventPriority;
     use crate::plugin::{BoxFuture, EventRwHandler};
+    use crate::test_support::{java_sound_recipient, server};
     use puffkin_data::data_component_impl::DamageImpl;
     use puffkin_data::dimension::Dimension;
     use puffkin_data::item::Item;

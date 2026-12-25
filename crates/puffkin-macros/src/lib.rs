@@ -20,7 +20,7 @@ pub fn event(item: TokenStream) -> TokenStream {
     let (impl_generics, ty_generics, where_clause) = ast.generics.split_for_impl();
 
     quote! {
-        impl #impl_generics crate::plugin::Payload for #name #ty_generics #where_clause {
+        impl #impl_generics ::puffkin_core::plugin::Payload for #name #ty_generics #where_clause {
             fn get_name_static() -> &'static str {
                 stringify!(#name)
             }
@@ -77,7 +77,7 @@ pub fn cancellable(_args: TokenStream, input: TokenStream) -> TokenStream {
     quote! {
         #item_struct
 
-        impl #impl_generics crate::plugin::Cancellable for #name #ty_generics #where_clause {
+        impl #impl_generics ::puffkin_core::plugin::Cancellable for #name #ty_generics #where_clause {
             fn cancelled(&self) -> bool {
                 self.cancelled
             }
@@ -165,14 +165,14 @@ pub fn send_cancellable(input: TokenStream) -> TokenStream {
     let expanded = quote! {
         {
             let mut event = #event_expr;
-            let server_ref: &std::sync::Arc<crate::server::Server> = {
+            let server_ref: &std::sync::Arc<::puffkin_core::server::Server> = {
                 use std::borrow::Borrow;
                 (#server_stmt).borrow()
             };
             event = server_ref.plugin_manager.fire(server_ref, event).await;
 
             let is_cancelled = {
-                use crate::plugin::Cancellable;
+                use ::puffkin_core::plugin::Cancellable;
                 event.cancelled()
             };
 
@@ -247,14 +247,14 @@ pub fn send_cancellable_blocking(input: TokenStream) -> TokenStream {
     let expanded = quote! {
         {
             let mut event = #event_expr;
-            let server_ref: &std::sync::Arc<crate::server::Server> = {
+            let server_ref: &std::sync::Arc<::puffkin_core::server::Server> = {
                 use std::borrow::Borrow;
                 (#server_stmt).borrow()
             };
             event = server_ref.plugin_manager.fire_blocking(server_ref, event);
 
             let is_cancelled = {
-                use crate::plugin::Cancellable;
+                use ::puffkin_core::plugin::Cancellable;
                 event.cancelled()
             };
 
@@ -364,7 +364,7 @@ pub fn puffkin_block(args: TokenStream, item: TokenStream) -> TokenStream {
     let (impl_generics, ty_generics, where_clause) = ast.generics.split_for_impl();
 
     let generated = quote! {
-        impl #impl_generics crate::block::BlockMetadata for #name #ty_generics #where_clause {
+        impl #impl_generics ::puffkin_core::block::BlockMetadata for #name #ty_generics #where_clause {
             fn ids() -> Box<[puffkin_data::BlockId]> {
                 Box::new([ #(#id_tokens),* ])
             }
@@ -393,7 +393,7 @@ pub fn puffkin_block_from_tag(args: TokenStream, item: TokenStream) -> TokenStre
     let (impl_generics, ty_generics, where_clause) = ast.generics.split_for_impl();
 
     let expanded = quote! {
-        impl #impl_generics crate::block::BlockMetadata for #name #ty_generics #where_clause {
+        impl #impl_generics ::puffkin_core::block::BlockMetadata for #name #ty_generics #where_clause {
             fn ids() -> Box<[puffkin_data::BlockId]> {
                 // The behaviour is the block's class in vanilla, which a data pack does not change.
                 puffkin_data::tag::get_latest_map(puffkin_data::tag::RegistryKey::Block)

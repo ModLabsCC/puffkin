@@ -392,7 +392,8 @@ mod tests {
     use puffkin_world::chunk::{ChunkData, format::LightContainer};
 
     use super::{GuardianEntity, SpawnRuleLevel};
-    use crate::entity::{Entity, EntityBase, ai::test_support, living::LivingEntity, mob::Mob};
+    use crate::entity::{Entity, EntityBase, living::LivingEntity, mob::Mob};
+    use crate::test_support;
 
     #[tokio::test]
     async fn guardian_sky_check_looks_through_water_but_not_kelp()

@@ -32,7 +32,14 @@ async fn encrypting_server(
     advanced.networking.java.online_mode = false;
     advanced.networking.java.encryption = true;
     advanced.networking.bedrock.online_mode = false;
-    Ok(Server::new(basic, advanced, VanillaData::default(), Vec::new()).await?)
+    Ok(Server::new(
+        basic,
+        advanced,
+        VanillaData::default(),
+        Vec::new(),
+        crate::content::Content::EMPTY,
+    )
+    .await?)
 }
 
 /// A connection of a `version` client in the login state, and what its client receives.

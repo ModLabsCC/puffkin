@@ -28,8 +28,8 @@ pub use puffkin_command::*;
 pub mod argument_builder;
 pub mod argument_types;
 pub mod client_suggestions;
-pub mod commands;
 pub mod context;
+pub mod data_accessor;
 pub mod node;
 pub mod resolve_component;
 
@@ -140,13 +140,13 @@ impl fmt::Display for CommandSender {
 }
 
 impl CommandSender {
-    pub(crate) fn command_block(entity: Arc<CommandBlockEntity>, world: Arc<World>) -> Self {
+    pub fn command_block(entity: Arc<CommandBlockEntity>, world: Arc<World>) -> Self {
         let open = entity.track_output.load(Ordering::Relaxed);
         Self::CommandBlock(entity, world, Arc::new(AtomicBool::new(open)))
     }
 
     /// Cloned sources must stop delivering feedback when this execution ends.
-    pub(crate) fn close_command_block_output(&self) {
+    pub fn close_command_block_output(&self) {
         if let Self::CommandBlock(_, _, open) = self {
             open.store(false, Ordering::Release);
         }

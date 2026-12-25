@@ -221,7 +221,7 @@ use uuid::Uuid;
 use weather::Weather;
 
 pub(crate) const MAX_LIGHT_LEVEL: u8 = 15;
-pub(crate) const POI_TYPE_TEST_INSTANCE: &str = "minecraft:test_instance";
+pub const POI_TYPE_TEST_INSTANCE: &str = "minecraft:test_instance";
 /// `FlatLevelSource.getSeaLevel`.
 const FLAT_SEA_LEVEL: i32 = -63;
 const LIGHTNING_ROD_SEARCH_RADIUS: i32 = 128;
@@ -471,7 +471,7 @@ pub struct World {
     pub raids: std::sync::Mutex<raid::Raids>,
     /// Serializes `World::tick`'s `std::mem::take` window against `save_dimension_data` snapshots,
     /// `activate_entity_chunk` raider restoration, and active raid chunk retention.
-    pub(crate) raids_tick_lock: std::sync::Mutex<()>,
+    pub raids_tick_lock: std::sync::Mutex<()>,
     /// Serializes `save_dimension_data` snapshot capture and disk replacement so concurrent saves
     /// cannot rename an older snapshot over a newer one.
     dimension_data_save_lock: tokio::sync::Mutex<()>,
@@ -6675,7 +6675,7 @@ impl World {
     // TODO: vanilla adds loaded entities between ticks (`processPendingLoads`). Here a task
     // adds them at once, so code running mid-tick, like entity ticks or block ticks in a
     // neighboring chunk, can see them a tick early. Scheduled ticks wait for the next tick.
-    pub(crate) fn activate_entity_chunk(
+    pub fn activate_entity_chunk(
         self: &Arc<Self>,
         chunk: &puffkin_world::level::SyncEntityChunk,
     ) -> Option<Vec<Arc<dyn EntityBase>>> {

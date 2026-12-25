@@ -451,7 +451,8 @@ mod tests {
     };
 
     use super::*;
-    use crate::entity::{ai::test_support::world, passive::axolotl::AxolotlEntity};
+    use crate::entity::passive::axolotl::AxolotlEntity;
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

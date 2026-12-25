@@ -358,12 +358,12 @@ mod tests {
 
     use super::*;
     use crate::entity::ai::brain::sensing::DEFAULT_SCAN_RATE;
-    use crate::entity::ai::test_support::{java_sound_recipient, server};
     use crate::entity::passive::cow::CowEntity;
     use crate::plugin::api::events::entity::entity_enter_love_mode::EntityEnterLoveModeEvent;
     use crate::plugin::api::events::entity::entity_target::{EntityTargetEvent, TargetReason};
     use crate::plugin::{EventPriority, EventRwHandler};
     use crate::server::Server;
+    use crate::test_support::{java_sound_recipient, server};
 
     #[derive(Default)]
     struct CancelDrops {

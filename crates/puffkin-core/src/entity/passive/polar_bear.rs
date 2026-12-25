@@ -275,7 +275,7 @@ impl Mob for PolarBearEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use crate::world::World;
     use puffkin_util::math::vector3::Vector3;
 

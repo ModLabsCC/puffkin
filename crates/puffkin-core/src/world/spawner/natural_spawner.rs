@@ -1421,7 +1421,8 @@ mod tests {
     #[tokio::test]
     async fn wolf_pack_uses_first_spawn_biome_before_chunk_load()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support::world, mob::spawn::SpawnGroupData};
+        use crate::entity::mob::spawn::SpawnGroupData;
+        use crate::test_support::world;
         use puffkin_data::wolf_variant::WolfVariant;
 
         let folder = tempfile::tempdir()?;
@@ -1452,7 +1453,8 @@ mod tests {
     #[tokio::test]
     async fn spawn_state_counts_entities_outside_active_chunks()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support::world, r#type::from_type};
+        use crate::entity::r#type::from_type;
+        use crate::test_support::world;
 
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
@@ -1488,7 +1490,7 @@ mod tests {
     async fn pack_crossing_into_a_neighbor_requires_the_whole_chunk_inside_the_border()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = BlockPos::new(96, 64, 0);
         *world.active_chunks.write().map_err(|_| "active chunks")? =
             Arc::new(std::iter::once(pos.chunk_position()).collect());
@@ -1507,7 +1509,7 @@ mod tests {
     #[tokio::test]
     async fn spawn_distance_uses_the_configured_respawn_dimension()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
 
         let folder = tempfile::tempdir()?;
@@ -1528,7 +1530,8 @@ mod tests {
     #[tokio::test]
     async fn stationary_mob_uses_spawn_cost_from_newly_loaded_neighbor()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support::world, r#type::from_type};
+        use crate::entity::r#type::from_type;
+        use crate::test_support::world;
         use puffkin_world::chunk::ChunkData;
 
         let folder = tempfile::tempdir()?;

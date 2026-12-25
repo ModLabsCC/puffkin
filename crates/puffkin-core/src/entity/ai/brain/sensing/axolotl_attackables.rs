@@ -65,11 +65,11 @@ mod tests {
     use super::*;
     use crate::entity::ai::brain::BrainState;
     use crate::entity::ai::brain::memory::NearestVisibleLivingEntities;
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::zombie::drowned::DrownedEntity;
     use crate::entity::passive::cod::CodEntity;
     use crate::entity::passive::cow::CowEntity;
     use crate::entity::{Entity, EntityBase};
+    use crate::test_support::world;
     use crate::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

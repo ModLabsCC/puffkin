@@ -242,7 +242,8 @@ fn throw_item(tick: &mut BrainTick<'_>, target_pos: Vector3<f64>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{Entity, ai::test_support::world};
+    use crate::entity::Entity;
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
     use puffkin_world::chunk::{
         ChunkData,

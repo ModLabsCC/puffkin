@@ -509,7 +509,7 @@ impl Mob for SnifferEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     #[tokio::test]
     async fn sniffer_can_mate_requires_valid_states() {

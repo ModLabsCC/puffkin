@@ -2203,8 +2203,8 @@ impl EntityTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{java_sound_recipient, server};
     use crate::{
-        entity::ai::test_support::{java_sound_recipient, server},
         plugin::{BoxFuture, EventPriority, EventRwHandler, server::packet::PacketSentEvent},
         server::Server,
     };

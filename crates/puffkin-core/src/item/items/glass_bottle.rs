@@ -192,7 +192,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn clicking_seagrass_fills_only_one_bottle() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{EntityBase, ai::test_support};
+        use crate::entity::EntityBase;
+        use crate::test_support;
         use puffkin_data::{
             BlockDirection, dimension::Dimension, item::Item, item_stack::ItemStack,
         };

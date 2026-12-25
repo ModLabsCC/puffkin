@@ -232,10 +232,8 @@ mod tests {
     use puffkin_data::{damage::DamageType, entity::EntityType};
     use std::sync::atomic::AtomicBool;
 
-    use crate::{
-        block::{BlockBehaviour, GetComparatorOutputArgs},
-        entity::ai::test_support,
-    };
+    use crate::block::{BlockBehaviour, GetComparatorOutputArgs};
+    use crate::test_support;
     use puffkin_data::{
         Block, BlockDirection,
         block_properties::{

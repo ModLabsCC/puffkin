@@ -189,7 +189,8 @@ pub fn try_changing_state(world: &Arc<World>, current_block: &Block, pos: &Block
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{EntityBase, ai::test_support};
+    use crate::entity::EntityBase;
+    use crate::test_support;
     use puffkin_data::{
         dimension::Dimension,
         packet::{CURRENT_MC_VERSION, clientbound::play::LEVEL_PARTICLES},

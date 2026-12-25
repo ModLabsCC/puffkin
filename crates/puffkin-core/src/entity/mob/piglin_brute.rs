@@ -186,9 +186,9 @@ impl Mob for PiglinBruteEntity {
 mod tests {
     use super::*;
     use crate::entity::ai::brain::sensing::DEFAULT_SCAN_RATE;
-    use crate::entity::ai::test_support::{java_sound_recipient, server, world_in_dimension};
     use crate::entity::mob::piglin::PiglinEntity;
     use crate::entity::r#type::from_type;
+    use crate::test_support::{java_sound_recipient, server, world_in_dimension};
     use puffkin_data::damage::DamageType;
     use puffkin_util::math::vector3::Vector3;
     use uuid::Uuid;

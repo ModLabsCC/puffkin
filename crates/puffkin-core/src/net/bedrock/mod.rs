@@ -198,7 +198,7 @@ pub struct BedrockClient {
     pub(crate) temporary_list_entries: TemporaryListEntries,
     /// Serializes sub-client admission (`can_complete_login` + `add_player`) on this connection.
     sub_client_login_lock: Mutex<()>,
-    session: Arc<NetherNetSession>,
+    pub session: Arc<NetherNetSession>,
     /// The client's IP address.
     pub address: SocketAddr,
     pub player: ArcSwap<Option<Arc<Player>>>,
@@ -214,9 +214,9 @@ pub struct BedrockClient {
     rt_handle: tokio::runtime::Handle,
     outgoing_packet_queue_send: UnboundedSender<OutgoingPacket>,
     /// FIFO queue of serialized packets for the network
-    outgoing_packet_queue_recv: Mutex<Option<UnboundedReceiver<OutgoingPacket>>>,
-    writer_id: u64,
-    writer_callback: Arc<Mutex<()>>,
+    pub outgoing_packet_queue_recv: Mutex<Option<UnboundedReceiver<OutgoingPacket>>>,
+    pub writer_id: u64,
+    pub writer_callback: Arc<Mutex<()>>,
 
     /// Tracks total buffered payload bytes in the outgoing queues.
     pub pending_bytes: Arc<AtomicUsize>,
@@ -479,7 +479,7 @@ impl BedrockClient {
         });
     }
 
-    async fn prepare_queued_packet(&self, packet: &OutgoingPacket) -> TranslatedPacket {
+    pub async fn prepare_queued_packet(&self, packet: &OutgoingPacket) -> TranslatedPacket {
         let data = packet.data.clone();
         let Some(recipient) = &packet.scoreboard_recipient else {
             return (Some(data), Vec::new());

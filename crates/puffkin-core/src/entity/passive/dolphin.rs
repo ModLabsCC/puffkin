@@ -427,7 +427,7 @@ impl Mob for DolphinEntity {
 mod tests {
     use super::*;
     use crate::entity::ai::goal::Goal;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::effect::StatusEffect;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector2::Vector2;

@@ -17,7 +17,6 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    command::commands::kick_non_whitelisted_players,
     data::{
         SaveJSONConfiguration,
         banlist_serializer::{BannedIpEntry, BannedPlayerEntry},
@@ -198,7 +197,7 @@ async fn execute_method(
                 }
                 whitelist_guard.save();
             };
-            kick_non_whitelisted_players(server);
+            server.kick_non_whitelisted_players();
             Ok(serde_json::to_value(get_allowlist(server)).unwrap_or(Value::Null))
         }
         "minecraft:allowlist/clear" => {
@@ -217,7 +216,7 @@ async fn execute_method(
                 }
                 whitelist_guard.save();
             };
-            kick_non_whitelisted_players(server);
+            server.kick_non_whitelisted_players();
             Ok(json!([]))
         }
         "minecraft:allowlist/set" => {
@@ -254,7 +253,7 @@ async fn execute_method(
                 whitelist_guard.whitelist = final_entries;
                 whitelist_guard.save();
             };
-            kick_non_whitelisted_players(server);
+            server.kick_non_whitelisted_players();
             Ok(serde_json::to_value(get_allowlist(server)).unwrap_or(Value::Null))
         }
 
@@ -910,7 +909,7 @@ async fn execute_method(
                 .enforce_allowlist
                 .store(enforce, Ordering::Relaxed);
             if enforce {
-                kick_non_whitelisted_players(server);
+                server.kick_non_whitelisted_players();
             }
             Ok(json!(enforce))
         }
@@ -929,7 +928,7 @@ async fn execute_method(
                     .enforce_allowlist
                     .load(Ordering::Relaxed)
             {
-                kick_non_whitelisted_players(server);
+                server.kick_non_whitelisted_players();
             }
             Ok(json!(use_list))
         }

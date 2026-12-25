@@ -1552,8 +1552,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn dragon_fight_veto_restores_portal_without_consuming_crystals()
     -> Result<(), Box<dyn std::error::Error>> {
+        use crate::test_support;
         use crate::{
-            entity::ai::test_support,
             plugin::{
                 BoxFuture, EventRwHandler, Payload,
                 api::events::{
@@ -1624,7 +1624,7 @@ mod tests {
 
     #[tokio::test]
     async fn dragon_fight_replays_only_its_own_pillar() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::chunk::ChunkData;
 
@@ -1671,7 +1671,7 @@ mod tests {
 
     #[tokio::test]
     async fn dragon_fight_first_beam_and_abort() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::chunk::ChunkData;
         let folder = tempfile::tempdir()?;
@@ -1720,7 +1720,7 @@ mod tests {
     #[tokio::test]
     async fn dragon_fight_recovers_interrupted_podium_saves()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::chunk::ChunkData;
 
@@ -1780,7 +1780,7 @@ mod tests {
     #[tokio::test]
     async fn dragon_fight_requires_a_reopened_portal_to_retire_a_dragon_without_a_gateway()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::chunk::ChunkData;
 
@@ -1844,7 +1844,7 @@ mod tests {
     #[tokio::test]
     async fn dragon_fight_recovers_dying_summon_before_last_death_tick()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
 
         let folder = tempfile::tempdir()?;
@@ -1892,7 +1892,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn dragon_fight_busy_unload_keeps_world_open() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world =
             server.create_world("arena".into(), puffkin_data::dimension::Dimension::THE_END);
         let mutex = world.dragon_fight.as_ref().ok_or("missing fight")?;
@@ -1912,7 +1912,7 @@ mod tests {
 
     #[tokio::test]
     async fn dragon_fight_keeps_failed_save_intact() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::server;
+        use crate::test_support::server;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::{level::Level, world_info::data_files::minecraft_data_dir};
 

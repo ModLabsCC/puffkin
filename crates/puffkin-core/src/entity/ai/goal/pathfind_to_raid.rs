@@ -166,9 +166,9 @@ impl Goal for PathfindToRaidGoal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::raider::Raider;
     use crate::entity::r#type::from_type;
+    use crate::test_support::world;
     use crate::world::raid::Raid;
     use puffkin_data::entity::EntityType;
     use puffkin_util::{Difficulty, math::position::BlockPos, random::RandomSource};

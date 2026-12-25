@@ -298,8 +298,8 @@ mod tests {
     use super::*;
     use crate::entity::Entity;
     use crate::entity::ai::brain::BrainState;
-    use crate::entity::ai::test_support::world;
     use crate::entity::passive::cow::CowEntity;
+    use crate::test_support::world;
     use crate::world::World;
     use std::sync::Arc;
 

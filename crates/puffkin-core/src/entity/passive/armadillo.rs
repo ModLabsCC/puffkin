@@ -516,9 +516,9 @@ mod tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::*;
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::zombie::zombie::ZombieEntity;
     use crate::entity::passive::pig::PigEntity;
+    use crate::test_support::world;
     use crate::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

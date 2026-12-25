@@ -405,9 +405,9 @@ mod tests {
     use super::*;
     use crate::entity::ageable::AgeableMob;
     use crate::entity::ai::brain::memory::NearestVisibleLivingEntities;
-    use crate::entity::ai::test_support::{server, world, world_in_dimension};
     use crate::entity::mob::hoglin::HoglinEntity;
     use crate::entity::passive::cow::CowEntity;
+    use crate::test_support::{server, world, world_in_dimension};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

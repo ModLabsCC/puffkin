@@ -29,12 +29,12 @@ fn entity_predicates_do_not_match_a_missing_entity() {
 
 use crate::entity::{
     Entity,
-    ai::test_support::world,
     mob::{Mob, cube_mob::CubeMob, magma_cube::MagmaCubeEntity},
     passive::{
         chicken::ChickenEntity, frog::FrogEntity, mooshroom::MooshroomEntity, sheep::SheepEntity,
     },
 };
+use crate::test_support::world;
 use puffkin_data::{
     chicken_variant::ChickenVariant, entity::EntityType, entity_variant::MooshroomVariant,
     frog_variant::FrogVariant,

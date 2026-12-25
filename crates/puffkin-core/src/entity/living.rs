@@ -6231,9 +6231,9 @@ mod tests {
     #[tokio::test]
     async fn mounted_shulker_scale_relocates_until_rider_position_is_restored()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world;
         use crate::entity::mob::shulker::ShulkerEntity;
         use crate::entity::passive::cow::CowEntity;
+        use crate::test_support::world;
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
         let seat = Vector3::new(0.5, 64.25, 0.5);
@@ -6293,8 +6293,8 @@ mod tests {
     async fn equipment_change_preserves_effect_attribute_modifiers()
     -> Result<(), Box<dyn std::error::Error>> {
         use crate::entity::EntityBase;
-        use crate::entity::ai::test_support::world;
         use crate::entity::passive::cow::CowEntity;
+        use crate::test_support::world;
         use puffkin_data::item::Item;
 
         let folder = tempfile::tempdir()?;
@@ -6354,7 +6354,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn finishing_item_use_syncs_hand_slot_and_equipment()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::item::Item;
         use puffkin_data::packet::CURRENT_MC_VERSION;
@@ -6423,7 +6423,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn finishing_item_use_only_consumes_the_used_hand()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::item::Item;
 
@@ -6477,12 +6477,12 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn finishing_item_use_keeps_a_hand_change_made_by_a_plugin_listener()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
         use crate::plugin::api::events::{
             EventPriority, entity::entity_potion_effect::EntityPotionEffectEvent,
             player::player_advancement_done::PlayerAdvancementDoneEvent,
         };
         use crate::plugin::{BoxFuture, EventRwHandler};
+        use crate::test_support;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::item::Item;
 
@@ -6568,11 +6568,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn finishing_item_use_keeps_a_hand_change_made_while_delivering_remainders()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
         use crate::plugin::api::events::{
             EventPriority, player::player_statistic_increment::PlayerStatisticIncrementEvent,
         };
         use crate::plugin::{BoxFuture, EventRwHandler};
+        use crate::test_support;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::item::Item;
         use puffkin_inventory::Inventory;
@@ -6633,7 +6633,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn remote_blowback_reward_runs_on_the_players_tick()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support, r#type::from_type};
+        use crate::entity::r#type::from_type;
+        use crate::test_support;
         use puffkin_data::{Advancement, dimension::Dimension};
 
         let folder = tempfile::tempdir()?;
@@ -6687,7 +6688,7 @@ mod tests {
     #[tokio::test]
     async fn saved_health_is_limited_to_the_maximum() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let cow = LivingEntity::new(Entity::new(
             world.clone(),
             Vector3::new(0.0, 64.0, 0.0),
@@ -6792,9 +6793,9 @@ mod ai_step_tests {
     use crate::entity::ai::pathfinder::node::Node;
     use crate::entity::ai::pathfinder::path::Path;
     use crate::entity::ai::pathfinder::{NavigationTarget, Navigator, NavigatorGoal};
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::{Mob, MobEntity};
     use crate::entity::{Entity, EntityBase};
+    use crate::test_support::world;
     use crate::world::World;
     use puffkin_data::{attributes::Attributes, entity::EntityType};
     use puffkin_util::math::position::BlockPos;
@@ -7576,7 +7577,7 @@ mod fall_damage_tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn fall_damage_includes_the_landing_move() -> TestResult {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
         world.level.loaded_chunks.insert(
             puffkin_util::math::vector2::Vector2::new(0, 0),
@@ -7627,7 +7628,7 @@ mod player_wall_tests {
 
     use super::LivingEntity;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::{self, world};
+    use crate::test_support::{self, world};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -7931,7 +7932,7 @@ mod equipment_enchantment_tests {
 
     use crate::enchantment::EnchantmentHelper;
     use crate::entity::EntityBase;
-    use crate::entity::ai::test_support::{java_sound_recipient, server};
+    use crate::test_support::{java_sound_recipient, server};
     use puffkin_inventory::Inventory;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

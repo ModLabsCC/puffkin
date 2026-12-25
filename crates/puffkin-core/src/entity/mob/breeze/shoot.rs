@@ -240,10 +240,7 @@ mod tests {
     use super::super::BreezeEntity;
     use super::*;
     use crate::entity::{
-        ai::{
-            brain::{Brain, activity::ActivityData},
-            test_support::{java_sound_recipient, server, wait_for_java_packets},
-        },
+        ai::brain::{Brain, activity::ActivityData},
         passive::iron_golem::IronGolemEntity,
     };
     use crate::plugin::api::events::entity::{
@@ -251,6 +248,7 @@ mod tests {
     };
     use crate::plugin::{EventPriority, EventRwHandler, server::packet::PacketSentEvent};
     use crate::server::Server;
+    use crate::test_support::{java_sound_recipient, server, wait_for_java_packets};
 
     struct ShotSounds {
         breeze: Arc<BreezeEntity>,

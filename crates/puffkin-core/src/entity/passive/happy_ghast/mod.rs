@@ -760,8 +760,8 @@ mod tests {
     use crate::entity::Entity;
     use crate::entity::ai::control::LookControlTrait;
     use crate::entity::ai::control::happy_ghast_look_control::HappyGhastLookControl;
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::Mob;
+    use crate::test_support::world;
 
     fn test_happy_ghast(folder: &tempfile::TempDir, age: i32) -> Arc<HappyGhastEntity> {
         let w = world(folder);

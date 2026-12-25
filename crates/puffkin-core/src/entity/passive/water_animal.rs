@@ -70,9 +70,9 @@ mod tests {
 
     use super::*;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::world;
     use crate::entity::passive::abstract_fish::AbstractFish;
     use crate::entity::passive::cod::CodEntity;
+    use crate::test_support::world;
 
     #[tokio::test]
     async fn fish_keep_the_drowning_rule() -> Result<(), Box<dyn std::error::Error>> {

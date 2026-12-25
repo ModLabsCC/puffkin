@@ -494,10 +494,7 @@ mod tests {
     async fn resting_orb_reach_covers_lava_bounce_and_attraction()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world_in_dimension(
-            &folder,
-            Dimension::OVERWORLD.clone(),
-        );
+        let world = crate::test_support::world_in_dimension(&folder, Dimension::OVERWORLD.clone());
         let orb = ExperienceOrbEntity::new(
             Entity::new(
                 world.clone(),

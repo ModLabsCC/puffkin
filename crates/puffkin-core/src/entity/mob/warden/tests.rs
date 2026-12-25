@@ -1,5 +1,6 @@
 use super::*;
-use crate::entity::{ai::test_support, passive::cow::CowEntity};
+use crate::entity::passive::cow::CowEntity;
+use crate::test_support;
 use crate::{
     plugin::{
         BoxFuture, EventRwHandler,

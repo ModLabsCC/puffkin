@@ -198,12 +198,11 @@ impl Goal for PandaRollGoal {
 
 #[cfg(test)]
 mod tests {
-    use puffkin_data::Block;
-    use puffkin_world::world::BlockFlags;
-
     use super::super::test_support::{TestResult, scripted, spawn_panda, stone_floor};
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
+    use puffkin_data::Block;
+    use puffkin_world::world::BlockFlags;
 
     #[test]
     fn a_playful_panda_rolls_the_short_odds_first() {

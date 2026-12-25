@@ -78,7 +78,6 @@ mod tests {
     use crate::entity::Entity;
     use crate::entity::ai::brain::Brain;
     use crate::entity::ai::brain::activity::ActivityData;
-    use crate::entity::ai::test_support::server;
     use crate::entity::mob::piglin::PiglinEntity;
     use crate::entity::passive::cow::CowEntity;
     use crate::plugin::{
@@ -86,6 +85,7 @@ mod tests {
         api::events::{EventPriority, entity::entity_dismount::EntityDismountEvent},
     };
     use crate::server::Server;
+    use crate::test_support::server;
 
     struct CancelDismount {
         cancel: Arc<AtomicBool>,

@@ -1047,8 +1047,8 @@ impl LookControlTrait for ShulkerLookControl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
     use crate::entity::passive::cow::CowEntity;
+    use crate::test_support::world;
     use crate::world::BlockFlags;
     use puffkin_util::math::vector2::Vector2;
     use puffkin_world::chunk::ChunkData;

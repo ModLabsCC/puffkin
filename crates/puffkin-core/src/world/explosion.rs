@@ -1269,7 +1269,7 @@ mod tests {
     async fn destructive_explosion_preserves_creaking_hearts_replanted_by_listeners()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
         let position = BlockPos::new(8, 64, 8);
         let chunk_pos = position.chunk_position();
@@ -1495,7 +1495,7 @@ mod tests {
         use puffkin_util::math::vector2::Vector2;
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         for cx in -2..=1 {
             for cz in -2..=1 {
                 world.level.loaded_chunks.insert(
@@ -1583,15 +1583,14 @@ mod tests {
         use puffkin_util::{GameMode, math::vector2::Vector2};
 
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
         world
             .level
             .loaded_chunks
             .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
         let center = Vector3::new(8.5, 64.0, 8.5);
-        let (java, _peer) =
-            crate::entity::ai::test_support::java_sound_recipient(&server, &world, "Java")?;
+        let (java, _peer) = crate::test_support::java_sound_recipient(&server, &world, "Java")?;
         java.get_entity().set_pos(center.add_raw(1.0, 0.0, 0.0));
         let simulated = server
             .spawn_simulated_player(
@@ -1622,7 +1621,7 @@ mod tests {
         use puffkin_world::chunk::ChunkData;
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = BlockPos::new(8, 64, 8);
         world
             .level
@@ -1659,7 +1658,7 @@ mod tests {
     async fn wind_burst_explosion_uses_large_gust_particle_and_immune_block_resistance()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let explosion = Explosion::new(
             3.5,
             Vector3::new(0.0, 64.0, 0.0),

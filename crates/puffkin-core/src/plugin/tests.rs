@@ -309,6 +309,7 @@ async fn test_server(world: &tempfile::TempDir, loader: Arc<TestLoader>) -> Arc<
         puffkin_config::AdvancedConfiguration::default(),
         vanilla_data,
         vec![loader],
+        crate::content::Content::EMPTY,
     )
     .await
     .expect("a fresh world sets up")

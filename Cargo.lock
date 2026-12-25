@@ -3172,25 +3172,40 @@ dependencies = [
 name = "puffkin"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
+ "arc-swap",
+ "async-trait",
  "clap",
  "colored",
  "console-subscriber",
  "flate2",
+ "futures",
  "libc",
+ "puffkin-builtin-tests",
  "puffkin-bukkit",
+ "puffkin-command",
+ "puffkin-commands",
  "puffkin-config",
  "puffkin-core",
  "puffkin-data",
  "puffkin-gametest",
+ "puffkin-inventory",
+ "puffkin-nbt",
  "puffkin-profiler",
+ "puffkin-protocol",
+ "puffkin-test-support",
  "puffkin-util",
  "puffkin-wasm-host",
  "puffkin-world",
  "rayon",
+ "rustc-hash",
  "rustls",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "tracing",
+ "uuid",
+ "webrtc",
  "zip",
 ]
 
@@ -3222,6 +3237,24 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "webpki-root-certs",
+]
+
+[[package]]
+name = "puffkin-builtin-tests"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "crossbeam",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-gametest",
+ "puffkin-inventory",
+ "puffkin-nbt",
+ "puffkin-util",
+ "puffkin-world",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -3307,6 +3340,34 @@ dependencies = [
  "puffkin-util",
  "rustc-hash",
  "serde_json",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "puffkin-commands"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "indexmap",
+ "puffkin-command",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-gametest",
+ "puffkin-inventory",
+ "puffkin-macros",
+ "puffkin-nbt",
+ "puffkin-profiler",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rand 0.10.5",
+ "rustc-hash",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "tracing",
  "uuid",
 ]
@@ -3453,6 +3514,7 @@ version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "aws-lc-rs",
  "bytes",
+ "puffkin",
  "puffkin-config",
  "puffkin-core",
  "puffkin-data",
@@ -3648,6 +3710,22 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "puffkin-test-support"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-protocol",
+ "puffkin-util",
+ "puffkin-world",
+ "tempfile",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
