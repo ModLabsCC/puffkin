@@ -1,0 +1,246 @@
+"""Builds the parity report: which of vanilla's code Puffkin matches, by category, class and file.
+
+See the section on the parity report in README.md.
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import report
+import soulshale
+import vanilla
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+WRAPPER = Path(__file__).resolve().parent / "coverage_wrapper.rs"
+EXAMPLES = ("scenario_replay", "world_sweep")
+EXE = ".exe" if os.name == "nt" else ""
+NOWHERE = {**os.environ, "LLVM_PROFILE_FILE": os.devnull}
+# World generation, as <kind>:<seed>:<min chunk x>:<min chunk z>:<size>. Small areas far apart
+# meet more biomes and structures than one large area.
+AREAS = [
+    f"{kind}:{seed}:{x}:{z}:4"
+    for kind, places in {
+        "overworld": [
+            (1, 0, 0),
+            (1, 120, -340),
+            (2, -900, 77),
+            (2, 4000, 4000),
+            (3, -2, -2),
+            (3, 612, 1290),
+            (4, -5000, 310),
+            (4, 88, -7000),
+            (5, 0, 9000),
+            (5, -333, -333),
+            (6, 1500, -1500),
+            (6, -40, 2600),
+        ],
+        "nether": [(1, 0, 0), (1, 50, -60), (2, -200, 300), (3, 700, 20), (4, -18, -900), (5, 4, 4)],
+        "end": [(1, 0, 0), (1, 80, 80), (2, -120, 400), (3, 1000, -70), (4, -2, -2), (5, 300, 300)],
+        "amplified": [(1, 0, 0), (2, 500, -800)],
+        "large_biomes": [(1, 0, 0), (2, 500, -800)],
+        "flat": [(1, 0, 0), (2, 30, 40)],
+    }.items()
+    for seed, x, z in places
+]
+
+
+def log(text):
+    print(f"[{time.strftime('%H:%M:%S')}] {text}", flush=True)
+
+
+RAN = re.compile(r"^(\S+)\n# Func Hash:\n\d+\n# Num Counters:\n\d+\n# Counter Values:\n((?:\d+\n)+)", re.MULTILINE)
+
+
+def functions_of(job):
+    tool, profile = job
+    command = [tool, "merge", "-sparse", "-text", profile, "-o", "-"]
+    text = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    return profile.stem, {name for name, counts in RAN.findall(text) if counts.strip("0\n")}
+
+
+class Puffkin:
+    """The examples of puffkin-core, built so that they say which code ran."""
+
+    def __init__(self, target, jobs):
+        self.target, self.jobs = target, jobs
+        libraries = subprocess.check_output(["rustc", "--print", "target-libdir"], text=True).strip()
+        self.tools = Path(libraries).parent / "bin"
+        if not (self.tools / f"llvm-cov{EXE}").exists():
+            raise SystemExit("run `rustup component add llvm-tools` first")
+
+    def build(self):
+        self.target.mkdir(parents=True, exist_ok=True)
+        wrapper = self.target / f"coverage_wrapper{EXE}"
+        subprocess.run(["rustc", "--edition", "2024", "-O", WRAPPER, "-o", wrapper], check=True)
+        env = {
+            **os.environ,
+            "CARGO_TARGET_DIR": str(self.target),
+            "RUSTC_WORKSPACE_WRAPPER": str(wrapper),
+        }
+        names = [value for name in EXAMPLES for value in ("--example", name)]
+        command = ["cargo", "build", "--locked", "-p", "puffkin-core", *names]
+        subprocess.run(command, cwd=REPOSITORY, env=env, check=True)
+
+    def example(self, name):
+        return self.target / "debug/examples" / f"{name}{EXE}"
+
+    def llvm(self, tool, *args, **options):
+        command = [str(self.tools / f"{tool}{EXE}"), *map(str, args)]
+        return subprocess.run(command, check=True, **options)
+
+    def profiled(self, folder, name, action):
+        """Runs `action` with an environment that keeps the profile of its process."""
+        folder.mkdir(parents=True, exist_ok=True)
+        raw, kept = folder / f"{name}.profraw", folder / f"{name}.profdata"
+        kept.unlink(missing_ok=True)
+        action({**os.environ, "LLVM_PROFILE_FILE": str(raw)})
+        # A process that crashed or was stopped writes none, or a broken one.
+        if raw.exists():
+            try:
+                self.llvm("llvm-profdata", "merge", "-sparse", raw, "-o", kept, capture_output=True)
+            except subprocess.CalledProcessError:
+                kept.unlink(missing_ok=True)
+            raw.unlink()
+
+    def replay(self, folders, out, limit, profiles=None):
+        """Replays `{name: folder of its file}`."""
+        out.mkdir(parents=True, exist_ok=True)
+        binary = self.example("scenario_replay")
+
+        def one(name):
+            replay = lambda env: soulshale.replay(binary, folders[name], out, name, limit, env)
+            if profiles:
+                self.profiled(profiles, name, replay)
+            else:
+                replay(NOWHERE)
+
+        with concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:
+            list(pool.map(one, folders))
+
+    def sweep(self, recorded, areas, out, limit, profiles):
+        out.mkdir(parents=True, exist_ok=True)
+
+        def one(area):
+            name = vanilla.area_name(area)
+            target = out / f"{name}.json"
+            target.unlink(missing_ok=True)
+            recording = recorded / f"{area.replace(':', '_')}.bin.gz"
+            command = [str(self.example("world_sweep")), str(recording), str(target)]
+
+            def run(env):
+                quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.PIPE}
+                try:
+                    done = subprocess.run(command, **quiet, timeout=limit, env=env)
+                    error = done.stderr.decode(errors="replace").strip()[-300:]
+                except subprocess.TimeoutExpired:
+                    error = "timeout"
+                if not target.exists():
+                    target.write_text(json.dumps({"error": error or "crashed"}), encoding="utf-8")
+
+            self.profiled(profiles, name, run)
+
+        with concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:
+            list(pool.map(one, areas))
+
+    def functions(self, profiles):
+        """The mangled names of the functions that each profile ran."""
+        tool = self.tools / f"llvm-profdata{EXE}"
+        jobs = [(tool, path) for path in sorted(profiles.glob("*.profdata"))]
+        with concurrent.futures.ProcessPoolExecutor(self.jobs) as pool:
+            return dict(pool.map(functions_of, jobs, chunksize=4))
+
+    def lines(self, profiles, names, work):
+        """`{file: {"lines": {line: ran}, "functions": {line: [names]}}}` over the named runs."""
+        chosen = [profiles / f"{name}.profdata" for name in names]
+        chosen = [path for path in chosen if path.exists()]
+        if not chosen:
+            return {}
+        listing = work.with_suffix(".txt")
+        listing.write_text("\n".join(map(str, chosen)), encoding="utf-8")
+        merged = work.with_suffix(".profdata")
+        self.llvm("llvm-profdata", "merge", "-sparse", "-f", listing, "-o", merged)
+        binaries = [self.example(EXAMPLES[0]), *(v for name in EXAMPLES[1:] for v in ("-object", self.example(name)))]
+        exported = self.llvm("llvm-cov", "export", "-format=lcov", f"-instr-profile={merged}", *binaries, capture_output=True)
+        files, current = {}, None
+        for line in exported.stdout.decode(errors="replace").splitlines():
+            kind, _, value = line.partition(":")
+            if kind == "SF":
+                path = Path(value)
+                inside = path.is_relative_to(REPOSITORY / "crates")
+                name = path.relative_to(REPOSITORY).as_posix() if inside else None
+                current = files.setdefault(name, {"lines": {}, "functions": {}}) if inside else None
+            elif current is None:
+                continue
+            elif kind == "DA":
+                number, count = value.split(",")[:2]
+                number, ran = int(number), count != "0"
+                current["lines"][number] = current["lines"].get(number, False) or ran
+            elif kind == "FN":
+                number, name = value.split(",", 1)
+                current["functions"].setdefault(int(number), []).append(name)
+        return files
+
+
+def check_data(work, java_home, jar):
+    """Compares `assets` with the game data that vanilla's server has."""
+    target = work / "data-report.json"
+    command = [sys.executable, REPOSITORY / "tools/extractor/extract.py", "check"]
+    command += ["--assets", REPOSITORY / "assets", "--report", target, "--work", work / "extractor"]
+    command += ["--java-home", java_home, *(["--jar", jar] if jar else [])]
+    subprocess.run(list(map(str, command)), check=False)
+    return json.loads(target.read_text(encoding="utf-8"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--soulshale", type=Path, required=True, help="Soulshale checkout")
+    parser.add_argument("--work", type=Path, default=REPOSITORY / "target/parity", help="folder for everything")
+    parser.add_argument("--java-home", type=Path, default=os.environ.get("JAVA_HOME"), help="JDK 25")
+    parser.add_argument("--jar", type=Path, help="Mojang's server, downloaded without it")
+    parser.add_argument("--accept-eula", action="store_true", help="https://aka.ms/MinecraftEULA")
+    parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    parser.add_argument("--recorders", type=int, default=4, help="vanilla servers at once, 3 GB each")
+    parser.add_argument("--repeat", type=int, default=3, help="replays that tell random differences apart")
+    parser.add_argument("--limit", type=int, default=300, help="seconds per scenario")
+    parser.add_argument("--report-only", action="store_true", help="use the results of the last run")
+    args = parser.parse_args()
+    if not args.accept_eula:
+        raise SystemExit("recording runs Mojang's server: pass --accept-eula if you accept its EULA")
+    if not args.java_home:
+        raise SystemExit("--java-home or JAVA_HOME has to name a JDK 25")
+    work = args.work.resolve()
+    traces, profiles = work / "traces", work / "profiles"
+    puffkin = Puffkin(work / "target", args.jobs)
+    folders = {path.stem: path.parent for path in vanilla.scenario_files(args.soulshale)}
+    folders[vanilla.IDLE] = work
+    covered = work / "vanilla-coverage.json"
+    if not args.report_only:
+        log(f"vanilla: {len(folders)} scenarios and {len(AREAS)} generated areas, only what is not recorded yet")
+        covered = vanilla.coverage(args.soulshale, work, args.java_home, args.jar, args.recorders, AREAS)
+        log("data: comparing assets with vanilla's server")
+        check_data(work, args.java_home, args.jar)
+        log("puffkin: building")
+        puffkin.build()
+        for folder in (traces, profiles):
+            shutil.rmtree(folder, ignore_errors=True)
+        for i in range(args.repeat):
+            log(f"puffkin: replay {i + 1} of {args.repeat}")
+            keep = None if i else profiles
+            puffkin.replay(folders, traces / str(i), args.limit, keep)
+        log("puffkin: generating the areas")
+        puffkin.sweep(work / "areas", AREAS, traces / "areas", args.limit * 4, profiles)
+    log("report")
+    target = report.build(work, puffkin, covered, folders, [vanilla.area_name(a) for a in AREAS], args.repeat)
+    log(f"open {target}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

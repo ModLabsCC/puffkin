@@ -61,10 +61,10 @@ If you couldn't check part of a port against vanilla, say which part in the PR.
 
 ## Game data and constants
 
-Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `puffkin-data`, which is generated from the JSON in `assets/`. That JSON came from upstream's extractor, a Fabric mod that dumps data from the running game. We no longer use it. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
+Block and item properties, entity dimensions, tags, recipes, loot tables, sounds and similar values come from `puffkin-data`, which is generated from the JSON in `assets/`. [tools/extractor](tools/extractor/README.md) writes the JSON from Mojang's official server jar, and the data packs come from the same jar. Hardcoded copies go stale on the next Minecraft update, which is why reviewers reject them.
 
 - If the value is in `assets/` but not generated yet, extend `tools/puffkin-codegen` and regenerate.
-- If a value is missing from `assets/`, take it from Mojang's [official server jar](#getting-the-source), keep the shape of the JSON that is there, and say in the PR how you got it.
+- If a value is missing from `assets/`, add it to `tools/extractor` and extract the file again. Don't edit the JSON by hand: the parity report compares it with the jar.
 - Values that vanilla hardcodes as `static final` constants in Java code stay as named Rust constants, using the Java name. Don't try to extract those.
 - Don't guess engine values either, like a world height or a dimension's limits. Datapacks can change them, so read them from where the game defines them.
 

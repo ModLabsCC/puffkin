@@ -84,7 +84,7 @@ Search `puffkin-core` and `puffkin-data` before writing any enum, helper, math r
 ## Data, tags and properties
 
 - Gameplay values come from `puffkin-data`, generated from the extracted vanilla data in `assets/`. If a value is there but not generated, extend the codegen.
-- For missing data, follow "Game data and constants" in `AGENTS.md`. Upstream's extractor is no longer used.
+- For missing data, follow "Game data and constants" in `AGENTS.md`. `tools/extractor` writes the JSON in `assets/` from Mojang's server jar.
 - The one exception is a value that has not changed across many years of versions, belongs to a small closed set, and that vanilla writes as a literal (not something datapacks can change). That can stay a named constant. Say in the PR why it was not extracted.
 - Use the tag or property vanilla checks, never a hand-written list. Hand lists miss members and go stale on the next update.
 - A list built from which Java classes override a method (shapes, sounds per block set, which entities ignore an effect) is per-type data too. Extract it, or put the override on the matching Puffkin type. Never match on ids or name suffixes.

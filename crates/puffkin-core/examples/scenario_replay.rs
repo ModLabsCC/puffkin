@@ -8,7 +8,7 @@ use std::{
     error::Error,
     fmt::Write as _,
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
@@ -19,9 +19,13 @@ use puffkin_core::{
     command::CommandSender,
     data::VanillaData,
     entity::{
-        EntityBase,
+        Entity, EntityBase,
         mob::spawn::{EntitySpawnReason, finalize_spawn},
         player::Player,
+        projectile::{
+            lingering_potion::LingeringPotionEntity, owner::ProjectileOwner,
+            splash_potion::SplashPotionEntity,
+        },
         r#type::from_type,
     },
     item::items::bone_meal::BoneMealItem,
@@ -37,7 +41,7 @@ use puffkin_data::{
     entity::EntityType, item::Item, item_stack::ItemStack, packet::serverbound::play as packets,
     potion::Effect,
 };
-use puffkin_nbt::NbtCompound;
+use puffkin_nbt::{NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
     ConnectionState, RawPacket, VarInt,
     java::server::play::{SPlayerAction, SUseItem, SUseItemOn},
@@ -48,6 +52,7 @@ use puffkin_util::{
     world_seed::Seed,
 };
 use puffkin_world::{
+    chunk_system::ChunkLoading,
     world::BlockFlags,
     world_info::{LevelData, WorldGenSettings, WorldInfoWriter, anvil::AnvilLevelInfo},
 };
@@ -68,6 +73,10 @@ const DEFAULT_RULES: [(&str, &str); 4] = [
 ];
 /// How long the chunks of a scenario may take to load.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long chunks may take to load or unload once the scenario runs.
+const SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
+/// The view distance of a scenario without its own.
+const VIEW_DISTANCE: u8 = 2;
 
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
@@ -151,6 +160,77 @@ fn stack(spec: &Value) -> Result<ItemStack> {
     ItemStack::read_item_stack(&nbt).ok_or_else(|| format!("cannot read {spec}").into())
 }
 
+/// Writes a tag like `ScenarioRecorder.canonical`: sorted keys and exact numbers.
+fn canonical(out: &mut String, tag: &NbtTag) {
+    fn quote(out: &mut String, text: &str) {
+        let _ = write!(
+            out,
+            "\"{}\"",
+            text.replace('\\', "\\\\").replace('"', "\\\"")
+        );
+    }
+    fn array(out: &mut String, start: &str, values: impl Iterator<Item = String>) {
+        let _ = write!(out, "{start}{}]", values.collect::<Vec<_>>().join(","));
+    }
+    let _ = match tag {
+        NbtTag::Compound(compound) => {
+            let mut children: Vec<_> = compound.child_tags.iter().collect();
+            children.sort_unstable_by_key(|(key, _)| *key);
+            out.push('{');
+            for (index, (key, value)) in children.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                quote(out, key);
+                out.push(':');
+                canonical(out, value);
+            }
+            out.push('}');
+            Ok(())
+        }
+        NbtTag::List(list) => {
+            out.push('[');
+            for (index, value) in list.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                canonical(out, value);
+            }
+            out.push(']');
+            Ok(())
+        }
+        NbtTag::ByteArray(values) => {
+            array(out, "[B;", values.iter().map(ToString::to_string));
+            Ok(())
+        }
+        NbtTag::IntArray(values) => {
+            array(out, "[I;", values.iter().map(ToString::to_string));
+            Ok(())
+        }
+        NbtTag::LongArray(values) => {
+            array(out, "[L;", values.iter().map(ToString::to_string));
+            Ok(())
+        }
+        NbtTag::Byte(value) => write!(out, "{value}b"),
+        NbtTag::Short(value) => write!(out, "{value}s"),
+        NbtTag::Int(value) => write!(out, "{value}"),
+        NbtTag::Long(value) => write!(out, "{value}L"),
+        NbtTag::Float(value) if value.fract() == 0.0 && value.abs() < 1.0e6 => {
+            write!(out, "{value:.1}f")
+        }
+        NbtTag::Float(value) => write!(out, "f:{:x}", value.to_bits()),
+        NbtTag::Double(value) if value.fract() == 0.0 && value.abs() < 1.0e6 => {
+            write!(out, "{value:.1}d")
+        }
+        NbtTag::Double(value) => write!(out, "d:{:x}", value.to_bits()),
+        NbtTag::String(value) => {
+            quote(out, value);
+            Ok(())
+        }
+        NbtTag::End => Ok(()),
+    };
+}
+
 /// Vanilla `Inventory` slots, the order the trace lists them in.
 const INVENTORY_SLOTS: std::ops::RangeInclusive<usize> = 0..=40;
 
@@ -163,6 +243,8 @@ struct Run {
     /// Scenario entities by name.
     entities: HashMap<String, Arc<dyn EntityBase>>,
     names: HashMap<uuid::Uuid, String>,
+    /// Every chunk the scenario forced or unforced, and those around its region.
+    forced: Vec<Vector2<i32>>,
     /// Players driven by packets, in join order.
     clients: Vec<Arc<Player>>,
     players: HashMap<String, Arc<Player>>,
@@ -254,7 +336,8 @@ impl Run {
             while far.read(&mut buffer).await.is_ok_and(|read| read > 0) {}
         });
         let config = PlayerConfig {
-            view_distance: std::num::NonZeroU8::new(2).ok_or("view distance")?,
+            view_distance: std::num::NonZeroU8::new(view_distance(&self.spec)?)
+                .ok_or("view distance")?,
             ..PlayerConfig::default()
         };
         let mut client = JavaClient::from_pending(pending, profile.clone(), config.clone());
@@ -543,8 +626,127 @@ impl Run {
         Ok(())
     }
 
+    fn throw_potion(&self, op: &Value) -> Result<()> {
+        let item = require(op, "item")?;
+        let kind = item.strip_prefix("minecraft:").unwrap_or(item);
+        let kind = EntityType::from_name(kind).ok_or_else(|| format!("unknown entity {kind}"))?;
+        let contents = format!(
+            "{{\"minecraft:potion_contents\":{{potion:\"{}\"}}}}",
+            require(op, "potion")?
+        );
+        let stack = stack(&json!({"item": item, "components": contents}))?;
+        let owner = match op.get("by") {
+            Some(_) => ProjectileOwner::new(Some(self.entity(op, "by")?.get_entity())),
+            None => ProjectileOwner::none(),
+        };
+        let world = self.server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let entity = Entity::new(world.clone(), vector(op.get("pos"))?, kind);
+        let motion = vector(op.get("motion"))?;
+        let potion: Arc<dyn EntityBase> = if kind == &EntityType::LINGERING_POTION {
+            let mut potion = LingeringPotionEntity::new(entity);
+            potion.thrown.owner = owner;
+            potion.set_item_stack(stack);
+            Arc::new(potion)
+        } else {
+            let mut potion = SplashPotionEntity::new(entity);
+            potion.thrown.owner = owner;
+            potion.set_item_stack(stack);
+            Arc::new(potion)
+        };
+        potion.get_entity().velocity.store(motion);
+        world.spawn_entity(potion);
+        Ok(())
+    }
+
+    /// Adds or removes forced tickets and waits until the chunks follow.
+    async fn force(&mut self, op: &Value, forced: bool) -> Result<()> {
+        let chunks: Vec<[i32; 2]> =
+            serde_json::from_value(op.get("chunks").ok_or("no chunks")?.clone())?;
+        let chunks: Vec<_> = chunks.iter().map(|[x, z]| Vector2::new(*x, *z)).collect();
+        set_forced(&self.level, &chunks, forced)?;
+        self.forced.extend(chunks);
+        settle(&self.level, &self.forced).await
+    }
+
+    /// Loads and unloads the chunks around the players of worlds with several dimensions.
+    /// Vanilla's recording did so before every tick.
+    async fn settle_players(&self) -> Result<()> {
+        let radius = i32::from(view_distance(&self.spec)?) + 1;
+        for player in self.players.values() {
+            let center = player.get_entity().chunk_pos.load();
+            let around: Vec<_> = (-radius..=radius)
+                .flat_map(|x| (-radius..=radius).map(move |z| center.add_raw(x, z)))
+                .collect();
+            settle(&player.world(), &around).await?;
+        }
+        Ok(())
+    }
+
+    /// Saves and stops the server and starts it again on the saved world.
+    async fn restart(&mut self, setup: &Setup) -> Result<()> {
+        if !self.entities.is_empty() {
+            return Err("scenarios with entities cannot restart".into());
+        }
+        self.server.shutdown().await;
+        self.server = setup.start().await?;
+        self.level = world(
+            &self.server,
+            text(&self.spec, "dimension").unwrap_or(OVERWORLD),
+        )?;
+        self.rules()?;
+        self.time_and_difficulty()?;
+        let forced: Vec<_> = self
+            .level
+            .forced_chunks
+            .lock()
+            .map_err(|_| "poisoned lock")?
+            .iter()
+            .copied()
+            .collect();
+        settle(&self.level, &forced).await
+    }
+
+    fn rules(&self) -> Result<()> {
+        for (rule, value) in DEFAULT_RULES {
+            self.command(&format!("gamerule {rule} {value}"))?;
+        }
+        let rules = self.spec.get("rules").and_then(Value::as_object);
+        for (rule, value) in rules.into_iter().flatten() {
+            let value = value.as_str().map_or_else(|| value.to_string(), Into::into);
+            self.command(&format!("gamerule {rule} {value}"))?;
+        }
+        Ok(())
+    }
+
+    fn time_and_difficulty(&self) -> Result<()> {
+        set_weather(&self.level, text(&self.spec, "weather").unwrap_or("clear"))?;
+        if let Some(time) = self.spec.get("time").and_then(Value::as_i64) {
+            self.command(&format!("time set {time}"))?;
+        }
+        let difficulty = text(&self.spec, "difficulty").unwrap_or("normal");
+        // Setting the difficulty it already has fails.
+        let _ = self.command(&format!("difficulty {difficulty}"));
+        Ok(())
+    }
+
+    /// Runs an action. Some change which chunks are loaded or replace the server.
+    async fn act_or_wait(&mut self, setup: &Setup, op: &Value) -> Result<()> {
+        match require(op, "op")? {
+            "force" => self.force(op, true).await,
+            "unforce" => self.force(op, false).await,
+            "restart" => self.restart(setup).await,
+            _ => self.act(op),
+        }
+    }
+
     fn act(&self, op: &Value) -> Result<()> {
         match require(op, "op")? {
+            "lightning" => {
+                self.level
+                    .strike_lightning_around(block_pos(op.get("pos"))?);
+                Ok(())
+            }
+            "throw_potion" => self.throw_potion(op),
             "command" => {
                 // A failing command is part of the scenario.
                 let _ = self.command(require(op, "command")?);
@@ -846,6 +1048,45 @@ impl Run {
         }
     }
 
+    fn positions(&self) -> impl Iterator<Item = BlockPos> + use<> {
+        let (min, max) = (self.min.0, self.max.0);
+        (min.y..=max.y).flat_map(move |y| {
+            (min.z..=max.z).flat_map(move |z| (min.x..=max.x).map(move |x| BlockPos::new(x, y, z)))
+        })
+    }
+
+    fn light(&self) -> Vec<u32> {
+        // Vanilla's recorder also lets the light settle first.
+        self.level
+            .level
+            .light_engine
+            .drain_queued(&self.level.level);
+        let mut runs: Vec<u32> = Vec::new();
+        for at in self.positions() {
+            let block = self.level.get_block_light_level(&at).unwrap_or(0);
+            let light = u32::from(self.level.get_sky_light_level(&at)) << 4 | u32::from(block);
+            match runs.as_mut_slice() {
+                [.., count, last] if *last == light => *count += 1,
+                _ => runs.extend([1, light]),
+            }
+        }
+        runs
+    }
+
+    fn block_entities(&self) -> Vec<String> {
+        self.positions()
+            .filter_map(|at| self.level.get_block_entity(&at))
+            .map(|entity| {
+                let mut nbt = NbtCompound::new();
+                entity.write_internal(&mut nbt);
+                let at = entity.get_position().0;
+                let mut line = format!("{},{},{} ", at.x, at.y, at.z);
+                canonical(&mut line, &NbtTag::Compound(nbt));
+                line
+            })
+            .collect()
+    }
+
     fn frame(&mut self, tick: u64) -> Result<Value> {
         let blocks = self.blocks();
         let mut frame = Map::new();
@@ -896,6 +1137,12 @@ impl Run {
             );
         }
         frame.insert("entities".into(), json!(entities));
+        if flag(&self.spec, "light") {
+            frame.insert("light".into(), json!(self.light()));
+        }
+        if flag(&self.spec, "block_entities") {
+            frame.insert("block_entities".into(), json!(self.block_entities()));
+        }
         Ok(Value::Object(frame))
     }
 }
@@ -929,11 +1176,18 @@ fn rotation(spec: &Value) -> Result<Vector2<f32>> {
 }
 
 fn world(server: &Arc<Server>, name: &str) -> Result<Arc<World>> {
-    let dimension =
-        Dimension::from_name(name).ok_or_else(|| format!("unknown dimension {name}"))?;
     server
-        .get_loaded_world(dimension)
+        .worlds
+        .load()
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+        .cloned()
         .ok_or_else(|| format!("{name} is not loaded").into())
+}
+
+fn view_distance(spec: &Value) -> Result<u8> {
+    let distance = spec.get("view_distance").and_then(Value::as_u64);
+    Ok(distance.map_or(Ok(VIEW_DISTANCE), u8::try_from)?)
 }
 
 fn flat(layers: &Value, biome: &str) -> Value {
@@ -966,7 +1220,16 @@ fn world_settings(spec: &Value) -> Result<WorldGenSettings> {
     });
     let biome = text(&world, "biome").unwrap_or("minecraft:plains");
     let nether = json!([["minecraft:bedrock", 1], ["minecraft:netherrack", 3]]);
-    let end = json!([["minecraft:bedrock", 1], ["minecraft:end_stone", 3]]);
+    let end = if text(spec, "end") == Some("normal") {
+        json!({
+            "type": "minecraft:noise",
+            "settings": "minecraft:end",
+            "biome_source": {"type": "minecraft:the_end"}
+        })
+    } else {
+        let layers = json!([["minecraft:bedrock", 1], ["minecraft:end_stone", 3]]);
+        flat(&layers, "minecraft:the_end")
+    };
     Ok(serde_json::from_value(json!({
         "seed": world.get("seed").and_then(Value::as_i64).unwrap_or(0),
         "dimensions": {
@@ -977,13 +1240,13 @@ fn world_settings(spec: &Value) -> Result<WorldGenSettings> {
             },
             "minecraft:the_end": {
                 "type": "minecraft:the_end",
-                "generator": flat(&end, "minecraft:the_end")
+                "generator": end
             }
         }
     }))?)
 }
 
-async fn force(server: &Arc<Server>, world: &Arc<World>, chunks: &[Vector2<i32>]) -> Result<()> {
+fn set_forced(world: &Arc<World>, chunks: &[Vector2<i32>], force: bool) -> Result<()> {
     {
         let mut forced = world.forced_chunks.lock().map_err(|_| "poisoned lock")?;
         let mut loading = world
@@ -992,12 +1255,47 @@ async fn force(server: &Arc<Server>, world: &Arc<World>, chunks: &[Vector2<i32>]
             .lock()
             .map_err(|_| "poisoned lock")?;
         for chunk in chunks {
-            forced.insert(*chunk);
-            loading.add_force_ticket(*chunk);
+            if force && forced.insert(*chunk) {
+                loading.add_force_ticket(*chunk);
+            } else if !force && forced.remove(chunk) {
+                loading.remove_force_ticket(*chunk);
+            }
         }
         loading.send_change();
     };
     world.update_active_chunks();
+    Ok(())
+}
+
+/// Waits without a game tick until each chunk is loaded exactly if its tickets ask for it.
+async fn settle(world: &Arc<World>, chunks: &[Vector2<i32>]) -> Result<()> {
+    let deadline = std::time::Instant::now() + SETTLE_TIMEOUT;
+    loop {
+        world.update_active_chunks();
+        let settled = {
+            let loading = world
+                .level
+                .chunk_loading
+                .lock()
+                .map_err(|_| "poisoned lock")?;
+            chunks.iter().all(|chunk| {
+                let level = loading.pos_level.get(chunk);
+                let wanted = level.is_some_and(|level| *level <= ChunkLoading::FULL_CHUNK_LEVEL);
+                world.level.is_chunk_loaded(chunk) == wanted
+            })
+        };
+        if settled {
+            return Ok(());
+        }
+        if std::time::Instant::now() > deadline {
+            return Err("the chunks do not follow their tickets".into());
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
+async fn force(server: &Arc<Server>, world: &Arc<World>, chunks: &[Vector2<i32>]) -> Result<()> {
+    set_forced(world, chunks, true)?;
     for chunk in chunks {
         world
             .level
@@ -1039,7 +1337,7 @@ fn set_weather(world: &World, weather: &str) -> Result<()> {
     Ok(())
 }
 
-async fn run(server: &Arc<Server>, spec: Value) -> Result<Value> {
+async fn run(setup: &Setup, server: &mut Arc<Server>, spec: Value) -> Result<Value> {
     let region = spec.get("region").ok_or("missing region")?;
     let (min, max) = (block_pos(region.get(0))?, block_pos(region.get(1))?);
     let level = world(server, text(&spec, "dimension").unwrap_or(OVERWORLD))?;
@@ -1050,6 +1348,7 @@ async fn run(server: &Arc<Server>, spec: Value) -> Result<Value> {
         max,
         entities: HashMap::new(),
         names: HashMap::new(),
+        forced: chunks_around(min, max),
         clients: Vec::new(),
         players: HashMap::new(),
         palette: Vec::new(),
@@ -1057,15 +1356,8 @@ async fn run(server: &Arc<Server>, spec: Value) -> Result<Value> {
         last: Vec::new(),
         spec: spec.clone(),
     };
-    let rules = spec.get("rules").and_then(Value::as_object);
-    for (rule, value) in DEFAULT_RULES {
-        run.command(&format!("gamerule {rule} {value}"))?;
-    }
-    for (rule, value) in rules.into_iter().flatten() {
-        let value = value.as_str().map_or_else(|| value.to_string(), Into::into);
-        run.command(&format!("gamerule {rule} {value}"))?;
-    }
-    force(server, &level, &chunks_around(min, max)).await?;
+    run.rules()?;
+    force(server, &level, &run.forced).await?;
     for view in list(&spec, "views") {
         let region = view.get("region").ok_or("no region")?;
         let around = chunks_around(block_pos(region.get(0))?, block_pos(region.get(1))?);
@@ -1082,13 +1374,7 @@ async fn run(server: &Arc<Server>, spec: Value) -> Result<Value> {
     for op in list(&spec, "setup") {
         run.apply_block(op, false)?;
     }
-    set_weather(&level, text(&spec, "weather").unwrap_or("clear"))?;
-    if let Some(time) = spec.get("time").and_then(Value::as_i64) {
-        run.command(&format!("time set {time}"))?;
-    }
-    let difficulty = text(&spec, "difficulty").unwrap_or("normal");
-    // Setting the difficulty it already has fails.
-    let _ = run.command(&format!("difficulty {difficulty}"));
+    run.time_and_difficulty()?;
 
     let specs = list(&spec, "entities");
     let is_player = |spec: &Value| text(spec, "type") == Some("minecraft:player");
@@ -1119,16 +1405,23 @@ async fn run(server: &Arc<Server>, spec: Value) -> Result<Value> {
             run.client_begin_for(client)?;
         }
         for action in list(&spec, "actions") {
-            if action.get("tick").and_then(Value::as_u64) == Some(tick)
-                && let Err(error) = run.act(action)
-            {
+            if action.get("tick").and_then(Value::as_u64) != Some(tick) {
+                continue;
+            }
+            if let Err(error) = run.act_or_wait(setup, action).await {
                 notes.push(json!([tick, error.to_string()]));
             }
         }
+        server.clone_from(&run.server);
         if spec.get("client_tick_end").and_then(Value::as_bool) != Some(false) {
             for client in &run.clients {
                 run.handle(client, packets::CLIENT_TICK_END.0, Vec::new())?;
             }
+        }
+        if flag(&spec, "dimensions")
+            && let Err(error) = run.settle_players().await
+        {
+            notes.push(json!([tick, error.to_string()]));
         }
         server.tick();
         frames.push(run.frame(tick)?);
@@ -1142,37 +1435,87 @@ async fn run(server: &Arc<Server>, spec: Value) -> Result<Value> {
     }))
 }
 
-async fn replay(path: &Path) -> Result<Value> {
-    let spec: Value = serde_json::from_slice(&fs::read(path)?)?;
-    for key in ["datapack", "features", "end", "hardcore"] {
-        if spec.get(key).is_some() {
-            return Err(format!("unsupported: {key}").into());
+/// What a server needs to start, and to start again on the same world.
+struct Setup {
+    basic: BasicConfiguration,
+}
+
+impl Setup {
+    async fn start(&self) -> Result<Arc<Server>> {
+        let mut advanced = AdvancedConfiguration::default();
+        advanced.networking.java.enabled = false;
+        advanced.networking.bedrock.enabled = false;
+        advanced.networking.management.enabled = false;
+        advanced.plugins.enabled = false;
+        // The configuration has no `Clone`, and a server takes it.
+        let basic = serde_json::from_value(serde_json::to_value(&self.basic)?)?;
+        Ok(Server::new(basic, advanced, VanillaData::load(), Vec::new()).await?)
+    }
+}
+
+fn copy_folder(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_folder(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
         }
     }
+    Ok(())
+}
+
+/// Replays a scenario in `root`, the current directory. The server keeps its operators there.
+async fn replay(path: &Path, root: &Path) -> Result<Value> {
+    let spec: Value = serde_json::from_slice(&fs::read(path)?)?;
     let settings = world_settings(&spec)?;
-    let root = tempfile::tempdir()?;
-    let folder = root.path().join("world");
+    let folder = root.join("world");
     fs::create_dir_all(&folder)?;
     let seed = Seed(settings.seed.cast_unsigned());
     let mut info = LevelData::default(seed);
     info.world_gen_settings = settings;
+    for feature in list(&spec, "features").iter().filter_map(Value::as_str) {
+        info.enabled_features.push(feature.to_owned());
+        let pack = feature.strip_prefix("minecraft:").unwrap_or(feature);
+        info.data_packs.enabled.push(pack.to_owned());
+    }
+    if let Some(pack) = text(&spec, "datapack") {
+        let packs = path.parent().and_then(Path::parent).ok_or("no suite")?;
+        let packs = packs.join("datapacks").join(pack);
+        copy_folder(&packs, &folder.join("datapacks").join(pack))?;
+    }
+    let options = spec.get("server").cloned().unwrap_or_default();
+    if options.get("spawn").is_some() {
+        let spawn = block_pos(options.get("spawn"))?.0;
+        (info.spawn_x, info.spawn_y, info.spawn_z) = (spawn.x, spawn.y, spawn.z);
+    }
+    if flag(&options, "operators") {
+        // Spawn protection needs an operator, who does not have to be online.
+        fs::create_dir_all(root.join("data"))?;
+        let operator = json!([{"uuid": uuid::Uuid::new_v4(), "name": "operator", "level": 4}]);
+        fs::write(root.join("data/ops.json"), operator.to_string())?;
+    }
     AnvilLevelInfo.write_world_info(&info, &folder)?;
     let dimensions = flag(&spec, "dimensions");
-    let basic = BasicConfiguration {
-        default_level_name: folder.to_string_lossy().into_owned(),
-        seed,
-        allow_nether: dimensions,
-        allow_end: dimensions,
-        spawn_protection: 0,
-        ..Default::default()
+    let protection = options.get("spawn_protection").and_then(Value::as_u64);
+    let flight = options.get("allow_flight").and_then(Value::as_bool);
+    let default = BasicConfiguration::default();
+    let setup = Setup {
+        basic: BasicConfiguration {
+            default_level_name: folder.to_string_lossy().into_owned(),
+            seed,
+            allow_nether: dimensions,
+            allow_end: dimensions,
+            hardcore: flag(&spec, "hardcore"),
+            spawn_protection: u32::try_from(protection.unwrap_or(0))?,
+            allow_flight: flight.unwrap_or(default.allow_flight),
+            ..default
+        },
     };
-    let mut advanced = AdvancedConfiguration::default();
-    advanced.networking.java.enabled = false;
-    advanced.networking.bedrock.enabled = false;
-    advanced.networking.management.enabled = false;
-    advanced.plugins.enabled = false;
-    let server = Server::new(basic, advanced, VanillaData::load(), Vec::new()).await?;
-    let result = run(&server, spec).await;
+    let mut server = setup.start().await?;
+    let result = run(&setup, &mut server, spec).await;
     server.shutdown().await;
     result
 }
@@ -1180,11 +1523,15 @@ async fn replay(path: &Path) -> Result<Value> {
 #[tokio::main]
 async fn main() -> Result<()> {
     let mut args = env::args().skip(1);
-    let scenarios = PathBuf::from(args.next().ok_or("missing scenario folder")?);
-    let output = PathBuf::from(args.next().ok_or("missing output folder")?);
+    let scenarios = std::path::absolute(args.next().ok_or("missing scenario folder")?)?;
+    let output = std::path::absolute(args.next().ok_or("missing output folder")?)?;
     fs::create_dir_all(&output)?;
+    let start = env::current_dir()?;
     for name in args {
-        let result = replay(&scenarios.join(format!("{name}.json"))).await;
+        let root = tempfile::tempdir()?;
+        env::set_current_dir(root.path())?;
+        let result = replay(&scenarios.join(format!("{name}.json")), root.path()).await;
+        env::set_current_dir(&start)?;
         let trace = result.unwrap_or_else(|error| json!({"error": error.to_string()}));
         fs::write(
             output.join(format!("{name}.json")),
