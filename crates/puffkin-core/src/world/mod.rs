@@ -222,6 +222,8 @@ use weather::Weather;
 
 pub(crate) const MAX_LIGHT_LEVEL: u8 = 15;
 pub(crate) const POI_TYPE_TEST_INSTANCE: &str = "minecraft:test_instance";
+/// `FlatLevelSource.getSeaLevel`.
+const FLAT_SEA_LEVEL: i32 = -63;
 const LIGHTNING_ROD_SEARCH_RADIUS: i32 = 128;
 /// How far a world event reaches, in blocks.
 const WORLD_EVENT_RANGE: f64 = 64.0;
@@ -640,6 +642,11 @@ impl World {
     ) -> Self {
         // TODO
         let generation_settings = NoiseSettings::from_dimension(&dimension);
+        let sea_level = if matches!(level.world_gen().as_ref(), WorldGenerator::Flat(_)) {
+            FLAT_SEA_LEVEL
+        } else {
+            generation_settings.sea_level
+        };
         let level_time = LevelTime::for_dimension(&dimension, &level_info.load());
         let weather = Weather::for_dimension(&dimension, &level_info.load());
 
@@ -700,7 +707,7 @@ impl World {
             weather: std::sync::Mutex::new(weather),
             sleep_status: std::sync::Mutex::new(sleep_status::SleepStatus::default()),
             block_registry,
-            sea_level: generation_settings.sea_level,
+            sea_level,
             min_y: i32::from(generation_settings.shape.min_y),
             synced_block_event_queue: std::sync::Mutex::new(RingSet::default()),
             handling_tick: std::sync::atomic::AtomicBool::new(false),
@@ -3846,15 +3853,12 @@ impl World {
         // 3. Chunks near players: inhabited time, thunder and spawning, in shuffled order
         phase.switch(Phase::Spawning);
         let spawn_state = self.spawn_state.load();
-        let (spawn_mobs, spawn_monsters, peaceful) = {
+        let (spawn_mobs, spawn_monsters) = {
             let lock = self.level_info.load();
-            (
-                lock.game_rules.spawn_mobs,
-                lock.game_rules.spawn_monsters,
-                lock.difficulty == Difficulty::Peaceful,
-            )
+            (lock.game_rules.spawn_mobs, lock.game_rules.spawn_monsters)
         };
-        let spawn_enemies = !peaceful && spawn_monsters && spawn_mobs;
+        // Peaceful doesn't matter here: monsters are tried and `check_spawn_rules` refuses them.
+        let spawn_enemies = spawn_monsters && spawn_mobs;
         let spawn_list = spawn_list_for_tick(self, &spawn_state, spawn_mobs, spawn_enemies);
         let mut spawning_chunks = std::mem::take(
             &mut *self
