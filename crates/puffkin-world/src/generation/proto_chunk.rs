@@ -824,7 +824,7 @@ impl ProtoChunk {
         self.pending_block_entities.push(nbt);
     }
 
-    pub(super) fn ensure_sculk_block_entity(&mut self, pos: BlockPos, state: &BlockState) {
+    pub(super) fn ensure_block_entity(&mut self, pos: BlockPos, state: &BlockState) {
         let Some(id) =
             crate::generation::structure::template::get_block_entity_id(state.id.to_block().name)
         else {
@@ -1283,12 +1283,15 @@ impl ProtoChunk {
         } else if self.flat_block_map[index] == block_state.id {
             return;
         }
-        // A later feature or template can replace a generated sculk growth.
+        // A later feature or template can replace a generated sculk growth or potent sulfur.
         if !self.pending_block_entities.is_empty() {
             let previous = self.flat_block_map[index].to_block_id();
             if matches!(
                 previous,
-                BlockId::SCULK_SENSOR | BlockId::SCULK_SHRIEKER | BlockId::SCULK_CATALYST
+                BlockId::SCULK_SENSOR
+                    | BlockId::SCULK_SHRIEKER
+                    | BlockId::SCULK_CATALYST
+                    | BlockId::POTENT_SULFUR
             ) && previous != block_state.id.to_block_id()
             {
                 let pos = BlockPos::new((self.x << 4) + local_x, y, (self.z << 4) + local_z);

@@ -66,6 +66,7 @@ use super::features::{
     },
     spring_feature::SpringFeatureFeature,
     stepped_column_cluster::SteppedColumnClusterFeature,
+    template::TemplateFeature,
     tree::TreeFeature,
     twisting_vines::TwistingVinesFeature,
     underwater_magma::UnderwaterMagmaFeature,
@@ -167,6 +168,7 @@ pub enum ConfiguredFeature {
     SculkPatch(SculkPatchFeature),
     Overlay(OverlayFeature),
     Sequence(OverlayFeature),
+    Template(TemplateFeature),
     ProjectedRandomPatchySquare(ProjectedRandomPatchySquareFeature),
     RandomNeighborSpread(RandomNeighborSpreadFeature),
     SingleBlockPillar(SingleBlockPillarFeature),
@@ -540,6 +542,7 @@ impl ConfiguredFeature {
             Self::SteppedColumnCluster(feature) => {
                 feature.generate(chunk, block_registry, random, pos)
             }
+            Self::Template(feature) => feature.generate(chunk, random, pos),
             Self::NoOp => false,
         }
     }

@@ -226,24 +226,34 @@ fn block_name(id: u16) -> String {
 
 /// The block entities that only vanilla has, and those that only we have.
 fn block_entities(details: &Value, ours: &ProtoChunk) -> (Vec<String>, Vec<String>) {
-    let entity = |x: i64, y: i64, z: i64, id: &str| format!("{x},{y},{z} {id}");
+    let generated: Vec<(String, &str)> = ours
+        .pending_block_entities
+        .iter()
+        .map(|nbt| {
+            let at = |key| nbt.get_int(key).unwrap_or_default();
+            let position = format!("{},{},{}", at("x"), at("y"), at("z"));
+            (position, nbt.get_string("id").unwrap_or_default())
+        })
+        .collect();
     let vanilla: Vec<String> = details["block_entities"]
         .as_array()
         .into_iter()
         .flatten()
         .map(|e| {
-            let at = |i: usize| e[i].as_i64().unwrap_or_default();
-            entity(at(0), at(1), at(2), e[3].as_str().unwrap_or_default())
+            let position = format!("{},{},{}", e[0], e[1], e[2]);
+            let mut id = e[3].as_str().unwrap_or_default();
+            // Vanilla's placeholder for a block entity that nothing has asked for yet.
+            if id == "DUMMY"
+                && let Some((_, ours)) = generated.iter().find(|(at, _)| *at == position)
+            {
+                id = ours;
+            }
+            format!("{position} {id}")
         })
         .collect();
-    let generated: Vec<String> = ours
-        .pending_block_entities
-        .iter()
-        .map(|nbt| {
-            let at = |key| i64::from(nbt.get_int(key).unwrap_or_default());
-            let id = nbt.get_string("id").unwrap_or_default();
-            entity(at("x"), at("y"), at("z"), id)
-        })
+    let generated: Vec<String> = generated
+        .into_iter()
+        .map(|(position, id)| format!("{position} {id}"))
         .collect();
     let without = |a: &[String], b: &[String]| -> Vec<String> {
         a.iter().filter(|e| !b.contains(e)).cloned().collect()
