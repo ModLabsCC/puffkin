@@ -7,7 +7,6 @@ use puffkin_inventory::screen_handler::InventoryPlayer;
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_protocol::java::client::play::CSetContainerSlot;
 use puffkin_util::PermissionLvl;
-use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use puffkin_util::text::TextComponent;
@@ -272,12 +271,13 @@ fn replace_entity_slots(
             };
 
             if let Some(eq) = mapped_eq {
-                living
+                let previous = living
                     .entity_equipment
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .put(&eq, item_stack.clone());
-                living.send_equipment_changes(&[(eq, item_stack.clone())]);
+                living.send_equipment_changes(&[(eq.clone(), item_stack.clone())]);
+                living.on_equip_item(&eq, &previous, &item_stack);
                 used_items.push(item_stack);
             } else if entity
                 .get_mob()
@@ -532,13 +532,8 @@ impl CommandExecutor for LootExecutor {
             Target::Spawn => {
                 let pos = Vec3ArgumentType::get_vector3(context, "targetPos")?;
                 let world = context.world();
-                let block_pos = BlockPos::new(
-                    pos.x.floor() as i32,
-                    pos.y.floor() as i32,
-                    pos.z.floor() as i32,
-                );
                 for stack in &drops {
-                    world.drop_stack(&block_pos, stack.clone());
+                    world.spawn_item_at(pos, stack.clone());
                 }
                 send_callback(context, &drops, table_id_for_callback.as_deref());
                 Ok(drops.len() as i32)
