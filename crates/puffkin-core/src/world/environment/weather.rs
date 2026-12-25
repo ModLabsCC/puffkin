@@ -92,6 +92,7 @@ impl Weather {
         f64::from(self.thunder_level * self.rain_level) > 0.9
     }
 
+    #[must_use]
     pub const fn to_data(&self) -> WeatherData {
         WeatherData {
             clear_weather_time: self.clear_weather_time,

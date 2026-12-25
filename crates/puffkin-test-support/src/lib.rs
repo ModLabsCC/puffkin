@@ -2,6 +2,8 @@
 //!
 //! `puffkin-core` includes this file as a module, because its own tests need them as well.
 
+#![allow(clippy::expect_used)]
+
 use std::sync::{Arc, Weak};
 
 use arc_swap::ArcSwap;
@@ -223,10 +225,12 @@ pub fn load_entities(world: &Arc<World>, pos: Vector2<i32>) {
     }
 }
 
+#[must_use]
 pub fn world(folder: &tempfile::TempDir, content: Content) -> Arc<World> {
     world_in_dimension(folder, Dimension::OVERWORLD.clone(), content)
 }
 
+#[must_use]
 pub fn world_in_dimension(
     folder: &tempfile::TempDir,
     dimension: Dimension,
@@ -243,6 +247,7 @@ pub fn world_in_dimension(
         Arc::new(ArcSwap::from_pointee(LevelData::default(Seed(0)))),
         dimension,
         (content.blocks)(),
+        content.mobs,
         Weak::new(),
     ));
     world.attach_level_hooks();

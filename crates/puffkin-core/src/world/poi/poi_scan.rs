@@ -12,7 +12,6 @@ use puffkin_world::chunk::ChunkData;
 use puffkin_world::chunk::palette::BlockPalette;
 use puffkin_world::poi::{PoiStorage, SectionPos};
 
-use crate::entity::passive::villager::VillagerEntity;
 use crate::world::World;
 
 pub(crate) const MAX_CHUNKS_PER_TICK: usize = 8;
@@ -82,7 +81,7 @@ fn is_occupied_bed(palette: &BlockPalette, pos: BlockPos) -> bool {
 impl World {
     /// Frees beds that were saved as occupied without the villager sleeping in them. Worlds saved
     /// before villagers kept `sleeping_pos` have such beds, and no villager claims them again.
-    pub(crate) fn free_abandoned_beds(self: &Arc<Self>) {
+    pub fn free_abandoned_beds(self: &Arc<Self>) {
         let mut unchecked_beds = self
             .unchecked_beds
             .lock()
@@ -124,21 +123,16 @@ impl World {
             || self
                 .get_entities_at_box(&BoundingBox::from_block(&bed_pos))
                 .iter()
-                .filter_map(|entity| entity.cast_any().downcast_ref::<VillagerEntity>())
-                .any(|villager| villager.is_sleeping_at(bed_pos))
+                .filter_map(|entity| entity.get_mob())
+                .any(|mob| mob.is_sleeping_at(bed_pos))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::Entity;
-    use crate::test_support::{load_entities, server};
+
     use puffkin_data::Block;
-    use puffkin_data::dimension::Dimension;
-    use puffkin_data::entity::EntityType;
-    use puffkin_util::math::vector2::Vector2;
-    use puffkin_world::world::BlockFlags;
 
     #[test]
     fn scan_section_finds_poi_blocks() {
@@ -170,49 +164,5 @@ mod tests {
         storage.refresh_section(SectionPos::new(0, 0, 0), &found);
         assert_eq!(storage.get_type(&bed_pos), Some(PoiType::Home));
         assert_eq!(storage.get_type(&bell_pos), Some(PoiType::Meeting));
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn only_beds_without_a_sleeper_are_freed() -> Result<(), Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        let server = server(&folder).await?;
-        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
-        let chunk_pos = Vector2::new(0, 0);
-        world
-            .level
-            .loaded_chunks
-            .insert(chunk_pos, ChunkData::empty_sync(0, 0));
-        load_entities(&world, chunk_pos);
-
-        let (slept_in, abandoned) = (BlockPos::new(4, 64, 4), BlockPos::new(12, 64, 12));
-        let mut props = BedProperties::default(&Block::WHITE_BED);
-        props.occupied = true;
-        for bed in [slept_in, abandoned] {
-            world.set_block_state(
-                &bed,
-                props.to_state_id(&Block::WHITE_BED),
-                BlockFlags::empty(),
-            );
-        }
-        let villager = VillagerEntity::new(Entity::new(
-            world.clone(),
-            slept_in.to_f64(),
-            &EntityType::VILLAGER,
-        ));
-        assert!(villager.start_sleeping(slept_in));
-        world.spawn_entity_non_save(villager);
-
-        world
-            .unchecked_beds
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend([slept_in, abandoned]);
-        world.free_abandoned_beds();
-
-        let occupied = |bed| BedProperties::from_state_id(world.get_block_state(&bed).id).occupied;
-        assert!(occupied(slept_in));
-        assert!(!occupied(abandoned));
-        server.shutdown().await;
-        Ok(())
     }
 }

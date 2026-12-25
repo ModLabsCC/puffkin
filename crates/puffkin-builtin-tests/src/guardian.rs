@@ -30,7 +30,7 @@ async fn build_pool(test: &GameTestContext) -> GameTestResult<()> {
     Ok(())
 }
 
-pub(super) async fn test_guardian_beam_hurts_squid(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_guardian_beam_hurts_squid(test: GameTestContext) -> GameTestResult<()> {
     build_pool(&test).await?;
     spawn(&test, "minecraft:guardian", Vector3::new(3.5, 1.5, 6.5)).await?;
     let squid = spawn_passive(&test, "minecraft:squid", Vector3::new(9.5, 1.5, 6.5)).await?;
@@ -66,7 +66,7 @@ pub(super) async fn test_guardian_beam_hurts_squid(test: GameTestContext) -> Gam
     Ok(())
 }
 
-pub(super) async fn test_guardian_thorns_hurt_a_melee_attacker(
+pub async fn test_guardian_thorns_hurt_a_melee_attacker(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     build_pool(&test).await?;

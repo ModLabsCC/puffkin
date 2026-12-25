@@ -19,7 +19,7 @@ use puffkin_core::{
 const PICKUP_POS: Vector3<f64> = Vector3::new(4.5, 1.0, 3.5);
 const PICKUP_BLOCK: BlockPos = BlockPos::new(4, 1, 3);
 
-pub(super) async fn test_leashed_bucket_pickup_respects_unleash(
+pub async fn test_leashed_bucket_pickup_respects_unleash(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     let world = server_world(&test)?;
@@ -75,7 +75,7 @@ impl EventRwHandler<EntityUnleashEvent> for CancelUnleash {
     }
 }
 
-pub(super) async fn test_leashed_bucket_pickup_cancelled_unleash(
+pub async fn test_leashed_bucket_pickup_cancelled_unleash(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     let world = server_world(&test)?;

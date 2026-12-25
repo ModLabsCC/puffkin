@@ -111,7 +111,7 @@ fn copper_bulb_state(lit: bool, powered: bool) -> BlockStateId {
 /// Vanilla quasi-connectivity (QC) and BUD behaviour for pistons:
 /// powering `pos.up()` from two blocks above does not extend the piston until
 /// it receives a block update; removing that power leaves it extended until updated.
-pub(super) async fn test_redstone_qc_piston_bud_extend_and_retract(
+pub async fn test_redstone_qc_piston_bud_extend_and_retract(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 5).await?;
@@ -174,7 +174,7 @@ pub(super) async fn test_redstone_qc_piston_bud_extend_and_retract(
 /// Vanilla quasi-connectivity (QC) and BUD behaviour for droppers and dispensers:
 /// powering `pos.up()` from two blocks above does not trigger them until they receive
 /// a direct neighbor update.
-pub(super) async fn test_redstone_qc_dropper_and_dispenser_bud(
+pub async fn test_redstone_qc_dropper_and_dispenser_bud(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 6).await?;
@@ -250,7 +250,7 @@ pub(super) async fn test_redstone_qc_dropper_and_dispenser_bud(
 /// Vanilla transparent-block one-way vertical dust diodes:
 /// redstone dust travels up onto glowstone and top slabs, does not travel down off them,
 /// and solid blocks above dust cut vertical connections while glass does not.
-pub(super) async fn test_redstone_transparent_block_one_way_dust_diode(
+pub async fn test_redstone_transparent_block_one_way_dust_diode(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 5, 10).await?;
@@ -340,7 +340,7 @@ pub(super) async fn test_redstone_transparent_block_one_way_dust_diode(
 /// Vanilla redstone conductivity:
 /// repeaters strongly power conductive blocks (stone), but non-conductors (glass, glowstone,
 /// ice, sea lantern) do not transmit strong power to adjacent dust.
-pub(super) async fn test_redstone_non_conductor_blocks_do_not_transmit_power(
+pub async fn test_redstone_non_conductor_blocks_do_not_transmit_power(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 11).await?;
@@ -394,9 +394,7 @@ pub(super) async fn test_redstone_non_conductor_blocks_do_not_transmit_power(
 /// Vanilla redstone dust dot vs. cross toggle:
 /// right-clicking isolated dust toggles between cross (powers adjacent blocks) and dot
 /// (does not power adjacent blocks).
-pub(super) async fn test_redstone_dust_dot_and_cross_toggle(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_dust_dot_and_cross_toggle(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -461,7 +459,7 @@ pub(super) async fn test_redstone_dust_dot_and_cross_toggle(
 /// Vanilla sticky piston 1-redstone-tick (2-gt) pulse block spitting:
 /// an observer pulse makes a sticky piston leave its block behind on the first pulse
 /// and pull it back on the second pulse.
-pub(super) async fn test_redstone_sticky_piston_1_tick_pulse_spits_block(
+pub async fn test_redstone_sticky_piston_1_tick_pulse_spits_block(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -516,9 +514,7 @@ pub(super) async fn test_redstone_sticky_piston_1_tick_pulse_spits_block(
 
 /// Vanilla piston 12-block push limit:
 /// a piston pushes a row of 12 blocks, but refuses to extend against 13 blocks.
-pub(super) async fn test_redstone_piston_12_block_push_limit(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_piston_12_block_push_limit(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(17, 4, 5).await?;
     test.build_floor(17, 5, &Block::STONE).await?;
 
@@ -571,7 +567,7 @@ pub(super) async fn test_redstone_piston_12_block_push_limit(
 /// Vanilla slime/honey separation:
 /// a slime block pushed and pulled by a sticky piston drags adjacent normal blocks
 /// but does not stick to an adjacent honey block.
-pub(super) async fn test_redstone_piston_slime_and_honey_separation(
+pub async fn test_redstone_piston_slime_and_honey_separation(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 6).await?;
@@ -633,7 +629,7 @@ pub(super) async fn test_redstone_piston_slime_and_honey_separation(
 
 /// Vanilla `PushOnly` behaviour for glazed terracotta:
 /// a sticky piston pushes glazed terracotta forward, but does not pull it back on retraction.
-pub(super) async fn test_redstone_piston_glazed_terracotta_push_only(
+pub async fn test_redstone_piston_glazed_terracotta_push_only(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -679,9 +675,7 @@ pub(super) async fn test_redstone_piston_glazed_terracotta_push_only(
 
 /// Vanilla horizontal double piston extender:
 /// extends a block two spaces forward and retracts it back to its starting position.
-pub(super) async fn test_redstone_double_piston_extender(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_double_piston_extender(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 5).await?;
     test.build_floor(7, 5, &Block::STONE).await?;
 
@@ -760,7 +754,7 @@ pub(super) async fn test_redstone_double_piston_extender(
 /// Vanilla redstone torch burnout:
 /// a self-oscillating 1-clock wall torch burns out after 8 toggles in 60 ticks and
 /// stays off until the 160-tick cooldown elapses.
-pub(super) async fn test_redstone_torch_burnout(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_torch_burnout(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 5).await?;
     test.build_floor(6, 5, &Block::STONE).await?;
 
@@ -801,7 +795,7 @@ pub(super) async fn test_redstone_torch_burnout(test: GameTestContext) -> GameTe
 /// Vanilla comparator reading containers through a solid block:
 /// a comparator reads a chest's fill level through an intervening stone block, and
 /// a direct power source into that solid block overrides the container signal.
-pub(super) async fn test_redstone_comparator_reads_through_solid_block(
+pub async fn test_redstone_comparator_reads_through_solid_block(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -875,7 +869,7 @@ pub(super) async fn test_redstone_comparator_reads_through_solid_block(
 /// Vanilla observer moved by a piston:
 /// when a piston pushes an observer into a new position, the observer emits a 2-tick pulse
 /// after arriving, toggling a copper bulb behind it.
-pub(super) async fn test_redstone_observer_pulses_when_moved_by_piston(
+pub async fn test_redstone_observer_pulses_when_moved_by_piston(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
@@ -927,7 +921,7 @@ async fn sensor_neighbors_ticking(test: &GameTestContext, sensor: BlockPos) -> G
 }
 
 /// Vanilla sculk sensor activation, wool occlusion, and 30-tick active duration.
-pub(super) async fn test_redstone_sculk_sensor_vibration_and_wool_occlusion(
+pub async fn test_redstone_sculk_sensor_vibration_and_wool_occlusion(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 9).await?;
@@ -1030,7 +1024,7 @@ pub(super) async fn test_redstone_sculk_sensor_vibration_and_wool_occlusion(
 /// Vanilla calibrated sculk sensor frequency filtering and 10-tick active window:
 /// calibrated to frequency 10 (`block_activate`), it ignores `block_place` (13) and
 /// activates on lever pull (10), then deactivates after 10 active + 10 cooldown ticks.
-pub(super) async fn test_redstone_calibrated_sculk_sensor_frequency_filter(
+pub async fn test_redstone_calibrated_sculk_sensor_frequency_filter(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(10, 4, 7).await?;
@@ -1124,9 +1118,7 @@ pub(super) async fn test_redstone_calibrated_sculk_sensor_frequency_filter(
     Ok(())
 }
 
-pub(super) async fn test_shelf_reconnects_on_waterlogging(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_shelf_reconnects_on_waterlogging(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
     let first = BlockPos::new(1, 1, 2);
     let second = first.east();

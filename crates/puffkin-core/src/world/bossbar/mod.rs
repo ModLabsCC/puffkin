@@ -41,6 +41,7 @@ impl BossbarColor {
         }
     }
 
+    #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         [
             Self::Pink,
@@ -91,6 +92,7 @@ impl BossbarDivisions {
         }
     }
 
+    #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         [
             Self::NoDivision,

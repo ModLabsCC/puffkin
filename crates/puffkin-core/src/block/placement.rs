@@ -37,6 +37,7 @@ pub enum BlockPlacingError {
     BlockOutOfWorld,
 }
 
+#[must_use]
 pub fn can_replace_with_other_block(block: &Block, state: &BlockState) -> bool {
     // Vanilla SnowLayerBlock.canBeReplaced: only a single layer gives way to another item.
     if block == &Block::SNOW {

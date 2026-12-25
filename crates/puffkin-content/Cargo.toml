@@ -15,6 +15,7 @@ puffkin-builtin-tests.workspace = true
 puffkin-commands.workspace = true
 puffkin-core.workspace = true
 puffkin-items.workspace = true
+puffkin-mobs.workspace = true
 
 [dev-dependencies]
 puffkin-command.workspace = true
@@ -28,8 +29,6 @@ puffkin-util.workspace = true
 puffkin-world.workspace = true
 
 arc-swap.workspace = true
-async-trait.workspace = true
-crossbeam.workspace = true
 flate2.workspace = true
 futures.workspace = true
 hex.workspace = true
@@ -40,7 +39,6 @@ serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
 uuid.workspace = true
-webrtc.workspace = true
 
 [lints]
 workspace = true

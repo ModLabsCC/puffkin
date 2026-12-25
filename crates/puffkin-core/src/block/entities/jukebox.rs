@@ -328,7 +328,7 @@ impl JukeboxBlockEntity {
         self.on_song_changed(world);
     }
 
-    fn tick_song_player(&self, world: &Arc<World>) {
+    pub fn tick_song_player(&self, world: &Arc<World>) {
         let SongPlayer {
             finishes_at: Some(finishes_at),
             ticks_since_song_started,
@@ -616,10 +616,8 @@ pub fn build_jukebox_actor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{Entity, passive::allay::AllayEntity};
-    use crate::test_support::world;
-    use puffkin_data::{entity::EntityType, item::Item};
-    use puffkin_util::math::{vector2::Vector2, vector3::Vector3};
+
+    use puffkin_data::item::Item;
 
     #[test]
     fn jukebox_actor_builder() {
@@ -630,31 +628,6 @@ mod tests {
         assert_eq!(nbt.get_long("TicksSinceSongStarted"), Some(100));
         let rec = nbt.get_compound("RecordItem").expect("RecordItem missing");
         assert_eq!(rec.get_string("Name"), Some("minecraft:music_disc_cat"));
-    }
-
-    #[tokio::test]
-    async fn removing_the_record_through_inventory_stops_allay_dancing()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        world.level.loaded_chunks.insert(
-            Vector2::new(0, 0),
-            puffkin_world::chunk::ChunkData::empty_sync(0, 0),
-        );
-        let allay = AllayEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(1.5, 64.0, 0.5),
-            &EntityType::ALLAY,
-        ));
-        world.add_entity_silent(allay.clone());
-        let jukebox = JukeboxBlockEntity::new_in(&world, BlockPos::new(0, 64, 0));
-        jukebox.set_stack(0, ItemStack::new(1, &Item::MUSIC_DISC_CAT));
-        jukebox.tick_song_player(&world);
-        assert!(allay.is_dancing());
-        jukebox.remove_stack(0);
-        assert!(!allay.is_dancing());
-        world.level.shutdown().await;
-        Ok(())
     }
 
     #[test]

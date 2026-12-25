@@ -2,7 +2,7 @@ use puffkin_data::Block;
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_brewing_returns_glass_bottle_from_dragon_breath(
+pub async fn test_brewing_returns_glass_bottle_from_dragon_breath(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 3).await?;

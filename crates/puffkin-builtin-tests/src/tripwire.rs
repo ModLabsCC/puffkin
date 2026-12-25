@@ -63,7 +63,7 @@ async fn hook(
     ))
 }
 
-pub(super) async fn test_tripwire_entity_collision(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_tripwire_entity_collision(test: GameTestContext) -> GameTestResult<()> {
     build_tripwire(&test).await?;
     test.spawn_entity("minecraft:armor_stand", Vector3::new(2.5, 1.0, 2.5))
         .await?;
@@ -81,9 +81,7 @@ pub(super) async fn test_tripwire_entity_collision(test: GameTestContext) -> Gam
 }
 
 /// The entity starts and ends its tick outside the string.
-pub(super) async fn test_tripwire_notices_a_fast_entity(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_tripwire_notices_a_fast_entity(test: GameTestContext) -> GameTestResult<()> {
     build_tripwire(&test).await?;
     test.set_block_default(&BlockPos::new(2, 1, 4), &Block::STONE)
         .await?;
@@ -106,7 +104,7 @@ pub(super) async fn test_tripwire_notices_a_fast_entity(
 }
 
 /// Cutting the string with shears must not set the hooks off; breaking it any other way does.
-pub(super) async fn test_tripwire_cut_with_shears(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_tripwire_cut_with_shears(test: GameTestContext) -> GameTestResult<()> {
     build_tripwire(&test).await?;
     let cutter = test
         .spawn_simulated_player("Cutter", Vector3::new(2.5, 1.0, 0.5), GameMode::Survival)
@@ -147,7 +145,7 @@ pub(super) async fn test_tripwire_cut_with_shears(test: GameTestContext) -> Game
 }
 
 /// Taking one hook away releases the hook at the other end of the wire.
-pub(super) async fn test_tripwire_hook_removal(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_tripwire_hook_removal(test: GameTestContext) -> GameTestResult<()> {
     build_tripwire(&test).await?;
     let breaker = Arc::new(
         test.spawn_simulated_player("Breaker", Vector3::new(2.5, 1.0, 0.5), GameMode::Survival)

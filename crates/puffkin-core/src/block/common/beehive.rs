@@ -3,7 +3,6 @@
 use crate::block::entities::BlockEntity;
 use crate::block::entities::beehive::BeehiveBlockEntity;
 use crate::entity::EntityBase;
-use crate::entity::passive::bee::BeeEntity;
 use crate::entity::player::Player;
 use crate::plugin::api::events::entity::entity_target::TargetReason;
 use crate::world::World;
@@ -64,7 +63,7 @@ pub fn anger_nearby_bees(world: &World, pos: &BlockPos) {
         let Some(mob) = entity.get_mob() else {
             continue;
         };
-        if mob.cast_any().downcast_ref::<BeeEntity>().is_none() {
+        if mob.get_entity().entity_type != &EntityType::BEE {
             continue;
         }
         if mob.get_mob_entity().get_target().is_none() {
@@ -101,6 +100,7 @@ pub fn evacuate_for_drop(
     true
 }
 
+#[must_use]
 pub fn releases_bees_when_mined(block: &Block, tool: &ItemStack) -> bool {
     block.has_tag(&tag::Block::MINECRAFT_BEEHIVES)
         && !tool.has_enchantment_tag(&tag::Enchantment::MINECRAFT_PREVENTS_BEE_SPAWNS_WHEN_MINING)

@@ -7,7 +7,7 @@ use puffkin_util::{GameMode, Hand, math::vector3::Vector3};
 
 use puffkin_core::server::server_test_manager::server_world;
 
-pub(super) async fn test_wolf_armor(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_wolf_armor(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 5, 7).await?;
     test.build_floor(7, 7, &Block::STONE).await?;
     let owner = test

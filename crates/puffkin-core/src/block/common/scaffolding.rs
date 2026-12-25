@@ -17,8 +17,9 @@ pub const SHAPE_UNSTABLE_BOTTOM: BoundingBox =
 pub const SHAPE_BELOW_BLOCK: BoundingBox =
     BoundingBox::new_array([0.0, -1.0, 0.0], [1.0, 0.0, 1.0]);
 
-/// Vanilla `ScaffoldingBlock.getCollisionShape` for an entity: solid from above unless it is
-/// descending, otherwise only the bottom plate of a hanging bottom block. The extracted
+/// Vanilla `ScaffoldingBlock.getCollisionShape` for an entity.
+///
+/// Solid from above unless it is descending, otherwise only the bottom plate of a hanging bottom block. The extracted
 /// collision shape is `SHAPE_STABLE`.
 pub fn collision_shapes_for_entity<'a>(
     entity: &dyn EntityBase,

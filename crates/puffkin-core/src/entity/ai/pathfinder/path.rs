@@ -9,7 +9,7 @@ use crate::entity::ai::pathfinder::node::Node;
 pub struct Path {
     route: Arc<Route>,
     pub next_node_index: usize,
-    pub(crate) world_change: Option<(Uuid, u64)>,
+    pub world_change: Option<(Uuid, u64)>,
     pub(crate) requested_target: Option<BlockPos>,
 }
 
@@ -159,7 +159,8 @@ impl Path {
     }
 
     /// Compares route identity and progress without scanning the nodes.
-    pub(crate) fn same_snapshot(&self, other: &Self) -> bool {
+    #[must_use]
+    pub fn same_snapshot(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.route, &other.route) && self.next_node_index == other.next_node_index
     }
 

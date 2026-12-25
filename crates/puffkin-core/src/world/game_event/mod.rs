@@ -43,7 +43,7 @@ impl<'a> GameEventContext<'a> {
         }
     }
 
-    pub(crate) fn from_source(
+    pub fn from_source(
         source: Option<&'a Arc<dyn EntityBase>>,
         affected_state: Option<&'a BlockState>,
     ) -> Self {

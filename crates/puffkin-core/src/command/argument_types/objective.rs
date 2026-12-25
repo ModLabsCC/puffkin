@@ -21,6 +21,7 @@ pub const OBJECTIVE_READ_ONLY_ERROR: CommandErrorType<1> = CommandErrorType::new
     translation::java::ARGUMENTS_OBJECTIVE_READONLY,
 );
 
+#[must_use]
 pub fn criterion_is_read_only(criterion: &str) -> bool {
     matches!(
         criterion,

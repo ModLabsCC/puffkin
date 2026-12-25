@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 pub type DoorProperties = puffkin_data::block_properties::OakDoorLikeProperties;
 
+#[must_use]
 pub fn get_sound(block: &Block, open: bool) -> Option<Sound> {
     block.block_set_type.map(|set_type| {
         if open {

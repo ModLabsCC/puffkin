@@ -281,7 +281,7 @@ const fn get_equipment_slot(slot: usize) -> Option<EquipmentSlot> {
 }
 
 /// The stack in a slot of `target`, `None` when it has no such slot, like `Entity.getSlot`.
-pub(super) fn get_slot_item(target: &dyn EntityBase, slot: usize) -> Option<ItemStack> {
+pub fn get_slot_item(target: &dyn EntityBase, slot: usize) -> Option<ItemStack> {
     if let Some(equipment) = get_equipment_slot(slot) {
         let living = target.get_living_entity()?;
         // Only the inventory knows which hotbar slot a player holds.

@@ -9,7 +9,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_cactus_breaks_when_solid_block_placed_adjacent(
+pub async fn test_cactus_breaks_when_solid_block_placed_adjacent(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -30,7 +30,7 @@ pub(super) async fn test_cactus_breaks_when_solid_block_placed_adjacent(
     Ok(())
 }
 
-pub(super) async fn test_cactus_breaks_when_sand_support_removed(
+pub async fn test_cactus_breaks_when_sand_support_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
@@ -50,7 +50,7 @@ pub(super) async fn test_cactus_breaks_when_sand_support_removed(
     Ok(())
 }
 
-pub(super) async fn test_sugar_cane_breaks_when_water_removed(
+pub async fn test_sugar_cane_breaks_when_water_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -84,9 +84,7 @@ pub(super) async fn test_sugar_cane_breaks_when_water_removed(
     Ok(())
 }
 
-pub(super) async fn test_sugar_cane_column_cascades_break(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_sugar_cane_column_cascades_break(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let sand = BlockPos::new(2, 1, 2);
@@ -108,7 +106,7 @@ pub(super) async fn test_sugar_cane_column_cascades_break(
     Ok(())
 }
 
-pub(super) async fn test_torch_and_soul_torch_break_without_support(
+pub async fn test_torch_and_soul_torch_break_without_support(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -132,9 +130,7 @@ pub(super) async fn test_torch_and_soul_torch_break_without_support(
     Ok(())
 }
 
-pub(super) async fn test_wall_torch_breaks_when_wall_removed(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_wall_torch_breaks_when_wall_removed(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let wall = BlockPos::new(2, 1, 2);
@@ -152,7 +148,7 @@ pub(super) async fn test_wall_torch_breaks_when_wall_removed(
     Ok(())
 }
 
-pub(super) async fn test_lantern_standing_breaks_when_floor_removed(
+pub async fn test_lantern_standing_breaks_when_floor_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -172,7 +168,7 @@ pub(super) async fn test_lantern_standing_breaks_when_floor_removed(
     Ok(())
 }
 
-pub(super) async fn test_lantern_hanging_breaks_when_ceiling_removed(
+pub async fn test_lantern_hanging_breaks_when_ceiling_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
@@ -196,7 +192,7 @@ pub(super) async fn test_lantern_hanging_breaks_when_ceiling_removed(
     Ok(())
 }
 
-pub(super) async fn test_lantern_on_fence_gate_breaks_when_gate_opens(
+pub async fn test_lantern_on_fence_gate_breaks_when_gate_opens(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
@@ -222,7 +218,7 @@ pub(super) async fn test_lantern_on_fence_gate_breaks_when_gate_opens(
     Ok(())
 }
 
-pub(super) async fn test_cake_and_candle_cake_break_when_floor_removed(
+pub async fn test_cake_and_candle_cake_break_when_floor_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -251,7 +247,7 @@ pub(super) async fn test_cake_and_candle_cake_break_when_floor_removed(
     Ok(())
 }
 
-pub(super) async fn test_carpet_and_moss_carpet_break_when_floor_removed(
+pub async fn test_carpet_and_moss_carpet_break_when_floor_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -279,7 +275,7 @@ pub(super) async fn test_carpet_and_moss_carpet_break_when_floor_removed(
     Ok(())
 }
 
-pub(super) async fn test_pressure_plate_breaks_when_floor_removed(
+pub async fn test_pressure_plate_breaks_when_floor_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -307,7 +303,7 @@ pub(super) async fn test_pressure_plate_breaks_when_floor_removed(
 
 /// MC-163196, MC-251040, MC-251041: since 26.4 every face of a honey block is sturdy,
 /// like slime. Blocks attached to its sides, top and bottom survive the swap from stone.
-pub(super) async fn test_honey_block_supports_attached_blocks(
+pub async fn test_honey_block_supports_attached_blocks(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;

@@ -7,8 +7,8 @@ use crate::entity::projectile::ProjectileHit;
 use crate::world::World;
 use crate::{
     entity::{
-        Entity, EntityBase, EntityType, Teleported, mob::endermite::EndermiteEntity,
-        player_changing_world, projectile::ThrownItemEntity,
+        Entity, EntityBase, EntityType, Teleported, player_changing_world,
+        projectile::ThrownItemEntity, r#type::from_entity,
     },
     server::Server,
 };
@@ -150,7 +150,7 @@ impl EntityBase for EnderPearlEntity {
                         owner.get_entity().pos.load(),
                         &EntityType::ENDERMITE,
                     );
-                    let endermite = EndermiteEntity::new(entity);
+                    let endermite = from_entity(entity);
                     endermite.get_entity().set_rotation(
                         owner.get_entity().yaw.load(),
                         owner.get_entity().pitch.load(),

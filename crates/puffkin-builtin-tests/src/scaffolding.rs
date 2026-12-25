@@ -2,9 +2,7 @@ use puffkin_data::{Block, block_properties::ScaffoldingLikeProperties};
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_scaffolding_distance_and_collapse(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_scaffolding_distance_and_collapse(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 

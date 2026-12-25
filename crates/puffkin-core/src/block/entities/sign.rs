@@ -99,6 +99,7 @@ fn literal_message(raw: &str, original: &str) -> Box<str> {
 }
 
 /// Unresolved score and NBT contents display no text but still have a style and siblings.
+#[must_use]
 pub fn display_line(message: &str) -> TextComponent {
     if message.is_empty() {
         return TextComponent::empty();

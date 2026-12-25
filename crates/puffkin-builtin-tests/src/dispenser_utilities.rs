@@ -7,7 +7,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_dispenser_honeycomb_beehive_and_shulker(
+pub async fn test_dispenser_honeycomb_beehive_and_shulker(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 6).await?;

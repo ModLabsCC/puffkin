@@ -16,13 +16,13 @@ use puffkin_util::math::vector3::Vector3;
 
 use puffkin_core::entity::ageable::AgeableMob;
 use puffkin_core::entity::mob::Mob;
-use puffkin_core::entity::passive::fox::FoxEntity;
 use puffkin_core::entity::player::Player;
 use puffkin_core::entity::projectile::ThrownItemEntity;
 use puffkin_core::entity::projectile::arrow::ArrowEntity;
 use puffkin_core::entity::projectile::wind_charge::{WIND_CHARGE_GRAVITY, WindChargeEntity};
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::server::server_test_manager::server_world;
+use puffkin_mobs::passive::fox::FoxEntity;
 
 fn test_box(test: &GameTestContext, w: f64, h: f64, d: f64) -> BoundingBox {
     let p0 = test.absolute_vec(Vector3::new(0.0, 0.0, 0.0));
@@ -61,9 +61,7 @@ async fn spawn_survival_player(
         .ok_or_else(|| GameTestError::World("Simulated player not in world".to_string()))
 }
 
-pub(super) async fn test_fox_eating_pickup_and_death_drop(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_fox_eating_pickup_and_death_drop(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     build_walls(&test, 5, 4, 5).await?;
@@ -141,7 +139,7 @@ pub(super) async fn test_fox_eating_pickup_and_death_drop(
     Ok(())
 }
 
-pub(super) async fn test_fox_berry_harvesting_and_bush_immunity(
+pub async fn test_fox_berry_harvesting_and_bush_immunity(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 5, 6).await?;
@@ -210,9 +208,7 @@ pub(super) async fn test_fox_berry_harvesting_and_bush_immunity(
     Ok(())
 }
 
-pub(super) async fn test_fox_trust_and_breeding_inheritance(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_fox_trust_and_breeding_inheritance(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 5, 7).await?;
     test.build_floor(7, 7, &Block::GRASS_BLOCK).await?;
     build_walls(&test, 7, 4, 7).await?;
@@ -347,7 +343,7 @@ async fn assert_fox_defends_trusted_player_from_projectile(
     Ok(())
 }
 
-pub(super) async fn test_fox_defends_trusted_player_from_arrow(
+pub async fn test_fox_defends_trusted_player_from_arrow(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     assert_fox_defends_trusted_player_from_projectile(
@@ -363,7 +359,7 @@ pub(super) async fn test_fox_defends_trusted_player_from_arrow(
     .await
 }
 
-pub(super) async fn test_fox_defends_trusted_player_from_wind_charge(
+pub async fn test_fox_defends_trusted_player_from_wind_charge(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     assert_fox_defends_trusted_player_from_projectile(

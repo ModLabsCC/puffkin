@@ -9,7 +9,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 
-pub(super) async fn test_redstone_observer_pulse(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_observer_pulse(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -48,7 +48,7 @@ pub(super) async fn test_redstone_observer_pulse(test: GameTestContext) -> GameT
     Ok(())
 }
 
-pub(super) async fn test_stone_button_pulse(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_stone_button_pulse(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -93,7 +93,7 @@ pub(super) async fn test_stone_button_pulse(test: GameTestContext) -> GameTestRe
     Ok(())
 }
 
-pub(super) async fn test_lever_toggles_power(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_lever_toggles_power(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -140,9 +140,7 @@ pub(super) async fn test_lever_toggles_power(test: GameTestContext) -> GameTestR
     Ok(())
 }
 
-pub(super) async fn test_pressure_plate_entity_activation(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_pressure_plate_entity_activation(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 4).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
 

@@ -27,6 +27,7 @@ pub const ERROR_ENTITY_INVALID: CommandErrorType<0> = CommandErrorType::new(
     translation::java::COMMANDS_DATA_ENTITY_INVALID,
 );
 
+#[expect(clippy::too_many_lines)]
 #[must_use]
 pub fn snbt_colorful_display(tag: &NbtTag, _depth: usize) -> TextComponent {
     let folded = TextComponent::text("<...>").color_named(NamedColor::Gray);
@@ -248,13 +249,12 @@ impl DataAccessor for BlockDataAccessor {
     }
 
     fn get_data(&self) -> Result<NbtCompound, CommandSyntaxError> {
-        if let Some(block_entity) = self.world.get_block_entity(&self.pos) {
-            let mut nbt = NbtCompound::new();
-            block_entity.write_internal(&mut nbt);
-            Ok(nbt)
-        } else {
-            Err(ERROR_BLOCK_INVALID.create_without_context())
-        }
+        let Some(block_entity) = self.world.get_block_entity(&self.pos) else {
+            return Err(ERROR_BLOCK_INVALID.create_without_context());
+        };
+        let mut nbt = NbtCompound::new();
+        block_entity.write_internal(&mut nbt);
+        Ok(nbt)
     }
 
     fn get_modified_success(&self) -> TextComponent {
@@ -305,7 +305,7 @@ pub struct StorageDataAccessor {
 
 impl StorageDataAccessor {
     #[must_use]
-    pub fn new(id: String, server: Arc<Server>) -> Self {
+    pub const fn new(id: String, server: Arc<Server>) -> Self {
         Self { id, server }
     }
 }

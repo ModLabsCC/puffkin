@@ -15,11 +15,12 @@ use puffkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 
 use puffkin_core::{
-    entity::{Entity, passive::pig::PigEntity, projectile::firework_rocket::FireworkRocketEntity},
+    entity::{Entity, projectile::firework_rocket::FireworkRocketEntity},
     server::server_test_manager::server_world,
 };
+use puffkin_mobs::passive::pig::PigEntity;
 
-pub(super) async fn test_target_block_projectile_hit(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_target_block_projectile_hit(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -94,7 +95,7 @@ pub(super) async fn test_target_block_projectile_hit(test: GameTestContext) -> G
 }
 
 /// An arrow stuck in a block that is broken falls and sticks in the block below it.
-pub(super) async fn test_arrow_falls_onto_block_below(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_arrow_falls_onto_block_below(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let support_pos = BlockPos::new(2, 2, 2);
@@ -126,7 +127,7 @@ pub(super) async fn test_arrow_falls_onto_block_below(test: GameTestContext) -> 
     Ok(())
 }
 
-pub(super) async fn test_shulker_bullet_damage_and_levitation(
+pub async fn test_shulker_bullet_damage_and_levitation(
     helper: GameTestContext,
 ) -> GameTestResult<()> {
     helper.set_dimensions(5, 5, 5).await?;
@@ -187,9 +188,7 @@ pub(super) async fn test_shulker_bullet_damage_and_levitation(
 }
 
 /// A rocket without stars does not explode at a ceiling but keeps pushing against it.
-pub(super) async fn test_plain_rocket_stays_below_a_ceiling(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_plain_rocket_stays_below_a_ceiling(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 6, 3).await?;
     for x in 0..3 {
         for z in 0..3 {
@@ -213,9 +212,7 @@ pub(super) async fn test_plain_rocket_stays_below_a_ceiling(
 }
 
 /// A wall between a firework and an entity protects the entity.
-pub(super) async fn test_wall_blocks_a_firework_explosion(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_wall_blocks_a_firework_explosion(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 5, 3).await?;
     test.build_floor(7, 3, &Block::STONE).await?;
     for y in 1..4 {

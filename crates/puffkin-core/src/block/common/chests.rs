@@ -3,7 +3,7 @@
 use crate::block::entities::BlockEntity;
 use crate::block::entities::chest::ChestBlockEntity;
 use crate::entity::EntityBase;
-use crate::entity::passive::cat::CatEntity;
+use crate::entity::mob::Mob;
 use crate::entity::passive::tamable::TamableAnimal;
 use crate::entity::player::Player;
 use crate::plugin::api::events::world::loot_generate::LootGenerateEvent;
@@ -12,6 +12,7 @@ use crate::world::loot::{ContainerLoot, LootContextParameters, generate_containe
 use puffkin_data::Block;
 use puffkin_data::BlockStateId;
 use puffkin_data::block_properties::{ChestLikeProperties, ChestType, HorizontalFacing};
+use puffkin_data::entity::EntityType;
 use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_inventory::Inventory;
@@ -22,6 +23,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 /// Direction to the other half of a double chest, `None` for a single chest.
+#[must_use]
 pub const fn connected_direction(props: ChestLikeProperties) -> Option<HorizontalFacing> {
     match props.r#type {
         ChestType::Single => None,
@@ -196,6 +198,7 @@ pub fn chest_container(
     })
 }
 
+#[must_use]
 pub fn get_hinge_sound(block: &Block, open: bool) -> Sound {
     let (open_sound, close_sound) = if block == &Block::WEATHERED_COPPER_CHEST
         || block == &Block::WAXED_WEATHERED_COPPER_CHEST
@@ -218,6 +221,7 @@ pub fn get_hinge_sound(block: &Block, open: bool) -> Sound {
 }
 
 /// Copper chests connect to copper chests of any age or wax.
+#[must_use]
 pub fn chest_can_connect_to(block: &Block, neighbor: &Block) -> bool {
     neighbor == block
         || (block.has_tag(&tag::Block::MINECRAFT_COPPER_CHESTS)
@@ -273,10 +277,11 @@ pub fn has_block_on_top(world: &World, block_pos: &BlockPos) -> bool {
 pub fn is_cat_sitting_on_chest(world: &World, block_pos: &BlockPos) -> bool {
     let search_box = BoundingBox::from_block(&block_pos.up());
     world.get_entities_at_box(&search_box).iter().any(|entity| {
-        entity
-            .cast_any()
-            .downcast_ref::<CatEntity>()
-            .is_some_and(TamableAnimal::is_in_sitting_pose)
+        entity.get_entity().entity_type == &EntityType::CAT
+            && entity
+                .get_mob()
+                .and_then(Mob::as_tamable)
+                .is_some_and(TamableAnimal::is_in_sitting_pose)
     })
 }
 

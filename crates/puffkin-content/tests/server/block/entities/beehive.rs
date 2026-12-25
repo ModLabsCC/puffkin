@@ -1,13 +1,13 @@
 use puffkin_blocks::beehive::BeehiveBlock;
 use puffkin_core::block::entities::BlockEntity;
 use puffkin_core::block::entities::beehive::{BeehiveBlockEntity, MAX_HONEY_LEVEL};
-use puffkin_core::entity::passive::bee::BeeEntity;
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_data::block_properties::BeeNestLikeProperties;
 use puffkin_data::data_component_impl::BeesImpl;
 use puffkin_data::entity::EntityType;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::{Block, BlockStateId, Enchantment};
+use puffkin_mobs::passive::bee::BeeEntity;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::math::position::BlockPos;
@@ -79,7 +79,7 @@ async fn cancelled_bee_spawn_keeps_nectar_without_adding_honey()
     ));
     bee.set_has_nectar(true);
     world.spawn_entity(bee.clone());
-    hive.add_occupant(&world, &bee);
+    hive.add_occupant(&world, bee.as_ref());
     let player = server
         .spawn_simulated_player(
             &world,
@@ -97,7 +97,7 @@ async fn cancelled_bee_spawn_keeps_nectar_without_adding_honey()
     }
     assert_eq!(hive.occupant_count(), 1);
     assert_eq!(world.get_block_state_id(&pos), state);
-    let wither = puffkin_core::entity::boss::wither::WitherEntity::new(Entity::new(
+    let wither = puffkin_mobs::boss::wither::WitherEntity::new(Entity::new(
         world.clone(),
         pos.to_centered_f64(),
         &EntityType::WITHER,
@@ -132,7 +132,7 @@ async fn cancelled_bee_spawn_keeps_nectar_without_adding_honey()
 #[tokio::test]
 async fn wither_break_releases_bees_without_an_explosion() -> Result<(), Box<dyn std::error::Error>>
 {
-    use puffkin_core::entity::boss::wither::WitherEntity;
+    use puffkin_mobs::boss::wither::WitherEntity;
 
     let folder = tempfile::tempdir()?;
     let world = crate::test_support::world(&folder);
@@ -151,7 +151,7 @@ async fn wither_break_releases_bees_without_an_explosion() -> Result<(), Box<dyn
         &EntityType::BEE,
     ));
     world.spawn_entity(bee.clone());
-    hive.add_occupant(&world, &bee);
+    hive.add_occupant(&world, bee.as_ref());
     assert_eq!(hive.occupant_count(), 1);
     // An invalid occupant is ignored and must not make the hive indestructible.
     let mut data = NbtCompound::new();
@@ -207,7 +207,7 @@ async fn nectar_occupant_waits_for_an_open_exit() -> Result<(), Box<dyn std::err
     bee.set_has_nectar(true);
     bee.set_saved_flower_pos(flower);
     world.spawn_entity(bee.clone());
-    hive.add_occupant(&world, &bee);
+    hive.add_occupant(&world, bee.as_ref());
 
     assert!(world.get_entity_by_id(bee.get_entity().entity_id).is_none());
     let mut saved = NbtCompound::new();
@@ -300,7 +300,7 @@ async fn loot_components_require_silk_touch_and_pick_strips_bees_tag()
     ));
     bee.set_saved_flower_pos(flower);
     world.spawn_entity(bee.clone());
-    hive.add_occupant(&world, &bee);
+    hive.add_occupant(&world, bee.as_ref());
 
     let mut plain_drop = ItemStack::new(1, &puffkin_data::item::Item::BEEHIVE);
     hive.collect_loot_components(&mut plain_drop, Some(ItemStack::EMPTY));
@@ -406,7 +406,7 @@ async fn fire_neighbor_releases_occupants_immediately() -> Result<(), Box<dyn st
         &EntityType::BEE,
     ));
     world.spawn_entity(bee.clone());
-    hive.add_occupant(&world, &bee);
+    hive.add_occupant(&world, bee.as_ref());
     assert_eq!(hive.occupant_count(), 1);
 
     let mut saved = NbtCompound::new();

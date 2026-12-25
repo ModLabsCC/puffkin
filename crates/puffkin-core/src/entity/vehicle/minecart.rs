@@ -470,7 +470,7 @@ impl AbstractMinecart {
         if self.container().is_some()
             && let Some(player) = source.and_then(EntityBase::get_player)
         {
-            crate::entity::mob::piglin_ai::PiglinAi::anger_nearby_piglins(&world, player, true);
+            crate::entity::common::piglin_ai::anger_nearby_piglins(&world, player, true);
         }
     }
 }

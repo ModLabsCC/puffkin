@@ -62,8 +62,9 @@ pub fn schedule(world: &World, block: &Block, entity: &CommandBlockEntity) {
     world.schedule_block_tick(block, entity.position, 1, TickPriority::Normal);
 }
 
-/// Mirrors vanilla CommandBlock.setPoweredAndUpdate: only a power edge mutates
-/// the powered state, and a REDSTONE-mode rising edge records the condition and
+/// Mirrors vanilla `CommandBlock.setPoweredAndUpdate`.
+///
+/// Only a power edge mutates the powered state, and a REDSTONE-mode rising edge records the condition and
 /// schedules execution one tick later. Chain/automatic blocks do not schedule
 /// themselves from the edge.
 pub fn update(world: &World, block: &Block, command_block: &CommandBlockEntity, powered: bool) {

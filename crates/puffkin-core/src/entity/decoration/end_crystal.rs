@@ -9,7 +9,7 @@ use crate::world::{Explosion, ExplosionInteraction, dragon_fight::DragonFight};
 use crate::{
     entity::{
         ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag},
-        boss::ender_dragon::EnderDragonEntity,
+        mob::{Mob, role::MobRole},
     },
     server::Server,
 };
@@ -80,7 +80,7 @@ impl EndCrystalEntity {
         };
         let uuid = DragonFight::on_crystal_destroyed(fight, &world, self.entity.entity_uuid);
         if let Some(dragon) = uuid.and_then(|id| world.get_entity_by_uuid(id))
-            && let Some(dragon) = dragon.cast_any().downcast_ref::<EnderDragonEntity>()
+            && let Some(MobRole::EnderDragon(dragon)) = dragon.get_mob().and_then(Mob::role)
         {
             dragon.on_crystal_destroyed(self, cause);
         }

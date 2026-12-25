@@ -27,6 +27,7 @@ pub enum BubbleColumnKind {
     Downward,
 }
 
+#[must_use]
 pub fn kind_from_state(state: BlockStateId) -> BubbleColumnKind {
     let props = BubbleColumnLikeProperties::from_state_id(state);
     if props.r#drag {
@@ -36,6 +37,7 @@ pub fn kind_from_state(state: BlockStateId) -> BubbleColumnKind {
     }
 }
 
+#[must_use]
 pub fn bubble_column_vertical_velocity(
     current_y: f64,
     kind: BubbleColumnKind,
@@ -54,6 +56,7 @@ pub fn bubble_column_vertical_velocity(
     }
 }
 
+#[must_use]
 pub fn bubble_column_velocity(
     current: Vector3<f64>,
     kind: BubbleColumnKind,

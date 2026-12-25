@@ -493,7 +493,7 @@ fn add_number_formats<B: ArgumentBuilder, E: CommandExecutor + 'static>(
 }
 
 /// Sets the score of a holder, which can also update the name shown for it.
-pub(super) fn set_score(
+pub fn set_score(
     scoreboard: &mut Scoreboard,
     target: &impl ScoreboardTarget,
     holder: &ResolvedScoreHolder,

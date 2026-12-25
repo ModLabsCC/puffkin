@@ -1,10 +1,10 @@
 use super::tnt_bench::test_server;
-use puffkin_core::entity::boss::wither::WitherEntity;
 use puffkin_core::entity::living::LivingEntity;
 use puffkin_core::entity::r#type::from_type;
 use puffkin_core::entity::{Entity, EntityBase, RemovalReason};
 use puffkin_core::server::Server;
 use puffkin_data::entity::EntityType;
+use puffkin_mobs::boss::wither::WitherEntity;
 use puffkin_util::Difficulty;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;

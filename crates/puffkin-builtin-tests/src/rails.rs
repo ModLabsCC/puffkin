@@ -8,7 +8,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 
-pub(super) async fn test_powered_rail_propagation(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_powered_rail_propagation(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 10).await?;
     test.build_floor(3, 10, &Block::STONE).await?;
 
@@ -46,7 +46,7 @@ pub(super) async fn test_powered_rail_propagation(test: GameTestContext) -> Game
     Ok(())
 }
 
-pub(super) async fn test_activator_rail_propagation(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_activator_rail_propagation(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 10).await?;
     test.build_floor(3, 10, &Block::STONE).await?;
 
@@ -84,7 +84,7 @@ pub(super) async fn test_activator_rail_propagation(test: GameTestContext) -> Ga
     Ok(())
 }
 
-pub(super) async fn test_detector_rail_minecart(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_detector_rail_minecart(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -125,9 +125,7 @@ fn world_south(test: &GameTestContext) -> (i32, i32) {
 }
 
 /// Vanilla `MinecartTNT.causeFallDamage`: a fall of 3 blocks or more sets the cart off.
-pub(super) async fn test_tnt_minecart_explodes_after_fall(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_tnt_minecart_explodes_after_fall(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 6, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
     test.spawn_entity("minecraft:tnt_minecart", Vector3::new(1.5, 5.0, 1.5))
@@ -148,7 +146,7 @@ pub(super) async fn test_tnt_minecart_explodes_after_fall(
 /// Vanilla `AbstractMinecart.getDismountLocationForPassenger`: a cart facing the test's south
 /// drops its passenger north of it with the default movement, which rides sideways, and west of
 /// it with the experimental one.
-pub(super) async fn test_minecart_dismounts_beside_its_motion(
+pub async fn test_minecart_dismounts_beside_its_motion(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -208,7 +206,7 @@ pub(super) async fn test_minecart_dismounts_beside_its_motion(
 
 /// Vanilla `pushAndPickupEntities`: a moving cart picks up a boat (MC-113871). The hopper at
 /// the end of the track can only reach the chest boat's items if the boat rode there.
-pub(super) async fn test_minecart_carries_chest_boat_to_hopper(
+pub async fn test_minecart_carries_chest_boat_to_hopper(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 10).await?;

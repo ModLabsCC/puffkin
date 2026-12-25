@@ -34,11 +34,7 @@ impl ProjectileDeflection {
                     let world = source.world.load();
                     let position = source.pos.load();
                     world.play_sound(Sound::EntityBreezeDeflect, entity.sound_source(), &position);
-                    world.play_bedrock_actor_sound(
-                        "reflect",
-                        &position,
-                        crate::entity::mob::breeze::BEDROCK_ACTOR,
-                    );
+                    world.play_bedrock_actor_sound("reflect", &position, "minecraft:breeze");
                 }
                 Self::Reverse.apply(projectile, entity, power);
                 return;

@@ -1,5 +1,4 @@
 use puffkin_core::block::entities::creaking_heart::CreakingHeartBlockEntity;
-use puffkin_core::entity::mob::creaking::CreakingEntity;
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::plugin::api::events::EventPriority;
 use puffkin_core::plugin::api::events::block::block_drop_item::BlockDropItemEvent;
@@ -13,6 +12,7 @@ use puffkin_data::Block;
 use puffkin_data::block_properties::CreakingHeartLikeProperties;
 use puffkin_data::dimension::Dimension;
 use puffkin_data::entity::EntityType;
+use puffkin_mobs::mob::creaking::CreakingEntity;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::chunk::ChunkData;
@@ -88,7 +88,7 @@ async fn destructive_explosion_preserves_creaking_hearts_replanted_by_listeners(
     ));
     protector.set_transient(position);
     assert!(world.spawn_entity(protector.clone()));
-    assert!(heart.try_adopt_legacy_protector(&world, &protector));
+    assert!(heart.try_adopt_legacy_protector(&world, protector.as_ref()));
     assert!(heart.is_protector(protector.get_entity().entity_uuid));
     assert!(!protector.is_tearing_down());
 
@@ -125,6 +125,47 @@ async fn destructive_explosion_preserves_creaking_hearts_replanted_by_listeners(
         .get_block_entity(&position)
         .ok_or("missing loot replacement")?;
     assert!(!Arc::ptr_eq(&next, &last));
+    world.level.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_a_destructive_explosion_releases_a_silverfish()
+-> Result<(), Box<dyn std::error::Error>> {
+    use puffkin_core::world::BlockFlags;
+    use puffkin_data::entity::EntityType;
+    use puffkin_world::chunk::ChunkData;
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::test_support::world(&folder);
+    let pos = BlockPos::new(8, 64, 8);
+    world
+        .level
+        .loaded_chunks
+        .insert(pos.chunk_position(), ChunkData::empty_sync(0, 0));
+    world.set_block_state(
+        &pos,
+        Block::INFESTED_STONE.default_state.id,
+        BlockFlags::FORCE_STATE,
+    );
+
+    let center = pos.to_centered_f64();
+    Explosion::new(2.0, center, BlockInteraction::TriggerBlock).explode(&world);
+    assert_eq!(world.get_block(&pos), &Block::INFESTED_STONE);
+    assert!(world.entities.load().is_empty());
+
+    Explosion::new(2.0, center, BlockInteraction::DestroyWithDecay).explode(&world);
+    assert_eq!(world.get_block(&pos), &Block::AIR);
+    let entities = world.entities.load_full();
+    assert_eq!(entities.len(), 1);
+    let silverfish = &entities[0];
+    assert_eq!(silverfish.get_entity().entity_type, &EntityType::SILVERFISH);
+    assert!(
+        silverfish
+            .get_mob()
+            .is_some_and(|mob| mob.get_mob_entity().living_entity.is_alive())
+    );
+
     world.level.shutdown().await;
     Ok(())
 }

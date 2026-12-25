@@ -30,7 +30,14 @@ use crate::{
         test_instance_block::{MAX_TEST_STRUCTURE_SIZE, TestInstanceBlockBlockEntity},
     },
     command::CommandSource,
-    entity::{EntityBase, passive::sheep::SheepEntity, player::simulated_player::SimulatedPlayer},
+    entity::{
+        EntityBase,
+        mob::{
+            Mob,
+            role::{MobRole, Sheep},
+        },
+        player::simulated_player::SimulatedPlayer,
+    },
     server::Server,
     world::World,
 };
@@ -1174,6 +1181,15 @@ struct ServerGameTestEntity {
     entity: Arc<dyn EntityBase>,
 }
 
+impl ServerGameTestEntity {
+    fn sheep(&self) -> GameTestResult<&dyn Sheep> {
+        match self.entity.get_mob().and_then(Mob::role) {
+            Some(MobRole::Sheep(sheep)) => Ok(sheep),
+            _ => Err(GameTestError::World("Entity is not a sheep".to_string())),
+        }
+    }
+}
+
 impl GameTestEntity for ServerGameTestEntity {
     fn entity_id(&self) -> i32 {
         self.entity.get_entity().entity_id
@@ -1221,31 +1237,19 @@ impl GameTestEntity for ServerGameTestEntity {
     }
 
     fn set_color(&self, color: DyeColor) -> GameTestResult<()> {
-        let sheep = self
-            .entity
-            .cast_any()
-            .downcast_ref::<SheepEntity>()
-            .ok_or_else(|| GameTestError::World("Entity is not a sheep".to_string()))?;
+        let sheep = self.sheep()?;
         sheep.set_color(color.id());
         Ok(())
     }
 
     fn set_sheared(&self, sheared: bool) -> GameTestResult<()> {
-        let sheep = self
-            .entity
-            .cast_any()
-            .downcast_ref::<SheepEntity>()
-            .ok_or_else(|| GameTestError::World("Entity is not a sheep".to_string()))?;
+        let sheep = self.sheep()?;
         sheep.set_sheared(sheared);
         Ok(())
     }
 
     fn is_sheared(&self) -> GameTestResult<bool> {
-        let sheep = self
-            .entity
-            .cast_any()
-            .downcast_ref::<SheepEntity>()
-            .ok_or_else(|| GameTestError::World("Entity is not a sheep".to_string()))?;
+        let sheep = self.sheep()?;
         Ok(sheep.is_sheared())
     }
 }

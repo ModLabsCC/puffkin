@@ -18,9 +18,9 @@ use puffkin_core::block::{
     OnLandedUponArgs, OnPlaceArgs, RandomTickArgs,
 };
 use puffkin_core::entity::EntityBase;
-use puffkin_core::entity::passive::turtle::TurtleEntity;
 use puffkin_core::entity::r#type::from_type;
 use puffkin_core::world::World;
+use puffkin_mobs::passive::turtle::TurtleEntity;
 
 type TurtleEggProperties = TurtleEggLikeProperties;
 

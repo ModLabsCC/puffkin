@@ -5,7 +5,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_dispenser_and_dropper(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_dispenser_and_dropper(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
     test.build_floor(6, 6, &Block::STONE).await?;
 
@@ -77,7 +77,7 @@ pub(super) async fn test_dispenser_and_dropper(test: GameTestContext) -> GameTes
     Ok(())
 }
 
-pub(super) async fn test_crafter_crafts_into_chest(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_crafter_crafts_into_chest(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -110,7 +110,7 @@ pub(super) async fn test_crafter_crafts_into_chest(test: GameTestContext) -> Gam
     Ok(())
 }
 
-pub(super) async fn test_crafter_dispenses_crafting_remainders(
+pub async fn test_crafter_dispenses_crafting_remainders(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 3).await?;

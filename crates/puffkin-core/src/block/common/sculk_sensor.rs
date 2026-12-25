@@ -22,6 +22,7 @@ use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
 use std::sync::{Arc, atomic::Ordering};
 
+#[must_use]
 pub const fn horizontal_facing_to_dir(facing: HorizontalFacing) -> BlockDirection {
     match facing {
         HorizontalFacing::North => BlockDirection::North,
@@ -39,6 +40,7 @@ pub fn update_neighbors(world: &Arc<World>, pos: &BlockPos, block: &Block) {
 }
 
 /// Both sensor variants carry the same phase property under different types.
+#[must_use]
 pub fn sculk_sensor_phase(block: &Block, state_id: BlockStateId) -> SculkSensorPhase {
     if block.id == BlockId::CALIBRATED_SCULK_SENSOR {
         CalibratedSculkSensorLikeProperties::from_state_id(state_id).sculk_sensor_phase
@@ -88,6 +90,7 @@ pub const RESONANCE_EVENTS: [GameEvent; 15] = [
     GameEvent::Resonate15,
 ];
 
+#[must_use]
 pub fn with_phase(state: BlockStateId, phase: SculkSensorPhase, power: u8) -> BlockStateId {
     let block = state.to_block();
     if block.id == BlockId::CALIBRATED_SCULK_SENSOR {

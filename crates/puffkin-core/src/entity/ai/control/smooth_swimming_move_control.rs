@@ -20,7 +20,7 @@ pub struct SmoothSwimmingMoveControl {
 }
 
 impl SmoothSwimmingMoveControl {
-    pub(crate) const BUOYANCY: f64 = 0.005;
+    pub const BUOYANCY: f64 = 0.005;
 
     #[must_use]
     pub const fn new(

@@ -1,7 +1,7 @@
 use crate::test_support::world;
-use puffkin_core::entity::mob::bat::BatEntity;
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_data::entity::EntityType;
+use puffkin_mobs::mob::bat::BatEntity;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 

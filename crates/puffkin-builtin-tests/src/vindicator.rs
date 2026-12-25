@@ -8,14 +8,10 @@ use puffkin_util::{
 };
 
 use puffkin_core::{
-    entity::{
-        EntityBase,
-        ageable::AgeableMob,
-        mob::{patrol::PatrollingMonster, vindicator::VindicatorEntity},
-        passive::villager::VillagerEntity,
-    },
+    entity::{EntityBase, ageable::AgeableMob, mob::patrol::PatrollingMonster},
     server::server_test_manager::server_world,
 };
+use puffkin_mobs::{mob::vindicator::VindicatorEntity, passive::villager::VillagerEntity};
 
 const ARENA_SIZE: i32 = 13;
 const ARENA_HEIGHT: i32 = 5;
@@ -40,7 +36,7 @@ async fn build_arena(test: &GameTestContext) -> GameTestResult<()> {
     Ok(())
 }
 
-pub(super) async fn spawn(
+pub async fn spawn(
     test: &GameTestContext,
     name: &str,
     pos: Vector3<f64>,
@@ -52,7 +48,7 @@ pub(super) async fn spawn(
         .ok_or_else(|| GameTestError::World(format!("Spawned {name} is missing")))
 }
 
-pub(super) async fn spawn_passive(
+pub async fn spawn_passive(
     test: &GameTestContext,
     name: &str,
     pos: Vector3<f64>,
@@ -65,7 +61,7 @@ pub(super) async fn spawn_passive(
         .ok_or_else(|| GameTestError::World(format!("Spawned {name} is missing")))
 }
 
-pub(super) fn health(entity: &Arc<dyn EntityBase>) -> f32 {
+pub fn health(entity: &Arc<dyn EntityBase>) -> f32 {
     entity
         .get_living_entity()
         .map_or(0.0, |living| living.health.load())
@@ -82,7 +78,7 @@ async fn spawn_vindicator(
     Ok(vindicator)
 }
 
-pub(super) async fn test_vindicator_johnny_attacks_non_player_mobs(
+pub async fn test_vindicator_johnny_attacks_non_player_mobs(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     build_arena(&test).await?;
@@ -102,7 +98,7 @@ pub(super) async fn test_vindicator_johnny_attacks_non_player_mobs(
     Ok(())
 }
 
-pub(super) async fn test_vindicator_without_johnny_name_leaves_mobs_alone(
+pub async fn test_vindicator_without_johnny_name_leaves_mobs_alone(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     build_arena(&test).await?;
@@ -125,9 +121,7 @@ pub(super) async fn test_vindicator_without_johnny_name_leaves_mobs_alone(
     Ok(())
 }
 
-pub(super) async fn test_vindicator_ignores_baby_villager(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_vindicator_ignores_baby_villager(test: GameTestContext) -> GameTestResult<()> {
     build_arena(&test).await?;
     spawn_vindicator(&test, false).await?;
     // The baby is alone first, so nothing else can draw the vindicator's attention.
@@ -175,9 +169,7 @@ pub(super) async fn test_vindicator_ignores_baby_villager(
     Ok(())
 }
 
-pub(super) async fn test_vindicator_ignores_dropped_items(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_vindicator_ignores_dropped_items(test: GameTestContext) -> GameTestResult<()> {
     build_arena(&test).await?;
     let vindicator = spawn_vindicator(&test, false).await?;
     test.spawn_item_at("minecraft:diamond_sword", 1, Vector3::new(8.5, 1.25, 6.5))

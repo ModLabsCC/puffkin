@@ -2,9 +2,7 @@ use puffkin_data::{Block, block_properties::SculkShriekerLikeProperties};
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_shrieker_vibration_and_duration(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_shrieker_vibration_and_duration(test: GameTestContext) -> GameTestResult<()> {
     use puffkin_core::{
         server::server_test_manager::server_world, world::game_event::GameEventContext,
     };
@@ -94,9 +92,7 @@ pub(super) async fn test_shrieker_vibration_and_duration(
     Ok(())
 }
 
-pub(super) async fn test_shrieker_preserves_placed_state(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_shrieker_preserves_placed_state(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
     let position = BlockPos::new(1, 1, 1);
     let mut properties = SculkShriekerLikeProperties::default(&Block::SCULK_SHRIEKER);

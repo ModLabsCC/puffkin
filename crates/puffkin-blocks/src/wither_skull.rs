@@ -13,9 +13,10 @@ use puffkin_core::{
         BlockBehaviour, BlockMetadata, OnNeighborUpdateArgs, OnPlaceArgs, PathComputationType,
         PlayerPlacedArgs,
     },
-    entity::{Entity, EntityBase, boss::wither::WitherEntity},
+    entity::{Entity, EntityBase},
     world::World,
 };
+use puffkin_mobs::boss::wither::WitherEntity;
 
 const WITHER_BASE: [&str; 3] = ["   ", "###", "~#~"];
 const WITHER_FULL: [&str; 3] = ["^^^", "###", "~#~"];

@@ -8,7 +8,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn place_door(
+pub async fn place_door(
     test: &GameTestContext,
     lower_pos: &BlockPos,
     block: &Block,
@@ -40,9 +40,7 @@ async fn assert_door_open(
     )
 }
 
-pub(super) async fn test_oak_and_spruce_doors_redstone(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_oak_and_spruce_doors_redstone(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 4).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let d1 = BlockPos::new(1, 1, 2);
@@ -67,9 +65,7 @@ pub(super) async fn test_oak_and_spruce_doors_redstone(
     Ok(())
 }
 
-pub(super) async fn test_birch_and_jungle_doors_redstone(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_birch_and_jungle_doors_redstone(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 4).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let d1 = BlockPos::new(1, 1, 2);
@@ -87,7 +83,7 @@ pub(super) async fn test_birch_and_jungle_doors_redstone(
     Ok(())
 }
 
-pub(super) async fn test_acacia_dark_oak_mangrove_cherry_doors(
+pub async fn test_acacia_dark_oak_mangrove_cherry_doors(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 4).await?;
@@ -109,7 +105,7 @@ pub(super) async fn test_acacia_dark_oak_mangrove_cherry_doors(
     Ok(())
 }
 
-pub(super) async fn test_bamboo_crimson_warped_doors(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_bamboo_crimson_warped_doors(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 4).await?;
     test.build_floor(7, 4, &Block::STONE).await?;
     let doors = [
@@ -128,9 +124,7 @@ pub(super) async fn test_bamboo_crimson_warped_doors(test: GameTestContext) -> G
     Ok(())
 }
 
-pub(super) async fn test_copper_doors_oxidation_variants(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_copper_doors_oxidation_variants(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 4).await?;
     test.build_floor(8, 4, &Block::STONE).await?;
     let doors = [
@@ -150,9 +144,7 @@ pub(super) async fn test_copper_doors_oxidation_variants(
     Ok(())
 }
 
-pub(super) async fn test_door_breaks_when_lower_half_removed(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_door_breaks_when_lower_half_removed(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 4).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let lower = BlockPos::new(1, 1, 2);
@@ -165,9 +157,7 @@ pub(super) async fn test_door_breaks_when_lower_half_removed(
     Ok(())
 }
 
-pub(super) async fn test_door_half_follows_a_weathered_half(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_door_half_follows_a_weathered_half(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 4).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let lower = BlockPos::new(1, 1, 2);
@@ -184,9 +174,7 @@ pub(super) async fn test_door_half_follows_a_weathered_half(
     Ok(())
 }
 
-pub(super) async fn test_wooden_trapdoors_variants_redstone(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_wooden_trapdoors_variants_redstone(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 4).await?;
     test.build_floor(8, 4, &Block::STONE).await?;
     let trapdoors = [
@@ -207,9 +195,7 @@ pub(super) async fn test_wooden_trapdoors_variants_redstone(
     Ok(())
 }
 
-pub(super) async fn test_copper_trapdoors_oxidation_variants(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_copper_trapdoors_oxidation_variants(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 4).await?;
     test.build_floor(8, 4, &Block::STONE).await?;
     let trapdoors = [
@@ -230,9 +216,7 @@ pub(super) async fn test_copper_trapdoors_oxidation_variants(
     Ok(())
 }
 
-pub(super) async fn test_fence_gates_wood_variants_redstone(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_fence_gates_wood_variants_redstone(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 4).await?;
     test.build_floor(8, 4, &Block::STONE).await?;
     let gates = [
@@ -253,9 +237,7 @@ pub(super) async fn test_fence_gates_wood_variants_redstone(
     Ok(())
 }
 
-pub(super) async fn test_fence_gate_in_wall_neighbor_update(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_fence_gate_in_wall_neighbor_update(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let gate_pos = BlockPos::new(2, 1, 2);
@@ -274,9 +256,7 @@ pub(super) async fn test_fence_gate_in_wall_neighbor_update(
     Ok(())
 }
 
-pub(super) async fn test_fence_horizontal_connections_update(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_fence_horizontal_connections_update(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let center = BlockPos::new(2, 1, 2);
@@ -295,7 +275,7 @@ pub(super) async fn test_fence_horizontal_connections_update(
     Ok(())
 }
 
-pub(super) async fn test_iron_bars_and_glass_pane_connections(
+pub async fn test_iron_bars_and_glass_pane_connections(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;

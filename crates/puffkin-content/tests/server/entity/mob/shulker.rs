@@ -1,9 +1,9 @@
 use crate::test_support::world;
-use puffkin_core::entity::mob::shulker::ShulkerEntity;
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::world::{BlockFlags, World};
 use puffkin_data::Block;
 use puffkin_data::entity::EntityType;
+use puffkin_mobs::mob::shulker::ShulkerEntity;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;

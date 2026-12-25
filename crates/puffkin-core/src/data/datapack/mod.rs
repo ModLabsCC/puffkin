@@ -257,6 +257,7 @@ pub fn return_from_function(value: ReturnValue) {
 
 /// Whether the running function returns what the current line does, vanilla's
 /// `ChainModifiers.isReturn`.
+#[must_use]
 pub fn is_returning_from_function() -> bool {
     function_frame().discarded
 }
@@ -1389,6 +1390,7 @@ impl DatapackManager {
 
     /// The source of the lines in a function, vanilla's `FunctionCommand.modifySenderForExecution`.
     /// Only `return` reports a result to the callbacks of whoever runs the function.
+    #[must_use]
     pub fn function_source(source: &CommandSource) -> CommandSource {
         source
             .clone()

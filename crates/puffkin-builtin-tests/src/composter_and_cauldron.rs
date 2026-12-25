@@ -8,9 +8,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_composter_and_cauldron_comparators(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_composter_and_cauldron_comparators(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -69,7 +67,7 @@ pub(super) async fn test_composter_and_cauldron_comparators(
 }
 
 /// A composter gets ready however it became full, not only after somebody added an item.
-pub(super) async fn test_full_composter_gets_ready(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_full_composter_gets_ready(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
     let composter = BlockPos::new(1, 1, 1);
     let state = |level| {

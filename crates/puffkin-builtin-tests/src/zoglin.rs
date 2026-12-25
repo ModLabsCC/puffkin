@@ -11,14 +11,11 @@ use puffkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use puffkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
 
 use puffkin_core::{
-    entity::{
-        Entity, EntityBase,
-        ageable::AgeableMob,
-        mob::{hoglin::HoglinEntity, zoglin::ZoglinEntity},
-    },
+    entity::{Entity, EntityBase, ageable::AgeableMob},
     server::server_test_manager::server_world,
     world::World,
 };
+use puffkin_mobs::mob::{hoglin::HoglinEntity, zoglin::ZoglinEntity};
 
 const ARENA_WIDTH: i32 = 9;
 const ARENA_HEIGHT: i32 = 5;
@@ -154,7 +151,7 @@ fn verify_converted_baby_zoglin(
     )
 }
 
-pub(super) async fn test_zoglin_parity(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_zoglin_parity(test: GameTestContext) -> GameTestResult<()> {
     build_arena(&test).await?;
     let world = server_world(&test)?;
 

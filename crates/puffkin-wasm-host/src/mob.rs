@@ -348,20 +348,25 @@ impl HostMob for PluginHostState {
                 crate::puffkin::plugin::world::BuiltinAiGoal::MeleeAttack(speed) => {
                     mob_entity.add_goal(
                         priority,
-                        puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal::new(
+                        puffkin_mobs::ai::goal::melee_attack::MeleeAttackGoal::new(
                             f64::from(speed),
                             false,
                         ),
                     );
                 }
                 crate::puffkin::plugin::world::BuiltinAiGoal::LookAtPlayer(range) => {
-                    mob_entity.add_goal(priority, puffkin_core::entity::ai::goal::look_at_entity::LookAtEntityGoal::new(
-                        std::sync::Weak::<puffkin_core::entity::mob::zombie::zombie::ZombieEntity>::new() as std::sync::Weak<dyn puffkin_core::entity::mob::Mob>,
-                        &puffkin_data::entity::EntityType::PLAYER,
-                        range,
-                        0.02,
-                        false,
-                    ));
+                    mob_entity.add_goal(
+                        priority,
+                        puffkin_core::entity::ai::goal::look_at_entity::LookAtEntityGoal::new(
+                            std::sync::Weak::<puffkin_mobs::mob::zombie::zombie::ZombieEntity>::new(
+                            )
+                                as std::sync::Weak<dyn puffkin_core::entity::mob::Mob>,
+                            &puffkin_data::entity::EntityType::PLAYER,
+                            range,
+                            0.02,
+                            false,
+                        ),
+                    );
                 }
                 crate::puffkin::plugin::world::BuiltinAiGoal::LookAround => {
                     mob_entity.add_goal(
@@ -607,15 +612,14 @@ impl HostMob for PluginHostState {
         let entity = self.get(&this)?;
         let any = entity.cast_any();
 
-        if let Some(sheep) = any.downcast_ref::<puffkin_core::entity::passive::sheep::SheepEntity>()
-        {
+        if let Some(sheep) = any.downcast_ref::<puffkin_mobs::passive::sheep::SheepEntity>() {
             return Ok(WitMobData::Sheep(WitSheepData {
                 color: to_wit_dye_color(sheep.get_color()),
                 is_sheared: sheep.is_sheared(),
             }));
         }
 
-        if let Some(wolf) = any.downcast_ref::<puffkin_core::entity::passive::wolf::WolfEntity>() {
+        if let Some(wolf) = any.downcast_ref::<puffkin_mobs::passive::wolf::WolfEntity>() {
             return Ok(WitMobData::Wolf(WitWolfData {
                 is_tamed: wolf.is_tame(),
                 owner: wolf.get_owner().map(|u| Uuid::to_wit(&u)),
@@ -626,7 +630,7 @@ impl HostMob for PluginHostState {
             }));
         }
 
-        if let Some(cat) = any.downcast_ref::<puffkin_core::entity::passive::cat::CatEntity>() {
+        if let Some(cat) = any.downcast_ref::<puffkin_mobs::passive::cat::CatEntity>() {
             return Ok(WitMobData::Cat(WitCatData {
                 is_tamed: cat.is_tame(),
                 owner: cat.get_owner().map(|u| Uuid::to_wit(&u)),
@@ -636,7 +640,7 @@ impl HostMob for PluginHostState {
         }
 
         if let Some(villager) =
-            any.downcast_ref::<puffkin_core::entity::passive::villager::VillagerEntity>()
+            any.downcast_ref::<puffkin_mobs::passive::villager::VillagerEntity>()
         {
             let data = *villager.villager_data.lock_ignore_poison();
             return Ok(WitMobData::Villager(WitVillagerData {
@@ -649,9 +653,7 @@ impl HostMob for PluginHostState {
             }));
         }
 
-        if let Some(creeper) =
-            any.downcast_ref::<puffkin_core::entity::mob::creeper::CreeperEntity>()
-        {
+        if let Some(creeper) = any.downcast_ref::<puffkin_mobs::mob::creeper::CreeperEntity>() {
             return Ok(WitMobData::Creeper(WitCreeperData {
                 is_powered: creeper.is_charged(),
                 fuse: creeper.get_fuse(),
@@ -660,15 +662,13 @@ impl HostMob for PluginHostState {
             }));
         }
 
-        if let Some(slime) = any.downcast_ref::<puffkin_core::entity::mob::slime::SlimeEntity>() {
+        if let Some(slime) = any.downcast_ref::<puffkin_mobs::mob::slime::SlimeEntity>() {
             return Ok(WitMobData::Slime(WitSlimeData {
                 size: slime.get_size(),
             }));
         }
 
-        if let Some(enderman) =
-            any.downcast_ref::<puffkin_core::entity::mob::enderman::EndermanEntity>()
-        {
+        if let Some(enderman) = any.downcast_ref::<puffkin_mobs::mob::enderman::EndermanEntity>() {
             return Ok(WitMobData::Enderman(WitEndermanData {
                 carried_block_state: enderman
                     .get_carried_block()
@@ -679,14 +679,14 @@ impl HostMob for PluginHostState {
         }
 
         if let Some(iron_golem) =
-            any.downcast_ref::<puffkin_core::entity::passive::iron_golem::IronGolemEntity>()
+            any.downcast_ref::<puffkin_mobs::passive::iron_golem::IronGolemEntity>()
         {
             return Ok(WitMobData::IronGolem(WitIronGolemData {
                 is_player_created: iron_golem.is_player_created(),
             }));
         }
 
-        if let Some(fox) = any.downcast_ref::<puffkin_core::entity::passive::fox::FoxEntity>() {
+        if let Some(fox) = any.downcast_ref::<puffkin_mobs::passive::fox::FoxEntity>() {
             return Ok(WitMobData::Fox(WitFoxData {
                 is_sitting: fox.is_sitting(),
                 is_sleeping: fox.is_sleeping(),
@@ -694,9 +694,7 @@ impl HostMob for PluginHostState {
             }));
         }
 
-        if let Some(shulker) =
-            any.downcast_ref::<puffkin_core::entity::mob::shulker::ShulkerEntity>()
-        {
+        if let Some(shulker) = any.downcast_ref::<puffkin_mobs::mob::shulker::ShulkerEntity>() {
             return Ok(WitMobData::Shulker(WitShulkerData {
                 attached_face: to_wit_block_direction(shulker.get_attach_face()),
                 peek_amount: shulker.get_raw_peek(),
@@ -704,8 +702,7 @@ impl HostMob for PluginHostState {
             }));
         }
 
-        if let Some(zombie) =
-            any.downcast_ref::<puffkin_core::entity::mob::zombie::zombie::ZombieEntity>()
+        if let Some(zombie) = any.downcast_ref::<puffkin_mobs::mob::zombie::zombie::ZombieEntity>()
         {
             return Ok(WitMobData::Zombie(WitZombieData {
                 is_baby: zombie.is_baby(),
@@ -732,8 +729,7 @@ impl HostMob for PluginHostState {
 
         match data {
             WitMobData::Sheep(sheep_data) => {
-                if let Some(sheep) =
-                    any.downcast_ref::<puffkin_core::entity::passive::sheep::SheepEntity>()
+                if let Some(sheep) = any.downcast_ref::<puffkin_mobs::passive::sheep::SheepEntity>()
                 {
                     sheep.set_color(from_wit_dye_color(sheep_data.color));
                     sheep.set_sheared(sheep_data.is_sheared);
@@ -741,9 +737,7 @@ impl HostMob for PluginHostState {
                 }
             }
             WitMobData::Wolf(wolf_data) => {
-                if let Some(wolf) =
-                    any.downcast_ref::<puffkin_core::entity::passive::wolf::WolfEntity>()
-                {
+                if let Some(wolf) = any.downcast_ref::<puffkin_mobs::passive::wolf::WolfEntity>() {
                     wolf.set_tame(wolf_data.is_tamed);
                     wolf.set_owner(wolf_data.owner.map(|u| Uuid::from_wit(&u)));
                     wolf.set_ordered_to_sit(wolf_data.is_sitting);
@@ -753,9 +747,7 @@ impl HostMob for PluginHostState {
                 }
             }
             WitMobData::Cat(cat_data) => {
-                if let Some(cat) =
-                    any.downcast_ref::<puffkin_core::entity::passive::cat::CatEntity>()
-                {
+                if let Some(cat) = any.downcast_ref::<puffkin_mobs::passive::cat::CatEntity>() {
                     cat.set_tame(cat_data.is_tamed);
                     cat.set_owner(cat_data.owner.map(|u| Uuid::from_wit(&u)));
                     cat.set_ordered_to_sit(cat_data.is_sitting);
@@ -766,7 +758,7 @@ impl HostMob for PluginHostState {
             }
             WitMobData::Villager(villager_data) => {
                 if let Some(villager) =
-                    any.downcast_ref::<puffkin_core::entity::passive::villager::VillagerEntity>()
+                    any.downcast_ref::<puffkin_mobs::passive::villager::VillagerEntity>()
                 {
                     {
                         let mut vdata = villager.villager_data.lock_ignore_poison();
@@ -786,7 +778,7 @@ impl HostMob for PluginHostState {
             }
             WitMobData::Creeper(creeper_data) => {
                 if let Some(creeper) =
-                    any.downcast_ref::<puffkin_core::entity::mob::creeper::CreeperEntity>()
+                    any.downcast_ref::<puffkin_mobs::mob::creeper::CreeperEntity>()
                 {
                     creeper.set_charged(creeper_data.is_powered);
                     creeper.set_fuse(creeper_data.fuse);
@@ -796,16 +788,14 @@ impl HostMob for PluginHostState {
                 }
             }
             WitMobData::Slime(slime_data) => {
-                if let Some(slime) =
-                    any.downcast_ref::<puffkin_core::entity::mob::slime::SlimeEntity>()
-                {
+                if let Some(slime) = any.downcast_ref::<puffkin_mobs::mob::slime::SlimeEntity>() {
                     slime.set_size(slime_data.size, false);
                     return Ok(true);
                 }
             }
             WitMobData::Enderman(enderman_data) => {
                 if let Some(enderman) =
-                    any.downcast_ref::<puffkin_core::entity::mob::enderman::EndermanEntity>()
+                    any.downcast_ref::<puffkin_mobs::mob::enderman::EndermanEntity>()
                 {
                     enderman.set_carried_block(
                         enderman_data
@@ -818,16 +808,14 @@ impl HostMob for PluginHostState {
             }
             WitMobData::IronGolem(iron_golem_data) => {
                 if let Some(iron_golem) =
-                    any.downcast_ref::<puffkin_core::entity::passive::iron_golem::IronGolemEntity>()
+                    any.downcast_ref::<puffkin_mobs::passive::iron_golem::IronGolemEntity>()
                 {
                     iron_golem.set_player_created(iron_golem_data.is_player_created);
                     return Ok(true);
                 }
             }
             WitMobData::Fox(fox_data) => {
-                if let Some(fox) =
-                    any.downcast_ref::<puffkin_core::entity::passive::fox::FoxEntity>()
-                {
+                if let Some(fox) = any.downcast_ref::<puffkin_mobs::passive::fox::FoxEntity>() {
                     fox.set_sitting(fox_data.is_sitting);
                     fox.set_sleeping(fox_data.is_sleeping);
                     fox.set_crouching(fox_data.is_crouching);
@@ -836,7 +824,7 @@ impl HostMob for PluginHostState {
             }
             WitMobData::Shulker(shulker_data) => {
                 if let Some(shulker) =
-                    any.downcast_ref::<puffkin_core::entity::mob::shulker::ShulkerEntity>()
+                    any.downcast_ref::<puffkin_mobs::mob::shulker::ShulkerEntity>()
                 {
                     shulker.set_attach_face(from_wit_block_direction(shulker_data.attached_face));
                     shulker.set_raw_peek(shulker_data.peek_amount);
@@ -846,7 +834,7 @@ impl HostMob for PluginHostState {
             }
             WitMobData::Zombie(zombie_data) => {
                 if let Some(zombie) =
-                    any.downcast_ref::<puffkin_core::entity::mob::zombie::zombie::ZombieEntity>()
+                    any.downcast_ref::<puffkin_mobs::mob::zombie::zombie::ZombieEntity>()
                 {
                     zombie.set_baby(zombie_data.is_baby);
                     zombie.set_can_break_doors(zombie_data.can_break_doors);

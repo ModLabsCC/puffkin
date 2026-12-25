@@ -6,7 +6,7 @@ use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_nbt::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_falling_sand_lands(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_falling_sand_lands(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 6, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
 
@@ -21,9 +21,7 @@ pub(super) async fn test_falling_sand_lands(test: GameTestContext) -> GameTestRe
     Ok(())
 }
 
-pub(super) async fn test_command_block_chain_execution(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_command_block_chain_execution(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 4).await?;
     test.build_floor(6, 4, &Block::STONE).await?;
 
@@ -82,7 +80,7 @@ pub(super) async fn test_command_block_chain_execution(
     Ok(())
 }
 
-pub(super) async fn test_hopper_transfers_to_chest(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_hopper_transfers_to_chest(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 5, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
 
@@ -111,7 +109,7 @@ pub(super) async fn test_hopper_transfers_to_chest(test: GameTestContext) -> Gam
     Ok(())
 }
 
-pub(super) async fn test_tnt_redstone_ignites(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_tnt_redstone_ignites(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 

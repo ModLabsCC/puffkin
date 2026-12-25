@@ -87,9 +87,7 @@ impl EventRwHandler<PlayerItemBreakEvent> for ItemEvents {
     }
 }
 
-pub(super) async fn test_shearing_tool_loot_and_item_events(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_shearing_tool_loot_and_item_events(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 5, 7).await?;
     test.build_floor(7, 7, &Block::STONE).await?;
     let player = test
@@ -178,7 +176,7 @@ pub(super) async fn test_shearing_tool_loot_and_item_events(
     Ok(())
 }
 
-pub(super) async fn test_shears_max_vine_age_and_fire_item_events(
+pub async fn test_shears_max_vine_age_and_fire_item_events(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;

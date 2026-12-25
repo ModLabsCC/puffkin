@@ -7,7 +7,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_piston_and_sticky_piston(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_piston_and_sticky_piston(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
     test.build_floor(6, 6, &Block::STONE).await?;
 
@@ -73,7 +73,7 @@ pub(super) async fn test_piston_and_sticky_piston(test: GameTestContext) -> Game
 
 /// Block events queued by a scheduled tick run in that same tick: a piston depowered by a
 /// repeater turning off has already started retracting when the tick ends.
-pub(super) async fn test_piston_retracts_in_the_tick_its_repeater_turns_off(
+pub async fn test_piston_retracts_in_the_tick_its_repeater_turns_off(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 5).await?;

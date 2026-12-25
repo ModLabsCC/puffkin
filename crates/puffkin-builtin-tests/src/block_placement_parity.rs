@@ -134,9 +134,7 @@ fn snow(layers: u8) -> puffkin_data::BlockStateId {
 }
 
 /// Vanilla `SlabBlock.getStateForPlacement` and `SlabBlock.canBeReplaced`.
-pub(super) async fn test_slab_placement_follows_the_click(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_slab_placement_follows_the_click(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 7).await?;
     test.build_floor(7, 7, &Block::STONE).await?;
     let placer = Placer::spawn(&test).await?;
@@ -198,7 +196,7 @@ pub(super) async fn test_slab_placement_follows_the_click(
 
 /// Vanilla `TrapDoorBlock.getStateForPlacement`: a side click faces the clicked side and
 /// takes its half from the click height, a top click is bottom, a bottom click is top.
-pub(super) async fn test_trapdoor_placement_follows_the_click(
+pub async fn test_trapdoor_placement_follows_the_click(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 7).await?;
@@ -265,9 +263,7 @@ pub(super) async fn test_trapdoor_placement_follows_the_click(
 
 /// Vanilla `BlockPlaceContext.replacingClickedOnBlock` with `SnowLayerBlock.canBeReplaced`
 /// and replaceable plants.
-pub(super) async fn test_placement_replaces_like_vanilla(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_placement_replaces_like_vanilla(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 7).await?;
     test.build_floor(7, 7, &Block::STONE).await?;
     let placer = Placer::spawn(&test).await?;
@@ -338,7 +334,7 @@ pub(super) async fn test_placement_replaces_like_vanilla(
 
 /// Entities with vanilla `blocksBuilding` stop a placement, items do not.
 /// Spectators and adventure players cannot place at all.
-pub(super) async fn test_placement_obstruction_and_game_modes(
+pub async fn test_placement_obstruction_and_game_modes(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 7).await?;
@@ -384,7 +380,7 @@ pub(super) async fn test_placement_obstruction_and_game_modes(
 
 /// Changing the block drops container contents (not shulker boxes, not copper chest waxing);
 /// changing only the state keeps them.
-pub(super) async fn test_block_entity_replacement_side_effects(
+pub async fn test_block_entity_replacement_side_effects(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(9, 3, 9).await?;
@@ -447,7 +443,7 @@ pub(super) async fn test_block_entity_replacement_side_effects(
 
 /// Vanilla `BrushableBlock.tick` drops suspicious blocks as falling blocks with
 /// `disableDrop`, so they break on landing without an item. Sand lands as a block.
-pub(super) async fn test_suspicious_blocks_break_when_they_land(
+pub async fn test_suspicious_blocks_break_when_they_land(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 3).await?;
@@ -484,7 +480,7 @@ pub(super) async fn test_suspicious_blocks_break_when_they_land(
     Ok(())
 }
 
-pub(super) async fn test_banner_placement_and_drops(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_banner_placement_and_drops(test: GameTestContext) -> GameTestResult<()> {
     use puffkin_core::entity::{EntityBase, mob::raider::create_ominous_banner};
     use puffkin_data::block_properties::BannerProperties;
     use puffkin_world::world::BlockFlags;
@@ -562,7 +558,7 @@ pub(super) async fn test_banner_placement_and_drops(test: GameTestContext) -> Ga
     Ok(())
 }
 
-pub(super) async fn test_end_portal_frame_ring(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_end_portal_frame_ring(test: GameTestContext) -> GameTestResult<()> {
     use puffkin_data::block_properties::EndPortalFrameLikeProperties;
     use puffkin_util::Hand;
 
@@ -610,7 +606,7 @@ pub(super) async fn test_end_portal_frame_ring(test: GameTestContext) -> GameTes
     Ok(())
 }
 
-pub(super) async fn test_skull_placement_and_power(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_skull_placement_and_power(test: GameTestContext) -> GameTestResult<()> {
     use puffkin_core::entity::EntityBase;
     use puffkin_data::block_properties::{
         SkeletonSkullLikeProperties, SkeletonWallSkullLikeProperties,

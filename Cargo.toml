@@ -23,6 +23,7 @@ members = [
     "crates/puffkin-items",
     "crates/puffkin-macros",
     "crates/puffkin-nbt",
+    "crates/puffkin-mobs",
     "crates/puffkin-native-wit",
     "crates/puffkin-native-wit-macro",
     "crates/puffkin-plugin-api",
@@ -147,6 +148,15 @@ codegen-units = 1
 codegen-units = 16
 
 [profile.release.package.puffkin-core]
+codegen-units = 16
+
+[profile.release.package.puffkin-mobs]
+codegen-units = 16
+
+[profile.release.package.puffkin-blocks]
+codegen-units = 16
+
+[profile.release.package.puffkin-commands]
 codegen-units = 16
 
 [profile.release.package.puffkin-world]
@@ -278,6 +288,7 @@ puffkin-gametest = { path = "crates/puffkin-gametest", default-features = false 
 puffkin-inventory = { path = "crates/puffkin-inventory", default-features = false }
 puffkin-items = { path = "crates/puffkin-items", default-features = false }
 puffkin-macros = { path = "crates/puffkin-macros", default-features = false }
+puffkin-mobs = { path = "crates/puffkin-mobs", default-features = false }
 puffkin-nbt = { path = "crates/puffkin-nbt", default-features = false }
 puffkin-native-wit = { path = "crates/puffkin-native-wit", default-features = false }
 puffkin-native-wit-macro = { path = "crates/puffkin-native-wit-macro", default-features = false }

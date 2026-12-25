@@ -1,5 +1,5 @@
 use crate::entity::EntityBase;
-use crate::entity::mob::piglin_ai::PiglinAi;
+use crate::entity::common::piglin_ai;
 use crate::entity::player::Player;
 use crate::entity::player::advancement::PlayerAdvancement;
 use crate::entity::player::advancement::predicate::{self, CriterionConditions, KilledArrowVictim};
@@ -379,7 +379,7 @@ impl Player {
                         && !(player
                             .as_ref()
                             .is_some_and(predicate::EntityPredicate::disallows_safe_armor)
-                            && PiglinAi::is_wearing_safe_armor(&self.living_entity))
+                            && piglin_ai::is_wearing_safe_armor(&self.living_entity))
                 }
                 CriterionConditions::Custom { .. } => true,
                 _ => false,

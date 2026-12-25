@@ -21,6 +21,7 @@ pub fn active_state(world: &World, pos: &BlockPos) -> CreakingHeartState {
     }
 }
 
+#[must_use]
 pub fn is_aligned_pale_oak_log(state_id: BlockStateId, axis: Axis) -> bool {
     state_id
         .to_block()

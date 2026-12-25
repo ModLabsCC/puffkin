@@ -169,6 +169,7 @@ pub enum RailProperties {
 }
 
 impl RailProperties {
+    #[must_use]
     pub fn default(block: &Block) -> Self {
         if block == &Block::RAIL {
             Self::Rail(RailLikeProperties::default(block))
@@ -177,6 +178,7 @@ impl RailProperties {
         }
     }
 
+    #[must_use]
     pub fn new(state_id: BlockStateId, block: &Block) -> Self {
         if block == &Block::RAIL {
             Self::Rail(RailLikeProperties::from_state_id(state_id))
@@ -192,6 +194,7 @@ impl RailProperties {
         }
     }
 
+    #[must_use]
     pub const fn shape(&self) -> RailShape {
         match self {
             Self::Rail(props) => props.shape,
@@ -293,7 +296,7 @@ impl RailProperties {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum RailElevation {
     Flat,
     Up,

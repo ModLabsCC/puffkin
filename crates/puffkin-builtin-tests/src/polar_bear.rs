@@ -3,9 +3,10 @@ use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::{GameMode, math::vector3::Vector3};
 
 use puffkin_core::{
-    entity::{Entity, EntityBase, ageable::AgeableMob, passive::polar_bear::PolarBearEntity},
+    entity::{Entity, EntityBase, ageable::AgeableMob},
     server::server_test_manager::server_world,
 };
+use puffkin_mobs::passive::polar_bear::PolarBearEntity;
 
 type DefenseCase = (
     &'static str,
@@ -93,7 +94,7 @@ const DEFENSE_CASES: [DefenseCase; 10] = [
     ),
 ];
 
-pub(super) async fn test_polar_bear_cub_defense_and_target_lifecycle(
+pub async fn test_polar_bear_cub_defense_and_target_lifecycle(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(26, 9, 26).await?;

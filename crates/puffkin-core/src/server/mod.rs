@@ -1,5 +1,5 @@
 use crate::block::registry::BlockRegistry;
-use crate::content::Content;
+use crate::content::{Content, MobConstructor};
 use crate::data::VanillaData;
 use crate::data::datapack::DatapackManager;
 use crate::data::player_server::ServerPlayerData;
@@ -146,6 +146,7 @@ pub struct Server {
     pub command_dispatcher: ArcSwap<CommandDispatcher>,
     /// Block behaviour.
     pub block_registry: Arc<BlockRegistry>,
+    mob_constructor: MobConstructor,
     /// Item behaviour.
     pub item_registry: Arc<ItemRegistry>,
     /// Manages multiple worlds within the server.
@@ -424,6 +425,7 @@ impl Server {
             dimensions,
             command_dispatcher,
             block_registry: block_registry.clone(),
+            mob_constructor: content.mobs,
             item_registry: (content.items)(),
             key_store: OnceCell::new(),
             bedrock_oidc_keys: Arc::new(OnceCell::new()),
@@ -576,6 +578,7 @@ impl Server {
                 server.level_info.clone(),
                 dim,
                 block_registry.clone(),
+                content.mobs,
                 Arc::downgrade(&server),
             ));
             let portal: Arc<dyn WorldPortalExt> = Arc::new(WorldPortal(world.clone()));
@@ -930,7 +933,14 @@ impl Server {
     ) -> Arc<World> {
         let registry = self.block_registry.clone();
         let weak = Arc::downgrade(self);
-        let mut world = World::load(level, l_info, dimension, registry, weak);
+        let mut world = World::load(
+            level,
+            l_info,
+            dimension,
+            registry,
+            self.mob_constructor,
+            weak,
+        );
         world.set_world_key(self.new_world_key(&world));
         if let Some(sibling) = self
             .worlds
@@ -1106,8 +1116,16 @@ impl Server {
     }
 
     pub fn kick_non_whitelisted_players(&self) {
-        let whitelist = self.data.whitelist_config.read().unwrap();
-        let ops = self.data.operator_config.read().unwrap();
+        let whitelist = self
+            .data
+            .whitelist_config
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let ops = self
+            .data
+            .operator_config
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.basic_config.enforce_whitelist && self.white_list.load(Ordering::Relaxed) {
             for player in self.get_all_players() {
                 if ops.get_entry(&player.gameprofile.id).is_some()

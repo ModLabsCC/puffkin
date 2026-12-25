@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use puffkin_content::CONTENT;
 use puffkin_core::{server::Server, world::World};
+use puffkin_data::dimension::Dimension;
 pub use puffkin_test_support::*;
 use puffkin_world::world_info::WorldInfoError;
 
@@ -11,4 +12,8 @@ pub async fn server(folder: &tempfile::TempDir) -> Result<Arc<Server>, WorldInfo
 
 pub fn world(folder: &tempfile::TempDir) -> Arc<World> {
     puffkin_test_support::world(folder, CONTENT)
+}
+
+pub fn world_in_dimension(folder: &tempfile::TempDir, dimension: Dimension) -> Arc<World> {
+    puffkin_test_support::world_in_dimension(folder, dimension, CONTENT)
 }

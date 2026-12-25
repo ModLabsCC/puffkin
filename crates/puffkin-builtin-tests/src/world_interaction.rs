@@ -26,7 +26,7 @@ use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::server::server_test_manager::server_world;
 use puffkin_core::world::BlockFlags;
 
-pub(super) async fn test_world_block_use_and_break(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_world_block_use_and_break(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let trapdoor_pos = BlockPos::new(2, 1, 3);
@@ -89,7 +89,7 @@ pub(super) async fn test_world_block_use_and_break(test: GameTestContext) -> Gam
     Ok(())
 }
 
-pub(super) async fn test_shulker_box_open_blocked(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_shulker_box_open_blocked(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let shulker = BlockPos::new(3, 1, 2);
@@ -140,7 +140,7 @@ pub(super) async fn test_shulker_box_open_blocked(test: GameTestContext) -> Game
 }
 
 /// A thrown water bottle puts out the block it hits and what is around the hit face.
-pub(super) async fn test_water_potion_douses_fires(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_water_potion_douses_fires(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::NETHERRACK).await?;
     let campfire = BlockPos::new(2, 1, 2);
@@ -197,7 +197,7 @@ pub(super) async fn test_water_potion_douses_fires(test: GameTestContext) -> Gam
 }
 
 /// The blast leaves fire in the open air around it, not only where it broke blocks.
-pub(super) async fn test_respawn_anchor_explosion_leaves_fire(
+pub async fn test_respawn_anchor_explosion_leaves_fire(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(9, 5, 9).await?;
@@ -225,9 +225,7 @@ pub(super) async fn test_respawn_anchor_explosion_leaves_fire(
     Ok(())
 }
 
-pub(super) async fn test_mining_snow_layers_drops_loot(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_mining_snow_layers_drops_loot(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let snow = BlockPos::new(2, 1, 2);
@@ -264,7 +262,7 @@ pub(super) async fn test_mining_snow_layers_drops_loot(
     Ok(())
 }
 
-pub(super) async fn test_mining_infested_stone_releases_silverfish(
+pub async fn test_mining_infested_stone_releases_silverfish(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -319,9 +317,7 @@ pub(super) async fn test_mining_infested_stone_releases_silverfish(
     Ok(())
 }
 
-pub(super) async fn test_sleep_skips_daytime_thunderstorm(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_sleep_skips_daytime_thunderstorm(test: GameTestContext) -> GameTestResult<()> {
     let (head, _) = place_test_bed(&test).await?;
 
     let world = server_world(&test)?;
@@ -363,7 +359,7 @@ pub(super) async fn test_sleep_skips_daytime_thunderstorm(
     Ok(())
 }
 
-pub(super) async fn test_sleeper_wakes_at_daytime(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_sleeper_wakes_at_daytime(test: GameTestContext) -> GameTestResult<()> {
     let (head, _) = place_test_bed(&test).await?;
     let world = server_world(&test)?;
     let simulated_player = test
@@ -430,7 +426,7 @@ async fn place_test_bed(test: &GameTestContext) -> GameTestResult<(BlockPos, Blo
     Ok((head, foot))
 }
 
-pub(super) async fn test_wake_up_stands_beside_bed(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_wake_up_stands_beside_bed(test: GameTestContext) -> GameTestResult<()> {
     let (head, foot) = place_test_bed(&test).await?;
 
     let world = server_world(&test)?;
@@ -458,7 +454,7 @@ pub(super) async fn test_wake_up_stands_beside_bed(test: GameTestContext) -> Gam
     Ok(())
 }
 
-pub(super) async fn test_sleeping_spectator_wakes_up(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_sleeping_spectator_wakes_up(test: GameTestContext) -> GameTestResult<()> {
     let (head, _) = place_test_bed(&test).await?;
     let world = server_world(&test)?;
     let simulated_player = test
@@ -476,9 +472,7 @@ pub(super) async fn test_sleeping_spectator_wakes_up(test: GameTestContext) -> G
     })
 }
 
-pub(super) async fn test_sleeper_wakes_when_bed_is_removed(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_sleeper_wakes_when_bed_is_removed(test: GameTestContext) -> GameTestResult<()> {
     let (head, _) = place_test_bed(&test).await?;
     let world = server_world(&test)?;
     let simulated_player = test
@@ -505,7 +499,7 @@ pub(super) async fn test_sleeper_wakes_when_bed_is_removed(
     })
 }
 
-pub(super) async fn test_sleeper_wakes_when_hurt(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_sleeper_wakes_when_hurt(test: GameTestContext) -> GameTestResult<()> {
     let (head, _) = place_test_bed(&test).await?;
     let world = server_world(&test)?;
     let simulated_player = test
@@ -524,7 +518,7 @@ pub(super) async fn test_sleeper_wakes_when_hurt(test: GameTestContext) -> GameT
     Ok(())
 }
 
-pub(super) async fn test_beacon_payment(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_beacon_payment(test: GameTestContext) -> GameTestResult<()> {
     use puffkin_inventory::{
         beacon_screen_handler::BeaconScreenHandler, screen_handler::ScreenHandler,
     };
@@ -602,7 +596,7 @@ pub(super) async fn test_beacon_payment(test: GameTestContext) -> GameTestResult
     Ok(())
 }
 
-pub(super) async fn test_spawner_egg_and_mining(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_spawner_egg_and_mining(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let pos = BlockPos::new(2, 1, 2);
@@ -665,7 +659,7 @@ fn painting_with_variant(variant: &'static str) -> ItemStack {
     stack
 }
 
-pub(super) async fn test_painting_placement_uses_item_variant(
+pub async fn test_painting_placement_uses_item_variant(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(13, 6, 13).await?;

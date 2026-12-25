@@ -9,9 +9,7 @@ use puffkin_util::{GameMode, Hand, math::vector3::Vector3};
 
 use puffkin_core::{entity::EntityBase, server::server_test_manager::server_world};
 
-pub(super) async fn test_simulated_player_is_ephemeral(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_simulated_player_is_ephemeral(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
 
@@ -81,7 +79,7 @@ pub(super) async fn test_simulated_player_is_ephemeral(
     Ok(())
 }
 
-pub(super) async fn test_simulated_player_lifecycle(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_simulated_player_lifecycle(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -175,7 +173,7 @@ pub(super) async fn test_simulated_player_lifecycle(test: GameTestContext) -> Ga
     Ok(())
 }
 
-pub(super) async fn test_simulated_player_actions(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_simulated_player_actions(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let simulated_player = test
@@ -227,7 +225,7 @@ pub(super) async fn test_simulated_player_actions(test: GameTestContext) -> Game
     Ok(())
 }
 
-pub(super) async fn test_simulated_player_slot_change_stops_item_use(
+pub async fn test_simulated_player_slot_change_stops_item_use(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
@@ -293,9 +291,7 @@ pub(super) async fn test_simulated_player_slot_change_stops_item_use(
 
 /// Vanilla moves the server's copy of a player every tick, which finds the ground without a
 /// report from the client, and puts it back.
-pub(super) async fn test_player_finds_ground_by_itself(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_player_finds_ground_by_itself(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
     let simulated_player = test
@@ -332,7 +328,7 @@ pub(super) async fn test_player_finds_ground_by_itself(
 
 /// Vanilla ticks a player's hunger after the entities, so the tick of the hit already counts
 /// towards the ten ticks until a fed player heals.
-pub(super) async fn test_fed_player_heals_nine_ticks_after_hit(
+pub async fn test_fed_player_heals_nine_ticks_after_hit(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     const HEAL_DELAY: u32 = 9;

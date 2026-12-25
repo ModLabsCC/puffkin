@@ -8,7 +8,7 @@ use puffkin_util::math::vector3::Vector3;
 use crate::entity::Entity;
 
 /// `Entity.push(Entity)` push factor.
-pub(crate) const PUSH_STRENGTH: f64 = 0.05f32 as f64;
+pub const PUSH_STRENGTH: f64 = 0.05f32 as f64;
 /// `AbstractMinecart.push`: `0.1F * 0.5`, applied in two steps.
 const MINECART_PUSH_STRENGTH: f64 = 0.1f32 as f64;
 const MINECART_PUSH_SCALE: f64 = 0.5;

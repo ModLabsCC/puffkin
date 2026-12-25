@@ -10,9 +10,7 @@ use puffkin_util::{GameMode, Hand, math::vector3::Vector3};
 use super::TestEventHandlers;
 
 use puffkin_core::{
-    entity::{
-        Entity, EntityBase, item::ItemEntity, passive::snow_golem::SnowGolemEntity, player::Player,
-    },
+    entity::{Entity, EntityBase, item::ItemEntity, player::Player},
     plugin::{
         BoxFuture, EventRwHandler,
         api::events::{
@@ -26,6 +24,7 @@ use puffkin_core::{
     server::{Server, server_test_manager::server_world},
     world::{BlockFlags, World},
 };
+use puffkin_mobs::passive::snow_golem::SnowGolemEntity;
 
 struct SnowGolemEvents {
     entity_id: i32,
@@ -82,7 +81,7 @@ impl EventRwHandler<EntityBlockFormEvent> for SnowGolemEvents {
     }
 }
 
-pub(super) async fn test_snow_golem_shearing_leash_and_snow_formation(
+pub async fn test_snow_golem_shearing_leash_and_snow_formation(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(20, 5, 5).await?;

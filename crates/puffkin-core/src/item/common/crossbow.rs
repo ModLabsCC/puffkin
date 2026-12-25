@@ -78,6 +78,7 @@ pub fn play_loading_end_sound(
     );
 }
 
+#[must_use]
 pub const fn durability_use(projectile: &ItemStack) -> i32 {
     if projectile.item.id == Item::FIREWORK_ROCKET.id {
         3
@@ -473,6 +474,7 @@ pub fn create_mob_crossbow_projectile(
     }
 }
 
+#[must_use]
 pub fn shot_vector_with_angle(original: Vector3<f64>, angle_degrees: f32) -> Vector3<f64> {
     let view = original.normalize();
     if angle_degrees == 0.0 {
@@ -487,6 +489,7 @@ pub fn shot_vector_with_angle(original: Vector3<f64>, angle_degrees: f32) -> Vec
     rotate_around_axis(view, rot_axis, f64::from(angle_degrees).to_radians())
 }
 
+#[must_use]
 pub fn rotate_around_axis(v: Vector3<f64>, axis: Vector3<f64>, radians: f64) -> Vector3<f64> {
     let axis = axis.normalize();
     let (sin, cos) = radians.sin_cos();
@@ -506,6 +509,7 @@ pub fn is_charged(stack: &ItemStack) -> bool {
         .is_some_and(|charged| !charged.projectiles.is_empty())
 }
 
+#[must_use]
 pub fn quick_charge_level(stack: &ItemStack) -> i32 {
     stack
         .get_data_component::<EnchantmentsImpl>()

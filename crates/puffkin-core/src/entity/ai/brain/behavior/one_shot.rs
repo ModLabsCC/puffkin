@@ -1,8 +1,8 @@
-use super::super::BrainTick;
-use super::super::memory::{MemoryModuleId, MemoryStatus};
 use super::gate::{OrderPolicy, RunningPolicy};
 use super::shuffling_list::ShufflingList;
-use super::{BehaviorControl, Status, required_memories_of};
+use crate::entity::ai::brain::BrainTick;
+use crate::entity::ai::brain::behavior::{BehaviorControl, Status, required_memories_of};
+use crate::entity::ai::brain::memory::{MemoryModuleId, MemoryStatus};
 
 pub type Trigger = Box<dyn FnMut(&mut BrainTick<'_>) -> bool + Send + Sync>;
 
@@ -138,9 +138,9 @@ pub fn trigger_one_shuffled(name: &'static str, weighted_triggers: Vec<(Trigger,
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::Brain;
-    use super::super::super::memory::types;
     use super::*;
+    use crate::entity::ai::brain::Brain;
+    use crate::entity::ai::brain::memory::types;
 
     fn admire_conditions() -> Vec<(MemoryModuleId, MemoryStatus)> {
         vec![

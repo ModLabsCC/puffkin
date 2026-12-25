@@ -17,7 +17,7 @@ use puffkin_world::generation::structure::template::{
     Palette, PaletteEntry, StructureBlockInfo, StructureTemplate,
 };
 
-pub(super) async fn test_cobblestone_wall_connects_north_south_straight(
+pub async fn test_cobblestone_wall_connects_north_south_straight(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -42,7 +42,7 @@ pub(super) async fn test_cobblestone_wall_connects_north_south_straight(
     Ok(())
 }
 
-pub(super) async fn test_cobblestone_wall_corner_raises_center_post(
+pub async fn test_cobblestone_wall_corner_raises_center_post(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -63,7 +63,7 @@ pub(super) async fn test_cobblestone_wall_corner_raises_center_post(
     Ok(())
 }
 
-pub(super) async fn test_cobblestone_wall_tall_side_under_full_block(
+pub async fn test_cobblestone_wall_tall_side_under_full_block(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -84,7 +84,7 @@ pub(super) async fn test_cobblestone_wall_tall_side_under_full_block(
     Ok(())
 }
 
-pub(super) async fn test_wall_connects_to_iron_bars_and_glass_pane(
+pub async fn test_wall_connects_to_iron_bars_and_glass_pane(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -106,7 +106,7 @@ pub(super) async fn test_wall_connects_to_iron_bars_and_glass_pane(
     Ok(())
 }
 
-pub(super) async fn test_wall_connects_to_fence_gate(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_wall_connects_to_fence_gate(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let wall = BlockPos::new(2, 1, 2);
@@ -126,7 +126,7 @@ pub(super) async fn test_wall_connects_to_fence_gate(test: GameTestContext) -> G
     Ok(())
 }
 
-pub(super) async fn test_stairs_inner_left_and_right_corner_shapes(
+pub async fn test_stairs_inner_left_and_right_corner_shapes(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -168,7 +168,7 @@ pub(super) async fn test_stairs_inner_left_and_right_corner_shapes(
     Ok(())
 }
 
-pub(super) async fn test_stairs_outer_left_and_right_corner_shapes(
+pub async fn test_stairs_outer_left_and_right_corner_shapes(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -210,7 +210,7 @@ pub(super) async fn test_stairs_outer_left_and_right_corner_shapes(
     Ok(())
 }
 
-pub(super) async fn test_stairs_revert_to_straight_when_neighbor_removed(
+pub async fn test_stairs_revert_to_straight_when_neighbor_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -240,7 +240,7 @@ pub(super) async fn test_stairs_revert_to_straight_when_neighbor_removed(
     Ok(())
 }
 
-pub(super) async fn test_dirt_path_turns_to_dirt_under_solid_block(
+pub async fn test_dirt_path_turns_to_dirt_under_solid_block(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;
@@ -272,7 +272,7 @@ pub(super) async fn test_dirt_path_turns_to_dirt_under_solid_block(
     Ok(())
 }
 
-pub(super) async fn test_farmland_turns_to_dirt_under_solid_block(
+pub async fn test_farmland_turns_to_dirt_under_solid_block(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;
@@ -305,9 +305,7 @@ pub(super) async fn test_farmland_turns_to_dirt_under_solid_block(
     Ok(())
 }
 
-pub(super) async fn test_campfire_signal_fire_over_hay_block(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_campfire_signal_fire_over_hay_block(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let base = BlockPos::new(1, 1, 1);
@@ -331,7 +329,7 @@ pub(super) async fn test_campfire_signal_fire_over_hay_block(
     Ok(())
 }
 
-pub(super) async fn test_campfire_waterlogged_extinguishes_lit(
+pub async fn test_campfire_waterlogged_extinguishes_lit(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;
@@ -365,9 +363,7 @@ pub(super) async fn test_campfire_waterlogged_extinguishes_lit(
 
 /// MC-312844: honey is in `#wall_side_shape_override`, so the wall checks its full outline
 /// instead of its smaller collision box and turns tall like under slime.
-pub(super) async fn test_wall_under_honey_block_turns_tall(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_wall_under_honey_block_turns_tall(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let c = BlockPos::new(2, 1, 2);
@@ -398,9 +394,7 @@ pub(super) async fn test_wall_under_honey_block_turns_tall(
 }
 
 /// Placed by a command, these blocks connect to nothing. An update then connects its side only.
-pub(super) async fn test_fence_updates_only_the_changed_side(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_fence_updates_only_the_changed_side(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let center = BlockPos::new(2, 1, 2);
@@ -439,7 +433,7 @@ pub(super) async fn test_fence_updates_only_the_changed_side(
 }
 
 /// A placed structure and the blocks around it connect to each other.
-pub(super) async fn test_structure_connects_to_its_surroundings(
+pub async fn test_structure_connects_to_its_surroundings(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(4, 3, 3).await?;

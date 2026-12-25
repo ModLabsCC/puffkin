@@ -9,9 +9,7 @@ use puffkin_util::{
 
 use puffkin_core::{command::CommandSender, server::server_test_manager::server_world};
 
-pub(super) async fn test_ban_ip_rejects_simulated_players(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_ban_ip_rejects_simulated_players(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
     let player = test
@@ -47,9 +45,7 @@ pub(super) async fn test_ban_ip_rejects_simulated_players(
     Ok(())
 }
 
-pub(super) async fn test_commands_gamemode_give_setblock(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_commands_gamemode_give_setblock(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let player = test
@@ -88,7 +84,7 @@ pub(super) async fn test_commands_gamemode_give_setblock(
     Ok(())
 }
 
-pub(super) async fn test_team_join_moves_membership(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_team_join_moves_membership(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
     let player = test
@@ -135,7 +131,7 @@ pub(super) async fn test_team_join_moves_membership(test: GameTestContext) -> Ga
     Ok(())
 }
 
-pub(super) async fn test_spreadplayers_lands_under_height_limit(
+pub async fn test_spreadplayers_lands_under_height_limit(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -208,7 +204,7 @@ pub(super) async fn test_spreadplayers_lands_under_height_limit(
     Ok(())
 }
 
-pub(super) async fn test_spreadplayers_respects_teams(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_spreadplayers_respects_teams(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(9, 4, 9).await?;
     test.build_floor(9, 9, &Block::STONE).await?;
     // The corners are outside the spread area, so every target has to move.
@@ -285,7 +281,7 @@ pub(super) async fn test_spreadplayers_respects_teams(test: GameTestContext) -> 
     Ok(())
 }
 
-pub(super) async fn test_list_counts_visible_simulated_players(
+pub async fn test_list_counts_visible_simulated_players(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
@@ -322,9 +318,7 @@ pub(super) async fn test_list_counts_visible_simulated_players(
     Ok(())
 }
 
-pub(super) async fn test_experience_add_negative_levels(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_experience_add_negative_levels(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
     let player = test
@@ -346,9 +340,7 @@ pub(super) async fn test_experience_add_negative_levels(
 }
 
 /// 33 markers squared are more than the default `max_summons`.
-pub(super) async fn test_nested_execute_cannot_flood_summons(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_nested_execute_cannot_flood_summons(test: GameTestContext) -> GameTestResult<()> {
     const SOURCES: &str = "@e[tag=summon_flood_source,distance=..2]";
 
     test.set_dimensions(3, 3, 3).await?;

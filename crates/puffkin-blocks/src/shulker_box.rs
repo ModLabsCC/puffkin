@@ -1,3 +1,4 @@
+use puffkin_core::entity::common::shulker;
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -7,7 +8,6 @@ use puffkin_core::block::{
 };
 
 use puffkin_core::block::entities::shulker_box::ShulkerBoxBlockEntity;
-use puffkin_core::entity::mob::shulker::ShulkerEntity;
 use puffkin_core::world::World;
 use puffkin_data::block_properties::ShulkerBoxProperties;
 use puffkin_data::translation;
@@ -90,7 +90,7 @@ impl BlockBehaviour for ShulkerBoxBlock {
                 puffkin_data::statistic::CustomStatistic::OpenShulkerBox as i32,
                 1,
             );
-            puffkin_core::entity::mob::piglin_ai::PiglinAi::anger_nearby_piglins(
+            puffkin_core::entity::common::piglin_ai::anger_nearby_piglins(
                 args.world,
                 args.player,
                 true,
@@ -141,7 +141,7 @@ impl ShulkerBoxBlock {
     /// Vanilla `Shulker.getProgressDeltaAabb(1.0, facing, 0.0, 0.5, bottom center)`:
     /// the half of the neighbouring block the lid opens into.
     fn lid_open_bounding_box(position: &BlockPos, facing: BlockDirection) -> BoundingBox {
-        ShulkerEntity::progress_aabb(1.0, facing, 0.0, Self::LID_OPEN_PROGRESS, position.to_f64())
+        shulker::progress_aabb(1.0, facing, 0.0, Self::LID_OPEN_PROGRESS, position.to_f64())
             .contract_all(Self::LID_OPEN_INSET)
     }
 }

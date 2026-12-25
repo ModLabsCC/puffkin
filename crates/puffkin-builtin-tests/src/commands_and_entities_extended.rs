@@ -14,9 +14,7 @@ fn command_nbt(id: &str, command: &str, auto: bool) -> NbtCompound {
     nbt
 }
 
-pub(super) async fn test_command_block_impulse_setblock(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_command_block_impulse_setblock(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let cmd_pos = BlockPos::new(1, 1, 1);
@@ -46,9 +44,7 @@ pub(super) async fn test_command_block_impulse_setblock(
     Ok(())
 }
 
-pub(super) async fn test_command_block_chain_three_stages(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_command_block_chain_three_stages(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 5).await?;
     test.build_floor(6, 4, &Block::STONE).await?;
     let c1 = BlockPos::new(1, 1, 1);
@@ -102,7 +98,7 @@ pub(super) async fn test_command_block_chain_three_stages(
     Ok(())
 }
 
-pub(super) async fn test_command_block_unconditional_vs_conditional(
+pub async fn test_command_block_unconditional_vs_conditional(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -143,7 +139,7 @@ pub(super) async fn test_command_block_unconditional_vs_conditional(
     Ok(())
 }
 
-pub(super) async fn test_command_block_auto_executes_on_placement(
+pub async fn test_command_block_auto_executes_on_placement(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -172,9 +168,7 @@ pub(super) async fn test_command_block_auto_executes_on_placement(
     Ok(())
 }
 
-pub(super) async fn test_falling_gravel_and_red_sand_land(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_falling_gravel_and_red_sand_land(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     test.set_block_default(&BlockPos::new(1, 4, 1), &Block::GRAVEL)
@@ -194,7 +188,7 @@ pub(super) async fn test_falling_gravel_and_red_sand_land(
     Ok(())
 }
 
-pub(super) async fn test_falling_concrete_powder_solidifies_in_water(
+pub async fn test_falling_concrete_powder_solidifies_in_water(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;
@@ -213,7 +207,7 @@ pub(super) async fn test_falling_concrete_powder_solidifies_in_water(
     Ok(())
 }
 
-pub(super) async fn test_falling_anvil_lands_and_preserves_block(
+pub async fn test_falling_anvil_lands_and_preserves_block(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;
@@ -231,7 +225,7 @@ pub(super) async fn test_falling_anvil_lands_and_preserves_block(
     Ok(())
 }
 
-pub(super) async fn test_tnt_primed_by_redstone_torch_and_wire(
+pub async fn test_tnt_primed_by_redstone_torch_and_wire(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -247,7 +241,7 @@ pub(super) async fn test_tnt_primed_by_redstone_torch_and_wire(
     Ok(())
 }
 
-pub(super) async fn test_snow_golem_horizontal_pattern_spawns(
+pub async fn test_snow_golem_horizontal_pattern_spawns(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -270,7 +264,7 @@ pub(super) async fn test_snow_golem_horizontal_pattern_spawns(
     Ok(())
 }
 
-pub(super) async fn test_iron_golem_clears_all_four_pattern_blocks(
+pub async fn test_iron_golem_clears_all_four_pattern_blocks(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
@@ -297,7 +291,7 @@ pub(super) async fn test_iron_golem_clears_all_four_pattern_blocks(
     Ok(())
 }
 
-pub(super) async fn test_item_entities_different_types_do_not_merge(
+pub async fn test_item_entities_different_types_do_not_merge(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;

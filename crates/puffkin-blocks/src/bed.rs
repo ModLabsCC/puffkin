@@ -2,7 +2,6 @@ use puffkin_core::block::common::bed;
 use std::sync::Arc;
 
 use puffkin_core::block::entities::bed::BedBlockEntity;
-use puffkin_core::entity::passive::villager::VillagerEntity;
 use puffkin_core::world::{Explosion, ExplosionInteraction};
 use puffkin_data::block_properties::BedPart;
 use puffkin_data::damage::DamageType;
@@ -10,6 +9,7 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::translation;
 use puffkin_data::{Block, BlockState, BlockStateId};
 use puffkin_macros::puffkin_block_from_tag;
+use puffkin_mobs::passive::villager::VillagerEntity;
 use puffkin_util::GameMode;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;

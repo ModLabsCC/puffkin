@@ -21,6 +21,7 @@ use super::{EntityBase, LootContextParameters, LootEntityTarget, Taggable};
 use crate::command::argument_types::entity_selector::{comparable_nbt, matches_nbt};
 use crate::command::snbt::SnbtParser;
 use crate::command::string_reader::StringReader;
+use crate::entity::mob::role::MobRole;
 
 pub(super) fn matches_entity(
     target: LootEntityTarget,
@@ -371,10 +372,10 @@ fn get_cube_mob_size(entity: &dyn EntityBase) -> Option<i32> {
 }
 
 fn get_sheep_sheared(entity: &dyn EntityBase) -> Option<bool> {
-    entity
-        .cast_any()
-        .downcast_ref::<crate::entity::passive::sheep::SheepEntity>()
-        .map(crate::entity::passive::sheep::SheepEntity::is_sheared)
+    match entity.get_mob()?.role()? {
+        MobRole::Sheep(sheep) => Some(sheep.is_sheared()),
+        _ => None,
+    }
 }
 
 fn get_raider_is_captain(entity: &dyn EntityBase) -> Option<bool> {

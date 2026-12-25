@@ -6,6 +6,7 @@ use puffkin_core::content::Content;
 pub const CONTENT: Content = Content {
     blocks: puffkin_blocks::registry::default_registry,
     items: puffkin_items::default_registry,
+    mobs: puffkin_mobs::constructor,
     commands: puffkin_commands::default_dispatcher,
     register_test_functions: puffkin_builtin_tests::ensure_builtin_test_functions_registered,
 };

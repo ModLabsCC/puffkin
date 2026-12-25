@@ -1,5 +1,5 @@
-use super::*;
 #[allow(clippy::wildcard_imports)]
+use super::*;
 use crate::block::common::command_block;
 use puffkin_data::{block_properties::BlockProperties, translation};
 

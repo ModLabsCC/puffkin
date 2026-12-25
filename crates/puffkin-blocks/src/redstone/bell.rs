@@ -1,5 +1,4 @@
 use crate::abstract_wall_mounting::WallMountedBlock;
-pub use puffkin_core::Arc;
 use puffkin_core::block::common::bell;
 use puffkin_core::block::common::redstone::block_receives_redstone_power;
 use puffkin_core::block::entities::bell::BellBlockEntity;
@@ -17,6 +16,7 @@ use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
+use std::sync::Arc;
 
 fn is_point_on_bell(
     hit: &BlockHitResult,

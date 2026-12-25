@@ -10,7 +10,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_copper_bulb_oxidation_variants_toggle(
+pub async fn test_copper_bulb_oxidation_variants_toggle(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -42,9 +42,7 @@ pub(super) async fn test_copper_bulb_oxidation_variants_toggle(
     Ok(())
 }
 
-pub(super) async fn test_waxed_copper_bulb_variants_toggle(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_waxed_copper_bulb_variants_toggle(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
     test.build_floor(8, 4, &Block::STONE).await?;
     let bulbs = [
@@ -65,7 +63,7 @@ pub(super) async fn test_waxed_copper_bulb_variants_toggle(
     Ok(())
 }
 
-pub(super) async fn test_redstone_lamp_stays_lit_while_powered(
+pub async fn test_redstone_lamp_stays_lit_while_powered(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -110,7 +108,7 @@ async fn assert_note_instruments(
     Ok(())
 }
 
-pub(super) async fn test_note_block_instruments_basedrum_snare_hat_bass(
+pub async fn test_note_block_instruments_basedrum_snare_hat_bass(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -128,7 +126,7 @@ pub(super) async fn test_note_block_instruments_basedrum_snare_hat_bass(
     Ok(())
 }
 
-pub(super) async fn test_note_block_instruments_flute_bell_guitar_chime(
+pub async fn test_note_block_instruments_flute_bell_guitar_chime(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -146,7 +144,7 @@ pub(super) async fn test_note_block_instruments_flute_bell_guitar_chime(
     Ok(())
 }
 
-pub(super) async fn test_note_block_instruments_xylophone_iron_cowbell_didgeridoo(
+pub async fn test_note_block_instruments_xylophone_iron_cowbell_didgeridoo(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -164,7 +162,7 @@ pub(super) async fn test_note_block_instruments_xylophone_iron_cowbell_didgerido
     Ok(())
 }
 
-pub(super) async fn test_note_block_instruments_bit_banjo_pling_harp(
+pub async fn test_note_block_instruments_bit_banjo_pling_harp(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -182,9 +180,7 @@ pub(super) async fn test_note_block_instruments_bit_banjo_pling_harp(
     Ok(())
 }
 
-pub(super) async fn test_note_block_top_mob_head_instruments(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_note_block_top_mob_head_instruments(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
     test.build_floor(8, 4, &Block::STONE).await?;
     let heads = [
@@ -210,7 +206,7 @@ pub(super) async fn test_note_block_top_mob_head_instruments(
     Ok(())
 }
 
-pub(super) async fn test_daylight_detector_signal_calculation(
+pub async fn test_daylight_detector_signal_calculation(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -228,7 +224,7 @@ pub(super) async fn test_daylight_detector_signal_calculation(
     Ok(())
 }
 
-pub(super) async fn test_observer_detects_repeater_and_lamp_changes(
+pub async fn test_observer_detects_repeater_and_lamp_changes(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -264,9 +260,7 @@ pub(super) async fn test_observer_detects_repeater_and_lamp_changes(
     Ok(())
 }
 
-pub(super) async fn test_observer_chain_propagates_pulse(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_observer_chain_propagates_pulse(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 6).await?;
     test.build_floor(5, 6, &Block::STONE).await?;
     let mut obs = ObserverLikeProperties::default(&Block::OBSERVER);
@@ -298,7 +292,7 @@ pub(super) async fn test_observer_chain_propagates_pulse(
     Ok(())
 }
 
-pub(super) async fn test_target_block_arrow_hit_20_tick_pulse(
+pub async fn test_target_block_arrow_hit_20_tick_pulse(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;

@@ -11,7 +11,7 @@ use puffkin_core::command::context::command_context::CommandContext;
 use puffkin_core::command::errors::error_types::CommandErrorType;
 use puffkin_core::command::node::dispatcher::CommandDispatcher;
 use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
-pub use puffkin_core::server::debug_profiler::{StartDebugProfileError, StopDebugProfileError};
+use puffkin_core::server::debug_profiler::{StartDebugProfileError, StopDebugProfileError};
 
 const DESCRIPTION: &str = "Starts or stops a tick profiling session.";
 const PERMISSION: &str = "minecraft:command.debug";

@@ -21,9 +21,7 @@ fn hopper_state(facing: FacingHopper, enabled: bool) -> BlockStateId {
     props.to_state_id(&Block::HOPPER)
 }
 
-pub(super) async fn test_hopper_pulls_item_entity_from_above(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_hopper_pulls_item_entity_from_above(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let hopper = BlockPos::new(1, 1, 1);
@@ -44,9 +42,7 @@ pub(super) async fn test_hopper_pulls_item_entity_from_above(
 }
 
 /// Nothing can be sucked in through the block, but the item already lies in the bowl.
-pub(super) async fn test_hopper_takes_an_item_from_its_bowl(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_hopper_takes_an_item_from_its_bowl(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
     let hopper = BlockPos::new(1, 1, 1);
@@ -63,9 +59,7 @@ pub(super) async fn test_hopper_takes_an_item_from_its_bowl(
     Ok(())
 }
 
-pub(super) async fn test_hopper_pulls_from_chest_above(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_hopper_pulls_from_chest_above(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let hopper = BlockPos::new(1, 1, 1);
@@ -87,9 +81,7 @@ pub(super) async fn test_hopper_pulls_from_chest_above(
     Ok(())
 }
 
-pub(super) async fn test_hopper_pushes_sideways_into_barrel(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_hopper_pushes_sideways_into_barrel(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let hopper = BlockPos::new(1, 1, 1);
@@ -111,9 +103,7 @@ pub(super) async fn test_hopper_pushes_sideways_into_barrel(
     Ok(())
 }
 
-pub(super) async fn test_hopper_chain_three_hoppers_to_chest(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_hopper_chain_three_hoppers_to_chest(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
     test.build_floor(6, 4, &Block::STONE).await?;
     let h1 = BlockPos::new(1, 1, 1);
@@ -141,7 +131,7 @@ pub(super) async fn test_hopper_chain_three_hoppers_to_chest(
     Ok(())
 }
 
-pub(super) async fn test_hopper_locked_by_redstone_stops_transfer(
+pub async fn test_hopper_locked_by_redstone_stops_transfer(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
@@ -168,9 +158,7 @@ pub(super) async fn test_hopper_locked_by_redstone_stops_transfer(
     Ok(())
 }
 
-pub(super) async fn test_hopper_unlocked_resumes_transfer(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_hopper_unlocked_resumes_transfer(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let hopper = BlockPos::new(1, 1, 1);
@@ -199,9 +187,7 @@ pub(super) async fn test_hopper_unlocked_resumes_transfer(
     Ok(())
 }
 
-pub(super) async fn test_hopper_feeds_furnace_top_and_side(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_hopper_feeds_furnace_top_and_side(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let furnace = BlockPos::new(2, 1, 1);
@@ -234,9 +220,7 @@ pub(super) async fn test_hopper_feeds_furnace_top_and_side(
     Ok(())
 }
 
-pub(super) async fn test_blast_furnace_smelts_raw_iron(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_blast_furnace_smelts_raw_iron(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
     let bf = BlockPos::new(1, 1, 1);
@@ -258,7 +242,7 @@ pub(super) async fn test_blast_furnace_smelts_raw_iron(
     Ok(())
 }
 
-pub(super) async fn test_smoker_cooks_raw_beef(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_smoker_cooks_raw_beef(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
     let smoker = BlockPos::new(1, 1, 1);
@@ -278,7 +262,7 @@ pub(super) async fn test_smoker_cooks_raw_beef(test: GameTestContext) -> GameTes
     Ok(())
 }
 
-pub(super) async fn test_crafter_crafts_iron_ingot_from_nuggets(
+pub async fn test_crafter_crafts_iron_ingot_from_nuggets(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -308,9 +292,7 @@ pub(super) async fn test_crafter_crafts_iron_ingot_from_nuggets(
     Ok(())
 }
 
-pub(super) async fn test_crafter_disabled_slots_skip_items(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_crafter_disabled_slots_skip_items(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let crafter = BlockPos::new(1, 1, 1);
@@ -339,7 +321,7 @@ pub(super) async fn test_crafter_disabled_slots_skip_items(
     Ok(())
 }
 
-pub(super) async fn test_barrel_and_trapped_chest_inventories(
+pub async fn test_barrel_and_trapped_chest_inventories(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -363,7 +345,7 @@ pub(super) async fn test_barrel_and_trapped_chest_inventories(
     Ok(())
 }
 
-pub(super) async fn test_block_entity_replacement(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_block_entity_replacement(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 3, 3).await?;
     let pos = BlockPos::new(1, 1, 1);
     test.set_block_default(&pos, &Block::RED_SHULKER_BOX)
@@ -404,9 +386,7 @@ pub(super) async fn test_block_entity_replacement(test: GameTestContext) -> Game
 }
 
 /// Both halves of a trapped double chest give a signal as soon as somebody opens it.
-pub(super) async fn test_trapped_double_chest_reacts_at_once(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_trapped_double_chest_reacts_at_once(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
     test.build_floor(6, 5, &Block::STONE).await?;
     let halves = [
@@ -470,9 +450,7 @@ async fn chest_half(
 
 /// Vanilla `ChestBlock.MENU_PROVIDER_COMBINER`: a lock on one half keeps the whole chest shut, and
 /// its loot stays packed.
-pub(super) async fn test_locked_half_locks_a_double_chest(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_locked_half_locks_a_double_chest(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 

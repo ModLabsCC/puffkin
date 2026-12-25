@@ -103,9 +103,7 @@ fn team(name: &str) -> Team {
     }
 }
 
-pub(super) async fn test_slime_splits_into_named_halves(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_slime_splits_into_named_halves(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(ARENA_SIZE, 7, ARENA_SIZE).await?;
     test.build_floor(ARENA_SIZE, ARENA_SIZE, &Block::STONE)
         .await?;
@@ -208,9 +206,7 @@ pub(super) async fn test_slime_splits_into_named_halves(
     Ok(())
 }
 
-pub(super) async fn test_slime_hurts_iron_golem_on_contact(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_slime_hurts_iron_golem_on_contact(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(ARENA_SIZE, 7, ARENA_SIZE).await?;
     test.build_floor(ARENA_SIZE, ARENA_SIZE, &Block::STONE)
         .await?;
@@ -236,7 +232,7 @@ pub(super) async fn test_slime_hurts_iron_golem_on_contact(
     Ok(())
 }
 
-pub(super) async fn test_slime_scales_in_place(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_slime_scales_in_place(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(ARENA_SIZE, 7, ARENA_SIZE).await?;
     test.build_floor(ARENA_SIZE, ARENA_SIZE, &Block::STONE)
         .await?;
@@ -279,9 +275,7 @@ pub(super) async fn test_slime_scales_in_place(test: GameTestContext) -> GameTes
     Ok(())
 }
 
-pub(super) async fn test_trial_spawner_loads_slime_data(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_trial_spawner_loads_slime_data(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(ARENA_SIZE, 7, ARENA_SIZE).await?;
     test.build_floor(ARENA_SIZE, ARENA_SIZE, &Block::STONE)
         .await?;
@@ -367,7 +361,7 @@ pub(super) async fn test_trial_spawner_loads_slime_data(
     Ok(())
 }
 
-pub(super) async fn test_magma_cube_leaps_in_lava(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_magma_cube_leaps_in_lava(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(ARENA_SIZE, 7, ARENA_SIZE).await?;
     test.build_floor(ARENA_SIZE, ARENA_SIZE, &Block::STONE)
         .await?;

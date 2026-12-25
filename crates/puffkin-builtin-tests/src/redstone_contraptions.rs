@@ -101,7 +101,7 @@ fn hopper_state(facing: puffkin_data::block_properties::FacingHopper) -> BlockSt
 /// Vanilla `DiodeBlock.tick` pulse extension:
 /// a 2-gt observer pulse entering a 4-tick repeater turns the repeater ON for a full 8-gt pulse
 /// even though the observer turns off before the repeater's first tick fires.
-pub(super) async fn test_redstone_repeater_extends_short_pulse(
+pub async fn test_redstone_repeater_extends_short_pulse(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -161,7 +161,7 @@ pub(super) async fn test_redstone_repeater_extends_short_pulse(
 /// Vanilla analog / hex comparator memory loop:
 /// two comparators in a closed loop hold an injected signal strength (10) indefinitely after
 /// the input is removed, then clear to 0 when a stronger side signal (15) is applied.
-pub(super) async fn test_redstone_analog_comparator_memory_loop(
+pub async fn test_redstone_analog_comparator_memory_loop(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(9, 4, 7).await?;
@@ -261,9 +261,7 @@ pub(super) async fn test_redstone_analog_comparator_memory_loop(
     clippy::too_many_lines,
     reason = "3-pulse toggle sequence for dropper-hopper T-flip-flop"
 )]
-pub(super) async fn test_redstone_t_flip_flop_dropper_hopper(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_t_flip_flop_dropper_hopper(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 5, 5).await?;
     test.build_floor(7, 5, &Block::STONE).await?;
 
@@ -382,9 +380,7 @@ pub(super) async fn test_redstone_t_flip_flop_dropper_hopper(
 /// filter hopper holds 41 diamonds + 4 filler cobblestone (comparator signal 2, bottom hopper locked).
 /// Adding 5 diamonds raises signal to 3, unlocking the bottom hopper until exactly 5 diamonds
 /// drain into the chest and the filter re-locks at 41 diamonds.
-pub(super) async fn test_redstone_impulse_sv_item_sorter(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_impulse_sv_item_sorter(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 5, 6).await?;
     test.build_floor(7, 6, &Block::STONE).await?;
 
@@ -556,7 +552,7 @@ pub(super) async fn test_redstone_impulse_sv_item_sorter(
 /// Vanilla 2-way slime/observer/sticky-piston flying machine:
 /// triggering the rear observer propels the machine across the test area until it stops
 /// against an obsidian block.
-pub(super) async fn test_redstone_flying_machine(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_flying_machine(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(12, 6, 5).await?;
     test.build_floor(12, 5, &Block::STONE).await?;
 
@@ -707,9 +703,7 @@ pub(super) async fn test_redstone_flying_machine(test: GameTestContext) -> GameT
 
 /// Vanilla 3-tall vertical droppervator (item elevator):
 /// pulsing 3 stacked upward-facing droppers moves an item from the bottom dropper into a top chest.
-pub(super) async fn test_redstone_droppervator_item_elevator(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_droppervator_item_elevator(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 7, 5).await?;
     test.build_floor(6, 5, &Block::STONE).await?;
 
@@ -760,7 +754,7 @@ pub(super) async fn test_redstone_droppervator_item_elevator(
 /// Vanilla observer + piston sugarcane harvester farm:
 /// placing the 3rd sugar cane triggers the observer at y=3, firing the piston at y=2
 /// to harvest the upper two sugar cane blocks while leaving the base intact.
-pub(super) async fn test_redstone_observer_sugarcane_harvester(
+pub async fn test_redstone_observer_sugarcane_harvester(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 6, 5).await?;
@@ -833,7 +827,7 @@ pub(super) async fn test_redstone_observer_sugarcane_harvester(
 /// verifies tricky conductor blocks (`soul_sand`, `redstone_lamp`, `slime_block`) transmit
 /// strong repeater power, while non-conductors (`honey_block`, `piston`, `observer`, `oak_leaves`,
 /// `stone_slab`) do not.
-pub(super) async fn test_redstone_conductor_matrix(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_conductor_matrix(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 17).await?;
     test.build_floor(7, 17, &Block::STONE).await?;
 
@@ -889,9 +883,7 @@ pub(super) async fn test_redstone_conductor_matrix(test: GameTestContext) -> Gam
     clippy::too_many_lines,
     reason = "sets up a full two-output comparator XOR and De Morgan AND contraption"
 )]
-pub(super) async fn test_redstone_full_adder_truth_table(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_full_adder_truth_table(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(11, 6, 10).await?;
     test.build_floor(11, 10, &Block::STONE).await?;
 
@@ -1095,9 +1087,7 @@ pub(super) async fn test_redstone_full_adder_truth_table(
     clippy::too_many_lines,
     reason = "4-pulse state machine verification for 2-bit binary counter"
 )]
-pub(super) async fn test_redstone_copper_bulb_binary_counter(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_copper_bulb_binary_counter(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 5).await?;
     test.build_floor(7, 5, &Block::STONE).await?;
 

@@ -12,7 +12,7 @@ fn ns_rail_state(block: &Block) -> BlockStateId {
     props.to_state_id(block)
 }
 
-pub(super) async fn test_powered_rail_deenergizes_beyond_8_blocks(
+pub async fn test_powered_rail_deenergizes_beyond_8_blocks(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 12).await?;
@@ -40,7 +40,7 @@ pub(super) async fn test_powered_rail_deenergizes_beyond_8_blocks(
     Ok(())
 }
 
-pub(super) async fn test_powered_rail_bidirectional_boost_from_center(
+pub async fn test_powered_rail_bidirectional_boost_from_center(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 11).await?;
@@ -66,7 +66,7 @@ pub(super) async fn test_powered_rail_bidirectional_boost_from_center(
     Ok(())
 }
 
-pub(super) async fn test_activator_rail_deenergizes_beyond_8_blocks(
+pub async fn test_activator_rail_deenergizes_beyond_8_blocks(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 12).await?;
@@ -100,7 +100,7 @@ pub(super) async fn test_activator_rail_deenergizes_beyond_8_blocks(
     Ok(())
 }
 
-pub(super) async fn test_detector_rail_powers_adjacent_powered_rail(
+pub async fn test_detector_rail_powers_adjacent_powered_rail(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 6).await?;
@@ -130,7 +130,7 @@ pub(super) async fn test_detector_rail_powers_adjacent_powered_rail(
     Ok(())
 }
 
-pub(super) async fn test_detector_rail_comparator_reads_chest_minecart(
+pub async fn test_detector_rail_comparator_reads_chest_minecart(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -152,7 +152,7 @@ pub(super) async fn test_detector_rail_comparator_reads_chest_minecart(
     Ok(())
 }
 
-pub(super) async fn test_rail_breaks_when_support_block_removed(
+pub async fn test_rail_breaks_when_support_block_removed(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -168,7 +168,7 @@ pub(super) async fn test_rail_breaks_when_support_block_removed(
     Ok(())
 }
 
-pub(super) async fn test_water_flows_horizontally_and_decreases_level(
+pub async fn test_water_flows_horizontally_and_decreases_level(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
@@ -199,9 +199,7 @@ pub(super) async fn test_water_flows_horizontally_and_decreases_level(
     Ok(())
 }
 
-pub(super) async fn test_water_falls_downward_into_basin(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_water_falls_downward_into_basin(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     // Build a raised basin at (2, 2, 2) with a hole at (2, 1, 2)
@@ -230,7 +228,7 @@ pub(super) async fn test_water_falls_downward_into_basin(
     Ok(())
 }
 
-pub(super) async fn test_lava_meets_flowing_water_forms_cobblestone(
+pub async fn test_lava_meets_flowing_water_forms_cobblestone(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -262,7 +260,7 @@ pub(super) async fn test_lava_meets_flowing_water_forms_cobblestone(
     Ok(())
 }
 
-pub(super) async fn test_water_meets_lava_source_forms_obsidian(
+pub async fn test_water_meets_lava_source_forms_obsidian(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -287,7 +285,7 @@ pub(super) async fn test_water_meets_lava_source_forms_obsidian(
     Ok(())
 }
 
-pub(super) async fn test_water_breaks_torch_and_carpet_in_path(
+pub async fn test_water_breaks_torch_and_carpet_in_path(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -317,9 +315,7 @@ pub(super) async fn test_water_breaks_torch_and_carpet_in_path(
     Ok(())
 }
 
-pub(super) async fn test_water_flow_keeps_structure_void(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_water_flow_keeps_structure_void(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
     test.build_floor(6, 5, &Block::STONE).await?;
     for x in 0..=5 {
@@ -352,9 +348,7 @@ pub(super) async fn test_water_flow_keeps_structure_void(
     Ok(())
 }
 
-pub(super) async fn test_sponge_ignores_lava_and_stays_dry(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_sponge_ignores_lava_and_stays_dry(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     for pos in [

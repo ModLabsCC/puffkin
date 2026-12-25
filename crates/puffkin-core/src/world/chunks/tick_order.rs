@@ -70,9 +70,7 @@ const fn pack(pos: Vector2<i32>) -> i64 {
 
 /// `chunks` in the order in which vanilla's map returns them. Only keys that share a slot can
 /// come in another order, because that depends on which of them vanilla added first.
-pub(in crate::world) fn vanilla_order(
-    chunks: impl IntoIterator<Item = Vector2<i32>>,
-) -> Vec<Vector2<i32>> {
+pub fn vanilla_order(chunks: impl IntoIterator<Item = Vector2<i32>>) -> Vec<Vector2<i32>> {
     let mut map = ChunkMap::new();
     for chunk in chunks {
         map.insert(pack(chunk));

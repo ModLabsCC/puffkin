@@ -30,9 +30,7 @@ async fn wire_power(test: &GameTestContext, pos: &BlockPos) -> u8 {
     RedstoneWireLikeProperties::from_state_id(test.block_state_id(pos).await).power
 }
 
-pub(super) async fn test_redstone_wire_attenuation_1_to_4(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_wire_attenuation_1_to_4(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 4).await?;
     test.build_floor(7, 3, &Block::STONE).await?;
     let wire = ew_wire_state();
@@ -53,9 +51,7 @@ pub(super) async fn test_redstone_wire_attenuation_1_to_4(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_attenuation_5_to_8(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_wire_attenuation_5_to_8(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(10, 4, 4).await?;
     test.build_floor(10, 3, &Block::STONE).await?;
     let wire = ew_wire_state();
@@ -76,9 +72,7 @@ pub(super) async fn test_redstone_wire_attenuation_5_to_8(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_attenuation_9_to_12(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_wire_attenuation_9_to_12(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 8).await?;
     test.build_floor(8, 8, &Block::STONE).await?;
     // Snake path inside 8x8: (1,1)->(6,1) [6 blocks: 15..10], (6,2)->(6,7) [6 blocks: 9..4]
@@ -104,9 +98,7 @@ pub(super) async fn test_redstone_wire_attenuation_9_to_12(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_attenuation_13_to_15(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_wire_attenuation_13_to_15(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 8).await?;
     test.build_floor(8, 8, &Block::STONE).await?;
     // Snake path of 16 wires: (1..=6, 1) [6: 15..10], (6, 2..=6) [5: 9..5], (5..=1, 6) [5: 4..0]
@@ -136,9 +128,7 @@ pub(super) async fn test_redstone_wire_attenuation_13_to_15(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_corner_north_east(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_wire_corner_north_east(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     for pos in [
@@ -163,9 +153,7 @@ pub(super) async fn test_redstone_wire_corner_north_east(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_corner_south_west(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_wire_corner_south_west(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     for pos in [
@@ -190,9 +178,7 @@ pub(super) async fn test_redstone_wire_corner_south_west(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_t_junction_split(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_wire_t_junction_split(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     for pos in [
@@ -217,7 +203,7 @@ pub(super) async fn test_redstone_wire_t_junction_split(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_cross_junction_four_way(
+pub async fn test_redstone_wire_cross_junction_four_way(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -247,7 +233,7 @@ pub(super) async fn test_redstone_wire_cross_junction_four_way(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_step_up_climb(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_wire_step_up_climb(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 4).await?;
     test.build_floor(6, 4, &Block::STONE).await?;
     test.set_block_default(&BlockPos::new(3, 1, 1), &Block::STONE)
@@ -274,7 +260,7 @@ pub(super) async fn test_redstone_wire_step_up_climb(test: GameTestContext) -> G
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_step_down_drop(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_wire_step_down_drop(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 4).await?;
     test.build_floor(6, 4, &Block::STONE).await?;
     test.set_block_default(&BlockPos::new(1, 1, 1), &Block::STONE)
@@ -301,7 +287,7 @@ pub(super) async fn test_redstone_wire_step_down_drop(test: GameTestContext) -> 
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_dual_sources_max_power(
+pub async fn test_redstone_wire_dual_sources_max_power(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 4).await?;
@@ -326,7 +312,7 @@ pub(super) async fn test_redstone_wire_dual_sources_max_power(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_source_removal_deenergizes(
+pub async fn test_redstone_wire_source_removal_deenergizes(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 4).await?;
@@ -354,7 +340,7 @@ pub(super) async fn test_redstone_wire_source_removal_deenergizes(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_repeater_reboosts_signal(
+pub async fn test_redstone_wire_repeater_reboosts_signal(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 8).await?;
@@ -387,7 +373,7 @@ pub(super) async fn test_redstone_wire_repeater_reboosts_signal(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wire_strong_power_through_stone(
+pub async fn test_redstone_wire_strong_power_through_stone(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 6).await?;

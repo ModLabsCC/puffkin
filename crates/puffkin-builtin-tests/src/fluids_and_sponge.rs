@@ -6,7 +6,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_water_lava_interactions(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_water_lava_interactions(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 5).await?;
     test.build_floor(7, 5, &Block::STONE).await?;
 
@@ -68,9 +68,7 @@ async fn build_basin(test: &GameTestContext, size: i32, height: i32) -> GameTest
     Ok(())
 }
 
-pub(super) async fn test_waterlogged_leaves_hold_their_water(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_waterlogged_leaves_hold_their_water(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     build_basin(&test, 5, 1).await?;
@@ -99,7 +97,7 @@ pub(super) async fn test_waterlogged_leaves_hold_their_water(
     Ok(())
 }
 
-pub(super) async fn test_water_source_spreads_over_still_water(
+pub async fn test_water_source_spreads_over_still_water(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -127,7 +125,7 @@ pub(super) async fn test_water_source_spreads_over_still_water(
     Ok(())
 }
 
-pub(super) async fn test_slab_between_water_sources_is_waterlogged(
+pub async fn test_slab_between_water_sources_is_waterlogged(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -157,7 +155,7 @@ pub(super) async fn test_slab_between_water_sources_is_waterlogged(
     Ok(())
 }
 
-pub(super) async fn test_sponge_absorbs_water(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_sponge_absorbs_water(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -193,7 +191,7 @@ pub(super) async fn test_sponge_absorbs_water(test: GameTestContext) -> GameTest
 
 /// A block that changes its level ticks before the neighbors it updates, so the first block keeps
 /// its level while the second one drains.
-pub(super) async fn test_water_drains_in_order(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_water_drains_in_order(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 3).await?;
     test.build_floor(8, 3, &Block::STONE).await?;
     for x in 0..8 {
@@ -233,7 +231,7 @@ pub(super) async fn test_water_drains_in_order(test: GameTestContext) -> GameTes
     Ok(())
 }
 
-pub(super) async fn test_waterlogged_block_flows_after_an_update(
+pub async fn test_waterlogged_block_flows_after_an_update(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -259,7 +257,7 @@ pub(super) async fn test_waterlogged_block_flows_after_an_update(
     Ok(())
 }
 
-pub(super) async fn test_sponge_absorbs_plants_and_waterlogged_blocks(
+pub async fn test_sponge_absorbs_plants_and_waterlogged_blocks(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -288,7 +286,7 @@ pub(super) async fn test_sponge_absorbs_plants_and_waterlogged_blocks(
     Ok(())
 }
 
-pub(super) async fn test_concrete_powder_hardens_at_the_water_surface(
+pub async fn test_concrete_powder_hardens_at_the_water_surface(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 7, 3).await?;

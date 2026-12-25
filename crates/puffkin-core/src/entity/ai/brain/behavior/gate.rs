@@ -1,9 +1,9 @@
 use puffkin_util::random::RandomSource;
 
-use super::super::BrainTick;
-use super::super::memory::{MemoryModuleId, MemoryStatus};
 use super::shuffling_list::ShufflingList;
-use super::{BehaviorControl, Status};
+use crate::entity::ai::brain::BrainTick;
+use crate::entity::ai::brain::behavior::{BehaviorControl, Status};
+use crate::entity::ai::brain::memory::{MemoryModuleId, MemoryStatus};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OrderPolicy {
@@ -153,9 +153,9 @@ pub fn run_one_with_conditions(
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::memory::types;
-    use super::super::OneShot;
     use super::*;
+    use crate::entity::ai::brain::behavior::one_shot::OneShot;
+    use crate::entity::ai::brain::memory::types;
 
     fn named(name: &'static str) -> (Box<dyn BehaviorControl>, i32) {
         (

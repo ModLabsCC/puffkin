@@ -36,7 +36,7 @@ impl ItemBehaviour for DyeItem {
         };
         if let Some(sheep) = entity
             .cast_any()
-            .downcast_ref::<puffkin_core::entity::passive::sheep::SheepEntity>()
+            .downcast_ref::<puffkin_mobs::passive::sheep::SheepEntity>()
             && item.item.has_tag(&tag::Item::MINECRAFT_SHEEP_WOOL_DYES)
             && entity.get_entity().is_alive()
             && !sheep.is_sheared()

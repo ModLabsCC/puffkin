@@ -12,10 +12,8 @@ use puffkin_util::math::{
     wrap_degrees,
 };
 
-use crate::entity::{
-    Entity, EntityBase,
-    mob::{Mob, spawn::EntitySpawnReason},
-};
+use crate::entity::r#type::from_entity;
+use crate::entity::{Entity, EntityBase, mob::spawn::EntitySpawnReason};
 use crate::world::World;
 
 #[derive(Clone, Copy)]
@@ -60,9 +58,8 @@ impl SpawnStrategy {
 }
 
 #[expect(clippy::too_many_arguments)]
-pub fn try_spawn_mob<T: Mob + 'static>(
+pub fn try_spawn_mob(
     entity_type: &'static EntityType,
-    create: fn(Entity) -> Arc<T>,
     reason: EntitySpawnReason,
     world: &Arc<World>,
     start: &BlockPos,
@@ -71,7 +68,7 @@ pub fn try_spawn_mob<T: Mob + 'static>(
     spawn_range_y: i32,
     strategy: SpawnStrategy,
     check_collisions: bool,
-) -> Option<Arc<T>> {
+) -> Option<Arc<dyn EntityBase>> {
     let random = world.random();
     for _ in 0..spawn_attempts {
         let dx = random.next_inbetween_i32(-spawn_range_xz, spawn_range_xz);
@@ -109,24 +106,26 @@ pub fn try_spawn_mob<T: Mob + 'static>(
             }
         }
 
-        let mob = create(Entity::new(world.clone(), position, entity_type));
+        let spawned = from_entity(Entity::new(world.clone(), position, entity_type));
+        let mob = spawned.get_mob()?;
         let entity = mob.get_entity();
         entity.set_rotation(wrap_degrees(random.next_f32() * 360.0), 0.0);
         entity.body_yaw.store(entity.yaw.load());
         mob.finalize_spawn(world, reason, None);
         if check_collisions
-            && !world.no_entity_collision(Some(mob.as_ref()), mob.get_entity().bounding_box.load())
+            && !world
+                .no_entity_collision(Some(spawned.as_ref()), mob.get_entity().bounding_box.load())
         {
             continue;
         }
         if !mob.check_spawn_obstruction(world.as_ref()) {
             continue;
         }
-        if !world.spawn_entity(mob.clone() as Arc<dyn EntityBase>) {
+        if !world.spawn_entity(spawned.clone()) {
             return None;
         }
         mob.play_ambient_sound();
-        return Some(mob);
+        return Some(spawned);
     }
 
     None

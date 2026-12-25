@@ -14,7 +14,7 @@ fn east_dispenser_id(block: &Block) -> BlockStateId {
     props.to_state_id(block)
 }
 
-pub(super) async fn test_dispenser_lava_bucket_place_and_pickup(
+pub async fn test_dispenser_lava_bucket_place_and_pickup(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -59,7 +59,7 @@ pub(super) async fn test_dispenser_lava_bucket_place_and_pickup(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_powder_snow_bucket_place_and_pickup(
+pub async fn test_dispenser_powder_snow_bucket_place_and_pickup(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -98,7 +98,7 @@ pub(super) async fn test_dispenser_powder_snow_bucket_place_and_pickup(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_shears_full_beehive_drops_honeycomb(
+pub async fn test_dispenser_shears_full_beehive_drops_honeycomb(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -131,7 +131,7 @@ pub(super) async fn test_dispenser_shears_full_beehive_drops_honeycomb(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_glass_bottle_fills_water_from_source(
+pub async fn test_dispenser_glass_bottle_fills_water_from_source(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -163,7 +163,7 @@ pub(super) async fn test_dispenser_glass_bottle_fills_water_from_source(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_flint_and_steel_primes_tnt(
+pub async fn test_dispenser_flint_and_steel_primes_tnt(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -188,7 +188,7 @@ pub(super) async fn test_dispenser_flint_and_steel_primes_tnt(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_flint_and_steel_lights_campfire(
+pub async fn test_dispenser_flint_and_steel_lights_campfire(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -220,9 +220,7 @@ pub(super) async fn test_dispenser_flint_and_steel_lights_campfire(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_armor_stand_spawns_entity(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_dispenser_armor_stand_spawns_entity(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let disp = BlockPos::new(1, 1, 1);
@@ -243,9 +241,7 @@ pub(super) async fn test_dispenser_armor_stand_spawns_entity(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_tnt_spawns_primed_tnt(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_dispenser_tnt_spawns_primed_tnt(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let disp = BlockPos::new(1, 1, 1);
@@ -266,9 +262,7 @@ pub(super) async fn test_dispenser_tnt_spawns_primed_tnt(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_minecart_places_on_rail(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_dispenser_minecart_places_on_rail(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let disp = BlockPos::new(1, 1, 1);
@@ -291,9 +285,7 @@ pub(super) async fn test_dispenser_minecart_places_on_rail(
     Ok(())
 }
 
-pub(super) async fn test_dispenser_boat_places_on_water(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_dispenser_boat_places_on_water(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
     test.build_floor(6, 5, &Block::STONE).await?;
     let disp = BlockPos::new(1, 2, 2);
@@ -320,9 +312,7 @@ pub(super) async fn test_dispenser_boat_places_on_water(
     Ok(())
 }
 
-pub(super) async fn test_dropper_drops_item_entity_into_air(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_dropper_drops_item_entity_into_air(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let dropper = BlockPos::new(1, 1, 1);
@@ -343,7 +333,7 @@ pub(super) async fn test_dropper_drops_item_entity_into_air(
     Ok(())
 }
 
-pub(super) async fn test_dropper_transfers_into_hopper_and_barrel(
+pub async fn test_dropper_transfers_into_hopper_and_barrel(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;

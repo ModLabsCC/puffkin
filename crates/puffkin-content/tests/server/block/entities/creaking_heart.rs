@@ -1,18 +1,31 @@
 use crate::test_support::{load_entities, server, world};
 use puffkin_core::block::entities::BlockEntity;
-use puffkin_core::block::entities::creaking_heart::{CreakingHeartBlockEntity, UPDATE_TICKS};
-use puffkin_core::entity::EntityBase;
+use puffkin_core::block::entities::creaking_heart::{
+    CreakingHeartBlockEntity, TICKS_GRACE_PERIOD, UPDATE_TICKS,
+};
+use puffkin_core::entity::{Entity, EntityBase};
+use puffkin_core::plugin::api::events::EventPriority;
+use puffkin_core::plugin::api::events::block::block_break::BlockBreakEvent;
+use puffkin_core::plugin::api::events::world::generic_game::GenericGameEvent;
+use puffkin_core::plugin::{BoxFuture, EventRwHandler};
+use puffkin_core::server::Server;
 use puffkin_core::world::World;
-use puffkin_data::Block;
 use puffkin_data::block_properties::{CreakingHeartLikeProperties, CreakingHeartState};
 use puffkin_data::dimension::Dimension;
 use puffkin_data::entity::EntityType;
+use puffkin_data::{Block, BlockStateId};
+use puffkin_mobs::mob::creaking::CreakingEntity;
+use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::math::vector3::Vector3;
 use puffkin_world::chunk::ChunkData;
+use puffkin_world::chunk::format::anvil::SingleChunkDataSerializer;
 use puffkin_world::chunk::io::Dirtiable;
 use puffkin_world::world::BlockFlags;
-use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize};
+use std::sync::{Arc, PoisonError};
 
 #[tokio::test]
 async fn heart_neighbor_tick_dirties_the_home_chunk_on_queue_and_consumption()
@@ -272,5 +285,293 @@ async fn creaking_heart_explosion_experience_uses_tnt_owner_and_natural_state()
         }
     }
     server.shutdown().await;
+    Ok(())
+}
+
+struct RemoveProtector {
+    world: Arc<World>,
+    entity_id: i32,
+    event_key: &'static str,
+    calls: Arc<AtomicUsize>,
+}
+
+impl EventRwHandler<GenericGameEvent> for RemoveProtector {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut GenericGameEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.event_key == self.event_key {
+                self.calls.fetch_add(1, Relaxed);
+                if let Some(protector) = self.world.get_entity_by_id(self.entity_id) {
+                    self.world.remove_entity(protector.as_ref());
+                }
+            }
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn heart_effects_stop_when_a_game_event_removes_the_protector()
+-> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+    let position = BlockPos::new(8, 64, 8);
+    let chunk_pos = position.chunk_position();
+    world
+        .level
+        .loaded_chunks
+        .insert(chunk_pos, ChunkData::empty_sync(chunk_pos.x, chunk_pos.y));
+    let awake = CreakingHeartLikeProperties {
+        creaking_heart_state: CreakingHeartState::Awake,
+        ..CreakingHeartLikeProperties::from_state_id(Block::CREAKING_HEART.default_state.id)
+    };
+    for log in [position.up(), position.down()] {
+        world.set_block_state(
+            &log,
+            Block::PALE_OAK_LOG.default_state.id,
+            BlockFlags::NOTIFY_ALL,
+        );
+    }
+    world.set_block_state(
+        &position,
+        awake.to_state_id(&Block::CREAKING_HEART),
+        BlockFlags::NOTIFY_ALL,
+    );
+    let block_entity = world.get_block_entity(&position).ok_or("missing heart")?;
+    let heart: &CreakingHeartBlockEntity = block_entity
+        .as_any()
+        .downcast_ref()
+        .ok_or("wrong heart type")?;
+
+    let create = || {
+        CreakingEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(10.5, 64.0, 8.5),
+            &EntityType::CREAKING,
+        ))
+    };
+    let interrupted = create();
+    let make_listener = |event_key, protector: &CreakingEntity| {
+        let calls = Arc::new(AtomicUsize::new(0));
+        server
+            .plugin_manager
+            .register_blocking::<GenericGameEvent, _>(
+                Arc::new(RemoveProtector {
+                    world: world.clone(),
+                    entity_id: protector.get_entity().entity_id,
+                    event_key,
+                    calls: calls.clone(),
+                }),
+                EventPriority::Normal,
+                None,
+            );
+        calls
+    };
+    let spawn_calls = make_listener("entity_place", &interrupted);
+    assert!(world.spawn_entity(interrupted.clone()));
+    heart.finish_spawn_protector(&world, &(interrupted.clone() as Arc<dyn EntityBase>));
+    assert_eq!(spawn_calls.load(Relaxed), 1);
+    assert!(interrupted.get_entity().is_removed());
+    assert_eq!(interrupted.get_home_pos(), None);
+    assert_eq!(heart.creaking_uuid(), None);
+
+    let protector = create();
+    assert!(world.spawn_entity(protector.clone()));
+    heart.finish_spawn_protector(&world, &(protector.clone() as Arc<dyn EntityBase>));
+    assert_eq!(
+        heart.creaking_uuid(),
+        Some(protector.get_entity().entity_uuid)
+    );
+    let resin_calls = make_listener("block_place", &protector);
+    heart.creaking_hurt(&world, protector.as_ref());
+    assert_eq!(resin_calls.load(Relaxed), 1);
+    assert!(protector.get_entity().is_removed());
+    server.shutdown().await;
+    Ok(())
+}
+
+struct OverrideExperience {
+    original: AtomicU32,
+    award: AtomicU32,
+    replace: AtomicBool,
+}
+
+impl EventRwHandler<BlockBreakEvent> for OverrideExperience {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut BlockBreakEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.block == &Block::CREAKING_HEART {
+                self.original.store(event.exp, Relaxed);
+                event.exp = self.award.load(Relaxed);
+                if self.replace.swap(false, Relaxed) {
+                    let pos = event.block_position;
+                    let state = event.world.get_block_state_id(&pos);
+                    event
+                        .world
+                        .set_block_state(&pos, BlockStateId::AIR, BlockFlags::NOTIFY_ALL);
+                    event
+                        .world
+                        .set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
+                }
+            }
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn heart_break_event_can_suppress_experience_without_preserving_the_protector()
+-> Result<(), Box<dyn std::error::Error>> {
+    use puffkin_util::GameMode;
+
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+    let position = BlockPos::new(104, 64, 104);
+    let chunk = position.chunk_position();
+    world
+        .level
+        .loaded_chunks
+        .insert(chunk, ChunkData::empty_sync(chunk.x, chunk.y));
+    let state = CreakingHeartLikeProperties {
+        natural: true,
+        ..CreakingHeartLikeProperties::from_state_id(Block::CREAKING_HEART.default_state.id)
+    }
+    .to_state_id(&Block::CREAKING_HEART);
+    world.set_block_state(&position, state, BlockFlags::NOTIFY_ALL);
+    let player = server
+        .spawn_simulated_player(
+            &world,
+            "Notch",
+            position.east().to_centered_f64(),
+            GameMode::Survival,
+        )
+        .await?;
+    let block_entity = world.get_block_entity(&position).ok_or("missing heart")?;
+    let heart: &CreakingHeartBlockEntity = block_entity
+        .as_any()
+        .downcast_ref()
+        .ok_or("wrong heart type")?;
+    let protector = CreakingEntity::new(Entity::new(
+        world.clone(),
+        position.south().to_centered_f64(),
+        &EntityType::CREAKING,
+    ));
+    protector.set_transient(position);
+    world.add_entity_silent(protector.clone());
+    assert!(heart.try_adopt_legacy_protector(&world, protector.as_ref()));
+
+    let listener = Arc::new(OverrideExperience {
+        original: AtomicU32::new(u32::MAX),
+        award: AtomicU32::new(0),
+        replace: AtomicBool::new(false),
+    });
+    server
+        .plugin_manager
+        .register_blocking::<BlockBreakEvent, _>(listener.clone(), EventPriority::Normal, None);
+    assert!(
+        world
+            .break_block(&position, Some(player.player()), BlockFlags::NOTIFY_ALL)
+            .is_some()
+    );
+    assert!((20..=24).contains(&listener.original.load(Relaxed)));
+    assert!(protector.is_tearing_down());
+    assert!(
+        world
+            .get_entities_of_type_at_box(&BoundingBox::from_block(&position), |entity_type| {
+                entity_type == &EntityType::EXPERIENCE_ORB
+            })
+            .is_empty()
+    );
+    world.set_block_state(&position, state, BlockFlags::NOTIFY_ALL);
+    listener.award.store(37, Relaxed);
+    assert!(
+        world
+            .break_block(&position, Some(player.player()), BlockFlags::NOTIFY_ALL)
+            .is_some()
+    );
+    assert_eq!(experience_at(&world, position)?, 37);
+
+    // A listener can install another heart with the exact same state.
+    world.set_block_state(&position, state, BlockFlags::NOTIFY_ALL);
+    let before = world
+        .get_block_entity(&position)
+        .ok_or("missing initial heart")?;
+    listener.replace.store(true, Relaxed);
+    assert!(
+        world
+            .break_block(&position, Some(player.player()), BlockFlags::NOTIFY_ALL)
+            .is_none()
+    );
+    let replacement = world
+        .get_block_entity(&position)
+        .ok_or("replacement removed")?;
+    assert!(!Arc::ptr_eq(&before, &replacement));
+    assert_eq!(world.get_block_state_id(&position), state);
+    assert!(
+        world
+            .break_block(&position, Some(player.player()), BlockFlags::NOTIFY_ALL)
+            .is_some()
+    );
+    server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn adopted_protector_is_in_the_chunk_save_until_the_link_expires()
+-> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let world = world(&folder);
+    let position = BlockPos::new(0, 64, 0);
+    let chunk_pos = position.chunk_position();
+    let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
+    world.level.loaded_chunks.insert(chunk_pos, chunk.clone());
+    world.set_block_state(
+        &position,
+        Block::CREAKING_HEART.default_state.id,
+        BlockFlags::NOTIFY_ALL,
+    );
+    let heart = Arc::new(CreakingHeartBlockEntity::new(position));
+    world.add_block_entity(heart.clone());
+    let mut original = NbtCompound::new();
+    heart.write_internal(&mut original);
+    original.put_int("other_data", 42);
+    world.add_block_entity_nbt(position, &original);
+    let candidate = CreakingEntity::new(Entity::new(
+        world.clone(),
+        Vector3::new(2.5, 64.0, 0.5),
+        &EntityType::CREAKING,
+    ));
+    candidate.set_transient(position);
+    let uuid = candidate.get_entity().entity_uuid;
+    assert!(heart.try_adopt_legacy_protector(&world, candidate.as_ref()));
+    let saved_nbt = || -> Result<NbtCompound, Box<dyn std::error::Error>> {
+        let stored = ChunkData::from_bytes(&chunk.to_pump_bytes()?, chunk_pos)?;
+        let entries = stored
+            .pending_block_entities
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        entries
+            .get(&position)
+            .cloned()
+            .ok_or_else(|| "Missing saved heart".into())
+    };
+    assert_eq!(saved_nbt()?.get_uuid("creaking"), Some(uuid));
+    heart
+        .lock_state()
+        .protector
+        .as_mut()
+        .ok_or("Missing live link")?
+        .ticks_missing = TICKS_GRACE_PERIOD;
+    assert!(heart.remove_protector(&world, None, None, None, false));
+    let cleared = saved_nbt()?;
+    assert!(cleared.get("creaking").is_none());
+    assert_eq!(cleared.get_int("other_data"), Some(42));
+    world.level.shutdown().await;
     Ok(())
 }

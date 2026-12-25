@@ -1,6 +1,6 @@
+#[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::block::BlockPlaceContext;
-#[allow(clippy::wildcard_imports)]
 use crate::block::common::campfire;
 use crate::item::registry::{should_defer_use_on_stat, should_try_block_placement};
 use puffkin_data::block_properties::BlockProperties;

@@ -10,7 +10,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestError, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn rotated(
+pub async fn rotated(
     test: &GameTestContext,
     state_id: BlockStateId,
 ) -> GameTestResult<BlockStateId> {
@@ -99,7 +99,7 @@ fn observer_state(facing: Facing, powered: bool) -> BlockStateId {
 /// an observer's 2-gt pulse into a comparator turns off before the comparator's scheduled tick
 /// evaluates the input, so the comparator never turns on (copper bulb stays unlit), whereas
 /// a 2-tick repeater (4-gt pulse) DOES activate the comparator and toggles the bulb.
-pub(super) async fn test_redstone_comparator_rejects_observer_pulse(
+pub async fn test_redstone_comparator_rejects_observer_pulse(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 6).await?;
@@ -178,7 +178,7 @@ pub(super) async fn test_redstone_comparator_rejects_observer_pulse(
 /// when a single pulse drives both a perpendicular lock repeater (`ExtremelyHigh` because
 /// `is_target_not_aligned` is true) and an aligned data repeater (`High`) into the same target
 /// repeater on the exact same tick, the lock repeater fires first and locks the target OFF.
-pub(super) async fn test_redstone_diode_priority_lock_beats_data(
+pub async fn test_redstone_diode_priority_lock_beats_data(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 6).await?;
@@ -252,9 +252,7 @@ pub(super) async fn test_redstone_diode_priority_lock_beats_data(
 /// Vanilla D-flip-flop / CPU register cell using a locked repeater:
 /// while locked, input changes are ignored; pulsing unlock latches D=1 (and holds after D=0),
 /// then a second unlock pulse with D=0 latches Q=0.
-pub(super) async fn test_redstone_d_flip_flop_repeater_lock(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_d_flip_flop_repeater_lock(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
     test.build_floor(6, 6, &Block::STONE).await?;
 
@@ -344,7 +342,7 @@ async fn assert_shift_stages(
 
 /// Vanilla 4-bit serial-in parallel-out shift register using locked repeaters:
 /// shifts serial bits `1, 0, 1, 1` across 4 stages on 4 clock pulses and reads `[1, 1, 0, 1]`.
-pub(super) async fn test_redstone_4bit_shift_register(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_4bit_shift_register(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(10, 4, 7).await?;
     test.build_floor(10, 7, &Block::STONE).await?;
 
@@ -443,7 +441,7 @@ pub(super) async fn test_redstone_4bit_shift_register(test: GameTestContext) -> 
 /// Vanilla hex (base-16) comparator ALU:
 /// computes `min(15, A + B)` via `15 - max(0, (15 - A) - B)` across three subtract comparators
 /// and verifies `4 + 5 = 9`, `7 + 6 = 13`, and `10 + 8 = 15` (clamped).
-pub(super) async fn test_redstone_hex_analog_adder(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_hex_analog_adder(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(18, 4, 16).await?;
     test.build_floor(18, 16, &Block::STONE).await?;
 
@@ -562,7 +560,7 @@ async fn assert_one_hot(
     clippy::too_many_lines,
     reason = "sets up 4-output address decoder and tests all 4 binary addresses"
 )]
-pub(super) async fn test_redstone_2to4_binary_decoder(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_2to4_binary_decoder(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(12, 6, 20).await?;
     test.build_floor(12, 20, &Block::STONE).await?;
 
@@ -687,9 +685,7 @@ pub(super) async fn test_redstone_2to4_binary_decoder(test: GameTestContext) -> 
 /// Vanilla 0-tick sticky piston pulse generator:
 /// powering a sticky piston and cutting its power on the same tick via a second piston
 /// makes the sticky piston spit out its gold block cleanly.
-pub(super) async fn test_redstone_zero_tick_piston_pulse(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_zero_tick_piston_pulse(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 6).await?;
     test.build_floor(7, 6, &Block::STONE).await?;
 

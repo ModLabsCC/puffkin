@@ -162,6 +162,7 @@ pub fn is_bunk_bed(world: &World, pos: &BlockPos) -> bool {
         .has_tag(&BlockTag::MINECRAFT_BEDS)
 }
 
+#[must_use]
 pub fn is_facing_angle(direction: BlockDirection, yaw: f32) -> bool {
     let radians = yaw.to_radians();
     let dx = -radians.sin();
@@ -170,12 +171,14 @@ pub fn is_facing_angle(direction: BlockDirection, yaw: f32) -> bool {
     offset.x as f32 * dx + offset.z as f32 * dz > 0.0
 }
 
+#[must_use]
 pub fn bed_stand_up_offsets(forward: BlockDirection, side: BlockDirection) -> Vec<(i32, i32)> {
     let mut offsets = bed_surround_stand_up_offsets(forward, side);
     offsets.extend(bed_above_stand_up_offsets(forward));
     offsets
 }
 
+#[must_use]
 pub fn bed_surround_stand_up_offsets(
     forward: BlockDirection,
     side: BlockDirection,
@@ -196,11 +199,13 @@ pub fn bed_surround_stand_up_offsets(
     ]
 }
 
+#[must_use]
 pub fn bed_above_stand_up_offsets(forward: BlockDirection) -> Vec<(i32, i32)> {
     let (fx, fz) = step(forward);
     vec![(0, 0), (-fx, -fz)]
 }
 
+#[must_use]
 pub fn step(direction: BlockDirection) -> (i32, i32) {
     let offset = direction.to_offset();
     (offset.x, offset.z)

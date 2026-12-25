@@ -1678,43 +1678,6 @@ mod tests {
         Ok(())
     }
 
-    #[tokio::test]
-    async fn unaudited_living_motion_joins_entities_at_the_destination()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{Entity, mob::zombie::zombie::ZombieEntity};
-
-        let folder = tempfile::tempdir()?;
-        let world = crate::test_support::world(&folder);
-        let zombie = ZombieEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::ZOMBIE,
-        ));
-        assert!(zombie.audited_reach().is_none());
-        let config = EntityIslandsConfig::default();
-        for speed in [0.0, -96.0, 96.0] {
-            zombie
-                .get_entity()
-                .velocity
-                .store(Vector3::new(speed, 0.0, 0.0));
-            let reaches = resolve(vec![EntityReach::of(zombie.as_ref(), &config)], &config)
-                .ok_or("unexpected serial fallback")?;
-            let nodes = [
-                (zombie.get_entity().entity_id, reaches[0].clone()),
-                node(-1, 96.0, 0.0),
-                node(-2, -96.0, 0.0),
-            ];
-            if speed == 0.0 {
-                assert_eq!(islands(&nodes, &[], &[]), [vec![0], vec![1], vec![2]]);
-            } else {
-                let destination = if speed > 0.0 { 1 } else { 2 };
-                assert!(islands(&nodes, &[], &[])[0].contains(&destination));
-            }
-        }
-        world.level.shutdown().await;
-        Ok(())
-    }
-
     #[test]
     fn cells_covered_by_a_large_reach_still_respect_height() {
         let mut low = node(10, 0.0, 0.0);
@@ -1825,41 +1788,6 @@ mod tests {
                 .is_none()
             );
         }
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn large_follow_ranges_exhaust_planning_without_changing_attributes()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{
-            Entity,
-            mob::{Mob, zombie::zombie::ZombieEntity},
-        };
-
-        let folder = tempfile::tempdir()?;
-        let world = crate::test_support::world(&folder);
-        let zombie = ZombieEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::ZOMBIE,
-        ));
-        zombie
-            .get_mob_entity()
-            .living_entity
-            .set_attribute_base(&Attributes::FOLLOW_RANGE, 1000.0);
-        let config = EntityIslandsConfig::default();
-        let reports = (0..16)
-            .map(|_| EntityReach::of(zombie.as_ref(), &config))
-            .collect();
-        assert!(resolve(reports, &config).is_none());
-        assert_eq!(
-            zombie
-                .get_mob_entity()
-                .living_entity
-                .get_attribute_value(&Attributes::FOLLOW_RANGE),
-            1000.0
-        );
         world.level.shutdown().await;
         Ok(())
     }

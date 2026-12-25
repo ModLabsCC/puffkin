@@ -2,8 +2,8 @@
 
 use crate::block::entities::sculk_shrieker::SculkShriekerBlockEntity;
 use crate::entity::EntityBase;
+use crate::entity::common::warden;
 use crate::entity::mob::spawn::EntitySpawnReason;
-use crate::entity::mob::warden::WardenEntity;
 use crate::entity::mob::warden_spawn_tracker::{MAX_WARNING_LEVEL, WardenSpawnTracker};
 use crate::entity::player::Player;
 use crate::entity::spawn_util::{SpawnStrategy, try_spawn_mob};
@@ -142,7 +142,7 @@ pub fn respond(world: &Arc<World>, pos: &BlockPos, warning_level: i32) {
     if !try_summon_warden(world, pos, warning_level) {
         play_warden_reply_sound(world, pos, warning_level);
     }
-    WardenEntity::apply_darkness_around(world, pos.to_centered_f64(), None, DARKNESS_RADIUS);
+    warden::apply_darkness_around(world, pos.to_centered_f64(), None, DARKNESS_RADIUS);
 }
 
 pub fn try_summon_warden(world: &Arc<World>, pos: &BlockPos, warning_level: i32) -> bool {
@@ -151,7 +151,6 @@ pub fn try_summon_warden(world: &Arc<World>, pos: &BlockPos, warning_level: i32)
     }
     try_spawn_mob(
         &EntityType::WARDEN,
-        WardenEntity::new,
         EntitySpawnReason::Triggered,
         world,
         pos,

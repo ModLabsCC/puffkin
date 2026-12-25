@@ -15,10 +15,12 @@ use std::sync::Arc;
 
 pub type ButtonLikeProperties = puffkin_data::block_properties::LeverLikeProperties;
 
+#[must_use]
 pub fn is_stone_button(block: &Block) -> bool {
     block == &Block::STONE_BUTTON || block == &Block::POLISHED_BLACKSTONE_BUTTON
 }
 
+#[must_use]
 pub fn get_sound(block: &Block, on: bool) -> Option<Sound> {
     block.block_set_type.map(|set_type| {
         if on {
@@ -29,8 +31,9 @@ pub fn get_sound(block: &Block, on: bool) -> Option<Sound> {
     })
 }
 
-/// Presses the button, unless it is already pressed. Returns whether it was
-/// pressed, so callers can tell the two cases apart the way vanilla's
+/// Presses the button, unless it is already pressed.
+///
+/// Returns whether it was pressed, so callers can tell the two cases apart the way vanilla's
 /// `ButtonBlock::useWithoutItem` does. The client of a pressing `player` plays the
 /// click itself.
 pub fn press(world: &Arc<World>, block_pos: &BlockPos, source: Option<&dyn EntityBase>) -> bool {

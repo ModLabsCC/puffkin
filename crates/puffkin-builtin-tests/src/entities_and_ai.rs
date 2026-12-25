@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use puffkin_core::server::server_test_manager::server_world;
 
-pub(super) async fn test_item_entities_merge(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_item_entities_merge(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
 
@@ -40,7 +40,7 @@ pub(super) async fn test_item_entities_merge(test: GameTestContext) -> GameTestR
 }
 
 /// A boat takes in mobs beside it until it is full, but not mobs wider than itself.
-pub(super) async fn test_boat_takes_in_mobs(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_boat_takes_in_mobs(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(9, 5, 5).await?;
     test.build_floor(9, 5, &Block::STONE).await?;
     let boats = [(2.5, "minecraft:pig"), (6.5, "minecraft:ravager")];
@@ -73,7 +73,7 @@ pub(super) async fn test_boat_takes_in_mobs(test: GameTestContext) -> GameTestRe
     Ok(())
 }
 
-pub(super) async fn test_zombie_pathfinds_to_villager(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_zombie_pathfinds_to_villager(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 8).await?;
     test.build_floor(5, 8, &Block::STONE).await?;
 
@@ -104,9 +104,7 @@ pub(super) async fn test_zombie_pathfinds_to_villager(test: GameTestContext) -> 
     Ok(())
 }
 
-pub(super) async fn test_creaking_accepts_protected_hits(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_creaking_accepts_protected_hits(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(4, 4, 4).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let heart = BlockPos::new(0, 1, 0);
@@ -187,13 +185,11 @@ pub(super) async fn test_creaking_accepts_protected_hits(
     Ok(())
 }
 
-pub(super) async fn test_villager_stays_when_player_is_far(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_villager_stays_when_player_is_far(test: GameTestContext) -> GameTestResult<()> {
     assert_stays_when_player_is_far(test, "minecraft:villager").await
 }
 
-pub(super) async fn test_wandering_trader_stays_when_player_is_far(
+pub async fn test_wandering_trader_stays_when_player_is_far(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     assert_stays_when_player_is_far(test, "minecraft:wandering_trader").await
@@ -225,7 +221,7 @@ async fn assert_stays_when_player_is_far(
     Ok(())
 }
 
-pub(super) async fn test_wither_summoning(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_wither_summoning(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let base = BlockPos::new(2, 1, 2);

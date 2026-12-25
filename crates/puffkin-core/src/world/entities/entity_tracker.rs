@@ -159,7 +159,7 @@ impl PendingActorData {
         self.updates.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn retry(&self, world: &World, id: i32) {
+    pub fn retry(&self, world: &World, id: i32) {
         if self.updates().is_empty() {
             return;
         }
@@ -1826,7 +1826,7 @@ impl TrackedEntity {
         })
     }
 
-    pub(crate) fn send_warden_vibration(
+    pub fn send_warden_vibration(
         &self,
         signal: &CVibrationSignal,
         nearby: impl Fn(&Player) -> bool,

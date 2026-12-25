@@ -11,7 +11,7 @@ use rayon::prelude::*;
 use uuid::Uuid;
 
 /// The random numbers of a world.
-pub(crate) struct WorldRandom {
+pub struct WorldRandom {
     /// Vanilla `Level.random`.
     shared: Arc<RandomSource>,
     /// Vanilla `Level.randValue`, which picks the positions of random ticks.

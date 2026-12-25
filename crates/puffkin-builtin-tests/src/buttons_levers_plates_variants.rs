@@ -25,7 +25,7 @@ fn ns_wire() -> BlockStateId {
     props.to_state_id(&Block::REDSTONE_WIRE)
 }
 
-pub(super) async fn test_oak_button_30_tick_pulse(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_oak_button_30_tick_pulse(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let btn_pos = BlockPos::new(1, 1, 1);
@@ -64,7 +64,7 @@ pub(super) async fn test_oak_button_30_tick_pulse(test: GameTestContext) -> Game
 }
 
 /// An arrow in the button's block presses it only when it touches the button.
-pub(super) async fn test_arrow_beside_a_button_does_not_press_it(
+pub async fn test_arrow_beside_a_button_does_not_press_it(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 5, 3).await?;
@@ -112,7 +112,7 @@ fn drop_arrow(test: &GameTestContext, position: Vector3<f64>) -> GameTestResult<
     )
 }
 
-pub(super) async fn test_polished_blackstone_button_20_tick_pulse(
+pub async fn test_polished_blackstone_button_20_tick_pulse(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -149,7 +149,7 @@ pub(super) async fn test_polished_blackstone_button_20_tick_pulse(
     Ok(())
 }
 
-pub(super) async fn test_stone_button_floor_mount_strong_power(
+pub async fn test_stone_button_floor_mount_strong_power(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 5).await?;
@@ -178,7 +178,7 @@ pub(super) async fn test_stone_button_floor_mount_strong_power(
     Ok(())
 }
 
-pub(super) async fn test_stone_button_ceiling_mount_strong_power(
+pub async fn test_stone_button_ceiling_mount_strong_power(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 5).await?;
@@ -205,7 +205,7 @@ pub(super) async fn test_stone_button_ceiling_mount_strong_power(
     Ok(())
 }
 
-pub(super) async fn test_stone_button_wall_mount_strong_power(
+pub async fn test_stone_button_wall_mount_strong_power(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -232,9 +232,7 @@ pub(super) async fn test_stone_button_wall_mount_strong_power(
     Ok(())
 }
 
-pub(super) async fn test_button_breaks_when_support_removed(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_button_breaks_when_support_removed(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let wall = BlockPos::new(2, 1, 2);
@@ -253,9 +251,7 @@ pub(super) async fn test_button_breaks_when_support_removed(
     Ok(())
 }
 
-pub(super) async fn test_lever_wall_mount_strong_power(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_lever_wall_mount_strong_power(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let wall = BlockPos::new(2, 1, 2);
@@ -281,9 +277,7 @@ pub(super) async fn test_lever_wall_mount_strong_power(
     Ok(())
 }
 
-pub(super) async fn test_lever_ceiling_mount_strong_power(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_lever_ceiling_mount_strong_power(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let ceiling = BlockPos::new(2, 2, 2);
@@ -309,9 +303,7 @@ pub(super) async fn test_lever_ceiling_mount_strong_power(
     Ok(())
 }
 
-pub(super) async fn test_lever_breaks_when_support_removed(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_lever_breaks_when_support_removed(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let wall = BlockPos::new(2, 1, 2);
@@ -330,7 +322,7 @@ pub(super) async fn test_lever_breaks_when_support_removed(
     Ok(())
 }
 
-pub(super) async fn test_weighted_pressure_plate_light_scaling(
+pub async fn test_weighted_pressure_plate_light_scaling(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -359,7 +351,7 @@ pub(super) async fn test_weighted_pressure_plate_light_scaling(
     Ok(())
 }
 
-pub(super) async fn test_weighted_pressure_plate_heavy_scaling(
+pub async fn test_weighted_pressure_plate_heavy_scaling(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -387,7 +379,7 @@ pub(super) async fn test_weighted_pressure_plate_heavy_scaling(
     Ok(())
 }
 
-pub(super) async fn test_wooden_pressure_plate_item_activation(
+pub async fn test_wooden_pressure_plate_item_activation(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;

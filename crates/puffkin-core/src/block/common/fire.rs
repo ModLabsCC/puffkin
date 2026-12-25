@@ -30,6 +30,7 @@ pub fn can_spread_fire_around(world: &World, pos: &BlockPos) -> bool {
             .is_some()
 }
 
+#[must_use]
 pub fn is_flammable(id: BlockStateId) -> bool {
     let block = id.to_block();
 

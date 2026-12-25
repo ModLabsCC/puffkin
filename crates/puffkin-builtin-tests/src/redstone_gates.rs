@@ -9,7 +9,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_redstone_torch_inverter(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_torch_inverter(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -76,7 +76,7 @@ pub(super) async fn test_redstone_torch_inverter(test: GameTestContext) -> GameT
     Ok(())
 }
 
-pub(super) async fn test_redstone_repeater_delay(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_repeater_delay(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -120,7 +120,7 @@ pub(super) async fn test_redstone_repeater_delay(test: GameTestContext) -> GameT
     Ok(())
 }
 
-pub(super) async fn test_redstone_comparator_modes(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_comparator_modes(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 

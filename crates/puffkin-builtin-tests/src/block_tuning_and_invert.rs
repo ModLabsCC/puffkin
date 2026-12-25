@@ -10,7 +10,7 @@ use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3},
 };
 
-pub(super) async fn test_block_tuning_and_invert(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_block_tuning_and_invert(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 

@@ -1,7 +1,5 @@
 use crate::test_support::{java_sound_recipient, server};
 use puffkin_core::entity::ai::brain::memory::{NearestVisibleLivingEntities, types};
-use puffkin_core::entity::mob::piglin::PiglinEntity;
-use puffkin_core::entity::mob::piglin_ai::PiglinAi;
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::plugin::api::events::EventPriority;
 use puffkin_core::plugin::{BoxFuture, EventRwHandler};
@@ -9,6 +7,8 @@ use puffkin_core::server::Server;
 use puffkin_core::world::World;
 use puffkin_data::dimension::Dimension;
 use puffkin_data::entity::EntityType;
+use puffkin_mobs::mob::piglin::PiglinEntity;
+use puffkin_mobs::mob::piglin_ai::PiglinAi;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use std::sync::Arc;

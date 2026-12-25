@@ -21,9 +21,7 @@ use puffkin_core::command::facing_y_rot;
 use puffkin_core::entity::decoration::armor_stand::ArmorStandEntity;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::mob::spawn::EntitySpawnReason;
-use puffkin_core::entity::mob::sulfur_cube::{SulfurCubeEntity, is_swallowable_item};
 use puffkin_core::entity::passive::abstract_horse::try_equip_dispenser_chest;
-use puffkin_core::entity::passive::armadillo::{ArmadilloEntity, BRUSH_DURABILITY_COST};
 use puffkin_core::entity::projectile::ThrownItemEntity;
 use puffkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
 use puffkin_core::entity::projectile::egg::EggEntity;
@@ -47,6 +45,8 @@ use puffkin_items::bucket::{dispense_filled_bucket_at, try_pickup_fluid_at};
 use puffkin_items::honeycomb::try_wax_block;
 use puffkin_items::ignite::ignition::Ignition;
 use puffkin_items::spawn_egg::spawn_from_egg;
+use puffkin_mobs::mob::sulfur_cube::{SulfurCubeEntity, is_swallowable_item};
+use puffkin_mobs::passive::armadillo::{ArmadilloEntity, BRUSH_DURABILITY_COST};
 
 use puffkin_core::block::entities::dispenser::DispenserBlockEntity;
 use puffkin_core::block::entities::hopper::HopperBlockEntity;
@@ -1449,14 +1449,14 @@ mod tests {
     use crate::test_support::world;
     use puffkin_core::entity::ageable::AgeableMob;
     use puffkin_core::entity::item::ItemEntity;
-    use puffkin_core::entity::mob::skeleton::bogged::BoggedSkeletonEntity;
     use puffkin_core::entity::passive::abstract_horse::AbstractHorse;
-    use puffkin_core::entity::passive::copper_golem::CopperGolemEntity;
-    use puffkin_core::entity::passive::copper_golem::EQUIPMENT_SLOT_ANTENNA;
-    use puffkin_core::entity::passive::donkey::DonkeyEntity;
-    use puffkin_core::entity::passive::snow_golem::SnowGolemEntity;
     use puffkin_core::entity::shearable::Shearable;
     use puffkin_data::data_component_impl::SulfurCubeContentImpl;
+    use puffkin_mobs::mob::skeleton::bogged::BoggedSkeletonEntity;
+    use puffkin_mobs::passive::copper_golem::CopperGolemEntity;
+    use puffkin_mobs::passive::copper_golem::EQUIPMENT_SLOT_ANTENNA;
+    use puffkin_mobs::passive::donkey::DonkeyEntity;
+    use puffkin_mobs::passive::snow_golem::SnowGolemEntity;
 
     #[tokio::test]
     async fn dispenser_cuts_leash_connections_before_shearing_the_pumpkin()
@@ -1551,7 +1551,7 @@ mod tests {
 
     #[tokio::test]
     async fn dispenser_summons_a_sideways_wither_with_wall_skulls() -> TestResult {
-        use puffkin_core::entity::boss::wither::WitherEntity;
+        use puffkin_mobs::boss::wither::WitherEntity;
         use puffkin_util::Difficulty;
         use puffkin_world::chunk::ChunkData;
 

@@ -9,7 +9,7 @@ use crate::server::Server;
 
 /// A single random sequence wrapper.
 pub struct RandomSequence {
-    pub(crate) rng: Xoroshiro,
+    pub rng: Xoroshiro,
 }
 
 impl RandomSequence {
@@ -142,7 +142,7 @@ impl RandomSequences {
 
 /// A sequence of the server as random source. It locks the sequences for one number at a time,
 /// because a loot table reads entities and the world in between.
-pub(super) struct SequenceRandom {
+pub struct SequenceRandom {
     server: Arc<Server>,
     sequence: Identifier,
 }

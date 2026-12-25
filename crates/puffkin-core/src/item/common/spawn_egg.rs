@@ -19,9 +19,11 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::permission::PermissionLvl;
 
-/// Vanilla's `EntityTypes.OP_ONLY_CUSTOM_DATA`: types whose `entity_data` only a server
-/// operator may set. None of them has a spawn egg today, but a datapack-authored loot table
+/// Vanilla's `EntityTypes.OP_ONLY_CUSTOM_DATA`.
+///
+/// Types whose `entity_data` only a server operator may set. None of them has a spawn egg today, but a datapack-authored loot table
 /// can still hand out an item with this component, so the gate is checked here too.
+#[must_use]
 pub fn only_op_can_set_nbt(entity_type: &EntityType) -> bool {
     std::ptr::eq(entity_type, &EntityType::FALLING_BLOCK)
         || std::ptr::eq(entity_type, &EntityType::COMMAND_BLOCK_MINECART)

@@ -4,7 +4,6 @@ use puffkin_data::translation;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::text::TextComponent;
 
-use crate::entity::mob::piglin_ai::PiglinAi;
 use crate::entity::player::Player;
 
 use super::container::{self, MinecartInventory};
@@ -38,7 +37,11 @@ impl ChestMinecart {
             false,
         );
         if opened {
-            PiglinAi::anger_nearby_piglins(&entity.world.load(), player, true);
+            crate::entity::common::piglin_ai::anger_nearby_piglins(
+                &entity.world.load(),
+                player,
+                true,
+            );
         }
         opened
     }

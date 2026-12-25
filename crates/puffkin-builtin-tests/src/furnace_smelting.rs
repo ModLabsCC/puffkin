@@ -2,7 +2,7 @@ use puffkin_data::{Block, block_properties::FurnaceLikeProperties};
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_furnace_ignites_and_smelts(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_furnace_ignites_and_smelts(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 3).await?;
     test.build_floor(3, 3, &Block::STONE).await?;
 
@@ -28,7 +28,7 @@ pub(super) async fn test_furnace_ignites_and_smelts(test: GameTestContext) -> Ga
     Ok(())
 }
 
-pub(super) async fn test_furnace_returns_empty_bucket_from_lava_bucket_fuel(
+pub async fn test_furnace_returns_empty_bucket_from_lava_bucket_fuel(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(3, 4, 3).await?;

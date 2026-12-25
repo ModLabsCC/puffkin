@@ -22,7 +22,7 @@ pub const PARTICLE_SEND_DISTANCE: f64 = 32.0;
 pub struct VibrationInfo {
     pub event: GameEvent,
     pub(crate) distance: f32,
-    pub(crate) pos: Vector3<f64>,
+    pub pos: Vector3<f64>,
     pub source: Option<Uuid>,
     pub projectile_owner: Option<Uuid>,
     pub(crate) entity: Option<Arc<dyn crate::entity::EntityBase>>,
@@ -51,7 +51,7 @@ impl VibrationInfo {
         }
     }
 
-    pub(crate) fn source_entity(&self, world: &World) -> Option<Arc<dyn EntityBase>> {
+    pub fn source_entity(&self, world: &World) -> Option<Arc<dyn EntityBase>> {
         self.entity
             .clone()
             .or_else(|| self.source.and_then(|id| world.get_entity_by_uuid(id)))
@@ -114,7 +114,7 @@ pub struct VibrationData {
 
 impl VibrationData {
     // Forced steps can enter the selector while another vibration is travelling.
-    pub(crate) fn offer(&mut self, info: VibrationInfo, time: i64) {
+    pub fn offer(&mut self, info: VibrationInfo, time: i64) {
         if self.candidate.as_ref().is_none_or(|(previous, tick)| {
             *tick == time
                 && (info.distance < previous.distance
@@ -190,6 +190,7 @@ impl VibrationData {
         }
     }
 
+    #[must_use]
     pub fn write_nbt(&self) -> NbtCompound {
         let mut nbt = NbtCompound::new();
         if let Some(event) = &self.current {
@@ -209,6 +210,7 @@ impl VibrationData {
     }
 }
 
+#[must_use]
 pub fn is_valid_vibration(
     event: GameEvent,
     context: &GameEventContext<'_>,

@@ -1,6 +1,6 @@
 /// Vanilla `LivingEntity.SwingState`, without the parts only the client needs.
 #[derive(Default)]
-pub(super) struct SwingState {
+pub struct SwingState {
     current: Option<Swing>,
 }
 

@@ -14,15 +14,11 @@ use crate::{chests::CopperChestBlock, weathering_copper};
 use puffkin_core::block::common::weathering_copper::WeatherState;
 use puffkin_core::{
     block::{BlockBehaviour, BlockMetadata, OnPlaceArgs, PlacedArgs},
-    entity::{
-        Entity, EntityBase,
-        passive::{
-            copper_golem::CopperGolemEntity, iron_golem::IronGolemEntity,
-            snow_golem::SnowGolemEntity,
-        },
-        player::advancement::trigger::AdvancementTrigger,
-    },
+    entity::{Entity, EntityBase, player::advancement::trigger::AdvancementTrigger},
     world::World,
+};
+use puffkin_mobs::passive::{
+    copper_golem::CopperGolemEntity, iron_golem::IronGolemEntity, snow_golem::SnowGolemEntity,
 };
 
 const SNOW_GOLEM_BASE: [&str; 3] = [" ", "#", "#"];

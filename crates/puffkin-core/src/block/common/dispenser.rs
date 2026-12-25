@@ -11,6 +11,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_util::math::vector3::Vector3;
 use std::sync::Arc;
 
+#[must_use]
 pub const fn to_normal(facing: Facing) -> Vector3<f64> {
     match facing {
         Facing::North => Vector3::new(0., 0., -1.),
@@ -22,6 +23,7 @@ pub const fn to_normal(facing: Facing) -> Vector3<f64> {
     }
 }
 
+#[must_use]
 pub fn shoot_config(item: &ItemStack) -> &'static ShootProjectile {
     item.get_data_component::<DispenseBehaviorImpl>()
         .and_then(|behavior| shoot_projectile(&behavior.behavior))

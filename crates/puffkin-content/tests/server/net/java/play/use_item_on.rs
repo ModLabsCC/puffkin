@@ -321,7 +321,6 @@ async fn brush_offhand_excavates_seeded_loot_on_tenth_stroke()
     Ok(())
 }
 
-#[expect(clippy::too_many_lines)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelled_placement_resends_clicked_and_neighbour_block()
 -> Result<(), Box<dyn std::error::Error>> {

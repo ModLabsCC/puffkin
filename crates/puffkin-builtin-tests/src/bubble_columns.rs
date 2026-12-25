@@ -2,9 +2,7 @@ use puffkin_data::{Block, block_properties::BubbleColumnLikeProperties};
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_bubble_column_upward_and_downward(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_bubble_column_upward_and_downward(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -55,7 +53,7 @@ pub(super) async fn test_bubble_column_upward_and_downward(
     Ok(())
 }
 
-pub(super) async fn test_bubble_column_forms_under_existing_water(
+pub async fn test_bubble_column_forms_under_existing_water(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 7, 5).await?;

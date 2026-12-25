@@ -548,7 +548,7 @@ impl HurtingProjectile {
 }
 
 /// Turns the projectile part of the way towards its movement.
-fn rotate_towards_movement(entity: &Entity, speed: f32) {
+pub fn rotate_towards_movement(entity: &Entity, speed: f32) {
     let velocity = entity.velocity.load();
     if velocity.length_squared() == 0.0 {
         return;

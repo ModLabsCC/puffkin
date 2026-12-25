@@ -6,16 +6,13 @@ use puffkin_util::{GameMode, math::vector3::Vector3};
 
 use puffkin_core::{
     entity::{
-        Entity, EntityBase,
-        ai::control::{MoveControlTrait, ghast_move_control::GhastMoveControl},
-        projectile::fireball::FireballEntity,
+        Entity, EntityBase, ai::control::MoveControlTrait, projectile::fireball::FireballEntity,
     },
     server::server_test_manager::server_world,
 };
+use puffkin_mobs::ai::control::ghast_move_control::GhastMoveControl;
 
-pub(super) async fn test_ghast_dies_to_reflected_fireball(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_ghast_dies_to_reflected_fireball(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(9, 7, 9).await?;
     test.build_floor(9, 9, &Block::STONE).await?;
 
@@ -81,9 +78,7 @@ pub(super) async fn test_ghast_dies_to_reflected_fireball(
     Ok(())
 }
 
-pub(super) async fn test_ghast_does_not_fly_into_the_ground(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_ghast_does_not_fly_into_the_ground(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(9, 9, 9).await?;
     test.build_floor(9, 9, &Block::STONE).await?;
 

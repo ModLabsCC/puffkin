@@ -2,10 +2,9 @@ use super::BlockEntity;
 use crate::block::common::beehive;
 use crate::block::common::campfire;
 use crate::block::entities::BlockEntityChanges;
-use crate::entity::ageable::AgeableMob;
-use crate::entity::mob::Mob;
-use crate::entity::passive::bee::BeeEntity;
+use crate::entity::mob::role::{Bee, MobRole};
 use crate::entity::player::Player;
+use crate::entity::r#type::from_entity;
 use crate::entity::{Entity, EntityBase};
 use crate::plugin::api::events::entity::entity_target::TargetReason;
 use crate::world::World;
@@ -245,6 +244,13 @@ impl BlockEntity for BeehiveBlockEntity {
     }
 }
 
+fn as_bee(entity: &dyn EntityBase) -> Option<&dyn Bee> {
+    match entity.get_mob()?.role()? {
+        MobRole::Bee(bee) => Some(bee),
+        _ => None,
+    }
+}
+
 impl BeehiveBlockEntity {
     pub const ID: &'static str = "minecraft:beehive";
 
@@ -280,7 +286,7 @@ impl BeehiveBlockEntity {
             .any(|pos| world.get_block(&pos) == &Block::FIRE)
     }
 
-    pub fn add_occupant(&self, world: &World, bee: &BeeEntity) {
+    pub fn add_occupant(&self, world: &World, bee: &dyn Bee) {
         if self.occupant_count() >= MAX_OCCUPANTS || bee.get_entity().removed.load(Relaxed) {
             return;
         }
@@ -351,7 +357,10 @@ impl BeehiveBlockEntity {
         };
         let player_pos = player.get_entity().pos.load();
         let sedated = campfire::is_smokey_pos(world, &self.position);
-        for bee in released {
+        for released in &released {
+            let Some(bee) = as_bee(released.as_ref()) else {
+                continue;
+            };
             if bee
                 .get_entity()
                 .pos
@@ -360,8 +369,7 @@ impl BeehiveBlockEntity {
                 <= 16.0
             {
                 if sedated {
-                    bee.cannot_enter_hive_ticks
-                        .store(MIN_TICKS_BEFORE_REENTERING_HIVE, Relaxed);
+                    bee.set_cannot_enter_hive_ticks(MIN_TICKS_BEFORE_REENTERING_HIVE);
                 } else {
                     bee.set_mob_target(Some(player.clone()), TargetReason::Angry);
                 }
@@ -374,7 +382,7 @@ impl BeehiveBlockEntity {
         world: &Arc<World>,
         state: BlockStateId,
         status: BeeReleaseStatus,
-    ) -> Vec<Arc<BeeEntity>> {
+    ) -> Vec<Arc<dyn EntityBase>> {
         let candidates = self
             .bees
             .lock()
@@ -513,7 +521,7 @@ impl BeehiveBlockEntity {
         expected: &mut BlockStateId,
         status: BeeReleaseStatus,
         flower: Option<BlockPos>,
-    ) -> Option<Arc<BeeEntity>> {
+    ) -> Option<Arc<dyn EntityBase>> {
         if world.bees_stay_in_hive(&self.position) && status != BeeReleaseStatus::Emergency {
             return None;
         }
@@ -525,7 +533,8 @@ impl BeehiveBlockEntity {
         if front_blocked && status != BeeReleaseStatus::Emergency {
             return None;
         }
-        let bee = self.restore_occupant(world, occupant)?;
+        let released = self.restore_occupant(world, occupant)?;
+        let bee = as_bee(released.as_ref())?;
         if let Some(flower) = flower
             && bee.saved_flower_pos().is_none()
             && world.random().next_f32() < 0.9
@@ -547,7 +556,7 @@ impl BeehiveBlockEntity {
             f64::from(facing.z) * exit_distance,
         );
         entity.set_pos(pos);
-        if !world.spawn_entity_with(bee.clone(), || {
+        if !world.spawn_entity_with(released.clone(), || {
             if status == BeeReleaseStatus::HoneyDelivered
                 && block.has_tag(&tag::Block::MINECRAFT_BEEHIVES)
                 && props.honey_level < MAX_HONEY_LEVEL
@@ -579,13 +588,13 @@ impl BeehiveBlockEntity {
             world.emit_game_event_with_context(
                 GameEvent::BlockChange.name(),
                 center,
-                &GameEventContext::new(Some(bee.as_ref()), Some(current_state)),
+                &GameEventContext::new(Some(bee), Some(current_state)),
             );
             true
         }) {
             return None;
         }
-        Some(bee)
+        Some(released)
     }
 
     pub(crate) fn has_living_occupants(&self) -> bool {
@@ -617,7 +626,7 @@ impl BeehiveBlockEntity {
         &self,
         world: &Arc<World>,
         occupant: &NbtCompound,
-    ) -> Option<Arc<BeeEntity>> {
+    ) -> Option<Arc<dyn EntityBase>> {
         let mut data = Self::inhabitant_data(occupant)?.clone();
         data.child_tags
             .retain(|key, _| !IGNORED_BEE_TAGS.contains(&key.as_ref()));
@@ -626,27 +635,30 @@ impl BeehiveBlockEntity {
             .or_else(|| occupant.get_int("TicksInHive"))
             .unwrap_or_default()
             .max(0);
-        let bee = BeeEntity::new(Entity::new(
+        let restored = from_entity(Entity::new(
             world.clone(),
             self.position.to_centered_f64(),
             &EntityType::BEE,
         ));
+        let bee = as_bee(restored.as_ref())?;
         bee.read_nbt_non_mut(&data);
         bee.set_hive_pos(self.position);
         bee.get_entity().set_has_no_gravity(true);
-        if !bee.is_age_locked() {
+        if let Some(ageable) = bee.as_ageable()
+            && !ageable.is_age_locked()
+        {
             let age = bee.get_entity().age.load(Relaxed);
-            bee.set_age(if age < 0 {
+            ageable.set_age(if age < 0 {
                 age.saturating_add(ticks).min(0)
             } else {
                 age.saturating_sub(ticks).max(0)
             });
         }
-        let mob = &bee.mob_entity;
+        let mob = bee.get_mob_entity();
         mob.love_ticks.store(
             mob.love_ticks.load(Relaxed).saturating_sub(ticks).max(0),
             Relaxed,
         );
-        Some(bee)
+        Some(restored)
     }
 }

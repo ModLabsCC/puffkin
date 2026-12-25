@@ -12,12 +12,14 @@ use puffkin_util::{Difficulty, math::position::BlockPos};
 use std::sync::Arc;
 use uuid::Uuid;
 
+#[must_use]
 pub fn infested_state_by_host(state: &BlockState) -> Option<BlockStateId> {
     let block = state.id.to_block();
     let infested = block.id.infested_by_host()?.to_block();
     Some(infested.with_properties_of(block, state.id))
 }
 
+#[must_use]
 pub fn host_state_by_infested(state: &BlockState) -> Option<BlockStateId> {
     let block = state.id.to_block();
     let host = block.id.host_by_infested()?.to_block();

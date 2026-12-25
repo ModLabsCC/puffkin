@@ -76,7 +76,7 @@ impl BlockBehaviour for BarrelBlock {
                 puffkin_data::statistic::CustomStatistic::OpenBarrel as i32,
                 1,
             );
-            puffkin_core::entity::mob::piglin_ai::PiglinAi::anger_nearby_piglins(
+            puffkin_core::entity::common::piglin_ai::anger_nearby_piglins(
                 args.world,
                 args.player,
                 true,

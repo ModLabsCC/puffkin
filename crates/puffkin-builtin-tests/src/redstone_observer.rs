@@ -117,9 +117,7 @@ fn expect(
     }
 }
 
-pub(super) async fn test_redstone_observer_pulse_length(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_observer_pulse_length(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 3, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let target = BlockPos::new(2, 1, 1);
@@ -150,9 +148,7 @@ pub(super) async fn test_redstone_observer_pulse_length(
 
 /// Vanilla `PistonBaseBlock.triggerEvent` sends shape updates for the extended base and again
 /// when the base starts to retract.
-pub(super) async fn test_redstone_observer_sees_piston(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_observer_sees_piston(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 3, 4).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let power = BlockPos::new(1, 1, 1);
@@ -196,7 +192,7 @@ pub(super) async fn test_redstone_observer_sees_piston(
     Ok(())
 }
 
-pub(super) async fn test_redstone_observer_chain(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_observer_chain(test: GameTestContext) -> GameTestResult<()> {
     const LINKS: i32 = 4;
     test.set_dimensions(LINKS + 3, 3, 3).await?;
     test.build_floor(LINKS + 3, 3, &Block::STONE).await?;
@@ -240,7 +236,7 @@ pub(super) async fn test_redstone_observer_chain(test: GameTestContext) -> GameT
 /// Two observers facing each other. Vanilla: A pulses, B sees it 2 ticks later. B's tick was
 /// scheduled before A's off tick, so B turns on first and A's off goes unseen; B's off starts A
 /// again. A pulse every 6 ticks, B 2 ticks behind A.
-pub(super) async fn test_redstone_observer_clock(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_observer_clock(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(4, 3, 5).await?;
     test.build_floor(4, 5, &Block::STONE).await?;
     let mut traces = Vec::new();
@@ -308,9 +304,7 @@ pub(super) async fn test_redstone_observer_clock(test: GameTestContext) -> GameT
 
 /// Changes the observed block gets from its own neighbors: a wall's sides and centre post, a
 /// note block's note, a wire's power.
-pub(super) async fn test_redstone_observer_indirect_changes(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_observer_indirect_changes(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(10, 3, 4).await?;
     test.build_floor(10, 4, &Block::STONE).await?;
     let wall = BlockPos::new(1, 1, 1);
@@ -379,7 +373,7 @@ pub(super) async fn test_redstone_observer_indirect_changes(
 
 /// Vanilla `updateShape` starts a signal only for `FACING`; changes on the other five sides
 /// stay unseen.
-pub(super) async fn test_redstone_observer_ignores_other_sides(
+pub async fn test_redstone_observer_ignores_other_sides(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
@@ -429,9 +423,7 @@ pub(super) async fn test_redstone_observer_ignores_other_sides(
 /// (the off tick is pending while powered): three changes within it give one pulse. The
 /// sequence changes blocks before the level tick, like a player action, so the pulse is
 /// recorded one tick after the change.
-pub(super) async fn test_redstone_observer_rapid_changes(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_observer_rapid_changes(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 3, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let target = BlockPos::new(2, 1, 1);
@@ -483,7 +475,7 @@ pub(super) async fn test_redstone_observer_rapid_changes(
 
 /// Vanilla `updateNeighborsInFront` and `affectNeighborsAfterRemoval`: the observer strongly
 /// powers the block behind it, and removing it mid-pulse updates that block's neighbors.
-pub(super) async fn test_redstone_observer_output_through_block(
+pub async fn test_redstone_observer_output_through_block(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 3, 6).await?;
@@ -542,9 +534,7 @@ pub(super) async fn test_redstone_observer_output_through_block(
 /// Vanilla `updateNeighborsInFront` names the observer as the source of every output update.
 /// Frosted ice melts on an update from frosted ice, so a lone block two behind the observer
 /// must survive the pulse.
-pub(super) async fn test_redstone_observer_output_source(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_observer_output_source(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 3, 6).await?;
     test.build_floor(5, 6, &Block::STONE).await?;
     let target = BlockPos::new(2, 1, 1);
@@ -593,9 +583,7 @@ pub(super) async fn test_redstone_observer_output_source(
 }
 
 /// An observer whose watched block is in the next chunk.
-pub(super) async fn test_redstone_observer_chunk_border(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_observer_chunk_border(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(18, 3, 3).await?;
     test.build_floor(18, 3, &Block::STONE).await?;
     let border = (0..17)
@@ -634,9 +622,7 @@ pub(super) async fn test_redstone_observer_chunk_border(
 
 /// Manual benchmark: 256 observer clocks, logs the mean wall time per game tick. The test
 /// server ticks as fast as it can, so this is the tick cost.
-pub(super) async fn test_redstone_observer_clock_bench(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_observer_clock_bench(test: GameTestContext) -> GameTestResult<()> {
     const SIDE: i32 = 16;
     const TICKS: u32 = 200;
     test.set_dimensions(SIDE * 3, 3, SIDE * 2).await?;

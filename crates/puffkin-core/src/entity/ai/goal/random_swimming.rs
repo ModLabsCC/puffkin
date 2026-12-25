@@ -2,7 +2,7 @@ use puffkin_util::math::vector3::Vector3;
 
 use super::{Controls, Goal, to_goal_ticks};
 use crate::entity::{
-    ai::{brain::behavior::utils::get_random_swimmable_pos, pathfinder::NavigatorGoal},
+    ai::{pathfinder::NavigatorGoal, util::random_swimmable_pos::get_random_swimmable_pos},
     mob::Mob,
 };
 

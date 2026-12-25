@@ -265,8 +265,8 @@ mod tests {
     use super::*;
     use crate::test_support::world_in_dimension;
     use puffkin_core::entity::Entity;
-    use puffkin_core::entity::mob::piglin::PiglinEntity;
-    use puffkin_core::entity::passive::cow::CowEntity;
+    use puffkin_mobs::mob::piglin::PiglinEntity;
+    use puffkin_mobs::passive::cow::CowEntity;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -485,7 +485,7 @@ mod tests {
         use puffkin_data::data_component_impl::EnchantmentsImpl;
 
         use crate::test_support::server;
-        use puffkin_core::entity::mob::pillager::PillagerEntity;
+        use puffkin_mobs::mob::pillager::PillagerEntity;
 
         let folder = tempfile::tempdir()?;
         let srv = server(&folder).await?;

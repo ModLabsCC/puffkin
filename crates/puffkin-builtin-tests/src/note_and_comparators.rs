@@ -9,9 +9,7 @@ use puffkin_data::{
 use puffkin_gametest::{GameTestContext, GameTestResult};
 use puffkin_util::math::position::BlockPos;
 
-pub(super) async fn test_note_block_instrument_and_power(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_note_block_instrument_and_power(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -70,7 +68,7 @@ pub(super) async fn test_note_block_instrument_and_power(
     Ok(())
 }
 
-pub(super) async fn test_end_portal_frame_and_respawn_anchor_comparators(
+pub async fn test_end_portal_frame_and_respawn_anchor_comparators(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;

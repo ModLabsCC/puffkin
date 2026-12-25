@@ -11,10 +11,11 @@ use puffkin_util::{
 };
 
 use puffkin_core::{
-    entity::{Entity, EntityBase, ai::brain::memory::types, mob::piglin::PiglinEntity},
+    entity::{Entity, EntityBase, ai::brain::memory::types},
     server::server_test_manager::server_world,
     world::World,
 };
+use puffkin_mobs::mob::piglin::PiglinEntity;
 
 const ARENA_WIDTH: i32 = 9;
 const ARENA_HEIGHT: i32 = 5;
@@ -82,7 +83,7 @@ async fn build_arena(test: &GameTestContext) -> GameTestResult<()> {
     clippy::too_many_lines,
     reason = "sequential integration test covers barter, guarded blocks, and zombification"
 )]
-pub(super) async fn test_piglin_parity(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_piglin_parity(test: GameTestContext) -> GameTestResult<()> {
     build_arena(&test).await?;
 
     let stone_break_pos = BlockPos::new(2, 1, 2);
@@ -424,7 +425,7 @@ pub(super) async fn test_piglin_parity(test: GameTestContext) -> GameTestResult<
     Ok(())
 }
 
-pub(super) async fn test_piglin_brute_attacks_wither_skeleton(
+pub async fn test_piglin_brute_attacks_wither_skeleton(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     build_arena(&test).await?;

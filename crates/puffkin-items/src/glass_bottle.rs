@@ -3,7 +3,6 @@ use std::any::Any;
 use puffkin_core::block::registry::BlockActionResult;
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::area_effect_cloud::AreaEffectCloudEntity;
-use puffkin_core::entity::boss::ender_dragon::EnderDragonEntity;
 use puffkin_core::entity::player::Player;
 use puffkin_core::item::common::bucket::create_filled_result;
 use puffkin_core::item::{ItemBehaviour, ItemMetadata};
@@ -18,6 +17,7 @@ use puffkin_data::potion::Potion;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::statistic::StatisticCategory;
 use puffkin_data::{Block, BlockDirection, BlockStateId};
+use puffkin_mobs::boss::ender_dragon::EnderDragonEntity;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 

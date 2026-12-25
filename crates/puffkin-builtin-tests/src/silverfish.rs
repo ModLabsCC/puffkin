@@ -19,9 +19,7 @@ async fn spawn_in_cell(test: &GameTestContext, wall: BlockStateId) -> GameTestRe
     Ok(())
 }
 
-pub(super) async fn test_silverfish_merges_with_deepslate(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_silverfish_merges_with_deepslate(test: GameTestContext) -> GameTestResult<()> {
     spawn_in_cell(&test, HORIZONTAL.to_state_id(&Block::DEEPSLATE)).await?;
     test.succeed_when(|test| async move {
         test.assert_entity_not_present("minecraft:silverfish")
@@ -47,7 +45,7 @@ pub(super) async fn test_silverfish_merges_with_deepslate(
     Ok(())
 }
 
-pub(super) async fn test_silverfish_wakes_friends(
+pub async fn test_silverfish_wakes_friends(
     test: GameTestContext,
     mob_griefing: bool,
 ) -> GameTestResult<()> {

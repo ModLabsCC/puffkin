@@ -424,6 +424,7 @@ impl CommandSender {
 }
 
 /// Vanilla `Direction.toYRot`.
+#[must_use]
 pub const fn facing_y_rot(facing: Facing) -> f32 {
     match facing {
         Facing::North => 180.0,

@@ -9,7 +9,7 @@ use puffkin_util::math::position::BlockPos;
 
 use super::doors_trapdoors_gates_variants::place_door;
 
-pub(super) async fn test_doors_trapdoors_fence_gates_redstone(
+pub async fn test_doors_trapdoors_fence_gates_redstone(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(7, 4, 4).await?;

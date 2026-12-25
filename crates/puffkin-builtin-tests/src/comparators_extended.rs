@@ -41,9 +41,7 @@ async fn read_wire_power(test: &GameTestContext, pos: &BlockPos) -> u8 {
     RedstoneWireLikeProperties::from_state_id(test.block_state_id(pos).await).power
 }
 
-pub(super) async fn test_comparator_composter_levels_1_to_4(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_comparator_composter_levels_1_to_4(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
     let wires = setup_four_comparators(&test).await?;
     for (i, (&x, level)) in [1, 3, 5, 7].iter().zip([1u8, 2, 3, 4]).enumerate() {
@@ -73,9 +71,7 @@ pub(super) async fn test_comparator_composter_levels_1_to_4(
     Ok(())
 }
 
-pub(super) async fn test_comparator_composter_levels_5_to_8(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_comparator_composter_levels_5_to_8(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
     let wires = setup_four_comparators(&test).await?;
     for (&x, level) in [1, 3, 5, 7].iter().zip([5u8, 6, 7, 8]) {
@@ -104,7 +100,7 @@ pub(super) async fn test_comparator_composter_levels_5_to_8(
     Ok(())
 }
 
-pub(super) async fn test_comparator_water_cauldron_levels_1_2_3(
+pub async fn test_comparator_water_cauldron_levels_1_2_3(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -137,7 +133,7 @@ pub(super) async fn test_comparator_water_cauldron_levels_1_2_3(
     Ok(())
 }
 
-pub(super) async fn test_comparator_powder_snow_cauldron_levels_1_2_3(
+pub async fn test_comparator_powder_snow_cauldron_levels_1_2_3(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -172,7 +168,7 @@ pub(super) async fn test_comparator_powder_snow_cauldron_levels_1_2_3(
     Ok(())
 }
 
-pub(super) async fn test_comparator_respawn_anchor_charges_0_1_3_4(
+pub async fn test_comparator_respawn_anchor_charges_0_1_3_4(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -203,9 +199,7 @@ pub(super) async fn test_comparator_respawn_anchor_charges_0_1_3_4(
     Ok(())
 }
 
-pub(super) async fn test_comparator_cake_bites_0_2_4_6(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_comparator_cake_bites_0_2_4_6(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
     let wires = setup_four_comparators(&test).await?;
     for (&x, bites) in [1, 3, 5, 7].iter().zip([0u8, 2, 4, 6]) {
@@ -231,9 +225,7 @@ pub(super) async fn test_comparator_cake_bites_0_2_4_6(
     Ok(())
 }
 
-pub(super) async fn test_comparator_candle_cake_full_signal(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_comparator_candle_cake_full_signal(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
     let wires = setup_four_comparators(&test).await?;
     for (&x, block) in [1, 3, 5, 7].iter().zip([
@@ -262,7 +254,7 @@ pub(super) async fn test_comparator_candle_cake_full_signal(
     Ok(())
 }
 
-pub(super) async fn test_comparator_chest_single_item_signal_1(
+pub async fn test_comparator_chest_single_item_signal_1(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -288,7 +280,7 @@ pub(super) async fn test_comparator_chest_single_item_signal_1(
     Ok(())
 }
 
-pub(super) async fn test_comparator_chest_nine_swords_signal_5(
+pub async fn test_comparator_chest_nine_swords_signal_5(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -315,7 +307,7 @@ pub(super) async fn test_comparator_chest_nine_swords_signal_5(
     Ok(())
 }
 
-pub(super) async fn test_comparator_hopper_fill_levels_1_and_5(
+pub async fn test_comparator_hopper_fill_levels_1_and_5(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -353,7 +345,7 @@ pub(super) async fn test_comparator_hopper_fill_levels_1_and_5(
     Ok(())
 }
 
-pub(super) async fn test_comparator_dispenser_and_dropper_three_swords(
+pub async fn test_comparator_dispenser_and_dropper_three_swords(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -392,9 +384,7 @@ pub(super) async fn test_comparator_dispenser_and_dropper_three_swords(
     Ok(())
 }
 
-pub(super) async fn test_comparator_furnace_slot_signal(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_comparator_furnace_slot_signal(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
     let wires = setup_four_comparators(&test).await?;
     let furnace = BlockPos::new(1, 1, 1);
@@ -419,7 +409,7 @@ pub(super) async fn test_comparator_furnace_slot_signal(
     Ok(())
 }
 
-pub(super) async fn test_comparator_copper_bulbs_oxidation_variants(
+pub async fn test_comparator_copper_bulbs_oxidation_variants(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
@@ -453,7 +443,7 @@ pub(super) async fn test_comparator_copper_bulbs_oxidation_variants(
     Ok(())
 }
 
-pub(super) async fn test_comparator_subtract_mode_clamps_to_zero(
+pub async fn test_comparator_subtract_mode_clamps_to_zero(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;

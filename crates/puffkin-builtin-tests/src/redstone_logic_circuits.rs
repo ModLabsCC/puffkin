@@ -18,9 +18,7 @@ fn ns_wire() -> BlockStateId {
     props.to_state_id(&Block::REDSTONE_WIRE)
 }
 
-pub(super) async fn test_redstone_double_inverter_buffer(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_double_inverter_buffer(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 8).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let s1 = BlockPos::new(2, 1, 2);
@@ -62,7 +60,7 @@ pub(super) async fn test_redstone_double_inverter_buffer(
     Ok(())
 }
 
-pub(super) async fn test_redstone_wall_torch_inverter(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_wall_torch_inverter(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let support = BlockPos::new(1, 1, 1);
@@ -94,7 +92,7 @@ pub(super) async fn test_redstone_wall_torch_inverter(test: GameTestContext) -> 
     Ok(())
 }
 
-pub(super) async fn test_redstone_or_gate_two_inputs(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_or_gate_two_inputs(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     for x in 1..=3 {
@@ -134,7 +132,7 @@ pub(super) async fn test_redstone_or_gate_two_inputs(test: GameTestContext) -> G
     Ok(())
 }
 
-pub(super) async fn test_redstone_nor_gate_two_inputs(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_nor_gate_two_inputs(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let gate_block = BlockPos::new(2, 1, 2);
@@ -173,9 +171,7 @@ pub(super) async fn test_redstone_nor_gate_two_inputs(test: GameTestContext) -> 
     Ok(())
 }
 
-pub(super) async fn test_redstone_and_gate_three_torches(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_and_gate_three_torches(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let b1 = BlockPos::new(1, 1, 2);
@@ -228,9 +224,7 @@ pub(super) async fn test_redstone_and_gate_three_torches(
     Ok(())
 }
 
-pub(super) async fn test_redstone_nand_gate_two_torches(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_nand_gate_two_torches(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 4, &Block::STONE).await?;
     let b1 = BlockPos::new(1, 1, 2);
@@ -287,7 +281,7 @@ pub(super) async fn test_redstone_nand_gate_two_torches(
     Ok(())
 }
 
-pub(super) async fn test_redstone_rs_nor_latch_memory(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_redstone_rs_nor_latch_memory(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     // Two inverters cross-coupled or a repeater self-lock latch
@@ -378,30 +372,22 @@ async fn run_repeater_delay_test(
     Ok(())
 }
 
-pub(super) async fn test_redstone_repeater_delay_2_ticks(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_repeater_delay_2_ticks(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     run_repeater_delay_test(test, 2, 2, 4).await
 }
 
-pub(super) async fn test_redstone_repeater_delay_3_ticks(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_repeater_delay_3_ticks(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     run_repeater_delay_test(test, 3, 4, 4).await
 }
 
-pub(super) async fn test_redstone_repeater_delay_4_ticks(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_repeater_delay_4_ticks(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     run_repeater_delay_test(test, 4, 6, 4).await
 }
 
-pub(super) async fn test_redstone_repeater_locking_holds_off(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_repeater_locking_holds_off(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let mut rep = RepeaterLikeProperties::default(&Block::REPEATER);
@@ -444,9 +430,7 @@ pub(super) async fn test_redstone_repeater_locking_holds_off(
     Ok(())
 }
 
-pub(super) async fn test_redstone_repeater_locking_holds_on(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_redstone_repeater_locking_holds_on(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     let mut rep = RepeaterLikeProperties::default(&Block::REPEATER);

@@ -17,7 +17,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
 use uuid::Uuid;
 
-pub use puffkin_core::block::common::weathering_copper::WeatherState;
+use puffkin_core::block::common::weathering_copper::WeatherState;
 use puffkin_core::block::entities::copper_golem_statue::CopperGolemStatueBlockEntity;
 use puffkin_core::block::registry::BlockActionResult;
 use puffkin_core::block::{
@@ -25,9 +25,9 @@ use puffkin_core::block::{
     OnStateReplacedArgs, PathComputationType, RandomTickArgs, UseWithItemArgs,
 };
 use puffkin_core::entity::EntityBase;
-use puffkin_core::entity::passive::copper_golem::CopperGolemEntity;
 use puffkin_core::entity::r#type::from_type;
 use puffkin_core::world::World;
+use puffkin_mobs::passive::copper_golem::CopperGolemEntity;
 
 /// Base chance per random tick to attempt degradation (~5.69%).
 pub const BASE_DEGRADATION_CHANCE: f32 = 0.056_888_89;

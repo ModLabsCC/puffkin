@@ -8,10 +8,11 @@ use puffkin_util::{
 };
 
 use puffkin_core::{
-    entity::{Entity, EntityBase, passive::sheep::SheepEntity},
+    entity::{Entity, EntityBase},
     server::{Server, server_test_manager::server_world},
     world::loot::LootContextParameters,
 };
+use puffkin_mobs::passive::sheep::SheepEntity;
 
 const INNER_TABLE: &str = "puffkin_gametest:loot_inner";
 const OUTER_TABLE: &str = "puffkin_gametest:loot_outer";
@@ -27,7 +28,7 @@ impl Drop for RegisteredLootTables {
     }
 }
 
-pub(super) async fn test_loot_entity_context_and_nested_tables(
+pub async fn test_loot_entity_context_and_nested_tables(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;

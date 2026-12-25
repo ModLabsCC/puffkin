@@ -1422,25 +1422,15 @@ macro_rules! abstract_horse_mob_hooks {
 }
 
 pub fn try_equip_dispenser_chest(entity: &dyn EntityBase) -> Option<Sound> {
-    fn equip_if_eligible<H: AbstractHorse>(horse: &H) -> Option<Sound> {
-        if !horse.get_entity().is_alive()
-            || !horse.is_tamed()
-            || !horse.can_carry_chest()
-            || horse.has_chest()
-        {
-            return None;
-        }
-        horse.set_chest(true);
-        horse.create_inventory();
-        Some(horse.get_chest_equip_sound())
+    let horse = entity.get_mob()?.as_abstract_horse()?;
+    if !horse.get_entity().is_alive()
+        || !horse.is_tamed()
+        || !horse.can_carry_chest()
+        || horse.has_chest()
+    {
+        return None;
     }
-
-    let any = entity.cast_any();
-    any.downcast_ref::<crate::entity::passive::donkey::DonkeyEntity>()
-        .and_then(equip_if_eligible)
-        .or_else(|| {
-            any.downcast_ref::<crate::entity::passive::mule::MuleEntity>()
-                .and_then(equip_if_eligible)
-        })
-        .or_else(|| crate::entity::passive::llama::as_llama(entity).and_then(equip_if_eligible))
+    horse.set_chest(true);
+    horse.create_inventory();
+    Some(horse.get_chest_equip_sound())
 }

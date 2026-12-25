@@ -208,9 +208,9 @@ fn apply_sulfur_cube_content(bucket_stack: &ItemStack, mob: &dyn EntityBase) {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .put(&EquipmentSlot::BODY, sulfur_content.item.clone());
-        if let Some(sulfur_cube) =
-            mob.cast_any()
-                .downcast_ref::<puffkin_core::entity::mob::sulfur_cube::SulfurCubeEntity>()
+        if let Some(sulfur_cube) = mob
+            .cast_any()
+            .downcast_ref::<puffkin_mobs::mob::sulfur_cube::SulfurCubeEntity>()
         {
             sulfur_cube.detect_body_item_change();
         }

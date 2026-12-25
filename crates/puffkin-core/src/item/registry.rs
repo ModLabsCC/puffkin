@@ -19,11 +19,13 @@ use std::sync::Arc;
 
 use super::{ItemBehaviour, ItemMetadata, SignApplicator};
 
+#[must_use]
 pub const fn should_try_block_placement(result: &BlockActionResult) -> bool {
     matches!(result, BlockActionResult::Pass)
 }
 
 // Shelves handle the click themselves. Only a successful item fallback counts as use.
+#[must_use]
 pub fn should_defer_use_on_stat(target: &Block) -> bool {
     use puffkin_data::tag::{self, Taggable};
     target == &Block::CHISELED_BOOKSHELF
@@ -45,6 +47,7 @@ impl ItemRegistry {
         }
     }
 
+    #[must_use]
     pub fn sign_applicator(&self, item: &Item) -> Option<&dyn SignApplicator> {
         self.get_puffkin_item(item.id)?.as_sign_applicator()
     }

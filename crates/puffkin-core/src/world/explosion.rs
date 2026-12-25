@@ -1483,47 +1483,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_a_destructive_explosion_releases_a_silverfish()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::world::BlockFlags;
-        use puffkin_data::entity::EntityType;
-        use puffkin_world::chunk::ChunkData;
-
-        let folder = tempfile::tempdir()?;
-        let world = crate::test_support::world(&folder);
-        let pos = BlockPos::new(8, 64, 8);
-        world
-            .level
-            .loaded_chunks
-            .insert(pos.chunk_position(), ChunkData::empty_sync(0, 0));
-        world.set_block_state(
-            &pos,
-            Block::INFESTED_STONE.default_state.id,
-            BlockFlags::FORCE_STATE,
-        );
-
-        let center = pos.to_centered_f64();
-        Explosion::new(2.0, center, BlockInteraction::TriggerBlock).explode(&world);
-        assert_eq!(world.get_block(&pos), &Block::INFESTED_STONE);
-        assert!(world.entities.load().is_empty());
-
-        Explosion::new(2.0, center, BlockInteraction::DestroyWithDecay).explode(&world);
-        assert_eq!(world.get_block(&pos), &Block::AIR);
-        let entities = world.entities.load_full();
-        assert_eq!(entities.len(), 1);
-        let silverfish = &entities[0];
-        assert_eq!(silverfish.get_entity().entity_type, &EntityType::SILVERFISH);
-        assert!(
-            silverfish
-                .get_mob()
-                .is_some_and(|mob| mob.get_mob_entity().living_entity.is_alive())
-        );
-
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn wind_burst_explosion_uses_large_gust_particle_and_immune_block_resistance()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;

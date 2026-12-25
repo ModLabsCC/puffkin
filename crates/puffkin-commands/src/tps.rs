@@ -10,7 +10,7 @@ use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
 const DESCRIPTION: &str = "Displays the server TPS and MSPT.";
 const PERMISSION: &str = "puffkin:command.tps";
 
-pub(super) fn tps_color(tps: f64, max_tps: f64) -> NamedColor {
+pub fn tps_color(tps: f64, max_tps: f64) -> NamedColor {
     if tps >= max_tps * 0.9 {
         NamedColor::Green
     } else if tps >= max_tps * 0.75 {

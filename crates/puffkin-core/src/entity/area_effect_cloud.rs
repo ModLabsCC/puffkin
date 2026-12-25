@@ -170,7 +170,7 @@ impl AreaEffectCloudEntity {
         )
     }
 
-    pub(crate) fn create_dragon_flame(
+    pub fn create_dragon_flame(
         entity: Entity,
         owner: &Entity,
         duration: i32,

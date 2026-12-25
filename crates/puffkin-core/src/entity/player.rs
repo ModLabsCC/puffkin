@@ -682,6 +682,7 @@ pub struct PendingTransfer {
 }
 
 impl PendingTransfer {
+    #[must_use]
     pub const fn is_tracked(&self) -> bool {
         matches!(self.outcome, Enqueued::Tracked(_))
     }

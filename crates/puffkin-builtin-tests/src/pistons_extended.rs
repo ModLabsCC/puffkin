@@ -12,9 +12,7 @@ fn piston_state(block: &Block, facing: Facing) -> BlockStateId {
     props.to_state_id(block)
 }
 
-pub(super) async fn test_piston_pushes_upward_and_retracts(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_piston_pushes_upward_and_retracts(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let piston = BlockPos::new(1, 1, 1);
@@ -43,9 +41,7 @@ pub(super) async fn test_piston_pushes_upward_and_retracts(
     Ok(())
 }
 
-pub(super) async fn test_piston_pushes_downward_and_retracts(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_piston_pushes_downward_and_retracts(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;
     test.build_floor(4, 4, &Block::STONE).await?;
     let piston = BlockPos::new(1, 4, 1);
@@ -68,9 +64,7 @@ pub(super) async fn test_piston_pushes_downward_and_retracts(
     Ok(())
 }
 
-pub(super) async fn test_piston_pushes_north_and_south(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_piston_pushes_north_and_south(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
     test.build_floor(5, 6, &Block::STONE).await?;
     let p_north = BlockPos::new(1, 1, 3);
@@ -102,7 +96,7 @@ pub(super) async fn test_piston_pushes_north_and_south(
     Ok(())
 }
 
-pub(super) async fn test_piston_pushes_west_and_east(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_piston_pushes_west_and_east(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 6).await?;
     test.build_floor(6, 5, &Block::STONE).await?;
     let p_west = BlockPos::new(3, 1, 1);
@@ -134,7 +128,7 @@ pub(super) async fn test_piston_pushes_west_and_east(test: GameTestContext) -> G
     Ok(())
 }
 
-pub(super) async fn test_sticky_piston_pulls_upward_and_downward(
+pub async fn test_sticky_piston_pulls_upward_and_downward(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;
@@ -168,9 +162,7 @@ pub(super) async fn test_sticky_piston_pulls_upward_and_downward(
     Ok(())
 }
 
-pub(super) async fn test_piston_pushes_multi_block_row(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_piston_pushes_multi_block_row(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(8, 4, 5).await?;
     test.build_floor(8, 3, &Block::STONE).await?;
     let piston = BlockPos::new(1, 1, 1);
@@ -196,7 +188,7 @@ pub(super) async fn test_piston_pushes_multi_block_row(
     Ok(())
 }
 
-pub(super) async fn test_piston_blocked_by_obsidian(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_piston_blocked_by_obsidian(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 3, &Block::STONE).await?;
     let piston = BlockPos::new(1, 1, 1);
@@ -219,7 +211,7 @@ pub(super) async fn test_piston_blocked_by_obsidian(test: GameTestContext) -> Ga
     Ok(())
 }
 
-pub(super) async fn test_piston_blocked_by_bedrock(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_piston_blocked_by_bedrock(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 3, &Block::STONE).await?;
     let piston = BlockPos::new(1, 1, 1);
@@ -242,7 +234,7 @@ pub(super) async fn test_piston_blocked_by_bedrock(test: GameTestContext) -> Gam
     Ok(())
 }
 
-pub(super) async fn test_piston_destroys_fragile_torch_and_moss(
+pub async fn test_piston_destroys_fragile_torch_and_moss(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -276,7 +268,7 @@ pub(super) async fn test_piston_destroys_fragile_torch_and_moss(
     Ok(())
 }
 
-pub(super) async fn test_sticky_piston_leaves_obsidian_unmoved(
+pub async fn test_sticky_piston_leaves_obsidian_unmoved(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -305,7 +297,7 @@ pub(super) async fn test_sticky_piston_leaves_obsidian_unmoved(
     Ok(())
 }
 
-pub(super) async fn test_piston_pushes_redstone_block_powers_lamp(
+pub async fn test_piston_pushes_redstone_block_powers_lamp(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -336,7 +328,7 @@ pub(super) async fn test_piston_pushes_redstone_block_powers_lamp(
     Ok(())
 }
 
-pub(super) async fn test_sticky_piston_pulls_redstone_block_cuts_power(
+pub async fn test_sticky_piston_pulls_redstone_block_cuts_power(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(6, 4, 5).await?;
@@ -371,7 +363,7 @@ pub(super) async fn test_sticky_piston_pulls_redstone_block_cuts_power(
 }
 
 /// A rail and a wire stay on blocks that pistons move, and a rail falls without its block.
-pub(super) async fn test_moving_blocks_support_rails_and_wires(
+pub async fn test_moving_blocks_support_rails_and_wires(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(5, 6, 5).await?;

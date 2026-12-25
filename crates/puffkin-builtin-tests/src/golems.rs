@@ -7,9 +7,7 @@ use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3},
 };
 
-pub(super) async fn test_snow_golem_snow_trail_support(
-    test: GameTestContext,
-) -> GameTestResult<()> {
+pub async fn test_snow_golem_snow_trail_support(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
     test.set_block_default(&BlockPos::new(2, 0, 1), &Block::ICE)
@@ -44,7 +42,7 @@ pub(super) async fn test_snow_golem_snow_trail_support(
     Ok(())
 }
 
-pub(super) async fn test_snow_golem_pattern_spawns(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_snow_golem_pattern_spawns(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -67,7 +65,7 @@ pub(super) async fn test_snow_golem_pattern_spawns(test: GameTestContext) -> Gam
     Ok(())
 }
 
-pub(super) async fn test_iron_golem_pattern_spawns(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_iron_golem_pattern_spawns(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -96,7 +94,7 @@ pub(super) async fn test_iron_golem_pattern_spawns(test: GameTestContext) -> Gam
     Ok(())
 }
 
-pub(super) async fn test_wither_pattern_spawns(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_wither_pattern_spawns(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 5, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 

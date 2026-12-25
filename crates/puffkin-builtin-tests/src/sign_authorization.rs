@@ -21,7 +21,7 @@ use puffkin_core::{
     world::World,
 };
 
-pub(super) async fn test_sign_authorization_click_commands_and_applicators(
+pub async fn test_sign_authorization_click_commands_and_applicators(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     test.set_dimensions(21, 7, 21).await?;

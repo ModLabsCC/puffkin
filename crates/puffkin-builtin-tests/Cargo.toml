@@ -10,8 +10,8 @@ license.workspace = true
 doctest = false
 
 [dependencies]
-puffkin-blocks.workspace = true
 puffkin-core.workspace = true
+puffkin-mobs.workspace = true
 puffkin-data = { workspace = true, features = ["default"] }
 puffkin-gametest.workspace = true
 puffkin-inventory.workspace = true

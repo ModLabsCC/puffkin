@@ -14,15 +14,11 @@ use puffkin_util::{
 };
 
 use puffkin_core::{
-    entity::{
-        Entity, EntityBase,
-        ageable::AgeableMob,
-        ai::brain::memory::types,
-        passive::{cow::CowEntity, goat::GoatEntity},
-    },
+    entity::{Entity, EntityBase, ageable::AgeableMob, ai::brain::memory::types},
     server::server_test_manager::server_world,
     world::World,
 };
+use puffkin_mobs::passive::{cow::CowEntity, goat::GoatEntity};
 
 const ARENA_WIDTH: i32 = 11;
 const ARENA_HEIGHT: i32 = 5;
@@ -94,7 +90,7 @@ async fn spawn_ram_ready_goat(
     Ok(entity)
 }
 
-pub(super) async fn test_goat_milking_adult_and_baby(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_goat_milking_adult_and_baby(test: GameTestContext) -> GameTestResult<()> {
     test.set_dimensions(5, 4, 5).await?;
     test.build_floor(5, 5, &Block::STONE).await?;
 
@@ -143,7 +139,7 @@ pub(super) async fn test_goat_milking_adult_and_baby(test: GameTestContext) -> G
     Ok(())
 }
 
-pub(super) async fn test_goat_rams_target_with_damage_and_knockback(
+pub async fn test_goat_rams_target_with_damage_and_knockback(
     test: GameTestContext,
 ) -> GameTestResult<()> {
     build_ram_arena(&test).await?;
@@ -194,7 +190,7 @@ pub(super) async fn test_goat_rams_target_with_damage_and_knockback(
     Ok(())
 }
 
-pub(super) async fn test_goat_snaps_horn_on_block(test: GameTestContext) -> GameTestResult<()> {
+pub async fn test_goat_snaps_horn_on_block(test: GameTestContext) -> GameTestResult<()> {
     build_ram_arena(&test).await?;
     let world = server_world(&test)?;
 
