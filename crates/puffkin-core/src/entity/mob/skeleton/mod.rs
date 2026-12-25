@@ -99,7 +99,19 @@ impl SkeletonEntityBase {
             goal_selector.add_goal(2, Box::new(RestrictSunGoal::new()));
             goal_selector.add_goal(3, Box::new(FleeSunGoal::new(1.0)));
             fleeing::apply(goal_selector, SKELETON_FLEES);
-            // Vanilla `reassessWeaponGoal`: the bow or the melee goal at 4, by the held weapon.
+            goal_selector.add_goal(5, Box::new(WanderAroundGoal::water_avoiding(1.0)));
+            goal_selector.add_goal(
+                6,
+                LookAtEntityGoal::with_default(mob_weak, &EntityType::PLAYER, 8.0),
+            );
+            goal_selector.add_goal(6, Box::new(RandomLookAroundGoal::default()));
+
+            target_selector.add_goal(1, Box::new(RevengeGoal::new(true)));
+            hunting::apply(target_selector, &mob_arc.mob_entity, extra);
+            hunting::apply(target_selector, &mob_arc.mob_entity, SKELETON_HUNTS);
+
+            // Vanilla `reassessWeaponGoal`: the bow or the melee goal at 4, by the held
+            // weapon. It comes after `registerGoals`, so the goals above are asked first.
             goal_selector.add_goal(
                 4,
                 Box::new(BowAttackGoal::new(
@@ -116,16 +128,6 @@ impl SkeletonEntityBase {
                         .gated_by(|mob| !BowAttackGoal::is_holding_bow(mob)),
                 ),
             );
-            goal_selector.add_goal(5, Box::new(WanderAroundGoal::water_avoiding(1.0)));
-            goal_selector.add_goal(
-                6,
-                LookAtEntityGoal::with_default(mob_weak, &EntityType::PLAYER, 8.0),
-            );
-            goal_selector.add_goal(6, Box::new(RandomLookAroundGoal::default()));
-
-            target_selector.add_goal(1, Box::new(RevengeGoal::new(true)));
-            hunting::apply(target_selector, &mob_arc.mob_entity, extra);
-            hunting::apply(target_selector, &mob_arc.mob_entity, SKELETON_HUNTS);
         };
 
         mob_arc
