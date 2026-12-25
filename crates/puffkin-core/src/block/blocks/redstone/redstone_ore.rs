@@ -4,7 +4,7 @@ use crate::block::{
 };
 use crate::world::World;
 use puffkin_data::block_properties::RedstoneOreLikeProperties;
-use puffkin_data::{Block, BlockId};
+use puffkin_data::{Block, BlockDirection, BlockId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
 use std::sync::Arc;
@@ -19,6 +19,14 @@ impl BlockMetadata for RedstoneOreBlock {
 
 impl RedstoneOreBlock {
     fn light_up(world: &Arc<World>, pos: &BlockPos, block: &Block) {
+        // The server also rolls the particle positions of `spawnParticles`, two per open side.
+        for direction in BlockDirection::all() {
+            let side = pos.offset(direction.to_offset());
+            if !world.get_block_state(&side).is_solid_render() {
+                world.random().skip(2);
+            }
+        }
+
         let state = world.get_block_state(pos);
         let mut props = RedstoneOreLikeProperties::from_state_id(state.id);
         if !props.lit {

@@ -1,6 +1,5 @@
 use puffkin_data::tag::{Block as BlockTag, Taggable};
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use super::super::super::BrainTick;
 use super::super::super::memory::{MemoryModuleId, MemoryStatus, types, walk_target::WalkTarget};
@@ -67,9 +66,9 @@ impl Behavior for JumpOnBed {
             self.target_bed = Some(target_bed);
             self.remaining_time_to_reach_bed = MAX_TIME_TO_REACH_BED;
             self.remaining_jumps = initial_remaining_jumps(
-                tick.mob
-                    .get_random()
-                    .random_range(0..(MAX_JUMPS - MIN_JUMPS + 1)),
+                tick.world
+                    .random()
+                    .next_bounded_i32(MAX_JUMPS - MIN_JUMPS + 1),
             );
             self.remaining_cooldown_until_next_jump = 0;
             self.start_walking_towards_bed(tick, target_bed);

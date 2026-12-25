@@ -16,7 +16,7 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
-use rand::{Rng, RngExt, seq::IndexedRandom};
+use puffkin_util::random::RandomSource;
 
 use crate::entity::living::ends_within;
 use crate::entity::mob::spawn::SpawnRuleLevel;
@@ -52,58 +52,58 @@ const AXOLOTL_TOTAL_AIR_SUPPLY: i32 = 6000;
 const REHYDRATE_AIR_SUPPLY: i32 = 1800;
 const DRY_OUT_DAMAGE: f32 = 2.0;
 const WATER_DRAG: f64 = 0.9;
-const RARE_VARIANT_CHANCE: u32 = 1200;
+const RARE_VARIANT_CHANCE: i32 = 1200;
 const BABY_GROUP_SIZE: u32 = 2;
 
-fn get_spawn_variant<R: Rng + ?Sized>(rng: &mut R, common: bool) -> AxolotlVariant {
+fn get_spawn_variant(random: &RandomSource, common: bool) -> AxolotlVariant {
     let valid: Vec<AxolotlVariant> = AxolotlVariant::ALL
         .iter()
         .copied()
         .filter(|variant| variant.common() == common)
         .collect();
-    valid
-        .choose(rng)
+    random
+        .choose(&valid)
         .copied()
         .unwrap_or(AxolotlVariant::DEFAULT)
 }
 
-fn get_common_spawn_variant<R: Rng + ?Sized>(rng: &mut R) -> AxolotlVariant {
-    get_spawn_variant(rng, true)
+fn get_common_spawn_variant(random: &RandomSource) -> AxolotlVariant {
+    get_spawn_variant(random, true)
 }
 
-fn get_rare_spawn_variant<R: Rng + ?Sized>(rng: &mut R) -> AxolotlVariant {
-    get_spawn_variant(rng, false)
+fn get_rare_spawn_variant(random: &RandomSource) -> AxolotlVariant {
+    get_spawn_variant(random, false)
 }
 
-fn get_breed_variant<R: Rng + ?Sized>(
+fn get_breed_variant(
     parent: AxolotlVariant,
     partner: AxolotlVariant,
-    rng: &mut R,
+    random: &RandomSource,
 ) -> AxolotlVariant {
-    if rng.random_range(0..RARE_VARIANT_CHANCE) == 0 {
-        get_rare_spawn_variant(rng)
-    } else if rng.random::<bool>() {
+    if random.next_bounded_i32(RARE_VARIANT_CHANCE) == 0 {
+        get_rare_spawn_variant(random)
+    } else if random.next_bool() {
         parent
     } else {
         partner
     }
 }
 
-fn join_spawn_group<R: Rng + ?Sized>(
+fn join_spawn_group(
     group_data: Option<&SpawnGroupData>,
-    rng: &mut R,
+    random: &RandomSource,
 ) -> (AxolotlVariant, bool, SpawnGroupData) {
     let (types, group_size) = match group_data {
         Some(&SpawnGroupData::Axolotl { types, group_size }) => (types, group_size),
         _ => (
-            [get_common_spawn_variant(rng), get_common_spawn_variant(rng)],
+            [
+                get_common_spawn_variant(random),
+                get_common_spawn_variant(random),
+            ],
             0,
         ),
     };
-    let variant = types
-        .choose(rng)
-        .copied()
-        .unwrap_or(AxolotlVariant::DEFAULT);
+    let variant = types[random.next_index(types.len())];
     (
         variant,
         group_size >= BABY_GROUP_SIZE,
@@ -142,10 +142,10 @@ struct HurtCheck {
     playing_dead: bool,
 }
 
-fn plays_dead_when_hurt<R: Rng + ?Sized>(rng: &mut R, hit: &HurtCheck) -> bool {
+fn plays_dead_when_hurt(random: &RandomSource, hit: &HurtCheck) -> bool {
     !hit.no_ai
-        && rng.random_range(0..3) == 0
-        && (f32::from(rng.random_range(0..3i16)) < hit.damage || hit.health / hit.max_health < 0.5)
+        && random.next_bounded_i32(3) == 0
+        && ((random.next_bounded_i32(3) as f32) < hit.damage || hit.health / hit.max_health < 0.5)
         && hit.damage < hit.health
         && hit.in_water
         && hit.has_attacker
@@ -218,7 +218,9 @@ impl AxolotlEntity {
             playing_dead: AtomicBool::new(false),
             from_bucket: AtomicBool::new(false),
         };
-        Arc::new(axolotl)
+        let mob_arc = Arc::new(axolotl);
+        mob_arc.mob_entity.with_brain(mob_arc.as_ref(), |_| {});
+        mob_arc
     }
 
     #[must_use]
@@ -385,7 +387,7 @@ impl Animal for AxolotlEntity {
         baby.set_variant(get_breed_variant(
             self.get_variant(),
             partner_variant,
-            &mut self.get_random(),
+            self.get_random(),
         ));
         baby.mob_entity
             .persistence_required
@@ -445,15 +447,14 @@ impl Mob for AxolotlEntity {
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<World>,
+        world: &Arc<World>,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         if reason == EntitySpawnReason::Bucket {
             return group_data;
         }
-        let (variant, is_baby, group) =
-            join_spawn_group(group_data.as_ref(), &mut self.get_random());
+        let (variant, is_baby, group) = join_spawn_group(group_data.as_ref(), world.random());
         self.set_variant(variant);
         if is_baby {
             AgeableMob::set_age(self, BABY_START_AGE);
@@ -522,7 +523,7 @@ impl Mob for AxolotlEntity {
             has_attacker: source.is_some() || cause.is_some(),
             playing_dead: self.is_playing_dead(),
         };
-        if plays_dead_when_hurt(&mut self.get_random(), &hit) {
+        if plays_dead_when_hurt(self.get_random(), &hit) {
             self.mob_entity.with_brain(self, |brain| {
                 brain.set(types::PLAY_DEAD_TICKS, TOTAL_PLAYDEAD_TIME);
             });

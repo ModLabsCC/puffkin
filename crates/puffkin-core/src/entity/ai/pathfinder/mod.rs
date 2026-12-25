@@ -1,5 +1,6 @@
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::living::LivingEntity;
 use crate::world::World;
@@ -63,6 +64,7 @@ impl PathFinder {
     pub fn find_path_single(
         &mut self,
         evaluator: &mut EvaluatorKind,
+        random: &RandomSource,
         target: BlockPos,
         max_path_length: f32,
         reach_range: i32,
@@ -70,6 +72,7 @@ impl PathFinder {
     ) -> Option<Path> {
         self.find_path(
             evaluator,
+            random,
             &[target],
             max_path_length,
             reach_range,
@@ -80,6 +83,7 @@ impl PathFinder {
     pub fn find_path(
         &mut self,
         evaluator: &mut EvaluatorKind,
+        random: &RandomSource,
         targets: &[BlockPos],
         max_path_length: f32,
         reach_range: i32,
@@ -87,6 +91,7 @@ impl PathFinder {
     ) -> Option<Path> {
         self.find_path_with_distance(
             evaluator,
+            random,
             targets,
             max_path_length,
             reach_range,
@@ -96,9 +101,14 @@ impl PathFinder {
     }
 
     #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the limits of a search differ for every call"
+    )]
     fn find_path_with_distance(
         &mut self,
         evaluator: &mut EvaluatorKind,
+        random: &RandomSource,
         targets: &[BlockPos],
         max_path_length: f32,
         reach_range: i32,
@@ -111,7 +121,7 @@ impl PathFinder {
             return None;
         }
 
-        let mut from = evaluator.get_start()?;
+        let mut from = evaluator.get_start(random)?;
 
         let mut target_entries: Vec<(crate::entity::ai::pathfinder::node::Target, BlockPos)> =
             targets
@@ -329,12 +339,12 @@ impl EvaluatorKind {
         }
     }
 
-    pub fn get_start(&mut self) -> Option<Node> {
+    pub fn get_start(&mut self, random: &RandomSource) -> Option<Node> {
         match self {
-            Self::Walk(e) => e.get_start(),
-            Self::Fly(e) => e.get_start(),
-            Self::Swim(e) => e.get_start(),
-            Self::Amphibious(e) => e.get_start(),
+            Self::Walk(e) => e.get_start(random),
+            Self::Fly(e) => e.get_start(random),
+            Self::Swim(e) => e.get_start(random),
+            Self::Amphibious(e) => e.get_start(random),
         }
     }
 
@@ -811,6 +821,7 @@ impl PathNavigation {
         }
         let mut path = finder.find_path_with_distance(
             &mut self.evaluator,
+            &entity.entity.random,
             targets,
             max_path_length,
             reach_range,
@@ -2981,7 +2992,14 @@ mod tests {
                 PathfindingContext::new(BlockPos::floored_v(data.position).0, world.clone()),
                 data,
             );
-            paths.push(finder.find_path_single(&mut evaluator, target, 5.0, 0, 1.0));
+            paths.push(finder.find_path_single(
+                &mut evaluator,
+                &living.entity.random,
+                target,
+                5.0,
+                0,
+                1.0,
+            ));
             let start = evaluator.base_mut().get_node(BlockPos::new(0, 64, 0));
             assert!(start.closed);
             assert_eq!(start.came_from, None);

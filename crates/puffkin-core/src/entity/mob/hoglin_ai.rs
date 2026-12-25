@@ -4,7 +4,6 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::environment_attribute::Activity;
 use puffkin_data::sound::Sound;
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::RandomImpl;
 
 use crate::entity::EntityBase;
 use crate::entity::ai::brain::activity::ActivityData;
@@ -306,14 +305,10 @@ fn retreat_from_nearest_target(hoglin: &HoglinEntity, new_avoid_target: &Arc<dyn
 }
 
 fn sample_retreat_duration(world: &World) -> i32 {
-    world
-        .random
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .next_inbetween_i32(
-            PiglinAi::RETREAT_DURATION_MIN,
-            PiglinAi::RETREAT_DURATION_MAX,
-        )
+    world.random().next_inbetween_i32(
+        PiglinAi::RETREAT_DURATION_MIN,
+        PiglinAi::RETREAT_DURATION_MAX,
+    )
 }
 
 fn set_avoid_target(

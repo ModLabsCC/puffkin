@@ -5,6 +5,7 @@ use puffkin_data::potion::Effect;
 use puffkin_data::sound::Sound;
 use puffkin_data::world::WorldEvent;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use std::sync::Arc;
 
 use crate::entity::mob::equipment::RegionalDifficulty;
@@ -22,7 +23,6 @@ use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
 use puffkin_nbt::compound::NbtCompound;
-use rand::RngExt;
 use uuid::Uuid;
 
 pub struct HuskEntity {
@@ -52,12 +52,12 @@ impl Mob for HuskEntity {
         let group_data = self
             .entity
             .finalize_zombie_spawn(self, world, reason, group_data);
-        let mut rng = self.get_random();
+        let random = world.random();
         let difficulty_modifier =
             RegionalDifficulty::at(world, self.get_entity().pos.load()).special_multiplier;
         if reason != EntitySpawnReason::Conversion {
             self.get_mob_entity().set_can_pick_up_loot(
-                rng.random::<f32>() < MobEntity::MAX_PICKUP_LOOT_CHANCE * difficulty_modifier,
+                random.next_f32() < MobEntity::MAX_PICKUP_LOOT_CHANCE * difficulty_modifier,
             );
         }
         let entity = self.get_entity();
@@ -70,7 +70,7 @@ impl Mob for HuskEntity {
                 f64::from(block_pos.0.y),
                 f64::from(block_pos.0.z) + 0.5,
             ))
-            && rng.random::<f32>() < CAMEL_HUSK_JOCKEY_CHANCE
+            && random.next_f32() < CAMEL_HUSK_JOCKEY_CHANCE
         {
             self.get_mob_entity().set_item_slot(
                 &EquipmentSlot::MAIN_HAND,
@@ -146,11 +146,11 @@ impl Mob for HuskEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        world: &Arc<World>,
+        random: &RandomSource,
         difficulty: &RegionalDifficulty,
     ) {
         self.entity
-            .populate_default_equipment_slots(world, difficulty);
+            .populate_default_equipment_slots(random, difficulty);
     }
 
     fn mob_write_nbt(&self, nbt: &mut NbtCompound) {

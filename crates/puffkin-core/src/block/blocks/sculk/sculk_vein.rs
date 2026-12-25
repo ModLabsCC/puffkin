@@ -1,4 +1,3 @@
-use rand::seq::SliceRandom;
 use rustc_hash::FxHashSet;
 
 use crate::block::{
@@ -128,7 +127,7 @@ fn spread_target(args: &BonemealArgs<'_>, randomize: bool) -> Option<(BlockPos, 
     let active = active_directions(GlowLichenLikeProperties::from_state_id(args.state_id));
     let mut faces = BlockDirection::all();
     if randomize {
-        faces.shuffle(&mut rand::rng());
+        args.world.random().shuffle(&mut faces);
     }
     for face in faces {
         if !active.contains(&face) {
@@ -136,7 +135,7 @@ fn spread_target(args: &BonemealArgs<'_>, randomize: bool) -> Option<(BlockPos, 
         }
         let mut directions = BlockDirection::all();
         if randomize {
-            directions.shuffle(&mut rand::rng());
+            args.world.random().shuffle(&mut directions);
         }
         for dir in directions {
             if dir.to_axis() == face.to_axis() || active.contains(&dir) {

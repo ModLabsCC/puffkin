@@ -5,8 +5,8 @@ use puffkin_data::environment_attribute::DayTimeline;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{cos, sin};
 use puffkin_world::chunk::ChunkHeightmapType;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::EntityBase;
@@ -74,7 +74,7 @@ impl VillageSiege {
                     .rem_euclid(i64::from(DayTimeline::PERIOD_TICKS))
                     == i64::from(DayTimeline::ROLL_VILLAGE_SIEGE_TIME_MARKER)
             {
-                siege.state = if rand::random_range(0..SIEGE_CHANCE) == 0 {
+                siege.state = if world.random().next_bounded_i32(SIEGE_CHANCE) == 0 {
                     SiegeState::SiegeTonight
                 } else {
                     SiegeState::SiegeDone
@@ -109,7 +109,7 @@ impl VillageSiege {
 }
 
 fn try_to_setup_siege(world: &Arc<World>, siege: &mut Siege) -> bool {
-    let mut rng = rand::rng();
+    let random = world.random();
     for player in world.players.load().iter() {
         if player.is_spectator() {
             continue;
@@ -123,11 +123,11 @@ fn try_to_setup_siege(world: &Arc<World>, siege: &mut Siege) -> bool {
             continue;
         }
         for _ in 0..SETUP_ATTEMPTS {
-            let angle = rng.random::<f32>() * std::f32::consts::TAU;
+            let angle = random.next_f32() * std::f32::consts::TAU;
             siege.spawn_pos = BlockPos::new(
-                center.0.x + (angle.cos() * SPAWN_DISTANCE).floor() as i32,
+                center.0.x + (cos(angle) * SPAWN_DISTANCE).floor() as i32,
                 center.0.y,
-                center.0.z + (angle.sin() * SPAWN_DISTANCE).floor() as i32,
+                center.0.z + (sin(angle) * SPAWN_DISTANCE).floor() as i32,
             );
             if find_random_spawn_pos(world, siege.spawn_pos).is_some() {
                 siege.next_spawn_time = 0;
@@ -153,15 +153,15 @@ fn try_spawn(world: &Arc<World>, spawn_pos: BlockPos) {
     finalize_spawn(&zombie, world, EntitySpawnReason::Event, None);
     let entity = zombie.get_entity();
     entity.set_pos(pos);
-    entity.set_rotation(rand::random::<f32>() * 360.0, 0.0);
+    entity.set_rotation(world.random().next_f32() * 360.0, 0.0);
     world.spawn_entity(zombie);
 }
 
 fn find_random_spawn_pos(world: &Arc<World>, pos: BlockPos) -> Option<Vector3<f64>> {
-    let mut rng = rand::rng();
+    let random = world.random();
     for _ in 0..SPAWN_POS_ATTEMPTS {
-        let x = pos.0.x + rng.random_range(0..SPAWN_POS_SPREAD) - SPAWN_POS_SPREAD / 2;
-        let z = pos.0.z + rng.random_range(0..SPAWN_POS_SPREAD) - SPAWN_POS_SPREAD / 2;
+        let x = pos.0.x + random.next_bounded_i32(SPAWN_POS_SPREAD) - SPAWN_POS_SPREAD / 2;
+        let z = pos.0.z + random.next_bounded_i32(SPAWN_POS_SPREAD) - SPAWN_POS_SPREAD / 2;
         let y = world.get_heightmap_height(ChunkHeightmapType::WorldSurface, x, z) + 1;
         let offset = BlockPos::new(x, y, z);
         if world.is_village(&offset)

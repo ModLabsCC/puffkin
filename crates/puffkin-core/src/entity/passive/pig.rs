@@ -18,7 +18,6 @@ use puffkin_data::{entity::EntityType, item::Item};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use crate::entity::EntityBase;
 use crate::entity::custom_sound::CustomSound;
@@ -135,14 +134,6 @@ impl PigEntity {
             VarInt(sound_variant as u8 as i32),
         );
     }
-
-    fn select_spawn_variants(&self, biome: &'static Biome) {
-        self.set_variant(PigVariant::select_for_biome(biome.registry_id));
-        let sound_variants = PigSoundVariant::ALL;
-        self.set_sound_variant(
-            sound_variants[self.get_random().random_range(0..sound_variants.len())],
-        );
-    }
 }
 
 impl CustomSound for PigEntity {
@@ -178,7 +169,7 @@ impl Animal for PigEntity {
             &EntityType::PIG,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
-            let parent = if self.get_random().random::<bool>() {
+            let parent = if self.get_random().next_bool() {
                 self
             } else {
                 partner
@@ -225,13 +216,17 @@ impl Mob for PigEntity {
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let biome = world.get_biome(&self.get_entity().block_pos.load());
-        self.select_spawn_variants(biome);
+        self.finalize_spawn_in_biome(world.get_biome(&self.get_entity().block_pos.load()));
+        let random = world.random();
+        // Vanilla draws the variant from a list with one element.
+        random.skip(1);
+        let sound_variants = PigSoundVariant::ALL;
+        self.set_sound_variant(sound_variants[random.next_index(sound_variants.len())]);
         self.finalize_spawn_super(group_data)
     }
 
     fn finalize_spawn_in_biome(&self, biome: &'static Biome) {
-        self.select_spawn_variants(biome);
+        self.set_variant(PigVariant::select_for_biome(biome.registry_id));
     }
 
     fn mob_ai_step(&self) {
@@ -347,7 +342,7 @@ impl Mob for PigEntity {
                     |zp| {
                         let difficulty =
                             RegionalDifficulty::at(&world, self.get_entity().pos.load());
-                        zp.populate_default_equipment_slots(&world, &difficulty);
+                        zp.populate_default_equipment_slots(self.get_random(), &difficulty);
                         zp.get_mob_entity()
                             .persistence_required
                             .store(true, Ordering::Relaxed);
@@ -387,8 +382,7 @@ impl Mob for PigEntity {
 
 impl ItemSteerable for PigEntity {
     fn boost(&self) -> bool {
-        let mut rng = self.get_random();
-        self.steering.boost(self.get_entity(), &mut rng)
+        self.steering.boost(self.get_entity(), self.get_random())
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

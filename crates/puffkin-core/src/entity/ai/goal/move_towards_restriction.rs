@@ -1,6 +1,6 @@
 use super::{Controls, Goal};
 use crate::entity::ai::pathfinder::NavigatorGoal;
-use crate::entity::ai::util::default_random_pos;
+use crate::entity::ai::util::{default_random_pos, random_pos::HALF_PI};
 use crate::entity::mob::Mob;
 use puffkin_util::math::vector3::Vector3;
 
@@ -46,13 +46,8 @@ impl Goal for MoveTowardsRestrictionGoal {
             f64::from(home.0.y),
             f64::from(home.0.z) + 0.5,
         );
-        let Some(pos) = default_random_pos::get_pos_towards(
-            mob,
-            16,
-            7,
-            home_center,
-            std::f64::consts::FRAC_PI_2,
-        ) else {
+        let Some(pos) = default_random_pos::get_pos_towards(mob, 16, 7, home_center, HALF_PI)
+        else {
             return false;
         };
 

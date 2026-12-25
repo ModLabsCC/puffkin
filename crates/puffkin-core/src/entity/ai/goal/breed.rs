@@ -4,7 +4,6 @@ use uuid::Uuid;
 
 use puffkin_data::entity::EntityStatus;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
-use rand::RngExt;
 
 use crate::entity::ai::target_match::{SearchArea, TargetMatch};
 use crate::entity::ai::target_predicate::TargetPredicate;
@@ -109,7 +108,11 @@ impl BreedGoal {
         {
             return;
         }
-        let experience = mob.get_random().random_range(1..8);
+        let experience = if world.level_info.load().game_rules.mob_drops {
+            mob.get_random().next_bounded_i32(7) + 1
+        } else {
+            0
+        };
         let Some(experience) = mob.approve_breeding(
             mate.get_entity().entity_id,
             baby.as_ref().map_or(-1, |baby| baby.get_entity().entity_id),
@@ -172,7 +175,7 @@ impl BreedGoal {
             && let Ok(experience) = u32::try_from(experience)
             && experience > 0
         {
-            ExperienceOrbEntity::spawn(&world_full, parent_pos, experience);
+            ExperienceOrbEntity::spawn_single(&world_full, parent_pos, experience);
         }
     }
 }

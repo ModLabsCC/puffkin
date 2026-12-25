@@ -1,4 +1,5 @@
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::random::RandomSource;
 use rustc_hash::FxHashMap;
 
 use crate::entity::ai::pathfinder::{
@@ -7,6 +8,8 @@ use crate::entity::ai::pathfinder::{
     pathfinding_context::PathfindingContext,
     walk_node_evaluator::WalkNodeEvaluator,
 };
+
+const START_CANDIDATES: i32 = 10;
 
 pub struct FlyNodeEvaluator {
     pub walk: WalkNodeEvaluator,
@@ -84,7 +87,7 @@ impl NodeEvaluator for FlyNodeEvaluator {
         self.walk.done();
     }
 
-    fn get_start(&mut self) -> Option<Node> {
+    fn get_start(&mut self, random: &RandomSource) -> Option<Node> {
         let mob_data = self.walk.base.mob_data?;
         let mob_x = mob_data.position.x;
         let mob_y = mob_data.position.y;
@@ -106,42 +109,33 @@ impl NodeEvaluator for FlyNodeEvaluator {
 
         let start_pos = Vector3::new(block_x, start_y, block_z);
         if !self.can_start_at(start_pos) {
-            let is_small_mob = mob_data.width < 1.0 || mob_data.height < 1.0;
+            let width = f64::from(mob_data.width);
+            let height = f64::from(mob_data.height);
+            let is_small_mob = (width + height + width) / 3.0 < 1.0;
             if is_small_mob {
-                let x_pad = (1.1 - f64::from(mob_data.width)).max(0.0);
-                let y_pad = (1.1 - f64::from(mob_data.height)).max(0.0);
-                let z_pad = (1.1 - f64::from(mob_data.width)).max(0.0);
-                let half_w = f64::from(mob_data.width) / 2.0;
+                let x_pad = (f64::from(1.1f32) - width).max(0.0);
+                let y_pad = (f64::from(1.1f32) - height).max(0.0);
+                let z_pad = (f64::from(1.1f32) - width).max(0.0);
+                let half_w = width / 2.0;
                 let min_x = (mob_x - half_w - x_pad).floor() as i32;
                 let max_x = (mob_x + half_w + x_pad).floor() as i32;
                 let min_y = (mob_y - y_pad).floor() as i32;
-                let max_y = (mob_y + f64::from(mob_data.height) + y_pad).floor() as i32;
+                let max_y = (mob_y + height + y_pad).floor() as i32;
                 let min_z = (mob_z - half_w - z_pad).floor() as i32;
                 let max_z = (mob_z + half_w + z_pad).floor() as i32;
 
-                let mut candidate_count = 0;
-                for cx in min_x..=max_x {
-                    for cy in min_y..=max_y {
-                        for cz in min_z..=max_z {
-                            let candidate = Vector3::new(cx, cy, cz);
-                            if self.can_start_at(candidate) {
-                                return Some(self.walk.get_start_node(candidate));
-                            }
-                            candidate_count += 1;
-                            if candidate_count >= 10 {
-                                break;
-                            }
-                        }
-                        if candidate_count >= 10 {
-                            break;
-                        }
-                    }
-                    if candidate_count >= 10 {
-                        break;
+                for _ in 0..START_CANDIDATES {
+                    let candidate = Vector3::new(
+                        random.next_inbetween_i32(min_x, max_x),
+                        random.next_inbetween_i32(min_y, max_y),
+                        random.next_inbetween_i32(min_z, max_z),
+                    );
+                    if self.can_start_at(candidate) {
+                        return Some(self.walk.get_start_node(candidate));
                     }
                 }
             } else {
-                let half_width = f64::from(mob_data.width) / 2.0;
+                let half_width = width / 2.0;
                 let min_x = (mob_x - half_width).floor() as i32;
                 let max_x = (mob_x + half_width).floor() as i32;
                 let min_z = (mob_z - half_width).floor() as i32;

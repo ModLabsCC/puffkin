@@ -1,6 +1,7 @@
 use puffkin_data::fluid::Fluid;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::pathfinder::pathfinding_context::PathfindingContext;
 use crate::entity::mob::Mob;
@@ -17,7 +18,8 @@ pub fn land_random_pos(
     let restrict = mob_restricted(mob, f64::from(horizontal_dist));
     generate_random_pos(
         || {
-            let direction = generate_random_direction(horizontal_dist, vertical_dist);
+            let direction =
+                generate_random_direction(mob.get_random(), horizontal_dist, vertical_dist);
             let pos = generate_random_pos_toward_direction(
                 mob,
                 f64::from(horizontal_dist),
@@ -55,11 +57,15 @@ fn generate_random_pos(
     })
 }
 
-fn generate_random_direction(horizontal_dist: i32, vertical_dist: i32) -> BlockPos {
+fn generate_random_direction(
+    random: &RandomSource,
+    horizontal_dist: i32,
+    vertical_dist: i32,
+) -> BlockPos {
     BlockPos::new(
-        rand::random_range(0..2 * horizontal_dist + 1) - horizontal_dist,
-        rand::random_range(0..2 * vertical_dist + 1) - vertical_dist,
-        rand::random_range(0..2 * horizontal_dist + 1) - horizontal_dist,
+        random.next_bounded_i32(2 * horizontal_dist + 1) - horizontal_dist,
+        random.next_bounded_i32(2 * vertical_dist + 1) - vertical_dist,
+        random.next_bounded_i32(2 * horizontal_dist + 1) - horizontal_dist,
     )
 }
 
@@ -100,15 +106,16 @@ fn generate_random_pos_toward_direction(
         != -1;
     if has_home && horizontal_dist > 1.0 {
         let home = mob_entity.position_target.load();
+        let random = mob.get_random();
         if mob_pos.x > f64::from(home.0.x) {
-            xt -= rand::random::<f64>() * horizontal_dist / 2.0;
+            xt -= random.next_f64() * horizontal_dist / 2.0;
         } else {
-            xt += rand::random::<f64>() * horizontal_dist / 2.0;
+            xt += random.next_f64() * horizontal_dist / 2.0;
         }
         if mob_pos.z > f64::from(home.0.z) {
-            zt -= rand::random::<f64>() * horizontal_dist / 2.0;
+            zt -= random.next_f64() * horizontal_dist / 2.0;
         } else {
-            zt += rand::random::<f64>() * horizontal_dist / 2.0;
+            zt += random.next_f64() * horizontal_dist / 2.0;
         }
     }
     let pos = BlockPos::floored(

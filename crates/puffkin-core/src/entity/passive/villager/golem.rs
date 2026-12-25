@@ -6,6 +6,7 @@ use crate::entity::EntityBase;
 use crate::entity::ai::brain::BrainState;
 use crate::entity::ai::brain::memory::types;
 use crate::entity::ai::brain::sensing::golem::golem_detected;
+use crate::entity::mob::spawn::EntitySpawnReason;
 use crate::entity::passive::iron_golem::IronGolemEntity;
 use crate::entity::spawn_util::{SpawnStrategy, try_spawn_mob};
 use crate::world::World;
@@ -74,6 +75,7 @@ impl VillagerEntity {
         if try_spawn_mob(
             &EntityType::IRON_GOLEM,
             IronGolemEntity::new,
+            EntitySpawnReason::MobSummoned,
             world,
             &block_position,
             GOLEM_SPAWN_ATTEMPTS,

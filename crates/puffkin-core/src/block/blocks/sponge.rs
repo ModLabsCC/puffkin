@@ -129,10 +129,13 @@ impl BlockBehaviour for WetSpongeBlock {
                 );
 
                 // Play dry sound and spawn smoke particles
-                args.world.play_block_sound(
+                let pitch = (1.0 + args.world.random().next_f32() * 0.2) * 0.7;
+                args.world.play_sound_fine(
                     Sound::BlockWetSpongeDries,
                     SoundCategory::Blocks,
-                    *args.position,
+                    &args.position.to_centered_f64(),
+                    1.0,
+                    pitch,
                 );
 
                 args.world.spawn_particle(

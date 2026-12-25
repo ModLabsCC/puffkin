@@ -1,4 +1,5 @@
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::random::RandomSource;
 use rustc_hash::FxHashMap;
 
 use crate::entity::ai::pathfinder::{
@@ -105,7 +106,7 @@ impl NodeEvaluator for SwimNodeEvaluator {
         self.path_types_cache.clear();
     }
 
-    fn get_start(&mut self) -> Option<Node> {
+    fn get_start(&mut self, _random: &RandomSource) -> Option<Node> {
         let mob_data = self.base.mob_data?;
         let min_x = (mob_data.position.x - f64::from(mob_data.width) / 2.0).floor() as i32;
         let min_y = (mob_data.position.y + 0.5).floor() as i32;

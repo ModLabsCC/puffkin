@@ -9,7 +9,6 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::{
@@ -111,15 +110,16 @@ crate::impl_abstract_horse!(
         }
 
         fn randomize_attributes(&self) {
-            let mut rng = self.get_random();
+            let world = self.get_entity().world.load();
+            let random = world.random();
             let living = &self.mob_entity.living_entity;
             living.set_attribute_base(
                 &Attributes::JUMP_STRENGTH,
-                generate_zombie_horse_jump_strength(|| rng.random()),
+                generate_zombie_horse_jump_strength(|| random.next_f64()),
             );
             living.set_attribute_base(
                 &Attributes::MOVEMENT_SPEED,
-                generate_zombie_horse_speed(|| rng.random()),
+                generate_zombie_horse_speed(|| random.next_f64()),
             );
         }
     },

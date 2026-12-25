@@ -1,14 +1,12 @@
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use super::super::memory::{MemoryModuleType, MemoryStatus, types};
 use super::{OneShot, utils};
-use crate::entity::mob::Mob;
 
-fn get_nearby_pos(mob: &dyn Mob, pos: BlockPos) -> BlockPos {
-    let mut rng = mob.get_random();
-    let dx = rng.random_range(-1..=1);
-    let dz = rng.random_range(-1..=1);
+fn get_nearby_pos(random: &RandomSource, pos: BlockPos) -> BlockPos {
+    let dx = random.next_bounded_i32(3) - 1;
+    let dz = random.next_bounded_i32(3) - 1;
     BlockPos::new(pos.0.x + dx, pos.0.y, pos.0.z + dz)
 }
 
@@ -33,7 +31,7 @@ pub fn create(
             };
             let body_pos = tick.mob.get_entity().block_pos.load();
             if body_pos.squared_distance(&location) >= max_dist_sq {
-                let target = get_nearby_pos(tick.mob, location);
+                let target = get_nearby_pos(tick.world.random(), location);
                 utils::set_walk_and_look_target_memories_to_block(
                     tick.state,
                     target,

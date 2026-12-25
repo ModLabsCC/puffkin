@@ -7,7 +7,6 @@ use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
-use rand::RngExt;
 
 use std::sync::Arc;
 
@@ -135,7 +134,7 @@ impl TntMinecart {
             self.explosion_power.load(),
             self.explosion_speed_factor.load(),
             horizontal_speed_squared,
-            rand::rng().random::<f64>(),
+            entity.random.next_f64(),
         );
         let pos = entity.pos.load();
         let primed = self.is_primed();

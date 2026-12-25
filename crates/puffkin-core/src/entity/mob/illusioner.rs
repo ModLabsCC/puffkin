@@ -145,23 +145,7 @@ impl Mob for IllusionerEntity {
         self.mob_entity
             .set_item_slot(&EquipmentSlot::MAIN_HAND, ItemStack::new(1, &Item::BOW));
         self.set_can_join_raid(true);
-        if !matches!(
-            reason,
-            EntitySpawnReason::Patrol | EntitySpawnReason::Event | EntitySpawnReason::Structure
-        ) && rand::random::<f32>() < 0.06
-            && self.can_be_leader()
-        {
-            self.get_patrol_data().patrol_leader.store(true, Relaxed);
-        }
-        if self.is_patrol_leader() {
-            self.mob_entity.set_item_slot_and_drop_when_killed(
-                &EquipmentSlot::HEAD,
-                raider::create_ominous_banner(),
-            );
-        }
-        if reason == EntitySpawnReason::Patrol {
-            self.set_patrolling(true);
-        }
+        self.finalize_patrol_spawn(reason);
         self.default_finalize_spawn(world, group_data)
     }
 

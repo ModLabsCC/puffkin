@@ -1,14 +1,13 @@
 use puffkin_data::block_properties::{DoubleBlockHalf, TallSeagrassLikeProperties};
 use puffkin_data::{Block, BlockId, BlockState, BlockStateId};
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::{RandomGenerator, RandomImpl, xoroshiro128::Xoroshiro};
+use puffkin_util::random::{RandomGenerator, RandomSource};
 use puffkin_world::generation::feature::{
     configured_features::{BONE_MEAL_FEATURES, CONFIGURED_FEATURES, ConfiguredFeature},
     placed_features::{Feature, PLACED_FEATURES},
 };
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use super::spreading_snowy_block::{SnowyBlock, SpreadingSnowyBlock};
 use crate::block::{
@@ -60,21 +59,22 @@ impl BlockBehaviour for GrassBlock {
     fn perform_bonemeal(&self, args: crate::block::BonemealArgs<'_>) {
         const SPREAD_ATTEMPTS: i32 = 128;
         const ATTEMPTS_PER_STEP: i32 = 16;
-        const FLOWER_CHANCE: i32 = 8;
+        const TALL_GRASS_CHANCE: f32 = 0.1;
+        const FLOWER_CHANCE: f32 = 0.125;
 
         if args.block != &Block::GRASS_BLOCK {
             return;
         }
 
+        let random = args.world.random();
         let origin = args.position.up();
         for attempt in 0..SPREAD_ATTEMPTS {
             let mut target = origin;
             let mut valid = true;
             for _ in 0..attempt / ATTEMPTS_PER_STEP {
-                let offset_x = rand::rng().random_range(0..3) - 1;
-                let offset_y =
-                    ((rand::rng().random_range(0..3) - 1) * rand::rng().random_range(0..3)) / 2;
-                let offset_z = rand::rng().random_range(0..3) - 1;
+                let offset_x = random.next_inbetween_i32(-1, 1);
+                let offset_y = random.next_inbetween_i32(-1, 1) * random.next_bounded_i32(3) / 2;
+                let offset_z = random.next_inbetween_i32(-1, 1);
                 target = BlockPos::new(
                     target.0.x + offset_x,
                     target.0.y + offset_y,
@@ -95,7 +95,7 @@ impl BlockBehaviour for GrassBlock {
             }
             let target_state = args.world.get_block_state(&target);
             if Block::from_state_id(target_state.id) == &Block::SHORT_GRASS
-                && rand::rng().random_range(0..10) == 0
+                && random.next_f32() < TALL_GRASS_CHANCE
             {
                 let above = target.up();
                 if args.world.is_in_height_limit(above.0.y)
@@ -105,8 +105,8 @@ impl BlockBehaviour for GrassBlock {
                     place_tall_grass(args.world, target);
                 }
             } else if target_state.is_air() && args.world.is_in_height_limit(target.0.y) {
-                let selected = if rand::rng().random_range(0..FLOWER_CHANCE) == 0 {
-                    biome_bonemeal_state(args.world, target)
+                let selected = if random.next_f32() < FLOWER_CHANCE {
+                    biome_bonemeal_state(args.world, random, target)
                 } else {
                     Some((Block::SHORT_GRASS.default_state, false))
                 };
@@ -164,6 +164,7 @@ fn place_tall_grass_upper(
 
 fn biome_bonemeal_state(
     world: &crate::world::World,
+    random: &std::sync::Arc<RandomSource>,
     position: BlockPos,
 ) -> Option<(&'static BlockState, bool)> {
     let features: Vec<_> = world
@@ -177,17 +178,12 @@ fn biome_bonemeal_state(
             Feature::Named(_) | Feature::Inlined(_) => None,
         })
         .collect();
-    if features.is_empty() {
-        return None;
-    }
-
-    let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(rand::rng().random()));
-    let key = features[random.next_bounded_i32(features.len() as i32) as usize];
-    let ConfiguredFeature::SimpleBlock(feature) = CONFIGURED_FEATURES.get(&key)? else {
+    let key = random.choose(&features)?;
+    let ConfiguredFeature::SimpleBlock(feature) = CONFIGURED_FEATURES.get(key)? else {
         return None;
     };
     feature
         .to_place
-        .get_for_bonemeal(&mut random, position)
+        .get_for_bonemeal(&mut RandomGenerator::Shared(random.clone()), position)
         .map(|state| (state, feature.schedule_tick.unwrap_or(false)))
 }

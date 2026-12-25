@@ -77,12 +77,15 @@ impl ItemBehaviour for BundleItem {
             && let Some(extracted_stack) = bundle_contents.try_extract()
         {
             let position = player.position();
-            player.world().play_sound_fine(
+            let world = player.world();
+            // The pitch of `BundleItem.playRemoveOneSound`.
+            world.random().skip(1);
+            world.play_sound_fine(
                 Sound::ItemBundleDropContents,
                 SoundCategory::Players,
                 &position,
                 0.8,
-                0.8 + rand::random::<f32>() * 0.4,
+                0.8 + world.random().next_f32() * 0.4,
             );
             let updated_bundle = held.clone();
 

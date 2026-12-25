@@ -124,8 +124,7 @@ impl Behavior for AnimalMakeLove {
             self.speed_modifier,
             self.close_enough_distance,
         );
-        let delay = MIN_CHILD_DELAY
-            + rand::RngExt::random_range(&mut tick.mob.get_random(), 0..CHILD_DELAY_SPREAD);
+        let delay = MIN_CHILD_DELAY + tick.mob.get_random().next_bounded_i32(CHILD_DELAY_SPREAD);
         self.spawn_child_at_time = tick.time + i64::from(delay);
     }
 

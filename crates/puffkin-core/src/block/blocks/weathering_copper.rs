@@ -267,8 +267,6 @@ pub fn scan_neighbor_oxidation_levels(
 
 /// Executes a random tick change-over-time attempt on a weathering copper block using vanilla's probability formula.
 pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) {
-    use rand::RngExt;
-
     let Some(current_age) = get_weather_state(block) else {
         return;
     };
@@ -276,7 +274,7 @@ pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) 
         return;
     };
 
-    if rand::rng().random::<f32>() >= BASE_DEGRADATION_CHANCE {
+    if world.random().next_f32() >= BASE_DEGRADATION_CHANCE {
         return;
     }
 
@@ -289,7 +287,7 @@ pub fn change_over_time(world: &Arc<World>, position: &BlockPos, block: &Block) 
     let ratio = (higher_age_count + 1) as f32 / (higher_age_count + same_age_count + 1) as f32;
     let chance = ratio * ratio * get_chance_modifier(current_age);
 
-    if rand::rng().random::<f32>() >= chance {
+    if world.random().next_f32() >= chance {
         return;
     }
 
@@ -520,7 +518,7 @@ impl BlockBehaviour for CopperGolemStatueBlock {
                 args.world.spawn_entity(golem);
 
                 if args.player.gamemode.load() != GameMode::Creative {
-                    let _ = args.item_stack.damage_item(1);
+                    let _ = args.item_stack.damage_item(1, args.world.random());
                 }
                 return BlockActionResult::Success;
             }

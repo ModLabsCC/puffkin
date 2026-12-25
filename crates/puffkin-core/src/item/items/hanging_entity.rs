@@ -33,12 +33,11 @@ fn create_painting(
     if let Some(comp) = item.get_data_component::<PaintingVariantImpl>() {
         PaintingEntity::dimensions_for(world, &comp.value)?;
     }
-    let (variant, chosen) = PaintingEntity::choose_variant(world, location, face)?;
-    let entity = Entity::new(
-        world.clone(),
-        PaintingEntity::calculate_center_pos(location, face, chosen.0, chosen.1),
-        &EntityType::PAINTING,
-    );
+    let entity = Entity::new(world.clone(), location.to_f64(), &EntityType::PAINTING);
+    let (variant, chosen) = PaintingEntity::choose_variant(world, location, face, &entity.random)?;
+    entity.set_pos(PaintingEntity::calculate_center_pos(
+        location, face, chosen.0, chosen.1,
+    ));
     entity
         .data
         .store(i32::from(face.to_index()), Ordering::Relaxed);

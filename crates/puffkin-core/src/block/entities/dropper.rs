@@ -4,7 +4,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
-use rand::{RngExt, rng};
+use puffkin_util::random::RandomSource;
 use std::any::Any;
 use std::array::from_fn;
 use std::sync::Arc;
@@ -137,23 +137,23 @@ impl DropperBlockEntity {
         }
     }
 
-    pub fn get_random_slot(&self) -> Option<(usize, ItemStack)> {
+    pub fn get_random_slot(&self, random: &RandomSource) -> Option<(usize, ItemStack)> {
         let items = self
             .items
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut non_empty = Vec::new();
+        let mut selected = None;
+        let mut replace_odds = 1;
         for (i, stack) in items.iter().enumerate() {
-            if !stack.is_empty() {
-                non_empty.push((i, stack.clone()));
+            if stack.is_empty() {
+                continue;
             }
+            if random.next_bounded_i32(replace_odds) == 0 {
+                selected = Some((i, stack.clone()));
+            }
+            replace_odds += 1;
         }
-        if non_empty.is_empty() {
-            None
-        } else {
-            let selected = rng().random_range(0..non_empty.len());
-            Some(non_empty[selected].clone())
-        }
+        selected
     }
 }
 

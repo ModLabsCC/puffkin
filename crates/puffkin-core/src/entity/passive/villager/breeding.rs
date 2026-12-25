@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 use puffkin_data::entity::{EntityPose, EntityType};
-use rand::RngExt;
 
 use super::data::{BREEDING_FOOD_THRESHOLD, VillagerData, VillagerProfession, VillagerType};
 use crate::entity::Entity;
@@ -93,7 +92,7 @@ impl VillagerEntity {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .type_enum();
         let r#type = breed_type_roll(
-            self.get_random().random::<f64>(),
+            self.get_random().next_f64(),
             biome_type,
             own_type,
             partner_type,

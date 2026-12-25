@@ -6,7 +6,7 @@ use puffkin_data::Block;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::effect::StatusEffect;
 use puffkin_data::entity_variant::{AxolotlVariant, FoxVariant, HorseVariant, RabbitVariant};
-use puffkin_util::random::RandomImpl;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::EntityBase;
 use crate::entity::attributes::{Modifier, ModifierOperation};
@@ -23,6 +23,11 @@ pub(crate) const RANDOM_SPAWN_BONUS_ID: &str = "minecraft:random_spawn_bonus";
 
 pub trait SpawnRuleLevel: BlockAccessor {
     fn world(&self) -> &World;
+
+    /// Vanilla `LevelAccessor.getRandom`.
+    fn random(&self) -> &RandomSource {
+        self.world().random()
+    }
 
     fn get_sky_light_level(&self, pos: &BlockPos) -> u8;
 
@@ -201,10 +206,7 @@ impl MobEntity {
                 .attributes
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let mut rng = world
-                .random
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let random = world.random();
             if let Some(follow_range) = attributes.get_mut(&Attributes::FOLLOW_RANGE.id)
                 && !follow_range
                     .modifiers
@@ -213,11 +215,11 @@ impl MobEntity {
             {
                 follow_range.add_or_replace_permanent_modifier(Modifier {
                     id: RANDOM_SPAWN_BONUS_ID.to_string(),
-                    amount: rng.next_triangular(0.0, 0.114_850_000_000_000_01),
+                    amount: random.next_triangular(0.0, 0.114_850_000_000_000_01),
                     operation: ModifierOperation::MultiplyBase,
                 });
             }
-            rng.next_f32() < 0.05
+            random.next_f32() < 0.05
         };
         self.set_left_handed(left_handed);
     }

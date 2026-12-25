@@ -10,7 +10,6 @@ use puffkin_data::{Block, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 use std::sync::Arc;
 
 const MAX_COOLDOWN: i32 = 20;
@@ -140,8 +139,7 @@ impl<S: Stepping + Send + Sync, M: MoveToTargetPos + Send + Sync> Goal
                 .living_entity
                 .entity
                 .set_velocity(Vector3::new(velocity.x, 0.3, velocity.z));
-            let mut rng = mob.get_random();
-            let mut spread = || (rng.random::<f32>() - 0.5) * 0.08;
+            let spread = || ((f64::from(mob.get_random().next_f32()) - 0.5) * 0.08) as f32;
             world.spawn_item_particle(
                 tweak_pos.0.to_f64() + Vector3::new(0.5, 0.7, 0.5),
                 Vector3::new(spread(), spread(), spread()),
@@ -180,6 +178,10 @@ impl<S: Stepping + Send + Sync, M: MoveToTargetPos + Send + Sync> Goal
                 20,
                 Particle::Poof,
             );
+            // Vanilla sends the particles one by one with a random speed.
+            for _ in 0..20 * 3 {
+                mob.get_random().next_gaussian();
+            }
             if let Some(stepping) = self.stepping.get() {
                 stepping.on_destroy_block(mob, world, tweak_pos);
             } else {

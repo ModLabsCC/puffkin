@@ -8,7 +8,7 @@ use puffkin_data::configured_feature::ConfiguredFeature;
 use puffkin_data::placed_feature::PlacedFeature;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockId, tag};
-use puffkin_util::random::{RandomGenerator, xoroshiro128::Xoroshiro};
+use puffkin_util::random::RandomGenerator;
 use puffkin_world::generation::feature::configured_features::CONFIGURED_FEATURES;
 use puffkin_world::generation::height_limit::HeightLimitView;
 
@@ -31,8 +31,8 @@ impl BlockBehaviour for FungusBlock {
             && args.world.is_in_height_limit(args.position.up().0.y)
     }
 
-    fn is_bonemeal_success(&self, _args: BonemealArgs<'_>) -> bool {
-        f64::from(rand::random::<f32>()) < 0.4
+    fn is_bonemeal_success(&self, args: BonemealArgs<'_>) -> bool {
+        f64::from(args.world.random().next_f32()) < 0.4
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {
@@ -65,7 +65,7 @@ impl BlockBehaviour for FungusBlock {
         }
         let mut cache = WorldGenerationCache::new(args.world.clone(), args.position);
         let (min_y, height) = (cache.bottom_y(), cache.height());
-        let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(rand::random()));
+        let mut random = RandomGenerator::Shared(args.world.random().clone());
         if feature.generate(
             &mut cache,
             &**portal,

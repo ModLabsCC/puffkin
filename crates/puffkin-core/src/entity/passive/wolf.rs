@@ -29,8 +29,9 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::math::sin;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::custom_sound::CustomSound;
 use crate::entity::{
@@ -71,7 +72,7 @@ const WOLF_FLEES: &[Flee] = &[Flee::new(3, TargetMatch::LLAMA_LIKE, 24.0, 1.5, 1
     .confirmed_by(|wolf, threat| {
         is_untamed(wolf)
             && as_llama(threat)
-                .is_some_and(|llama| llama.get_strength() >= wolf.get_random().random_range(0..5))
+                .is_some_and(|llama| llama.get_strength() >= wolf.get_random().next_bounded_i32(5))
     })
     .dropping_target()];
 
@@ -203,9 +204,9 @@ impl WolfEntity {
         WolfSoundVariant::from_id(self.sound_variant.load(Ordering::Relaxed)).unwrap_or_default()
     }
 
-    fn random_sound_variant(&self) -> WolfSoundVariant {
+    fn random_sound_variant(random: &RandomSource) -> WolfSoundVariant {
         let variants = WolfSoundVariant::all();
-        variants[self.get_random().random_range(0..variants.len())]
+        variants[random.next_index(variants.len())]
     }
 
     fn body_armor(&self) -> ItemStack {
@@ -307,7 +308,7 @@ impl Animal for WolfEntity {
             &EntityType::WOLF,
         ));
         if let Some(other) = partner.cast_any().downcast_ref::<Self>() {
-            let parent = if self.get_random().random() {
+            let parent = if self.get_random().next_bool() {
                 self
             } else {
                 other
@@ -323,7 +324,7 @@ impl Animal for WolfEntity {
                 );
                 baby.set_collar_color(color.id());
             }
-            baby.set_sound_variant(self.random_sound_variant());
+            baby.set_sound_variant(Self::random_sound_variant(self.get_random()));
         }
         baby
     }
@@ -382,10 +383,12 @@ impl Mob for WolfEntity {
                 EntitySpawnReason::ChunkGeneration(biome) => biome,
                 _ => world.get_biome(&self.get_entity().block_pos.load()),
             };
+            // Vanilla draws the variant from a list with one element.
+            world.random().skip(1);
             WolfVariant::select_for_biome(biome.registry_id)
         };
         self.set_variant(variant);
-        self.set_sound_variant(self.random_sound_variant());
+        self.set_sound_variant(Self::random_sound_variant(world.random()));
         self.mob_entity.finalize_spawn_base();
         Some(SpawnGroupData::WolfPack(variant))
     }
@@ -407,7 +410,7 @@ impl Mob for WolfEntity {
         let baby = self.is_baby();
         Some(if self.is_angry() {
             sounds.growl_sound(baby)
-        } else if self.get_random().random_range(0..3) == 0 {
+        } else if self.get_random().next_bounded_i32(3) == 0 {
             if self.is_tame() && self.mob_entity.living_entity.health.load() < 20.0 {
                 sounds.whine_sound(baby)
             } else {
@@ -453,16 +456,22 @@ impl Mob for WolfEntity {
             }
         } else if let Wetness::Shaking(anim) = self.wetness.load() {
             if anim == 0.0 {
-                let mut random = self.get_random();
-                let pitch = (random.random::<f32>() - random.random::<f32>()) * 0.2 + 1.0;
+                let random = self.get_random();
+                let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
                 self.play_entity_sound(Sound::EntityWolfShake, self.sound_volume(), pitch);
                 entity.emit_own_game_event(self, GameEvent::EntityAction);
             }
-            self.wetness.store(if anim >= 2.0 {
-                Wetness::Dry
-            } else {
-                Wetness::Shaking(anim + 0.05)
-            });
+            if anim >= 2.0 {
+                self.wetness.store(Wetness::Dry);
+                return;
+            }
+            let anim = anim + 0.05;
+            self.wetness.store(Wetness::Shaking(anim));
+            if anim > 0.4 {
+                // Two coordinates for each splash, which only the client shows
+                let splashes = (sin((anim - 0.4) * std::f32::consts::PI) * 7.0) as i32;
+                self.get_random().skip(2 * splashes.max(0));
+            }
         }
     }
 
@@ -755,7 +764,7 @@ impl Mob for WolfEntity {
             }
         } else if item == &Item::BONE && !self.is_angry() {
             item_stack.decrement_unless_creative(player.gamemode.load(), 1);
-            if self.get_random().random_range(0..3) == 0 && self.approve_taming(player) {
+            if self.get_random().next_bounded_i32(3) == 0 && self.approve_taming(player) {
                 TamableAnimal::tame(self, player.gameprofile.id);
                 self.stop_and_forget_target();
                 self.set_ordered_to_sit(true);

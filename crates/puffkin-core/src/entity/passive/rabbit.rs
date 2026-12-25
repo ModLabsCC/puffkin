@@ -23,7 +23,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::block::blocks::plant::crop::MAX_AGE;
 use crate::entity::ai::behavior::hunting::{self, Hunt};
@@ -142,6 +141,8 @@ impl RabbitEntity {
             jump_delay_ticks: AtomicI32::new(0),
         };
         let mob_arc = Arc::new(rabbit);
+        // The client's `idleAnimationTimeout`
+        mob_arc.get_random().skip(1);
         *mob_arc
             .mob_entity
             .move_control
@@ -230,9 +231,8 @@ impl RabbitEntity {
         );
     }
 
-    fn get_random_rabbit_variant(&self, world: &World, pos: &BlockPos) -> RabbitVariant {
-        let random_val = self.get_random().random_range(0..100);
-        random_rabbit_variant(world.get_biome(pos), random_val)
+    fn get_random_rabbit_variant(world: &World, pos: &BlockPos) -> RabbitVariant {
+        random_rabbit_variant(world.get_biome(pos), world.random().next_bounded_i32(100))
     }
 
     fn wants_more_food(&self) -> bool {
@@ -263,8 +263,8 @@ impl RabbitEntity {
             .jumping
             .store(jump, Ordering::SeqCst);
         if jump {
-            let mut rng = self.get_random();
-            let pitch = (rng.random::<f32>() - rng.random::<f32>()).mul_add(0.2, 1.0) * 0.8;
+            let random = self.get_random();
+            let pitch = ((random.next_f32() - random.next_f32()) * 0.2 + 1.0) * 0.8;
             self.play_entity_sound(Sound::EntityRabbitJump, 1.0, pitch);
         }
     }
@@ -348,11 +348,11 @@ impl Animal for RabbitEntity {
             entity.pos.load(),
             &EntityType::RABBIT,
         ));
-        let mut variant = self.get_random_rabbit_variant(&world, &entity.block_pos.load());
-        let mut rng = self.get_random();
-        if rng.random_range(0..20) != 0 {
+        let mut variant = Self::get_random_rabbit_variant(&world, &entity.block_pos.load());
+        let random = self.get_random();
+        if random.next_bounded_i32(20) != 0 {
             variant = match partner.cast_any().downcast_ref::<Self>() {
-                Some(partner) if rng.random::<bool>() => partner.get_variant(),
+                Some(partner) if random.next_bool() => partner.get_variant(),
                 _ => self.get_variant(),
             };
         }
@@ -380,8 +380,8 @@ impl Mob for RabbitEntity {
 
     fn on_attack(&self, _target: &dyn EntityBase) {
         if self.get_variant() == RabbitVariant::Evil {
-            let mut rng = self.get_random();
-            let pitch = (rng.random::<f32>() - rng.random::<f32>()).mul_add(0.2, 1.0);
+            let random = self.get_random();
+            let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
             self.play_entity_sound(Sound::EntityRabbitAttack, 1.0, pitch);
         }
     }
@@ -394,7 +394,7 @@ impl Mob for RabbitEntity {
 
         let more_carrot_ticks = self.more_carrot_ticks.load(Ordering::Relaxed);
         if more_carrot_ticks > 0 {
-            let ticks = more_carrot_ticks - self.get_random().random_range(0..3);
+            let ticks = more_carrot_ticks - self.get_random().next_bounded_i32(3);
             self.more_carrot_ticks
                 .store(ticks.max(0), Ordering::Relaxed);
         }
@@ -510,7 +510,7 @@ impl Mob for RabbitEntity {
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let mut variant =
-            self.get_random_rabbit_variant(world, &self.get_entity().block_pos.load());
+            Self::get_random_rabbit_variant(world, &self.get_entity().block_pos.load());
         let group_size = match group_data {
             Some(SpawnGroupData::Rabbit {
                 variant: group_variant,

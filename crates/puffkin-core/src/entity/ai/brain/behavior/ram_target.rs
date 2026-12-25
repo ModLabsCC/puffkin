@@ -9,7 +9,6 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use super::super::BrainTick;
 use super::super::memory::walk_target::WalkTarget;
@@ -239,7 +238,7 @@ fn finish_ram_memories(
     get_time_between_rams: fn(&dyn Mob) -> (i32, i32),
 ) {
     let (min, max) = get_time_between_rams(tick.mob);
-    let cooldown = tick.mob.get_random().random_range(min..=max);
+    let cooldown = tick.world.random().next_inbetween_i32(min, max);
     tick.state.set(types::RAM_COOLDOWN_TICKS, cooldown);
     tick.state.erase(types::RAM_TARGET.id());
 }

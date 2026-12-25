@@ -7,7 +7,6 @@ use puffkin_util::identifier::Identifier;
 use puffkin_util::math::block_box::BlockBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::hash_block_pos;
 use puffkin_util::text::TextComponent;
 use puffkin_world::generation::proto_chunk::ProtoChunk;
 use puffkin_world::world::{BlockAccessor, WorldPortalExt};
@@ -37,19 +36,22 @@ use crate::command::node::{CommandExecutor, CommandExecutorResult};
 use crate::world::block_placer::WorldBlockPlacer;
 use puffkin_world::generation::feature::configured_features::CONFIGURED_FEATURES;
 use puffkin_world::generation::feature::placed_features::{Feature, PLACED_FEATURES};
-use puffkin_world::generation::structure::structures::StructureGeneratorContext;
 use puffkin_world::generation::structure::structures::jigsaw::{
     PoolElementStructurePiece, place_pool_element_templates,
 };
 use puffkin_world::generation::structure::structures::jigsaw_placement::{
     DimensionPadding, JigsawPlacement, LiquidSettings, MaxDistance, PoolAliasLookup,
 };
+use puffkin_world::generation::structure::structures::{
+    StructureGeneratorContext, create_chunk_random,
+};
 use puffkin_world::generation::structure::template::BlockPlacer;
 
 use puffkin_util::PermissionLvl;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
-use puffkin_util::random::RandomGenerator;
-use puffkin_util::random::legacy_rand::LegacyRand;
+use puffkin_util::random::{
+    RandomDeriverImpl, RandomGenerator, RandomImpl, legacy_rand::LegacyRand,
+};
 
 const DESCRIPTION: &str = "Places a structure template in the world.";
 const PERMISSION: &str = "minecraft:command.place";
@@ -83,14 +85,6 @@ const CHUNK_DIM: i32 = 16;
 /// Clamps a world Y into valid chunk bounds, placing the surface one block below the target.
 fn ground_y(block_y: i32, chunk_min_y: i32, chunk_height: i32) -> i32 {
     (block_y - 1).clamp(chunk_min_y, chunk_min_y + chunk_height - 1)
-}
-
-/// Vanilla-style chunk-seed derivation used by structure pieces and feature generators.
-const fn chunk_population_seed(cx: i32, cz: i32, world_seed: u64) -> u64 {
-    (cx as i64)
-        .wrapping_mul(341873128712)
-        .wrapping_add((cz as i64).wrapping_mul(132897987541))
-        .wrapping_add(world_seed as i64) as u64
 }
 
 /// Minimal `WorldPortalExt` implementation for synthetic chunk placement.
@@ -185,6 +179,7 @@ impl CommandExecutor for PlaceTemplateExecutor {
             integrity: FloatArgumentType::get(context, "integrity").unwrap_or(1.0),
             seed: IntegerArgumentType::get(context, "seed").map_or(0, i64::from),
             strict: self.strict,
+            world_random: false,
         };
         if !place_structure_template_in_world(context.world(), &template, block_pos, &settings) {
             return Err(TEMPLATE_FAILED.create_without_context());
@@ -217,15 +212,15 @@ impl CommandExecutor for PlaceJigsawExecutor {
         let block_pos = placement_pos(context)?;
 
         let (_piece_count, placer) = {
-            let seed = hash_block_pos(block_pos.0.x, block_pos.0.y, block_pos.0.z) as u64;
-            let random = RandomGenerator::Legacy(LegacyRand::from_seed(seed));
+            let seed = context.world().level_info.load().world_gen_settings.seed;
+            let chunk_pos = block_pos.chunk_position();
             let world_gen = context.world().level.world_gen();
             let settings = NoiseSettings::from_dimension(world_gen.dimension());
             let mut structure_context = StructureGeneratorContext {
-                seed: seed as i64,
-                chunk_x: 0,
-                chunk_z: 0,
-                random,
+                seed,
+                chunk_x: chunk_pos.x,
+                chunk_z: chunk_pos.y,
+                random: create_chunk_random(seed, chunk_pos.x, chunk_pos.y),
                 sea_level: settings.sea_level,
                 min_y: (settings.shape.min_y as i32).max(world_gen.dimension().min_y),
                 height: settings
@@ -311,7 +306,9 @@ impl CommandExecutor for PlaceStructureExecutor {
 
         let block_pos = placement_pos(context)?;
 
-        let seed = hash_block_pos(block_pos.0.x, block_pos.0.y, block_pos.0.z) as u64;
+        let seed = context.world().level_info.load().world_gen_settings.seed;
+        let chunk_pos = block_pos.chunk_position();
+        let mut random = create_chunk_random(seed, chunk_pos.x, chunk_pos.y);
 
         let (_piece_count, placer) = {
             let world_gen = context.world().level.world_gen();
@@ -325,22 +322,32 @@ impl CommandExecutor for PlaceStructureExecutor {
                     .size
                     .ok_or_else(|| STRUCTURE_FAILED.create_without_context())?;
 
-                let mut random = RandomGenerator::Legacy(LegacyRand::from_seed(seed));
+                let min_y = (settings.shape.min_y as i32).max(world_gen.dimension().min_y);
+                let height = settings
+                    .shape
+                    .height
+                    .min(world_gen.dimension().height as u16);
+                // Vanilla starts at the corner of the chunk and draws the aliases for that block.
+                let start_y = structure
+                    .start_height
+                    .map_or(settings.sea_level, |start_height| {
+                        start_height.get(&mut random, min_y as i8, height)
+                    });
+                let mut alias_random = LegacyRand::from_seed(seed as u64)
+                    .next_splitter()
+                    .split_pos(chunk_pos.x << 4, start_y, chunk_pos.y << 4);
                 let pool_alias_lookup =
-                    PoolAliasLookup::from_bindings(structure.pool_aliases, &mut random);
+                    PoolAliasLookup::from_bindings(structure.pool_aliases, &mut alias_random);
 
                 let position = JigsawPlacement::add_pieces(
                     &mut StructureGeneratorContext {
-                        seed: seed as i64,
-                        chunk_x: block_pos.0.x >> 4,
-                        chunk_z: block_pos.0.z >> 4,
+                        seed,
+                        chunk_x: chunk_pos.x,
+                        chunk_z: chunk_pos.y,
                         random,
                         sea_level: settings.sea_level,
-                        min_y: (settings.shape.min_y as i32).max(world_gen.dimension().min_y),
-                        height: settings
-                            .shape
-                            .height
-                            .min(world_gen.dimension().height as u16),
+                        min_y,
+                        height,
                         height_sampler: None,
                         structure_key: Some(key),
                     },
@@ -377,15 +384,13 @@ impl CommandExecutor for PlaceStructureExecutor {
 
                 (piece_count, placer)
             } else {
-                let random = RandomGenerator::Legacy(LegacyRand::from_seed(seed));
-
                 let position = puffkin_world::generation::structure::generate_structure_position(
                     &key,
                     structure,
                     StructureGeneratorContext {
-                        seed: seed as i64,
-                        chunk_x: block_pos.0.x >> 4,
-                        chunk_z: block_pos.0.z >> 4,
+                        seed,
+                        chunk_x: chunk_pos.x,
+                        chunk_z: chunk_pos.y,
                         random,
                         sea_level: settings.sea_level,
                         min_y: (settings.shape.min_y as i32).max(world_gen.dimension().min_y),
@@ -448,8 +453,10 @@ impl CommandExecutor for PlaceStructureExecutor {
                     let start_cz = min_z >> 4;
                     let end_cz = max_z >> 4;
 
-                    for cx in start_cx..=end_cx {
-                        for cz in start_cz..=end_cz {
+                    let mut rng = RandomGenerator::Shared(context.world().random().clone());
+
+                    for cz in start_cz..=end_cz {
+                        for cx in start_cx..=end_cx {
                             let mut chunk = ProtoChunk::new(cx, cz, &world_gen);
                             let chunk_min_y = chunk.bottom_y() as i32;
                             let chunk_height = chunk.height() as i32;
@@ -489,10 +496,6 @@ impl CommandExecutor for PlaceStructureExecutor {
                             let snapshot =
                                 snapshot_blocks(&chunk, cx, cz, chunk_min_y, chunk_height);
 
-                            let mut rng = RandomGenerator::Legacy(LegacyRand::from_seed(
-                                chunk_population_seed(cx, cz, seed),
-                            ));
-
                             for piece in &mut collector.pieces {
                                 if piece
                                     .as_any()
@@ -502,13 +505,7 @@ impl CommandExecutor for PlaceStructureExecutor {
                                     continue;
                                 }
                                 if piece.bounding_box().intersects(&chunk_box) {
-                                    piece.place(
-                                        &mut chunk,
-                                        &reg,
-                                        &mut rng,
-                                        seed as i64,
-                                        &chunk_box,
-                                    );
+                                    piece.place(&mut chunk, &reg, &mut rng, seed, &chunk_box);
                                 }
                             }
 
@@ -616,8 +613,7 @@ impl CommandExecutor for PlaceFeatureExecutor {
         let snapshot = snapshot_blocks(&chunk, cx, cz, chunk_min_y, chunk_height);
 
         let reg = CommandBlockRegistry;
-        let seed = hash_block_pos(block_pos.0.x, block_pos.0.y, block_pos.0.z) as u64;
-        let mut random = RandomGenerator::Legacy(LegacyRand::from_seed(seed));
+        let mut random = RandomGenerator::Shared(context.world().random().clone());
 
         configured.generate(
             &mut chunk,

@@ -11,7 +11,7 @@ use puffkin_util::math::block_box::BlockBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::{Axis, Vector3};
-use puffkin_util::random::{RandomImpl, hash_block_pos, legacy_rand::LegacyRand};
+use puffkin_util::random::{RandomGenerator, RandomImpl, hash_block_pos, legacy_rand::LegacyRand};
 use puffkin_world::generation::structure::template::{
     BlockStateResolver, Palette, PaletteEntry, StructureBlockInfo, StructureTemplate, global_cache,
 };
@@ -359,6 +359,8 @@ pub struct StructurePlacementSettings {
     pub integrity: f32,
     pub seed: i64,
     pub strict: bool,
+    /// Rolls the loot seeds from the random of the world instead of `seed`.
+    pub world_random: bool,
 }
 
 impl Default for StructurePlacementSettings {
@@ -369,12 +371,30 @@ impl Default for StructurePlacementSettings {
             integrity: 1.0,
             seed: 0,
             strict: false,
+            world_random: false,
         }
     }
 }
 
+/// Vanilla `RandomizableContainer`, by the id of the block entity.
+fn is_randomizable_container(id: &str) -> bool {
+    matches!(
+        id.strip_prefix("minecraft:").unwrap_or(id),
+        "barrel"
+            | "chest"
+            | "crafter"
+            | "decorated_pot"
+            | "dispenser"
+            | "dropper"
+            | "hopper"
+            | "shulker_box"
+            | "trapped_chest"
+    )
+}
+
 /// Vanilla `StructureTemplate.placeInWorld`, without entities.
 // TODO: waterlog blocks that replace water.
+#[expect(clippy::too_many_lines)]
 pub fn place_structure_template_in_world(
     world: &Arc<World>,
     template: &StructureTemplate,
@@ -387,6 +407,7 @@ pub fn place_structure_template_in_world(
         integrity,
         seed,
         strict,
+        world_random,
     } = *settings;
     if template.size.x < 1 || template.size.y < 1 || template.size.z < 1 {
         return false;
@@ -399,7 +420,11 @@ pub fn place_structure_template_in_world(
     };
     // Vanilla makes the loot seeds and the integrity rolls from two generators with one seed.
     let seed = create_structure_seed(seed);
-    let mut loot_random = LegacyRand::from_seed(seed);
+    let mut loot_random = if world_random {
+        RandomGenerator::Shared(world.random().clone())
+    } else {
+        RandomGenerator::Legacy(LegacyRand::from_seed(seed))
+    };
     let mut settings_random = LegacyRand::from_seed(if clamped_integrity < 1.0 {
         seed
     } else {
@@ -463,8 +488,12 @@ pub fn place_structure_template_in_world(
             nbt.put_int("x", pos.0.x);
             nbt.put_int("y", pos.0.y);
             nbt.put_int("z", pos.0.z);
-            if nbt.get_string("LootTable").is_some() {
-                nbt.put_long("LootTableSeed", loot_random.next_i64());
+            if nbt.get_string("id").is_some_and(is_randomizable_container) {
+                // Vanilla draws the seed also for a container without a loot table.
+                let loot_seed = loot_random.next_i64();
+                if nbt.get_string("LootTable").is_some() {
+                    nbt.put_long("LootTableSeed", loot_seed);
+                }
             }
             if let Some(block_entity) = block_entity_from_nbt(&nbt) {
                 world.add_block_entity(block_entity);
@@ -1268,6 +1297,7 @@ impl StructureBlockBlockEntity {
                 integrity,
                 seed,
                 strict,
+                world_random: false,
             },
         );
     }

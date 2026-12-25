@@ -29,7 +29,7 @@ impl BlockBehaviour for CoralPlantBlock {
         props.waterlogged = args.replacing.water_source();
         props.to_state_id(args.block)
     }
-    fn placed(&self, args: PlacedArgs<'_>) {
+    fn on_state_placed(&self, args: PlacedArgs<'_>) {
         let props = CoralPlantLikeProperties::from_state_id(args.state_id);
         if !props.waterlogged
             && !scan_for_water(args.world, args.position)

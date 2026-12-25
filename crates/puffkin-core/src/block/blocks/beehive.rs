@@ -29,7 +29,6 @@ use puffkin_data::{Block, BlockId, BlockState, BlockStateId};
 use puffkin_inventory::screen_handler::InventoryPlayer;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::RandomImpl;
 use puffkin_world::world::BlockFlags;
 
 pub struct BeehiveBlock;
@@ -92,12 +91,7 @@ impl BeehiveBlock {
                 continue;
             }
             if mob.get_mob_entity().get_target().is_none() {
-                let idx = world
-                    .random
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .next_bounded_i32(players.len() as i32) as usize;
-                let anger_target = players[idx].clone();
+                let anger_target = players[world.random().next_index(players.len())].clone();
                 mob.set_mob_target(
                     Some(anger_target as Arc<dyn EntityBase>),
                     TargetReason::Angry,
@@ -122,7 +116,7 @@ impl BeehiveBlock {
                         tool: Some(args.item_stack.clone()),
                         ..Default::default()
                     };
-                    crate::world::loot::generate_loot_from_handle(&handle, rand::random(), &params)
+                    crate::world::loot::generate_loot_from_handle(&handle, 0, &params)
                 },
             );
 

@@ -6,7 +6,6 @@ use crate::world::World;
 use puffkin_data::Block;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_util::math::position::BlockPos;
-use rand::{RngExt, rng};
 use std::sync::Arc;
 
 pub struct DestroyEggGoal {
@@ -71,14 +70,13 @@ impl Stepping for DestroyEggGoal {
         if mob.get_entity().is_silent() {
             return;
         }
-        let random = rng().random::<f32>();
         let pos_f64 = block_pos.to_centered_f64();
         world.play_sound_raw(
             Sound::EntityZombieDestroyEgg as u16,
             SoundCategory::Hostile,
             &pos_f64,
             0.5,
-            random.mul_add(0.2, 0.9),
+            0.9 + mob.get_random().next_f32() * 0.2,
         );
     }
 
@@ -86,14 +84,13 @@ impl Stepping for DestroyEggGoal {
         if mob.get_entity().is_silent() {
             return;
         }
-        let random = rng().random::<f32>();
         let pos_f64 = block_pos.to_centered_f64();
         world.play_sound_raw(
             Sound::EntityTurtleEggBreak as u16,
             SoundCategory::Blocks,
             &pos_f64,
             0.7,
-            random.mul_add(0.2, 0.9),
+            0.9 + world.random().next_f32() * 0.2,
         );
     }
 }

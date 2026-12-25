@@ -23,7 +23,6 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::play::CParticle;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::mob::spawn::SpawnRuleLevel;
@@ -42,10 +41,9 @@ use crate::entity::{
     mob::{Mob, MobEntity},
     passive::animal::Animal,
     player::Player,
-    shearable::{Shearable, shear_by_player},
+    shearable::{Shearable, shear_by_player, shearing_loot},
 };
 use crate::item::items::bucket::{create_filled_result, fill_bucket_stack};
-use crate::world::loot::{LootContextParameters, generate_loot_from_handle};
 
 const MUTATE_CHANCE: i32 = 1024;
 const SOUND_VOLUME: f32 = 0.4;
@@ -148,14 +146,14 @@ impl MooshroomEntity {
     fn offspring_variant(&self, mate: &Self) -> MooshroomVariant {
         let variant = self.get_variant();
         let mate_variant = mate.get_variant();
-        let mut rng = self.get_random();
-        if variant == mate_variant && rng.random_range(0..MUTATE_CHANCE) == 0 {
+        let random = self.get_random();
+        if variant == mate_variant && random.next_bounded_i32(MUTATE_CHANCE) == 0 {
             if variant == MooshroomVariant::Brown {
                 MooshroomVariant::Red
             } else {
                 MooshroomVariant::Brown
             }
-        } else if rng.random::<bool>() {
+        } else if random.next_bool() {
             variant
         } else {
             mate_variant
@@ -167,17 +165,17 @@ impl MooshroomEntity {
         let world = entity.world.load();
         let pos = entity.pos.load();
         let y = entity.get_y(0.5);
-        let mut rng = self.get_random();
+        // Vanilla clients pick the offsets themselves.
         for _ in 0..count {
             let packet = CParticle::new(
                 false,
                 false,
                 Vector3::new(
-                    pos.x + rng.random::<f64>() / 2.0,
+                    pos.x + rand::random::<f64>() / 2.0,
                     y,
-                    pos.z + rng.random::<f64>() / 2.0,
+                    pos.z + rand::random::<f64>() / 2.0,
                 ),
-                Vector3::new(0.0, (rng.random::<f64>() / 5.0) as f32, 0.0),
+                Vector3::new(0.0, (rand::random::<f64>() / 5.0) as f32, 0.0),
                 1.0,
                 0,
                 VarInt(i32::from(particle.to_id())),
@@ -249,19 +247,8 @@ impl Shearable for MooshroomEntity {
                     1,
                     Particle::Explosion,
                 );
-                let Some(table) = world.get_loot_table(SHEAR_MOOSHROOM_LOOT_TABLE) else {
-                    return;
-                };
-                let params = LootContextParameters {
-                    world: Some(&world),
-                    position: Some(pos),
-                    this_entity: Some(self),
-                    tool: Some(tool.clone()),
-                    ..Default::default()
-                };
                 let drop_pos = Vector3::new(pos.x, entity.get_y(1.0), pos.z);
-                for stack in generate_loot_from_handle(&table, self.get_random().random(), &params)
-                {
+                for stack in shearing_loot(self, SHEAR_MOOSHROOM_LOOT_TABLE, tool) {
                     for _ in 0..stack.item_count {
                         let item_entity = ItemEntity::new(
                             Entity::new(world.clone(), drop_pos, &EntityType::ITEM),

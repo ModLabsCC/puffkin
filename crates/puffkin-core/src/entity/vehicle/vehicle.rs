@@ -210,12 +210,10 @@ impl VehicleEntity {
         if entity_drops {
             let resource_name = self.entity.entity_type.resource_name;
             let key = format!("minecraft:entities/{resource_name}");
-            if let Some(loot_table) = puffkin_data::loot_table::get_loot_table(&key) {
+            if let Some(loot_table) = world.get_loot_table(&key) {
                 let pos = self.entity.block_pos.load();
-                let seed: i64 = rand::random();
-                for stack in crate::world::loot::generate_loot_with_context(
-                    loot_table,
-                    seed,
+                for stack in loot_table.generate_loot_with_context(
+                    0,
                     &crate::world::loot::LootContextParameters {
                         world: Some(&world),
                         ..Default::default()

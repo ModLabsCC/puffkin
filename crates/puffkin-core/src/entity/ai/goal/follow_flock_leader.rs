@@ -1,5 +1,3 @@
-use rand::RngExt;
-
 use super::{Goal, to_goal_ticks};
 use crate::entity::mob::Mob;
 
@@ -12,19 +10,19 @@ pub struct FollowFlockLeaderGoal {
     next_start_tick: i32,
 }
 
-impl Default for FollowFlockLeaderGoal {
-    fn default() -> Self {
+impl FollowFlockLeaderGoal {
+    #[must_use]
+    pub fn new(mob: &dyn Mob) -> Self {
         Self {
             time_to_recalc_path: 0,
-            next_start_tick: Self::next_start_tick(),
+            next_start_tick: Self::next_start_tick(mob),
         }
     }
-}
 
-impl FollowFlockLeaderGoal {
-    fn next_start_tick() -> i32 {
+    fn next_start_tick(mob: &dyn Mob) -> i32 {
         to_goal_ticks(
-            INTERVAL_TICKS + rand::rng().random_range(0..INTERVAL_TICKS) % START_TICK_VARIATION,
+            INTERVAL_TICKS
+                + mob.get_random().next_bounded_i32(INTERVAL_TICKS) % START_TICK_VARIATION,
         )
     }
 }
@@ -44,7 +42,7 @@ impl Goal for FollowFlockLeaderGoal {
             self.next_start_tick -= 1;
             return false;
         }
-        self.next_start_tick = Self::next_start_tick();
+        self.next_start_tick = Self::next_start_tick(mob);
         let neighbors: Vec<_> = fish
             .school_neighbors()
             .into_iter()

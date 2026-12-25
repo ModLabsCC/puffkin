@@ -5,7 +5,7 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::world::WorldEvent;
 use puffkin_util::math::position::BlockPos;
-use rand::{Rng, RngExt};
+use puffkin_util::random::RandomSource;
 
 use super::super::super::BrainTick;
 use super::super::super::memory::position_tracker::{BlockPosTracker, PositionTracker};
@@ -58,7 +58,7 @@ impl UseBonemeal {
                 }
             }
         }
-        reservoir_pick(&candidates, &mut tick.mob.get_random())
+        reservoir_pick(&candidates, tick.world.random())
     }
 
     fn set_current_crop_as_target(&self, tick: &mut BrainTick<'_>) {
@@ -174,11 +174,10 @@ fn valid_pos(block_pos: BlockPos, world: &World) -> bool {
     is_crop_block(block) && !is_max_age(block, state.id)
 }
 
-fn reservoir_pick<T: Copy>(candidates: &[T], random: &mut impl Rng) -> Option<T> {
+fn reservoir_pick<T: Copy>(candidates: &[T], random: &RandomSource) -> Option<T> {
     let mut result = None;
     for (index, candidate) in candidates.iter().enumerate() {
-        let count = index + 1;
-        if random.random_range(0..count) == 0 {
+        if random.next_index(index + 1) == 0 {
             result = Some(*candidate);
         }
     }
@@ -187,15 +186,13 @@ fn reservoir_pick<T: Copy>(candidates: &[T], random: &mut impl Rng) -> Option<T>
 
 #[cfg(test)]
 mod tests {
-    use rand::{SeedableRng, rngs::StdRng};
-
     use super::*;
 
     #[test]
     fn a_single_candidate_is_always_picked() {
         for seed in 0..16 {
-            let mut random = StdRng::seed_from_u64(seed);
-            assert_eq!(reservoir_pick(&[7u8], &mut random), Some(7));
+            let random = RandomSource::from_seed(seed);
+            assert_eq!(reservoir_pick(&[7u8], &random), Some(7));
         }
     }
 
@@ -204,8 +201,8 @@ mod tests {
         let candidates = [1u8, 2, 3];
         let mut seen = [false; 3];
         for seed in 0..64 {
-            let mut random = StdRng::seed_from_u64(seed);
-            if let Some(picked) = reservoir_pick(&candidates, &mut random) {
+            let random = RandomSource::from_seed(seed);
+            if let Some(picked) = reservoir_pick(&candidates, &random) {
                 seen[usize::from(picked - 1)] = true;
             }
         }

@@ -6,12 +6,32 @@ use puffkin_util::{
     Difficulty,
     identifier::Identifier,
     math::{position::BlockPos, vector3::Vector3},
+    random::RandomSource,
 };
 
 use crate::{
     entity::{EntityBase, mob::equipment::get_equipment_slot_for_item},
     world::{World, loot::LootContextParameters},
 };
+
+/// Vanilla `WeightedList.getRandom`: a list without weight draws nothing.
+pub(super) fn choose_weighted<'a, T>(
+    entries: &'a [T],
+    weight: impl Fn(&T) -> i32,
+    random: &RandomSource,
+) -> Option<&'a T> {
+    let total = entries
+        .iter()
+        .try_fold(0i32, |total, entry| total.checked_add(weight(entry)))?;
+    if total == 0 {
+        return None;
+    }
+    let mut selection = random.next_bounded_i32(total);
+    entries.iter().find(|&entry| {
+        selection -= weight(entry);
+        selection < 0
+    })
+}
 
 pub(super) fn load_spawner_entity(
     ty: &'static EntityType,
@@ -202,7 +222,7 @@ impl EquipmentTable {
             return;
         };
         let items = table.generate_loot_with_context(
-            rand::random(),
+            0,
             &LootContextParameters {
                 world: Some(world),
                 this_entity: Some(entity),

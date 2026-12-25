@@ -1,5 +1,3 @@
-use std::f64::consts::FRAC_PI_2;
-
 use puffkin_util::math::position::BlockPos;
 
 use super::super::OneShot;
@@ -7,7 +5,7 @@ use super::release_poi::release_poi;
 use crate::entity::ai::brain::memory::{
     GlobalPos, MemoryModuleType, MemoryStatus, types, walk_target::WalkTarget,
 };
-use crate::entity::ai::util::default_random_pos;
+use crate::entity::ai::util::{default_random_pos, random_pos::HALF_PI};
 
 const MAX_TRIES: i32 = 1000;
 
@@ -55,7 +53,7 @@ pub fn create(
                             15,
                             7,
                             target_pos.pos.to_f64(),
-                            FRAC_PI_2,
+                            HALF_PI,
                             Some(&*tick.state),
                         );
                         tries += 1;

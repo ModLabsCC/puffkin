@@ -167,7 +167,7 @@ impl InsideBlockEffects {
     }
 }
 
-fn is_alive(entity: &dyn EntityBase) -> bool {
+pub(super) fn is_alive(entity: &dyn EntityBase) -> bool {
     entity.get_living_entity().map_or_else(
         || entity.get_entity().is_alive(),
         super::living::LivingEntity::is_alive,

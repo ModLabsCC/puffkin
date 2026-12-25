@@ -18,10 +18,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_protocol::codec::optional_int::OptionalInt;
-use puffkin_util::{
-    math::vector3::Vector3,
-    random::{RandomGenerator, RandomImpl, get_seed, xoroshiro128::Xoroshiro},
-};
+use puffkin_util::math::vector3::Vector3;
 use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 use std::sync::{
     Arc, RwLock,
@@ -62,7 +59,7 @@ impl FireworkRocketEntity {
     /// A rocket that flies up by itself.
     #[must_use]
     pub fn new_with_stack(entity: Entity, stack: ItemStack) -> Self {
-        let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
+        let random = &entity.random;
         let flight_count = 1 + stack
             .get_data_component::<FireworksImpl>()
             .map_or(0, |fireworks| fireworks.flight_duration);

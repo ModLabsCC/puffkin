@@ -6,7 +6,6 @@ use puffkin_data::sound::Sound;
 use puffkin_data::sound::SoundCategory;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::{RngExt, rng};
 
 use crate::block::registry::BlockActionResult;
 use crate::entity::player::Player;
@@ -62,7 +61,8 @@ impl ItemBehaviour for FireChargeItem {
             block,
             fire_pos,
             |pos| {
-                let pitch = (rng().random::<f32>() - rng().random::<f32>()).mul_add(0.2, 1.0);
+                let random = world.random();
+                let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
                 world.play_sound_fine(
                     Sound::ItemFirechargeUse,
                     SoundCategory::Blocks,

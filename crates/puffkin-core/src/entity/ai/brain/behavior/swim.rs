@@ -1,7 +1,5 @@
 use std::sync::atomic::Ordering::Relaxed;
 
-use rand::RngExt;
-
 use super::super::BrainTick;
 use super::super::memory::{MemoryModuleId, MemoryStatus};
 use super::timed::Behavior;
@@ -42,7 +40,7 @@ impl Behavior for Swim {
     }
 
     fn tick(&mut self, tick: &mut BrainTick<'_>) {
-        if tick.mob.get_random().random::<f32>() < self.chance {
+        if tick.mob.get_random().next_f32() < self.chance {
             tick.mob
                 .get_mob_entity()
                 .jump_control

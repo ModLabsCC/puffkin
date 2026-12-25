@@ -8,7 +8,6 @@ use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::lighting::LightEngine;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::block::{
     BlockBehaviour, BlockMetadata, GetStateForNeighborUpdateArgs, OnPlaceArgs, RandomTickArgs,
@@ -136,11 +135,11 @@ impl SpreadingSnowyBlock {
         if !Self::can_stay_alive(state, world, pos) {
             world.set_block_state(pos, base_block.default_state.id, BlockFlags::NOTIFY_ALL);
         } else if world.get_max_local_raw_brightness(&pos.up()) >= 9 {
-            let mut rng = rand::rng();
+            let random = world.random();
             for _ in 0..4 {
-                let dx = rng.random_range(0..3) - 1;
-                let dy = rng.random_range(0..5) - 3;
-                let dz = rng.random_range(0..3) - 1;
+                let dx = random.next_bounded_i32(3) - 1;
+                let dy = random.next_bounded_i32(5) - 3;
+                let dz = random.next_bounded_i32(3) - 1;
                 let test_pos = pos.add(dx, dy, dz);
                 if !world.is_loaded(&test_pos) {
                     continue;

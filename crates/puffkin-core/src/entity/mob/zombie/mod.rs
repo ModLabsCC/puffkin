@@ -35,7 +35,7 @@ use puffkin_data::world::WorldEvent;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::Difficulty;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use uuid::Uuid;
@@ -258,19 +258,19 @@ impl ZombieEntityBase {
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let mut rng = mob.get_random();
+        let random = world.random();
         let group_data = mob.finalize_spawn_super(group_data);
         let difficulty = self.difficulty_here(world);
         let difficulty_modifier = difficulty.special_multiplier;
         if reason != EntitySpawnReason::Conversion {
             self.mob_entity.set_can_pick_up_loot(
-                rng.random::<f32>() < MobEntity::MAX_PICKUP_LOOT_CHANCE * difficulty_modifier,
+                random.next_f32() < MobEntity::MAX_PICKUP_LOOT_CHANCE * difficulty_modifier,
             );
         }
 
         let group_data = group_data.or_else(|| {
             Some(SpawnGroupData::Zombie {
-                is_baby: rng.random::<f32>() < BABY_CHANCE,
+                is_baby: random.next_f32() < BABY_CHANCE,
                 can_spawn_jockey: true,
             })
         });
@@ -282,29 +282,29 @@ impl ZombieEntityBase {
             if is_baby {
                 self.set_baby(true);
                 if can_spawn_jockey {
-                    self.roll_chicken_jockey(mob, world);
+                    self.roll_chicken_jockey(world);
                 }
             }
             self.set_can_break_doors(
-                rng.random::<f32>() < difficulty_modifier * BREAK_DOOR_CHANCE,
+                random.next_f32() < difficulty_modifier * BREAK_DOOR_CHANCE,
                 mob,
             );
             if reason != EntitySpawnReason::Conversion {
-                mob.populate_default_equipment_slots(world, &difficulty);
-                mob.populate_default_equipment_enchantments(&difficulty);
+                mob.populate_default_equipment_slots(random, &difficulty);
+                mob.populate_default_equipment_enchantments(random, &difficulty);
             }
         }
 
-        super::equipment::roll_halloween_head(&self.mob_entity, &mut rng);
+        super::equipment::roll_halloween_head(&self.mob_entity, random);
 
         self.handle_attributes(mob, difficulty_modifier, reason);
         group_data
     }
 
-    fn roll_chicken_jockey(&self, mob: &dyn Mob, world: &Arc<World>) {
-        let mut rng = mob.get_random();
+    fn roll_chicken_jockey(&self, world: &Arc<World>) {
+        let random = world.random();
         let entity = &self.mob_entity.living_entity.entity;
-        let ride_nearby_chicken = rng.random::<f32>() < CHICKEN_JOCKEY_CHANCE;
+        let ride_nearby_chicken = random.next_f32() < CHICKEN_JOCKEY_CHANCE;
         if ride_nearby_chicken {
             let area = entity.bounding_box.load().expand(5.0, 3.0, 5.0);
             let chicken = world
@@ -320,7 +320,7 @@ impl ZombieEntityBase {
                 set_chicken_jockey(chicken.as_ref());
                 self.mob_entity.set_pending_vehicle(chicken);
             }
-        } else if rng.random::<f32>() < CHICKEN_JOCKEY_CHANCE {
+        } else if random.next_f32() < CHICKEN_JOCKEY_CHANCE {
             let chicken = from_type(
                 &EntityType::CHICKEN,
                 entity.pos.load(),
@@ -341,16 +341,16 @@ impl ZombieEntityBase {
         difficulty_modifier: f32,
         reason: EntitySpawnReason,
     ) {
-        let mut rng = mob.get_random();
+        let random = mob.get_random();
         let living = &self.mob_entity.living_entity;
         let reinforcements_chance = if mob.get_entity().entity_type == &EntityType::ZOMBIFIED_PIGLIN
         {
             0.0
         } else {
-            rng.random::<f64>() * f64::from(0.1f32)
+            random.next_f64() * f64::from(0.1f32)
         };
         living.set_attribute_base(&Attributes::SPAWN_REINFORCEMENTS, reinforcements_chance);
-        let knockback_bonus = rng.random::<f64>() * f64::from(0.05f32);
+        let knockback_bonus = random.next_f64() * f64::from(0.05f32);
         living.update_attribute(&Attributes::KNOCKBACK_RESISTANCE, |attribute| {
             attribute.add_or_replace_permanent_modifier(Modifier {
                 id: RANDOM_SPAWN_BONUS_ID.to_string(),
@@ -358,7 +358,7 @@ impl ZombieEntityBase {
                 operation: ModifierOperation::Add,
             });
         });
-        let follow_range_modifier = rng.random::<f64>() * 1.5 * f64::from(difficulty_modifier);
+        let follow_range_modifier = random.next_f64() * 1.5 * f64::from(difficulty_modifier);
         if follow_range_modifier > 1.0 {
             living.update_attribute(&Attributes::FOLLOW_RANGE, |attribute| {
                 attribute.add_or_replace_permanent_modifier(Modifier {
@@ -369,8 +369,8 @@ impl ZombieEntityBase {
             });
         }
 
-        if rng.random::<f32>() < difficulty_modifier * ZOMBIE_LEADER_CHANCE {
-            let reinforcement_bonus = rng.random::<f64>() * 0.25 + 0.5;
+        if random.next_f32() < difficulty_modifier * ZOMBIE_LEADER_CHANCE {
+            let reinforcement_bonus = random.next_f64() * 0.25 + 0.5;
             living.update_attribute(&Attributes::SPAWN_REINFORCEMENTS, |attribute| {
                 attribute.add_or_replace_permanent_modifier(Modifier {
                     id: LEADER_ZOMBIE_BONUS_ID.to_string(),
@@ -378,7 +378,7 @@ impl ZombieEntityBase {
                     operation: ModifierOperation::Add,
                 });
             });
-            let health_bonus = rng.random::<f64>() * 3.0 + 1.0;
+            let health_bonus = random.next_f64() * 3.0 + 1.0;
             living.update_attribute(&Attributes::MAX_HEALTH, |attribute| {
                 attribute.add_or_replace_permanent_modifier(Modifier {
                     id: LEADER_ZOMBIE_BONUS_ID.to_string(),
@@ -470,8 +470,8 @@ impl ZombieEntityBase {
         }) else {
             return;
         };
-        let mut rng = mob.get_random();
-        if f64::from(rng.random::<f32>())
+        let random = mob.get_random();
+        if f64::from(random.next_f32())
             >= self
                 .mob_entity
                 .living_entity
@@ -488,9 +488,9 @@ impl ZombieEntityBase {
             return;
         };
         let can_spawn_in_liquids = entity_type == &EntityType::DROWNED;
-        let mut offset = || {
-            rng.random_range(REINFORCEMENT_RANGE_MIN..=REINFORCEMENT_RANGE_MAX)
-                * rng.random_range(-1..=1)
+        let offset = || {
+            random.next_inbetween_i32(REINFORCEMENT_RANGE_MIN, REINFORCEMENT_RANGE_MAX)
+                * random.next_inbetween_i32(-1, 1)
         };
         for _ in 0..REINFORCEMENT_ATTEMPTS {
             let spawn_pos = BlockPos::new(
@@ -576,9 +576,7 @@ impl ZombieEntityBase {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&EquipmentSlot::MAIN_HAND)
             .is_empty();
-        if main_hand_empty
-            && entity.is_on_fire()
-            && mob.get_random().random::<f32>() < difficulty * 0.3
+        if main_hand_empty && entity.is_on_fire() && mob.get_random().next_f32() < difficulty * 0.3
         {
             target.set_on_fire_for((2 * difficulty as i32) as f32);
         }
@@ -596,7 +594,7 @@ impl ZombieEntityBase {
         let Some(villager) = killed.cast_any().downcast_ref::<VillagerEntity>() else {
             return true;
         };
-        if difficulty != Difficulty::Hard && mob.get_random().random::<bool>() {
+        if difficulty != Difficulty::Hard && mob.get_random().next_bool() {
             return true;
         }
         convert_villager_to_zombie_villager(entity, &world, villager).is_none()
@@ -607,7 +605,8 @@ impl ZombieEntityBase {
         let difficulty_modifier =
             RegionalDifficulty::at(&world, offspring.get_entity().pos.load()).special_multiplier;
         offspring.get_mob_entity().set_can_pick_up_loot(
-            rand::random::<f32>() < MobEntity::MAX_PICKUP_LOOT_CHANCE * difficulty_modifier,
+            self.mob_entity.living_entity.entity.random.next_f32()
+                < MobEntity::MAX_PICKUP_LOOT_CHANCE * difficulty_modifier,
         );
     }
 
@@ -712,65 +711,23 @@ impl Mob for ZombieEntityBase {
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        random: &RandomSource,
         difficulty: &RegionalDifficulty,
     ) {
-        // Default armor slots (super.populateDefaultEquipmentSlots)
-        if rand::random::<f32>()
-            < MobEntity::MAX_WEARING_ARMOR_CHANCE * difficulty.special_multiplier
-        {
-            let mut armor_type = rand::random_range(0..3);
-            for _ in 1..=3 {
-                if rand::random::<f32>() < MobEntity::WEARING_ARMOR_UPGRADE_MATERIAL_CHANCE {
-                    armor_type += 1;
-                }
-            }
-
-            let partial_chance = if difficulty.base_difficulty == Difficulty::Hard {
-                0.1f32
-            } else {
-                0.25f32
-            };
-
-            let living = &self.mob_entity.living_entity;
-            let mut equipment = living
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let mut first = true;
-
-            for slot in &MobEntity::EQUIPMENT_POPULATION_ORDER {
-                let current = equipment.get(slot);
-                if !first && rand::random::<f32>() < partial_chance {
-                    break;
-                }
-                first = false;
-                if current.is_empty()
-                    && let Some(item) = MobEntity::get_equipment_for_slot(slot, armor_type)
-                {
-                    equipment.put(slot, ItemStack::new(1, item));
-                }
-            }
-        }
-
+        super::equipment::populate_default_armor(&self.mob_entity, random, difficulty);
         let weapon_chance = if difficulty.base_difficulty == Difficulty::Hard {
-            0.05f32
+            0.05
         } else {
-            0.01f32
+            0.01
         };
-        if rand::random::<f32>() < weapon_chance {
-            let r = rand::random_range(0..6);
-            let weapon_item = match r {
+        if random.next_f32() < weapon_chance {
+            let weapon = match random.next_bounded_i32(6) {
                 0 => &Item::IRON_SWORD,
                 1 => &Item::IRON_SPEAR,
                 _ => &Item::IRON_SHOVEL,
             };
-            let living = &self.mob_entity.living_entity;
-            let mut equipment = living
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            equipment.put(&EquipmentSlot::MAIN_HAND, ItemStack::new(1, weapon_item));
+            self.mob_entity
+                .set_item_slot(&EquipmentSlot::MAIN_HAND, ItemStack::new(1, weapon));
         }
     }
 

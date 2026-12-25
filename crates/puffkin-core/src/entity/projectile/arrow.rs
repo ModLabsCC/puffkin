@@ -369,18 +369,12 @@ impl ArrowEntity {
     }
 
     pub fn set_velocity(&self, x: f64, y: f64, z: f64, power: f64, uncertainty: f64) {
-        fn next_triangular(mode: f64, deviation: f64) -> f64 {
-            deviation.mul_add(rand::random::<f64>() - rand::random::<f64>(), mode)
-        }
-
-        let velocity = Vector3::new(x, y, z)
-            .normalize()
-            .add_raw(
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-                next_triangular(0.0, 0.017_227_5 * uncertainty),
-            )
-            .multiply(power, power, power);
+        let velocity = super::movement_to_shoot(
+            &self.entity.random,
+            Vector3::new(x, y, z),
+            power,
+            uncertainty,
+        );
 
         self.entity.velocity.store(velocity);
         let len = velocity.horizontal_length();
@@ -422,11 +416,8 @@ impl ArrowEntity {
     }
 
     pub fn set_base_damage_from_mob(&self, power: f64, difficulty_id: i32) {
-        fn next_triangular(mode: f64, deviation: f64) -> f64 {
-            deviation.mul_add(rand::random::<f64>() - rand::random::<f64>(), mode)
-        }
         let diff_factor = f64::from(difficulty_id) * 0.11;
-        let base = power * 2.0 + next_triangular(diff_factor, 0.57425);
+        let base = power * 2.0 + self.entity.random.next_triangular(diff_factor, 0.57425);
         self.set_base_damage(base);
     }
 
@@ -920,7 +911,7 @@ impl ArrowEntity {
         }
 
         if self.is_critical.load(Ordering::Relaxed) {
-            let bonus = rand::random_range(0..damage / 2 + 2);
+            let bonus = entity.random.next_bounded_i32(damage / 2 + 2);
             damage = damage.saturating_add(bonus);
         }
 
@@ -979,7 +970,7 @@ impl ArrowEntity {
             self.play_entity_sound(
                 self.get_sound_event(),
                 1.0,
-                abstract_arrow::hit_sound_pitch(),
+                abstract_arrow::hit_sound_pitch(&entity.random),
             );
             if pierce == 0 {
                 entity.remove();

@@ -7,7 +7,7 @@ use puffkin_data::BlockState;
 use puffkin_data::{entity::EntityType, item::Item};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -42,7 +42,7 @@ enum SheepColorProvider {
     CommonColors(DyeColor),
 }
 
-type SheepColorSpawnConfiguration = [(SheepColorProvider, u32); 5];
+type SheepColorSpawnConfiguration = [(SheepColorProvider, i32); 5];
 
 const TEMPERATE_SPAWN_CONFIGURATION: SheepColorSpawnConfiguration = [
     (SheepColorProvider::Single(DyeColor::Black), 5),
@@ -65,9 +65,9 @@ const COLD_SPAWN_CONFIGURATION: SheepColorSpawnConfiguration = [
     (SheepColorProvider::Single(DyeColor::Brown), 3),
     (SheepColorProvider::CommonColors(DyeColor::Black), 82),
 ];
-const COMMON_COLOR_WEIGHT: u32 = 499;
+const COMMON_COLOR_WEIGHT: i32 = 499;
 
-const PINK_WEIGHT: u32 = 1;
+const PINK_WEIGHT: i32 = 1;
 
 pub struct SheepEntity {
     pub mob_entity: MobEntity,
@@ -142,7 +142,7 @@ impl SheepEntity {
         self.set_packed_and_sync(byte);
     }
 
-    fn get_random_sheep_color(&self, biome: &Biome) -> DyeColor {
+    fn get_random_sheep_color(biome: &Biome, random: &RandomSource) -> DyeColor {
         let configuration =
             if biome.has_tag(&WorldgenBiome::MINECRAFT_SPAWNS_WARM_VARIANT_FARM_ANIMALS) {
                 WARM_SPAWN_CONFIGURATION
@@ -151,21 +151,20 @@ impl SheepEntity {
             } else {
                 TEMPERATE_SPAWN_CONFIGURATION
             };
-        let mut rng = self.get_random();
         let mut roll =
-            rng.random_range(0..configuration.iter().map(|(_, weight)| weight).sum::<u32>());
+            random.next_bounded_i32(configuration.iter().map(|(_, weight)| weight).sum::<i32>());
         let provider = configuration
             .iter()
             .find(|(_, weight)| {
-                let hit = roll < *weight;
-                roll = roll.saturating_sub(*weight);
-                hit
+                roll -= *weight;
+                roll < 0
             })
             .map_or(configuration[0].0, |(provider, _)| *provider);
         match provider {
             SheepColorProvider::Single(color) => color,
             SheepColorProvider::CommonColors(color) => {
-                if rng.random_range(0..COMMON_COLOR_WEIGHT + PINK_WEIGHT) < COMMON_COLOR_WEIGHT {
+                if random.next_bounded_i32(COMMON_COLOR_WEIGHT + PINK_WEIGHT) < COMMON_COLOR_WEIGHT
+                {
                     color
                 } else {
                     DyeColor::Pink
@@ -210,8 +209,9 @@ impl Shearable for SheepEntity {
                 tool: Some(tool.clone()),
                 ..Default::default()
             };
-            let mut rng = self.get_random();
-            for stack in generate_loot_from_handle(&table, rng.random(), &params) {
+            let random = self.get_random();
+            // The loot table has its own random sequence.
+            for stack in generate_loot_from_handle(&table, 0, &params) {
                 for _ in 0..stack.item_count {
                     let item_entity = ItemEntity::new(
                         Entity::new(world.clone(), pos.add_raw(0.0, 1.0, 0.0), &EntityType::ITEM),
@@ -219,9 +219,9 @@ impl Shearable for SheepEntity {
                     );
                     let velocity = &item_entity.get_entity().velocity;
                     velocity.store(velocity.load().add_raw(
-                        f64::from((rng.random::<f32>() - rng.random::<f32>()) * 0.1),
-                        f64::from(rng.random::<f32>() * 0.05),
-                        f64::from((rng.random::<f32>() - rng.random::<f32>()) * 0.1),
+                        f64::from((random.next_f32() - random.next_f32()) * 0.1),
+                        f64::from(random.next_f32() * 0.05),
+                        f64::from((random.next_f32() - random.next_f32()) * 0.1),
                     ));
                     world.spawn_entity(Arc::new(item_entity));
                 }
@@ -356,7 +356,7 @@ impl Mob for SheepEntity {
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let biome = world.get_biome(&self.get_entity().block_pos.load());
-        self.set_color(self.get_random_sheep_color(biome).id());
+        self.set_color(Self::get_random_sheep_color(biome, world.random()).id());
         self.finalize_spawn_super(group_data)
     }
 

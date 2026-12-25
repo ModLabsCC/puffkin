@@ -25,7 +25,6 @@ use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 #[puffkin_block("minecraft:big_dripleaf")]
 pub struct BigDripleafBlock;
@@ -62,7 +61,7 @@ impl BigDripleafBlock {
         stem_bottom_pos: &BlockPos,
         facing: HorizontalFacing,
     ) {
-        let desired_height = rand::rng().random_range(2..=5);
+        let desired_height = world.random().next_inbetween_i32(2, 5);
         let mut pos = *stem_bottom_pos;
         let mut height = 0;
 
@@ -267,7 +266,7 @@ fn set_tilt(state_id: BlockStateId, world: &Arc<World>, pos: &BlockPos, new_tilt
 }
 
 fn play_tilt_sound(world: &Arc<World>, pos: &BlockPos, tilt_sound: Sound) {
-    let pitch = rand::rng().random_range(0.8f32..1.2f32);
+    let pitch = world.random().next_inbetween_f32(0.8, 1.2);
     let v = pos.as_vector3();
     let position = Vector3::new(v.x as f64, v.y as f64, v.z as f64);
     world.play_sound_fine(tilt_sound, SoundCategory::Blocks, &position, 1f32, pitch);

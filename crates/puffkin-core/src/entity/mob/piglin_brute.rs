@@ -12,6 +12,7 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -85,13 +86,13 @@ impl Mob for PiglinBruteEntity {
                 .with_brain(self, |brain| brain.set(types::HOME, home));
         }
         let difficulty = RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world, &difficulty);
+        self.populate_default_equipment_slots(world.random(), &difficulty);
         self.finalize_spawn_super(group_data)
     }
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        _random: &RandomSource,
         _difficulty: &RegionalDifficulty,
     ) {
         self.mob_entity.set_item_slot(

@@ -96,7 +96,7 @@ impl BlockBehaviour for CoralFanBlock {
         BlockStateId::AIR
     }
 
-    fn placed(&self, args: PlacedArgs<'_>) {
+    fn on_state_placed(&self, args: PlacedArgs<'_>) {
         if !is_waterlogged(args.block, args.state_id)
             && !scan_for_water(args.world, args.position)
             && !is_dead_coral(args.block)

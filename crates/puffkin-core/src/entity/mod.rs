@@ -66,6 +66,7 @@ use puffkin_util::math::{
     vector3::Vector3,
     wrap_degrees,
 };
+use puffkin_util::random::RandomSource;
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::hover::HoverEvent;
 use puffkin_util::version::JavaMinecraftVersion;
@@ -176,9 +177,9 @@ const FAST_LAVA_PUSH_SPEED: f64 = 0.007;
 const LAVA_PUSH_SPEED: f64 = 0.002_333_333;
 
 /// Speed range of `moveTowardsClosestSpace`.
-const PUSH_OUT_MIN_SPEED: f64 = 0.1;
-const PUSH_OUT_RANDOM_SPEED: f64 = 0.2;
-pub(crate) const MAX_PUSH_OUT_SPEED: f64 = PUSH_OUT_MIN_SPEED + PUSH_OUT_RANDOM_SPEED;
+const PUSH_OUT_MIN_SPEED: f32 = 0.1;
+const PUSH_OUT_RANDOM_SPEED: f32 = 0.2;
+pub(crate) const MAX_PUSH_OUT_SPEED: f64 = (PUSH_OUT_MIN_SPEED + PUSH_OUT_RANDOM_SPEED) as f64;
 
 #[must_use]
 pub(crate) const fn lava_push_speed(fast_lava: bool) -> f64 {
@@ -1058,8 +1059,9 @@ pub trait EntityBase: Send + Sync + std::any::Any {
 
     /// The base `Entity.playSwimSound`.
     fn play_default_swim_sound(&self, volume: f32) {
+        let random = &self.get_entity().random;
+        let pitch = 1.0 + (random.next_f32() - random.next_f32()) * 0.4;
         if let Some(sound) = self.get_swim_sound() {
-            let pitch = (rand::random::<f32>() - rand::random::<f32>()).mul_add(0.4, 1.0);
             self.play_entity_sound(sound, volume, pitch);
         }
     }
@@ -1128,7 +1130,8 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         }
         entity.extinguish_sound_cooldown.store(COOLDOWN, Relaxed);
         if !entity.is_silent() {
-            let pitch = (rand::random::<f32>() - rand::random::<f32>()).mul_add(0.4, 1.6);
+            let random = &entity.random;
+            let pitch = 1.6 + (random.next_f32() - random.next_f32()) * 0.4;
             entity.world.load().play_sound_fine(
                 Sound::EntityGenericExtinguishFire,
                 self.sound_source(),
@@ -1157,7 +1160,7 @@ pub trait EntityBase: Send + Sync + std::any::Any {
                 self.sound_source(),
                 &entity.pos.load(),
                 0.4,
-                rand::random::<f32>().mul_add(0.4, 2.0),
+                2.0 + entity.random.next_f32() * 0.4,
             );
         }
     }
@@ -1922,6 +1925,8 @@ pub struct Entity {
     pub entity_uuid: uuid::Uuid,
     /// The type of entity (e.g., player, zombie, item)
     pub entity_type: &'static EntityType,
+    /// Vanilla `Entity.random`.
+    pub random: RandomSource,
     /// The world in which the entity exists.
     /// Uses `ArcSwap` to allow atomic updates when changing dimensions.
     pub world: ArcSwap<World>,
@@ -2286,7 +2291,15 @@ impl Entity {
         position: Vector3<f64>,
         entity_type: &'static EntityType,
     ) -> Self {
-        Self::from_uuid(Uuid::new_v4(), world, position, entity_type)
+        let (random, entity_uuid) = world.random.next_entity();
+        Self::with_random(
+            Self::reserve_ids(r#type::entity_id_count(entity_type)),
+            entity_uuid,
+            random,
+            world,
+            position,
+            entity_type,
+        )
     }
 
     pub(crate) fn parent_entity(&self) -> Option<Arc<dyn EntityBase>> {
@@ -2319,13 +2332,25 @@ impl Entity {
         )
     }
 
+    pub fn from_uuid_with_id(
+        entity_id: i32,
+        entity_uuid: uuid::Uuid,
+        world: Arc<World>,
+        position: Vector3<f64>,
+        entity_type: &'static EntityType,
+    ) -> Self {
+        let (random, _) = world.random.next_entity();
+        Self::with_random(entity_id, entity_uuid, random, world, position, entity_type)
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one line per field of the struct literal"
     )]
-    pub fn from_uuid_with_id(
+    fn with_random(
         entity_id: i32,
         entity_uuid: uuid::Uuid,
+        random: RandomSource,
         world: Arc<World>,
         position: Vector3<f64>,
         entity_type: &'static EntityType,
@@ -2352,6 +2377,7 @@ impl Entity {
             part_of: None,
             entity_uuid,
             entity_type,
+            random,
             on_ground: AtomicBool::new(false),
             touching_water: AtomicBool::new(false),
             water_height: AtomicCell::new(0.0),
@@ -3398,10 +3424,10 @@ impl Entity {
 
         // This has some vanilla magic
 
-        while x.mul_add(x, z * z) < 1.0E-5 {
-            x = (rand::random::<f64>() - rand::random::<f64>()) * 0.01;
+        while x * x + z * z < f64::from(1.0E-5f32) {
+            x = (self.random.next_f64() - self.random.next_f64()) * 0.01;
 
-            z = (rand::random::<f64>() - rand::random::<f64>()) * 0.01;
+            z = (self.random.next_f64() - self.random.next_f64()) * 0.01;
         }
 
         let var8 = Vector3::new(x, 0.0, z).normalize() * strength;
@@ -4031,7 +4057,7 @@ impl Entity {
             + 0.07)
             .min(1.0);
         self.crystal_sound_intensity.store(intensity);
-        let pitch = (intensity * rand::random::<f32>()).mul_add(1.2, 0.5);
+        let pitch = 0.5 + intensity * self.random.next_f32() * 1.2;
         let volume = intensity.mul_add(1.2, 0.1);
         caller.play_entity_sound(Sound::BlockAmethystBlockChime, volume, pitch);
         self.last_crystal_sound_play_tick
@@ -4065,8 +4091,7 @@ impl Entity {
         caller.play_swim_sound((speed * volume_modifier).min(1.0));
     }
 
-    /// The base `Entity.doWaterSplashEffect`. Clients spawn the bubble and splash particles
-    /// themselves.
+    /// The base `Entity.doWaterSplashEffect`.
     pub fn water_splash_effect(&self, caller: &dyn EntityBase) {
         let rider = caller.get_controlling_passenger();
         let (velocity, volume_modifier) = rider.as_ref().map_or_else(
@@ -4084,10 +4109,13 @@ impl Entity {
         } else {
             caller.get_swim_high_speed_splash_sound()
         };
+        let pitch = 1.0 + (self.random.next_f32() - self.random.next_f32()) * 0.4;
         if let Some(sound) = sound {
-            let pitch = (rand::random::<f32>() - rand::random::<f32>()).mul_add(0.4, 1.0);
             caller.play_entity_sound(sound, speed, pitch);
         }
+        // Clients spawn the particles: three doubles per bubble, two per splash.
+        let particles = (1.0 + self.width() * 20.0).ceil() as i32;
+        self.random.skip(particles * 10);
         self.emit_own_game_event(caller, GameEvent::Splash);
     }
 
@@ -4140,8 +4168,8 @@ impl Entity {
             }
         }
 
-        // TODO: vanilla rolls from the entity `random`; same odds, not seed-reproducible.
-        let amplitude = rand::random::<f64>().mul_add(PUSH_OUT_RANDOM_SPEED, PUSH_OUT_MIN_SPEED);
+        let amplitude =
+            f64::from(self.random.next_f32() * PUSH_OUT_RANDOM_SPEED + PUSH_OUT_MIN_SPEED);
 
         let axis = direction.to_axis().into();
 
@@ -7709,6 +7737,42 @@ impl Entity {
 }
 
 impl Entity {
+    /// Vanilla `canSpawnSprintParticle`.
+    fn can_spawn_sprint_particle(&self, caller: &dyn EntityBase) -> bool {
+        if self.entity_type == &EntityType::IRON_GOLEM {
+            return self.velocity.load().horizontal_length_squared() > f64::from(2.500_000_3E-7f32)
+                && self.random.next_bounded_i32(5) == 0;
+        }
+        self.entity_type != &EntityType::RABBIT
+            && self.is_sprinting()
+            && !self.is_in_liquid()
+            && !caller.is_spectator()
+            && self.pose.load() != EntityPose::Crouching
+            && block_effects::is_alive(caller)
+    }
+
+    /// Vanilla `spawnSprintParticle`. Clients spawn the particle, which takes two doubles.
+    fn spawn_sprint_particle(&self) {
+        let state = self.world.load().get_block_state(&self.get_on_pos_legacy());
+        let block = state.id.to_block();
+        // Vanilla `RenderShape.INVISIBLE`.
+        let is_invisible = state.is_air()
+            || state.is_liquid()
+            || [
+                &Block::BARRIER,
+                &Block::BUBBLE_COLUMN,
+                &Block::END_GATEWAY,
+                &Block::END_PORTAL,
+                &Block::LIGHT,
+                &Block::MOVING_PISTON,
+                &Block::STRUCTURE_VOID,
+            ]
+            .contains(&block);
+        if !is_invisible {
+            self.random.skip(4);
+        }
+    }
+
     pub(crate) fn base_tick(&self, caller: &dyn EntityBase) {
         // Recomputed during movement/block-collision handling in the same tick.
         let was_in_powder_snow = self.is_in_powder_snow.load(Ordering::Relaxed);
@@ -7717,6 +7781,9 @@ impl Entity {
         self.is_in_powder_snow.store(false, Ordering::Relaxed);
 
         self.tick_portal(caller);
+        if self.can_spawn_sprint_particle(caller) {
+            self.spawn_sprint_particle();
+        }
         self.extinguish_sound_cooldown.fetch_sub(1, Relaxed);
         self.update_fluid_interaction(caller);
         self.check_out_of_world(caller);

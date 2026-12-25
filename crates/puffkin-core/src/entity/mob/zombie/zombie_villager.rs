@@ -18,7 +18,7 @@ use puffkin_data::world::WorldEvent;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::server::ActorEventID;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 use uuid::Uuid;
 
 use crate::entity::custom_sound::CustomSound;
@@ -69,10 +69,13 @@ impl ZombieVillagerEntity {
     const NAUSEA_DURATION: i32 = 200;
 
     pub fn new(entity: Entity) -> Arc<Self> {
+        // Vanilla rolls it in `defineSynchedData`, before a recording seeds the entity.
+        let random = entity.world.load().random.separate();
+        let villager_data = Self::initialize_zombie_villager_data(&random);
         let mob_entity = ZombieEntityBase::new(entity);
         Arc::new(Self {
             mob_entity,
-            villager_data: std::sync::Mutex::new(Self::initialize_zombie_villager_data()),
+            villager_data: std::sync::Mutex::new(villager_data),
             villager_data_finalized: AtomicBool::new(false),
             villager_nbt: std::sync::Mutex::new(NbtCompound::new()),
             villager_xp: AtomicI32::new(0),
@@ -83,10 +86,10 @@ impl ZombieVillagerEntity {
     }
 
     /// Default villager data with a random profession, so a cured villager has trades.
-    fn initialize_zombie_villager_data() -> VillagerData {
+    fn initialize_zombie_villager_data(random: &RandomSource) -> VillagerData {
         VillagerData::new(
             VillagerType::Plains,
-            VillagerProfession::from_i32(rand::random_range(0..15))
+            VillagerProfession::from_i32(random.next_bounded_i32(15))
                 .unwrap_or(VillagerProfession::None),
             1,
         )
@@ -227,8 +230,8 @@ impl ZombieVillagerEntity {
     #[expect(clippy::cast_possible_truncation)]
     fn conversion_progress(&self) -> i32 {
         let mut progress = 1;
-        let mut rng = self.get_random();
-        if rng.random::<f32>() >= 0.01 {
+        let random = self.get_random();
+        if random.next_f32() >= 0.01 {
             return progress;
         }
 
@@ -247,7 +250,7 @@ impl ZombieVillagerEntity {
                     }
                     let block = world.get_block(&BlockPos::new(block_x, block_y, block_z));
                     if block.has_tag(&tag::Block::MINECRAFT_SPEEDS_UP_ZOMBIE_VILLAGER_CURING) {
-                        if rng.random::<f32>() < 0.3 {
+                        if random.next_f32() < 0.3 {
                             progress += 1;
                         }
                         special_blocks += 1;
@@ -372,8 +375,8 @@ impl CustomSound for ZombieVillagerEntity {
     }
 
     fn voice_pitch(&self) -> f32 {
-        let mut rng = self.get_random();
-        let spread = (rng.random::<f32>() - rng.random::<f32>()) * 0.2;
+        let random = self.get_random();
+        let spread = (random.next_f32() - random.next_f32()) * 0.2;
         if self.is_baby() {
             spread + 2.0
         } else {
@@ -426,11 +429,11 @@ impl Mob for ZombieVillagerEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        world: &Arc<World>,
+        random: &RandomSource,
         difficulty: &RegionalDifficulty,
     ) {
         self.mob_entity
-            .populate_default_equipment_slots(world, difficulty);
+            .populate_default_equipment_slots(random, difficulty);
     }
 
     fn mob_metadata(&self) -> Option<crate::entity::mob::MobMetadata> {
@@ -482,8 +485,9 @@ impl Mob for ZombieVillagerEntity {
                 item_stack.decrement_unless_creative(player.gamemode.load(), 1);
                 self.start_converting(
                     Some(player.get_entity().entity_uuid),
-                    rand::random_range(
-                        Self::VILLAGER_CONVERSION_WAIT_MIN..=Self::VILLAGER_CONVERSION_WAIT_MAX,
+                    self.get_random().next_inbetween_i32(
+                        Self::VILLAGER_CONVERSION_WAIT_MIN,
+                        Self::VILLAGER_CONVERSION_WAIT_MAX,
                     ),
                 );
             }
@@ -541,7 +545,7 @@ impl Mob for ZombieVillagerEntity {
         if nbt.get_bool("VillagerDataFinalized").unwrap_or(false) || has_villager_data {
             self.set_villager_data_finalized(true);
             if !has_villager_data {
-                self.set_villager_data(Self::initialize_zombie_villager_data());
+                self.set_villager_data(Self::initialize_zombie_villager_data(self.get_random()));
             }
         }
         self.read_villager_nbt(nbt);

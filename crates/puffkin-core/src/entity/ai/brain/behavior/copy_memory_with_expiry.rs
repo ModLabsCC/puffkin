@@ -1,5 +1,3 @@
-use rand::RngExt;
-
 use super::super::BrainTick;
 use super::super::memory::{MemoryModuleType, MemoryStatus, MemoryValue};
 use super::OneShot;
@@ -25,7 +23,7 @@ pub fn create<T: MemoryValue + Clone>(
             let Some(value) = tick.state.get(source).cloned() else {
                 return false;
             };
-            let expiry = i64::from(tick.mob.get_random().random_range(min_ticks..=max_ticks));
+            let expiry = i64::from(tick.world.random().next_inbetween_i32(min_ticks, max_ticks));
             tick.state.set_with_expiry(target, value, expiry);
             true
         },

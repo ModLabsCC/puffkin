@@ -4,7 +4,6 @@ use puffkin_data::effect::StatusEffect;
 use puffkin_data::enchantment::LevelBasedValue;
 use puffkin_data::potion::Effect;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomGenerator, RandomImpl, get_seed, xoroshiro128::Xoroshiro};
 
 use super::EnchantmentEntityEffectExt;
 use crate::entity::Entity;
@@ -46,35 +45,32 @@ impl ApplyMobEffect {
         _owner: Option<&Arc<Player>>,
         entity: Option<&Entity>,
     ) {
-        if self.to_apply.is_empty() {
-            return;
-        }
-
         let Some(entity) = entity else {
             return;
         };
+        let target_player = world.get_player_by_id(entity.entity_id);
+        let target_entity = world.get_entity_by_id(entity.entity_id);
+        let living = target_entity
+            .as_deref()
+            .and_then(crate::entity::EntityBase::get_living_entity);
+        if target_player.is_none() && living.is_none() {
+            return;
+        }
 
-        let mut rng = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
-        let selected_idx = (rng.next_f32() * self.to_apply.len() as f32) as usize;
-        let selected = self.to_apply[selected_idx.min(self.to_apply.len() - 1)];
-
-        let min_dur = self.min_duration.calculate(enchantment_level);
-        let max_dur = self.max_duration.calculate(enchantment_level);
-        let dur_secs = if (max_dur - min_dur).abs() < f32::EPSILON || min_dur >= max_dur {
-            min_dur
-        } else {
-            rng.next_f32().mul_add(max_dur - min_dur, min_dur)
+        let random = &entity.random;
+        let Some(selected) = random.choose(&self.to_apply).copied() else {
+            return;
         };
-        let ticks = (dur_secs * 20.0).round() as i32;
-
-        let min_amp = self.min_amplifier.calculate(enchantment_level);
-        let max_amp = self.max_amplifier.calculate(enchantment_level);
-        let amp_f = if (max_amp - min_amp).abs() < f32::EPSILON || min_amp >= max_amp {
-            min_amp
-        } else {
-            rng.next_f32().mul_add(max_amp - min_amp, min_amp)
-        };
-        let amplifier = (amp_f.round() as i32).max(0) as u8;
+        let duration = random.next_inbetween_f32(
+            self.min_duration.calculate(enchantment_level),
+            self.max_duration.calculate(enchantment_level),
+        );
+        let ticks = (duration * 20.0).round() as i32;
+        let amplifier = random.next_inbetween_f32(
+            self.min_amplifier.calculate(enchantment_level),
+            self.max_amplifier.calculate(enchantment_level),
+        );
+        let amplifier = (amplifier.round() as i32).max(0) as u8;
 
         let effect = Effect {
             effect_type: selected,
@@ -86,14 +82,9 @@ impl ApplyMobEffect {
             blend: false,
         };
 
-        let target_player = world.get_player_by_id(entity.entity_id);
         if let Some(target_player) = target_player {
             target_player.add_effect(effect);
-        } else if let Some(living) = world
-            .get_entity_by_id(entity.entity_id)
-            .as_deref()
-            .and_then(crate::entity::EntityBase::get_living_entity)
-        {
+        } else if let Some(living) = living {
             living.add_effect(effect);
         }
     }

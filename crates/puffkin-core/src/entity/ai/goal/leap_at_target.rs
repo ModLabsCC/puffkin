@@ -2,7 +2,6 @@ use super::{Controls, Goal, GoalReach, to_goal_ticks};
 use crate::entity::EntityBase;
 use crate::entity::mob::Mob;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
@@ -66,7 +65,7 @@ impl Goal for LeapAtTargetGoal {
             return false;
         }
 
-        if mob.get_random().random_range(0..to_goal_ticks(5).max(1)) != 0 {
+        if mob.get_random().next_bounded_i32(to_goal_ticks(5)) != 0 {
             return false;
         }
 

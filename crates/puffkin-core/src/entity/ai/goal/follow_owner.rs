@@ -8,7 +8,6 @@ use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use std::sync::{Arc, Weak};
 
 const TELEPORT_DISTANCE_SQ: f64 = 144.0;
@@ -94,13 +93,13 @@ impl FollowOwnerGoal {
         let world = mob_entity.world.load_full();
 
         for _ in 0..10 {
-            let mut rng = mob.get_random();
-            let dx: i32 = rng.random_range(-3..=3);
-            let dz: i32 = rng.random_range(-3..=3);
+            let random = mob.get_random();
+            let dx = random.next_inbetween_i32(-3, 3);
+            let dz = random.next_inbetween_i32(-3, 3);
             if dx.abs() < 2 && dz.abs() < 2 {
                 continue;
             }
-            let dy = rng.random_range(-1..=1);
+            let dy = random.next_inbetween_i32(-1, 1);
             let target_x = owner_pos.x.floor() as i32 + dx;
             let target_y = owner_pos.y.floor() as i32 + dy;
             let target_z = owner_pos.z.floor() as i32 + dz;

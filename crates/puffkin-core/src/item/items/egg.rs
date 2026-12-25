@@ -1,4 +1,3 @@
-use rand::{RngExt, rng};
 use std::sync::Arc;
 
 use crate::block::registry::BlockActionResult;
@@ -52,7 +51,7 @@ impl ItemBehaviour for EggItem {
             puffkin_data::sound::SoundCategory::Players,
             &position,
             THROW_SOUND_VOLUME,
-            0.4 / (rng().random::<f32>() * 0.4 + 0.8),
+            0.4 / (world.random().next_f32() * 0.4 + 0.8),
         );
 
         let entity = Entity::new(world.clone(), position, &EntityType::EGG);

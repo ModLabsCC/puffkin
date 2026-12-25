@@ -23,7 +23,7 @@ use puffkin_nbt::tag::NbtTag;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 use uuid::Uuid;
 
 use crate::entity::ai::behavior::fleeing::{self, Flee};
@@ -229,7 +229,7 @@ impl FoxEntity {
             goal_selector.add_goal(6, Box::new(PounceGoal));
             goal_selector.add_goal(6, Box::new(SeekShelterGoal::new(1.25)));
             goal_selector.add_goal(7, Box::new(melee_attack(1.2)));
-            goal_selector.add_goal(7, Box::new(SleepGoal::new()));
+            goal_selector.add_goal(7, Box::new(SleepGoal::new(mob_arc.get_random())));
             goal_selector.add_goal(
                 8,
                 Box::new(
@@ -426,7 +426,7 @@ impl FoxEntity {
             if self.is_sitting() && (in_water || self.is_sleeping()) {
                 self.set_sitting(false);
             }
-            if self.is_faceplanted() && rand::random::<f32>() < 0.2 {
+            if self.is_faceplanted() && world.random().next_f32() < 0.2 {
                 let pos = entity.block_pos.load();
                 let state = world.get_block_state_id(&pos);
                 world.sync_world_event(
@@ -544,7 +544,7 @@ impl Animal for FoxEntity {
             .cast_any()
             .downcast_ref::<Self>()
             .map_or_else(|| self.get_variant(), Self::get_variant);
-        baby.set_variant(if self.get_random().random::<bool>() {
+        baby.set_variant(if self.get_random().next_bool() {
             self.get_variant()
         } else {
             partner_variant
@@ -682,7 +682,7 @@ impl Mob for FoxEntity {
         }
         let entity = self.get_entity();
         let world = entity.world.load();
-        if !world.is_bright_outside() && self.get_random().random::<f32>() < 0.1 {
+        if !world.is_bright_outside() && self.get_random().next_f32() < 0.1 {
             let area = entity.bounding_box.load().expand(16.0, 16.0, 16.0);
             let has_nearby_player = world
                 .get_players_at_box(&area)
@@ -712,18 +712,17 @@ impl Mob for FoxEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        random: &RandomSource,
         _difficulty: &RegionalDifficulty,
     ) {
-        if self.get_random().random::<f32>() < 0.2 {
-            let mut rng = self.get_random();
-            let odds = rng.random::<f32>();
+        if random.next_f32() < 0.2 {
+            let odds = random.next_f32();
             let item = if odds < 0.05 {
                 &Item::EMERALD
             } else if odds < 0.2 {
                 &Item::EGG
             } else if odds < 0.4 {
-                if rng.random::<bool>() {
+                if random.next_bool() {
                     &Item::RABBIT_FOOT
                 } else {
                     &Item::RABBIT_HIDE
@@ -765,7 +764,7 @@ impl Mob for FoxEntity {
         }
         self.set_target_goals();
         let difficulty = RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world, &difficulty);
+        self.populate_default_equipment_slots(world.random(), &difficulty);
         self.mob_entity.finalize_spawn_base();
         Some(SpawnGroupData::Fox {
             variant,
@@ -803,7 +802,7 @@ impl Mob for FoxEntity {
                     self.mob_entity
                         .set_item_slot(&EquipmentSlot::MAIN_HAND, remaining);
                     self.ticks_since_eaten.store(0, Ordering::Relaxed);
-                } else if ticks > EAT_SOUND_START_TICKS && self.get_random().random::<f32>() < 0.1 {
+                } else if ticks > EAT_SOUND_START_TICKS && self.get_random().next_f32() < 0.1 {
                     self.play_eating_sound();
                     entity.world.load().send_entity_status(
                         entity,
@@ -833,7 +832,7 @@ impl Mob for FoxEntity {
     }
 
     fn mob_ai_step(&self) {
-        if self.is_defending() && self.get_random().random::<f32>() < 0.05 {
+        if self.is_defending() && self.get_random().next_f32() < 0.05 {
             self.play_entity_sound(Sound::EntityFoxAggro, 1.0, 1.0);
         }
     }

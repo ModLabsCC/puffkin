@@ -13,7 +13,7 @@ use crate::{
         PlayerPlacedArgs,
         blocks::{carved_pumpkin::SummonPattern, skull_block::SkullBlock},
     },
-    entity::{Entity, boss::wither::WitherEntity},
+    entity::{Entity, EntityBase, boss::wither::WitherEntity},
     world::World,
 };
 
@@ -70,9 +70,9 @@ pub(super) fn check_spawn(world: &Arc<World>, pos: &BlockPos) {
     } else {
         90.0
     };
-    entity.set_rotation(yaw, 0.0);
-    entity.body_yaw.store(yaw);
     let wither = WitherEntity::new(entity);
+    wither.get_entity().set_rotation(yaw, 0.0);
+    wither.get_entity().body_yaw.store(yaw);
     wither.make_invulnerable();
     pattern.spawn(world, wither, 50.0, cell_matches);
 }

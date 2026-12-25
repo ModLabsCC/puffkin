@@ -12,7 +12,6 @@ use crate::entity::{
 use puffkin_data::sound::Sound;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::{boundingbox::EntityDimensions, vector3::Vector3};
-use rand::RngExt;
 
 use super::water_animal::WaterAnimal;
 
@@ -118,13 +117,13 @@ pub trait AbstractFish: WaterAnimal + crate::entity::bucketable::Bucketable {
             && entity.on_ground.load(Relaxed)
             && entity.vertical_collision.load(Relaxed)
         {
-            let mut rng = self.get_random();
+            let random = self.get_random();
             entity.velocity.store(
                 entity.velocity.load()
                     + Vector3::new(
-                        f64::from((rng.random::<f32>() * 2.0 - 1.0) * FLOP_HORIZONTAL),
+                        f64::from((random.next_f32() * 2.0 - 1.0) * FLOP_HORIZONTAL),
                         f64::from(FLOP_VERTICAL),
-                        f64::from((rng.random::<f32>() * 2.0 - 1.0) * FLOP_HORIZONTAL),
+                        f64::from((random.next_f32() * 2.0 - 1.0) * FLOP_HORIZONTAL),
                     ),
             );
             entity.on_ground.store(false, Relaxed);

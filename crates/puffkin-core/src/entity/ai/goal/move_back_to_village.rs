@@ -1,5 +1,3 @@
-use std::f64::consts::FRAC_PI_2;
-
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::poi::SectionPos;
 
@@ -7,7 +5,7 @@ use super::wander_around::WanderAroundGoal;
 use crate::entity::ai::brain::behavior::poi_walk::village_bound_random_stroll::{
     find_section_closest_to_village, section_center,
 };
-use crate::entity::ai::util::default_random_pos;
+use crate::entity::ai::util::{default_random_pos, random_pos::HALF_PI};
 use crate::entity::mob::Mob;
 
 const MAX_XZ_DIST: i32 = 10;
@@ -41,6 +39,6 @@ fn get_position(mob: &dyn Mob) -> Option<Vector3<f64>> {
         MAX_XZ_DIST,
         MAX_Y_DIST,
         section_center(optimal_section_pos).to_f64(),
-        FRAC_PI_2,
+        HALF_PI,
     )
 }

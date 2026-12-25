@@ -311,7 +311,13 @@ impl ShulkerBoxBlockEntity {
             Sound::BlockShulkerBoxClose
         };
 
-        world.play_sound(sound, SoundCategory::Blocks, &position.to_f64());
+        world.play_sound_fine(
+            sound,
+            SoundCategory::Blocks,
+            &position.to_f64(),
+            1.0,
+            world.random().next_f32() * 0.1 + 0.9,
+        );
     }
 }
 

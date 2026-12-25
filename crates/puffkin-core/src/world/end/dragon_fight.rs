@@ -10,10 +10,7 @@ use crate::entity::{
 use crate::world::generation_cache::WorldGenerationCache;
 use puffkin_data::fluid::Fluid;
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use puffkin_util::{
-    math::boundingbox::BoundingBox,
-    random::{RandomImpl, legacy_rand::LegacyRand},
-};
+use puffkin_util::{math::boundingbox::BoundingBox, random::RandomSource};
 use puffkin_world::{
     chunk::ChunkHeightmapType,
     chunk_system::ChunkLoading,
@@ -144,10 +141,7 @@ impl DragonFight {
     #[must_use]
     pub fn new_with_seed(seed: u64, origin: BlockPos) -> Self {
         let mut gateways: Vec<i32> = (0..(GATEWAY_COUNT as i32)).collect();
-        let mut rng = LegacyRand::from_seed(seed);
-        for i in (1..gateways.len()).rev() {
-            gateways.swap(i, rng.next_bounded_i32(i as i32 + 1) as usize);
-        }
+        RandomSource::from_seed(seed).shuffle(&mut gateways);
 
         Self {
             needs_state_scanning: true,
@@ -718,12 +712,7 @@ impl DragonFight {
         if let Some(dragon_entity) = dragon.cast_any().downcast_ref::<EnderDragonEntity>() {
             dragon_entity.summoning_crystal.store(summoning_crystal);
             dragon_entity.start_fight(origin);
-            let yaw = world
-                .random
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .next_f32()
-                * 360.0;
+            let yaw = world.random().next_f32() * 360.0;
             dragon.get_entity().set_rotation(yaw, 0.0);
         }
 
@@ -1312,12 +1301,8 @@ impl DragonFight {
             ),
             &EntityType::END_CRYSTAL,
         );
-        let yaw = world
-            .random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .next_f32()
-            * 360.0;
+        // Vanilla places the spike as a feature with a random source of its own.
+        let yaw = RandomSource::default().next_f32() * 360.0;
         crystal_entity.set_rotation(yaw, 0.0);
         Arc::new(EndCrystalEntity::new(crystal_entity))
     }

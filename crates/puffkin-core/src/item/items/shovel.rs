@@ -61,7 +61,7 @@ impl ItemBehaviour for ShovelItem {
         }
 
         if changed && player.gamemode.load() != GameMode::Creative {
-            let _ = item.damage_item(i32::from(damage));
+            let _ = item.damage_item(i32::from(damage), world.random());
         }
 
         if changed {

@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Weak};
 
 use crate::entity::ai::control::{Control, LookControlTrait};
 use crate::entity::attributes::{Modifier, ModifierOperation};
@@ -26,8 +26,7 @@ use puffkin_util::Difficulty;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-
-use puffkin_util::random::{RandomImpl, get_seed, legacy_rand::LegacyRand};
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::goal::active_target::ActiveTargetGoal;
 use crate::entity::ai::goal::look_around::RandomLookAroundGoal;
@@ -48,12 +47,16 @@ const OTHER_SHULKER_LIMIT: f32 = 5.0;
 const COVERED_ARMOR_MODIFIER_ID: &str = "minecraft:covered";
 const MAX_SCALE: f32 = 3.0;
 
+fn random_teleport_target(from: BlockPos, random: &RandomSource) -> BlockPos {
+    let offset = || random.next_inbetween_i32(-MAX_TELEPORT_DISTANCE, MAX_TELEPORT_DISTANCE);
+    from.offset(Vector3::new(offset(), offset(), offset()))
+}
+
 pub struct ShulkerEntity {
     pub mob_entity: MobEntity,
     state: Arc<ShulkerState>,
     color: AtomicU8,
     prev_peek_amount: AtomicCell<f32>,
-    random: Mutex<LegacyRand>,
 }
 
 struct ShulkerState {
@@ -136,7 +139,6 @@ impl ShulkerEntity {
             state,
             color: AtomicU8::new(NO_COLOR),
             prev_peek_amount: AtomicCell::new(0.0),
-            random: Mutex::new(LegacyRand::from_seed(get_seed())),
         };
         let mob_arc = Arc::new(shulker);
         let mob_weak: Weak<dyn Mob> = {
@@ -371,12 +373,6 @@ impl ShulkerEntity {
         }
     }
 
-    fn random(&self) -> MutexGuard<'_, LegacyRand> {
-        self.random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     fn find_attachable_face(&self, pos: &BlockPos) -> Option<BlockDirection> {
         BlockDirection::all()
             .into_iter()
@@ -460,14 +456,7 @@ impl ShulkerEntity {
         let old_pos = entity.block_pos.load();
         let world = entity.world.load();
         for _ in 0..5 {
-            let candidate = {
-                let mut random = self.random();
-                old_pos.offset(Vector3::new(
-                    random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-                    random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-                    random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-                ))
-            };
+            let candidate = random_teleport_target(old_pos, &entity.random);
             let Some(face) = self.find_teleport_attachment(&candidate) else {
                 continue;
             };
@@ -553,13 +542,7 @@ impl ShulkerEntity {
                     .is_some_and(crate::entity::living::LivingEntity::is_alive)
             })
             .count();
-        if world
-            .random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .next_f32()
-            < (count as f32 - 1.0) / OTHER_SHULKER_LIMIT
-        {
+        if world.random().next_f32() < (count as f32 - 1.0) / OTHER_SHULKER_LIMIT {
             return;
         }
         let clone = Self::new(Entity::from_uuid(
@@ -648,7 +631,7 @@ impl Mob for ShulkerEntity {
     fn on_damage(&self, damage_type: DamageType, source: Option<&dyn EntityBase>) {
         let living = &self.mob_entity.living_entity;
         if living.health.load() < living.get_max_health() * 0.5
-            && self.random().next_bounded_i32(4) == 0
+            && self.get_random().next_bounded_i32(4) == 0
         {
             self.teleport_somewhere();
         } else if damage_type.has_tag(&tag::DamageType::MINECRAFT_IS_PROJECTILE)
@@ -907,8 +890,8 @@ impl Goal for ShulkerAttackGoal {
         }
 
         if self.attack_cooldown <= 0 {
-            let new_cd = 20 + shulker.random().next_bounded_i32(10) * 10;
-            self.attack_cooldown = new_cd;
+            let random = shulker.get_random();
+            self.attack_cooldown = 20 + random.next_bounded_i32(10) * 20 / 2;
 
             let world = entity.world.load();
             let bullet = ShulkerBulletEntity::new(
@@ -928,10 +911,7 @@ impl Goal for ShulkerAttackGoal {
                 world.spawn_entity_non_save(Arc::new(bullet));
             }
 
-            let pitch = {
-                let mut random = shulker.random();
-                1.0 + (random.next_f32() - random.next_f32()) * 0.2
-            };
+            let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
             shulker.play_entity_sound(Sound::EntityShulkerShoot, 2.0, pitch);
         }
     }
@@ -960,7 +940,7 @@ impl Goal for ShulkerPeekGoal {
         if has_target {
             return false;
         }
-        if shulker.random().next_bounded_i32(to_goal_ticks(40)) != 0 {
+        if shulker.get_random().next_bounded_i32(to_goal_ticks(40)) != 0 {
             return false;
         }
         let pos = mob.get_mob_entity().living_entity.entity.block_pos.load();
@@ -975,7 +955,8 @@ impl Goal for ShulkerPeekGoal {
 
     fn start(&mut self, _mob: &dyn Mob) {
         if let Some(shulker) = self.shulker.upgrade() {
-            self.peek_time = self.get_tick_count(20 * (1 + shulker.random().next_bounded_i32(3)));
+            self.peek_time =
+                self.get_tick_count(20 * (1 + shulker.get_random().next_bounded_i32(3)));
             shulker.set_raw_peek(30);
         }
     }
@@ -1117,7 +1098,7 @@ mod tests {
         box_entity.tick(&world);
         world.flush_synced_block_events();
         let shulker = spawn(&world);
-        *shulker.random() = LegacyRand::from_seed(42);
+        shulker.get_entity().random.set_seed(42);
         box_entity.tick(&world);
         assert_eq!(
             shulker.get_entity().block_pos.load(),
@@ -1140,11 +1121,8 @@ mod tests {
         let shulker = spawn(&world);
         shulker.set_color(Some(11));
         shulker.set_raw_peek(100);
-        *shulker.random() = LegacyRand::from_seed(42);
-        *world
-            .random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = LegacyRand::from_seed(99);
+        shulker.get_entity().random.set_seed(42);
+        world.random().set_seed(99);
         // java.util.Random(42): the first three nextInt(17) - 8 values are 1, 3, -8.
         world.set_block_state(
             &BlockPos::new(1, 66, -8),
@@ -1157,18 +1135,10 @@ mod tests {
             Vector3::new(1.5, 67.0, -7.5)
         );
         assert_eq!(
-            shulker.random().next_f32().to_bits(),
+            shulker.get_entity().random.next_f32().to_bits(),
             0.0479393f32.to_bits()
         );
-        assert_eq!(
-            world
-                .random
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .next_f32()
-                .to_bits(),
-            0.38950163f32.to_bits(),
-        );
+        assert_eq!(world.random().next_f32().to_bits(), 0.38950163f32.to_bits(),);
         let clones = world.get_entities_of_type_at_box(
             &BoundingBox::from_block(&BlockPos::new(0, 64, 0)),
             |kind| kind == &EntityType::SHULKER,
@@ -1428,13 +1398,9 @@ mod tests {
         }
         let shulker = spawn(&world);
         let entity = shulker.get_entity();
-        let mut random = LegacyRand::from_seed(42);
-        let candidate = entity.block_pos.load().offset(Vector3::new(
-            random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-            random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-            random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-        ));
-        *shulker.random() = LegacyRand::from_seed(42);
+        let candidate =
+            random_teleport_target(entity.block_pos.load(), &RandomSource::from_seed(42));
+        shulker.get_entity().random.set_seed(42);
         world.set_block_state(
             &candidate.down(),
             Block::STONE.default_state.id,
@@ -1568,13 +1534,9 @@ mod tests {
         }
         let shulker = spawn(&world);
         let entity = shulker.get_entity();
-        let mut random = LegacyRand::from_seed(42);
-        let candidate = entity.block_pos.load().offset(Vector3::new(
-            random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-            random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-            random.next_bounded_i32(MAX_TELEPORT_DISTANCE * 2 + 1) - MAX_TELEPORT_DISTANCE,
-        ));
-        *shulker.random() = LegacyRand::from_seed(42);
+        let candidate =
+            random_teleport_target(entity.block_pos.load(), &RandomSource::from_seed(42));
+        shulker.get_entity().random.set_seed(42);
         world.set_block_state(
             &candidate.down(),
             Block::STONE.default_state.id,

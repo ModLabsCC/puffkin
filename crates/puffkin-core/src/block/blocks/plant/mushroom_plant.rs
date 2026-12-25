@@ -4,8 +4,8 @@ use puffkin_data::block_properties::BrownMushroomBlockLikeProperties;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId, tag};
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 use crate::block::{
     BlockBehaviour, BlockMetadata, BonemealArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
@@ -22,9 +22,9 @@ impl BlockMetadata for MushroomPlantBlock {
     }
 }
 
-fn mushroom_tree_height(rng: &mut impl rand::Rng) -> i32 {
-    let mut height = rng.random_range(0..3) + 4;
-    if rng.random_range(0..12) == 0 {
+fn mushroom_tree_height(random: &RandomSource) -> i32 {
+    let mut height = random.next_bounded_i32(3) + 4;
+    if random.next_bounded_i32(12) == 0 {
         height *= 2;
     }
     height
@@ -62,7 +62,7 @@ impl MushroomPlantBlock {
             return false;
         }
 
-        let tree_height = mushroom_tree_height(&mut rand::rng());
+        let tree_height = mushroom_tree_height(world.random());
 
         let min_y = world.get_bottom_y();
         let max_y = world.get_top_y();
@@ -230,11 +230,12 @@ impl BlockBehaviour for MushroomPlantBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if rand::rng().random_range(0..25) != 0 {
+        let world = args.world;
+        let random = world.random();
+        if random.next_bounded_i32(25) != 0 {
             return;
         }
         let pos = *args.position;
-        let world = args.world;
         let this_block = args.block;
         let state_id = world.get_block_state_id(&pos);
 
@@ -255,9 +256,9 @@ impl BlockBehaviour for MushroomPlantBlock {
 
         let mut current_pos = pos;
         let mut offset = current_pos.add(
-            rand::rng().random_range(0..3) - 1,
-            rand::rng().random_range(0..2) - rand::rng().random_range(0..2),
-            rand::rng().random_range(0..3) - 1,
+            random.next_bounded_i32(3) - 1,
+            random.next_bounded_i32(2) - random.next_bounded_i32(2),
+            random.next_bounded_i32(3) - 1,
         );
 
         for _ in 0..4 {
@@ -265,9 +266,9 @@ impl BlockBehaviour for MushroomPlantBlock {
                 current_pos = offset;
             }
             offset = current_pos.add(
-                rand::rng().random_range(0..3) - 1,
-                rand::rng().random_range(0..2) - rand::rng().random_range(0..2),
-                rand::rng().random_range(0..3) - 1,
+                random.next_bounded_i32(3) - 1,
+                random.next_bounded_i32(2) - random.next_bounded_i32(2),
+                random.next_bounded_i32(3) - 1,
             );
         }
 
@@ -287,8 +288,8 @@ impl BlockBehaviour for MushroomPlantBlock {
             .is_in_height_limit(args.position.0.y + min_height)
     }
 
-    fn is_bonemeal_success(&self, _args: BonemealArgs<'_>) -> bool {
-        rand::rng().random::<f32>() < 0.4
+    fn is_bonemeal_success(&self, args: BonemealArgs<'_>) -> bool {
+        f64::from(args.world.random().next_f32()) < 0.4
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {

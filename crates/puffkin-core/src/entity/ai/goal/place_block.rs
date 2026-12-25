@@ -13,7 +13,6 @@ use puffkin_data::{Block, BlockState, BlockStateId};
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 pub struct PlaceBlockGoal {
     enderman: Weak<EndermanEntity>,
@@ -41,11 +40,7 @@ impl Goal for PlaceBlockGoal {
             return false;
         }
 
-        if mob.get_random().random_range(0..to_goal_ticks(2000)) != 0 {
-            return false;
-        }
-
-        true
+        mob.get_random().next_bounded_i32(to_goal_ticks(2000)) == 0
     }
 
     fn tick(&mut self, mob: &dyn Mob) {
@@ -56,11 +51,11 @@ impl Goal for PlaceBlockGoal {
         let pos = entity.pos.load();
 
         let (bx, by, bz) = {
-            let mut rng = mob.get_random();
+            let random = mob.get_random();
             (
-                (pos.x - 1.0 + rng.random::<f64>() * 2.0).floor() as i32,
-                (pos.y + rng.random::<f64>() * 2.0).floor() as i32,
-                (pos.z - 1.0 + rng.random::<f64>() * 2.0).floor() as i32,
+                (pos.x - 1.0 + random.next_f64() * 2.0).floor() as i32,
+                (pos.y + random.next_f64() * 2.0).floor() as i32,
+                (pos.z - 1.0 + random.next_f64() * 2.0).floor() as i32,
             )
         };
 

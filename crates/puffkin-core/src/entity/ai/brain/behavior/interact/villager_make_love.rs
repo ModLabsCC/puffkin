@@ -6,7 +6,6 @@ use puffkin_data::poi_type::PoiType;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::poi::Occupancy;
-use rand::RngExt;
 
 use super::super::super::BrainTick;
 use super::super::super::memory::{GlobalPos, MemoryModuleId, MemoryStatus, types};
@@ -184,7 +183,7 @@ impl Behavior for VillagerMakeLove {
         defer_parent_status(tick, target, || {
             (EntityStatus::InLoveHearts, ActorEventID::InLoveHearts)
         });
-        let duration = BIRTH_DELAY + tick.mob.get_random().random_range(0..BIRTH_DELAY_SPREAD);
+        let duration = BIRTH_DELAY + tick.mob.get_random().next_bounded_i32(BIRTH_DELAY_SPREAD);
         self.birth_timestamp = tick.time + i64::from(duration);
     }
 
@@ -221,7 +220,7 @@ impl Behavior for VillagerMakeLove {
                     }
                 },
             );
-        } else if tick.mob.get_random().random_range(0..HEART_CHANCE) == 0 {
+        } else if tick.mob.get_random().next_bounded_i32(HEART_CHANCE) == 0 {
             defer_parent_status(tick, target, || {
                 (EntityStatus::LoveHearts, ActorEventID::LoveHearts)
             });

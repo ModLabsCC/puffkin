@@ -13,10 +13,12 @@ use puffkin_data::{
 };
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
-use puffkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
-use rand::{RngExt, seq::IndexedRandom};
+use puffkin_util::{
+    math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
+    random::RandomSource,
+};
 
-use super::spawn_data::{SpawnData, load_spawner_entity};
+use super::spawn_data::{SpawnData, choose_weighted, load_spawner_entity};
 use crate::{
     block::entities::BlockEntity,
     entity::{
@@ -151,18 +153,16 @@ impl BaseSpawner {
         }
     }
 
-    fn choose(&self) -> Option<Arc<SpawnEntry>> {
-        self.potentials
-            .choose_weighted(&mut rand::rng(), |(weight, _)| *weight)
-            .ok()
+    fn choose(&self, random: &RandomSource) -> Option<Arc<SpawnEntry>> {
+        choose_weighted(&self.potentials, |(weight, _)| *weight, random)
             .map(|(_, data)| data.clone())
     }
 
-    fn next(&self, on_change: &impl Fn()) -> Arc<SpawnEntry> {
+    fn next(&self, random: &RandomSource, on_change: &impl Fn()) -> Arc<SpawnEntry> {
         if let Some(data) = self.next_spawn_data.load_full() {
             return data;
         }
-        let data = self.choose().unwrap_or_default();
+        let data = self.choose(random).unwrap_or_default();
         self.next_spawn_data.store(Some(data.clone()));
         on_change();
         data
@@ -184,8 +184,8 @@ pub(super) fn spawn_position(
     entity_nbt: Option<&NbtCompound>,
     spawner_pos: BlockPos,
     spawn_range: i32,
+    random: &RandomSource,
 ) -> Vector3<f64> {
-    let mut rng = rand::rng();
     entity_nbt
         .and_then(|tag| tag.get_list("Pos"))
         .and_then(|pos| {
@@ -200,11 +200,11 @@ pub(super) fn spawn_position(
         .unwrap_or_else(|| {
             Vector3::new(
                 f64::from(spawner_pos.0.x)
-                    + (rng.random::<f64>() - rng.random::<f64>()) * f64::from(spawn_range)
+                    + (random.next_f64() - random.next_f64()) * f64::from(spawn_range)
                     + 0.5,
-                f64::from(spawner_pos.0.y + rng.random_range(0..3) - 1),
+                f64::from(spawner_pos.0.y + random.next_bounded_i32(3) - 1),
                 f64::from(spawner_pos.0.z)
-                    + (rng.random::<f64>() - rng.random::<f64>()) * f64::from(spawn_range)
+                    + (random.next_f64() - random.next_f64()) * f64::from(spawn_range)
                     + 0.5,
             )
         })
@@ -252,14 +252,14 @@ fn same_spawn_class(a: &EntityType, b: &EntityType) -> bool {
 }
 
 impl BaseSpawner {
-    fn reset_delay(&self, on_change: &impl Fn(), on_reset: &impl Fn()) {
+    fn reset_delay(&self, random: &RandomSource, on_change: &impl Fn(), on_reset: &impl Fn()) {
         let delay = if self.max_delay <= self.min_delay {
             self.min_delay
         } else {
-            rand::random_range(self.min_delay..self.max_delay)
+            self.min_delay + random.next_bounded_i32(self.max_delay - self.min_delay)
         };
         self.delay.store(delay, Ordering::Relaxed);
-        if let Some(data) = self.choose() {
+        if let Some(data) = self.choose(random) {
             self.next_spawn_data.store(Some(data));
             on_change();
         }
@@ -309,7 +309,8 @@ impl BaseSpawner {
             return;
         }
 
-        let reset = || self.reset_delay(&on_change, &on_reset);
+        let random: &RandomSource = world.random();
+        let reset = || self.reset_delay(random, &on_change, &on_reset);
         if self.delay.load(Ordering::Relaxed) == -1 {
             reset();
         }
@@ -319,14 +320,14 @@ impl BaseSpawner {
         }
 
         let search_box = BoundingBox::from_block(&position).expand_all(f64::from(self.spawn_range));
-        let data = self.next(&on_change).load_full();
+        let data = self.next(random, &on_change).load_full();
         let mut reset_delay = false;
         for _ in 0..self.spawn_count {
             let Some(entity_type) = data.entity_type() else {
                 reset();
                 return;
             };
-            let spawn_pos = spawn_position(Some(&data.entity), position, self.spawn_range);
+            let spawn_pos = spawn_position(Some(&data.entity), position, self.spawn_range, random);
             let spawn_block_pos = BlockPos::floored_v(spawn_pos);
             if !World::is_valid(spawn_block_pos)
                 || !Self::can_spawn(world, entity_type, &data, spawn_pos, &spawn_block_pos)
@@ -352,7 +353,7 @@ impl BaseSpawner {
             }
             entity
                 .get_entity()
-                .set_rotation(rand::random::<f32>() * 360.0, 0.0);
+                .set_rotation(random.next_f32() * 360.0, 0.0);
             if entity.get_mob().is_some_and(|mob| {
                 (data.custom_spawn_rules.is_none() && !mob.check_spawn_rules(world.as_ref()))
                     || !mob.check_spawn_obstruction(world.as_ref())
@@ -445,12 +446,17 @@ impl MobSpawnerBlockEntity {
         self.spawner.write_nbt(nbt);
     }
 
-    pub fn set_entity_type(&self, entity_type: &'static EntityType) {
-        self.set_entity_data(entity_type, None);
+    pub fn set_entity_type(&self, entity_type: &'static EntityType, random: &RandomSource) {
+        self.set_entity_data(entity_type, None, random);
     }
 
-    pub(crate) fn set_entity_data(&self, ty: &'static EntityType, tag: Option<&NbtCompound>) {
-        self.next(&|| {}).rcu(|current| {
+    pub(crate) fn set_entity_data(
+        &self,
+        ty: &'static EntityType,
+        tag: Option<&NbtCompound>,
+        random: &RandomSource,
+    ) {
+        self.next(random, &|| {}).rcu(|current| {
             let mut data = (**current).clone();
             data.set_entity(ty, tag);
             Arc::new(data)
@@ -573,11 +579,12 @@ mod tests {
         tag.put_list("SpawnPotentials", entries);
         tag.put_long("MinSpawnDelay", 451);
         let spawner = MobSpawnerBlockEntity::from_nbt(&tag, BlockPos::new(0, 0, 0));
+        let random = RandomSource::from_seed(0);
         assert_eq!(
-            spawner.next(&|| {}).load().entity_type(),
+            spawner.next(&random, &|| {}).load().entity_type(),
             Some(&EntityType::SLIME)
         );
-        spawner.set_entity_type(&EntityType::COW);
+        spawner.set_entity_type(&EntityType::COW, &random);
         let mut saved = NbtCompound::new();
         spawner.write_nbt(&mut saved);
         let entries = saved
@@ -593,7 +600,7 @@ mod tests {
                 .and_then(|entry| entry.get_compound("data")),
             saved.get_compound("SpawnData")
         );
-        spawner.reset_delay(&|| {}, &|| {});
+        spawner.reset_delay(&random, &|| {}, &|| {});
         let update = spawner.update_packet_nbt().ok_or("missing update")?;
         assert!(update.get("SpawnPotentials").is_none());
         assert_eq!(update.get_short("MinSpawnDelay"), Some(451));
@@ -614,9 +621,10 @@ mod tests {
         tag.put_compound("SpawnData", data.clone());
         let after_reset = |nbt: &NbtCompound| {
             let spawner = MobSpawnerBlockEntity::from_nbt(nbt, BlockPos::new(0, 0, 0));
-            spawner.set_entity_type(&EntityType::COW);
-            spawner.reset_delay(&|| {}, &|| {});
-            spawner.next(&|| {}).load().entity_type()
+            let random = RandomSource::from_seed(0);
+            spawner.set_entity_type(&EntityType::COW, &random);
+            spawner.reset_delay(&random, &|| {}, &|| {});
+            spawner.next(&random, &|| {}).load().entity_type()
         };
         assert_eq!(after_reset(&tag), Some(&EntityType::COW));
 

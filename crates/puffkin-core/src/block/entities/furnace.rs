@@ -69,11 +69,13 @@ impl_experience_container_for_cooking!(FurnaceBlockEntity);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use puffkin_util::random::RandomSource;
 
     #[test]
     fn a_single_smelted_item_can_award_experience() {
         const RECIPE: &str = "minecraft:iron_ingot_from_smelting_raw_iron";
         let furnace = FurnaceBlockEntity::new(BlockPos::new(0, 0, 0));
+        let random = RandomSource::from_seed(0);
         let total: i32 = (0..200)
             .map(|_| {
                 furnace
@@ -81,11 +83,11 @@ mod tests {
                     .lock()
                     .expect("the lock is not poisoned")
                     .insert(RECIPE.to_string(), 1);
-                furnace.extract_experience_from_recipes()
+                furnace.extract_experience_from_recipes(&random)
             })
             .sum();
         // 0.7 points per ingot
         assert!((90..=190).contains(&total), "{total}");
-        assert_eq!(furnace.extract_experience_from_recipes(), 0);
+        assert_eq!(furnace.extract_experience_from_recipes(&random), 0);
     }
 }

@@ -6,13 +6,17 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::recipes::{CookingRecipeKind, get_cooking_recipe_with_ingredient};
 use puffkin_data::tag::Taggable;
+use puffkin_util::identifier::Identifier;
 pub use puffkin_util::loot_table::{
     DynamicLootCondition, DynamicLootEntry, DynamicLootEntryKind, DynamicLootFunction,
     DynamicLootPool, DynamicLootTable, LootBonusFormula, LootCondition, LootEntityTarget,
     LootEntry, LootEntryKind, LootFunction, LootFunctionKind, LootNumberProvider, LootPool,
     LootTable,
 };
-use puffkin_util::random::{RandomImpl, xoroshiro128::Xoroshiro};
+use puffkin_util::random::{RandomImpl, RandomSource, legacy_rand::LegacyRand};
+use std::sync::Arc;
+
+use super::random_sequences::SequenceRandom;
 
 mod generation;
 mod predicates;
@@ -47,7 +51,7 @@ fn enchantment_level_chance(
     params: &LootContextParameters<'_>,
 ) -> f32 {
     let level = params.enchantment_level.unwrap_or(0);
-    per_level_above_first.mul_add((level - 1) as f32, base)
+    base + per_level_above_first * (level - 1) as f32
 }
 
 fn attacker_enchantment_level(params: &LootContextParameters<'_>, name: &str) -> i32 {
@@ -142,7 +146,7 @@ fn check_dynamic_condition(
     has_silk_touch: bool,
     has_shears: bool,
     params: &LootContextParameters,
-    rng: &mut impl RandomImpl,
+    rng: &mut dyn RandomImpl,
 ) -> bool {
     match cond {
         DynamicLootCondition::None => true,
@@ -173,7 +177,7 @@ fn check_dynamic_condition(
         DynamicLootCondition::KilledByPlayer => params.killed_by_player.unwrap_or(false),
         DynamicLootCondition::SurvivesExplosion => params
             .explosion_radius
-            .is_none_or(|radius| radius <= 1.0 || rng.next_f32() <= 1.0 / radius),
+            .is_none_or(|radius| rng.next_f32() <= 1.0 / radius),
         DynamicLootCondition::RandomChance { chance } => rng.next_f32() < *chance,
         DynamicLootCondition::RandomChanceWithEnchantmentLevel {
             base,
@@ -235,7 +239,9 @@ fn check_dynamic_condition(
         DynamicLootCondition::ValueCheck { value, range } => {
             predicates::matches_value(*value, range, params, rng)
         }
-        DynamicLootCondition::Reference(name) => evaluate_predicate(name, params),
+        DynamicLootCondition::Reference(name) => {
+            evaluate_predicate_with(name, params, rng).unwrap_or(false)
+        }
     }
 }
 
@@ -244,7 +250,7 @@ fn check_condition(
     has_silk_touch: bool,
     has_shears: bool,
     params: &LootContextParameters,
-    rng: &mut impl RandomImpl,
+    rng: &mut dyn RandomImpl,
 ) -> bool {
     match cond {
         LootCondition::None => true,
@@ -278,7 +284,7 @@ fn check_condition(
         LootCondition::KilledByPlayer => params.killed_by_player.unwrap_or(false),
         LootCondition::SurvivesExplosion => params
             .explosion_radius
-            .is_none_or(|radius| radius <= 1.0 || rng.next_f32() <= 1.0 / radius),
+            .is_none_or(|radius| rng.next_f32() <= 1.0 / radius),
         LootCondition::RandomChance { chance } => rng.next_f32() < chance,
         LootCondition::RandomChanceWithEnchantmentLevel {
             base,
@@ -337,7 +343,9 @@ fn check_condition(
         LootCondition::ValueCheck { value, range } => {
             predicates::matches_value(value, range, params, rng)
         }
-        LootCondition::Reference(name) => evaluate_predicate(name, params),
+        LootCondition::Reference(name) => {
+            evaluate_predicate_with(name, params, rng).unwrap_or(false)
+        }
     }
 }
 
@@ -353,15 +361,45 @@ pub(crate) fn test_loot_condition(
         .tool
         .as_ref()
         .is_some_and(|tool| tool.item.id == puffkin_data::item::Item::SHEARS.id);
-    let mut rng = Xoroshiro::from_seed(rand::random());
-    check_condition(condition, has_silk_touch, has_shears, params, &mut rng)
+    check_condition(
+        condition,
+        has_silk_touch,
+        has_shears,
+        params,
+        &mut level_random(params),
+    )
+}
+
+fn level_random(params: &LootContextParameters<'_>) -> Arc<RandomSource> {
+    params.world.map_or_else(
+        || Arc::new(RandomSource::default()),
+        |world| world.random().clone(),
+    )
+}
+
+/// Vanilla `LootContext.Builder.create`: a seed of 0 means the sequence of the table, and without
+/// one the random of the level.
+fn loot_random(
+    handle: &LootTableHandle,
+    seed: i64,
+    params: &LootContextParameters<'_>,
+) -> Box<dyn RandomImpl> {
+    if seed != 0 {
+        return Box::new(LegacyRand::from_seed(seed as u64));
+    }
+    if let Some(sequence) = handle.random_sequence()
+        && let Some(server) = params.world.and_then(|world| world.server.upgrade())
+    {
+        return Box::new(SequenceRandom::new(server, sequence.clone()));
+    }
+    Box::new(level_random(params))
 }
 
 fn apply_bonus_formula(
     base_count: i32,
     bonus: LootBonusFormula,
     fortune_level: i32,
-    rng: &mut impl RandomImpl,
+    rng: &mut dyn RandomImpl,
 ) -> i32 {
     match bonus {
         LootBonusFormula::OreDrops => {
@@ -424,18 +462,13 @@ pub fn generate_dynamic_loot_with_context(
 /// A handle to either a compile-time static loot table or a datapack dynamic loot table.
 #[derive(Clone, Debug)]
 pub enum LootTableHandle {
-    Static(&'static LootTable),
-    Dynamic(std::sync::Arc<DynamicLootTable>),
+    /// Every bundled table uses its own ID as random sequence.
+    Static(&'static LootTable, Identifier),
+    Dynamic(Arc<DynamicLootTable>),
 }
 
-impl From<&'static LootTable> for LootTableHandle {
-    fn from(t: &'static LootTable) -> Self {
-        Self::Static(t)
-    }
-}
-
-impl From<std::sync::Arc<DynamicLootTable>> for LootTableHandle {
-    fn from(t: std::sync::Arc<DynamicLootTable>) -> Self {
+impl From<Arc<DynamicLootTable>> for LootTableHandle {
+    fn from(t: Arc<DynamicLootTable>) -> Self {
         Self::Dynamic(t)
     }
 }
@@ -453,6 +486,20 @@ impl LootTableHandle {
         params: &LootContextParameters,
     ) -> Vec<ItemStack> {
         generate_loot_from_handle(self, seed, params)
+    }
+
+    fn random_sequence(&self) -> Option<&Identifier> {
+        match self {
+            Self::Static(_, id) => Some(id),
+            Self::Dynamic(table) => table.random_sequence.as_ref(),
+        }
+    }
+
+    fn table(&self) -> generation::Table<'_> {
+        match self {
+            Self::Static(table, _) => generation::Table::Static(table),
+            Self::Dynamic(table) => generation::Table::Dynamic(table),
+        }
     }
 }
 
@@ -482,6 +529,14 @@ pub fn evaluate_known_predicate(
     predicate_name: &str,
     params: &LootContextParameters<'_>,
 ) -> Option<bool> {
+    evaluate_predicate_with(predicate_name, params, &mut level_random(params))
+}
+
+fn evaluate_predicate_with(
+    predicate_name: &str,
+    params: &LootContextParameters<'_>,
+    rng: &mut dyn RandomImpl,
+) -> Option<bool> {
     let full_key = if predicate_name.contains(':') {
         predicate_name.to_string()
     } else {
@@ -501,17 +556,25 @@ pub fn evaluate_known_predicate(
             .get_predicate(&full_key)
             .or_else(|| server.datapack_manager.get_predicate(predicate_name))
     {
-        return Some(evaluate_predicate_value(&val, params));
+        return Some(evaluate_predicate_value_with(&val, params, rng));
     }
     puffkin_data::loot_table::get_loot_predicate(&full_key)
         .or_else(|| puffkin_data::loot_table::get_loot_predicate(predicate_name))
-        .map(|val| evaluate_predicate_value(val, params))
+        .map(|val| evaluate_predicate_value_with(val, params, rng))
 }
 
 #[must_use]
 pub fn evaluate_predicate_value(
     value: &serde_json::Value,
     params: &LootContextParameters<'_>,
+) -> bool {
+    evaluate_predicate_value_with(value, params, &mut level_random(params))
+}
+
+fn evaluate_predicate_value_with(
+    value: &serde_json::Value,
+    params: &LootContextParameters<'_>,
+    rng: &mut dyn RandomImpl,
 ) -> bool {
     puffkin_util::loot_table::parser::parse_condition_with_predicates(value, &|name| {
         puffkin_data::loot_table::get_loot_predicate(name).cloned()
@@ -532,107 +595,110 @@ pub fn evaluate_predicate_value(
                 .tool
                 .as_ref()
                 .is_some_and(|tool| tool.item.id == puffkin_data::item::Item::SHEARS.id);
-            let mut rng = Xoroshiro::from_seed(rand::random());
-            check_dynamic_condition(&cond, has_silk_touch, has_shears, params, &mut rng)
+            check_dynamic_condition(&cond, has_silk_touch, has_shears, params, rng)
         },
     )
 }
 
 #[must_use]
 pub fn get_loot_table(key: &str) -> Option<LootTableHandle> {
-    let full_key = if key.contains(':') {
-        key.to_string()
-    } else {
-        format!("minecraft:{key}")
-    };
-    puffkin_data::loot_table::get_loot_table(key)
-        .or_else(|| puffkin_data::loot_table::get_loot_table(&full_key))
-        .map(LootTableHandle::Static)
+    let id = Identifier::parse(key).ok()?;
+    puffkin_data::loot_table::get_loot_table(&id.to_string())
+        .map(|table| LootTableHandle::Static(table, id))
 }
 
+/// Vanilla `LootTable.getRandomItems`. A `seed` of 0 rolls with the random sequence of the table.
 #[must_use]
 pub fn generate_loot_from_handle(
     handle: &LootTableHandle,
     seed: i64,
     params: &LootContextParameters,
 ) -> Vec<ItemStack> {
-    match handle {
-        LootTableHandle::Static(table) => generate_loot_with_context(table, seed, params),
-        LootTableHandle::Dynamic(table) => generate_dynamic_loot_with_context(table, seed, params),
+    generation::generate_with_random(
+        handle.table(),
+        &mut *loot_random(handle, seed, params),
+        params,
+    )
+}
+
+/// Vanilla `LootTable.getRandomItems` with a given random source.
+#[must_use]
+pub fn generate_loot_with_random(
+    handle: &LootTableHandle,
+    mut random: &RandomSource,
+    params: &LootContextParameters<'_>,
+) -> Vec<ItemStack> {
+    generation::generate_with_random(handle.table(), &mut random, params)
+}
+
+/// Rolled loot for a container. The same random source also decides where the items go.
+pub struct ContainerLoot {
+    items: Vec<ItemStack>,
+    random: Box<dyn RandomImpl>,
+}
+
+impl From<Vec<ItemStack>> for ContainerLoot {
+    fn from(items: Vec<ItemStack>) -> Self {
+        Self {
+            items,
+            random: Box::<Arc<RandomSource>>::default(),
+        }
     }
 }
 
-/// Vanilla `LootContext.Builder.withOptionalRandomSeed` uses a legacy random source for explicit seeds.
-pub(crate) fn generate_archaeology_loot(
-    world: &World,
-    key: &str,
+impl ContainerLoot {
+    #[must_use]
+    pub fn empty() -> Self {
+        Vec::new().into()
+    }
+
+    /// Places the loot into the empty slots of `slots`. Occupied slots stay.
+    pub fn place_in_slots(self, slots: &mut [ItemStack]) {
+        let empty_slots = slots
+            .iter()
+            .enumerate()
+            .filter(|(_, stack)| stack.is_empty())
+            .map(|(slot, _)| slot)
+            .collect();
+        self.place(empty_slots, |slot, item| slots[slot] = item);
+    }
+
+    /// Vanilla `LootTable.fill` placement: shuffled empty slots, split stacks, last slot first.
+    fn place(self, mut empty_slots: Vec<usize>, mut set: impl FnMut(usize, ItemStack)) {
+        let Self { items, mut random } = self;
+        shuffle(&mut empty_slots, &mut *random);
+        for item in shuffle_and_split_items(items, empty_slots.len(), &mut *random) {
+            let Some(slot) = empty_slots.pop() else {
+                tracing::warn!("Tried to over-fill a container");
+                return;
+            };
+            set(slot, item);
+        }
+    }
+}
+
+/// The first half of vanilla `LootTable.fill`. [`ContainerLoot`] does the second one, so that the
+/// container is not locked while the table is rolled.
+#[must_use]
+pub fn generate_container_loot(
     handle: &LootTableHandle,
     seed: i64,
-    params: &LootContextParameters,
-) -> Vec<ItemStack> {
-    use puffkin_util::identifier::Identifier;
-    use puffkin_util::random::legacy_rand::LegacyRand;
-    let table = match handle {
-        LootTableHandle::Static(table) => generation::Table::Static(table),
-        LootTableHandle::Dynamic(table) => generation::Table::Dynamic(table),
-    };
-    if seed != 0 {
-        return generation::generate_with_random(
-            table,
-            &mut LegacyRand::from_seed(seed as u64),
-            params,
-        );
-    }
-    // All bundled tables declare their own ID as random_sequence.
-    let sequence = match handle {
-        LootTableHandle::Static(_) => Identifier::parse(key).ok(),
-        LootTableHandle::Dynamic(table) => table.random_sequence.clone(),
-    };
-    if let Some(sequence) = sequence
-        && let Some(server) = world.server.upgrade()
-    {
-        let seed = server.level_info.load().world_gen_settings.seed;
-        let mut sequences = server
-            .random_sequences
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        return generation::generate_with_random(
-            table,
-            &mut sequences.get_or_create(&sequence, seed).rng,
-            params,
-        );
-    }
-    let mut random = world
-        .random
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    generation::generate_with_random(table, &mut *random, params)
-}
-
-/// Places loot into empty slots of `slots`. Occupied slots stay.
-pub fn place_items_in_slots(slots: &mut [ItemStack], items_to_place: Vec<ItemStack>, seed: i64) {
-    let empty_slots = slots
-        .iter()
-        .enumerate()
-        .filter(|(_, stack)| stack.is_empty())
-        .map(|(slot, _)| slot)
-        .collect();
-    place_items(empty_slots, items_to_place, seed, |slot, item| {
-        slots[slot] = item;
-    });
+    params: &LootContextParameters<'_>,
+) -> ContainerLoot {
+    let mut random = loot_random(handle, seed, params);
+    let items = generation::generate_with_random(handle.table(), &mut *random, params);
+    ContainerLoot { items, random }
 }
 
 /// Vanilla `RandomizableContainer.unpackLootTable` lock protocol for concurrent containers.
 ///
 /// Takes the pending loot-table key so another unpack cannot run, runs `generate` with neither
 /// chest lock held, then places into still-empty slots so concurrent inserts stay.
-// TODO vanilla `LootTable.fill` shuffles empty slots with the loot-context RNG after `getRandomItems`,
-// not a fresh generator from the same seed.
 pub fn unpack_loot_into_slots<const N: usize>(
     loot_table: &std::sync::Mutex<Option<String>>,
     seed: i64,
     items: &std::sync::RwLock<[ItemStack; N]>,
-    generate: impl FnOnce(String, i64) -> Vec<ItemStack>,
+    generate: impl FnOnce(String, i64) -> ContainerLoot,
 ) -> Option<String> {
     let key = {
         let mut loot = loot_table
@@ -644,104 +710,64 @@ pub fn unpack_loot_into_slots<const N: usize>(
     let mut slots = items
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    place_items_in_slots(&mut *slots, generated, seed);
+    generated.place_in_slots(&mut *slots);
     Some(key)
 }
 
-fn place_items_in_chest(
-    inventory: &std::sync::Arc<dyn puffkin_inventory::Inventory>,
-    items_to_place: Vec<ItemStack>,
-    seed: i64,
-) {
-    let empty_slots = (0..inventory.size())
-        .filter(|&slot| inventory.get_stack(slot).is_empty())
-        .collect();
-    place_items(empty_slots, items_to_place, seed, |slot, item| {
-        inventory.set_stack(slot, item);
-    });
-}
-
-/// Vanilla `LootTable.fill` placement: shuffled empty slots, split stacks, last slot first.
-fn place_items(
-    mut empty_slots: Vec<usize>,
-    mut items_to_place: Vec<ItemStack>,
-    seed: i64,
-    mut set: impl FnMut(usize, ItemStack),
-) {
-    if items_to_place.is_empty() {
-        return;
-    }
-
-    let mut rng = Xoroshiro::from_seed(seed as u64);
-
-    for i in (1..empty_slots.len()).rev() {
-        let j = rng.next_bounded_i32((i + 1) as i32) as usize;
-        empty_slots.swap(i, j);
-    }
-
-    shuffle_and_split_items(&mut items_to_place, empty_slots.len(), &mut rng);
-
-    for item in items_to_place {
-        let Some(slot) = empty_slots.pop() else {
-            tracing::warn!("Tried to over-fill a container");
-            return;
-        };
-        set(slot, item);
-    }
-}
-
 pub fn fill_chest_inventory_handle(
-    inventory: &std::sync::Arc<dyn puffkin_inventory::Inventory>,
+    inventory: &Arc<dyn puffkin_inventory::Inventory>,
     handle: &LootTableHandle,
     seed: i64,
     params: &LootContextParameters<'_>,
 ) {
-    let items_to_place = generate_loot_from_handle(handle, seed, params);
-    place_items_in_chest(inventory, items_to_place, seed);
+    let loot = generate_container_loot(handle, seed, params);
+    let empty_slots = (0..inventory.size())
+        .filter(|&slot| inventory.get_stack(slot).is_empty())
+        .collect();
+    loot.place(empty_slots, |slot, item| inventory.set_stack(slot, item));
 }
 
-pub fn fill_chest_inventory(
-    inventory: &std::sync::Arc<dyn puffkin_inventory::Inventory>,
-    table: &LootTable,
-    seed: i64,
-) {
-    let items_to_place = generate_loot(table, seed);
-    place_items_in_chest(inventory, items_to_place, seed);
+/// Vanilla `Mth.nextInt`, which draws nothing for an empty range.
+fn next_int(random: &mut dyn RandomImpl, min: i32, max: i32) -> i32 {
+    if min >= max {
+        return min;
+    }
+    random.next_inbetween_i32(min, max)
+}
+
+/// Vanilla `Util.shuffle`.
+fn shuffle<T>(items: &mut [T], random: &mut dyn RandomImpl) {
+    for i in (1..items.len()).rev() {
+        items.swap(i, random.next_bounded_i32(i as i32 + 1) as usize);
+    }
 }
 
 fn shuffle_and_split_items(
-    result: &mut Vec<ItemStack>,
+    items: Vec<ItemStack>,
     available_slots: usize,
-    rng: &mut Xoroshiro,
-) {
-    let mut splittable: Vec<ItemStack> = Vec::new();
-    let mut i = 0;
-    while i < result.len() {
-        if result[i].is_empty() {
-            result.swap_remove(i);
-        } else if result[i].item_count > 1 {
-            splittable.push(result.swap_remove(i));
-        } else {
-            i += 1;
-        }
-    }
+    random: &mut dyn RandomImpl,
+) -> Vec<ItemStack> {
+    let (mut splittable, mut result): (Vec<_>, Vec<_>) = items
+        .into_iter()
+        .filter(|stack| !stack.is_empty())
+        .partition(|stack| stack.item_count > 1);
 
     while available_slots > result.len() + splittable.len() && !splittable.is_empty() {
-        let idx = rng.next_bounded_i32(splittable.len() as i32) as usize;
-        let mut stack = splittable.swap_remove(idx);
+        let index = next_int(random, 0, splittable.len() as i32 - 1) as usize;
+        let mut stack = splittable.remove(index);
 
-        let count = stack.item_count as i32;
-        let split_off = 1 + rng.next_bounded_i32(count / 2);
+        let count = i32::from(stack.item_count);
+        let split_off = next_int(random, 1, count / 2);
         stack.item_count = (count - split_off) as u8;
         let mut copy = stack.clone();
         copy.item_count = split_off as u8;
 
-        if stack.item_count > 1 && rng.next_bool() {
+        if stack.item_count > 1 && random.next_bool() {
             splittable.push(stack);
         } else {
             result.push(stack);
         }
-        if copy.item_count > 1 && rng.next_bool() {
+        if copy.item_count > 1 && random.next_bool() {
             splittable.push(copy);
         } else {
             result.push(copy);
@@ -749,12 +775,8 @@ fn shuffle_and_split_items(
     }
 
     result.extend(splittable);
-
-    let n = result.len();
-    for i in (1..n).rev() {
-        let j = rng.next_bounded_i32((i + 1) as i32) as usize;
-        result.swap(i, j);
-    }
+    shuffle(&mut result, random);
+    result
 }
 
 pub(crate) fn add_stew_effect(

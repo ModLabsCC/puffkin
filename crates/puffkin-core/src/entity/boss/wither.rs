@@ -1,5 +1,4 @@
 use crossbeam::atomic::AtomicCell;
-use rand::RngExt;
 use std::sync::{
     Arc, Mutex, Weak,
     atomic::{AtomicI32, Ordering},
@@ -97,6 +96,7 @@ impl WitherEntity {
         *navigator = Navigator::flying();
         navigator.set_can_open_doors(false);
         navigator.set_can_float(true);
+        let bossbar_uuid = mob_entity.living_entity.entity.random.next_uuid();
         let wither = Self {
             mob_entity,
             invulnerable_ticks: AtomicI32::new(0),
@@ -104,7 +104,7 @@ impl WitherEntity {
             next_head_update: [AtomicI32::new(0), AtomicI32::new(0)],
             idle_head_updates: [AtomicI32::new(0), AtomicI32::new(0)],
             alternative_targets: [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)],
-            bossbar_uuid: Uuid::new_v4(),
+            bossbar_uuid,
             bossbar_players: Mutex::new(Vec::new()),
             bossbar_progress: AtomicCell::new(1.0),
             last_bossbar: Mutex::new((Arc::new(None), 1.0)),
@@ -221,11 +221,7 @@ impl WitherEntity {
     fn shoot_at(&self, head: usize, target: &Entity) {
         let mut pos = target.pos.load();
         pos.y += target.get_eye_height() * 0.5;
-        self.shoot_skull(
-            head,
-            pos,
-            head == 0 && self.get_random().random::<f32>() < 0.001,
-        );
+        self.shoot_skull(head, pos, head == 0 && self.get_random().next_f32() < 0.001);
     }
 
     fn shoot_skull(&self, head: usize, target: Vector3<f64>, dangerous: bool) {
@@ -375,6 +371,31 @@ impl WitherEntity {
         }
     }
 
+    /// Draws the coordinates of the particles from vanilla `aiStep`, which only the client shows.
+    fn draw_particles(&self) {
+        let random = self.get_random();
+        let draw_gaussians = || {
+            for _ in 0..3 {
+                random.next_gaussian();
+            }
+        };
+        let world = self.get_entity().world.load();
+        let powered = self.is_powered();
+        for _ in 0..3 {
+            draw_gaussians();
+            if powered && world.random().next_bounded_i32(4) == 0 {
+                draw_gaussians();
+            }
+        }
+        if self.get_invulnerable_ticks() > 0 {
+            for _ in 0..3 {
+                random.next_gaussian();
+                random.next_f32();
+                random.next_gaussian();
+            }
+        }
+    }
+
     fn destroy_blocks(&self) {
         let entity = self.get_entity();
         let world = entity.world.load();
@@ -445,6 +466,7 @@ impl WitherEntity {
         }
     }
 
+    #[expect(clippy::too_many_lines)]
     fn tick_wither(&self) {
         let entity = &self.mob_entity.living_entity.entity;
         let invul = self.get_invulnerable_ticks();
@@ -459,24 +481,26 @@ impl WitherEntity {
             // Side heads attack logic
             let difficulty = world.level_info.load().difficulty;
             let wither_pos = entity.pos.load();
+            let random = self.get_random();
 
-            // TODO: draws from the shared `ThreadRng`; switch to the per-entity
-            // `LegacyRand` once `Mob::get_random` provides it (see the TODO there).
             for i in 1..=2 {
                 let next_update = self.next_head_update[i - 1].load(Ordering::Relaxed);
                 if tick_count >= next_update {
-                    let rand_delay = self.get_random().random_range(0..10);
+                    let rand_delay = random.next_bounded_i32(10);
                     self.next_head_update[i - 1]
                         .store(tick_count + 10 + rand_delay, Ordering::Relaxed);
 
                     if (difficulty == Difficulty::Normal || difficulty == Difficulty::Hard)
                         && self.idle_head_updates[i - 1].fetch_add(1, Ordering::Relaxed) > 15
                     {
-                        let (xt, yt, zt) = (
-                            wither_pos.x + self.get_random().random_range(-10.0..10.0),
-                            wither_pos.y + self.get_random().random_range(-5.0..5.0),
-                            wither_pos.z + self.get_random().random_range(-10.0..10.0),
-                        );
+                        // Vanilla `Mth.nextDouble`
+                        let around = |center: f64, range: f64| {
+                            let (min, max) = (center - range, center + range);
+                            random.next_f64() * (max - min) + min
+                        };
+                        let xt = around(wither_pos.x, 10.0);
+                        let yt = around(wither_pos.y, 5.0);
+                        let zt = around(wither_pos.z, 10.0);
                         self.shoot_skull(i + 1, Vector3::new(xt, yt, zt), true);
                         self.idle_head_updates[i - 1].store(0, Ordering::Relaxed);
                     }
@@ -492,7 +516,7 @@ impl WitherEntity {
                             {
                                 // Vanilla numbers side target slots 1/2 but fires from heads 2/3.
                                 self.shoot_at(i + 1, target.get_entity());
-                                let next_delay = 40 + self.get_random().random_range(0..20);
+                                let next_delay = 40 + random.next_bounded_i32(20);
                                 self.next_head_update[i - 1]
                                     .store(tick_count + next_delay, Ordering::Relaxed);
                                 self.idle_head_updates[i - 1].store(0, Ordering::Relaxed);
@@ -524,7 +548,7 @@ impl WitherEntity {
                         });
 
                         if !candidates.is_empty() {
-                            let idx = self.get_random().random_range(0..candidates.len());
+                            let idx = random.next_index(candidates.len());
                             self.set_alternative_target(i, candidates[idx].get_entity().entity_id);
                         }
                     }
@@ -609,6 +633,10 @@ impl Mob for WitherEntity {
             .store(0, Ordering::Relaxed);
         // Vanilla `aiStep` keeps steering toward the last target during the death animation.
         self.tick_wither_movement();
+    }
+
+    fn mob_ai_step(&self) {
+        self.draw_particles();
     }
 
     fn custom_server_ai_step(&self, _caller: &dyn EntityBase) {

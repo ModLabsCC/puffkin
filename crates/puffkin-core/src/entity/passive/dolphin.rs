@@ -14,7 +14,6 @@ use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use super::ageable_water_creature::AgeableWaterCreature;
 use crate::entity::ageable::{AgeableData, AgeableMob};
@@ -357,16 +356,16 @@ impl Mob for DolphinEntity {
                 self.damage(self, 1.0, DamageType::DRY_OUT);
             }
             if entity.on_ground.load(Ordering::Relaxed) {
-                let mut rng = self.get_random();
+                let random = self.get_random();
                 entity.velocity.store(
                     entity.velocity.load()
                         + Vector3::new(
-                            f64::from((rng.random::<f32>() * 2.0 - 1.0) * 0.2),
+                            f64::from((random.next_f32() * 2.0 - 1.0) * 0.2),
                             0.5,
-                            f64::from((rng.random::<f32>() * 2.0 - 1.0) * 0.2),
+                            f64::from((random.next_f32() * 2.0 - 1.0) * 0.2),
                         ),
                 );
-                entity.yaw.store(rng.random::<f32>() * 360.0);
+                entity.yaw.store(random.next_f32() * 360.0);
                 entity.on_ground.store(false, Ordering::Relaxed);
                 entity.velocity_dirty.store(true, Ordering::Relaxed);
             }
@@ -483,6 +482,7 @@ mod tests {
         ));
         let living = &dolphin.mob_entity.living_entity;
         let entity = &living.entity;
+        entity.set_rotation(0.0, 0.0);
         living.set_attribute_base(&Attributes::MOVEMENT_SPEED, 1024.0);
         entity.touching_water.store(true, Ordering::Relaxed);
         entity

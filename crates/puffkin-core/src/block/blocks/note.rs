@@ -177,6 +177,8 @@ impl BlockBehaviour for NoteBlock {
                     range: None,
                 },
             );
+            // Vanilla takes the sound seed from the level random (`nextLong`).
+            args.world.random().skip(2);
             args.world.play_sound_event_fine(
                 &sound_event,
                 SoundCategory::Records,
@@ -186,12 +188,13 @@ impl BlockBehaviour for NoteBlock {
             );
             return true;
         }
-        args.world.play_sound_raw(
+        args.world.play_sound_raw_with_seed(
             convert_instrument_to_sound(instrument) as u16,
             SoundCategory::Records,
             &args.position.to_centered_f64(),
             3.0,
             pitch,
+            args.world.random().next_i64(),
         );
         true
     }

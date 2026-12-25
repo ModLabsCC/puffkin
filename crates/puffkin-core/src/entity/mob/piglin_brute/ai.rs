@@ -3,7 +3,6 @@ use std::sync::Arc;
 use puffkin_data::entity::EntityType;
 use puffkin_data::environment_attribute::Activity;
 use puffkin_data::sound::Sound;
-use rand::RngExt;
 
 use super::{Mob, PiglinAi, PiglinBruteEntity};
 use crate::entity::EntityBase;
@@ -169,9 +168,8 @@ pub(super) fn update_activity(brute: &PiglinBruteEntity) {
         brute.make_sound(Sound::EntityPiglinBruteAngry);
     }
     brute.mob_entity.set_attacking(attacking);
-    if f64::from(brute.get_random().random::<f32>()) < ACTIVITY_SOUND_LIKELIHOOD_PER_TICK
-        && fighting
-    {
+    let roll = brute.get_entity().world.load().random().next_f32();
+    if f64::from(roll) < ACTIVITY_SOUND_LIKELIHOOD_PER_TICK && fighting {
         brute.make_sound(Sound::EntityPiglinBruteAngry);
     }
 }

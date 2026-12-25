@@ -43,6 +43,23 @@ impl Xoroshiro {
         Self::new(lo, hi)
     }
 
+    /// Vanilla `RandomSequence.createSequence`.
+    #[must_use]
+    pub fn from_seed_and_name(seed: u64, name: &str) -> Self {
+        let (seed_lo, seed_hi) = Self::mix_u64(seed);
+        let (name_lo, name_hi) = hash_name(name);
+        Self::new(
+            mix_stafford_13(seed_lo ^ name_lo),
+            mix_stafford_13(seed_hi ^ name_hi),
+        )
+    }
+
+    /// Vanilla `RandomSource.fork`.
+    #[must_use]
+    pub const fn split(&mut self) -> Self {
+        Self::new(self.next_random(), self.next_random())
+    }
+
     /// Creates a new Xoroshiro generator with the given state words.
     ///
     /// If both state words are zero, they are replaced with default values
@@ -161,11 +178,13 @@ const fn mix_stafford_13(z: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-impl RandomImpl for Xoroshiro {
-    fn split(&mut self) -> Self {
-        Self::new(self.next_random(), self.next_random())
-    }
+/// Vanilla `RandomSupport.seedFromHashOf`.
+fn hash_name(name: &str) -> (u64, u64) {
+    let hash = u128::from_be_bytes(md5::compute(name).0);
+    ((hash >> 64) as u64, hash as u64)
+}
 
+impl RandomImpl for Xoroshiro {
     fn next_splitter(&mut self) -> RandomDeriver {
         RandomDeriver::Xoroshiro(self.next_splitter())
     }
@@ -226,11 +245,8 @@ pub struct XoroshiroSplitter {
 impl XoroshiroSplitter {
     #[must_use]
     pub fn split_string(&self, seed: &str) -> Xoroshiro {
-        let bytes = md5::compute(seed.as_bytes());
-        let l = u64::from_be_bytes(bytes[0..8].try_into().unwrap_or([0; 8]));
-        let m = u64::from_be_bytes(bytes[8..16].try_into().unwrap_or([0; 8]));
-
-        Xoroshiro::new(l ^ self.lo, m ^ self.hi)
+        let (lo, hi) = hash_name(seed);
+        Xoroshiro::new(lo ^ self.lo, hi ^ self.hi)
     }
 
     #[must_use]
@@ -507,6 +523,16 @@ mod tests {
         // Verify we didn't mutate the originals
         assert_eq!(xoroshiro.next_i32(), 653572596);
         assert_eq!(new_generator.next_i32(), 435917842);
+    }
+
+    #[test]
+    fn named_sequences_match_vanilla() {
+        // Recorded from vanilla's `RandomSequence`.
+        let mut random = Xoroshiro::from_seed_and_name(1234, "minecraft:entities/zombie");
+        assert_eq!(
+            [(); 3].map(|()| random.next_i32()),
+            [-1494084478, -83078357, -626677224]
+        );
     }
 
     #[test]

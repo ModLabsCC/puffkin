@@ -294,12 +294,11 @@ pub fn throw_item(thrower: &dyn Mob, stack: ItemStack, target_pos: Vector3<f64>)
     let velocity = (target_pos - pos)
         .normalize()
         .multiply(THROW_SPEED, THROW_SPEED, THROW_SPEED);
-    let item_entity = ItemEntity::new_with_velocity(
+    let item_entity = ItemEntity::new(
         Entity::new(world.clone(), hand_pos, &EntityType::ITEM),
         stack,
-        velocity,
-        ItemEntity::DEFAULT_PICKUP_DELAY,
     );
+    item_entity.get_entity().velocity.store(velocity);
     item_entity.set_thrower(entity.entity_uuid);
     world.spawn_entity(Arc::new(item_entity));
 }

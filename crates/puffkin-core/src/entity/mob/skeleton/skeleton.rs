@@ -6,6 +6,7 @@ use puffkin_data::tracked_data;
 use puffkin_data::world::WorldEvent;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use std::sync::Arc;
 
 use crate::entity::{
@@ -115,15 +116,10 @@ impl Mob for SkeletonEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        world: &Arc<World>,
+        random: &RandomSource,
         difficulty: &RegionalDifficulty,
     ) {
         self.entity
-            .populate_default_equipment_slots(world, difficulty);
-    }
-
-    fn populate_default_equipment_enchantments(&self, difficulty: &RegionalDifficulty) {
-        self.entity
-            .populate_default_equipment_enchantments(difficulty);
+            .populate_default_equipment_slots(random, difficulty);
     }
 }

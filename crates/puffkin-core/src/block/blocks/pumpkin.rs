@@ -8,6 +8,7 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_macros::puffkin_block;
+use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
 use std::sync::Arc;
 
@@ -51,12 +52,19 @@ impl crate::block::BlockBehaviour for PumpkinBlock {
                         tool: Some(args.item_stack.clone()),
                         ..Default::default()
                     };
-                    crate::world::loot::generate_loot_from_handle(&handle, rand::random(), &params)
+                    crate::world::loot::generate_loot_from_handle(&handle, 0, &params)
                 },
             );
         for drop_stack in drops {
             let entity = Entity::new(args.world.clone(), drop_pos, &EntityType::ITEM);
             let item_entity = Arc::new(ItemEntity::new(entity, drop_stack));
+            let step = props.facing.to_offset();
+            let random = args.world.random();
+            item_entity.get_entity().velocity.store(Vector3::new(
+                0.05 * f64::from(step.x) + random.next_f64() * 0.02,
+                0.05,
+                0.05 * f64::from(step.z) + random.next_f64() * 0.02,
+            ));
             args.world.spawn_entity(item_entity);
         }
         args.player.damage_item_in_slot(args.equipment_slot, 1);

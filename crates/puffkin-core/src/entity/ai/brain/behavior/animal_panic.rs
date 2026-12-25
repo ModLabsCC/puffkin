@@ -6,7 +6,9 @@ use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use super::super::BrainTick;
 use super::super::memory::{MemoryModuleId, MemoryStatus, types, walk_target::WalkTarget};
 use super::timed::Behavior;
-use crate::entity::ai::util::{air_and_water_random_pos, goal_utils, land_random_pos};
+use crate::entity::ai::util::{
+    air_and_water_random_pos, goal_utils, land_random_pos, random_pos::HALF_PI,
+};
 
 const ENTRY_CONDITIONS: [(MemoryModuleId, MemoryStatus); 2] = [
     (types::IS_PANICKING.id(), MemoryStatus::Registered),
@@ -135,7 +137,7 @@ impl Behavior for AnimalPanic {
                         fly_height,
                         look.x,
                         look.z,
-                        std::f64::consts::FRAC_PI_2,
+                        HALF_PI,
                         Some(&*tick.state),
                     )
                 } else {

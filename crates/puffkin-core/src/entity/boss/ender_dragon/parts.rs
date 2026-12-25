@@ -106,6 +106,7 @@ mod tests {
             &EntityType::ENDER_DRAGON,
         ));
         let parent = dragon.get_entity();
+        parent.set_rotation(0.0, 0.0);
         assert!(world.spawn_entity(dragon.clone()));
         let tail_id = parent.entity_id + 6;
         let tail = world.get_entity_or_part(tail_id).ok_or("missing tail")?;

@@ -3,7 +3,8 @@ use std::sync::Arc;
 use puffkin_data::entity::EntityType;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::seq::IndexedRandom;
+use puffkin_util::math::wrap_degrees;
+use puffkin_util::random::RandomSource;
 use uuid::Uuid;
 
 use crate::entity::lightning::LightningBoltEntity;
@@ -29,9 +30,8 @@ impl SummonEntityEffect {
     }
 
     #[must_use]
-    pub fn select_random_entity_type(&self) -> Option<&'static EntityType> {
-        let mut rng = rand::rng();
-        self.entity_types.choose(&mut rng).copied()
+    pub fn select_random_entity_type(&self, random: &RandomSource) -> Option<&'static EntityType> {
+        random.choose(&self.entity_types).copied()
     }
 
     /// Applies the summon entity effect at the given position in the world.
@@ -47,9 +47,11 @@ impl SummonEntityEffect {
             return None;
         }
 
-        let entity_type = self.select_random_entity_type()?;
+        let entity_type = self.select_random_entity_type(world.random())?;
         let spawned =
             crate::entity::r#type::from_type(entity_type, position, world, Uuid::new_v4());
+        let yaw = wrap_degrees(world.random().next_f32() * 360.0);
+        spawned.get_entity().set_rotation(yaw, 0.0);
         finalize_spawn(&spawned, world, EntitySpawnReason::Triggered, None);
 
         if let Some(bolt) = spawned.cast_any().downcast_ref::<LightningBoltEntity>()

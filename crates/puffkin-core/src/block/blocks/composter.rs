@@ -29,7 +29,6 @@ use puffkin_inventory::{Clearable, Inventory, screen_handler::InventoryPlayer};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::{tick::TickPriority, world::BlockFlags};
-use rand::RngExt;
 
 #[puffkin_block("minecraft:composter")]
 pub struct ComposterBlock;
@@ -127,7 +126,10 @@ impl ComposterBlock {
             return state_id;
         }
 
-        let increased = level == 0 || rand::rng().random_bool(f64::from(chance));
+        // Vanilla picks from a weighted list with a total weight of 100.
+        let chance = (chance * 100.0).round() as i32;
+        let increased =
+            level == 0 || chance >= 100 || world.random().next_bounded_i32(100) < chance;
         stack.decrement(1);
         if !increased {
             return state_id;
@@ -165,11 +167,11 @@ impl ComposterBlock {
     ) -> BlockStateId {
         let block = Block::from_state_id(state_id);
         let item_position = {
-            let mut rng = rand::rng();
+            let random = world.random();
             location.to_centered_f64().add_raw(
-                rng.random_range(-0.35..=0.35),
-                rng.random_range(-0.35..=0.35) + 0.51,
-                rng.random_range(-0.35..=0.35),
+                f64::from((random.next_f32() - 0.5) * 0.7),
+                0.51,
+                f64::from((random.next_f32() - 0.5) * 0.7),
             )
         };
 

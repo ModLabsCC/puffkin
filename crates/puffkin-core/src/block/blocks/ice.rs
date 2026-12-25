@@ -9,9 +9,9 @@ use puffkin_data::world::WorldEvent;
 use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId};
 use puffkin_util::GameMode;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::block::{
     BlockBehaviour, BlockMetadata, BrokenArgs, OnEntityStepArgs, OnNeighborUpdateArgs,
@@ -23,8 +23,8 @@ use crate::world::World;
 const MAX_AGE: u8 = 3;
 const NEIGHBORS_TO_AGE: usize = 4;
 const NEIGHBORS_TO_MELT: usize = 2;
-const MIN_TICK_DELAY: u8 = 20;
-const MAX_TICK_DELAY: u8 = 40;
+const MIN_TICK_DELAY: i32 = 20;
+const MAX_TICK_DELAY: i32 = 40;
 const BRITTLE_ICE_TICK_DELAY: u8 = 24;
 
 fn melts_into(block: &Block) -> BlockStateId {
@@ -89,11 +89,11 @@ fn random_tick_melt(args: &RandomTickArgs<'_>) {
     }
 }
 
-fn tick_delay(block: &Block) -> u8 {
+fn tick_delay(block: &Block, random: &RandomSource) -> u8 {
     if block == &Block::BRITTLE_ICE {
         BRITTLE_ICE_TICK_DELAY
     } else {
-        rand::rng().random_range(MIN_TICK_DELAY..=MAX_TICK_DELAY)
+        random.next_inbetween_i32(MIN_TICK_DELAY, MAX_TICK_DELAY) as u8
     }
 }
 
@@ -135,7 +135,12 @@ fn propagate_melting(world: &Arc<World>, block: &Block, pos: &BlockPos) {
         let neighbor_pos = pos.offset(dir.to_offset());
         let (neighbor_block, neighbor_state) = world.get_block_and_state_id(&neighbor_pos);
         if neighbor_block == block && !slightly_melt(world, block, neighbor_state, &neighbor_pos) {
-            world.schedule_block_tick(block, neighbor_pos, tick_delay(block), TickPriority::Normal);
+            world.schedule_block_tick(
+                block,
+                neighbor_pos,
+                tick_delay(block, world.random()),
+                TickPriority::Normal,
+            );
         }
     }
 }
@@ -187,7 +192,7 @@ impl FrostedIceBlock {
         state_id: BlockStateId,
         pos: &BlockPos,
     ) -> bool {
-        if rand::rng().random_range(0..3) != 0
+        if world.random().next_bounded_i32(3) != 0
             && !fewer_neighbors_than(world, block, pos, NEIGHBORS_TO_AGE)
         {
             return false;
@@ -205,8 +210,8 @@ impl FrostedIceBlock {
 }
 
 impl BlockBehaviour for FrostedIceBlock {
-    fn placed(&self, args: PlacedArgs<'_>) {
-        let delay = rand::rng().random_range(60..=120);
+    fn on_state_placed(&self, args: PlacedArgs<'_>) {
+        let delay = args.world.random().next_inbetween_i32(60, 120) as u8;
         args.world
             .schedule_block_tick(args.block, *args.position, delay, TickPriority::Normal);
     }
@@ -225,7 +230,7 @@ impl BlockBehaviour for FrostedIceBlock {
             args.world.schedule_block_tick(
                 args.block,
                 *args.position,
-                tick_delay(args.block),
+                tick_delay(args.block, args.world.random()),
                 TickPriority::Normal,
             );
         }
@@ -277,7 +282,7 @@ impl BlockBehaviour for BrittleIceBlock {
             args.world.schedule_block_tick(
                 args.block,
                 *args.position,
-                tick_delay(args.block),
+                tick_delay(args.block, args.world.random()),
                 TickPriority::Normal,
             );
         }

@@ -5,8 +5,6 @@ use puffkin_data::damage::DamageType;
 use puffkin_data::effect::StatusEffect;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::GameMode;
-use puffkin_util::random::xoroshiro128::Xoroshiro;
-use puffkin_util::random::{RandomImpl, get_seed};
 use std::sync::atomic::{AtomicI32, Ordering};
 
 pub const MAX_AIR: i32 = 300;
@@ -70,7 +68,7 @@ impl BreathManager {
                 .living_entity
                 .get_attribute_value(&Attributes::OXYGEN_BONUS);
             let depletion = if oxygen_bonus > 0.0
-                && Xoroshiro::from_seed(get_seed()).next_f64() >= 1.0 / (oxygen_bonus + 1.0)
+                && player.get_entity().random.next_f64() >= 1.0 / (oxygen_bonus + 1.0)
             {
                 0
             } else {

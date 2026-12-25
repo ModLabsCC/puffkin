@@ -17,8 +17,6 @@ use puffkin_data::{
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomGenerator, get_seed, xoroshiro128::Xoroshiro};
-use rand::RngExt;
 
 use crate::{
     block::blocks::redstone::dispenser::DispenserBlock,
@@ -45,8 +43,8 @@ use crate::{
     world::{World, game_event::GameEventContext},
 };
 
-const SPAWN_ITEM_DELAY_MIN: i64 = 60;
-const SPAWN_ITEM_DELAY_MAX: i64 = 120;
+const SPAWN_ITEM_DELAY_MIN: i32 = 60;
+const SPAWN_ITEM_DELAY_MAX: i32 = 120;
 const TAG_SPAWN_ITEM_AFTER_TICKS: &str = "spawn_item_after_ticks";
 const TAG_ITEM: &str = "item";
 pub const TICKS_BEFORE_ABOUT_TO_SPAWN_SOUND: i64 = 36;
@@ -70,12 +68,14 @@ impl OminousItemSpawnerEntity {
 
     #[must_use]
     pub fn create(world: Arc<World>, pos: Vector3<f64>, item: ItemStack) -> Arc<Self> {
+        let delay = world
+            .random()
+            .next_inbetween_i32(SPAWN_ITEM_DELAY_MIN, SPAWN_ITEM_DELAY_MAX);
         let entity = Entity::new(world, pos, &EntityType::OMINOUS_ITEM_SPAWNER);
         let spawner = Self::new(entity);
-        let delay = rand::rng().random_range(SPAWN_ITEM_DELAY_MIN..=SPAWN_ITEM_DELAY_MAX);
         spawner
             .spawn_item_after_ticks
-            .store(delay, Ordering::Relaxed);
+            .store(i64::from(delay), Ordering::Relaxed);
         spawner.set_item(item);
         spawner
     }
@@ -141,7 +141,7 @@ impl OminousItemSpawnerEntity {
     ) -> Option<Arc<dyn EntityBase>> {
         let config = DispenserBlock::shoot_config(item);
         if let Some(sound) = &config.sound {
-            let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
+            let mut random = &self.entity.random;
             let volume = sound.volume.get(&mut random);
             let pitch = sound.pitch.get(&mut random);
             world.play_sound_fine(sound.sound, self.sound_source(), &pos, volume, pitch);
@@ -251,6 +251,10 @@ impl OminousItemSpawnerEntity {
         (power, uncertainty): (f64, f64),
     ) -> Option<Arc<dyn EntityBase>> {
         let id = item.item.id;
+        if id == Item::FIRE_CHARGE.id || id == Item::WIND_CHARGE.id {
+            // Vanilla `asProjectile` draws a direction that the shot below replaces.
+            world.random().skip(12);
+        }
         let arc: Arc<dyn EntityBase> = if id == Item::FIREWORK_ROCKET.id {
             let rocket = FireworkRocketEntity::new_with_owner(
                 Entity::new(world.clone(), pos, &EntityType::FIREWORK_ROCKET),

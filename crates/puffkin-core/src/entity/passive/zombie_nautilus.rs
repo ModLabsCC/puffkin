@@ -324,6 +324,8 @@ impl Mob for ZombieNautilusEntity {
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let biome = world.get_biome(&self.get_entity().block_pos.load());
+        // Vanilla `VariantUtils.selectVariantToSpawn` also draws when only one variant matches.
+        world.random().skip(1);
         self.set_variant(ZombieNautilusVariant::select_for_biome(biome.registry_id));
         ai::init_memories(self);
         self.finalize_spawn_super(group_data)

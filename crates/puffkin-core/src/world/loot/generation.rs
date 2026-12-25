@@ -2,10 +2,10 @@ use std::collections::HashSet;
 
 use super::{
     DynamicLootCondition, DynamicLootEntry, DynamicLootEntryKind, DynamicLootFunction,
-    DynamicLootPool, DynamicLootTable, Item, ItemStack, LootCondition, LootContextParameters,
-    LootEntry, LootEntryKind, LootFunction, LootFunctionKind, LootNumberProvider, LootPool,
-    LootTable, LootTableHandle, RandomImpl, Taggable, Xoroshiro, add_stew_effect,
-    apply_bonus_formula, check_condition, check_dynamic_condition, get_loot_table, smelt,
+    DynamicLootPool, DynamicLootTable, Item, ItemStack, LegacyRand, LootCondition,
+    LootContextParameters, LootEntry, LootEntryKind, LootFunction, LootFunctionKind,
+    LootNumberProvider, LootPool, LootTable, RandomImpl, Taggable, add_stew_effect,
+    apply_bonus_formula, check_condition, check_dynamic_condition, get_loot_table, next_int, smelt,
 };
 use puffkin_data::data_component::DataComponent;
 use puffkin_data::data_component_impl::DataComponentImpl;
@@ -216,12 +216,12 @@ pub(super) fn generate(
     seed: i64,
     params: &LootContextParameters<'_>,
 ) -> Vec<ItemStack> {
-    generate_with_random(table, &mut Xoroshiro::from_seed(seed as u64), params)
+    generate_with_random(table, &mut LegacyRand::from_seed(seed as u64), params)
 }
 
 pub(super) fn generate_with_random(
     table: Table<'_>,
-    rng: &mut impl RandomImpl,
+    rng: &mut dyn RandomImpl,
     params: &LootContextParameters<'_>,
 ) -> Vec<ItemStack> {
     let has_silk_touch = params
@@ -262,9 +262,9 @@ pub(super) fn generate_with_random(
     result
 }
 
-struct Generator<'a, 'b, R> {
+struct Generator<'a, 'b> {
     params: &'a LootContextParameters<'b>,
-    rng: &'a mut R,
+    rng: &'a mut dyn RandomImpl,
     visited: HashSet<*const ()>,
     has_silk_touch: bool,
     has_shears: bool,
@@ -279,7 +279,7 @@ fn chain<'a>(functions: Functions<'a>, outer: &[Functions<'a>]) -> Vec<Functions
     chain
 }
 
-impl<R: RandomImpl> Generator<'_, '_, R> {
+impl Generator<'_, '_> {
     fn test(&mut self, condition: Condition<'_>) -> bool {
         match condition {
             Condition::Static(condition) => check_condition(
@@ -298,16 +298,10 @@ impl<R: RandomImpl> Generator<'_, '_, R> {
             ),
         }
     }
-    fn between(&mut self, min: i32, max: i32) -> i32 {
-        if max <= min {
-            return min;
-        }
-        min + self.rng.next_bounded_i32(max - min + 1)
-    }
     fn number_int(&mut self, provider: LootNumberProvider) -> i32 {
         match provider {
             LootNumberProvider::Constant(value) => value as i32,
-            LootNumberProvider::Uniform { min, max } => self.between(min as i32, max as i32),
+            LootNumberProvider::Uniform { min, max } => next_int(self.rng, min as i32, max as i32),
             LootNumberProvider::Binomial { n, probability } => {
                 (0..n).filter(|_| self.rng.next_f32() < probability).count() as i32
             }
@@ -535,14 +529,7 @@ impl<R: RandomImpl> Generator<'_, '_, R> {
                     .world
                     .map_or_else(|| get_loot_table(key), |world| world.get_loot_table(key));
                 if let Some(handle) = handle {
-                    match &handle {
-                        LootTableHandle::Static(table) => {
-                            self.table(Table::Static(table), functions, output);
-                        }
-                        LootTableHandle::Dynamic(table) => {
-                            self.table(Table::Dynamic(table), functions, output);
-                        }
-                    }
+                    self.table(handle.table(), functions, output);
                 } else {
                     tracing::warn!("Unknown loot table {key}");
                 }
@@ -611,9 +598,7 @@ impl<R: RandomImpl> Generator<'_, '_, R> {
                         };
                     }
                     LootFunctionKind::ExplosionDecay => {
-                        if let Some(radius) = self.params.explosion_radius
-                            && radius > 1.0
-                        {
+                        if let Some(radius) = self.params.explosion_radius {
                             stack.count = (0..stack.count.max(0))
                                 .filter(|_| self.rng.next_f32() <= 1.0 / radius)
                                 .count() as i32;
@@ -768,28 +753,28 @@ impl<R: RandomImpl> Generator<'_, '_, R> {
                         };
                         use puffkin_data::tag::{self, RegistryKey};
 
-                        let chosen = options.strip_prefix('#').map_or_else(
-                            || Some(options.as_ref().to_string()),
-                            |raw_tag| {
-                                let tag_key = if raw_tag.contains(':') {
-                                    raw_tag.to_string()
-                                } else {
-                                    format!("minecraft:{raw_tag}")
-                                };
-                                tag::get_tag_values(RegistryKey::Instrument, &tag_key)
-                                    .filter(|vals| !vals.is_empty())
-                                    .and_then(|vals| {
-                                        let idx =
-                                            self.rng.next_bounded_i32(vals.len() as i32) as usize;
-                                        let name = vals.get(idx)?;
-                                        Some(if name.contains(':') {
-                                            name.to_string()
-                                        } else {
-                                            format!("minecraft:{name}")
-                                        })
+                        let chosen = if let Some(raw_tag) = options.strip_prefix('#') {
+                            let tag_key = if raw_tag.contains(':') {
+                                raw_tag.to_string()
+                            } else {
+                                format!("minecraft:{raw_tag}")
+                            };
+                            tag::get_tag_values(RegistryKey::Instrument, &tag_key)
+                                .filter(|vals| !vals.is_empty())
+                                .and_then(|vals| {
+                                    let idx = self.rng.next_bounded_i32(vals.len() as i32) as usize;
+                                    let name = vals.get(idx)?;
+                                    Some(if name.contains(':') {
+                                        name.to_string()
+                                    } else {
+                                        format!("minecraft:{name}")
                                     })
-                            },
-                        );
+                                })
+                        } else {
+                            // Vanilla also draws for a set with a single instrument.
+                            self.rng.next_bounded_i32(1);
+                            Some(options.as_ref().to_string())
+                        };
                         if let Some(instrument) = chosen {
                             set_patch_component(
                                 &mut stack.patch,
@@ -897,7 +882,7 @@ impl<R: RandomImpl> Generator<'_, '_, R> {
                         }
                         let enc =
                             candidates[self.rng.next_bounded_i32(candidates.len() as i32) as usize];
-                        let level = 1 + self.rng.next_bounded_i32(enc.max_level.max(1));
+                        let level = next_int(self.rng, 1, enc.max_level);
                         apply_loot_enchantment(&mut stack, enc, level, false);
                     }
                     LootFunctionKind::EnchantWithLevels { levels, options } => {
@@ -909,60 +894,17 @@ impl<R: RandomImpl> Generator<'_, '_, R> {
                             .get_data_component::<EnchantableImpl>()
                             .map_or(0, |e| e.value);
                         stack.patch = template.patch;
+                        let base_cost = self.number_int(levels);
                         if enchantability <= 0 {
                             continue;
                         }
-                        let base_cost = self.number_int(levels);
-                        let mut level = base_cost
-                            + 1
-                            + self.rng.next_bounded_i32(enchantability / 4 + 1)
-                            + self.rng.next_bounded_i32(enchantability / 4 + 1);
-                        let bonus = (self.rng.next_f32() + self.rng.next_f32() - 1.0) * 0.15;
-                        level = ((level as f32 + level as f32 * bonus).round() as i32).max(1);
-
-                        let is_book = stack.item == &Item::BOOK;
-                        let mut available: Vec<(&'static puffkin_data::Enchantment, i32)> =
-                            resolve_enchantment_options(&options)
-                                .into_iter()
-                                .filter(|enc| is_book || enc.is_primary_item(stack.item))
-                                .filter_map(|enc| {
-                                    (1..=enc.max_level)
-                                        .rev()
-                                        .find(|&cand_level| {
-                                            (enc.min_cost.calculate(cand_level)
-                                                ..=enc.max_cost.calculate(cand_level))
-                                                .contains(&level)
-                                        })
-                                        .map(|cand_level| (enc, cand_level))
-                                })
-                                .collect();
-                        if available.is_empty() {
-                            continue;
-                        }
-
-                        let mut chosen = Vec::new();
-                        while !available.is_empty() {
-                            let total_weight: i32 =
-                                available.iter().map(|(enc, _)| enc.weight).sum();
-                            if total_weight <= 0 {
-                                break;
-                            }
-                            let mut roll = self.rng.next_bounded_i32(total_weight);
-                            let idx = available
-                                .iter()
-                                .position(|(enc, _)| {
-                                    roll -= enc.weight;
-                                    roll < 0
-                                })
-                                .unwrap_or(0);
-                            let (enc, enc_level) = available[idx];
-                            chosen.push((enc, enc_level));
-                            if self.rng.next_bounded_i32(50) > level {
-                                break;
-                            }
-                            available.retain(|(cand, _)| cand.are_compatible(enc));
-                            level /= 2;
-                        }
+                        let chosen = puffkin_data::Enchantment::select(
+                            self.rng,
+                            stack.item,
+                            enchantability,
+                            base_cost,
+                            &resolve_enchantment_options(&options),
+                        );
                         for (enc, enc_level) in chosen {
                             apply_loot_enchantment(&mut stack, enc, enc_level, false);
                         }

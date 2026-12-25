@@ -14,7 +14,6 @@ use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::world::environment::EnvironmentAttributes;
 use crate::world::game_event::GameEventContext;
@@ -144,7 +143,7 @@ impl SnowGolemEntity {
         self.play_entity_sound(
             Sound::EntitySnowGolemShoot,
             1.0,
-            0.4 / (self.get_random().random::<f32>() * 0.4 + 0.8),
+            0.4 / (self.get_random().next_f32() * 0.4 + 0.8),
         );
     }
 }

@@ -1,6 +1,5 @@
 use puffkin_data::poi_type::PoiType;
 use puffkin_world::poi::Occupancy;
-use rand::RngExt;
 use rustc_hash::FxHashMap;
 
 use super::super::OneShot;
@@ -9,7 +8,7 @@ use crate::entity::ai::brain::memory::{MemoryStatus, types, walk_target::WalkTar
 
 const CACHE_TIMEOUT: i64 = 40;
 const BATCH_SIZE: i32 = 5;
-const RATE: i64 = 20;
+const RATE: i32 = 20;
 const OK_DISTANCE_SQR: i32 = 4;
 
 #[must_use]
@@ -23,7 +22,7 @@ pub fn create(speed_modifier: f32) -> OneShot {
             (types::HOME.id(), MemoryStatus::ValueAbsent),
         ],
         move |tick| {
-            if tick.time - last_update < RATE {
+            if tick.time - last_update < i64::from(RATE) {
                 return false;
             }
             let body_pos = tick.mob.get_entity().block_pos.load();
@@ -46,7 +45,7 @@ pub fn create(speed_modifier: f32) -> OneShot {
                 return false;
             }
             let mut tried_count = 0;
-            last_update = tick.time + tick.mob.get_random().random_range(0..RATE);
+            last_update = tick.time + i64::from(tick.world.random().next_bounded_i32(RATE));
             let all_pois = tick
                 .world
                 .portal_poi

@@ -6,7 +6,6 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::boundingbox::BoundingBox;
-use rand::RngExt;
 
 use super::{Controls, Goal};
 use crate::entity::EntityBase;
@@ -56,7 +55,7 @@ impl Goal for OfferFlowerGoal {
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         let entity = mob.get_entity();
         let world = entity.world.load();
-        if !world.is_bright_outside() || mob.get_random().random_range(0..OFFER_CHANCE) != 0 {
+        if !world.is_bright_outside() || mob.get_random().next_bounded_i32(OFFER_CHANCE) != 0 {
             return false;
         }
 

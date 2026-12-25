@@ -12,7 +12,6 @@ use puffkin_data::potion::Effect;
 use puffkin_data::sound::Sound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::projectile::{
@@ -165,17 +164,17 @@ impl ShulkerBulletEntity {
 
             // If options empty, pick a random direction (up to 5 tries for an
             // unobstructed one); ignore avoidAxis in this fallback.
-            let mut r = Self::random_dir();
+            let mut r = self.random_dir();
             let sel = if option_count == 0 {
                 for _ in 0..5 {
                     if is_empty_block(&world, &cur_bp, r) {
                         break;
                     }
-                    r = Self::random_dir();
+                    r = self.random_dir();
                 }
                 r
             } else {
-                options[rand::rng().random_range(0..option_count)]
+                options[self.entity.random.next_index(option_count)]
             };
 
             let step = BlockDirection::from_index(sel)
@@ -209,7 +208,7 @@ impl ShulkerBulletEntity {
 
         self.entity.velocity_dirty.store(true, Ordering::Relaxed);
         self.current_dir.store(selected_dir, Ordering::Relaxed);
-        let steps = 10 + rand::rng().random_range(0..5) * 10;
+        let steps = 10 + self.entity.random.next_bounded_i32(5) * 10;
         self.flight_steps.store(steps, Ordering::Relaxed);
     }
 
@@ -217,8 +216,8 @@ impl ShulkerBulletEntity {
         self.target.get(&self.entity.world.load())
     }
 
-    fn random_dir() -> u8 {
-        rand::rng().random_range(0u8..6)
+    fn random_dir(&self) -> u8 {
+        self.entity.random.next_bounded_i32(6) as u8
     }
 }
 

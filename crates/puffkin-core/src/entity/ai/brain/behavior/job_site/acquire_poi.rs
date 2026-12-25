@@ -5,8 +5,8 @@ use puffkin_data::entity::EntityStatus;
 use puffkin_data::poi_type::PoiType;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use puffkin_world::poi::Occupancy;
-use rand::{Rng, RngExt};
 use rustc_hash::FxHashMap;
 
 use super::super::super::memory::{GlobalPos, MemoryModuleType, MemoryStatus};
@@ -39,27 +39,26 @@ pub fn create(
             return false;
         }
         let timestamp = tick.time;
-        let mut random = tick.mob.get_random();
+        let random = tick.world.random();
         if next_scheduled_start == 0 {
-            next_scheduled_start = timestamp + i64::from(random.random_range(0..20));
+            next_scheduled_start = timestamp + i64::from(random.next_bounded_i32(20));
             return false;
         }
         if timestamp < next_scheduled_start {
             return false;
         }
-        next_scheduled_start = timestamp + 20 + i64::from(random.random_range(0..20));
+        next_scheduled_start = timestamp + 20 + i64::from(random.next_bounded_i32(20));
         batch_cache.retain(|_, retry| retry.is_still_valid(timestamp));
         let center = tick.mob.get_entity().block_pos.load();
         let mut poi_positions = {
             let cache = RefCell::new(&mut batch_cache);
-            let random_cell = RefCell::new(&mut random);
             let cache_test = |pos: BlockPos| -> bool {
                 let mut cache = cache.borrow_mut();
                 if let Some(retry) = cache.get_mut(&pos.as_long()) {
                     if !retry.should_retry(timestamp) {
                         return false;
                     }
-                    retry.mark_attempt(&mut **random_cell.borrow_mut(), timestamp);
+                    retry.mark_attempt(random, timestamp);
                 }
                 true
             };
@@ -119,7 +118,7 @@ pub fn create(
             for (_, pos) in &poi_positions {
                 batch_cache
                     .entry(pos.as_long())
-                    .or_insert_with(|| JitteredLinearRetry::new(&mut random, timestamp));
+                    .or_insert_with(|| JitteredLinearRetry::new(random, timestamp));
             }
         }
         true
@@ -157,7 +156,7 @@ impl JitteredLinearRetry {
     const MAX_INTERVAL_INCREASE: i32 = 80;
     const MAX_RETRY_PATHFINDING_INTERVAL: i32 = 400;
 
-    fn new(random: &mut impl Rng, first_attempt_timestamp: i64) -> Self {
+    fn new(random: &RandomSource, first_attempt_timestamp: i64) -> Self {
         let mut retry = Self {
             previous_attempt_timestamp: 0,
             next_scheduled_attempt_timestamp: 0,
@@ -167,10 +166,11 @@ impl JitteredLinearRetry {
         retry
     }
 
-    fn mark_attempt(&mut self, random: &mut impl Rng, timestamp: i64) {
+    fn mark_attempt(&mut self, random: &RandomSource, timestamp: i64) {
         self.previous_attempt_timestamp = timestamp;
         let suggested_delay = self.current_delay
-            + random.random_range(Self::MIN_INTERVAL_INCREASE..Self::MAX_INTERVAL_INCREASE);
+            + random.next_bounded_i32(Self::MAX_INTERVAL_INCREASE - Self::MIN_INTERVAL_INCREASE)
+            + Self::MIN_INTERVAL_INCREASE;
         self.current_delay = suggested_delay.min(Self::MAX_RETRY_PATHFINDING_INTERVAL);
         self.next_scheduled_attempt_timestamp = timestamp + i64::from(self.current_delay);
     }
@@ -187,33 +187,31 @@ impl JitteredLinearRetry {
 
 #[cfg(test)]
 mod tests {
-    use rand::{SeedableRng, rngs::StdRng};
-
     use super::*;
 
     #[test]
     fn jittered_linear_retry_increases_between_40_and_79_up_to_the_cap() {
-        let mut random = StdRng::seed_from_u64(42);
-        let mut retry = JitteredLinearRetry::new(&mut random, 0);
+        let random = RandomSource::from_seed(42);
+        let mut retry = JitteredLinearRetry::new(&random, 0);
         let mut previous = retry.current_delay;
         assert!((40..=79).contains(&previous));
         for step in 1..=4 {
-            retry.mark_attempt(&mut random, step * 100);
+            retry.mark_attempt(&random, step * 100);
             let increase = retry.current_delay - previous;
             assert!((40..=79).contains(&increase));
             assert!(retry.current_delay <= 400);
             previous = retry.current_delay;
         }
         for step in 5..=100 {
-            retry.mark_attempt(&mut random, step * 100);
+            retry.mark_attempt(&random, step * 100);
             assert!(retry.current_delay <= 400);
         }
     }
 
     #[test]
     fn jittered_linear_retry_expires_after_400_ticks_and_retries_at_schedule() {
-        let mut random = StdRng::seed_from_u64(7);
-        let retry = JitteredLinearRetry::new(&mut random, 100);
+        let random = RandomSource::from_seed(7);
+        let retry = JitteredLinearRetry::new(&random, 100);
         let attempt = retry.next_scheduled_attempt_timestamp;
         assert!(retry.is_still_valid(499));
         assert!(!retry.is_still_valid(500));

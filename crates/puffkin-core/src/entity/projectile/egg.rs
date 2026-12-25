@@ -113,12 +113,14 @@ impl EntityBase for EggEntity {
         // Play egg break particles
         world.send_entity_status(self.get_entity(), EntityStatus::Death, ActorEventID::Death);
 
-        // Decide spawn count per probabilities:
-        // r == 0 -> spawn 4 (1/256)
-        // r in 1..31 -> spawn 1 (31/256)
-        // else -> 0
-        let r: u8 = rand::random(); // 0..=255
-        let mut to_spawn = if r == 0 { 4usize } else { usize::from(r < 32) };
+        let random = &self.get_entity().random;
+        let mut to_spawn = if random.next_bounded_i32(8) != 0 {
+            0usize
+        } else if random.next_bounded_i32(32) == 0 {
+            4
+        } else {
+            1
+        };
         let mut hatching = to_spawn > 0;
         let mut hatching_type: &'static EntityType = &EntityType::CHICKEN;
 
@@ -157,9 +159,8 @@ impl EntityBase for EggEntity {
             for _ in 0..to_spawn {
                 let mob = from_type(hatching_type, spawn_pos, &world, Uuid::new_v4());
 
-                let yaw = rand::random::<f32>() * 360.0;
                 let new_entity = mob.get_entity();
-                new_entity.set_rotation(yaw, 0.0);
+                new_entity.set_rotation(self.get_entity().yaw.load(), 0.0);
                 if let Some(mob) = mob.get_mob() {
                     mob.spawn_as_baby();
                 }

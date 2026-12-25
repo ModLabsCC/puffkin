@@ -14,7 +14,6 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::entity::ageable::AgeableMob;
 use crate::entity::ai::behavior::hunting::{self, Hunt};
@@ -261,7 +260,7 @@ impl Mob for RavagerEntity {
         if self.roar_tick.load(Ordering::Relaxed) > 0 {
             return;
         }
-        if self.get_random().random::<f64>() < 0.5 {
+        if self.get_random().next_f64() < 0.5 {
             self.stunned_tick.store(STUNNED_DURATION, Ordering::Relaxed);
             self.play_entity_sound(Sound::EntityRavagerStunned, 1.0, 1.0);
             let entity = self.get_entity();
@@ -344,6 +343,10 @@ impl Mob for RavagerEntity {
         if prev_stun > 0 {
             let next_stun = prev_stun - 1;
             self.stunned_tick.store(next_stun, Ordering::Relaxed);
+            // `stunEffect`, a particle only clients show.
+            if self.get_random().next_bounded_i32(6) == 0 {
+                self.get_random().skip(4);
+            }
             if next_stun == 0 {
                 self.play_entity_sound(Sound::EntityRavagerRoar, 1.0, 1.0);
                 self.roar_tick.store(ROAR_DURATION, Ordering::Relaxed);

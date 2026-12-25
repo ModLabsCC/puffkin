@@ -18,7 +18,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::Difficulty;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use crate::block::entities::{BlockEntity, beehive::BeehiveBlockEntity};
 use crate::entity::ai::behavior::hunting::{self, Hunt};
@@ -127,8 +126,6 @@ impl BeeEntity {
         navigator.set_pathfinding_malus(PathType::WaterBorder, 16.0);
         navigator.set_pathfinding_malus(PathType::Cocoa, -1.0);
         navigator.set_pathfinding_malus(PathType::Fence, -1.0);
-        let flower_cooldown =
-            rand::random_range(MIN_FIND_FLOWER_RETRY_COOLDOWN..=MAX_FIND_FLOWER_RETRY_COOLDOWN);
         let bee = Self {
             mob_entity,
             ageable_data: AgeableData::default(),
@@ -142,11 +139,13 @@ impl BeeEntity {
             hive_pos: AtomicCell::new(None),
             flower_pos: AtomicCell::new(None),
             pollinating: AtomicBool::new(false),
-            flower_cooldown: AtomicI32::new(flower_cooldown),
+            flower_cooldown: AtomicI32::new(0),
             hive_cooldown: AtomicI32::new(0),
         };
         let mob_arc = Arc::new(bee);
         goals::register(&mob_arc);
+        // After the goals, which draw their cooldowns first.
+        mob_arc.retry_finding_flower_later();
 
         {
             let target_selector = &mob_arc.mob_entity.target_selector;
@@ -214,13 +213,19 @@ impl BeeEntity {
         self.set_flag(FLAG_ROLL, val);
     }
 
-    fn drop_flower(&self) {
-        self.flower_pos.store(None);
+    fn retry_finding_flower_later(&self) {
         self.flower_cooldown.store(
-            self.get_random()
-                .random_range(MIN_FIND_FLOWER_RETRY_COOLDOWN..=MAX_FIND_FLOWER_RETRY_COOLDOWN),
+            self.get_random().next_inbetween_i32(
+                MIN_FIND_FLOWER_RETRY_COOLDOWN,
+                MAX_FIND_FLOWER_RETRY_COOLDOWN,
+            ),
             Ordering::Relaxed,
         );
+    }
+
+    fn drop_flower(&self) {
+        self.flower_pos.store(None);
+        self.retry_finding_flower_later();
     }
 
     pub fn saved_flower_pos(&self) -> Option<BlockPos> {
@@ -498,10 +503,9 @@ impl Mob for BeeEntity {
         if self.has_stung() {
             let time = self.time_since_sting.fetch_add(1, Ordering::Relaxed) + 1;
             if time % 5 == 0
-                && self
-                    .get_random()
-                    .random_range(0..(STING_DEATH_COUNTDOWN - time).clamp(1, STING_DEATH_COUNTDOWN))
-                    == 0
+                && self.get_random().next_bounded_i32(
+                    (STING_DEATH_COUNTDOWN - time).clamp(1, STING_DEATH_COUNTDOWN),
+                ) == 0
             {
                 caller.damage(
                     caller,
@@ -514,6 +518,23 @@ impl Mob for BeeEntity {
             self.ticks_without_nectar.fetch_add(1, Ordering::Relaxed);
         }
         self.update_persistent_anger();
+    }
+
+    fn post_tick(&self) {
+        let random = self.get_random();
+        if self.has_nectar()
+            && self.crops_grown_since_pollination.load(Ordering::Relaxed) < MAX_CROPS_GROWABLE
+            && random.next_f32() < 0.05
+        {
+            let world = self.get_entity().world.load();
+            let mut particles = 0;
+            // Vanilla draws the count again for every particle.
+            while particles < random.next_bounded_i32(2) + 1 {
+                // The x and z of a nectar particle that only clients see.
+                world.random().skip(4);
+                particles += 1;
+            }
+        }
     }
 
     fn mob_ai_step(&self) {

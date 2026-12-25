@@ -1,6 +1,7 @@
 use puffkin_data::BlockDirection;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::pathfinder::{
     node::{Node, PathType, Target},
@@ -65,7 +66,7 @@ impl NodeEvaluator for AmphibiousNodeEvaluator {
         self.walk.done();
     }
 
-    fn get_start(&mut self) -> Option<Node> {
+    fn get_start(&mut self, random: &RandomSource) -> Option<Node> {
         let mob_data = self.walk.base.mob_data?;
         if mob_data.is_in_water {
             let half_width = f64::from(mob_data.width) / 2.0;
@@ -78,7 +79,7 @@ impl NodeEvaluator for AmphibiousNodeEvaluator {
             let min_z = (mob_data.position.z - half_width).floor() as i32;
             Some(self.walk.get_start_node(Vector3::new(min_x, min_y, min_z)))
         } else {
-            self.walk.get_start()
+            self.walk.get_start(random)
         }
     }
 

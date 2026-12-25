@@ -16,7 +16,6 @@ use puffkin_data::{
     sound::Sound,
 };
 use puffkin_nbt::compound::NbtCompound;
-use rand::RngExt;
 
 use super::{
     abstract_fish::{AbstractFish, FishData},
@@ -34,6 +33,21 @@ const COLOR_MASK: i32 = 0xFF;
 const BASE_COLOR_SHIFT: i32 = 16;
 const PATTERN_COLOR_SHIFT: i32 = 24;
 const COMMON_VARIANT_CHANCE: f64 = 0.9;
+/// Vanilla `TropicalFish.Pattern` in declaration order. `TropicalFishPattern::ALL` is sorted by id.
+const PATTERNS: [TropicalFishPattern; 12] = [
+    TropicalFishPattern::Kob,
+    TropicalFishPattern::Sunstreak,
+    TropicalFishPattern::Snooper,
+    TropicalFishPattern::Dasher,
+    TropicalFishPattern::Brinely,
+    TropicalFishPattern::Spotty,
+    TropicalFishPattern::Flopper,
+    TropicalFishPattern::Stripey,
+    TropicalFishPattern::Glitter,
+    TropicalFishPattern::Blockfish,
+    TropicalFishPattern::Betty,
+    TropicalFishPattern::Clayfish,
+];
 
 const fn pack_variant(
     pattern: TropicalFishPattern,
@@ -80,10 +94,11 @@ impl TropicalFishEntity {
             is_school: AtomicBool::new(true),
         });
         super::abstract_fish::register_fish_goals(&mob_arc.mob_entity);
+        let follow_leader = FollowFlockLeaderGoal::new(mob_arc.as_ref());
         mob_arc
             .mob_entity
             .goals_selector
-            .add_goal(5, Box::new(FollowFlockLeaderGoal::default()));
+            .add_goal(5, Box::new(follow_leader));
 
         mob_arc
     }
@@ -161,7 +176,7 @@ impl Mob for TropicalFishEntity {
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<crate::world::World>,
+        world: &Arc<crate::world::World>,
         _reason: crate::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
@@ -169,10 +184,10 @@ impl Mob for TropicalFishEntity {
         let variant = if let Some(SpawnGroupData::TropicalFish { variant, .. }) = group_data {
             variant
         } else {
-            let mut rng = self.get_random();
-            if f64::from(rng.random::<f32>()) < COMMON_VARIANT_CHANCE {
+            let random = world.random();
+            if f64::from(random.next_f32()) < COMMON_VARIANT_CHANCE {
                 let (pattern, base_color, pattern_color) = TROPICAL_FISH_COMMON_VARIANTS
-                    [rng.random_range(0..TROPICAL_FISH_COMMON_VARIANTS.len())];
+                    [random.next_index(TROPICAL_FISH_COMMON_VARIANTS.len())];
                 let variant = pack_variant(pattern, base_color, pattern_color);
                 group_data = Some(SpawnGroupData::TropicalFish {
                     leader: self.schooling_data.self_reference.clone(),
@@ -181,10 +196,9 @@ impl Mob for TropicalFishEntity {
                 variant
             } else {
                 self.is_school.store(false, Relaxed);
-                let pattern =
-                    TropicalFishPattern::ALL[rng.random_range(0..TropicalFishPattern::ALL.len())];
-                let base_color = DyeColor::ALL[rng.random_range(0..DyeColor::ALL.len())];
-                let pattern_color = DyeColor::ALL[rng.random_range(0..DyeColor::ALL.len())];
+                let pattern = PATTERNS[random.next_index(PATTERNS.len())];
+                let base_color = DyeColor::ALL[random.next_index(DyeColor::ALL.len())];
+                let pattern_color = DyeColor::ALL[random.next_index(DyeColor::ALL.len())];
                 pack_variant(pattern, base_color, pattern_color)
             }
         };

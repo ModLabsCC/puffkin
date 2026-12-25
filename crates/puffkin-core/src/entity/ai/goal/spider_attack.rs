@@ -1,5 +1,3 @@
-use rand::RngExt;
-
 use super::{Controls, Goal};
 use crate::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use crate::entity::mob::Mob;
@@ -25,7 +23,7 @@ impl Goal for SpiderAttackGoal {
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
-        if mob.get_mob_entity().is_in_daylight() && mob.get_random().random_range(0..100) == 0 {
+        if mob.get_mob_entity().is_in_daylight() && mob.get_random().next_bounded_i32(100) == 0 {
             mob.set_mob_target(None, TargetReason::ForgotTarget);
             return false;
         }

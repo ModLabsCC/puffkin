@@ -1,5 +1,4 @@
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use super::{Controls, Goal, to_goal_ticks};
 use crate::entity::{
@@ -39,7 +38,7 @@ impl Goal for RandomSwimmingGoal {
                 >= NO_ACTION_TIME_LIMIT
             || mob
                 .get_random()
-                .random_range(0..to_goal_ticks(self.interval))
+                .next_bounded_i32(to_goal_ticks(self.interval))
                 != 0
         {
             return false;

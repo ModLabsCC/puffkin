@@ -1,4 +1,4 @@
-use std::f64::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::{
     Arc, Weak,
     atomic::{AtomicBool, AtomicI32, Ordering},
@@ -20,7 +20,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::block::blocks::turtle_egg::TurtleEggBlock;
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
@@ -71,6 +70,8 @@ const SWIM_DRAG: f64 = 0.9;
 const SINK_SPEED: f64 = 0.005;
 const SINK_HOME_DISTANCE: f64 = 20.0;
 const STEP_INTERVAL: f32 = 0.15;
+const NARROW_ANGLE: f64 = (PI / 10.0) as f64;
+const WIDE_ANGLE: f64 = FRAC_PI_2 as f64;
 
 /// Turtle is prey for wolves and cats.
 pub fn is_baby_on_land(mob: &dyn Mob) -> bool {
@@ -676,19 +677,22 @@ impl TurtleLayEggGoal {
         let entity = turtle.get_entity();
         let world = entity.world.load();
         let turtle_pos = entity.block_pos.load();
-        let pitch = rand::random::<f32>().mul_add(0.2, 0.9);
-        world.play_sound_raw(
-            Sound::EntityTurtleLayEgg as u16,
-            SoundCategory::Blocks,
-            &turtle_pos.to_centered_f64(),
-            LAY_EGG_SOUND_VOLUME,
-            pitch,
-        );
+        if !entity.is_silent() {
+            let pitch = 0.9 + world.random().next_f32() * 0.2;
+            world.play_sound_raw(
+                Sound::EntityTurtleLayEgg as u16,
+                SoundCategory::Blocks,
+                &turtle_pos.to_centered_f64(),
+                LAY_EGG_SOUND_VOLUME,
+                pitch,
+            );
+        }
         let egg_pos = self.move_to_target_pos_goal.target_pos.up();
         let mut properties = TurtleEggLikeProperties::default(&Block::TURTLE_EGG);
-        properties.eggs = turtle
-            .get_random()
-            .random_range(TurtleEggBlock::MIN_EGGS..=TurtleEggBlock::MAX_EGGS);
+        properties.eggs = turtle.get_random().next_inbetween_i32(
+            i32::from(TurtleEggBlock::MIN_EGGS),
+            i32::from(TurtleEggBlock::MAX_EGGS),
+        ) as u8;
         let egg_state = properties.to_state_id(&Block::TURTLE_EGG);
         world.set_block_state(&egg_pos, egg_state, BlockFlags::NOTIFY_ALL);
         let source: &dyn EntityBase = turtle;
@@ -784,7 +788,7 @@ impl Goal for TurtleGoHomeGoal {
             return true;
         }
         mob.get_random()
-            .random_range(0..to_goal_ticks(GO_HOME_CHANCE))
+            .next_bounded_i32(to_goal_ticks(GO_HOME_CHANCE))
             == 0
             && !turtle.is_home_within(64.0)
     }
@@ -822,8 +826,8 @@ impl Goal for TurtleGoHomeGoal {
             return;
         }
         let home = bottom_center(home_pos);
-        let mut next_pos = default_random_pos::get_pos_towards(mob, 16, 3, home, PI / 10.0)
-            .or_else(|| default_random_pos::get_pos_towards(mob, 8, 7, home, FRAC_PI_2));
+        let mut next_pos = default_random_pos::get_pos_towards(mob, 16, 3, home, NARROW_ANGLE)
+            .or_else(|| default_random_pos::get_pos_towards(mob, 8, 7, home, WIDE_ANGLE));
         if let Some(pos) = next_pos
             && !close_to_home
             && turtle
@@ -833,7 +837,7 @@ impl Goal for TurtleGoHomeGoal {
                 .get_block(&BlockPos::floored_v(pos))
                 != &Block::WATER
         {
-            next_pos = default_random_pos::get_pos_towards(mob, 16, 5, home, FRAC_PI_2);
+            next_pos = default_random_pos::get_pos_towards(mob, 16, 5, home, WIDE_ANGLE);
         }
         let Some(next_pos) = next_pos else {
             self.stuck = true;
@@ -886,10 +890,10 @@ impl Goal for TurtleTravelGoal {
         };
         let entity = turtle.get_entity();
         let pos = entity.pos.load();
-        let mut rng = mob.get_random();
-        let xt = rng.random_range(0..=2 * TRAVEL_XZ_DIST) - TRAVEL_XZ_DIST;
-        let mut yt = rng.random_range(0..=2 * TRAVEL_Y_DIST) - TRAVEL_Y_DIST;
-        let zt = rng.random_range(0..=2 * TRAVEL_XZ_DIST) - TRAVEL_XZ_DIST;
+        let random = mob.get_random();
+        let xt = random.next_bounded_i32(2 * TRAVEL_XZ_DIST + 1) - TRAVEL_XZ_DIST;
+        let mut yt = random.next_bounded_i32(2 * TRAVEL_Y_DIST + 1) - TRAVEL_Y_DIST;
+        let zt = random.next_bounded_i32(2 * TRAVEL_XZ_DIST + 1) - TRAVEL_XZ_DIST;
         if f64::from(yt) + pos.y > f64::from(entity.world.load().sea_level - 1) {
             yt = 0;
         }
@@ -920,8 +924,8 @@ impl Goal for TurtleTravelGoal {
         }
         let target = bottom_center(travel_pos);
         let world = turtle.get_entity().world.load();
-        let next_pos = default_random_pos::get_pos_towards(mob, 16, 3, target, PI / 10.0)
-            .or_else(|| default_random_pos::get_pos_towards(mob, 8, 7, target, FRAC_PI_2))
+        let next_pos = default_random_pos::get_pos_towards(mob, 16, 3, target, NARROW_ANGLE)
+            .or_else(|| default_random_pos::get_pos_towards(mob, 8, 7, target, WIDE_ANGLE))
             .filter(|pos| {
                 let x = pos.x.floor() as i32;
                 let z = pos.z.floor() as i32;

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 use rustc_hash::FxHashMap;
 
 use super::super::super::memory::position_tracker::{
@@ -36,9 +35,9 @@ pub fn create() -> OneShot {
         ],
         |tick| {
             if tick
-                .mob
-                .get_random()
-                .random_range(0..AVERAGE_WAIT_TIME_BETWEEN_RUNS)
+                .world
+                .random()
+                .next_bounded_i32(AVERAGE_WAIT_TIME_BETWEEN_RUNS)
                 != 0
             {
                 return false;

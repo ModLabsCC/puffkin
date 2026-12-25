@@ -24,7 +24,9 @@ use puffkin_protocol::bedrock::{
 };
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::java::client::play::CMerchantOffers;
+use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::{RandomImpl, RandomSource, xoroshiro128::Xoroshiro};
 use puffkin_util::text::TextComponent;
 
 use crate::entity::ageable::{AgeableData, AgeableMob};
@@ -39,7 +41,6 @@ use crate::entity::{
     mob::{Mob, MobEntity},
 };
 use crate::world::World;
-use rand::RngExt;
 
 pub mod ai;
 pub mod breeding;
@@ -61,18 +62,42 @@ pub(crate) fn trigger_trade_advancement(player: &Player) {
     );
 }
 
+/// Vanilla `AbstractVillager.addOffersFromTradeSet` rolls every trade set with its own sequence.
+pub(crate) fn with_trade_random(world: &World, trade_set: &str, roll: impl FnOnce(&mut Xoroshiro)) {
+    if let Some(server) = world.server.upgrade()
+        && let Ok(sequence) = Identifier::vanilla(format!("trade_set/{trade_set}"))
+    {
+        let seed = server.level_info.load().world_gen_settings.seed;
+        let mut sequences = server
+            .random_sequences
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        roll(&mut sequences.get_or_create(&sequence, seed).rng);
+    } else {
+        let random: &RandomSource = world.random();
+        roll(&mut Xoroshiro::from_seed(random.next_i64() as u64));
+    }
+}
+
 fn enchanted_book_offer_items(
-    rng: &mut impl rand::Rng,
+    random: &mut impl RandomImpl,
 ) -> Option<(ItemStack, ItemStack, Option<ItemStack>)> {
     use puffkin_data::data_component::DataComponent;
     use puffkin_data::data_component_impl::StoredEnchantmentsImpl;
-    use rand::{RngExt, seq::IndexedRandom};
     use std::borrow::Cow;
 
     let tradeable = Enchantment::members(HolderSet::Tag(&EnchantmentTag::MINECRAFT_TRADEABLE));
-    let enchantment = *tradeable.choose(rng)?;
-    let level = rng.random_range(1..=enchantment.max_level);
-    let mut emeralds = 2 + rng.random_range(0..5 + level * 10) + 3 * level;
+    if tradeable.is_empty() {
+        return None;
+    }
+    let enchantment = tradeable[random.next_bounded_i32(tradeable.len() as i32) as usize];
+    // `Mth.nextInt` doesn't draw for a single possible level.
+    let level = if enchantment.max_level > 1 {
+        random.next_inbetween_i32(1, enchantment.max_level)
+    } else {
+        1
+    };
+    let mut emeralds = 2 + random.next_bounded_i32(5 + level * 10) + 3 * level;
     if enchantment.has_tag(&EnchantmentTag::MINECRAFT_DOUBLE_TRADE_PRICE) {
         emeralds *= 2;
     }
@@ -95,86 +120,51 @@ fn enchanted_book_offer_items(
     ))
 }
 
-fn enchant_trade_item(
-    rng: &mut impl rand::Rng,
+pub(crate) fn enchant_trade_item(
+    random: &mut impl RandomImpl,
     item: &'static Item,
     min_level: i32,
     max_level: i32,
 ) -> Option<(ItemStack, i32)> {
     use puffkin_data::data_component_impl::EnchantableImpl;
-    use rand::RngExt;
 
     let mut stack = ItemStack::new(1, item);
-    let enchantability = stack
-        .get_data_component::<EnchantableImpl>()
-        .map_or(1, |value| value.value);
-    let additional_cost = rng.random_range(min_level..=max_level);
-    let mut level = additional_cost
-        + 1
-        + rng.random_range(0..=enchantability / 4)
-        + rng.random_range(0..=enchantability / 4);
-    let bonus = (rng.random::<f32>() + rng.random::<f32>() - 1.0) * 0.15;
-    level = ((level as f32 + level as f32 * bonus).round() as i32).max(1);
-
+    let additional_cost = if min_level < max_level {
+        random.next_inbetween_i32(min_level, max_level)
+    } else {
+        min_level
+    };
+    let enchantability = stack.get_data_component::<EnchantableImpl>()?.value;
     let traded = HolderSet::Tag(&EnchantmentTag::MINECRAFT_ON_TRADED_EQUIPMENT);
-    let mut available = Enchantment::members(traded)
-        .into_iter()
-        .filter(|enchantment| enchantment.is_primary_item(item))
-        .filter_map(|enchantment| {
-            (1..=enchantment.max_level)
-                .rev()
-                .find(|candidate_level| {
-                    (enchantment.min_cost.calculate(*candidate_level)
-                        ..=enchantment.max_cost.calculate(*candidate_level))
-                        .contains(&level)
-                })
-                .map(|candidate_level| (enchantment, candidate_level))
-        })
-        .collect::<Vec<_>>();
-
-    if available.is_empty() {
+    let enchantments = Enchantment::select(
+        random,
+        item,
+        enchantability,
+        additional_cost,
+        &Enchantment::members(traded),
+    );
+    if enchantments.is_empty() {
         return None;
     }
-
-    while !available.is_empty() {
-        let total_weight: i32 = available
-            .iter()
-            .map(|(enchantment, _)| enchantment.weight)
-            .sum();
-        let mut choice = rng.random_range(0..total_weight);
-        let chosen_index = available
-            .iter()
-            .position(|(enchantment, _)| {
-                choice -= enchantment.weight;
-                choice < 0
-            })
-            .unwrap_or(0);
-        let (enchantment, enchantment_level) = available[chosen_index];
-        stack.enchant(enchantment, enchantment_level);
-
-        if rng.random_range(0..50) > level {
-            break;
-        }
-        available.retain(|(candidate, _)| candidate.are_compatible(enchantment));
-        level /= 2;
+    for (enchantment, level) in enchantments {
+        stack.enchant(enchantment, level);
     }
     Some((stack, additional_cost))
 }
 
-pub(crate) fn apply_random_dye(rng: &mut impl rand::Rng, stack: &mut ItemStack) {
+pub(crate) fn apply_random_dye(random: &mut impl RandomImpl, stack: &mut ItemStack) {
     use puffkin_data::data_component::DataComponent;
     use puffkin_data::data_component_impl::{DataComponentImpl, DyedColorImpl};
-    use rand::RngExt;
 
     const COLORS: [i32; 16] = [
         0xF9FFFE, 0xF9801D, 0xC74EBD, 0x3AB3DA, 0xFED83D, 0x80C71F, 0xF38BAA, 0x474F52, 0x9D9D97,
         0x169C9C, 0x8932B8, 0x3C44AA, 0x835432, 0x5E7C16, 0xB02E26, 0x1D1D21,
     ];
-    let dye_count = 1 + i32::from(rng.random_bool(0.75)) + i32::from(rng.random_bool(0.75));
+    let dye_count = 1 + i32::from(random.next_f32() < 0.75) + i32::from(random.next_f32() < 0.75);
     let mut channels = [0; 3];
     let mut brightness = 0;
     for _ in 0..dye_count {
-        let color = COLORS[rng.random_range(0..COLORS.len())];
+        let color = COLORS[random.next_bounded_i32(COLORS.len() as i32) as usize];
         let rgb = [(color >> 16) & 255, (color >> 8) & 255, color & 255];
         brightness += rgb[0].max(rgb[1]).max(rgb[2]);
         for (total, value) in channels.iter_mut().zip(rgb) {
@@ -195,28 +185,26 @@ pub(crate) fn apply_random_dye(rng: &mut impl rand::Rng, stack: &mut ItemStack) 
 }
 
 pub(crate) fn apply_stew_effect(
-    rng: &mut impl rand::Rng,
+    random: &mut impl RandomImpl,
     stack: &mut ItemStack,
     effects: &[(String, i32)],
 ) {
-    use rand::RngExt;
-
     if effects.is_empty() {
         return;
     }
-    let (effect, duration) = &effects[rng.random_range(0..effects.len())];
+    let (effect, duration) = &effects[random.next_bounded_i32(effects.len() as i32) as usize];
     if let Some(effect) = puffkin_data::effect::StatusEffect::from_minecraft_name(effect) {
         crate::world::loot::add_stew_effect(stack, effect, *duration);
     }
 }
 
 /// Vanilla `SetRandomPotionFunction`: without a potion to pick, the stack stays as it is.
-pub(crate) fn apply_random_potion(rng: &mut impl rand::Rng, stack: &mut ItemStack) {
+pub(crate) fn apply_random_potion(random: &mut impl RandomImpl, stack: &mut ItemStack) {
     let potions = puffkin_data::tag::Potion::MINECRAFT_TRADEABLE.values();
     if potions.is_empty() {
         return;
     }
-    if let Some(potion) = potions.get(rng.random_range(0..potions.len())) {
+    if let Some(potion) = potions.get(random.next_bounded_i32(potions.len() as i32) as usize) {
         apply_potion(stack, potion);
     }
 }
@@ -345,7 +333,6 @@ pub struct VillagerEntity {
     pub merchant_inventory: Arc<SimpleInventory>,
     pub offers: std::sync::Mutex<Vec<puffkin_protocol::java::client::play::MerchantOffer>>,
     pub unhappy_counter: AtomicI32,
-    pub trade_sound_cooldown: AtomicI32,
     pub increase_profession_level_on_update: AtomicBool,
     pub last_traded_player: std::sync::Mutex<Option<Uuid>>,
     pub trading_player: std::sync::Mutex<Option<(Uuid, u8)>>,
@@ -420,7 +407,6 @@ impl VillagerEntity {
             merchant_inventory: Arc::new(SimpleInventory::new(3)),
             offers: std::sync::Mutex::new(Vec::new()),
             unhappy_counter: AtomicI32::new(0),
-            trade_sound_cooldown: AtomicI32::new(0),
             increase_profession_level_on_update: AtomicBool::new(false),
             last_traded_player: std::sync::Mutex::new(None),
             trading_player: std::sync::Mutex::new(None),
@@ -429,6 +415,7 @@ impl VillagerEntity {
             self_weak: std::sync::Mutex::new(None),
         };
         let mob_arc = Arc::new(villager);
+        mob_arc.mob_entity.with_brain(mob_arc.as_ref(), |_| {});
         *mob_arc
             .self_weak
             .lock()
@@ -607,7 +594,6 @@ impl VillagerEntity {
     pub fn add_trades(&self, profession: VillagerProfession, level: i32) {
         use crate::data::datapack::trade_loader::{DynamicTradeModifier, DynamicVillagerTradeSet};
         use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
-        use rand::{RngExt, SeedableRng, rngs::StdRng};
         use std::borrow::Cow;
 
         let villager_type = self
@@ -617,10 +603,8 @@ impl VillagerEntity {
             .type_enum();
         let mut new_offers = Vec::new();
 
-        let trade_set = self
-            .get_entity()
-            .world
-            .load()
+        let world = self.get_entity().world.load_full();
+        let trade_set = world
             .server
             .upgrade()
             .and_then(|server| {
@@ -633,14 +617,16 @@ impl VillagerEntity {
                     .trade_set(level)
                     .map(DynamicVillagerTradeSet::from)
             });
+        let Some(trade_set) = trade_set else {
+            return;
+        };
 
-        if let Some(trade_set) = trade_set {
-            let mut rng = StdRng::from_rng(&mut rand::rng());
-            let mut remaining_trades = trade_set.trades.clone();
-            let amount = trade_set.amount.get_int(&mut rng).max(0) as usize;
+        let roll_offers = |random: &mut Xoroshiro| {
+            let mut remaining_trades = trade_set.trades;
+            let amount = trade_set.amount.get_int(random).max(0) as usize;
             let mut added = 0;
             while added < amount && !remaining_trades.is_empty() {
-                let index = rng.random_range(0..remaining_trades.len());
+                let index = random.next_bounded_i32(remaining_trades.len() as i32) as usize;
                 let trade = remaining_trades.remove(index);
                 if !trade.allowed_types.is_empty() && !trade.allowed_types.contains(&villager_type)
                 {
@@ -653,7 +639,7 @@ impl VillagerEntity {
                 match &trade.modifier {
                     DynamicTradeModifier::None => {}
                     DynamicTradeModifier::EnchantRandomly => {
-                        let Some(items) = enchanted_book_offer_items(&mut rng) else {
+                        let Some(items) = enchanted_book_offer_items(random) else {
                             continue;
                         };
                         replaced_costs = Some((items.0, items.2));
@@ -661,7 +647,7 @@ impl VillagerEntity {
                     }
                     DynamicTradeModifier::EnchantWithLevels { min, max } => {
                         let Some((enchanted, cost)) =
-                            enchant_trade_item(&mut rng, trade.gives.item, *min, *max)
+                            enchant_trade_item(random, trade.gives.item, *min, *max)
                         else {
                             continue;
                         };
@@ -674,12 +660,12 @@ impl VillagerEntity {
                         };
                         output = map;
                     }
-                    DynamicTradeModifier::RandomDyes => apply_random_dye(&mut rng, &mut output),
+                    DynamicTradeModifier::RandomDyes => apply_random_dye(random, &mut output),
                     DynamicTradeModifier::RandomPotion => {
-                        apply_random_potion(&mut rng, &mut output);
+                        apply_random_potion(random, &mut output);
                     }
                     DynamicTradeModifier::SuspiciousStew(effects) => {
-                        apply_stew_effect(&mut rng, &mut output, effects);
+                        apply_stew_effect(random, &mut output, effects);
                     }
                     DynamicTradeModifier::Potion(potion) => apply_potion(&mut output, potion),
                 }
@@ -690,11 +676,11 @@ impl VillagerEntity {
                 let (base_cost_a, cost_b) = if let Some(costs) = replaced_costs {
                     costs
                 } else {
-                    let Some(cost_a) = trade.wants.to_item_cost(&mut rng, additional_cost) else {
+                    let Some(cost_a) = trade.wants.to_item_cost(random, additional_cost) else {
                         continue;
                     };
                     let cost_b = match trade.wants_b.as_ref() {
-                        Some(cost) => match cost.to_item_cost(&mut rng, 0) {
+                        Some(cost) => match cost.to_item_cost(random, 0) {
                             Some(cost) => Some(cost),
                             None => continue,
                         },
@@ -709,15 +695,20 @@ impl VillagerEntity {
                     cost_b: cost_b.map(|stack| ItemStackSerializer(Cow::Owned(stack))),
                     reward_exp: true,
                     uses: 0,
-                    max_uses: trade.max_uses.get_int(&mut rng).max(1),
-                    xp: trade.xp.get_int(&mut rng).max(0),
+                    max_uses: trade.max_uses.get_int(random).max(1),
+                    xp: trade.xp.get_int(random).max(0),
                     special_price: 0,
-                    price_multiplier: trade.price_multiplier.get_float(&mut rng).max(0.0),
+                    price_multiplier: trade.price_multiplier.get_float(random).max(0.0),
                     demand: 0,
                 });
                 added += 1;
             }
-        }
+        };
+        with_trade_random(
+            &world,
+            &format!("{}/level_{level}", profession.to_name()),
+            roll_offers,
+        );
 
         self.offers
             .lock()
@@ -816,7 +807,8 @@ impl VillagerEntity {
             (offer.xp, offer.reward_exp)
         };
 
-        let mut pop_xp = 3 + self.get_random().random_range(0..4);
+        self.reset_ambient_sound_time();
+        let mut pop_xp = 3 + self.get_random().next_bounded_i32(4);
         let current_xp = self
             .xp
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |xp| {
@@ -847,7 +839,7 @@ impl VillagerEntity {
         }
 
         if reward_exp {
-            ExperienceOrbEntity::spawn(
+            ExperienceOrbEntity::spawn_single(
                 world,
                 self.get_entity().pos.load().add_raw(0.0, 0.5, 0.0),
                 pop_xp as u32,
@@ -977,8 +969,7 @@ impl VillagerEntity {
     }
 
     pub fn play_celebrate_sound(&self) {
-        self.get_entity()
-            .play_sound(puffkin_data::sound::Sound::EntityVillagerCelebrate);
+        self.make_sound(puffkin_data::sound::Sound::EntityVillagerCelebrate);
     }
 
     pub fn play_work_sound(&self) {
@@ -988,7 +979,7 @@ impl VillagerEntity {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .profession_enum();
         if let Some(sound) = profession.work_sound() {
-            self.get_entity().play_sound(sound);
+            self.make_sound(sound);
         }
     }
 
@@ -1089,7 +1080,7 @@ impl VillagerEntity {
         let entity = self.get_entity();
         self.unhappy_counter.store(40, Ordering::Relaxed);
         entity.set_synced_data(tracked_data::villager::UNHAPPY_COUNTER, VarInt(40));
-        entity.play_sound(puffkin_data::sound::Sound::EntityVillagerNo);
+        self.make_sound(puffkin_data::sound::Sound::EntityVillagerNo);
     }
 
     pub fn open_trading_screen(&self, player: &Arc<Player>) {
@@ -1299,11 +1290,13 @@ impl ScreenHandlerFactory for VillagerEntity {
                 return;
             };
             if villager
-                .trade_sound_cooldown
-                .compare_exchange(0, 20, Ordering::Relaxed, Ordering::Relaxed)
-                .is_ok()
+                .mob_entity
+                .ambient_sound_time
+                .load(Ordering::Relaxed)
+                > -villager.get_ambient_sound_interval() + 20
             {
-                villager.get_entity().play_sound(if has_result {
+                villager.reset_ambient_sound_time();
+                villager.make_sound(if has_result {
                     puffkin_data::sound::Sound::EntityVillagerYes
                 } else {
                     puffkin_data::sound::Sound::EntityVillagerNo
@@ -1350,11 +1343,6 @@ impl VillagerEntity {
                 VarInt(unhappy_counter),
             );
         }
-        self.trade_sound_cooldown
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |cooldown| {
-                (cooldown > 0).then_some(cooldown - 1)
-            })
-            .ok();
 
         let game_time = world
             .level_time
@@ -1401,7 +1389,7 @@ impl VillagerEntity {
             );
         }
 
-        if !self.mob_entity.is_no_ai() && self.get_random().random_range(0..100) == 0 {
+        if !self.mob_entity.is_no_ai() && self.get_random().next_bounded_i32(100) == 0 {
             let pos = self.get_entity().block_pos.load();
             let raid_in_progress = world
                 .raids
@@ -1452,7 +1440,7 @@ impl AgeableMob for VillagerEntity {
     }
 
     fn age_boundary_reached(&self) {
-        self.mob_entity.request_refresh_brain();
+        self.mob_entity.refresh_brain(self);
     }
 }
 
@@ -2038,6 +2026,7 @@ mod tests {
     use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
     use puffkin_protocol::java::client::play::Metadata;
     use puffkin_util::math::vector3::Vector3;
+    use puffkin_util::random::RandomSource;
     use puffkin_util::version::JavaMinecraftVersion;
 
     use super::*;
@@ -2143,8 +2132,9 @@ mod tests {
 
     #[test]
     fn enchanted_book_offer_has_vanilla_items_and_a_nonzero_price() {
-        let (emeralds, enchanted_book, book) = enchanted_book_offer_items(&mut rand::rng())
-            .expect("the generated tradeable-enchantment tag is populated");
+        let (emeralds, enchanted_book, book) =
+            enchanted_book_offer_items(&mut &RandomSource::default())
+                .expect("the generated tradeable-enchantment tag is populated");
         let stored = enchanted_book
             .get_data_component::<StoredEnchantmentsImpl>()
             .unwrap();
@@ -2246,7 +2236,8 @@ mod tests {
     fn traded_equipment_is_enchanted_and_reports_its_additional_price() {
         for _ in 0..32 {
             let (stack, additional_price) =
-                enchant_trade_item(&mut rand::rng(), &Item::DIAMOND_SWORD, 5, 19).unwrap();
+                enchant_trade_item(&mut &RandomSource::default(), &Item::DIAMOND_SWORD, 5, 19)
+                    .unwrap();
             let enchantments = stack.get_data_component::<EnchantmentsImpl>().unwrap();
 
             assert!((5..=19).contains(&additional_price));

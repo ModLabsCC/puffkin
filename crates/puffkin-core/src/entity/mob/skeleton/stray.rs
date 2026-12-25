@@ -3,12 +3,14 @@ use puffkin_data::effect::StatusEffect;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use std::sync::Arc;
 
 use crate::entity::{
     Entity, EntityBase,
     mob::{
         Mob, MobEntity,
+        equipment::RegionalDifficulty,
         skeleton::SkeletonEntityBase,
         spawn::{EntitySpawnReason, SpawnGroupData},
     },
@@ -73,5 +75,14 @@ impl Mob for StraySkeletonEntity {
 
     fn get_mob_entity(&self) -> &MobEntity {
         &self.entity.mob_entity
+    }
+
+    fn populate_default_equipment_slots(
+        &self,
+        random: &RandomSource,
+        difficulty: &RegionalDifficulty,
+    ) {
+        self.entity
+            .populate_default_equipment_slots(random, difficulty);
     }
 }

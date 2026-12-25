@@ -227,14 +227,15 @@ pub fn push_projectile(entity: &Entity, drag_down: bool, at_surface: bool) {
 
 /// Splash and bubble particles at the top of a bubble column.
 pub fn send_bubble_column_particles(world: &World, pos: &BlockPos) {
+    let random = world.random();
     for _ in 0..2 {
         for (particle, offset_y, speed) in
             [(Particle::Splash, 0.0, 1.0), (Particle::Bubble, 0.01, 0.2)]
         {
             let at = Vector3::new(
-                f64::from(pos.0.x) + rand::random::<f64>(),
+                f64::from(pos.0.x) + random.next_f64(),
                 f64::from(pos.0.y + 1),
-                f64::from(pos.0.z) + rand::random::<f64>(),
+                f64::from(pos.0.z) + random.next_f64(),
             );
             world.spawn_particle(at, Vector3::new(0.0, offset_y, 0.0), speed, 1, particle);
         }

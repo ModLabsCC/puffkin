@@ -7,7 +7,7 @@ use puffkin_data::item_stack::{ItemStack, MAX_NBT_COUNT};
 use puffkin_data::villager::{
     VillagerTrade, VillagerTradeModifier, VillagerTradeSet, VillagerType,
 };
-use rand::Rng;
+use puffkin_util::random::RandomImpl;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::warn;
@@ -44,7 +44,11 @@ impl DynamicTradeCost {
     /// item modifier charged, and clamps to the item's max stack. A result
     /// below one item means vanilla drops the offer.
     #[must_use]
-    pub fn to_item_cost(&self, rng: &mut impl Rng, additional_cost: i32) -> Option<ItemStack> {
+    pub fn to_item_cost(
+        &self,
+        rng: &mut impl RandomImpl,
+        additional_cost: i32,
+    ) -> Option<ItemStack> {
         let max_stack = i32::from(ItemStack::new(1, self.item).get_max_stack_size());
         let count = self
             .count
@@ -745,8 +749,7 @@ fn load_trade_tags_recursive<S: std::hash::BuildHasher>(
 
 #[cfg(test)]
 mod tests {
-    use rand::SeedableRng;
-    use rand::rngs::StdRng;
+    use puffkin_util::random::legacy_rand::LegacyRand;
 
     use super::*;
 
@@ -793,7 +796,7 @@ mod tests {
         reg.trades.insert("test:trade".to_string(), def);
 
         let trade = reg.resolve_trade_definition("test:trade").unwrap();
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         for _ in 0..32 {
             assert!((2..=4).contains(&trade.wants.count.get_int(&mut rng)));
             assert!((1..=3).contains(&trade.xp.get_int(&mut rng)));
@@ -828,7 +831,7 @@ mod tests {
         }"##;
 
         let def: TradeSetDefinition = serde_json::from_str(json).unwrap();
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         assert!((2..=3).contains(&def.amount.get_int(&mut rng)));
         match def.trades {
             TradesReference::Single(tag) => assert_eq!(tag, "#minecraft:armorer/level_1"),
@@ -874,7 +877,7 @@ mod tests {
             },
         );
 
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         let resolved = reg.get_villager_trade_set("armorer", 1).unwrap();
         assert_eq!(resolved.amount.get_int(&mut rng), 2);
         assert_eq!(resolved.trades.len(), 1);
@@ -948,7 +951,7 @@ mod tests {
         assert_eq!(loaded_tags, 2);
         assert_eq!(loaded_trades, 2);
 
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         let resolved = reg.resolve_trade_set("custom:cleric/level_1").unwrap();
         assert_eq!(resolved.amount.get_int(&mut rng), 2);
         assert_eq!(resolved.trades.len(), 1);
@@ -1010,7 +1013,7 @@ mod tests {
         reg.trades.insert("test:defaults".to_string(), def);
 
         let trade = reg.resolve_trade_definition("test:defaults").unwrap();
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         assert_eq!(trade.wants.count.get_int(&mut rng), 1);
         assert_eq!(trade.max_uses.get_int(&mut rng), 4);
         assert_eq!(trade.xp.get_int(&mut rng), 1);
@@ -1031,7 +1034,7 @@ mod tests {
         reg.trades.insert("test:nulls".to_string(), def);
 
         let trade = reg.resolve_trade_definition("test:nulls").unwrap();
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         assert_eq!(trade.wants.count.get_int(&mut rng), 1);
         assert_eq!(trade.gives.count, 1);
         assert_eq!(trade.max_uses.get_int(&mut rng), 4);
@@ -1041,7 +1044,7 @@ mod tests {
 
     #[test]
     fn to_item_cost_rejects_a_zero_count_and_clamps_to_the_stack() {
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         let zero = DynamicTradeCost {
             item: &Item::EMERALD,
             count: ContextIntProvider::Constant(0),

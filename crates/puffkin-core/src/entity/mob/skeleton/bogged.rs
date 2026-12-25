@@ -11,6 +11,7 @@ use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -170,15 +171,10 @@ impl Mob for BoggedSkeletonEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        world: &Arc<World>,
+        random: &RandomSource,
         difficulty: &RegionalDifficulty,
     ) {
         self.entity
-            .populate_default_equipment_slots(world, difficulty);
-    }
-
-    fn populate_default_equipment_enchantments(&self, difficulty: &RegionalDifficulty) {
-        self.entity
-            .populate_default_equipment_enchantments(difficulty);
+            .populate_default_equipment_slots(random, difficulty);
     }
 }

@@ -8,6 +8,7 @@ use puffkin_data::effect::StatusEffect;
 use puffkin_data::potion::Effect;
 use puffkin_data::sound::Sound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -16,6 +17,7 @@ use crate::entity::{
     ai::target_match::TargetMatch,
     mob::{
         Mob, MobEntity,
+        equipment::RegionalDifficulty,
         skeleton::SkeletonEntityBase,
         spawn::{EntitySpawnReason, SpawnGroupData},
     },
@@ -93,6 +95,21 @@ impl Mob for WitherSkeletonEntity {
             .living_entity
             .set_attribute_base(&Attributes::ATTACK_DAMAGE, SPAWN_ATTACK_DAMAGE);
         group_data
+    }
+
+    fn populate_default_equipment_slots(
+        &self,
+        _random: &RandomSource,
+        _difficulty: &RegionalDifficulty,
+    ) {
+        super::equip_spawn_weapon(self.get_mob_entity());
+    }
+
+    fn populate_default_equipment_enchantments(
+        &self,
+        _random: &RandomSource,
+        _difficulty: &RegionalDifficulty,
+    ) {
     }
 
     fn on_attack(&self, target: &dyn EntityBase) {

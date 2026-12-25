@@ -15,6 +15,7 @@ use puffkin_data::{
     item_stack::ItemStack,
 };
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use puffkin_util::random::RandomSource;
 use soulshale_abi::{DataValue, ItemStack as Handle, Key, Str, item_stack, key};
 use soulshale_plugin_host::api::{self, Caller, Error, Result};
 
@@ -329,7 +330,7 @@ impl api::ItemsGlobal for GameServer {
         let mut stack = self.stacks.get(stack)?;
         if !infinite {
             // A broken stack is the result too
-            let _ = stack.damage_item(amount);
+            let _ = stack.damage_item(amount, &RandomSource::default());
         }
         Ok(self.stacks.add(stack))
     }

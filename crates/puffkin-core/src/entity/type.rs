@@ -445,12 +445,9 @@ pub fn load_entity_from_nbt(
     position: Vector3<f64>,
     world: &Arc<World>,
 ) -> Option<Arc<dyn EntityBase>> {
-    Some(load_entity(
-        entity_type_from_nbt(nbt)?,
-        position,
-        nbt,
-        world,
-    ))
+    let entity_type = entity_type_from_nbt(nbt)?;
+    world.random.before_saved_entity(nbt, world.get_world_age());
+    Some(load_entity(entity_type, position, nbt, world))
 }
 
 pub fn load_static_entity_from_nbt(
@@ -615,7 +612,7 @@ pub fn check_spawn_rules(
         if world.world().level_info.load().difficulty == puffkin_util::Difficulty::Peaceful {
             return false;
         }
-        if rand::random_range(0..20) != 0 {
+        if world.random().next_bounded_i32(20) != 0 {
             return false;
         }
         return mob::MobEntity::check_mob_spawn_rules(entity_type, world, pos, reason);
@@ -736,7 +733,7 @@ pub fn check_spawn_rules(
             && mob::MobEntity::is_bright_enough_to_spawn(world, pos);
     }
     if id == EntityType::OCELOT.id {
-        if rand::random_range(0..3) == 0 {
+        if world.random().next_bounded_i32(3) == 0 {
             return false;
         }
         return mob::MobEntity::check_mob_spawn_rules(entity_type, world, pos, reason);
@@ -834,14 +831,15 @@ pub fn check_spawn_rules(
         let biome = world.get_biome(pos);
         if biome.has_tag(&puffkin_data::tag::WorldgenBiome::MINECRAFT_MORE_FREQUENT_DROWNED_SPAWNS)
         {
-            return rand::random_range(0..15) == 0 && can_monster_spawn;
+            return world.random().next_bounded_i32(15) == 0 && can_monster_spawn;
         }
-        return rand::random_range(0..40) == 0
+        return world.random().next_bounded_i32(40) == 0
             && pos.0.y < world.world().sea_level - 5
             && can_monster_spawn;
     }
     if id == EntityType::GUARDIAN.id || id == EntityType::ELDER_GUARDIAN.id {
-        return (rand::random_range(0..20) == 0 || !world.can_see_sky_from_below_water(pos))
+        return (world.random().next_bounded_i32(20) == 0
+            || !world.can_see_sky_from_below_water(pos))
             && (reason.is_spawner() || water(pos))
             && water(&pos.down());
     }

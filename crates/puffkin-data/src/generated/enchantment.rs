@@ -9,6 +9,7 @@ use crate::tag::EntityType as EntityTypeTag;
 use crate::tag::Item as ItemTag;
 use crate::tag::{RegistryKey, Tag, Taggable};
 use puffkin_util::loot_table::{LootCondition, LootEntityTarget, LootPredicateValue};
+use puffkin_util::random::RandomSource;
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::color::NamedColor;
 use std::hash::{Hash, Hasher};
@@ -834,15 +835,7 @@ impl EnchantmentValueEffect {
             Self::Add(val) => current_value + val.calculate(level),
             Self::Multiply(val) => current_value * val.calculate(level),
             Self::Set(val) => val.calculate(level),
-            Self::RemoveBinomial(val) => {
-                let prob = val.calculate(level);
-                if rand::random::<f32>() < prob {
-                    0.0
-                } else {
-                    current_value
-                }
-            }
-            Self::Other => current_value,
+            Self::RemoveBinomial(_) | Self::Other => current_value,
         }
     }
 }
@@ -4105,7 +4098,14 @@ impl Enchantment {
             self.modify_damage_protection(level, protection);
         }
     }
-    pub fn modify_durability_damage(&self, level: i32, is_armor: bool, damage: &mut f32) {
+    #[doc = r" Rolls for one point of damage, vanilla `RemoveBinomial.process`."]
+    pub fn modify_durability_damage(
+        &self,
+        level: i32,
+        is_armor: bool,
+        damage: &mut f32,
+        random: &RandomSource,
+    ) {
         if self == &Self::UNBREAKING {
             let effect = if is_armor {
                 self.effects.item_damage.first()
@@ -4115,8 +4115,11 @@ impl Enchantment {
                     .get(1)
                     .or_else(|| self.effects.item_damage.first())
             };
-            if let Some(effect) = effect {
-                *damage = effect.effect.process(level, *damage);
+            if let Some(effect) = effect
+                && let EnchantmentValueEffect::RemoveBinomial(chance) = &effect.effect
+                && random.next_f32() < chance.calculate(level)
+            {
+                *damage = 0.0;
             }
         } else {
             self.modify_durability_change(level, damage);

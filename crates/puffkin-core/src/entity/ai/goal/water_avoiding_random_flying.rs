@@ -1,8 +1,7 @@
 use super::{Controls, Goal, wander_around::WanderAroundGoal};
-use crate::entity::ai::util::{air_and_water_random_pos, hover_random_pos};
+use crate::entity::ai::util::{air_and_water_random_pos, hover_random_pos, random_pos::HALF_PI};
 use crate::entity::mob::Mob;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 pub struct WaterAvoidingRandomFlyingGoal {
     wander: WanderAroundGoal,
@@ -34,7 +33,7 @@ impl WaterAvoidingRandomFlyingGoal {
         } else {
             None
         };
-        if mob.get_random().random::<f32>() >= super::wander_around::PROBABILITY {
+        if mob.get_random().next_f32() >= super::wander_around::PROBABILITY {
             target = None;
             // BlockPos.betweenClosed iterates x fastest, then y, then z.
             'search: for z in (pos.z - 3.0).floor() as i32..=(pos.z + 3.0).floor() as i32 {
@@ -74,7 +73,7 @@ impl WaterAvoidingRandomFlyingGoal {
             7,
             wander_direction.x,
             wander_direction.z,
-            std::f64::consts::FRAC_PI_2,
+            HALF_PI,
             3,
             1,
         )
@@ -86,7 +85,7 @@ impl WaterAvoidingRandomFlyingGoal {
                 -2,
                 wander_direction.x,
                 wander_direction.z,
-                std::f64::consts::FRAC_PI_2,
+                HALF_PI,
             )
         })
     }

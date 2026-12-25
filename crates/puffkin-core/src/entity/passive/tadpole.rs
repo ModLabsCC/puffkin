@@ -81,6 +81,7 @@ impl TadpoleEntity {
             age_locked: AtomicBool::new(false),
             age_lock_particle_timer: AtomicI32::new(0),
         });
+        tadpole.mob_entity.with_brain(tadpole.as_ref(), |_| {});
         abstract_fish::register_fish_goals(&tadpole.mob_entity);
         tadpole
     }
@@ -154,6 +155,8 @@ impl TadpoleEntity {
         self.age_up_by(get_speed_up_seconds_when_feeding(
             self.get_ticks_left_until_adult(),
         ));
+        // The position of vanilla's growth particle.
+        self.get_random().skip(6);
     }
 }
 
@@ -177,6 +180,10 @@ impl Mob for TadpoleEntity {
         }
         let timer = self.age_lock_particle_timer.load(Relaxed);
         if timer > 0 {
+            if timer % 2 == 0 {
+                // The position of vanilla's age lock particle.
+                self.get_random().skip(6);
+            }
             self.age_lock_particle_timer.store(timer - 1, Relaxed);
         }
     }

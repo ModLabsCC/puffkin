@@ -5,7 +5,9 @@ use super::super::BrainState;
 use super::super::memory::{MemoryStatus, types, walk_target::WalkTarget};
 use super::OneShot;
 use super::utils::get_random_swimmable_pos_with_brain;
-use crate::entity::ai::util::{air_and_water_random_pos, goal_utils, land_random_pos};
+use crate::entity::ai::util::{
+    air_and_water_random_pos, goal_utils, land_random_pos, random_pos::HALF_PI,
+};
 use crate::entity::mob::Mob;
 
 const MAX_XZ_DIST: i32 = 10;
@@ -149,7 +151,7 @@ fn get_target_fly_pos(
         -2,
         wander_direction.x,
         wander_direction.z,
-        f64::from(std::f32::consts::FRAC_PI_2),
+        HALF_PI,
         brain,
     )
 }

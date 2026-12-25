@@ -4,7 +4,6 @@ use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, tag};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
-use rand::random;
 
 #[puffkin_block("minecraft:netherrack")]
 pub struct NetherrackBlock;
@@ -55,7 +54,7 @@ impl BlockBehaviour for NetherrackBlock {
 
         let end_block: BlockStateId = match (warped, crimson) {
             (true, true) => {
-                if random::<bool>() {
+                if args.world.random().next_bool() {
                     Block::WARPED_NYLIUM.default_state.id
                 } else {
                     Block::CRIMSON_NYLIUM.default_state.id

@@ -11,7 +11,6 @@ use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use puffkin_util::resource_location::ToResourceLocation;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 use crate::block::blocks::infested::InfestedBlock;
 use crate::entity::ai::behavior::hunting::{self, Hunt};
@@ -249,7 +248,7 @@ impl SilverfishWakeUpFriendsGoal {
             } else if !cancelled_block_change(entity, world, pos, host) {
                 world.set_block_state_if(&pos, host, BlockFlags::NOTIFY_ALL, |id| id == state.id);
             }
-            if mob.get_random().random::<bool>() {
+            if mob.get_random().next_bool() {
                 break;
             }
         }
@@ -292,11 +291,10 @@ impl Goal for SilverfishMergeWithStoneGoal {
                 Some(direction)
             } else if mob
                 .get_random()
-                .random_range(0..to_goal_ticks(Self::INTERVAL))
+                .next_bounded_i32(to_goal_ticks(Self::INTERVAL))
                 == 0
             {
-                let directions = BlockDirection::all();
-                Some(directions[mob.get_random().random_range(0..directions.len())])
+                mob.get_random().choose(&BlockDirection::all()).copied()
             } else {
                 None
             };
@@ -389,6 +387,7 @@ mod tests {
         )));
         let silverfish =
             SilverfishEntity::new(Entity::new(world.clone(), pos, &EntityType::SILVERFISH));
+        silverfish.get_entity().set_rotation(0.0, 0.0);
         assert!(
             boat.get_entity()
                 .add_passenger(boat.clone(), silverfish.clone())
@@ -606,6 +605,7 @@ mod tests {
             &EntityType::SILVERFISH,
         ));
         let entity = &silverfish.entity.living_entity.entity;
+        entity.set_rotation(0.0, 0.0);
         entity.yaw.store(5.0);
         {
             let mut look = silverfish

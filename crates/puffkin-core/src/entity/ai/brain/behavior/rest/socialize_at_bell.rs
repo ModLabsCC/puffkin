@@ -6,7 +6,6 @@ use super::super::super::memory::position_tracker::{EntityTracker, PositionTrack
 use super::super::super::memory::walk_target::WalkTarget;
 use super::super::super::memory::{MemoryStatus, types};
 use super::super::OneShot;
-use rand::RngExt;
 
 const SPEED_MODIFIER: f32 = 0.3;
 
@@ -25,7 +24,7 @@ pub fn create() -> OneShot {
             (types::INTERACTION_TARGET.id(), MemoryStatus::ValueAbsent),
         ],
         |tick| {
-            if tick.mob.get_random().random_range(0..100) != 0 {
+            if tick.world.random().next_bounded_i32(100) != 0 {
                 return false;
             }
             let Some(meeting_point) = tick.state.get(types::MEETING_POINT).copied() else {

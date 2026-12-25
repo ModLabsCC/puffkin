@@ -72,7 +72,7 @@ impl VillagerEntity {
                 .gossips
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .transfer_from(&source, &mut self.get_random(), MAX_GOSSIP_TOPICS);
+                .transfer_from(&source, self.get_random(), MAX_GOSSIP_TOPICS);
             self.last_gossip_share_time.store(timestamp, Relaxed);
             target.last_gossip_share_time.store(timestamp, Relaxed);
             self.spawn_golem_if_needed(state, world, timestamp, 5);

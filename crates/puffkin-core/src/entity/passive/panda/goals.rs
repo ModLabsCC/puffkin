@@ -5,7 +5,6 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use puffkin_data::Block;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use super::{PandaEntity, TOTAL_UNHAPPY_TIME, as_panda};
 use crate::entity::EntityBase;
@@ -50,19 +49,39 @@ type PandaCheck = fn(&PandaEntity) -> bool;
 pub struct PandaGoal<G> {
     inner: G,
     start_if: PandaCheck,
+    check_last: bool,
 }
 
 impl<G: Goal> PandaGoal<G> {
     /// Wraps `inner` so that it only starts while `start_if` holds for the panda.
     pub const fn new(inner: G, start_if: PandaCheck) -> Self {
-        Self { inner, start_if }
+        Self {
+            inner,
+            start_if,
+            check_last: false,
+        }
+    }
+
+    /// Asks the inner goal first, so that it draws its random numbers even while the check fails.
+    #[must_use]
+    pub const fn checking_last(mut self) -> Self {
+        self.check_last = true;
+        self
     }
 }
 
 impl<G: Goal> Goal for PandaGoal<G> {
-    /// Vanilla `canUse`: the panda check first, then the inner goal.
+    #[expect(
+        clippy::if_same_then_else,
+        reason = "the second condition only draws random numbers if the first one passes"
+    )]
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
-        as_panda(mob).is_some_and(self.start_if) && self.inner.can_start(mob)
+        let passes = || as_panda(mob).is_some_and(self.start_if);
+        if self.check_last {
+            self.inner.can_start(mob) && passes()
+        } else {
+            passes() && self.inner.can_start(mob)
+        }
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
@@ -281,8 +300,8 @@ impl Goal for PandaSitGoal {
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
         as_panda(mob).is_some_and(|panda| {
-            let mut rng = panda.get_random();
-            Self::keeps_sitting(panda, |bound| rng.random_range(0..bound))
+            let random = panda.get_random();
+            Self::keeps_sitting(panda, |bound| random.next_bounded_i32(bound))
         })
     }
 
@@ -326,7 +345,8 @@ impl Goal for PandaSitGoal {
             } else {
                 SIT_COOLDOWN_RANGE_SECONDS
             };
-            let wait_seconds = panda.get_random().random_range(0..range) + SIT_COOLDOWN_MIN_SECONDS;
+            let wait_seconds =
+                panda.get_random().next_bounded_i32(range) + SIT_COOLDOWN_MIN_SECONDS;
             self.cooldown =
                 panda.get_entity().tick_count.load(Relaxed) + wait_seconds * TICKS_PER_SECOND;
         }

@@ -15,7 +15,6 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockAccessor;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 
 type FarmlandProperties = FarmlandLikeProperties;
 
@@ -52,28 +51,27 @@ impl BlockBehaviour for FarmlandBlock {
     }
 
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
-        if args.entity.get_living_entity().is_some() {
-            let entity = args.entity.get_entity();
-            let pos = entity.get_supporting_block_pos().unwrap_or_else(|| {
-                let entity_pos = entity.pos.load();
-                BlockPos(Vector3::new(
-                    entity_pos.x.floor() as i32,
-                    (entity_pos.y - 0.2).floor() as i32,
-                    entity_pos.z.floor() as i32,
-                ))
-            });
-            if args.world.get_block(&pos) == &Block::FARMLAND
-                && f64::from(rand::rng().random::<f32>()) < args.fall_distance - 0.5
-            {
-                let can_trample = args.entity.get_player().map_or_else(
-                    || args.world.level_info.load().game_rules.mob_griefing,
-                    |player| !args.world.is_in_spawn_protection(player, &pos),
-                );
-                let dim = entity.entity_dimension.load();
-                if can_trample && dim.width * dim.width * dim.height > 0.512 {
-                    let state = args.world.get_block_state(&pos);
-                    turn_to_dirt(args.world, state, &pos, Some(args.entity));
-                }
+        let entity = args.entity.get_entity();
+        let pos = entity.get_supporting_block_pos().unwrap_or_else(|| {
+            let entity_pos = entity.pos.load();
+            BlockPos(Vector3::new(
+                entity_pos.x.floor() as i32,
+                (entity_pos.y - 0.2).floor() as i32,
+                entity_pos.z.floor() as i32,
+            ))
+        });
+        if args.world.get_block(&pos) == &Block::FARMLAND
+            && f64::from(args.world.random().next_f32()) < args.fall_distance - 0.5
+            && args.entity.get_living_entity().is_some()
+        {
+            let can_trample = args.entity.get_player().map_or_else(
+                || args.world.level_info.load().game_rules.mob_griefing,
+                |player| !args.world.is_in_spawn_protection(player, &pos),
+            );
+            let dim = entity.entity_dimension.load();
+            if can_trample && dim.width * dim.width * dim.height > 0.512 {
+                let state = args.world.get_block_state(&pos);
+                turn_to_dirt(args.world, state, &pos, Some(args.entity));
             }
         }
         args.entity

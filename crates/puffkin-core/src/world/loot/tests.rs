@@ -466,7 +466,8 @@ fn binomial_stem_count_is_not_a_uniform_range() {
         ..Default::default()
     };
     let mut total = 0u32;
-    for seed in 0..2048 {
+    // The handle rolls without a fixed seed for 0. The shift spreads the first numbers of the seeds.
+    for seed in (1..=2048i64).map(|seed| seed << 36) {
         let drops = table.generate_loot_with_context(seed, &params);
         let loaded = generate_dynamic_loot_with_context(&dynamic, seed, &params);
         let count: u32 = drops.iter().map(|stack| u32::from(stack.item_count)).sum();
@@ -544,7 +545,8 @@ async fn enchanted_count_uses_the_attackers_allowed_equipment_and_float_rounding
     };
     let table = parse_loot_table(r#"{"pools":[{"entries":[{"type":"minecraft:item","name":"minecraft:diamond","modifier":[{"type":"minecraft:set_count","count":0},{"type":"minecraft:enchanted_count_increase","enchantment":"minecraft:looting","count":{"type":"minecraft:uniform","min":0.0,"max":1.0}}]}]}]}"#).unwrap();
     let mut bins = [0; 4];
-    for seed in 0..4096 {
+    // The shift spreads the first numbers of the seeds.
+    for seed in (0..4096i64).map(|seed| seed << 36) {
         let drops = generate_dynamic_loot_with_context(&table, seed, &params);
         let count = drops
             .first()
@@ -715,7 +717,7 @@ async fn double_plants_keep_their_adjacent_half_location_checks() {
 #[test]
 fn negative_uniform_bonus_multiplier_keeps_the_base_count() {
     for seed in 0..32 {
-        let mut rng = Xoroshiro::from_seed(seed);
+        let mut rng = LegacyRand::from_seed(seed);
         assert_eq!(
             apply_bonus_formula(2, LootBonusFormula::UniformBonusCount(-3), 3, &mut rng),
             2
@@ -988,7 +990,7 @@ fn loot_fill_skips_occupied_slots() {
         ItemStack::EMPTY.clone(),
         ItemStack::EMPTY.clone(),
     ];
-    place_items_in_slots(&mut slots, vec![ItemStack::new(1, &Item::STONE)], 1);
+    ContainerLoot::from(vec![ItemStack::new(1, &Item::STONE)]).place_in_slots(&mut slots);
     assert_eq!(slots[0].item.id, Item::DIAMOND.id);
     assert_eq!(slots[0].item_count, 8);
     let placed = slots
@@ -1010,7 +1012,7 @@ fn unpack_loot_into_slots_preserves_concurrent_inserts() {
     ]);
     let key = unpack_loot_into_slots(&loot_table, 1, &items, |key, _seed| {
         assert_eq!(key, "minecraft:chests/simple_dungeon");
-        vec![ItemStack::new(1, &Item::STONE)]
+        vec![ItemStack::new(1, &Item::STONE)].into()
     });
     assert_eq!(key.as_deref(), Some("minecraft:chests/simple_dungeon"));
     assert!(loot_table.lock().unwrap().is_none());
@@ -1025,7 +1027,7 @@ fn unpack_loot_into_slots_preserves_concurrent_inserts() {
     );
     assert!(
         unpack_loot_into_slots(&loot_table, 1, &items, |_, _| {
-            vec![ItemStack::new(1, &Item::GOLD_INGOT)]
+            vec![ItemStack::new(1, &Item::GOLD_INGOT)].into()
         })
         .is_none()
     );

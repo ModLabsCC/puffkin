@@ -16,7 +16,6 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::boundingbox::EntityDimensions;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -117,6 +116,7 @@ impl SnifferEntity {
             }));
         };
 
+        mob_arc.mob_entity.with_brain(mob_arc.as_ref(), |_| {});
         mob_arc
     }
 
@@ -339,7 +339,12 @@ impl AgeableMob for SnifferEntity {
 
 impl Animal for SnifferEntity {
     fn play_eating_sound(&self) {
-        let pitch = 0.8 + self.get_random().random::<f32>() * 0.4;
+        let pitch = self
+            .get_entity()
+            .world
+            .load()
+            .random()
+            .next_inbetween_f32(0.8, 1.2);
         self.play_entity_sound(Sound::EntitySnifferEat, 1.0, pitch);
     }
 
@@ -380,8 +385,8 @@ impl Animal for SnifferEntity {
         let egg_arc = Arc::new(ItemEntity::new(egg_entity, item_stack));
         world.spawn_entity_non_save(egg_arc as Arc<dyn EntityBase>);
 
-        let mut rng = self.get_random();
-        let pitch = 0.2f32.mul_add(rng.random::<f32>() - rng.random::<f32>(), 0.5);
+        let random = self.get_random();
+        let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 0.5;
         self.play_entity_sound(Sound::BlockSnifferEggPlop, 1.0, pitch);
     }
 
@@ -491,7 +496,13 @@ impl Mob for SnifferEntity {
     }
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
-        self.animal_interact(player, item_stack)
+        let is_food = self.is_food(item_stack);
+        let consumed = self.animal_interact(player, item_stack);
+        // Vanilla `Sniffer.mobInteract` plays the eating sound a second time.
+        if consumed && is_food {
+            self.play_eating_sound();
+        }
+        consumed
     }
 }
 

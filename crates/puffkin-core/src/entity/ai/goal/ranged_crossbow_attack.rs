@@ -4,7 +4,6 @@ use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_util::Hand;
-use rand::RngExt;
 
 use crate::entity::EntityBase;
 use crate::entity::ai::goal::{Controls, Goal};
@@ -154,7 +153,7 @@ impl Goal for RangedCrossbowAttackGoal {
                         speed: move_speed,
                     });
                 }
-                self.update_path_delay = mob.get_random().random_range(20..=40);
+                self.update_path_delay = mob.get_random().next_inbetween_i32(20, 40);
             }
         } else {
             self.update_path_delay = 0;
@@ -205,7 +204,7 @@ impl Goal for RangedCrossbowAttackGoal {
                 if pull_time >= CrossbowItem::get_charge_duration(&current) {
                     CrossbowItem::release_using_mob(mob);
                     self.state = CrossbowState::Charged;
-                    self.attack_delay = 20 + mob.get_random().random_range(0..20);
+                    self.attack_delay = 20 + mob.get_random().next_bounded_i32(20);
                     if let Some(crossbow_mob) = mob.as_crossbow_attack_mob() {
                         crossbow_mob.set_charging_crossbow(false);
                     }

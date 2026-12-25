@@ -488,7 +488,7 @@ impl EventRwHandler<PacketSentEvent> for TogglePitches {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn wind_burst_block_toggles_draw_from_the_world_random()
 -> Result<(), Box<dyn std::error::Error>> {
-    use super::{BlockFlags, BlockInteraction, Explosion, LegacyRand, RandomImpl};
+    use super::{BlockFlags, BlockInteraction, Explosion, RandomSource};
     use crate::{
         entity::{EntityBase, ai::test_support},
         plugin::EventPriority,
@@ -506,19 +506,9 @@ async fn wind_burst_block_toggles_draw_from_the_world_random()
     server
         .plugin_manager
         .register_blocking(pitches.clone(), EventPriority::Normal, None);
-    let mut expected = LegacyRand::from_seed(19);
-    *world
-        .random
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = LegacyRand::from_seed(19);
-    let next_draw = || {
-        world
-            .random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .next_f32()
-            .to_bits()
-    };
+    let expected = RandomSource::from_seed(19);
+    world.random().set_seed(19);
+    let next_draw = || world.random().next_f32().to_bits();
     let position = BlockPos::new(0, 64, 0);
     world.level.loaded_chunks.insert(
         position.chunk_position(),
@@ -1976,7 +1966,7 @@ async fn pistons_finish_in_the_block_ticking_ring() -> Result<(), Box<dyn std::e
     assert!(world.block_entities_to_tick(&active).is_empty());
     world
         .level
-        .get_tick_data(&mut puffkin_world::level::TickData::default(), &active, 0);
+        .get_tick_data(&mut puffkin_world::level::TickData::default(), &active);
     for _ in 0..3 {
         let ticking = world.block_entities_to_tick(&active);
         world.moving_blocks.tick(&world, ticking.iter().collect());
@@ -2031,7 +2021,7 @@ async fn saved_moving_blocks_resume_in_the_block_ticking_ring()
     assert!(world.block_entities_to_tick(&active).is_empty());
     world
         .level
-        .get_tick_data(&mut puffkin_world::level::TickData::default(), &active, 0);
+        .get_tick_data(&mut puffkin_world::level::TickData::default(), &active);
     let ticking = world.block_entities_to_tick(&active);
     assert_eq!(ticking.len(), 1);
     assert_eq!(ticking[0].get_position(), pos);
@@ -2383,7 +2373,7 @@ async fn reloaded_heart_retry_runs_without_another_neighbor_update()
         let mut due = puffkin_world::level::TickData::default();
         world
             .level
-            .get_tick_data(&mut due, &std::iter::once(chunk_pos).collect(), 0);
+            .get_tick_data(&mut due, &std::iter::once(chunk_pos).collect());
         let [check] = due.block_ticks.as_slice() else {
             return Err("expected exactly one heart check".into());
         };

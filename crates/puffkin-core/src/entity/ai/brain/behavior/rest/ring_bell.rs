@@ -1,5 +1,4 @@
 use puffkin_data::Block;
-use rand::RngExt;
 
 use super::super::super::memory::{MemoryStatus, types};
 use super::super::OneShot;
@@ -14,7 +13,7 @@ pub fn create() -> OneShot {
         "RingBell",
         vec![(types::MEETING_POINT.id(), MemoryStatus::ValuePresent)],
         |tick| {
-            if tick.mob.get_random().random::<f32>() <= BELL_RING_CHANCE {
+            if tick.world.random().next_f32() <= BELL_RING_CHANCE {
                 return false;
             }
             let Some(meeting_point) = tick.state.get(types::MEETING_POINT).copied() else {

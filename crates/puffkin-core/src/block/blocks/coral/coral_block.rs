@@ -1,5 +1,5 @@
 use crate::block::{
-    BlockBehaviour, BlockMetadata, GetStateForNeighborUpdateArgs, OnScheduledTickArgs, PlacedArgs,
+    BlockBehaviour, BlockMetadata, GetStateForNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
     blocks::coral::{is_dead_coral, scan_for_water, try_schedule_die_tick},
 };
 use puffkin_data::{Block, BlockId, BlockStateId, tag};
@@ -18,10 +18,11 @@ impl BlockMetadata for CoralBlock {
     }
 }
 impl BlockBehaviour for CoralBlock {
-    fn placed(&self, args: PlacedArgs<'_>) {
+    fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         if !scan_for_water(args.world, args.position) && !is_dead_coral(args.block) {
             try_schedule_die_tick(args.block, args.world, args.position);
         }
+        args.block.default_state.id
     }
 
     fn get_state_for_neighbor_update(

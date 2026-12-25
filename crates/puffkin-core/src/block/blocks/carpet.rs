@@ -10,7 +10,6 @@ use puffkin_data::{Block, BlockDirection, BlockStateId, HorizontalFacingExt, Mir
 use puffkin_macros::{puffkin_block, puffkin_block_from_tag};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 #[puffkin_block_from_tag("minecraft:wool_carpets")]
 pub struct CarpetBlock;
@@ -228,7 +227,7 @@ impl PaleMossCarpetBlock {
             no_base.bottom = false;
             let mut above_props = Self::get_updated_state(no_base, block_accessor, &above, true);
 
-            for dir in HorizontalFacing::all() {
+            for dir in BlockDirection::horizontal_worldgen() {
                 if Self::get_side(above_props, dir) != 0 && !side_survival_test() {
                     Self::set_side(&mut above_props, dir, 0);
                 }
@@ -258,10 +257,9 @@ impl BlockBehaviour for PaleMossCarpetBlock {
     }
 
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
-        let mut rng = rand::rng();
         let topper =
             Self::create_topper_with_side_chance(args.world.as_ref(), args.position, || {
-                rng.random::<bool>()
+                args.world.random().next_bool()
             });
         if topper != Block::AIR.default_state.id {
             args.world

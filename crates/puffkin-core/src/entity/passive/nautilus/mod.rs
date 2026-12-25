@@ -22,7 +22,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::bedrock::server::ActorEventID;
 use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use crate::entity::ageable::{AgeableData, AgeableMob};
 use crate::entity::ai::brain::Brain;
@@ -158,6 +157,15 @@ pub(super) fn tick_abstract_nautilus(
         dash_cooldown.store(next, Ordering::Relaxed);
         if next == 0 {
             mob.make_sound(dash_ready_sound());
+        }
+    }
+
+    // Vanilla `spawnBubbles`: only the client shows the particle, but the server draws for it.
+    if entity.is_in_water() {
+        let random = mob.get_random();
+        let speed = entity.velocity.load().length();
+        if f64::from(random.next_f32()) < (speed * 2.0).clamp(f64::from(0.15f32), 1.0) {
+            random.skip(5);
         }
     }
 }
@@ -350,7 +358,7 @@ pub(super) fn interact_abstract_nautilus<M: Animal>(
         if !is_tame && mob.is_food(item_stack) {
             mob.use_player_item(player, item_stack);
             let world = entity.world.load();
-            if mob.get_random().random_range(0..3) == 0 && mob.approve_taming(player) {
+            if mob.get_random().next_bounded_i32(3) == 0 && mob.approve_taming(player) {
                 on_tamed(player.gameprofile.id);
                 mob_entity
                     .navigator

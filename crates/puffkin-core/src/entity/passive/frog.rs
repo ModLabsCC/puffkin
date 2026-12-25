@@ -167,13 +167,14 @@ impl Animal for FrogEntity {
 
     fn get_breed_offspring(&self, _partner: &dyn EntityBase) -> Arc<dyn EntityBase> {
         let entity = self.get_entity();
+        let world = entity.world.load_full();
         let frog = Self::new(Entity::new(
-            entity.world.load_full(),
+            world.clone(),
             entity.pos.load(),
             entity.entity_type,
         ));
         frog.mob_entity.with_brain(frog.as_ref(), |brain| {
-            ai::init_memories(brain, frog.as_ref());
+            ai::init_memories(brain, world.random());
         });
         frog
     }
@@ -263,15 +264,16 @@ impl Mob for FrogEntity {
     ) -> Option<crate::entity::mob::spawn::SpawnGroupData> {
         let biome = world.get_biome(&self.get_entity().block_pos.load());
         self.select_variant_for_biome(biome.registry_id);
+        let random = world.random();
+        // Vanilla draws the variant from a list with one element.
+        random.skip(1);
         self.mob_entity
-            .with_brain(self, |brain| ai::init_memories(brain, self));
+            .with_brain(self, |brain| ai::init_memories(brain, random));
         self.finalize_spawn_super(group_data)
     }
 
     fn finalize_spawn_in_biome(&self, biome: &'static puffkin_data::chunk::Biome) {
         self.select_variant_for_biome(biome.registry_id);
-        self.mob_entity
-            .with_brain(self, |brain| ai::init_memories(brain, self));
     }
 
     fn mob_get_component(

@@ -27,7 +27,6 @@ use puffkin_util::math::{
     atan2, boundingbox::BoundingBox, cos, position::BlockPos, sin, vector3::Vector3, wrap_degrees,
 };
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 use std::sync::{
     Arc, Mutex, Weak,
     atomic::{AtomicBool, AtomicI32, Ordering::Relaxed},
@@ -194,7 +193,7 @@ impl EnderDragonEntity {
                 living.set_health(living.health.load() + 1.0);
             }
         }
-        if self.get_random().random_range(0..10) == 0 {
+        if self.get_random().next_bounded_i32(10) == 0 {
             let pos = e.pos.load();
             let crystals = e
                 .world
@@ -257,7 +256,8 @@ impl EnderDragonEntity {
     fn check_walls(&self, bb: BoundingBox) -> bool {
         let world = self.get_entity().world.load();
         let min = bb.min_block_pos().0;
-        let max = bb.max_block_pos().0;
+        // Vanilla also includes the blocks a box on a block boundary only touches.
+        let max = BlockPos::floored_v(bb.max).0;
         let mut hit = false;
         let mut destroyed = false;
         for x in min.x..=max.x {
@@ -287,11 +287,11 @@ impl EnderDragonEntity {
             }
         }
         if destroyed {
-            let mut rng = self.get_random();
+            let random = self.get_random();
             let pos = BlockPos::new(
-                rng.random_range(min.x..=max.x),
-                rng.random_range(min.y..=max.y),
-                rng.random_range(min.z..=max.z),
+                random.next_inbetween_i32(min.x, max.x),
+                random.next_inbetween_i32(min.y, max.y),
+                random.next_inbetween_i32(min.z, max.z),
             );
             world.sync_world_event(WorldEvent::ParticlesDragonBlockBreak, pos, 0);
         }
@@ -433,6 +433,8 @@ impl EnderDragonEntity {
         }
         self.o_flap_time.store(self.flap_time.load());
         if self.mob_entity.living_entity.health.load() <= 0.0 {
+            // The coordinates of an explosion, which only the client shows
+            self.get_random().skip(3);
             return;
         }
         self.check_crystals();
@@ -635,6 +637,10 @@ impl Mob for EnderDragonEntity {
         };
         let time = self.dragon_death_time.load(Relaxed).saturating_add(1);
         self.dragon_death_time.store(time, Relaxed);
+        if (180..=200).contains(&time) {
+            // The coordinates of a large explosion, which only the client shows
+            self.get_random().skip(3);
+        }
         let drops = world.level_info.load().game_rules.mob_drops;
         if time > 150 && time % 5 == 0 && drops {
             ExperienceOrbEntity::spawn(&world, e.pos.load(), xp * 8 / 100);

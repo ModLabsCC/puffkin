@@ -12,7 +12,6 @@ use puffkin_data::{
     sound::Sound,
 };
 use puffkin_nbt::compound::NbtCompound;
-use rand::RngExt;
 
 use super::{
     abstract_fish::{AbstractFish, FishData},
@@ -25,9 +24,9 @@ use crate::entity::{
     mob::{Mob, MobEntity},
 };
 
-const SMALL_WEIGHT: u32 = 30;
-const MEDIUM_WEIGHT: u32 = 50;
-const LARGE_WEIGHT: u32 = 15;
+const SMALL_WEIGHT: i32 = 30;
+const MEDIUM_WEIGHT: i32 = 50;
+const LARGE_WEIGHT: i32 = 15;
 
 pub struct SalmonEntity {
     pub mob_entity: MobEntity,
@@ -47,10 +46,11 @@ impl SalmonEntity {
             variant: AtomicI32::new(SalmonSize::DEFAULT.id()),
         });
         super::abstract_fish::register_fish_goals(&mob_arc.mob_entity);
+        let follow_leader = FollowFlockLeaderGoal::new(mob_arc.as_ref());
         mob_arc
             .mob_entity
             .goals_selector
-            .add_goal(5, Box::new(FollowFlockLeaderGoal::default()));
+            .add_goal(5, Box::new(follow_leader));
 
         mob_arc
     }
@@ -69,7 +69,7 @@ impl SalmonEntity {
     fn random_spawn_variant(&self) -> SalmonSize {
         let roll = self
             .get_random()
-            .random_range(0..SMALL_WEIGHT + MEDIUM_WEIGHT + LARGE_WEIGHT);
+            .next_bounded_i32(SMALL_WEIGHT + MEDIUM_WEIGHT + LARGE_WEIGHT);
         if roll < SMALL_WEIGHT {
             SalmonSize::Small
         } else if roll < SMALL_WEIGHT + MEDIUM_WEIGHT {

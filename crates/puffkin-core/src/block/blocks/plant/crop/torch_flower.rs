@@ -3,8 +3,8 @@ use puffkin_data::BlockStateId;
 use puffkin_data::block_properties::TorchflowerCropLikeProperties;
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockAccessor;
-use rand::RngExt;
 
 use crate::block::blocks::plant::PlantBlockBase;
 use crate::block::blocks::plant::crop::CropBlockBase;
@@ -48,7 +48,7 @@ impl BlockBehaviour for TorchFlowerBlock {
     }
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
-        if rand::rng().random_range(0..3) != 0 {
+        if args.world.random().next_bounded_i32(3) != 0 {
             <Self as CropBlockBase>::random_tick(self, args.world, args.position);
         }
     }
@@ -63,7 +63,7 @@ impl PlantBlockBase for TorchFlowerBlock {
 }
 
 impl CropBlockBase for TorchFlowerBlock {
-    fn bonemeal_age_increase(&self) -> i32 {
+    fn bonemeal_age_increase(&self, _random: &RandomSource) -> i32 {
         1
     }
 

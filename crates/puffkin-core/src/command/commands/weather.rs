@@ -33,6 +33,7 @@ impl CommandExecutor for WeatherExecutor {
         };
 
         let world = context.source.world();
+        let random = world.random();
         let (message, return_val) = {
             let mut weather = world
                 .weather
@@ -42,7 +43,7 @@ impl CommandExecutor for WeatherExecutor {
             match self.mode {
                 WeatherMode::Clear => {
                     let processed_duration =
-                        duration.unwrap_or_else(|| rand::random_range(12_000..=180_000));
+                        duration.unwrap_or_else(|| random.next_inbetween_i32(12_000, 180_000));
 
                     weather.set_weather_parameters(world, processed_duration, 0, false, false);
                     (
@@ -56,7 +57,7 @@ impl CommandExecutor for WeatherExecutor {
                 }
                 WeatherMode::Rain => {
                     let processed_duration =
-                        duration.unwrap_or_else(|| rand::random_range(12_000..=24_000));
+                        duration.unwrap_or_else(|| random.next_inbetween_i32(12_000, 24_000));
 
                     weather.set_weather_parameters(world, 0, processed_duration, true, false);
                     (
@@ -70,7 +71,7 @@ impl CommandExecutor for WeatherExecutor {
                 }
                 WeatherMode::Thunder => {
                     let processed_duration =
-                        duration.unwrap_or_else(|| rand::random_range(3600..=15_600));
+                        duration.unwrap_or_else(|| random.next_inbetween_i32(3600, 15_600));
 
                     weather.set_weather_parameters(world, 0, processed_duration, true, true);
                     (

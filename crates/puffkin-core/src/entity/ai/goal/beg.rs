@@ -5,7 +5,6 @@ use crate::entity::mob::Mob;
 use crate::entity::player::Player;
 use puffkin_data::item::Item;
 use puffkin_data::tag::{self, Taggable};
-use rand::RngExt;
 use std::sync::{Arc, Weak};
 
 pub struct BegGoal {
@@ -96,7 +95,7 @@ impl Goal for BegGoal {
 
     fn start(&mut self, mob: &dyn Mob) {
         Self::set_is_interested(mob, true);
-        let ticks = 40 + mob.get_random().random_range(0..40);
+        let ticks = 40 + mob.get_random().next_bounded_i32(40);
         self.look_time = self.get_tick_count(ticks);
     }
 

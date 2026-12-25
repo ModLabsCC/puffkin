@@ -10,8 +10,8 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::Difficulty;
+use puffkin_util::random::RandomSource;
 use puffkin_util::text::TextComponent;
-use rand::RngExt;
 
 use crate::entity::ageable::AgeableMob;
 use crate::entity::ai::behavior::fleeing::{self, Flee};
@@ -168,7 +168,7 @@ impl Goal for VindicatorBreakDoorGoal {
         has_active_raid(mob)
             && mob
                 .get_random()
-                .random_range(0..to_goal_ticks(BREAK_DOOR_CHANCE))
+                .next_bounded_i32(to_goal_ticks(BREAK_DOOR_CHANCE))
                 == 0
             && self.0.can_start(mob)
     }
@@ -371,19 +371,20 @@ impl Mob for VindicatorEntity {
     ) -> Option<SpawnGroupData> {
         self.set_can_join_raid(true);
         self.finalize_patrol_spawn(reason);
+        let group_data = self.default_finalize_spawn(world, group_data);
         self.mob_entity
             .steered()
             .navigator()
             .set_can_open_doors(true);
         let difficulty = equipment::RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world, &difficulty);
-        self.populate_default_equipment_enchantments(&difficulty);
-        self.default_finalize_spawn(world, group_data)
+        self.populate_default_equipment_slots(world.random(), &difficulty);
+        self.populate_default_equipment_enchantments(world.random(), &difficulty);
+        group_data
     }
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        _random: &RandomSource,
         _difficulty: &equipment::RegionalDifficulty,
     ) {
         if self.raider_data.raid_id.load().is_none() {
@@ -412,7 +413,7 @@ impl Raider for VindicatorEntity {
 
     fn apply_raid_buffs(&self, raid: &Raid, wave: i32, _is_captain: bool) {
         let mut axe = ItemStack::new(1, &Item::IRON_AXE);
-        if self.get_random().random::<f32>() <= raid.get_enchant_odds() {
+        if self.get_random().next_f32() <= raid.get_enchant_odds() {
             let provider = if wave > Raid::get_num_groups(Difficulty::Normal) {
                 &EnchantmentProvider::RAID_VINDICATOR_POST_WAVE_5
             } else {
@@ -420,7 +421,7 @@ impl Raider for VindicatorEntity {
             };
             let world = self.get_entity().world.load_full();
             let regional = equipment::RegionalDifficulty::at(&world, self.get_entity().pos.load());
-            provider.apply_to_stack(&mut axe, regional.special_multiplier);
+            provider.apply_to_stack(&mut axe, regional.special_multiplier, self.get_random());
         }
         self.mob_entity
             .set_item_slot(&EquipmentSlot::MAIN_HAND, axe);

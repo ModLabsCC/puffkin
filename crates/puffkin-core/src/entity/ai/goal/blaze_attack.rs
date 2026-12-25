@@ -1,4 +1,3 @@
-use crate::entity::ai::util::RandomExt;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::world::WorldEvent;
 use puffkin_util::math::vector3::Vector3;
@@ -167,8 +166,12 @@ fn shoot_fireball(blaze: &Entity, dx: f64, yd: f64, dz: f64, distance_sq: f64) {
     }
 
     let direction = {
-        let mut rng = rand::rng();
-        Vector3::new(rng.triangle(dx, spread), yd, rng.triangle(dz, spread))
+        let random = &blaze.random;
+        Vector3::new(
+            random.next_triangular(dx, spread),
+            yd,
+            random.next_triangular(dz, spread),
+        )
     };
 
     let blaze_pos = blaze.pos.load();

@@ -4,7 +4,6 @@ use puffkin_data::{entity::EntityType, entity_variant::ParrotVariant, tracked_da
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use std::sync::atomic::Ordering::Relaxed;
 
 const SHOULDER_AMBIENT_INTERVAL: i32 = 200;
@@ -116,19 +115,20 @@ impl Player {
                     .is_some_and(|nbt| nbt.get_bool("Silent") != Some(true))
             })
         };
+        let random = &self.get_entity().random;
         for audible in audible {
             if audible
-                && rand::rng().random_range(0..SHOULDER_AMBIENT_INTERVAL) == 0
+                && random.next_bounded_i32(SHOULDER_AMBIENT_INTERVAL) == 0
                 && !ParrotEntity::imitate_nearby(self)
             {
                 // Vanilla `level.playSound(null, ...)`: the carrier hears it too.
                 let world = self.world();
                 world.play_sound_fine(
-                    ParrotEntity::ambient(&world),
+                    ParrotEntity::ambient(&world, random),
                     self.sound_source(),
                     &self.get_entity().pos.load(),
                     1.0,
-                    ParrotEntity::pitch(),
+                    ParrotEntity::pitch(random),
                 );
             }
         }

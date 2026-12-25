@@ -12,7 +12,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::chunk::ChunkHeightmapType;
-use rand::RngExt;
 
 use crate::entity::ai::target_predicate::TargetPredicate;
 use crate::entity::custom_sound::CustomSound;
@@ -55,10 +54,11 @@ impl BatEntity {
         {
             return false;
         }
-        if rand::random_bool(0.5) {
+        let random = world.random();
+        if random.next_bool() {
             return false;
         }
-        if world.get_max_local_raw_brightness(pos) > rand::random_range(0..4) {
+        if i32::from(world.get_max_local_raw_brightness(pos)) > random.next_bounded_i32(4) {
             return false;
         }
         let below_pos = BlockPos::new(pos.0.x, pos.0.y - 1, pos.0.z);
@@ -93,12 +93,10 @@ impl BatEntity {
         let is_silent = entity.is_silent();
         let above_state = world.get_block_state(above_pos);
         if above_state.is_solid_block() {
-            let rotate_head = {
-                let mut rng = rand::rng();
-                (rng.random_range(0u32..200) == 0).then(|| rng.random_range(0i32..360) as f32)
-            };
-            if let Some(head_yaw) = rotate_head {
-                entity.head_yaw.store(head_yaw);
+            if entity.random.next_bounded_i32(200) == 0 {
+                entity
+                    .head_yaw
+                    .store(entity.random.next_bounded_i32(360) as f32);
             }
 
             let resting_targeting = TargetPredicate::create_non_attackable()
@@ -135,10 +133,9 @@ impl BatEntity {
             *hanging_pos = None;
         }
 
-        let mut rng = rand::rng();
-
+        let random = &entity.random;
         let should_pick_new = hanging_pos.is_none()
-            || rng.random_range(0u32..30) == 0
+            || random.next_bounded_i32(30) == 0
             || hanging_pos.is_some_and(|target| {
                 let dx = f64::from(target.0.x) + 0.5 - pos.x;
                 let dy = f64::from(target.0.y) + 0.5 - pos.y;
@@ -148,12 +145,12 @@ impl BatEntity {
 
         if should_pick_new {
             *hanging_pos = Some(BlockPos::new(
-                (pos.x + f64::from(rng.random_range(0i32..7))
-                    - f64::from(rng.random_range(0i32..7)))
+                (pos.x + f64::from(random.next_bounded_i32(7))
+                    - f64::from(random.next_bounded_i32(7)))
                 .floor() as i32,
-                (pos.y + f64::from(rng.random_range(0i32..6)) - 2.0).floor() as i32,
-                (pos.z + f64::from(rng.random_range(0i32..7))
-                    - f64::from(rng.random_range(0i32..7)))
+                (pos.y + f64::from(random.next_bounded_i32(6)) - 2.0).floor() as i32,
+                (pos.z + f64::from(random.next_bounded_i32(7))
+                    - f64::from(random.next_bounded_i32(7)))
                 .floor() as i32,
             ));
         }
@@ -193,7 +190,7 @@ impl BatEntity {
 
         entity.yaw.store(old_yaw + yaw_diff);
 
-        if rng.random_range(0u32..100) == 0 && world.get_block_state(above_pos).is_solid_block() {
+        if random.next_bounded_i32(100) == 0 && world.get_block_state(above_pos).is_solid_block() {
             self.set_roosting(true);
         }
     }
@@ -201,7 +198,8 @@ impl BatEntity {
 
 impl Mob for BatEntity {
     fn get_ambient_sound(&self) -> Option<Sound> {
-        (!self.is_roosting() || rand::random_range(0..4) == 0).then_some(Sound::EntityBatAmbient)
+        (!self.is_roosting() || self.get_random().next_bounded_i32(4) == 0)
+            .then_some(Sound::EntityBatAmbient)
     }
 
     fn should_check_fall_damage(&self) -> bool {

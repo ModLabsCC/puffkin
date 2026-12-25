@@ -14,7 +14,7 @@ use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::Difficulty;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::behavior::fleeing::{self, Flee};
 use crate::entity::ai::behavior::hunting::{self, Hunt};
@@ -199,8 +199,8 @@ impl Mob for PillagerEntity {
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let difficulty = equipment::RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world, &difficulty);
-        self.populate_default_equipment_enchantments(&difficulty);
+        self.populate_default_equipment_slots(world.random(), &difficulty);
+        self.populate_default_equipment_enchantments(world.random(), &difficulty);
         self.set_can_join_raid(true);
         self.finalize_patrol_spawn(reason);
         self.default_finalize_spawn(world, group_data)
@@ -208,7 +208,7 @@ impl Mob for PillagerEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        _random: &RandomSource,
         _difficulty: &equipment::RegionalDifficulty,
     ) {
         self.mob_entity.set_item_slot(
@@ -217,13 +217,18 @@ impl Mob for PillagerEntity {
         );
     }
 
-    fn enchant_spawned_weapon(&self, difficulty: &equipment::RegionalDifficulty) {
+    fn enchant_spawned_weapon(
+        &self,
+        random: &RandomSource,
+        difficulty: &equipment::RegionalDifficulty,
+    ) {
         self.enchant_spawned_equipment(
             &EquipmentSlot::MAIN_HAND,
+            random,
             MobEntity::MAX_ENCHANTED_WEAPON_CHANCE,
             difficulty,
         );
-        if self.get_random().random_range(0..300) == 0 {
+        if random.next_bounded_i32(300) == 0 {
             let mut main_hand = self
                 .mob_entity
                 .living_entity
@@ -232,8 +237,11 @@ impl Mob for PillagerEntity {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .get(&EquipmentSlot::MAIN_HAND);
             if main_hand.item == &Item::CROSSBOW {
-                EnchantmentProvider::PILLAGER_SPAWN_CROSSBOW
-                    .apply_to_stack(&mut main_hand, difficulty.special_multiplier);
+                EnchantmentProvider::PILLAGER_SPAWN_CROSSBOW.apply_to_stack(
+                    &mut main_hand,
+                    difficulty.special_multiplier,
+                    random,
+                );
                 self.mob_entity
                     .set_item_slot(&EquipmentSlot::MAIN_HAND, main_hand);
             }
@@ -421,7 +429,7 @@ impl Raider for PillagerEntity {
     }
 
     fn apply_raid_buffs(&self, raid: &Raid, wave: i32, _is_captain: bool) {
-        if self.get_random().random::<f32>() > raid.get_enchant_odds() {
+        if self.get_random().next_f32() > raid.get_enchant_odds() {
             return;
         }
         let provider = if wave > Raid::get_num_groups(Difficulty::Normal) {
@@ -434,7 +442,11 @@ impl Raider for PillagerEntity {
         let world = self.get_entity().world.load_full();
         let regional = equipment::RegionalDifficulty::at(&world, self.get_entity().pos.load());
         let mut crossbow = ItemStack::new(1, &Item::CROSSBOW);
-        provider.apply_to_stack(&mut crossbow, regional.special_multiplier);
+        provider.apply_to_stack(
+            &mut crossbow,
+            regional.special_multiplier,
+            self.get_random(),
+        );
         self.mob_entity
             .set_item_slot(&EquipmentSlot::MAIN_HAND, crossbow);
     }

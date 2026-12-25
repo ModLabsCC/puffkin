@@ -211,87 +211,20 @@ impl EnchantingTableScreenHandler {
         item: &ItemStack,
         level: i32,
     ) -> Vec<(&'static Enchantment, i32)> {
-        let enchantability = item
-            .get_data_component::<EnchantableImpl>()
-            .map_or(0, |e| e.value);
-        let mut enchant_level = level
-            + 1
-            + random.next_bounded_i32(enchantability / 4 + 1)
-            + random.next_bounded_i32(enchantability / 4 + 1);
-        let bonus = (random.next_f32() + random.next_f32() - 1.0) * 0.15;
-        enchant_level = (enchant_level as f32 * (1.0 + bonus)).round() as i32;
-        enchant_level = enchant_level.max(1);
-
-        let is_book = item.item == &Item::BOOK;
-        let mut available = Vec::new();
+        let Some(enchantable) = item.get_data_component::<EnchantableImpl>() else {
+            return Vec::new();
+        };
         let offered = HolderSet::Tag(&EnchantmentTag::MINECRAFT_IN_ENCHANTING_TABLE);
-        for enchant in Enchantment::members(offered) {
-            if is_book || enchant.is_primary_item(item.item) {
-                for l in (1..=enchant.max_level).rev() {
-                    if enchant_level >= enchant.min_cost.calculate(l)
-                        && enchant_level <= enchant.max_cost.calculate(l)
-                    {
-                        available.push((enchant, l));
-                        break;
-                    }
-                }
-            }
-        }
-
-        if available.is_empty() {
-            return Vec::new();
-        }
-
-        let total_weight: i32 = available.iter().map(|(e, _)| e.weight).sum();
-        if total_weight <= 0 {
-            return Vec::new();
-        }
-
-        let mut weight = random.next_bounded_i32(total_weight);
-        let mut selected = None;
-        for (e, l) in &available {
-            weight -= e.weight;
-            if weight < 0 {
-                selected = Some((*e, *l));
-                break;
-            }
-        }
-
-        let mut result = Vec::new();
-        if let Some(s) = selected {
-            result.push(s);
-
-            // Add more?
-            let mut current_level = enchant_level;
-            while random.next_bounded_i32(50) <= current_level {
-                available.retain(|(e, _)| {
-                    for (se, _) in &result {
-                        if !e.are_compatible(se) {
-                            return false;
-                        }
-                    }
-                    true
-                });
-
-                if available.is_empty() {
-                    break;
-                }
-
-                let total_weight: i32 = available.iter().map(|(e, _)| e.weight).sum();
-                let mut weight = random.next_bounded_i32(total_weight);
-                for (e, l) in &available {
-                    weight -= e.weight;
-                    if weight < 0 {
-                        result.push((*e, *l));
-                        break;
-                    }
-                }
-                current_level /= 2;
-            }
-        }
+        let mut result = Enchantment::select(
+            random,
+            item.item,
+            enchantable.value,
+            level,
+            &Enchantment::members(offered),
+        );
 
         // Vanilla removes one selected enchantment from books before choosing the clue.
-        if is_book && result.len() > 1 {
+        if item.item == &Item::BOOK && result.len() > 1 {
             let index = random.next_bounded_i32(result.len() as i32) as usize;
             result.remove(index);
         }
@@ -427,14 +360,14 @@ impl ScreenHandler for EnchantingTableScreenHandler {
         self.inventory.set_stack(0, item_stack);
 
         // Update seed
-        player.set_enchantment_seed(rand::random());
+        player.set_enchantment_seed(player.next_random_i32());
         self.enchantment_seed = player.enchantment_seed();
 
         self.update_enchantments(player);
         self.send_content_updates();
 
         // Vanilla plays the table use sound at a random pitch in [0.9, 1.0)
-        let pitch = rand::random::<f32>().mul_add(0.1, 0.9);
+        let pitch = player.level_random().next_f32() * 0.1 + 0.9;
         player.play_block_sound(Sound::BlockEnchantmentTableUse, pitch);
 
         player.increment_stat(

@@ -14,7 +14,6 @@ use puffkin_data::{entity::EntityType, item::Item};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
-use rand::RngExt;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -157,7 +156,7 @@ impl Animal for CowEntity {
             &EntityType::COW,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
-            let parent = if self.get_random().random::<bool>() {
+            let parent = if self.get_random().next_bool() {
                 self
             } else {
                 partner
@@ -197,11 +196,11 @@ impl Mob for CowEntity {
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let biome = world.get_biome(&self.get_entity().block_pos.load());
+        // Vanilla `VariantUtils.selectVariantToSpawn` also draws when only one variant matches.
+        world.random().skip(1);
         self.set_variant(CowVariant::select_for_biome(biome.registry_id));
         let sound_variants = CowSoundVariant::ALL;
-        self.set_sound_variant(
-            sound_variants[self.get_random().random_range(0..sound_variants.len())],
-        );
+        self.set_sound_variant(sound_variants[world.random().next_index(sound_variants.len())]);
         self.finalize_spawn_super(group_data)
     }
 

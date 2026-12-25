@@ -9,7 +9,6 @@ use puffkin_data::world::WorldEvent;
 use puffkin_data::{BlockState, BlockStateId};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use rand::{RngExt, rng};
 use std::sync::Arc;
 
 #[puffkin_block("minecraft:dragon_egg")]
@@ -22,19 +21,26 @@ impl DragonEggBlock {
     const TELEPORT_RADIUS_Y: i32 = 8;
 
     fn teleport(world: &Arc<World>, pos: &BlockPos) {
+        let random = world.random();
         for _ in 0..1000 {
             let test_pos = pos.add(
-                rng().random_range(0..Self::TELEPORT_RADIUS_XZ)
-                    - rng().random_range(0..Self::TELEPORT_RADIUS_XZ),
-                rng().random_range(0..Self::TELEPORT_RADIUS_Y)
-                    - rng().random_range(0..Self::TELEPORT_RADIUS_Y),
-                rng().random_range(0..Self::TELEPORT_RADIUS_XZ)
-                    - rng().random_range(0..Self::TELEPORT_RADIUS_XZ),
+                random.next_bounded_i32(Self::TELEPORT_RADIUS_XZ)
+                    - random.next_bounded_i32(Self::TELEPORT_RADIUS_XZ),
+                random.next_bounded_i32(Self::TELEPORT_RADIUS_Y)
+                    - random.next_bounded_i32(Self::TELEPORT_RADIUS_Y),
+                random.next_bounded_i32(Self::TELEPORT_RADIUS_XZ)
+                    - random.next_bounded_i32(Self::TELEPORT_RADIUS_XZ),
             );
 
-            let state = world.get_block_state(&test_pos);
-
-            if state.is_air() && world.is_in_build_limit(test_pos) {
+            if world.get_block_state(&test_pos).is_air()
+                && !world.get_block_state(&test_pos.down()).is_air()
+                && world
+                    .worldborder
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .contains(f64::from(test_pos.0.x), f64::from(test_pos.0.z))
+                && world.is_in_build_limit(test_pos)
+            {
                 let packed_diff = pos.pack_difference_in_position(
                     &test_pos,
                     Self::TELEPORT_RADIUS_XZ,

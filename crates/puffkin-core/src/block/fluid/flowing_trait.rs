@@ -85,6 +85,17 @@ pub trait FlowingFluid: Send + Sync {
         None
     }
 
+    /// The random draw of vanilla's `getSpreadDelay`. The delay itself has no effect: placing the
+    /// new level already schedules the next tick, and vanilla drops the second one.
+    fn roll_spread_delay(
+        &self,
+        _world: &World,
+        _pos: &BlockPos,
+        _old_props: FlowingFluidProperties,
+        _new_props: FlowingFluidProperties,
+    ) {
+    }
+
     /// Vanilla `FlowingFluid.tick`: updates a flowing fluid's level from its neighbors, then
     /// spreads. Sources always spread without state changes.
     fn on_scheduled_tick_internal(
@@ -107,6 +118,7 @@ pub trait FlowingFluid: Send + Sync {
                 );
                 return; // Don't spread if fluid is gone
             };
+            self.roll_spread_delay(world, block_pos, props, new_props);
             // Block levels above 8 are the same falling fluid as level 8.
             if new_props != props {
                 state = new_props.to_state_id(fluid).to_state();

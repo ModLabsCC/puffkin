@@ -1,4 +1,4 @@
-use rand::{Rng, RngExt};
+use puffkin_util::random::RandomImpl;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
@@ -105,11 +105,11 @@ pub enum ContextFloatProvider {
 impl ContextIntProvider {
     /// Evaluates the provider, matching `ContextIntProvider#getInt`.
     #[must_use]
-    pub fn get_int(&self, rng: &mut impl Rng) -> i32 {
+    pub fn get_int(&self, rng: &mut impl RandomImpl) -> i32 {
         self.get_int_unsafe(rng).unwrap_or(0)
     }
 
-    fn get_int_unsafe(&self, rng: &mut impl Rng) -> Option<i32> {
+    fn get_int_unsafe(&self, rng: &mut impl RandomImpl) -> Option<i32> {
         match self {
             Self::Constant(value) => Some(*value),
             Self::Uniform { min, max } => {
@@ -117,7 +117,7 @@ impl ContextIntProvider {
                 if min >= max {
                     Some(min)
                 } else {
-                    Some(rng.random_range(min..=max))
+                    Some(rng.next_inbetween_i32(min, max))
                 }
             }
             Self::Binomial { n, p } => {
@@ -125,7 +125,7 @@ impl ContextIntProvider {
                 let p = p.get_float_or_throw(rng)?;
                 let mut result = 0;
                 for _ in 0..n.max(0) {
-                    if rng.random::<f32>() < p {
+                    if rng.next_f32() < p {
                         result += 1;
                     }
                 }
@@ -200,14 +200,14 @@ impl ContextIntProvider {
 impl ContextFloatProvider {
     /// Evaluates the provider, matching `ContextFloatProvider#getFloat`.
     #[must_use]
-    pub fn get_float(&self, rng: &mut impl Rng) -> f32 {
+    pub fn get_float(&self, rng: &mut impl RandomImpl) -> f32 {
         match self.get_float_unsafe(rng) {
             Some(value) if value.is_finite() => value,
             _ => 0.0,
         }
     }
 
-    fn get_float_unsafe(&self, rng: &mut impl Rng) -> Option<f32> {
+    fn get_float_unsafe(&self, rng: &mut impl RandomImpl) -> Option<f32> {
         match self {
             Self::Constant(value) => Some(*value),
             Self::Uniform { min, max } => {
@@ -215,7 +215,7 @@ impl ContextFloatProvider {
                 if min >= max {
                     Some(min)
                 } else {
-                    Some(rng.random::<f32>() * (max - min) + min)
+                    Some(rng.next_f32() * (max - min) + min)
                 }
             }
             Self::Sum(inputs) => {
@@ -292,13 +292,13 @@ impl ContextFloatProvider {
     }
 
     /// Vanilla's `getFloatOrThrow`: rejects a non-finite result.
-    fn get_float_or_throw(&self, rng: &mut impl Rng) -> Option<f32> {
+    fn get_float_or_throw(&self, rng: &mut impl RandomImpl) -> Option<f32> {
         self.get_float_unsafe(rng).filter(|value| value.is_finite())
     }
 }
 
 /// `Math.min(float, float)`: Java propagates NaN.
-fn float_min(inputs: &[ContextFloatProvider], rng: &mut impl Rng) -> Option<f32> {
+fn float_min(inputs: &[ContextFloatProvider], rng: &mut impl RandomImpl) -> Option<f32> {
     let mut value = f32::MAX;
     for input in inputs {
         let next = input.get_float_unsafe(rng)?;
@@ -312,7 +312,7 @@ fn float_min(inputs: &[ContextFloatProvider], rng: &mut impl Rng) -> Option<f32>
 }
 
 /// `Math.max(float, float)`: Java propagates NaN.
-fn float_max(inputs: &[ContextFloatProvider], rng: &mut impl Rng) -> Option<f32> {
+fn float_max(inputs: &[ContextFloatProvider], rng: &mut impl RandomImpl) -> Option<f32> {
     let mut value = -f32::MAX;
     for input in inputs {
         let next = input.get_float_unsafe(rng)?;
@@ -388,12 +388,12 @@ fn ceil_to_int(value: f32) -> i32 {
 }
 
 /// `WeightedList#getRandomOrThrow` over one provider per entry.
-fn weighted_pick<'a, T>(entries: &'a [(T, i32)], rng: &mut impl Rng) -> Option<&'a T> {
+fn weighted_pick<'a, T>(entries: &'a [(T, i32)], rng: &mut impl RandomImpl) -> Option<&'a T> {
     let total: i64 = entries.iter().map(|(_, weight)| i64::from(*weight)).sum();
     if total <= 0 {
         return None;
     }
-    let mut pick = rng.random_range(0..total);
+    let mut pick = i64::from(rng.next_bounded_i32(i32::try_from(total).ok()?));
     for (value, weight) in entries {
         let weight = i64::from(*weight);
         if pick < weight {
@@ -623,8 +623,7 @@ fn unsupported(provider_type: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use rand::SeedableRng;
-    use rand::rngs::StdRng;
+    use puffkin_util::random::legacy_rand::LegacyRand;
     use serde_json::json;
 
     use super::*;
@@ -639,21 +638,21 @@ mod tests {
 
     #[test]
     fn bare_numbers_are_constants() {
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         assert_eq!(int(json!(7)).get_int(&mut rng), 7);
         assert_eq!(float(json!(0.25)).get_float(&mut rng), 0.25);
     }
 
     #[test]
     fn integral_floats_are_accepted_as_ints() {
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         assert_eq!(int(json!(2.0)).get_int(&mut rng), 2);
         assert_eq!(int(json!(2.9)).get_int(&mut rng), 2);
     }
 
     #[test]
     fn uniform_stays_in_range_and_hits_both_ends() {
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         let provider = int(json!({"type": "minecraft:uniform", "min": 2, "max": 4}));
         let mut seen = [false; 5];
         for _ in 0..256 {
@@ -666,7 +665,7 @@ mod tests {
 
     #[test]
     fn nested_arithmetic_matches_vanilla_operators() {
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         let provider = int(json!({
             "type": "minecraft:add",
             "inputs": [1, {"type": "minecraft:mul", "inputs": [2, 3]}]
@@ -683,7 +682,7 @@ mod tests {
 
     #[test]
     fn an_error_inside_an_aggregate_zeroes_the_whole_provider() {
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         let provider = int(json!({
             "type": "minecraft:add",
             "inputs": [5, {"type": "minecraft:div", "left": 1, "right": 0}]
@@ -701,8 +700,8 @@ mod tests {
 
     #[test]
     fn floor_division_and_modulus_match_java_for_negative_divisors() {
-        let mut rng = StdRng::seed_from_u64(0);
-        let eval = |value, rng: &mut StdRng| int(value).get_int(rng);
+        let mut rng = LegacyRand::from_seed(0);
+        let eval = |value, rng: &mut LegacyRand| int(value).get_int(rng);
 
         assert_eq!(
             eval(
@@ -768,7 +767,7 @@ mod tests {
 
     #[test]
     fn weighted_list_only_picks_entries_with_weight() {
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = LegacyRand::from_seed(0);
         let provider = int(json!({
             "type": "minecraft:weighted_list",
             "distribution": [

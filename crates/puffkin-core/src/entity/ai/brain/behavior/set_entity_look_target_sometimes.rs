@@ -1,5 +1,4 @@
 use puffkin_data::entity::EntityType;
-use rand::RngExt;
 
 use super::super::memory::{MemoryStatus, types};
 use super::{OneShot, utils};
@@ -45,9 +44,9 @@ pub fn create_matching(
             };
             if ticks_until_next_start == 0 {
                 ticks_until_next_start = tick
-                    .mob
-                    .get_random()
-                    .random_range(min_interval..=max_interval)
+                    .world
+                    .random()
+                    .next_inbetween_i32(min_interval, max_interval)
                     - 1;
                 return false;
             }

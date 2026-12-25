@@ -8,9 +8,11 @@ use puffkin_data::{
     block_properties::{BlockProperties, FarmlandLikeProperties, WheatLikeProperties},
     entity::EntityType,
 };
-use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::{
+    math::{position::BlockPos, vector3::Vector3},
+    random::RandomSource,
+};
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 use crate::{
     block::{CanPlaceAtArgs, OnEntityCollisionArgs, blocks::plant::PlantBlockBase},
@@ -99,8 +101,8 @@ trait CropBlockBase: PlantBlockBase {
         props.to_state_id(block)
     }
 
-    fn bonemeal_age_increase(&self) -> i32 {
-        rand::rng().random_range(2..=5)
+    fn bonemeal_age_increase(&self, random: &RandomSource) -> i32 {
+        random.next_inbetween_i32(2, 5)
     }
 
     fn is_valid_bonemeal_target(&self, world: &World, pos: &BlockPos) -> bool {
@@ -111,7 +113,7 @@ trait CropBlockBase: PlantBlockBase {
     fn perform_bonemeal(&self, world: &Arc<World>, pos: &BlockPos) {
         let (block, state) = world.get_block_and_state_id(pos);
         let age = self.get_age(state, block);
-        let new_age = (age + self.bonemeal_age_increase()).min(self.max_age());
+        let new_age = (age + self.bonemeal_age_increase(world.random())).min(self.max_age());
         world.set_block_state(
             pos,
             self.state_with_age(block, state, new_age),
@@ -128,7 +130,7 @@ trait CropBlockBase: PlantBlockBase {
         let age = self.get_age(state, block);
         if age < self.max_age() {
             let f = get_available_moisture(world, pos, block);
-            if rand::rng().random_range(0..=(25.0 / f).floor() as i64) == 0 {
+            if world.random().next_bounded_i32((25.0 / f) as i32 + 1) == 0 {
                 let new_state_id = self.state_with_age(block, state, age + 1);
                 let event = crate::plugin::api::events::block::block_grow::BlockGrowEvent::new(
                     world.clone(),

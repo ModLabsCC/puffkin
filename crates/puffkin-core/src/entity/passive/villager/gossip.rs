@@ -1,4 +1,4 @@
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 use rustc_hash::FxHashMap;
 use uuid::Uuid;
 
@@ -96,7 +96,7 @@ impl GossipContainer {
     pub fn transfer_from(
         &mut self,
         source: &Self,
-        random: &mut impl rand::Rng,
+        random: &RandomSource,
         max_gossips_to_transfer: i32,
     ) -> i32 {
         let new_gossips = source.select_gossips_for_transfer(random, max_gossips_to_transfer);
@@ -162,7 +162,7 @@ impl GossipContainer {
 
     fn select_gossips_for_transfer(
         &self,
-        random: &mut impl rand::Rng,
+        random: &RandomSource,
         max_count: i32,
     ) -> Vec<GossipEntry> {
         let entries: Vec<GossipEntry> = self.unpack().collect();
@@ -179,7 +179,7 @@ impl GossipContainer {
 
         let mut results = Vec::new();
         for _ in 0..max_count {
-            let choice = random.random_range(0..ranges_end);
+            let choice = random.next_bounded_i32(ranges_end);
             let selected_index = ranges.partition_point(|range| *range < choice);
             let entry = entries[selected_index];
             if !results.iter().any(|result: &GossipEntry| {
@@ -203,7 +203,7 @@ fn merge_values_for_addition(gossip_type: GossipType, old_value: i32, new_value:
 
 #[cfg(test)]
 mod tests {
-    use rand::{SeedableRng, rngs::StdRng};
+    use puffkin_util::random::RandomSource;
     use uuid::Uuid;
 
     use super::{GossipContainer, GossipType};
@@ -215,22 +215,22 @@ mod tests {
 
         let mut destination =
             GossipContainer::from_entries([(target, GossipType::MajorPositive, 7)]);
-        let mut rng = StdRng::seed_from_u64(42);
+        let random = RandomSource::from_seed(42);
 
-        assert_eq!(destination.transfer_from(&source, &mut rng, 0), 0);
+        assert_eq!(destination.transfer_from(&source, &random, 0), 0);
         assert_eq!(
             destination.get_reputation(target, |_| true),
             7 * GossipType::MajorPositive.weight()
         );
 
-        assert_eq!(destination.transfer_from(&source, &mut rng, 3), 1);
+        assert_eq!(destination.transfer_from(&source, &random, 3), 1);
         assert_eq!(
             destination.get_reputation(target, |_| true),
             10 * GossipType::MajorPositive.weight()
         );
 
         let mut higher = GossipContainer::from_entries([(target, GossipType::MajorPositive, 15)]);
-        assert_eq!(higher.transfer_from(&source, &mut rng, 1), 1);
+        assert_eq!(higher.transfer_from(&source, &random, 1), 1);
         assert_eq!(
             higher.get_reputation(target, |_| true),
             15 * GossipType::MajorPositive.weight()
@@ -245,9 +245,9 @@ mod tests {
             (Uuid::from_u128(3), GossipType::MinorPositive, 10),
         ]);
         let mut destination = GossipContainer::new();
-        let mut rng = StdRng::seed_from_u64(7);
+        let random = RandomSource::from_seed(7);
 
-        assert_eq!(destination.transfer_from(&source, &mut rng, 1), 1);
+        assert_eq!(destination.transfer_from(&source, &random, 1), 1);
         assert_eq!(destination.entries().len(), 1);
     }
 

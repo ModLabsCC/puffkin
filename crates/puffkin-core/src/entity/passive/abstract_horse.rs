@@ -29,7 +29,7 @@ use puffkin_protocol::bedrock::client::update_equip::HORSE_CONTAINER_TYPE;
 use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 use uuid::Uuid;
 
 use crate::entity::ageable::AgeableMob;
@@ -70,6 +70,7 @@ pub const JUMP_SOUND_VOLUME: f32 = 0.4;
 const GALLOP_START_STEPS: i32 = 5;
 const GALLOP_STEP_INTERVAL: i32 = 3;
 const MAX_JUMP_AMOUNT: i32 = 90;
+const TAIL_FLICK_CHANCE: i32 = 200;
 const HEAL_CHANCE: i32 = 900;
 const GRASS_EAT_CHANCE: i32 = 300;
 const GRASS_EAT_TICKS: i32 = 50;
@@ -210,6 +211,7 @@ pub trait AbstractHorse: Animal + AgeableMob {
         self.play_entity_sound(Sound::EntityHorseJump, JUMP_SOUND_VOLUME, 1.0);
     }
 
+    /// Vanilla draws these from the world's random.
     fn randomize_attributes(&self) {}
 
     /// Re-pins a size override after growing up; the age size itself comes from data.
@@ -274,14 +276,14 @@ pub trait AbstractHorse: Animal + AgeableMob {
             return;
         };
         let living = &self.get_mob_entity().living_entity;
-        let mut rng = self.get_random();
-        let mut offspring = |attribute: &Attributes, min: f64, max: f64| {
+        let random = self.get_random();
+        let offspring = |attribute: &Attributes, min: f64, max: f64| {
             create_offspring_attribute(
                 living.get_attribute_base(attribute),
                 partner.get_attribute_base(attribute),
                 min,
                 max,
-                &mut rng,
+                random,
             )
         };
         let health = offspring(
@@ -319,7 +321,7 @@ pub trait AbstractHorse: Animal + AgeableMob {
         if !living.is_alive() {
             return;
         }
-        if self.get_random().random_range(0..HEAL_CHANCE) == 0
+        if self.get_random().next_bounded_i32(HEAL_CHANCE) == 0
             && living.death_time.load(Relaxed) == 0
         {
             living.heal(1.0);
@@ -336,7 +338,7 @@ pub trait AbstractHorse: Animal + AgeableMob {
         let entity = self.get_entity();
         if !self.is_eating()
             && !entity.has_passengers()
-            && self.get_random().random_range(0..GRASS_EAT_CHANCE) == 0
+            && self.get_random().next_bounded_i32(GRASS_EAT_CHANCE) == 0
             && entity
                 .world
                 .load()
@@ -438,8 +440,8 @@ pub trait AbstractHorse: Animal + AgeableMob {
         if self.get_entity().is_silent() {
             return;
         }
-        let mut rng = self.get_random();
-        let pitch = 1.0 + (rng.random::<f32>() - rng.random::<f32>()) * 0.2;
+        let random = self.get_random();
+        let pitch = 1.0 + (random.next_f32() - random.next_f32()) * 0.2;
         self.play_entity_sound(sound, 1.0, pitch);
     }
 
@@ -473,7 +475,7 @@ pub trait AbstractHorse: Animal + AgeableMob {
             item_used = true;
         }
         if self.is_baby() && age_up > 0 && !self.is_age_locked() {
-            spawn_age_up_particle(self.get_entity(), &mut self.get_random());
+            spawn_age_up_particle(self.get_entity(), self.get_random());
             self.age_up(age_up, false);
             item_used = true;
         }
@@ -505,7 +507,9 @@ pub trait AbstractHorse: Animal + AgeableMob {
 
     fn equip_chest(&self, player: &Arc<Player>, stack: &mut ItemStack) {
         self.set_chest(true);
-        self.play_varied_sound(self.get_chest_equip_sound());
+        let random = self.get_random();
+        let pitch = (random.next_f32() - random.next_f32()) * 0.2 + 1.0;
+        self.play_entity_sound(self.get_chest_equip_sound(), 1.0, pitch);
         stack.decrement_unless_creative(player.gamemode.load(), 1);
         self.create_inventory();
     }
@@ -873,15 +877,14 @@ pub fn create_offspring_attribute(
     parent_b: f64,
     min: f64,
     max: f64,
-    rng: &mut impl rand::Rng,
+    random: &RandomSource,
 ) -> f64 {
     let parent_a = parent_a.clamp(min, max);
     let parent_b = parent_b.clamp(min, max);
     let margin = 0.15 * (max - min);
     let range = (parent_a - parent_b).abs() + margin * 2.0;
     let average = f64::midpoint(parent_a, parent_b);
-    let baby_quality =
-        (rng.random::<f64>() + rng.random::<f64>() + rng.random::<f64>()) / 3.0 - 0.5;
+    let baby_quality = (random.next_f64() + random.next_f64() + random.next_f64()) / 3.0 - 0.5;
     let value = average + range * baby_quality;
     if value > max {
         max - (value - max)
@@ -1011,14 +1014,14 @@ fn is_holding(player: &Player, item: &Item) -> bool {
     inventory.held_item().item == item || inventory.off_hand_item().item == item
 }
 
-pub fn spawn_age_up_particle(entity: &Entity, rng: &mut impl rand::Rng) {
+pub fn spawn_age_up_particle(entity: &Entity, random: &RandomSource) {
     let width = f64::from(entity.width());
     let height = f64::from(entity.height());
     let pos = entity.pos.load()
         + Vector3::new(
-            (rng.random::<f64>() * 2.0 - 1.0) * width,
-            rng.random::<f64>() * height + 0.5,
-            (rng.random::<f64>() * 2.0 - 1.0) * width,
+            (random.next_f64() * 2.0 - 1.0) * width,
+            random.next_f64() * height + 0.5,
+            (random.next_f64() * 2.0 - 1.0) * width,
         );
     entity.world.load().spawn_particle(
         pos,
@@ -1144,8 +1147,13 @@ pub fn is_immobile<H: AbstractHorse>(horse: &H) -> bool {
         || horse.is_standing()
 }
 
+/// Only clients see the tail move.
+pub fn roll_tail_flick(horse: &dyn Mob) {
+    horse.get_random().next_bounded_i32(TAIL_FLICK_CHANCE);
+}
+
 pub fn stand_on_hurt<H: AbstractHorse>(horse: &H) {
-    if horse.get_random().random_range(0..STAND_ON_HURT_CHANCE) == 0 {
+    if horse.get_random().next_bounded_i32(STAND_ON_HURT_CHANCE) == 0 {
         horse.stand_if_possible();
     }
 }
@@ -1365,6 +1373,10 @@ macro_rules! abstract_horse_mob_hooks {
 
         fn drop_inventory(&self) {
             $crate::entity::passive::abstract_horse::AbstractHorse::drop_horse_inventory(self);
+        }
+
+        fn before_mob_ai_step(&self) {
+            $crate::entity::passive::abstract_horse::roll_tail_flick(self);
         }
 
         fn mob_ai_step(&self) {

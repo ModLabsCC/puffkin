@@ -17,7 +17,6 @@ use puffkin_util::{
     Hand,
     math::{position::BlockPos, vector3::Vector3},
 };
-use rand::RngExt;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -74,7 +73,7 @@ impl AllayEntity {
         navigator.set_can_open_doors(false);
         navigator.set_can_float(true);
         navigator.set_required_path_length(48.0);
-        Arc::new(Self {
+        let mob_arc = Arc::new(Self {
             mob_entity,
             dancing: AtomicBool::new(false),
             duplication_cooldown: AtomicI64::new(0),
@@ -82,7 +81,9 @@ impl AllayEntity {
             jukebox_pos: AtomicCell::new(None),
             vibration: Mutex::new(vibration::VibrationData::default()),
             noteblock_chunk: Mutex::new(None),
-        })
+        });
+        mob_arc.mob_entity.with_brain(mob_arc.as_ref(), |_| {});
+        mob_arc
     }
 
     #[must_use]
@@ -242,14 +243,14 @@ impl AllayEntity {
                 item_id: format!("minecraft:{}", stack.item.registry_key),
             });
         }
-        let mut rng = self.get_random();
-        if world.get_world_age() % 7 == 0 && rng.random::<f64>() < 0.9 {
+        let random = world.random();
+        if world.get_world_age() % 7 == 0 && random.next_f64() < 0.9 {
             world.play_sound_raw(
                 Sound::EntityAllayItemThrown as u16,
                 SoundCategory::Neutral,
                 &entity.pos.load(),
                 1.0,
-                THROW_SOUND_PITCHES[rng.random_range(0..THROW_SOUND_PITCHES.len())],
+                THROW_SOUND_PITCHES[random.next_index(THROW_SOUND_PITCHES.len())],
             );
         }
     }

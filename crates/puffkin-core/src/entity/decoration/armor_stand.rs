@@ -14,7 +14,7 @@ use puffkin_data::{
     Block,
     attributes::Attributes,
     damage::DamageType,
-    data_component_impl::{EquipmentSlot, EquipmentType, EquippableImpl},
+    data_component_impl::{EquipmentSlot, EquipmentType},
     entity::{EntityStatus, EntityType},
     game_event::GameEvent,
     item::Item,
@@ -277,7 +277,8 @@ impl ArmorStandEntity {
         *item_stack = hand_stack;
         self.living_entity
             .send_equipment_changes(&[(slot.clone(), new_stack.clone())]);
-        self.on_equip_item(&slot, &old_stack, &new_stack);
+        self.living_entity
+            .on_equip_item(&slot, &old_stack, &new_stack);
         true
     }
 
@@ -293,31 +294,6 @@ impl ArmorStandEntity {
         let age_scale = if small { 0.5 } else { 1.0 };
         let scale = self.living_entity.get_attribute_value(&Attributes::SCALE);
         clicked_slot(y / (scale * age_scale), small, &self.lock_equipment())
-    }
-
-    /// Vanilla `LivingEntity.onEquipItem`.
-    fn on_equip_item(&self, slot: &EquipmentSlot, old_stack: &ItemStack, stack: &ItemStack) {
-        if old_stack.are_items_and_components_equal(stack) {
-            return;
-        }
-        let entity = self.get_entity();
-        let equippable = stack.get_data_component::<EquippableImpl>();
-        if !entity.is_silent()
-            && let Some(equippable) = equippable
-            && *equippable.slot == *slot
-            && let Some(sound) = &equippable.equip_sound
-        {
-            entity
-                .world
-                .load()
-                .play_sound_event(sound, SoundCategory::Neutral, &entity.pos.load());
-        }
-        let event = if equippable.is_some() {
-            GameEvent::Equip
-        } else {
-            GameEvent::Unequip
-        };
-        entity.emit_own_game_event(self, event);
     }
 
     pub fn is_invisible(&self) -> bool {

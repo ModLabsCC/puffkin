@@ -29,7 +29,7 @@ use key_store::KeyStore;
 use puffkin_config::{AdvancedConfiguration, BasicConfiguration, LoadConfiguration, PuffkinConfig};
 use puffkin_data::world::RAW;
 use puffkin_data::{dimension::Dimension, translation};
-use puffkin_profiler::scope::{self, Phase, Tag, WorldId};
+use puffkin_profiler::scope::{self, Phase, WorldId};
 use puffkin_util::permission::PermissionManager;
 use puffkin_util::text::color::NamedColor;
 use puffkin_world::generation::generator::{GeneratorInit, WorldGenerator};
@@ -2316,19 +2316,15 @@ impl Server {
             world.flush_block_updates();
 
             let mut phase = scope::time(world.profiler_id, Phase::Packets);
-            let tag = Tag::current();
             let players = world.players.load();
-            players.par_iter().for_each(|player| {
-                let _scope = tag.enter();
-                player.process_inbound_packets();
-            });
+            world
+                .random
+                .for_each(&players, |player| player.process_inbound_packets());
             for player in world.players_in_credits.load().iter() {
                 player.process_inbound_packets();
             }
             phase.switch(Phase::Players);
-            let tag = Tag::current();
-            players.par_iter().for_each(|player| {
-                let _scope = tag.enter();
+            world.random.for_each(&players, |player| {
                 player.tick();
                 player.do_tick(self);
             });

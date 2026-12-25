@@ -668,6 +668,7 @@ impl TestInstanceBlockBlockEntity {
                     integrity: 1.0,
                     seed: 0,
                     strict: true,
+                    world_random: true,
                 },
             );
         }

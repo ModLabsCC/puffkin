@@ -3,7 +3,6 @@ use std::cell::{Cell, RefCell};
 use puffkin_data::poi_type::PoiType;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::poi::Occupancy;
-use rand::RngExt;
 use rustc_hash::FxHashMap;
 
 use super::super::BrainTick;
@@ -32,7 +31,7 @@ impl Sensor for NearestBedSensor {
             return;
         }
         let tried_count = Cell::new(0);
-        self.last_update = tick.time + i64::from(tick.mob.get_random().random_range(0..20));
+        self.last_update = tick.time + i64::from(tick.world.random().next_bounded_i32(20));
         let last_update = self.last_update;
         let pois = {
             let cache = RefCell::new(&mut self.batch_cache);

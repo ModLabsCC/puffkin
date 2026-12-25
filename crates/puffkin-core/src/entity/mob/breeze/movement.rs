@@ -5,7 +5,7 @@ use puffkin_data::{
 };
 use puffkin_util::{
     math::{cos, lerp, position::BlockPos, sin, vector3::Vector3},
-    random::RandomImpl,
+    random::RandomSource,
 };
 use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 
@@ -74,7 +74,7 @@ pub(super) fn block_read_radius(living: &LivingEntity) -> f64 {
     MAX_LINE_OF_SIGHT_TEST_RANGE.max(follow_range + f64::from(JUMP_CIRCLE_MIDDLE_RADIUS) + 1.0)
 }
 
-fn random_point_behind_target(target: &Entity, random: &mut impl RandomImpl) -> Vector3<f64> {
+fn random_point_behind_target(target: &Entity, random: &RandomSource) -> Vector3<f64> {
     let spread = random.next_gaussian();
     let view_angle = target.head_yaw.load() + 180.0 + spread as f32 * 90.0 / 2.0;
     let distance = lerp(
@@ -150,16 +150,10 @@ impl LongJump {
     }
 
     fn calculate_jump_velocity(tick: &BrainTick<'_>, target: BlockPos) -> Option<Vector3<f64>> {
-        let breeze = tick.mob.cast_any().downcast_ref::<BreezeEntity>()?;
         let living = &tick.mob.get_mob_entity().living_entity;
         let max_jump_velocity = MAX_JUMP_VELOCITY_MULTIPLIER * follow_range(tick) as f32;
         let mut angles = ALLOWED_ANGLES;
-        breeze.with_movement_random(|random| {
-            for count in (2..=angles.len()).rev() {
-                let other = random.next_bounded_i32(count as i32) as usize;
-                angles.swap(count - 1, other);
-            }
-        });
+        tick.mob.get_random().shuffle(&mut angles);
         angles.into_iter().find_map(|angle| {
             let velocity = calculate_jump_vector_for_angle(
                 tick.mob,
@@ -239,11 +233,7 @@ impl Behavior for LongJump {
             return false;
         }
 
-        let Some(breeze) = tick.mob.cast_any().downcast_ref::<BreezeEntity>() else {
-            return false;
-        };
-        let candidate = breeze
-            .with_movement_random(|random| random_point_behind_target(target.get_entity(), random));
+        let candidate = random_point_behind_target(target.get_entity(), tick.mob.get_random());
         let Some(landing) = snap_to_surface(tick.world, candidate) else {
             return false;
         };
@@ -412,9 +402,6 @@ impl Behavior for Slide {
     }
 
     fn start(&mut self, tick: &mut BrainTick<'_>) {
-        let Some(breeze) = tick.mob.cast_any().downcast_ref::<BreezeEntity>() else {
-            return;
-        };
         let Some(target) = tick.state.get(types::ATTACK_TARGET) else {
             return;
         };
@@ -443,19 +430,18 @@ impl Behavior for Slide {
             None
         };
         let destination = route.unwrap_or_else(|| {
-            breeze.with_movement_random(|random| {
-                if random.next_bool() {
-                    return random_point_behind_target(target, random);
-                }
-                let direction = target_pos - pos;
-                let distance = direction.length()
-                    - lerp(
-                        random.next_f64(),
-                        f64::from(JUMP_CIRCLE_MIDDLE_RADIUS),
-                        inner_radius,
-                    );
-                pos + normalize_direction(direction) * distance
-            })
+            let random = tick.mob.get_random();
+            if random.next_bool() {
+                return random_point_behind_target(target, random);
+            }
+            let direction = target_pos - pos;
+            let distance = direction.length()
+                - lerp(
+                    random.next_f64(),
+                    f64::from(JUMP_CIRCLE_MIDDLE_RADIUS),
+                    inner_radius,
+                );
+            pos + normalize_direction(direction) * distance
         });
         tick.state.set(
             types::WALK_TARGET,
@@ -612,12 +598,8 @@ mod tests {
         let other = BreezeEntity::new(Entity::new(world.clone(), position, &EntityType::BREEZE));
         let target = Entity::new(world.clone(), position, &EntityType::IRON_GOLEM);
         target.head_yaw.store(37.0);
-        breeze.with_movement_random(|random| {
-            *random = puffkin_util::random::legacy_rand::LegacyRand::from_seed(26);
-        });
-        other.with_movement_random(|random| {
-            *random = puffkin_util::random::legacy_rand::LegacyRand::from_seed(93);
-        });
+        breeze.get_random().set_seed(26);
+        other.get_random().set_seed(93);
 
         // Java 26.4's BreezeUtil calculation with the two legacy random sources interleaved.
         for (breeze, x, z) in [
@@ -625,8 +607,7 @@ mod tests {
             (&other, 5.380_415_895_775_599, 1.888_563_709_837_853_8),
             (&breeze, 3.263_835_287_025_586, -2.561_249_377_812_487),
         ] {
-            let point =
-                breeze.with_movement_random(|random| random_point_behind_target(&target, random));
+            let point = random_point_behind_target(&target, breeze.get_random());
             assert!(
                 point.squared_distance_to_vec(&Vector3::new(x, 64.0, z)) < 1e-10,
                 "{point:?}"

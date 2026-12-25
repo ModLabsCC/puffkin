@@ -127,7 +127,7 @@ impl ItemBehaviour for EnderEyeItem {
 
         world.spawn_entity(eye);
 
-        let sound_pitch = 0.33f32 + rand::random::<f32>() * (0.5 - 0.33);
+        let sound_pitch = 0.33f32 + world.random().next_f32() * (0.5 - 0.33);
         world.play_sound_fine(
             Sound::EntityEnderEyeLaunch,
             SoundCategory::Neutral,

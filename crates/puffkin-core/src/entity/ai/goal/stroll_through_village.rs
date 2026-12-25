@@ -2,7 +2,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::chunk::ChunkHeightmapType;
 use puffkin_world::poi::SectionPos;
-use rand::RngExt;
 
 use super::{Controls, Goal, GoalReach, to_goal_ticks};
 use crate::entity::ai::util::land_random_pos;
@@ -48,9 +47,9 @@ impl StrollThroughVillageGoal {
         let entity = mob.get_entity();
         let world = entity.world.load();
         let pos = entity.block_pos.load();
-        let mut rng = mob.get_random();
-        let target_x = pos.0.x - 8 + rng.random_range(0..16);
-        let target_z = pos.0.z - 8 + rng.random_range(0..16);
+        let random = mob.get_random();
+        let target_x = pos.0.x - 8 + random.next_bounded_i32(16);
+        let target_z = pos.0.z - 8 + random.next_bounded_i32(16);
         let target_y = world.get_heightmap_height(
             ChunkHeightmapType::MotionBlockingNoLeaves,
             target_x,
@@ -80,7 +79,7 @@ impl Goal for StrollThroughVillageGoal {
         if world.is_bright_outside() {
             return false;
         }
-        if mob.get_random().random_range(0..self.interval.max(1)) != 0 {
+        if mob.get_random().next_bounded_i32(self.interval) != 0 {
             return false;
         }
         let pos = entity.block_pos.load();

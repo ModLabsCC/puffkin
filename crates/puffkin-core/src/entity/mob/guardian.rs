@@ -9,7 +9,6 @@ use puffkin_protocol::bedrock::client::set_actor_data::{
 };
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use crate::entity::ai::behavior::hunting::{self, Hunt};
 use crate::entity::ai::control::guardian_move_control::GuardianMoveControl;
@@ -132,6 +131,8 @@ impl GuardianEntity {
             .get_mut()
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
             Box::new(GuardianMoveControl::new(state.clone()));
+        // Vanilla rolls where the client's tail animation starts.
+        mob_entity.living_entity.entity.random.skip(1);
         if is_elder {
             mob_entity.set_persistence_required();
         }
@@ -311,14 +312,14 @@ impl Mob for GuardianEntity {
         if entity.is_in_water() {
             entity.set_air_supply(MAX_AIR);
         } else if entity.on_ground.load(Relaxed) {
-            let mut rng = self.get_random();
+            let random = self.get_random();
             let hop = Vector3::new(
-                f64::from((rng.random::<f32>() * 2.0 - 1.0) * FLOP_HORIZONTAL),
+                f64::from((random.next_f32() * 2.0 - 1.0) * FLOP_HORIZONTAL),
                 FLOP_VERTICAL,
-                f64::from((rng.random::<f32>() * 2.0 - 1.0) * FLOP_HORIZONTAL),
+                f64::from((random.next_f32() * 2.0 - 1.0) * FLOP_HORIZONTAL),
             );
             entity.velocity.store(entity.velocity.load() + hop);
-            entity.yaw.store(rng.random::<f32>() * 360.0);
+            entity.yaw.store(random.next_f32() * 360.0);
             entity.on_ground.store(false, Relaxed);
             entity.velocity_dirty.store(true, Relaxed);
         }

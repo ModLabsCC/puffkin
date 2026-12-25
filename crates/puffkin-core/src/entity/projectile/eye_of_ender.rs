@@ -30,8 +30,8 @@ const TOO_FAR_SIGNAL_HEIGHT: f64 = 8.0;
 /// The eye despawns after this many ticks.
 const MAX_LIFE: u32 = 80;
 
-/// Chance (1-in-5) the eye drops its item instead of playing the break effect.
-const SURVIVE_CHANCE: u32 = 5;
+/// One in this many eyes breaks instead of dropping its item.
+const BREAK_CHANCE: i32 = 5;
 
 pub struct EyeOfEnder {
     entity: Entity,
@@ -75,8 +75,7 @@ impl EyeOfEnder {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(clamped_target);
         self.life.store(0, Ordering::Relaxed);
 
-        // 4-in-5 chance to survive (drop item); 1-in-5 plays the break effect.
-        let survive = !rand::random::<u32>().is_multiple_of(SURVIVE_CHANCE);
+        let survive = self.entity.random.next_bounded_i32(BREAK_CHANCE) > 0;
         self.survive_after_death.store(survive, Ordering::Relaxed);
     }
 

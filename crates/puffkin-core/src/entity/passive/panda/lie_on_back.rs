@@ -2,8 +2,6 @@
 
 use std::sync::atomic::Ordering::Relaxed;
 
-use rand::RngExt;
-
 use super::{PandaEntity, as_panda};
 use crate::entity::EntityBase;
 use crate::entity::ai::goal::{Goal, GoalReach, to_goal_ticks};
@@ -58,17 +56,17 @@ impl Goal for PandaLieOnBackGoal {
         if !self.may_lie_down(panda) {
             return false;
         }
-        let mut rng = mob.get_random();
-        rolls_lie_on_back(|bound| rng.random_range(0..bound))
+        let random = mob.get_random();
+        rolls_lie_on_back(|bound| random.next_bounded_i32(bound))
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
         let Some(panda) = as_panda(mob) else {
             return false;
         };
-        let mut rng = mob.get_random();
+        let random = mob.get_random();
         keeps_lying(panda.get_entity().is_in_water(), panda.is_lazy(), |bound| {
-            rng.random_range(0..bound)
+            random.next_bounded_i32(bound)
         })
     }
 

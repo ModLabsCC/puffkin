@@ -50,10 +50,8 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::wrap_degrees;
-use puffkin_util::random::RandomGenerator;
-use puffkin_util::random::xoroshiro128::Xoroshiro;
+use puffkin_util::random::RandomSource;
 use puffkin_util::version::JavaMinecraftVersion;
-use rand::RngExt;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Weak};
@@ -309,7 +307,7 @@ impl MobEntity {
     pub const MAX_WEARING_ARMOR_CHANCE: f32 = 0.15;
     pub const DEFAULT_AMBIENT_SOUND_INTERVAL: i32 = 80;
     pub const WEARING_ARMOR_UPGRADE_MATERIAL_CHANCE: f32 = 0.1087;
-    pub const WEARING_ARMOR_UPGRADE_MATERIAL_ATTEMPTS: f32 = 3.0;
+    pub const WEARING_ARMOR_UPGRADE_MATERIAL_ATTEMPTS: i32 = 3;
     pub const MAX_PICKUP_LOOT_CHANCE: f32 = 0.55;
     pub const ITEM_PICKUP_REACH: Vector3<f64> = Vector3::new(1.0, 0.0, 1.0);
     pub const MAX_ENCHANTED_ARMOR_CHANCE: f32 = 0.5;
@@ -708,6 +706,7 @@ impl MobEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .put(slot, stack.clone());
+        self.living_entity.on_equip_item(slot, &previous, &stack);
         self.living_entity
             .send_equipment_changes(&[(slot.clone(), stack)]);
         previous
@@ -1252,9 +1251,8 @@ impl MobEntity {
         pos: &BlockPos,
         is_thundering: bool,
     ) -> bool {
-        let mut rng = rand::rng();
-        let sky_light = world.get_sky_light_level(pos);
-        if sky_light > rng.random_range(0..32) {
+        let mut random = world.random();
+        if i32::from(world.get_sky_light_level(pos)) > random.next_bounded_i32(32) {
             return false;
         }
 
@@ -1272,8 +1270,7 @@ impl MobEntity {
             world.get_max_local_raw_brightness(pos)
         };
 
-        let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(rng.random()));
-        brightness <= dimension.monster_spawn_light_level.get(&mut random) as u8
+        i32::from(brightness) <= dimension.monster_spawn_light_level.get(&mut random)
     }
 
     pub fn check_mob_spawn_rules(
@@ -1590,41 +1587,79 @@ impl MobEntity {
             return;
         }
 
+        let is_persistent =
+            self.persistence_required.load(Relaxed) || mob.requires_custom_persistence();
+        let despawn_distance = f64::from(entity.entity_type.category.despawn_distance);
+        if !is_persistent
+            && nearest_dist_sq > despawn_distance * despawn_distance
+            && mob.remove_when_far_away(nearest_dist_sq)
+        {
+            entity.remove();
+            return;
+        }
+
         let no_despawn_distance = f64::from(puffkin_data::entity::MobCategory::NO_DESPAWN_DISTANCE);
-        if nearest_dist_sq < no_despawn_distance * no_despawn_distance {
+        let no_despawn_dist_sq = no_despawn_distance * no_despawn_distance;
+        // The roll comes before the distance and before the mob's own say.
+        if !is_persistent
+            && self.living_entity.no_action_time.load(Relaxed) > RANDOM_DESPAWN_IDLE_TICKS
+            && entity.random.next_bounded_i32(RANDOM_DESPAWN_CHANCE) == 0
+            && nearest_dist_sq > no_despawn_dist_sq
+            && mob.remove_when_far_away(nearest_dist_sq)
+        {
+            entity.remove();
+        } else if nearest_dist_sq < no_despawn_dist_sq {
             self.living_entity.no_action_time.store(0, Relaxed);
         }
+    }
 
-        if self.persistence_required.load(Relaxed) || mob.requires_custom_persistence() {
+    /// Vanilla `Animal.aiStep`: love runs out, with a heart now and then.
+    fn tick_love(&self, mob: &dyn Mob) {
+        if mob.as_animal().is_some() && mob.as_ageable().is_some_and(|a| a.get_age() != 0) {
+            self.reset_love_ticks();
+        }
+        if !self.is_in_love() {
             return;
         }
-
-        if (**entity.custom_name.load()).is_some() {
+        let ticks = self.love_ticks.fetch_sub(1, Relaxed) - 1;
+        if ticks % 10 != 0 {
             return;
         }
-
-        // Mobs like a converting zombie villager refuse to despawn (`removeWhenFarAway`).
-        if !mob.remove_when_far_away(nearest_dist_sq) {
-            return;
+        let entity = &self.living_entity.entity;
+        // The heart's speed and position, which only clients would see.
+        for _ in 0..3 {
+            entity.random.next_gaussian();
         }
-
-        let despawn_distance = f64::from(entity.entity_type.category.despawn_distance);
-        if nearest_dist_sq > despawn_distance * despawn_distance {
-            mob.get_entity().remove();
-            return;
-        }
-
-        if self.living_entity.no_action_time.load(Relaxed) > RANDOM_DESPAWN_IDLE_TICKS
-            && mob.get_random().random_range(0..RANDOM_DESPAWN_CHANCE) == 0
-            && nearest_dist_sq > no_despawn_distance * no_despawn_distance
-        {
-            mob.get_entity().remove();
-        }
+        entity.random.skip(6);
+        entity.world.load().spawn_particle(
+            entity.pos.load() + Vector3::new(0.0, f64::from(entity.height()) + 0.5, 0.0),
+            Vector3::new(0.5, 0.5, 0.5),
+            1.0,
+            1,
+            puffkin_data::particle::Particle::Heart,
+        );
     }
 }
 
 const RANDOM_DESPAWN_IDLE_TICKS: i32 = 600;
-const RANDOM_DESPAWN_CHANCE: u32 = 800;
+const RANDOM_DESPAWN_CHANCE: i32 = 800;
+
+/// Everything vanilla does in `aiStep` after `LivingEntity.aiStep`: the parts of `Mob`,
+/// `AgeableMob` and `Animal`, then the mob's own.
+pub(crate) fn finish_ai_step(mob: &dyn Mob) {
+    sun_burn::tick(mob);
+    pick_up_nearby_items(mob);
+    let mob_entity = mob.get_mob_entity();
+    let living = &mob_entity.living_entity;
+    if let Some(ageable) = mob.as_ageable()
+        && living.entity.is_alive()
+        && !living.is_dead_or_dying()
+    {
+        ageable.ageable_ai_step();
+    }
+    mob_entity.tick_love(mob);
+    mob.mob_ai_step();
+}
 
 /// Vanilla `Mob.getAttackBoundingBox` without the ravager shrink.
 pub(super) fn attack_bounding_box(entity: &Entity, horizontal_expansion: f64) -> BoundingBox {
@@ -1701,8 +1736,7 @@ pub(crate) fn drop_from_gift_loot_table(
         this_entity: Some(this_entity),
         ..Default::default()
     };
-    let drops =
-        crate::world::loot::generate_loot_from_handle(&table, mob.get_random().random(), &params);
+    let drops = crate::world::loot::generate_loot_from_handle(&table, 0, &params);
     let mut dropped = false;
     for stack in drops {
         let mut drop_event =
@@ -1922,19 +1956,8 @@ pub trait Mob: EntityBase + Send + Sync {
             .get_light_level_dependent_magic_value(&entity.get_eye_pos().to_block_pos())
     }
 
-    // TODO: Vanilla gives every entity its own `random = RandomSource.create()`, i.e.
-    // `LegacyRandomSource(RandomSupport.generateUniqueSeed())` = `LegacyRand::from_seed(get_seed())`.
-    // Move a `Mutex<LegacyRand>` onto `Entity` and return it here instead of the shared `ThreadRng`,
-    // so draws match `nextInt(bound)` / `Mth.nextDouble` and stay per entity. Then merge:
-    // - per-mob copies of that field: `BreezeEntity::movement_random`, `ShulkerEntity::random`;
-    // - one-shot `Xoroshiro::from_seed(get_seed())` sources that stand in for `this.random` /
-    //   `entity.getRandom()` (firework rocket, ominous item spawner, sulfur cube, enchantment
-    //   effects);
-    // - block/world call sites that stand in for `level.random` (barrel, ender chest, dispenser,
-    //   saplings, bonemeal placers, sea pickles, loot) should use `World::random` instead.
-    // Check each site against the decomp to see whether it draws from the entity or the level.
-    fn get_random(&self) -> rand::rngs::ThreadRng {
-        rand::rng()
+    fn get_random(&self) -> &RandomSource {
+        &self.get_entity().random
     }
 
     /// Vanilla `LivingEntity.onClimbable`. Override for spiders (always their climb
@@ -2299,38 +2322,22 @@ pub trait Mob: EntityBase + Send + Sync {
 
     fn equip_body_armor(&self, player: &Arc<Player>, stack: &mut ItemStack) {
         let mob = self.get_mob_entity();
-        let living = &mob.living_entity;
-        let equipped = stack.copy_with_count(1);
-        {
-            let mut equipment = living
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if equipment
-                .equipment
-                .get(&EquipmentSlot::BODY)
-                .is_some_and(|item| {
-                    !item.is_empty() && self.is_equippable_in_slot(item, &EquipmentSlot::BODY)
-                })
-            {
-                return;
-            }
-            equipment.put(&EquipmentSlot::BODY, equipped.clone());
-        };
-        mob.set_guaranteed_drop(&EquipmentSlot::BODY);
-        stack.decrement_unless_creative(player.gamemode.load(), 1);
-        let equip_sound = equipped
-            .get_data_component::<EquippableImpl>()
-            .and_then(|equippable| equippable.equip_sound.clone());
-        living.send_equipment_changes(&[(EquipmentSlot::BODY, equipped)]);
-        let entity = self.get_entity();
-        let world = entity.world.load();
-        if let Some(sound) = equip_sound
-            && !entity.is_silent()
-        {
-            world.play_sound_event(&sound, self.sound_source(), &entity.pos.load());
+        let wears_armor = mob
+            .living_entity
+            .entity_equipment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .equipment
+            .get(&EquipmentSlot::BODY)
+            .is_some_and(|item| {
+                !item.is_empty() && self.is_equippable_in_slot(item, &EquipmentSlot::BODY)
+            });
+        if wears_armor {
+            return;
         }
-        world.emit_game_event(GameEvent::Equip.name(), entity.pos.load());
+        let equipped = stack.copy_with_count(1);
+        stack.decrement_unless_creative(player.gamemode.load(), 1);
+        mob.set_item_slot_and_drop_when_killed(&EquipmentSlot::BODY, equipped);
     }
 
     fn is_saddled(&self) -> bool {
@@ -2410,7 +2417,6 @@ pub trait Mob: EntityBase + Send + Sync {
 
         let _ = player.damage_held_stack(shears, 1, hand);
         mob_entity.set_item_slot(&slot, ItemStack::EMPTY.clone());
-        world.emit_game_event(GameEvent::Unequip.name(), entity.pos.load());
         world.emit_game_event_with_context(
             GameEvent::Shear.name(),
             entity.pos.load(),
@@ -2457,7 +2463,7 @@ pub trait Mob: EntityBase + Send + Sync {
             .get_mob_entity()
             .living_entity
             .get_attribute_value(&Attributes::OXYGEN_BONUS);
-        if oxygen_bonus <= 0.0 || self.get_random().random::<f64>() < 1.0 / (oxygen_bonus + 1.0) {
+        if oxygen_bonus <= 0.0 || self.get_random().next_f64() < 1.0 / (oxygen_bonus + 1.0) {
             current.wrapping_sub(1)
         } else {
             current
@@ -3046,7 +3052,7 @@ pub trait Mob: EntityBase + Send + Sync {
     fn tick_ambient_sound(&self) {
         let mob = self.get_mob_entity();
         if mob.living_entity.is_alive()
-            && self.get_random().random_range(0..1000)
+            && self.get_random().next_bounded_i32(1000)
                 < mob.ambient_sound_time.fetch_add(1, Relaxed)
         {
             self.reset_ambient_sound_time();
@@ -3239,20 +3245,9 @@ pub trait Mob: EntityBase + Send + Sync {
     /// The `finalize_spawn` of mobs without their own, for overrides that extend it.
     fn default_finalize_spawn(
         &self,
-        world: &Arc<World>,
+        _world: &Arc<World>,
         group_data: Option<spawn::SpawnGroupData>,
     ) -> Option<spawn::SpawnGroupData> {
-        let entity = self.get_entity();
-        if equipment::EQUIPMENT_REGISTRY
-            .get(entity.entity_type.resource_name)
-            .is_some_and(|def| def.can_pick_up_loot)
-        {
-            let difficulty = equipment::RegionalDifficulty::at(world, entity.pos.load());
-            self.get_mob_entity().set_can_pick_up_loot(
-                rand::random::<f32>()
-                    < MobEntity::MAX_PICKUP_LOOT_CHANCE * difficulty.special_multiplier,
-            );
-        }
         self.finalize_spawn_super(group_data)
     }
 
@@ -3273,63 +3268,32 @@ pub trait Mob: EntityBase + Send + Sync {
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        random: &RandomSource,
         difficulty: &crate::entity::mob::equipment::RegionalDifficulty,
     ) {
-        if rand::random::<f32>()
-            < MobEntity::MAX_WEARING_ARMOR_CHANCE * difficulty.special_multiplier
-        {
-            let mut armor_type = rand::random_range(0..3);
-            for _ in 1..=3 {
-                if rand::random::<f32>() < MobEntity::WEARING_ARMOR_UPGRADE_MATERIAL_CHANCE {
-                    armor_type += 1;
-                }
-            }
-
-            let partial_chance = if difficulty.base_difficulty == Difficulty::Hard {
-                0.1f32
-            } else {
-                0.25f32
-            };
-
-            let living = &self.get_mob_entity().living_entity;
-            let mut equipment = living
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let mut first = true;
-
-            for slot in &MobEntity::EQUIPMENT_POPULATION_ORDER {
-                let current = equipment.get(slot);
-                if !first && rand::random::<f32>() < partial_chance {
-                    break;
-                }
-                first = false;
-                if current.is_empty()
-                    && let Some(item) = MobEntity::get_equipment_for_slot(slot, armor_type)
-                {
-                    equipment.put(slot, ItemStack::new(1, item));
-                }
-            }
-        }
+        equipment::populate_default_armor(self.get_mob_entity(), random, difficulty);
     }
 
     fn populate_default_equipment_enchantments(
         &self,
+        random: &RandomSource,
         difficulty: &crate::entity::mob::equipment::RegionalDifficulty,
     ) {
-        self.enchant_spawned_weapon(difficulty);
-        for slot in &MobEntity::EQUIPMENT_POPULATION_ORDER {
-            self.enchant_spawned_armor(slot, difficulty);
+        self.enchant_spawned_weapon(random, difficulty);
+        // Vanilla enchants from the feet up, but puts the armor on from the head down.
+        for slot in MobEntity::EQUIPMENT_POPULATION_ORDER.iter().rev() {
+            self.enchant_spawned_armor(random, slot, difficulty);
         }
     }
 
     fn enchant_spawned_weapon(
         &self,
+        random: &RandomSource,
         difficulty: &crate::entity::mob::equipment::RegionalDifficulty,
     ) {
         self.enchant_spawned_equipment(
             &EquipmentSlot::MAIN_HAND,
+            random,
             MobEntity::MAX_ENCHANTED_WEAPON_CHANCE,
             difficulty,
         );
@@ -3337,15 +3301,22 @@ pub trait Mob: EntityBase + Send + Sync {
 
     fn enchant_spawned_armor(
         &self,
+        random: &RandomSource,
         slot: &EquipmentSlot,
         difficulty: &crate::entity::mob::equipment::RegionalDifficulty,
     ) {
-        self.enchant_spawned_equipment(slot, MobEntity::MAX_ENCHANTED_ARMOR_CHANCE, difficulty);
+        self.enchant_spawned_equipment(
+            slot,
+            random,
+            MobEntity::MAX_ENCHANTED_ARMOR_CHANCE,
+            difficulty,
+        );
     }
 
     fn enchant_spawned_equipment(
         &self,
         slot: &EquipmentSlot,
+        random: &RandomSource,
         chance: f32,
         difficulty: &crate::entity::mob::equipment::RegionalDifficulty,
     ) {
@@ -3356,13 +3327,9 @@ pub trait Mob: EntityBase + Send + Sync {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(stack) = equipment.equipment.get_mut(slot)
             && !stack.is_empty()
-            && rand::random::<f32>() < chance * difficulty.special_multiplier
+            && random.next_f32() < chance * difficulty.special_multiplier
         {
-            crate::entity::mob::equipment::apply_vanilla_enchantments(
-                stack,
-                slot,
-                difficulty.special_multiplier,
-            );
+            equipment::apply_vanilla_enchantments(stack, difficulty.special_multiplier, random);
         }
     }
 
@@ -3600,7 +3567,7 @@ pub trait Mob: EntityBase + Send + Sync {
             .entity_equipment
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut rng = self.get_random();
+        let random = self.get_random();
         let mut result = xp_reward;
         for slot in &EXPERIENCE_EQUIPMENT_SLOTS {
             let drop_chance = drop_chances
@@ -3608,7 +3575,7 @@ pub trait Mob: EntityBase + Send + Sync {
                 .copied()
                 .unwrap_or(equipment::DEFAULT_EQUIPMENT_DROP_CHANCE);
             if !equipment.get(slot).is_empty() && drop_chance <= 1.0 {
-                result += 1 + rng.random_range(0..3);
+                result += 1 + random.next_bounded_i32(3) as u32;
             }
         }
         result
@@ -3884,30 +3851,9 @@ impl<T: Mob + Send + 'static> EntityBase for T {
         let mob_entity = self.get_mob_entity();
         mob_entity.process_navigation_updates();
         mob_entity.tick_leash(self);
-        sun_burn::tick(self);
 
         if mob_entity.breeding_cooldown.load(Relaxed) > 0 {
             mob_entity.breeding_cooldown.fetch_sub(1, Relaxed);
-        }
-
-        if self.as_animal().is_some() && self.as_ageable().is_some_and(|a| a.get_age() != 0) {
-            mob_entity.reset_love_ticks();
-        }
-
-        if mob_entity.love_ticks.load(Relaxed) > 0 {
-            let ticks = mob_entity.love_ticks.fetch_sub(1, Relaxed);
-            if ticks % 10 == 0 {
-                let entity = &mob_entity.living_entity.entity;
-                let pos = entity.pos.load();
-                let world = entity.world.load();
-                world.spawn_particle(
-                    pos + Vector3::new(0.0, f64::from(entity.height()) + 0.5, 0.0),
-                    Vector3::new(0.5, 0.5, 0.5),
-                    1.0,
-                    1,
-                    puffkin_data::particle::Particle::Heart,
-                );
-            }
         }
 
         mob_entity.check_despawn(self);

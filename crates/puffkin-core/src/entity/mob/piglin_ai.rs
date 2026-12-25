@@ -11,8 +11,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomImpl, legacy_rand::LegacyRand};
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::EntityBase;
 use crate::entity::ai::brain::activity::ActivityData;
@@ -221,10 +220,9 @@ impl PiglinAi {
         .make_brain(piglin, packed)
     }
 
-    pub fn init_memories(piglin: &PiglinEntity, brain: &mut Brain) {
-        let delay = piglin
-            .get_random()
-            .random_range(Self::MIN_TIME_BETWEEN_HUNTS..=Self::MAX_TIME_BETWEEN_HUNTS);
+    pub fn init_memories(brain: &mut Brain, random: &RandomSource) {
+        let delay =
+            random.next_inbetween_i32(Self::MIN_TIME_BETWEEN_HUNTS, Self::MAX_TIME_BETWEEN_HUNTS);
         brain.set_with_expiry(types::HUNTED_RECENTLY, true, i64::from(delay));
     }
 
@@ -346,7 +344,8 @@ impl PiglinAi {
         if killed_target_type.id != EntityType::HOGLIN.id {
             return false;
         }
-        LegacyRand::from_seed(game_time as u64).next_f32() < Self::PROBABILITY_OF_CELEBRATION_DANCE
+        RandomSource::from_seed(game_time as u64).next_f32()
+            < Self::PROBABILITY_OF_CELEBRATION_DANCE
     }
 
     #[must_use]
@@ -613,7 +612,7 @@ impl PiglinAi {
             this_entity: Some(piglin),
             ..Default::default()
         };
-        crate::world::loot::generate_loot_from_handle(&table, rand::random(), &params)
+        crate::world::loot::generate_loot_from_handle(&table, 0, &params)
     }
 
     pub fn throw_items(piglin: &PiglinEntity, items: Vec<ItemStack>) {
@@ -1010,16 +1009,22 @@ impl PiglinAi {
         brain.erase(types::ATTACK_TARGET.id());
         brain.erase(types::WALK_TARGET.id());
         let expiry = piglin
-            .get_random()
-            .random_range(Self::RETREAT_DURATION_MIN..=Self::RETREAT_DURATION_MAX);
+            .get_entity()
+            .world
+            .load()
+            .random()
+            .next_inbetween_i32(Self::RETREAT_DURATION_MIN, Self::RETREAT_DURATION_MAX);
         brain.set_with_expiry(types::AVOID_TARGET, target, i64::from(expiry));
         Self::dont_kill_any_more_hoglins_for_a_while(piglin, brain);
     }
 
     fn dont_kill_any_more_hoglins_for_a_while(mob: &dyn Mob, brain: &mut BrainState) {
         let expiry = mob
-            .get_random()
-            .random_range(Self::MIN_TIME_BETWEEN_HUNTS..=Self::MAX_TIME_BETWEEN_HUNTS);
+            .get_entity()
+            .world
+            .load()
+            .random()
+            .next_inbetween_i32(Self::MIN_TIME_BETWEEN_HUNTS, Self::MAX_TIME_BETWEEN_HUNTS);
         brain.set_with_expiry(types::HUNTED_RECENTLY, true, i64::from(expiry));
     }
 
@@ -1528,8 +1533,9 @@ fn baby_sometimes_ride_baby_hoglin() -> OneShot {
                 return false;
             }
             if ticks_until_next_start == 0 {
-                ticks_until_next_start = tick.mob.get_random().random_range(
-                    PiglinAi::RIDE_START_INTERVAL_MIN..=PiglinAi::RIDE_START_INTERVAL_MAX,
+                ticks_until_next_start = tick.world.random().next_inbetween_i32(
+                    PiglinAi::RIDE_START_INTERVAL_MIN,
+                    PiglinAi::RIDE_START_INTERVAL_MAX,
                 ) - 1;
                 return false;
             }
@@ -1542,9 +1548,9 @@ fn baby_sometimes_ride_baby_hoglin() -> OneShot {
                 return false;
             };
             let duration = tick
-                .mob
-                .get_random()
-                .random_range(PiglinAi::RIDE_DURATION_MIN..=PiglinAi::RIDE_DURATION_MAX);
+                .world
+                .random()
+                .next_inbetween_i32(PiglinAi::RIDE_DURATION_MIN, PiglinAi::RIDE_DURATION_MAX);
             tick.state
                 .set_with_expiry(types::RIDE_TARGET, baby_hoglin, i64::from(duration));
             true

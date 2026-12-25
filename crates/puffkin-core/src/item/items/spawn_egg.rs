@@ -286,7 +286,7 @@ impl ItemBehaviour for SpawnEggItem {
                 f64::from(hit_pos.0.y),
                 f64::from(hit_pos.0.z) + 0.5,
             );
-            let spawn_yaw = wrap_degrees(rand::random::<f32>() * 360.0) % 360.0;
+            let spawn_yaw = wrap_degrees(world.random().next_f32() * 360.0) % 360.0;
             let mob = from_type(entity_type, pos, &world, Uuid::new_v4());
             mob.get_entity().set_rotation(spawn_yaw, 0.0);
 
@@ -364,7 +364,7 @@ impl ItemBehaviour for SpawnEggItem {
                     .as_any()
                     .downcast_ref::<MobSpawnerBlockEntity>()
                 {
-                    spawner.set_entity_data(entity_type, tag);
+                    spawner.set_entity_data(entity_type, tag, world.random());
                     world.update_block_entity(&block_entity);
                 } else if let Some(trial_spawner) = block_entity
                     .as_any()
@@ -399,7 +399,7 @@ impl ItemBehaviour for SpawnEggItem {
                 f64::from(spawn_block_pos.0.y),
                 f64::from(spawn_block_pos.0.z) + 0.5,
             );
-            let yaw = wrap_degrees(rand::random::<f32>() * 360.0) % 360.0;
+            let yaw = wrap_degrees(world.random().next_f32() * 360.0) % 360.0;
 
             let mob = from_type(entity_type, pos, &world, Uuid::new_v4());
 
@@ -458,7 +458,7 @@ impl ItemBehaviour for SpawnEggItem {
                 return false;
             }
             mob.get_entity()
-                .set_rotation(rand::random::<f32>() * 360.0, 0.0);
+                .set_rotation(world.random().next_f32() * 360.0, 0.0);
             apply_entity_variant(item, mob.as_ref(), Some(player));
             if world.spawn_creature(
                 mob.clone(),

@@ -27,7 +27,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use puffkin_world::block::BlockStateCodec;
-use rand::RngExt;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -149,11 +148,14 @@ impl EndermanEntity {
         let pos = self.mob_entity.living_entity.entity.pos.load();
         let diameter = f64::from(MAX_TELEPORT_DIAMETER);
         let (x, y, z) = {
-            let mut rng = self.get_random();
+            let random = self.get_random();
             (
-                pos.x + (rng.random::<f64>() - 0.5) * diameter,
-                pos.y + f64::from(rng.random_range(0..MAX_TELEPORT_DIAMETER) - MAX_TELEPORT_RADIUS),
-                pos.z + (rng.random::<f64>() - 0.5) * diameter,
+                pos.x + (random.next_f64() - 0.5) * diameter,
+                pos.y
+                    + f64::from(
+                        random.next_bounded_i32(MAX_TELEPORT_DIAMETER) - MAX_TELEPORT_RADIUS,
+                    ),
+                pos.z + (random.next_f64() - 0.5) * diameter,
             )
         };
 
@@ -176,11 +178,11 @@ impl EndermanEntity {
             (dx / dist, dy / dist, dz / dist)
         };
         let (x, y, z) = {
-            let mut rng = self.get_random();
+            let random = self.get_random();
             (
-                pos.x + (rng.random::<f64>() - 0.5) * 8.0 - nx * 16.0,
-                pos.y + f64::from(rng.random_range(0..16) - 8) - ny * 16.0,
-                pos.z + (rng.random::<f64>() - 0.5) * 8.0 - nz * 16.0,
+                pos.x + (random.next_f64() - 0.5) * 8.0 - nx * 16.0,
+                pos.y + f64::from(random.next_bounded_i32(16) - 8) - ny * 16.0,
+                pos.z + (random.next_f64() - 0.5) * 8.0 - nz * 16.0,
             )
         };
 
@@ -414,6 +416,10 @@ impl NeutralMob for EndermanEntity {
     fn get_neutral_data(&self) -> &NeutralData {
         &self.neutral_data
     }
+
+    fn updates_anger_in_ai_step(&self) -> bool {
+        true
+    }
 }
 
 impl Mob for EndermanEntity {
@@ -489,7 +495,7 @@ impl Mob for EndermanEntity {
             return;
         };
         let mut tool = puffkin_data::item_stack::ItemStack::new(1, &Item::DIAMOND_AXE);
-        EnchantmentProvider::ENDERMAN_LOOT_DROP.apply_to_stack(&mut tool, 0.0);
+        EnchantmentProvider::ENDERMAN_LOOT_DROP.apply_to_stack(&mut tool, 0.0, self.get_random());
         let params = crate::world::loot::LootContextParameters {
             world: Some(&world),
             block_state: Some(state),
@@ -499,11 +505,7 @@ impl Mob for EndermanEntity {
             tool: Some(tool),
             ..Default::default()
         };
-        for stack in crate::world::loot::generate_loot_from_handle(
-            &loot_table,
-            self.get_random().random(),
-            &params,
-        ) {
+        for stack in crate::world::loot::generate_loot_from_handle(&loot_table, 0, &params) {
             entity.spawn_at_location(stack);
         }
     }
@@ -514,6 +516,10 @@ impl Mob for EndermanEntity {
         } else {
             Sound::EntityEndermanAmbient
         })
+    }
+
+    fn before_mob_ai_step(&self) {
+        self.update_persistent_anger();
     }
 
     fn mob_ai_step(&self) {
@@ -536,7 +542,7 @@ impl Mob for EndermanEntity {
             world.get_light_level_dependent_magic_value(&entity.get_eye_pos().to_block_pos());
         if brightness > 0.5
             && world.can_see_sky(&entity.block_pos.load())
-            && self.get_random().random::<f32>() * 30.0 < (brightness - 0.4) * 2.0
+            && self.get_random().next_f32() * 30.0 < (brightness - 0.4) * 2.0
         {
             self.set_target(None);
             self.teleport_randomly();
@@ -607,7 +613,7 @@ impl Mob for EndermanEntity {
         {
             return;
         }
-        if self.get_random().random_range(0..10) != 0 {
+        if self.get_random().next_bounded_i32(10) != 0 {
             self.teleport_randomly();
         }
     }

@@ -1,7 +1,6 @@
 use super::{Entity, EntityBase, living::LivingEntity, projectile::owner::EntityReference};
 use crate::server::Server;
 use crate::world::World;
-use core::f32;
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::Block;
 use puffkin_data::entity::EntityType;
@@ -9,8 +8,9 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 use std::{
-    f64::consts::TAU,
+    f32::consts::TAU,
     sync::{
         Arc,
         atomic::{
@@ -49,6 +49,10 @@ impl TNTEntity {
         }
     }
 
+    pub fn set_fuse(&self, fuse: u32) {
+        self.fuse.store(fuse, Relaxed);
+    }
+
     pub(crate) fn is_about_to_explode(&self) -> bool {
         self.fuse.load(Relaxed) <= 1
     }
@@ -66,11 +70,12 @@ impl TNTEntity {
             f64::from(position.0.z) + 0.5,
         );
         let entity = Entity::new(world.clone(), pos, &EntityType::TNT);
-        // TODO: vanilla rolls from `level.random`; same odds, not seed-reproducible.
-        let rot = rand::random::<f64>() * TAU;
-        entity
-            .velocity
-            .store(Vector3::new(-rot.sin() * 0.02, 0.2, -rot.cos() * 0.02));
+        let rot = world.random().next_f64() * f64::from(TAU);
+        entity.velocity.store(Vector3::new(
+            -rot.sin() * 0.02,
+            f64::from(0.2f32),
+            -rot.cos() * 0.02,
+        ));
         let tnt = Self::new(entity, Self::DEFAULT_POWER, fuse);
         tnt.owner.set_uuid(owner.map(|owner| owner.entity_uuid));
         Arc::new(tnt)
@@ -78,8 +83,8 @@ impl TNTEntity {
 
     /// Vanilla `PrimedTnt.getRandomShortFuse`.
     #[must_use]
-    pub fn random_short_fuse(fuse: u32) -> u32 {
-        rand::random_range(0..(fuse / 4).max(1)) + fuse / 8
+    pub fn random_short_fuse(fuse: u32, random: &RandomSource) -> u32 {
+        random.next_bounded_i32((fuse / 4).max(1) as i32) as u32 + fuse / 8
     }
 }
 

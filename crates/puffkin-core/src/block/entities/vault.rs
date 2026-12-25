@@ -15,7 +15,6 @@ use puffkin_util::GameMode;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
-use rand::seq::IndexedRandom;
 use uuid::Uuid;
 
 use super::{BlockEntity, BlockEntityChanges};
@@ -26,7 +25,9 @@ use crate::plugin::api::events::block::{
     block_dispense_loot::BlockDispenseLootEvent, vault_display_item::VaultDisplayItemEvent,
 };
 use crate::world::World;
-use crate::world::loot::{LootContextParameters, generate_loot_from_handle};
+use crate::world::loot::{
+    LootContextParameters, generate_loot_from_handle, generate_loot_with_random,
+};
 
 fn uuids_from_nbt(nbt: &NbtCompound, key: &str) -> Vec<Uuid> {
     nbt.get_list(key)
@@ -542,8 +543,8 @@ impl VaultBlockEntity {
         world
             .get_loot_table(loot_table)
             .and_then(|table| {
-                let items = generate_loot_from_handle(&table, rand::random(), &params);
-                items.choose(&mut rand::rng()).cloned()
+                let items = generate_loot_with_random(&table, world.random(), &params);
+                world.random().choose(&items).cloned()
             })
             .unwrap_or_else(|| ItemStack::EMPTY.clone())
     }
@@ -614,7 +615,7 @@ impl VaultBlockEntity {
             tool: Some(inserted.clone()),
             ..Default::default()
         };
-        let mut items = generate_loot_from_handle(&table, rand::random(), &params);
+        let mut items = generate_loot_from_handle(&table, 0, &params);
         if items.is_empty() {
             return None;
         }

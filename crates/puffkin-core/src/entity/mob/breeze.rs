@@ -2,7 +2,7 @@ mod ai;
 mod movement;
 mod shoot;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::{
@@ -11,7 +11,6 @@ use puffkin_data::{
     sound::Sound,
 };
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{get_seed, legacy_rand::LegacyRand};
 
 use crate::entity::{
     Entity, EntityBase,
@@ -37,7 +36,8 @@ fn look_from_eyes(entity: &Entity, target: Vector3<f64>) {
 
 pub struct BreezeEntity {
     pub mob_entity: MobEntity,
-    movement_random: Mutex<LegacyRand>,
+    /// Vanilla `soundTick`, the ticks until the next whirl sound.
+    sound_tick: AtomicCell<i32>,
     pose_generation: AtomicCell<u64>,
     pending_pose_cleanup: AtomicCell<Option<(EntityPose, u8)>>,
 }
@@ -56,7 +56,7 @@ impl BreezeEntity {
             mob_entity,
             pose_generation: AtomicCell::new(0),
             pending_pose_cleanup: AtomicCell::new(None),
-            movement_random: Mutex::new(LegacyRand::from_seed(get_seed())),
+            sound_tick: AtomicCell::new(0),
         });
         breeze.mob_entity.with_brain(breeze.as_ref(), |_| {});
         breeze
@@ -108,14 +108,6 @@ impl BreezeEntity {
                 .store(Some((expected, retry_delay)));
         }
     }
-
-    fn with_movement_random<T>(&self, sample: impl FnOnce(&mut LegacyRand) -> T) -> T {
-        let mut random = self
-            .movement_random
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        sample(&mut random)
-    }
 }
 
 fn is_breeze_target_type(entity_type: &EntityType) -> bool {
@@ -142,6 +134,27 @@ impl Mob for BreezeEntity {
         self.mob_entity.tick_brain(self);
         self.mob_entity
             .with_brain(self, |brain| ai::update_activity(brain));
+    }
+
+    /// The start of vanilla `Breeze.tick`: only the client shows the ground particles and plays the
+    /// whirl sound, but the server draws for them.
+    fn prepare_mob_tick(&self) -> bool {
+        let random = self.get_random();
+        if matches!(
+            self.get_entity().pose.load(),
+            EntityPose::Shooting | EntityPose::Inhaling | EntityPose::Standing
+        ) {
+            random.skip(1);
+        }
+        let sound_tick = match self.sound_tick.load() {
+            0 => random.next_inbetween_i32(1, 80),
+            ticks => ticks - 1,
+        };
+        self.sound_tick.store(sound_tick);
+        if sound_tick == 0 {
+            random.skip(2);
+        }
+        true
     }
 
     fn additional_tick_movement(&self) -> f64 {

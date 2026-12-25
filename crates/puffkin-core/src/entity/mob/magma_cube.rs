@@ -2,7 +2,6 @@ use std::sync::{Arc, atomic::Ordering};
 
 use puffkin_data::{attributes::Attributes, sound::Sound};
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use crate::entity::{
     Entity, EntityBase,
@@ -67,7 +66,7 @@ impl CubeMob for MagmaCubeEntity {
     }
 
     fn get_jump_delay(&self) -> i32 {
-        (self.get_random().random_range(0..20) + 10) * 4
+        (self.get_random().next_bounded_i32(20) + 10) * 4
     }
 
     fn squish_decay(&self) -> f32 {

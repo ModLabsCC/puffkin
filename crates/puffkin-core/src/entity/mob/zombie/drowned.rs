@@ -1,4 +1,3 @@
-use std::f64::consts::FRAC_PI_2;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 
@@ -16,7 +15,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::behavior::hunting::{self, Hunt};
 use crate::entity::ai::control::move_control::{MoveControl, Operation};
@@ -29,7 +28,7 @@ use crate::entity::ai::goal::{Controls, Goal, GoalReach, ParentHandle};
 use crate::entity::ai::pathfinder::node::PathType;
 use crate::entity::ai::pathfinder::{Navigator, NavigatorGoal};
 use crate::entity::ai::target_match::TargetMatch;
-use crate::entity::ai::util::default_random_pos;
+use crate::entity::ai::util::{default_random_pos, random_pos::HALF_PI};
 use crate::entity::custom_sound::CustomSound;
 use crate::entity::living::LivingEntity;
 use crate::entity::mob::equipment::{self, RegionalDifficulty};
@@ -218,15 +217,14 @@ impl RangedAttackMob for DrownedEntity {
         let difficulty = world.level_info.load().difficulty as i32;
         trident.set_velocity(
             dx,
-            horizontal_distance.mul_add(f64::from(0.2f32), dy),
+            dy + horizontal_distance * f64::from(0.2f32),
             dz,
             TRIDENT_POWER,
             f64::from(14 - difficulty * 4),
         );
         world.spawn_entity(Arc::new(trident));
 
-        let mut rng = self.get_random();
-        let pitch = 1.0 / rng.random::<f32>().mul_add(0.4, 0.8);
+        let pitch = 1.0 / (self.get_random().next_f32() * 0.4 + 0.8);
         world.play_sound_raw(
             Sound::EntityDrownedShoot as u16,
             self.mob_sound_source(),
@@ -294,7 +292,7 @@ impl Mob for DrownedEntity {
                 equipment.get(&EquipmentSlot::MAIN_HAND).item == &Item::TRIDENT,
             )
         };
-        if offhand_empty && self.get_random().random::<f32>() < NAUTILUS_SHELL_CHANCE {
+        if offhand_empty && world.random().next_f32() < NAUTILUS_SHELL_CHANCE {
             mob_entity.set_item_slot_and_drop_when_killed(
                 &EquipmentSlot::OFF_HAND,
                 ItemStack::new(1, &Item::NAUTILUS_SHELL),
@@ -303,7 +301,7 @@ impl Mob for DrownedEntity {
         let entity = self.get_entity();
         if (reason == EntitySpawnReason::Natural || reason == EntitySpawnReason::Structure)
             && main_hand_trident
-            && self.get_random().random::<f32>() < ZOMBIE_NAUTILUS_JOCKEY_CHANCE
+            && world.random().next_f32() < ZOMBIE_NAUTILUS_JOCKEY_CHANCE
             && !self.entity.is_baby()
             && !world
                 .get_biome(&entity.block_pos.load())
@@ -337,12 +335,11 @@ impl Mob for DrownedEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        random: &RandomSource,
         _difficulty: &RegionalDifficulty,
     ) {
-        let mut rng = self.get_random();
-        if rng.random::<f32>() > TRIDENT_ROLL {
-            let weapon = if rng.random_range(0..WEAPON_WEIGHTS) < TRIDENT_WEIGHT {
+        if random.next_f32() > TRIDENT_ROLL {
+            let weapon = if random.next_bounded_i32(WEAPON_WEIGHTS) < TRIDENT_WEIGHT {
                 &Item::TRIDENT
             } else {
                 &Item::FISHING_ROD
@@ -622,15 +619,15 @@ impl DrownedGoToWaterGoal {
     }
 
     fn water_pos(mob: &dyn Mob) -> Option<Vector3<f64>> {
-        let mut rng = mob.get_random();
+        let random = mob.get_random();
         let entity = mob.get_entity();
         let world = entity.world.load();
         let pos = entity.block_pos.load();
         for _ in 0..10 {
             let candidate = pos.offset(Vector3::new(
-                rng.random_range(0..20) - 10,
-                2 - rng.random_range(0..8),
-                rng.random_range(0..20) - 10,
+                random.next_bounded_i32(20) - 10,
+                2 - random.next_bounded_i32(8),
+                random.next_bounded_i32(20) - 10,
             ));
             if world.get_block(&candidate) == &Block::WATER {
                 return Some(Vector3::new(
@@ -813,7 +810,7 @@ impl Goal for DrownedSwimUpGoal {
                 4,
                 8,
                 Vector3::new(pos.x, f64::from(self.sea_level - 1), pos.z),
-                FRAC_PI_2,
+                HALF_PI,
             ) else {
                 self.stuck = true;
                 return;

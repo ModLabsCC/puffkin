@@ -6,7 +6,6 @@ use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 use crate::block::{
     BlockBehaviour, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnEntityCollisionArgs,
@@ -40,7 +39,7 @@ impl BlockBehaviour for CactusBlock {
 
             if age == 8 && can_place_at(args.world.as_ref(), &block_up) {
                 let d = if i >= 3 { 0.25 } else { 0.1 };
-                if rand::rng().random_range(0.0..1.0) <= d {
+                if args.world.random().next_f64() <= d {
                     args.world.set_block_state(
                         &block_up,
                         Block::CACTUS_FLOWER.default_state.id,

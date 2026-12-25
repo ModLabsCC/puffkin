@@ -9,6 +9,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 
 use crate::entity::ai::goal::revenge::RevengeGoal;
 use crate::entity::ai::goal::spear_use::SpearUseGoal;
@@ -35,8 +36,8 @@ use crate::world::World;
 
 const SPEED_MODIFIER_ATTACKING_ID: &str = "minecraft:attacking";
 const SPEED_MODIFIER_ATTACKING: f64 = 0.05;
-const FIRST_ANGER_SOUND_DELAY: std::ops::RangeInclusive<i32> = 0..=20;
-const ALERT_INTERVAL: std::ops::RangeInclusive<i32> = 80..=120;
+const FIRST_ANGER_SOUND_DELAY: (i32, i32) = (0, 20);
+const ALERT_INTERVAL: (i32, i32) = (80, 120);
 const LAVA_MALUS: f32 = 8.0;
 const GOLDEN_SPEAR_ODDS: i32 = 20;
 
@@ -99,8 +100,15 @@ impl ZombifiedPiglinEntity {
             }
         }
 
-        self.ticks_until_next_alert
-            .store(rand::random_range(ALERT_INTERVAL), Ordering::Relaxed);
+        self.roll_next_alert();
+    }
+
+    fn roll_next_alert(&self) {
+        let (min, max) = ALERT_INTERVAL;
+        self.ticks_until_next_alert.store(
+            self.get_random().next_inbetween_i32(min, max),
+            Ordering::Relaxed,
+        );
     }
 
     fn update_attacking_speed(&self) {
@@ -207,10 +215,10 @@ impl Mob for ZombifiedPiglinEntity {
 
     fn populate_default_equipment_slots(
         &self,
-        _world: &Arc<World>,
+        random: &RandomSource,
         _difficulty: &RegionalDifficulty,
     ) {
-        let weapon = if rand::random_range(0..GOLDEN_SPEAR_ODDS) == 0 {
+        let weapon = if random.next_bounded_i32(GOLDEN_SPEAR_ODDS) == 0 {
             &Item::GOLDEN_SPEAR
         } else {
             &Item::GOLDEN_SWORD
@@ -225,12 +233,12 @@ impl Mob for ZombifiedPiglinEntity {
 
     fn apply_mob_target(&self, target: Option<Arc<dyn EntityBase>>) {
         if self.get_mob_entity().get_target().is_none() && target.is_some() {
+            let (min, max) = FIRST_ANGER_SOUND_DELAY;
             self.play_first_anger_sound_in.store(
-                rand::random_range(FIRST_ANGER_SOUND_DELAY),
+                self.get_random().next_inbetween_i32(min, max),
                 Ordering::Relaxed,
             );
-            self.ticks_until_next_alert
-                .store(rand::random_range(ALERT_INTERVAL), Ordering::Relaxed);
+            self.roll_next_alert();
         }
         self.get_mob_entity().set_target(target);
     }

@@ -223,10 +223,13 @@ impl CommandExecutor for SoundExecutor {
         let world = entity.world.load();
 
         let sound_pos = pos.add_raw(5.0, 0.0, 0.0);
-        world.play_sound(
-            Sound::EventRaidHorn,
+        world.play_sound_raw_with_seed(
+            Sound::EventRaidHorn as u16,
             puffkin_data::sound::SoundCategory::Neutral,
             &sound_pos,
+            1.0,
+            1.0,
+            world.random().next_i64(),
         );
         Ok(1)
     }

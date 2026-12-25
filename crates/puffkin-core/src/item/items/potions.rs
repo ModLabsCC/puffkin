@@ -1,4 +1,3 @@
-use rand::{RngExt, rng};
 use std::sync::Arc;
 
 use crate::block::registry::BlockActionResult;
@@ -78,6 +77,8 @@ fn try_convert_to_mud(
         SoundCategory::Blocks,
         &location.to_f64(),
     );
+    // Vanilla places five splash particles, two `nextDouble` each.
+    world.random().skip(20);
     world.play_sound(
         Sound::ItemBottleEmpty,
         SoundCategory::Blocks,
@@ -172,7 +173,7 @@ impl ItemBehaviour for SplashPotionItem {
             SoundCategory::Players,
             &position,
             THROW_SOUND_VOLUME,
-            0.4 / (rng().random::<f32>() * 0.4 + 0.8),
+            0.4 / (world.random().next_f32() * 0.4 + 0.8),
         );
         let entity = Entity::new(world.clone(), position, &EntityType::SPLASH_POTION);
         let splash = SplashPotionEntity::new_shot(entity, player.get_entity());
@@ -243,7 +244,7 @@ impl ItemBehaviour for LingeringPotionItem {
             SoundCategory::Neutral,
             &position,
             THROW_SOUND_VOLUME,
-            0.4 / (rng().random::<f32>() * 0.4 + 0.8),
+            0.4 / (world.random().next_f32() * 0.4 + 0.8),
         );
         let entity = Entity::new(world.clone(), position, &EntityType::LINGERING_POTION);
         let ling = LingeringPotionEntity::new_shot(entity, player.get_entity());

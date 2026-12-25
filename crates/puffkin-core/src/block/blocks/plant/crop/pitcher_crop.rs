@@ -4,7 +4,6 @@ use puffkin_data::{Block, BlockDirection, BlockStateId, tag, tag::Taggable};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
-use rand::RngExt;
 
 use crate::block::blocks::plant::crop::{get_available_moisture, has_sufficient_light};
 use crate::block::{
@@ -185,7 +184,7 @@ impl BlockBehaviour for PitcherCropBlock {
         let props = PitcherCropLikeProperties::from_state_id(state_id);
         if props.half == DoubleBlockHalf::Lower && props.age < MAX_AGE {
             let f = get_available_moisture(args.world, args.position, args.block);
-            if rand::rng().random_range(0..=(25.0 / f).floor() as i32) == 0 {
+            if args.world.random().next_bounded_i32((25.0 / f) as i32 + 1) == 0 {
                 Self::grow(args.world, args.position, props, 1);
             }
         }

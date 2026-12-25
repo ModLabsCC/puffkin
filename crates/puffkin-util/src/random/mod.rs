@@ -1,14 +1,19 @@
 use std::{
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time,
 };
 
 use legacy_rand::{LegacyRand, LegacySplitter};
+pub use random_source::RandomSource;
 use worldgen_random::WorldgenRandom;
 use xoroshiro128::{Xoroshiro, XoroshiroSplitter};
 
 mod gaussian;
 pub mod legacy_rand;
+mod random_source;
 pub mod worldgen_random;
 pub mod xoroshiro128;
 
@@ -38,6 +43,8 @@ pub enum RandomGenerator {
     Worldgen(WorldgenRandom),
     /// Legacy random number generator (compatible with older Minecraft versions).
     Legacy(LegacyRand),
+    /// The random of a world, which other code draws from as well.
+    Shared(Arc<RandomSource>),
 }
 
 /// Unified random number deriver enum for creating child RNGs.
@@ -198,10 +205,7 @@ pub fn get_large_feature_seed(world_seed: u64, chunk_x: i32, chunk_z: i32) -> u6
         ^ (world_seed as i64)) as u64
 }
 
-#[expect(clippy::return_self_not_must_use)]
 pub trait RandomImpl {
-    fn split(&mut self) -> Self;
-
     fn next_splitter(&mut self) -> RandomDeriver;
 
     fn next_i32(&mut self) -> i32;
@@ -250,20 +254,12 @@ pub trait RandomImpl {
 
 impl RandomImpl for RandomGenerator {
     #[inline]
-    fn split(&mut self) -> Self {
-        match self {
-            Self::Xoroshiro(x) => Self::Xoroshiro(x.split()),
-            Self::Worldgen(x) => Self::Worldgen(x.split()),
-            Self::Legacy(l) => Self::Legacy(l.split()),
-        }
-    }
-
-    #[inline]
     fn next_splitter(&mut self) -> RandomDeriver {
         match self {
             Self::Xoroshiro(x) => RandomDeriver::Xoroshiro(x.next_splitter()),
             Self::Worldgen(x) => x.next_splitter(),
             Self::Legacy(l) => l.next_splitter(),
+            Self::Shared(s) => s.next_splitter(),
         }
     }
 
@@ -273,6 +269,7 @@ impl RandomImpl for RandomGenerator {
             Self::Xoroshiro(x) => x.next_i32(),
             Self::Worldgen(x) => x.next_i32(),
             Self::Legacy(l) => l.next_i32(),
+            Self::Shared(s) => s.next_i32(),
         }
     }
 
@@ -282,6 +279,7 @@ impl RandomImpl for RandomGenerator {
             Self::Xoroshiro(x) => x.next_bounded_i32(bound),
             Self::Worldgen(x) => x.next_bounded_i32(bound),
             Self::Legacy(l) => l.next_bounded_i32(bound),
+            Self::Shared(s) => s.next_bounded_i32(bound),
         }
     }
 
@@ -291,6 +289,7 @@ impl RandomImpl for RandomGenerator {
             Self::Xoroshiro(x) => x.next_i64(),
             Self::Worldgen(x) => x.next_i64(),
             Self::Legacy(l) => l.next_i64(),
+            Self::Shared(s) => s.next_i64(),
         }
     }
 
@@ -300,6 +299,7 @@ impl RandomImpl for RandomGenerator {
             Self::Xoroshiro(x) => x.next_bool(),
             Self::Worldgen(x) => x.next_bool(),
             Self::Legacy(l) => l.next_bool(),
+            Self::Shared(s) => s.next_bool(),
         }
     }
 
@@ -309,6 +309,7 @@ impl RandomImpl for RandomGenerator {
             Self::Xoroshiro(x) => x.next_f32(),
             Self::Worldgen(x) => x.next_f32(),
             Self::Legacy(l) => l.next_f32(),
+            Self::Shared(s) => s.next_f32(),
         }
     }
 
@@ -318,6 +319,7 @@ impl RandomImpl for RandomGenerator {
             Self::Xoroshiro(x) => x.next_f64(),
             Self::Worldgen(x) => x.next_f64(),
             Self::Legacy(l) => l.next_f64(),
+            Self::Shared(s) => s.next_f64(),
         }
     }
 
@@ -327,6 +329,7 @@ impl RandomImpl for RandomGenerator {
             Self::Xoroshiro(x) => x.next_gaussian(),
             Self::Worldgen(x) => x.next_gaussian(),
             Self::Legacy(l) => l.next_gaussian(),
+            Self::Shared(s) => s.next_gaussian(),
         }
     }
 
@@ -336,6 +339,7 @@ impl RandomImpl for RandomGenerator {
             Self::Xoroshiro(x) => x.skip(count),
             Self::Worldgen(x) => x.skip(count),
             Self::Legacy(l) => l.skip(count),
+            Self::Shared(s) => s.skip(count),
         }
     }
 }

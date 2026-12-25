@@ -1,8 +1,8 @@
 use crate::world::{World, dimension_has_weather};
 use puffkin_data::dimension::Dimension;
 use puffkin_protocol::java::client::play::{CGameEvent, GameEvent};
+use puffkin_util::random::RandomSource;
 use puffkin_world::world_info::{LevelData, data_files::WeatherData};
-use rand::RngExt;
 
 // Weather timing constants
 const RAIN_DELAY_MIN: i32 = 12_000;
@@ -120,7 +120,7 @@ impl Weather {
             return;
         }
         if self.should_advance_cycle(world) {
-            self.advance_weather_cycle();
+            self.advance_weather_cycle(world.random());
         }
 
         // Update visual transitions
@@ -159,7 +159,7 @@ impl Weather {
         self.weather_cycle_enabled && world.level_info.load().game_rules.advance_weather
     }
 
-    fn advance_weather_cycle(&mut self) {
+    fn advance_weather_cycle(&mut self, random: &RandomSource) {
         // Removed async since there are no await calls
         if self.clear_weather_time > 0 {
             self.clear_weather_time -= 1;
@@ -176,9 +176,9 @@ impl Weather {
                 }
             } else if self.thundering {
                 self.thunder_time =
-                    rand::rng().random_range(THUNDER_DURATION_MIN..=THUNDER_DURATION_MAX);
+                    random.next_inbetween_i32(THUNDER_DURATION_MIN, THUNDER_DURATION_MAX);
             } else {
-                self.thunder_time = rand::rng().random_range(THUNDER_DELAY_MIN..=THUNDER_DELAY_MAX);
+                self.thunder_time = random.next_inbetween_i32(THUNDER_DELAY_MIN, THUNDER_DELAY_MAX);
             }
 
             // Handle rain timing
@@ -188,9 +188,9 @@ impl Weather {
                     self.raining = !self.raining;
                 }
             } else if self.raining {
-                self.rain_time = rand::rng().random_range(RAIN_DURATION_MIN..=RAIN_DURATION_MAX);
+                self.rain_time = random.next_inbetween_i32(RAIN_DURATION_MIN, RAIN_DURATION_MAX);
             } else {
-                self.rain_time = rand::rng().random_range(RAIN_DELAY_MIN..=RAIN_DELAY_MAX);
+                self.rain_time = random.next_inbetween_i32(RAIN_DELAY_MIN, RAIN_DELAY_MAX);
             }
         }
     }

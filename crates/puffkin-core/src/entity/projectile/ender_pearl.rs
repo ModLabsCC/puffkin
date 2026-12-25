@@ -1,5 +1,4 @@
 use crate::block::blocks::bubble_column;
-use crate::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
 use crate::entity::projectile::owner::ProjectileOwner;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use puffkin_util::math::position::BlockPos;
@@ -103,22 +102,16 @@ impl EntityBase for EnderPearlEntity {
         // Spawn portal particles at hit position
         let hit_pos = hit.hit_pos();
         for _ in 0..PARTICLE_COUNT {
-            let offset = Vector3::new(
-                rand::random::<f32>() as f64 - 0.5,
-                rand::random::<f32>() as f64 * 2.0,
-                rand::random::<f32>() as f64 - 0.5,
-            );
-            let speed = Vector3::new(
-                rand::random::<f64>() - 0.5,
-                0.0,
-                rand::random::<f64>() - 0.5,
-            );
+            let height = entity.random.next_f64() * 2.0;
+            let speed_x = entity.random.next_gaussian() as f32;
+            let speed_z = entity.random.next_gaussian() as f32;
 
+            // A count of 0 sends the offset as the particle's speed.
             world.spawn_particle(
-                hit_pos.add(&offset),
-                Vector3::new(speed.x as f32, speed.y as f32, speed.z as f32),
+                hit_pos.add_raw(0.0, height, 0.0),
+                Vector3::new(speed_x, 0.0, speed_z),
                 1.0,
-                1,
+                0,
                 Particle::Portal,
             );
         }
@@ -150,23 +143,17 @@ impl EntityBase for EnderPearlEntity {
         {
             let is_player = owner.get_player().is_some();
             if is_player {
-                let should_spawn_endermite = rand::random::<f32>() < ENDERMITE_SPAWN_CHANCE;
-                if world.should_spawn_monsters() && should_spawn_endermite {
+                let should_spawn_endermite = entity.random.next_f32() < ENDERMITE_SPAWN_CHANCE;
+                if should_spawn_endermite && world.should_spawn_monsters() {
                     let entity = Entity::new(
                         world.clone(),
                         owner.get_entity().pos.load(),
                         &EntityType::ENDERMITE,
                     );
-                    entity.set_rotation(
+                    let endermite = EndermiteEntity::new(entity);
+                    endermite.get_entity().set_rotation(
                         owner.get_entity().yaw.load(),
                         owner.get_entity().pitch.load(),
-                    );
-                    let endermite = EndermiteEntity::new(entity);
-                    finalize_spawn(
-                        &(endermite.clone() as std::sync::Arc<dyn EntityBase>),
-                        &world,
-                        EntitySpawnReason::Triggered,
-                        None,
                     );
                     world.spawn_entity(endermite);
                 }

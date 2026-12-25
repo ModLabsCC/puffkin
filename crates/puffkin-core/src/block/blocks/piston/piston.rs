@@ -13,7 +13,6 @@ use puffkin_data::{
 };
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockFlags;
-use rand::RngExt;
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -165,7 +164,7 @@ impl PistonBlock {
                 BlockFlags::NOTIFY_ALL | BlockFlags::MOVED,
             );
             // Play piston extend sound
-            let pitch = rand::rng().random_range(0.6f32..0.85);
+            let pitch = world.random().next_f32() * 0.25 + 0.6;
             world.play_sound_fine(
                 Sound::BlockPistonExtend,
                 SoundCategory::Blocks,
@@ -319,7 +318,7 @@ impl PistonBlock {
             );
         }
         // Play piston contract sound
-        let pitch = rand::rng().random_range(0.6f32..0.75);
+        let pitch = world.random().next_f32() * 0.15 + 0.6;
         world.play_sound_fine(
             Sound::BlockPistonContract,
             SoundCategory::Blocks,

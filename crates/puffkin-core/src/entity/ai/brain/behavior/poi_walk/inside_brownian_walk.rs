@@ -1,6 +1,5 @@
 use puffkin_data::BlockDirection;
 use puffkin_util::math::position::BlockPos;
-use rand::seq::SliceRandom;
 
 use super::super::OneShot;
 use crate::entity::ai::brain::memory::{MemoryStatus, types, walk_target::WalkTarget};
@@ -17,7 +16,7 @@ pub fn create(speed_modifier: f32) -> OneShot {
             }
             let mut poses: Vec<BlockPos> =
                 BlockPos::between_closed(body_pos.add(-1, -1, -1), body_pos.add(1, 1, 1)).collect();
-            poses.shuffle(&mut tick.mob.get_random());
+            tick.world.random.separate().shuffle(&mut poses);
             let target = poses
                 .into_iter()
                 .filter(|pos| !tick.world.can_see_sky(pos))

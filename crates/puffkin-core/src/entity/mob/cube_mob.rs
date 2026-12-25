@@ -11,7 +11,6 @@ use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::boundingbox::EntityDimensions;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use crate::enchantment::EnchantmentHelper;
 use crate::entity::{
@@ -97,7 +96,7 @@ pub trait CubeMob: Mob {
     }
 
     fn get_split_count(&self) -> i32 {
-        2 + self.get_random().random_range(0..3)
+        2 + self.get_random().next_bounded_i32(3)
     }
 
     fn set_up_split_cube(&self, cube: &dyn CubeMob, half_size: i32, xd: f32, zd: f32) {
@@ -118,8 +117,8 @@ pub trait CubeMob: Mob {
 
     fn get_sound_pitch(&self) -> f32 {
         let pitch_adjuster = if self.is_tiny() { 1.4 } else { 0.8 };
-        let mut random = self.get_random();
-        ((random.random::<f32>() - random.random::<f32>()) * 0.2 + 1.0) * pitch_adjuster
+        let random = self.get_random();
+        ((random.next_f32() - random.next_f32()) * 0.2 + 1.0) * pitch_adjuster
     }
 
     fn size_jump_boost_power(&self) -> f32 {
@@ -127,7 +126,7 @@ pub trait CubeMob: Mob {
     }
 
     fn get_jump_delay(&self) -> i32 {
-        self.get_random().random_range(0..20) + 10
+        self.get_random().next_bounded_i32(20) + 10
     }
 
     /// How much of the target squish is left after a tick.
@@ -175,7 +174,7 @@ pub fn set_cube_mob_size(cube: &dyn CubeMob, size: i32, update_health: bool) -> 
         let head_yaw = entity.head_yaw.load();
         entity.yaw.store(head_yaw);
         entity.body_yaw.store(head_yaw);
-        if entity.is_in_water() && cube.get_random().random_range(0..20) == 0 {
+        if entity.is_in_water() && cube.get_random().next_bounded_i32(20) == 0 {
             cube.do_water_splash_effect(cube);
         }
     }
@@ -232,9 +231,9 @@ pub fn finalize_hostile_cube_spawn(
     }
     let group_data = cube.default_finalize_spawn(world, Some(group_data));
     let difficulty = RegionalDifficulty::at(world, cube.get_entity().pos.load());
-    let mut random = cube.get_random();
-    let mut size_scale = random.random_range(0..3);
-    if size_scale < 2 && random.random::<f32>() < 0.5 * difficulty.special_multiplier {
+    let random = world.random();
+    let mut size_scale = random.next_bounded_i32(3);
+    if size_scale < 2 && random.next_f32() < 0.5 * difficulty.special_multiplier {
         size_scale += 1;
     }
     cube.set_size(1 << size_scale, true);
@@ -273,12 +272,12 @@ fn deal_damage(cube: &dyn CubeMob, target: &dyn EntityBase) {
         Some(attacker),
         Some(attacker),
     ) {
-        let mut random = cube.get_random();
+        let random = cube.get_random();
         living.make_sound(
             Sound::EntitySlimeAttack,
             cube.cube_sound_category(),
             1.0,
-            (random.random::<f32>() - random.random::<f32>()) * 0.2 + 1.0,
+            (random.next_f32() - random.next_f32()) * 0.2 + 1.0,
         );
         EnchantmentHelper::on_post_attack(
             attacker,
@@ -346,7 +345,7 @@ pub fn set_up_split_cube(parent: &MobEntity, cube: &dyn CubeMob, half_size: i32,
     let pos = parent.living_entity.entity.pos.load();
     let entity = cube.get_entity();
     entity.set_pos(pos.add_raw(f64::from(xd), 0.5, f64::from(zd)));
-    entity.set_rotation(cube.get_random().random::<f32>() * 360.0, 0.0);
+    entity.set_rotation(parent.living_entity.entity.random.next_f32() * 360.0, 0.0);
 }
 
 /// Unlike other mobs, cubes always get exactly the jump power as vertical speed.
@@ -372,12 +371,15 @@ pub fn tick_cube_mob(cube: &dyn CubeMob) {
     let was_on_ground = data.was_on_ground.load(Ordering::Relaxed);
 
     if on_ground && !was_on_ground {
-        let mut random = cube.get_random();
+        let random = cube.get_random();
+        // Two numbers for each landing particle, which only clients see.
+        let particles = (entity.entity_dimension.load().width * 2.0 * 16.0).ceil() as i32;
+        random.skip(2 * particles);
         cube.get_mob_entity().living_entity.make_sound(
             cube.get_squish_sound(),
             cube.cube_sound_category(),
             cube.get_sound_volume(),
-            ((random.random::<f32>() - random.random::<f32>()) * 0.2 + 1.0) / 0.8,
+            ((random.next_f32() - random.next_f32()) * 0.2 + 1.0) / 0.8,
         );
 
         data.target_squish.store(-0.5);
@@ -512,7 +514,7 @@ impl Goal for CubeMobFloatGoal {
         let Some(cube) = self.cube.upgrade() else {
             return;
         };
-        if cube.get_random().random::<f32>() < 0.8 {
+        if cube.get_random().next_f32() < 0.8 {
             cube.get_mob_entity()
                 .jump_control
                 .lock()
@@ -627,9 +629,9 @@ impl Goal for CubeMobRandomDirectionGoal {
         };
         self.next_randomize_time -= 1;
         if self.next_randomize_time <= 0 {
-            let mut random = cube.get_random();
-            self.next_randomize_time = to_goal_ticks(40 + random.random_range(0..60));
-            self.chosen_degrees = random.random_range(0..360) as f32;
+            let random = cube.get_random();
+            self.next_randomize_time = to_goal_ticks(40 + random.next_bounded_i32(60));
+            self.chosen_degrees = random.next_bounded_i32(360) as f32;
         }
         let data = cube.cube_data();
         data.target_yaw.store(self.chosen_degrees);

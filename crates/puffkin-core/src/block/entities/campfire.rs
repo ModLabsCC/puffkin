@@ -1,19 +1,14 @@
 use super::BlockEntity;
-use crate::entity::Entity;
-use crate::entity::item::ItemEntity;
 use crate::world::World;
 use puffkin_data::Block;
 use puffkin_data::block_properties::CampfireLikeProperties;
-use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::recipes::{CookingRecipeKind, get_cooking_recipe_with_ingredient};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::math::vector3::Vector3;
 use puffkin_world::chunk::io::Dirtiable;
-use rand::{RngExt, rng};
 use std::sync::{Arc, Mutex};
 
 pub struct CampfireBlockEntity {
@@ -85,6 +80,7 @@ impl BlockEntity for CampfireBlockEntity {
         true
     }
 
+    #[expect(clippy::too_many_lines)]
     fn tick(&self, world: &Arc<World>) {
         let block = world.get_block(&self.position);
         if block != &Block::CAMPFIRE && block != &Block::SOUL_CAMPFIRE {
@@ -175,7 +171,12 @@ impl BlockEntity for CampfireBlockEntity {
                 }
                 result = event.result;
             }
-            Self::spawn_cooked_item(world, self.position, result);
+            world.scatter_stack(
+                f64::from(self.position.0.x),
+                f64::from(self.position.0.y),
+                f64::from(self.position.0.z),
+                result,
+            );
 
             *self.items[slot]
                 .lock()
@@ -322,16 +323,6 @@ impl CampfireBlockEntity {
         let _ = world.level.read_chunk_sync(&chunk_position, |chunk| {
             chunk.mark_dirty(true);
         });
-    }
-
-    fn spawn_cooked_item(world: &Arc<World>, position: BlockPos, stack: ItemStack) {
-        let spawn_position = Vector3::new(
-            f64::from(position.0.x) + 0.5 + rng().random_range(-0.35..0.35),
-            f64::from(position.0.y) + 1.01,
-            f64::from(position.0.z) + 0.5 + rng().random_range(-0.35..0.35),
-        );
-        let entity = Entity::new(world.clone(), spawn_position, &EntityType::ITEM);
-        world.spawn_entity(Arc::new(ItemEntity::new(entity, stack)));
     }
 }
 

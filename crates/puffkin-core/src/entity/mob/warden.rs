@@ -151,7 +151,7 @@ impl WardenEntity {
         drop(navigation);
         mob_entity.brain_attack_target_filter =
             Some(|kind| kind != &EntityType::WARDEN && kind != &EntityType::ARMOR_STAND);
-        Arc::new(Self {
+        let warden = Arc::new(Self {
             mob_entity,
             pose_exit: crossbeam::atomic::AtomicCell::new(None),
             eye_offset,
@@ -159,7 +159,9 @@ impl WardenEntity {
             anger: Mutex::default(),
             heartbeat_interval: AtomicI32::new(40),
             pending_metadata: PendingActorData::default(),
-        })
+        });
+        warden.mob_entity.with_brain(warden.as_ref(), |_| {});
+        warden
     }
 
     fn anger(&self) -> MutexGuard<'_, AngerManagement> {

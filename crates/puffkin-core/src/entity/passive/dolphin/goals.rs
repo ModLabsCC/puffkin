@@ -14,7 +14,6 @@ use puffkin_data::{
 use puffkin_protocol::bedrock::server::ActorEventID;
 use puffkin_util::math::{position::BlockPos, vector3::Vector3, wrap_degrees};
 use puffkin_world::generation::generator::structure_finder::find_nearest_structure_start_in_sets;
-use rand::RngExt;
 
 use super::DolphinEntity;
 use crate::entity::{
@@ -264,7 +263,7 @@ impl Goal for DolphinSwimToTreasureGoal {
             1.3,
             &mob.get_mob_entity().living_entity,
         );
-        if mob.get_random().random_range(0..self.get_tick_count(80)) == 0 {
+        if world.random().next_bounded_i32(self.get_tick_count(80)) == 0 {
             world.send_entity_status(
                 entity,
                 EntityStatus::DolphinLookingForTreasure,
@@ -390,7 +389,7 @@ impl Goal for DolphinSwimWithPlayerGoal {
                 &mob.get_mob_entity().living_entity,
             );
         }
-        if target.is_swimming() && mob.get_random().random_range(0..6) == 0 {
+        if target.is_swimming() && target.world.load().random().next_bounded_i32(6) == 0 {
             self.give_grace(mob);
         }
     }
@@ -406,7 +405,7 @@ struct DolphinJumpGoal {
 
 impl Goal for DolphinJumpGoal {
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
-        if mob.get_random().random_range(0..self.get_tick_count(10)) != 0 {
+        if mob.get_random().next_bounded_i32(self.get_tick_count(10)) != 0 {
             return false;
         }
         let entity = mob.get_entity();
@@ -534,9 +533,9 @@ fn drop_item(mob: &dyn Mob) -> bool {
     if event.cancelled {
         return false;
     }
-    let mut rng = mob.get_random();
-    let direction = rng.random::<f32>() * std::f32::consts::TAU;
-    let spread = 0.02 * rng.random::<f32>();
+    let random = mob.get_random();
+    let direction = random.next_f32() * std::f32::consts::TAU;
+    let spread = 0.02 * random.next_f32();
     let yaw = entity.yaw.load().to_radians();
     let pitch = entity.pitch.load().to_radians();
     let velocity = Vector3::new(
@@ -597,7 +596,7 @@ impl Goal for MoveToItemGoal {
     fn stop(&mut self, mob: &dyn Mob) {
         if drop_item(mob) {
             self.cooldown =
-                mob.get_entity().tick_count.load(Relaxed) + mob.get_random().random_range(0..100);
+                mob.get_entity().tick_count.load(Relaxed) + mob.get_random().next_bounded_i32(100);
         }
     }
 

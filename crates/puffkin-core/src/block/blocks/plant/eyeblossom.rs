@@ -13,7 +13,6 @@ use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3},
 };
 use puffkin_world::{tick::TickPriority, world::BlockFlags};
-use rand::RngExt;
 
 use crate::{
     block::{
@@ -30,13 +29,13 @@ pub struct EyeblossomBlock;
 
 impl EyeblossomBlock {
     pub(crate) fn spawn_transform_particle(world: &World, pos: &BlockPos, open: bool) {
-        let mut rng = rand::rng();
+        let random = world.random();
         let center = pos.to_centered_f64();
-        let scale = 0.5 + rng.random::<f64>();
+        let scale = 0.5 + random.next_f64();
         let offset = Vector3::new(
-            rng.random::<f64>() - 0.5,
-            rng.random::<f64>() + 1.0,
-            rng.random::<f64>() - 0.5,
+            random.next_f64() - 0.5,
+            random.next_f64() + 1.0,
+            random.next_f64() - 0.5,
         );
         let color = if open {
             Particle::OPEN_EYEBLOSSOM_TRAIL_COLOR
@@ -151,34 +150,37 @@ pub fn try_changing_state(world: &Arc<World>, current_block: &Block, pos: &Block
 
     EyeblossomBlock::spawn_transform_particle(world, pos, should_be_open);
 
-    let mut rng = rand::rng();
+    let mut nearby_offsets = Vec::new();
     for dx in -EYEBLOSSOM_XZ_RANGE..=EYEBLOSSOM_XZ_RANGE {
         for dy in -EYEBLOSSOM_Y_RANGE..=EYEBLOSSOM_Y_RANGE {
             for dz in -EYEBLOSSOM_XZ_RANGE..=EYEBLOSSOM_XZ_RANGE {
                 if dx == 0 && dy == 0 && dz == 0 {
                     continue;
                 }
-                let nearby_pos = pos.offset(Vector3::new(dx, dy, dz));
-                let nearby_block = world.get_block(&nearby_pos);
-                if nearby_block == current_block {
-                    let dist_sqr = (dx * dx + dy * dy + dz * dz) as f64;
-                    let distance = dist_sqr.sqrt();
-                    let min_delay = (distance * 5.0) as u8;
-                    let max_delay = (distance * 10.0) as u8;
-                    let delay = if min_delay >= max_delay {
-                        min_delay
-                    } else {
-                        rng.random_range(min_delay..=max_delay)
-                    };
-                    world.schedule_block_tick(
-                        current_block,
-                        nearby_pos,
-                        delay.max(1),
-                        TickPriority::Normal,
-                    );
+                let offset = Vector3::new(dx, dy, dz);
+                if world.get_block(&pos.offset(offset)) == current_block {
+                    nearby_offsets.push(offset);
                 }
             }
         }
+    }
+    // The order of vanilla's `BlockScanUtils.findBlocks`, which goes section by section.
+    nearby_offsets.sort_by_key(|&offset| {
+        let BlockPos(Vector3 { x, y, z }) = pos.offset(offset);
+        (x >> 4, z >> 4, y >> 4, y, z, x)
+    });
+    for offset in nearby_offsets {
+        let distance =
+            f64::from(offset.x * offset.x + offset.y * offset.y + offset.z * offset.z).sqrt();
+        let delay = world
+            .random()
+            .next_inbetween_i32((distance * 5.0) as i32, (distance * 10.0) as i32);
+        world.schedule_block_tick(
+            current_block,
+            pos.offset(offset),
+            delay,
+            TickPriority::Normal,
+        );
     }
 
     true

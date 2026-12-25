@@ -5,7 +5,6 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::fluid::Fluid;
 use puffkin_data::statistic::CustomStatistic;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::EntityBase;
@@ -29,12 +28,12 @@ impl PhantomSpawner {
         if !spawn_enemies || !world.level_info.load().game_rules.spawn_phantoms {
             return;
         }
-        let mut rng = rand::rng();
+        let random = world.random();
         if self.next_tick.fetch_sub(1, Relaxed) - 1 > 0 {
             return;
         }
         self.next_tick
-            .fetch_add((60 + rng.random_range(0..60)) * 20, Relaxed);
+            .fetch_add((60 + random.next_bounded_i32(60)) * 20, Relaxed);
         let has_sky_light = world.dimension.has_skylight;
         if world.get_sky_darken() < MIN_SKY_DARKEN && has_sky_light {
             return;
@@ -50,18 +49,18 @@ impl PhantomSpawner {
                 continue;
             }
             let difficulty = RegionalDifficulty::at(world, player_pos.to_f64());
-            if difficulty.effective_difficulty <= rng.random::<f32>() * 3.0 {
+            if difficulty.effective_difficulty <= random.next_f32() * 3.0 {
                 continue;
             }
             let time_since_rest = player
                 .get_custom_stat(CustomStatistic::TimeSinceRest)
                 .max(1);
-            if rng.random_range(0..time_since_rest) < MIN_TIME_SINCE_REST {
+            if random.next_bounded_i32(time_since_rest) < MIN_TIME_SINCE_REST {
                 continue;
             }
-            let up = 20 + rng.random_range(0..15);
-            let east = -10 + rng.random_range(0..21);
-            let south = -10 + rng.random_range(0..21);
+            let up = 20 + random.next_bounded_i32(15);
+            let east = -10 + random.next_bounded_i32(21);
+            let south = -10 + random.next_bounded_i32(21);
             let spawn_pos = player_pos.offset(Vector3::new(east, up, south));
             let spawn_state = world.get_block_state(&spawn_pos);
             if !is_valid_empty_spawn_block(
@@ -72,7 +71,7 @@ impl PhantomSpawner {
             ) {
                 continue;
             }
-            let group_size = 1 + rng.random_range(0..=difficulty.base_difficulty as i32);
+            let group_size = 1 + random.next_bounded_i32(difficulty.base_difficulty as i32 + 1);
             let pos = Vector3::new(
                 f64::from(spawn_pos.0.x) + 0.5,
                 f64::from(spawn_pos.0.y),

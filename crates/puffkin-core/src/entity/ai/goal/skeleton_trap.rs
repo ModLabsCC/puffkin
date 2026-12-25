@@ -7,7 +7,6 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::entity::EntityBase;
@@ -67,11 +66,11 @@ impl Goal for SkeletonTrapGoal {
             };
             let skeleton = create_skeleton(&world, &difficulty, pos);
             other_mob.get_mob_entity().add_pending_rider(skeleton);
-            let mut rng = mob.get_random();
+            let random = mob.get_random();
             let push = Vector3::new(
-                triangle(&mut rng, PUSH_SPREAD),
+                random.next_triangular(0.0, PUSH_SPREAD),
                 0.0,
-                triangle(&mut rng, PUSH_SPREAD),
+                random.next_triangular(0.0, PUSH_SPREAD),
             );
             other_horse.get_entity().add_velocity(push);
             world.spawn_entity(other_horse);
@@ -81,10 +80,6 @@ impl Goal for SkeletonTrapGoal {
     fn controls(&self) -> Controls {
         Controls::empty()
     }
-}
-
-fn triangle(rng: &mut impl rand::Rng, spread: f64) -> f64 {
-    spread * (rng.random::<f64>() - rng.random::<f64>())
 }
 
 fn create_horse(world: &Arc<World>, pos: Vector3<f64>) -> Arc<dyn EntityBase> {
@@ -132,8 +127,11 @@ fn create_skeleton(
 fn enchant(skeleton: &dyn Mob, slot: &EquipmentSlot, difficulty: &RegionalDifficulty) {
     let mut stack = equipped(skeleton, slot);
     stack.remove_data_component(DataComponent::Enchantments);
-    EnchantmentProvider::MOB_SPAWN_EQUIPMENT
-        .apply_to_stack(&mut stack, difficulty.special_multiplier);
+    EnchantmentProvider::MOB_SPAWN_EQUIPMENT.apply_to_stack(
+        &mut stack,
+        difficulty.special_multiplier,
+        skeleton.get_random(),
+    );
     skeleton.get_mob_entity().set_item_slot(slot, stack);
 }
 

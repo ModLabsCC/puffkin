@@ -9,11 +9,13 @@ use puffkin_util::math::{
     boundingbox::{BoundingBox, EntityDimensions},
     position::BlockPos,
     vector3::Vector3,
+    wrap_degrees,
 };
-use rand::RngExt;
-use uuid::Uuid;
 
-use crate::entity::{Entity, EntityBase, mob::Mob};
+use crate::entity::{
+    Entity, EntityBase,
+    mob::{Mob, spawn::EntitySpawnReason},
+};
 use crate::world::World;
 
 #[derive(Clone, Copy)]
@@ -61,6 +63,7 @@ impl SpawnStrategy {
 pub fn try_spawn_mob<T: Mob + 'static>(
     entity_type: &'static EntityType,
     create: fn(Entity) -> Arc<T>,
+    reason: EntitySpawnReason,
     world: &Arc<World>,
     start: &BlockPos,
     spawn_attempts: i32,
@@ -69,14 +72,10 @@ pub fn try_spawn_mob<T: Mob + 'static>(
     strategy: SpawnStrategy,
     check_collisions: bool,
 ) -> Option<Arc<T>> {
+    let random = world.random();
     for _ in 0..spawn_attempts {
-        let (dx, dz) = {
-            let mut random = rand::rng();
-            (
-                random.random_range(-spawn_range_xz..=spawn_range_xz),
-                random.random_range(-spawn_range_xz..=spawn_range_xz),
-            )
-        };
+        let dx = random.next_inbetween_i32(-spawn_range_xz, spawn_range_xz);
+        let dz = random.next_inbetween_i32(-spawn_range_xz, spawn_range_xz);
         let search_pos = start.add(dx, spawn_range_y, dz);
         let in_border = world
             .worldborder
@@ -110,12 +109,11 @@ pub fn try_spawn_mob<T: Mob + 'static>(
             }
         }
 
-        let mob = create(Entity::from_uuid(
-            Uuid::new_v4(),
-            world.clone(),
-            position,
-            entity_type,
-        ));
+        let mob = create(Entity::new(world.clone(), position, entity_type));
+        let entity = mob.get_entity();
+        entity.set_rotation(wrap_degrees(random.next_f32() * 360.0), 0.0);
+        entity.body_yaw.store(entity.yaw.load());
+        mob.finalize_spawn(world, reason, None);
         if check_collisions
             && !world.no_entity_collision(Some(mob.as_ref()), mob.get_entity().bounding_box.load())
         {
@@ -124,9 +122,11 @@ pub fn try_spawn_mob<T: Mob + 'static>(
         if !mob.check_spawn_obstruction(world.as_ref()) {
             continue;
         }
-        return world
-            .spawn_entity(mob.clone() as Arc<dyn EntityBase>)
-            .then_some(mob);
+        if !world.spawn_entity(mob.clone() as Arc<dyn EntityBase>) {
+            return None;
+        }
+        mob.play_ambient_sound();
+        return Some(mob);
     }
 
     None

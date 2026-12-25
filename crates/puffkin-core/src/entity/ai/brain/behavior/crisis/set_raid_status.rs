@@ -1,5 +1,4 @@
 use puffkin_data::environment_attribute::Activity;
-use rand::RngExt;
 
 use super::super::OneShot;
 use crate::world::raid::Raid;
@@ -17,7 +16,7 @@ fn is_between_waves(raid: &Raid) -> bool {
 #[must_use]
 pub fn create() -> OneShot {
     OneShot::new("SetRaidStatus", Vec::new(), |tick| {
-        if tick.mob.get_random().random_range(0..20) != 0 {
+        if tick.world.random().next_bounded_i32(20) != 0 {
             return false;
         }
         let pos = tick.mob.get_entity().block_pos.load();

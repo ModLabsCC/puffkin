@@ -12,7 +12,6 @@ use puffkin_util::{
     GameMode,
     math::{position::BlockPos, wrap_degrees},
 };
-use rand::RngExt;
 use uuid::Uuid;
 
 use crate::{
@@ -70,7 +69,7 @@ impl NetherPortalBlock {
             Uuid::new_v4(),
         );
         let entity = mob.get_entity();
-        let yaw = wrap_degrees(rand::random::<f32>() * 360.0);
+        let yaw = wrap_degrees(world.random().next_f32() * 360.0);
         entity.set_rotation(yaw, 0.0);
         entity.body_yaw.store(yaw);
         finalize_spawn(&mob, world, EntitySpawnReason::Structure, None);
@@ -122,8 +121,8 @@ impl BlockBehaviour for NetherPortalBlock {
             return;
         }
 
-        let difficulty_id = args.world.level_info.load().difficulty as u32;
-        if rand::rng().random_range(0..2000) >= difficulty_id
+        let difficulty_id = args.world.level_info.load().difficulty as i32;
+        if args.world.random().next_bounded_i32(2000) >= difficulty_id
             || !any_player_close_enough_for_spawning(args.world, args.position)
         {
             return;

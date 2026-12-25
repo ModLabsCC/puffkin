@@ -1,8 +1,8 @@
 /* This file is generated. Do not edit manually. */
+use crate::data_component_impl::EnchantableImpl;
 use crate::enchantment::Enchantment;
-use crate::item::Item;
 use crate::item_stack::ItemStack;
-use rand::RngExt;
+use puffkin_util::random::RandomSource;
 #[derive(Clone, Copy, PartialEq)]
 pub enum EnchantmentProviderKind {
     Single {
@@ -216,105 +216,58 @@ impl EnchantmentProvider {
             "minecraft:raid/vindicator_post_wave_5",
         ]
     }
-    #[doc = r" Evaluates the provider for the given item and difficulty multiplier, returning"]
-    #[doc = r" the selected enchantments and their levels."]
+    #[doc = r" Vanilla `EnchantmentProvider.enchant`: the enchantments for `stack` and their levels."]
     #[must_use]
     pub fn select_enchantments(
         &self,
-        item: &'static Item,
+        stack: &ItemStack,
         special_multiplier: f32,
+        random: &RandomSource,
     ) -> Vec<(&'static Enchantment, i32)> {
-        match &self.kind {
+        let (enchantments, cost) = match &self.kind {
             EnchantmentProviderKind::Single { enchantment, level } => {
-                vec![(*enchantment, *level)]
+                return vec![(*enchantment, *level)];
             }
             EnchantmentProviderKind::ByCostWithDifficulty {
                 enchantments,
                 min_cost,
                 max_cost_span,
             } => {
-                let cost = *min_cost + (special_multiplier * *max_cost_span as f32).round() as i32;
-                Self::select_by_cost(item, &Enchantment::members(*enchantments), cost)
+                let span = (special_multiplier * *max_cost_span as f32) as i32;
+                (
+                    *enchantments,
+                    random.next_inbetween_i32(*min_cost, *min_cost + span),
+                )
             }
-            EnchantmentProviderKind::ByCost { enchantments, cost } => {
-                Self::select_by_cost(item, &Enchantment::members(*enchantments), *cost)
-            }
-        }
+            EnchantmentProviderKind::ByCost { enchantments, cost } => (*enchantments, *cost),
+        };
+        let Some(enchantable) = stack.get_data_component::<EnchantableImpl>() else {
+            return Vec::new();
+        };
+        Enchantment::select(
+            &mut &*random,
+            stack.item,
+            enchantable.value,
+            cost,
+            &Enchantment::members(enchantments),
+        )
     }
     #[doc = r" Evaluates and applies the enchantments directly to an `ItemStack`."]
-    pub fn apply_to_stack(&self, stack: &mut ItemStack, special_multiplier: f32) {
-        let enchantments = self.select_enchantments(stack.item, special_multiplier);
-        for (enchantment, level) in enchantments {
+    pub fn apply_to_stack(
+        &self,
+        stack: &mut ItemStack,
+        special_multiplier: f32,
+        random: &RandomSource,
+    ) {
+        for (enchantment, level) in self.select_enchantments(stack, special_multiplier, random) {
             stack.enchant(enchantment, level);
         }
-    }
-    #[doc = r" Selects enchantments by cost with conflict resolution, after vanilla"]
-    #[doc = r" `EnchantmentHelper.selectEnchantment`."]
-    #[must_use]
-    pub fn select_by_cost(
-        item: &'static Item,
-        possible_enchantments: &[&'static Enchantment],
-        initial_cost: i32,
-    ) -> Vec<(&'static Enchantment, i32)> {
-        let candidates: Vec<&'static Enchantment> = possible_enchantments
-            .iter()
-            .copied()
-            .filter(|e| e.is_primary_item(item))
-            .collect();
-        if candidates.is_empty() || initial_cost <= 0 {
-            return Vec::new();
-        }
-        let mut cost = initial_cost;
-        let mut applied: Vec<(&'static Enchantment, i32)> = Vec::new();
-        let mut rng = rand::rng();
-        loop {
-            let available: Vec<&'static Enchantment> = candidates
-                .iter()
-                .copied()
-                .filter(|cand| {
-                    !applied.iter().any(|(app, _)| app.id == cand.id)
-                        && applied.iter().all(|(app, _)| cand.are_compatible(app))
-                })
-                .collect();
-            if available.is_empty() {
-                break;
-            }
-            let total_weight: f32 = available.iter().map(|e| e.weight as f32).sum();
-            if total_weight <= 0.0 {
-                break;
-            }
-            let mut roll = rng.random_range(0.0..total_weight);
-            let mut selected: Option<&'static Enchantment> = None;
-            for e in &available {
-                roll -= e.weight as f32;
-                if roll <= 0.0 {
-                    selected = Some(e);
-                    break;
-                }
-            }
-            let Some(&fallback) = available.last() else {
-                break;
-            };
-            let selected = selected.unwrap_or(fallback);
-            let mut level = 1;
-            for lvl in (1..=selected.max_level).rev() {
-                if cost >= selected.min_cost.calculate(lvl) {
-                    level = lvl;
-                    break;
-                }
-            }
-            applied.push((selected, level.clamp(1, selected.max_level)));
-            cost /= 2;
-            if cost < 1 {
-                break;
-            }
-        }
-        applied
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::item::Item;
     #[test]
     fn all_providers_count() {
         assert!(EnchantmentProvider::ALL.len() >= 7);
@@ -350,8 +303,12 @@ mod tests {
     }
     #[test]
     fn single_enchantment_provider() {
-        let encs =
-            EnchantmentProvider::ENDERMAN_LOOT_DROP.select_enchantments(&Item::DIAMOND_SWORD, 0.0);
+        let stack = ItemStack::new(1, &Item::DIAMOND_SWORD);
+        let encs = EnchantmentProvider::ENDERMAN_LOOT_DROP.select_enchantments(
+            &stack,
+            0.0,
+            &RandomSource::default(),
+        );
         assert_eq!(encs.len(), 1);
         assert_eq!(encs[0].0.registry_key, "silk_touch");
         assert_eq!(encs[0].1, 1);
@@ -359,7 +316,11 @@ mod tests {
     #[test]
     fn mob_spawn_equipment_application() {
         let mut stack = ItemStack::new(1, &Item::DIAMOND_SWORD);
-        EnchantmentProvider::MOB_SPAWN_EQUIPMENT.apply_to_stack(&mut stack, 1.0);
+        EnchantmentProvider::MOB_SPAWN_EQUIPMENT.apply_to_stack(
+            &mut stack,
+            1.0,
+            &RandomSource::default(),
+        );
         assert!(stack.has_enchantments());
     }
 }

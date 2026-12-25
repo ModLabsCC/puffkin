@@ -6,7 +6,7 @@ use puffkin_data::{
 };
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
-use puffkin_util::random::{RandomGenerator, xoroshiro128::Xoroshiro};
+use puffkin_util::random::RandomGenerator;
 use puffkin_world::world::BlockFlags;
 
 use crate::block::blocks::plant::PlantBlockBase;
@@ -62,7 +62,7 @@ impl SaplingBlock {
         let Some(grower) = TreeGrower::for_block(block) else {
             return;
         };
-        let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(rand::random::<u64>()));
+        let mut random = RandomGenerator::Shared(world.random().clone());
         grower.grow_tree(world, pos, block, state_id, &mut random);
     }
 }
@@ -86,7 +86,7 @@ impl BlockBehaviour for SaplingBlock {
 
     fn random_tick(&self, args: RandomTickArgs<'_>) {
         if args.world.get_max_local_raw_brightness(&args.position.up()) >= 9
-            && rand::random_range(0..7) == 0
+            && args.world.random().next_bounded_i32(7) == 0
         {
             let state_id = args.world.get_block_state_id(args.position);
             Self::advance_tree(args.world, args.position, args.block, state_id, false);
@@ -97,7 +97,7 @@ impl BlockBehaviour for SaplingBlock {
         let Some(grower) = TreeGrower::for_block(args.block) else {
             return false;
         };
-        let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(rand::random::<u64>()));
+        let mut random = RandomGenerator::Shared(args.world.random().clone());
         grower.can_grow(args.world, args.position, args.block, &mut random)
             && args
                 .world
@@ -107,8 +107,8 @@ impl BlockBehaviour for SaplingBlock {
                 )
     }
 
-    fn is_bonemeal_success(&self, _args: BonemealArgs<'_>) -> bool {
-        rand::random::<f32>() < 0.45
+    fn is_bonemeal_success(&self, args: BonemealArgs<'_>) -> bool {
+        f64::from(args.world.random().next_f32()) < 0.45
     }
 
     fn perform_bonemeal(&self, args: BonemealArgs<'_>) {

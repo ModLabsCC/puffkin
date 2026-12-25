@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crossbeam::atomic::AtomicCell;
@@ -5,13 +6,15 @@ use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_world::chunk::ChunkHeightmapType;
 
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::ai::goal::{Controls, Goal};
-use crate::entity::ai::pathfinder::NavigatorGoal;
 use crate::entity::mob::Mob;
-use crate::entity::mob::raider::create_ominous_banner;
+use crate::entity::mob::raider::{Raider, create_ominous_banner};
 use crate::entity::mob::spawn::EntitySpawnReason;
+use crate::entity::{EntityBase, y_rot};
+use crate::world::World;
 
 pub struct PatrolData {
     pub patrol_target: AtomicCell<Option<BlockPos>>,
@@ -71,13 +74,14 @@ pub trait PatrollingMonster: Mob {
     }
 
     fn can_join_patrol(&self) -> bool {
-        true
+        !self.as_raider().is_some_and(Raider::has_active_raid)
     }
 
     fn find_patrol_target(&self) {
         let block_pos = self.get_mob_entity().living_entity.entity.block_pos.load();
-        let dx: i32 = rand::random::<i32>().rem_euclid(1000) - 500;
-        let dz: i32 = rand::random::<i32>().rem_euclid(1000) - 500;
+        let random = self.get_random();
+        let dx = -500 + random.next_bounded_i32(1000);
+        let dz = -500 + random.next_bounded_i32(1000);
         let target = BlockPos(Vector3::new(
             block_pos.0.x + dx,
             block_pos.0.y,
@@ -90,10 +94,12 @@ pub trait PatrollingMonster: Mob {
         if !matches!(
             reason,
             EntitySpawnReason::Patrol | EntitySpawnReason::Event | EntitySpawnReason::Structure
-        ) && self.can_be_leader()
-            && rand::random::<f32>() < 0.06
+        ) && self.get_entity().world.load().random().next_f32() < 0.06
+            && self.can_be_leader()
         {
-            self.set_patrol_leader(true);
+            self.get_patrol_data()
+                .patrol_leader
+                .store(true, Ordering::Relaxed);
         }
 
         if self.is_patrol_leader() {
@@ -137,6 +143,9 @@ pub trait PatrollingMonster: Mob {
     }
 }
 
+const NAVIGATION_FAILED_COOLDOWN: i64 = 200;
+const PATROL_TARGET_REACHED_DISTANCE: f64 = 10.0;
+
 pub struct LongDistancePatrolGoal {
     speed_modifier: f64,
     leader_speed_modifier: f64,
@@ -152,6 +161,46 @@ impl LongDistancePatrolGoal {
             cooldown_until: -1,
         }
     }
+
+    fn move_randomly(&self, mob: &dyn Mob) {
+        let entity = mob.get_entity();
+        let block_pos = entity.block_pos.load();
+        let random = mob.get_random();
+        let x = block_pos.0.x - 8 + random.next_bounded_i32(16);
+        let z = block_pos.0.z - 8 + random.next_bounded_i32(16);
+        let target = surface_pos(&entity.world.load(), BlockPos::new(x, block_pos.0.y, z));
+        move_to(mob, target.0.to_f64(), self.speed_modifier);
+    }
+}
+
+/// Vanilla `LevelReader.getHeightmapPos` on `MOTION_BLOCKING_NO_LEAVES`.
+fn surface_pos(world: &World, pos: BlockPos) -> BlockPos {
+    let height =
+        world.get_heightmap_height(ChunkHeightmapType::MotionBlockingNoLeaves, pos.0.x, pos.0.z);
+    BlockPos::new(pos.0.x, height + 1, pos.0.z)
+}
+
+/// Vanilla `PathNavigation.moveTo(double, double, double, double)`.
+pub(super) fn move_to(mob: &dyn Mob, target: Vector3<f64>, speed: f64) -> bool {
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let mut navigator = steered.navigator();
+    let path = navigator.create_path(living, target, 1);
+    navigator.move_to_path(path, speed, living)
+}
+
+fn find_patrol_companions(mob: &dyn Mob) -> Vec<Arc<dyn EntityBase>> {
+    let entity = mob.get_entity();
+    let bounds = entity.bounding_box.load().expand(16.0, 16.0, 16.0);
+    let mut companions = entity.world.load().get_entities_at_box(&bounds);
+    companions.retain(|companion| {
+        companion.get_entity().entity_id != entity.entity_id
+            && companion
+                .get_mob()
+                .and_then(Mob::as_patrolling_monster)
+                .is_some_and(PatrollingMonster::can_join_patrol)
+    });
+    companions
 }
 
 fn in_non_stopped_raid(mob: &dyn Mob) -> bool {
@@ -178,13 +227,7 @@ impl Goal for LongDistancePatrolGoal {
         if in_non_stopped_raid(mob) {
             return false;
         }
-        let world = mob.get_entity().world.load();
-        let game_time = world
-            .level_time
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .query_daytime();
-        let is_on_cooldown = game_time < self.cooldown_until;
+        let is_on_cooldown = mob.get_entity().world.load().get_world_age() < self.cooldown_until;
 
         let target = mob.get_mob_entity().get_target().clone();
         patrol.is_patrolling() && target.is_none() && patrol.has_patrol_target() && !is_on_cooldown
@@ -209,46 +252,50 @@ impl Goal for LongDistancePatrolGoal {
         let Some(patrol) = mob.as_patrolling_monster() else {
             return;
         };
+        if !mob.is_navigator_idle() {
+            return;
+        }
         let is_leader = patrol.is_patrol_leader();
-        let entity = mob.get_entity();
-        let pos = entity.pos.load();
-
+        let companions = find_patrol_companions(mob);
+        if patrol.is_patrolling() && companions.is_empty() {
+            patrol.set_patrolling(false);
+            return;
+        }
         let Some(patrol_target) = patrol.get_patrol_target() else {
             return;
         };
 
-        let dist_sq = pos.squared_distance_to_vec(&patrol_target.to_f64());
-        if is_leader && dist_sq < 100.0 {
+        let entity = mob.get_entity();
+        let pos = entity.pos.load();
+        if is_leader
+            && pos.squared_distance_to_vec(&patrol_target.to_centered_f64())
+                < PATROL_TARGET_REACHED_DISTANCE * PATROL_TARGET_REACHED_DISTANCE
+        {
             patrol.find_patrol_target();
-            if let Some(new_target) = patrol.get_patrol_target() {
-                let bb = entity.bounding_box.load().expand(16.0, 16.0, 16.0);
-                for cand in entity.world.load().get_entities_at_box(&bb) {
-                    if cand.get_entity().entity_id == entity.entity_id {
-                        continue;
-                    }
-                    if let Some(other_mob) = cand.get_mob()
-                        && let Some(companion) = other_mob.as_patrolling_monster()
-                        && companion.can_join_patrol()
-                        && companion.is_patrolling()
-                        && !companion.is_patrol_leader()
-                    {
-                        companion.set_patrol_target(new_target);
-                    }
+            return;
+        }
+
+        let target = patrol_target.to_f64();
+        let target = y_rot(pos - target, 90.0) * 0.4 + target;
+        let world = entity.world.load();
+        let path_target = surface_pos(
+            &world,
+            BlockPos::floored_v((target - pos).normalize() * 10.0 + pos),
+        );
+        let speed = if is_leader {
+            self.leader_speed_modifier
+        } else {
+            self.speed_modifier
+        };
+        if !move_to(mob, path_target.0.to_f64(), speed) {
+            self.move_randomly(mob);
+            self.cooldown_until = world.get_world_age() + NAVIGATION_FAILED_COOLDOWN;
+        } else if is_leader {
+            for companion in &companions {
+                if let Some(companion) = companion.get_mob().and_then(Mob::as_patrolling_monster) {
+                    companion.set_patrol_target(path_target);
                 }
             }
-        } else {
-            let speed = if is_leader {
-                self.leader_speed_modifier
-            } else {
-                self.speed_modifier
-            };
-            let steered = mob.get_mob_entity().steered();
-            let mut nav = steered.navigator();
-            nav.set_progress(NavigatorGoal {
-                current_progress: pos,
-                destination: patrol_target.to_f64(),
-                speed,
-            });
         }
     }
 }

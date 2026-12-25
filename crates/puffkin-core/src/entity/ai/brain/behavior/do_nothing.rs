@@ -1,5 +1,3 @@
-use rand::RngExt;
-
 use super::super::BrainTick;
 use super::super::memory::MemoryModuleId;
 use super::{BehaviorControl, Status};
@@ -36,9 +34,9 @@ impl BehaviorControl for DoNothing {
         self.status = Status::Running;
         let duration = self.min_duration
             + tick
-                .mob
-                .get_random()
-                .random_range(0..(self.max_duration + 1 - self.min_duration).max(1));
+                .world
+                .random()
+                .next_bounded_i32((self.max_duration + 1 - self.min_duration).max(1));
         self.end_timestamp = tick.time + i64::from(duration);
         true
     }

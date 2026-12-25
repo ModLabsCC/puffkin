@@ -25,10 +25,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{self, clamped_map, wrap_degrees_90};
-use puffkin_util::random::xoroshiro128::Xoroshiro;
-use puffkin_util::random::{RandomGenerator, get_seed};
 use puffkin_util::text::TextComponent;
-use rand::RngExt;
 
 use crate::block::blocks::redstone::block_receives_redstone_power;
 use crate::enchantment::effects::EnchantmentEntityEffectExt;
@@ -545,7 +542,7 @@ impl SulfurCubeEntity {
         }
 
         let fuse = if imminent {
-            TNTEntity::random_short_fuse(explosion.fuse as u32) as i32
+            TNTEntity::random_short_fuse(explosion.fuse as u32, self.get_random()) as i32
         } else {
             explosion.fuse
         };
@@ -603,13 +600,12 @@ impl SulfurCubeEntity {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .contact_damages
             .clone();
-        let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(get_seed()));
         for damage in contact_damages {
             let attacker: Option<&dyn EntityBase> =
                 (damage.attribute_to_source || target.get_player().is_some()).then_some(self);
             target.damage_with_context(
                 target,
-                damage.amount.get(&mut random),
+                damage.amount.get(&mut self.get_random()),
                 *damage.damage_type,
                 None,
                 attacker,
@@ -1210,14 +1206,14 @@ impl Mob for SulfurCubeEntity {
 
         self.prime_time(false);
         let sound_pos = self.get_entity().block_pos.load().to_centered_f64();
-        let mut rng = rand::rng();
+        let random = world.random();
         if item.id == Item::FLINT_AND_STEEL.id {
             world.play_sound_fine(
                 Sound::ItemFlintandsteelUse,
                 SoundCategory::Players,
                 &sound_pos,
                 1.0,
-                rng.random::<f32>().mul_add(0.4, 0.8),
+                random.next_f32() * 0.4 + 0.8,
             );
             let _ = player.damage_item_stack(item_stack, 1);
         } else {
@@ -1226,7 +1222,7 @@ impl Mob for SulfurCubeEntity {
                 SoundCategory::Blocks,
                 &sound_pos,
                 1.0,
-                (rng.random::<f32>() - rng.random::<f32>()).mul_add(0.2, 1.0),
+                (random.next_f32() - random.next_f32()) * 0.2 + 1.0,
             );
             item_stack.decrement_unless_creative(player.gamemode.load(), 1);
         }
@@ -1265,7 +1261,7 @@ impl Mob for SulfurCubeEntity {
         if AgeableMob::is_baby(self) {
             0
         } else {
-            1 + self.get_random().random_range(0..2u32)
+            1 + self.get_random().next_bounded_i32(2) as u32
         }
     }
 

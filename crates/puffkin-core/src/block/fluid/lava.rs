@@ -8,7 +8,7 @@ use crate::{
     },
     world::World,
 };
-use puffkin_data::fluid::FlowingFluidProperties;
+use puffkin_data::fluid::{Falling, FlowingFluidProperties};
 use puffkin_data::{
     Block, BlockDirection, BlockState,
     fluid::Fluid,
@@ -173,15 +173,16 @@ impl FluidBehaviour for FlowingLava {
             return;
         }
 
-        let passes = rand::random_range(0..3);
+        let random = world.random();
+        let passes = random.next_bounded_i32(3);
         if passes > 0 {
             let mut test_pos = *block_pos;
 
             for _ in 0..passes {
                 test_pos = test_pos.offset(Vector3::new(
-                    rand::random_range(-1..=1),
+                    random.next_bounded_i32(3) - 1,
                     1,
-                    rand::random_range(-1..=1),
+                    random.next_bounded_i32(3) - 1,
                 ));
 
                 let Some(state_id) = world.get_block_state_id_if_loaded(&test_pos) else {
@@ -201,9 +202,9 @@ impl FluidBehaviour for FlowingLava {
         } else {
             for _ in 0..3 {
                 let test_pos = block_pos.offset(Vector3::new(
-                    rand::random_range(-1..=1),
+                    random.next_bounded_i32(3) - 1,
                     0,
-                    rand::random_range(-1..=1),
+                    random.next_bounded_i32(3) - 1,
                 ));
 
                 let Some(test_state) = world.get_block_state_if_loaded(&test_pos) else {
@@ -231,6 +232,22 @@ impl FlowingFluid for FlowingLava {
     /// Determines if lava can convert to source blocks based on game rules.
     fn can_convert_to_source(&self, world: &Arc<World>) -> bool {
         world.level_info.load().game_rules.lava_source_conversion
+    }
+
+    fn roll_spread_delay(
+        &self,
+        world: &World,
+        pos: &BlockPos,
+        old_props: FlowingFluidProperties,
+        new_props: FlowingFluidProperties,
+    ) {
+        if old_props.falling == Falling::False
+            && new_props.falling == Falling::False
+            && new_props.level.to_index() > old_props.level.to_index()
+            && !self.has_fluid_at(self.fluid(), world.get_block_state_id(&pos.up()))
+        {
+            world.random().skip(1);
+        }
     }
 
     fn before_destroying_block(&self, world: &Arc<World>, pos: &BlockPos) {

@@ -46,7 +46,6 @@ pub fn create(radius: i32, speed_modifier: f32, close_enough_dist: i32) -> OneSh
                     Occupancy::Any,
                 )
             };
-            let mut random = tick.mob.get_random();
             let pos = closest
                 .filter(|pos| closer_to_center_than(*pos, body_pos, close_enough_dist))
                 .or_else(|| {
@@ -61,7 +60,7 @@ pub fn create(radius: i32, speed_modifier: f32, close_enough_dist: i32) -> OneSh
                         Occupancy::Any,
                         body_block_pos,
                         radius,
-                        &mut random,
+                        tick.mob.get_random(),
                     )
                 })
                 .or_else(|| tick.state.get(types::HOME).map(|home| home.pos));

@@ -19,7 +19,6 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use rand::RngExt;
 
 use crate::entity::custom_sound::CustomSound;
 use crate::entity::item::ItemEntity;
@@ -205,8 +204,8 @@ impl CatEntity {
         if (self.is_lying() || self.is_relax_state_one())
             && self.get_entity().tick_count.load(Ordering::Relaxed) % LIE_DOWN_PURR_INTERVAL == 0
         {
-            let mut random = self.get_random();
-            let volume = 0.6 + 0.4 * (random.random::<f32>() - random.random::<f32>());
+            let random = self.get_random();
+            let volume = 0.6 + 0.4 * (random.next_f32() - random.next_f32());
             self.play_entity_sound(
                 self.get_sound_variant()
                     .purr_sound(self.mob_entity.living_entity.is_baby()),
@@ -219,7 +218,7 @@ impl CatEntity {
     fn try_to_tame(&self, player: &Arc<Player>) {
         let entity = self.get_entity();
         let world = entity.world.load();
-        if self.get_random().random_range(0..3) == 0 && self.approve_taming(player) {
+        if self.get_random().next_bounded_i32(3) == 0 && self.approve_taming(player) {
             TamableAnimal::tame(self, player.gameprofile.id);
             self.set_ordered_to_sit(true);
             world.send_entity_status(
@@ -272,7 +271,7 @@ impl CatEntity {
         if entries.is_empty() {
             return None;
         }
-        Some(entries[self.get_random().random_range(0..entries.len())].0)
+        Some(entries[world.random().next_index(entries.len())].0)
     }
 }
 
@@ -329,7 +328,7 @@ impl Animal for CatEntity {
             &EntityType::CAT,
         ));
         if let Some(partner) = partner.cast_any().downcast_ref::<Self>() {
-            if self.get_random().random::<bool>() {
+            if self.get_random().next_bool() {
                 baby.set_variant(self.variant.load(Ordering::Relaxed));
             } else {
                 baby.set_variant(partner.variant.load(Ordering::Relaxed));
@@ -373,9 +372,7 @@ impl Mob for CatEntity {
             self.set_variant(variant.id());
         }
         let sound_variants = CatSoundVariant::ALL;
-        self.set_sound_variant(
-            sound_variants[self.get_random().random_range(0..sound_variants.len())],
-        );
+        self.set_sound_variant(sound_variants[world.random().next_index(sound_variants.len())]);
         group_data
     }
 
@@ -405,7 +402,7 @@ impl Mob for CatEntity {
         Some(if self.is_tame() {
             if self.mob_entity.is_in_love() {
                 sound_variant.purr_sound(is_baby)
-            } else if self.get_random().random_range(0..4) == 0 {
+            } else if self.get_random().next_bounded_i32(4) == 0 {
                 sound_variant.purreow_sound(is_baby)
             } else {
                 sound_variant.ambient_sound(is_baby)
@@ -419,7 +416,7 @@ impl Mob for CatEntity {
         AMBIENT_SOUND_INTERVAL
     }
 
-    fn mob_tick(&self, _caller: &dyn EntityBase) {
+    fn post_tick(&self) {
         if !self.is_tame()
             && self.get_entity().tick_count.load(Ordering::Relaxed) % BEG_FOR_FOOD_INTERVAL == 0
             && self.mob_entity.goals_selector.is_running::<CatTemptGoal>()
@@ -705,22 +702,21 @@ impl CatRelaxOnOwnerGoal {
     fn give_morning_gift(cat: &CatEntity) {
         let entity = cat.get_entity();
         let world = entity.world.load_full();
-        let mut rng = cat.get_random();
+        let random = cat.get_random();
         let origin = entity.get_leash_holder().map_or_else(
             || entity.block_pos.load(),
             |holder| holder.get_entity().block_pos.load(),
         );
         let target = Vector3::new(
-            f64::from(origin.0.x + rng.random_range(0..11) - 5),
-            f64::from(origin.0.y + rng.random_range(0..5) - 2),
-            f64::from(origin.0.z + rng.random_range(0..11) - 5),
+            f64::from(origin.0.x + random.next_bounded_i32(11) - 5),
+            f64::from(origin.0.y + random.next_bounded_i32(5) - 2),
+            f64::from(origin.0.z + random.next_bounded_i32(11) - 5),
         );
         cat.mob_entity
             .living_entity
             .random_teleport(cat, target, false, |block| {
                 block.has_tag(&tag::Block::MINECRAFT_CAT_DOES_NOT_TELEPORT_TO)
             });
-        drop(rng);
         let cat_pos = entity.block_pos.load();
         let body_yaw = entity.body_yaw.load().to_radians();
         drop_from_gift_loot_table(cat, CAT_MORNING_GIFT_LOOT_TABLE, |item_stack| {
@@ -814,7 +810,7 @@ impl Goal for CatRelaxOnOwnerGoal {
                 EnvironmentAttribute::GameplayCatWakingUpGiftChance,
                 &cat.get_entity().block_pos.load(),
             );
-            if cat.get_random().random::<f32>() < gift_chance {
+            if world.random().next_f32() < gift_chance {
                 Self::give_morning_gift(&cat);
             }
         }
@@ -904,12 +900,12 @@ impl Goal for CatTemptGoal {
 
     fn tick(&mut self, mob: &dyn Mob) {
         self.tempt_goal.tick(mob);
-        let mut random = mob.get_random();
+        let random = mob.get_random();
         if self.selected_player.is_none()
-            && random.random_range(0..self.get_tick_count(SELECT_PLAYER_TICKS)) == 0
+            && random.next_bounded_i32(self.get_tick_count(SELECT_PLAYER_TICKS)) == 0
         {
             self.selected_player = self.tempt_goal.target_player().map(|p| p.entity_id());
-        } else if random.random_range(0..self.get_tick_count(FORGET_PLAYER_TICKS)) == 0 {
+        } else if random.next_bounded_i32(self.get_tick_count(FORGET_PLAYER_TICKS)) == 0 {
             self.selected_player = None;
         }
     }

@@ -12,7 +12,7 @@ pub use client_move::{ClientMove, ClientMoveOutcome};
 
 use core::f32;
 use std::collections::{HashMap, VecDeque};
-use std::f64::consts::TAU;
+use std::f32::consts::TAU;
 use std::num::NonZero;
 use std::str::FromStr;
 use std::sync::atomic::{
@@ -363,7 +363,8 @@ use puffkin_protocol::java::server::play::{
 };
 use puffkin_util::identifier::Identifier;
 use puffkin_util::math::{
-    boundingbox::BoundingBox, experience, position::BlockPos, vector2::Vector2, vector3::Vector3,
+    boundingbox::BoundingBox, cos, experience, position::BlockPos, sin, vector2::Vector2,
+    vector3::Vector3,
 };
 use puffkin_util::permission::PermissionLvl;
 use puffkin_util::resource_location::ResourceLocation;
@@ -411,7 +412,7 @@ use super::combat::{
 };
 use super::hunger::HungerManager;
 use super::item::ItemEntity;
-use super::living::{LivingEntity, prevents_equipment_drop};
+use super::living::{EQUIPMENT_SLOTS, LivingEntity, prevents_equipment_drop};
 use super::mob::warden_spawn_tracker::WardenSpawnTracker;
 use super::{Entity, EntityBase, GearDamage, MoverType, NBTStorage, NBTStorageInit, RemovalReason};
 use puffkin_data::potion::Effect;
@@ -1138,7 +1139,7 @@ impl Player {
             hunger_manager: HungerManager::default(),
             current_block_destroy_stage: AtomicI32::new(-1),
             current_block_breaking_speed: AtomicU32::new(0),
-            enchantment_seed: AtomicI32::new(rand::random()),
+            enchantment_seed: AtomicI32::new(0),
             fall_fly_ticks: AtomicI32::new(0),
             open_container: AtomicCell::new(None),
             open_container_pos: AtomicCell::new(None),
@@ -2419,9 +2420,9 @@ impl Player {
         };
 
         let result = if allow_break {
-            stack.damage_item(amount)
+            stack.damage_item(amount, world.random())
         } else {
-            stack.damage_item_without_breaking(amount)
+            stack.damage_item_without_breaking(amount, world.random())
         };
         if result != DamageResult::Untouched {
             let vehicle_type = self
@@ -4361,8 +4362,8 @@ impl Player {
 
     /// Equipment slots with a glider that can still take damage, vanilla `canGlideUsing`
     fn glider_slots(&self) -> Vec<EquipmentSlot> {
-        std::iter::once(EquipmentSlot::MAIN_HAND)
-            .chain(self.inventory.equipment_slots.values().cloned())
+        EQUIPMENT_SLOTS
+            .into_iter()
             .filter(|slot| {
                 self.inventory
                     .equipment_slot_index(slot)
@@ -4471,11 +4472,10 @@ impl Player {
         }
         let ticks = self.fall_fly_ticks.fetch_add(1, Ordering::Relaxed) + 1;
         if ticks % 10 == 0 {
-            if ticks % 20 == 0 {
-                let slots = self.glider_slots();
-                if !slots.is_empty() {
-                    self.damage_item_in_slot(&slots[rand::random_range(0..slots.len())], 1);
-                }
+            if ticks % 20 == 0
+                && let Some(slot) = entity.random.choose(&self.glider_slots())
+            {
+                self.damage_item_in_slot(slot, 1);
             }
             self.world().emit_game_event(
                 puffkin_data::game_event::GameEvent::ElytraGlide.name(),
@@ -7608,7 +7608,6 @@ impl Player {
             crate::entity::player::advancement::trigger::AdvancementTrigger::PlayerKilled,
         );
         crate::entity::mob::neutral::tell_neutral_mobs_player_died(self, &self.world());
-        let block_pos = self.position().to_block_pos();
         // Vanilla `ServerPlayer` records the containing (floored) block
         // position on death for the recovery compass.
         *self
@@ -7621,7 +7620,7 @@ impl Player {
 
         self.kept_inventory.store(Some(keep_inventory));
         if !keep_inventory {
-            let (main_inv, equipment) = {
+            let (main_inv, mut equipment) = {
                 let inventory = self.inventory();
                 let mut main_inv = inventory
                     .main_inventory
@@ -7639,7 +7638,11 @@ impl Player {
                     std::mem::take(&mut equipment.equipment),
                 )
             };
-            for stack in main_inv.into_iter().chain(equipment.into_values()) {
+            let world = self.world();
+            let equipment = EQUIPMENT_SLOTS
+                .iter()
+                .filter_map(|slot| equipment.remove(slot));
+            for stack in main_inv.into_iter().chain(equipment) {
                 if stack.is_empty() || prevents_equipment_drop(&stack) {
                     continue;
                 }
@@ -7652,7 +7655,10 @@ impl Player {
                     statistics::CustomStatistic::Drop,
                     stack.item_count as i32,
                 );
-                self.world().drop_stack(&block_pos, stack);
+                let item = self.create_dropped_item(stack.clone(), true);
+                if world.fire_item_spawn_event(item.get_entity(), &stack) {
+                    world.spawn_entity(Arc::new(item));
+                }
             }
         }
 
@@ -7895,7 +7901,7 @@ impl Player {
 
     pub fn drop_item(&self, item_stack: ItemStack) {
         self.swing_for_drop();
-        self.spawn_dropped_item(Arc::new(self.create_dropped_item(item_stack)));
+        self.spawn_dropped_item(Arc::new(self.create_dropped_item(item_stack, false)));
     }
 
     /// Vanilla `LivingEntity.drop` always swings the main hand.
@@ -7917,10 +7923,22 @@ impl Player {
         self.world().spawn_entity(item);
     }
 
-    fn create_dropped_item(&self, item_stack: ItemStack) -> ItemEntity {
+    /// Vanilla `LivingEntity.createItemStackToDrop`.
+    fn create_dropped_item(&self, item_stack: ItemStack, randomly: bool) -> ItemEntity {
         let item_pos = self.living_entity.entity.pos.load()
             + Vector3::new(0.0, self.living_entity.entity.get_eye_height() - 0.3, 0.0);
         let entity = Entity::new(self.world(), item_pos, &EntityType::ITEM);
+        let random = &self.living_entity.entity.random;
+        if randomly {
+            let power = random.next_f32() * 0.5;
+            let direction = random.next_f32() * TAU;
+            let velocity = Vector3::new(
+                f64::from(-sin(direction) * power),
+                f64::from(0.2f32),
+                f64::from(cos(direction) * power),
+            );
+            return ItemEntity::new_with_velocity(entity, item_stack, velocity, 40);
+        }
 
         let pitch = f64::from(self.living_entity.entity.pitch.load()).to_radians();
         let yaw = f64::from(self.living_entity.entity.yaw.load()).to_radians();
@@ -7928,14 +7946,13 @@ impl Player {
         let pitch_cos = pitch.cos();
         let yaw_sin = yaw.sin();
         let yaw_cos = yaw.cos();
-        let horizontal_offset = rand::random::<f64>() * TAU;
-        let l = 0.02 * rand::random::<f64>();
+        let horizontal_offset = f64::from(random.next_f32() * TAU);
+        let l = f64::from(0.02 * random.next_f32());
 
         let velocity = Vector3::new(
-            (-yaw_sin * pitch_cos).mul_add(0.3, horizontal_offset.cos() * l),
-            (rand::random::<f64>() - rand::random::<f64>())
-                .mul_add(0.1, (-pitch_sin).mul_add(0.3, 0.1)),
-            (yaw_cos * pitch_cos).mul_add(0.3, horizontal_offset.sin() * l),
+            -yaw_sin * pitch_cos * 0.3 + horizontal_offset.cos() * l,
+            -pitch_sin * 0.3 + 0.1 + f64::from((random.next_f32() - random.next_f32()) * 0.1),
+            yaw_cos * pitch_cos * 0.3 + horizontal_offset.sin() * l,
         );
 
         // TODO: Merge stacks together
@@ -7943,7 +7960,7 @@ impl Player {
     }
 
     fn refund_beacon_payment(&self, mut payment: ItemStack) {
-        let item = self.create_dropped_item(payment.clone());
+        let item = self.create_dropped_item(payment.clone(), false);
         let world = self.world();
         if world.fire_item_spawn_event(item.get_entity(), &payment)
             && world.spawn_entity(Arc::new(item))
@@ -7973,7 +7990,7 @@ impl Player {
 
         let drop_amount = if drop_stack { item_stack.item_count } else { 1 };
         let dropped_stack = item_stack.copy_with_count(drop_amount);
-        let dropped = Arc::new(self.create_dropped_item(dropped_stack.clone()));
+        let dropped = Arc::new(self.create_dropped_item(dropped_stack.clone(), false));
 
         if let Some(server) = self.world().server.upgrade()
             && let Some(player_arc) = self.world().get_player_by_uuid(self.gameprofile.id)
@@ -8527,18 +8544,10 @@ impl Player {
         while xp > 0 {
             let mut candidates: Vec<(usize, EquipmentSlot, ItemStack)> = Vec::new();
 
-            let selected_slot = self.inventory.get_selected_slot() as usize;
-            let mut slot_pairs: Vec<(usize, EquipmentSlot)> = vec![
-                (selected_slot, EquipmentSlot::MAIN_HAND),
-                (PlayerInventory::OFF_HAND_SLOT, EquipmentSlot::OFF_HAND),
-            ];
-            for (slot_index, slot) in self.inventory.equipment_slots.iter() {
-                if slot.is_armor_slot() {
-                    slot_pairs.push((*slot_index, slot.clone()));
-                }
-            }
-
-            for (slot_index, equipment_slot) in slot_pairs {
+            for equipment_slot in EQUIPMENT_SLOTS {
+                let Some(slot_index) = self.inventory.equipment_slot_index(&equipment_slot) else {
+                    continue;
+                };
                 let stack = self.inventory.get_slot(slot_index);
                 if stack.get_damage() > 0
                     && stack.is_damageable()
@@ -8559,12 +8568,11 @@ impl Player {
                 return xp;
             }
 
-            let idx = puffkin_util::random::RandomImpl::next_bounded_i32(
-                &mut puffkin_util::random::xoroshiro128::Xoroshiro::from_seed(
-                    puffkin_util::random::get_seed(),
-                ),
-                candidates.len() as i32,
-            ) as usize;
+            let idx = self
+                .living_entity
+                .entity
+                .random
+                .next_index(candidates.len());
             let (slot_index, equipment_slot, mut stack) = candidates.swap_remove(idx);
 
             let to_repair =
@@ -10461,7 +10469,9 @@ impl EntityBase for Player {
         }
 
         self.enchantment_seed.store(
-            nbt.get_int("XpSeed").unwrap_or_else(rand::random),
+            nbt.get_int("XpSeed")
+                .filter(|seed| *seed != 0)
+                .unwrap_or_else(|| self.living_entity.entity.random.next_i32()),
             Ordering::Relaxed,
         );
 
@@ -11081,6 +11091,14 @@ impl InventoryPlayer for Player {
         self.enchantment_seed.store(seed, Ordering::Relaxed);
     }
 
+    fn next_random_i32(&self) -> i32 {
+        self.get_entity().random.next_i32()
+    }
+
+    fn level_random(&self) -> Arc<puffkin_util::random::RandomSource> {
+        self.world().random().clone()
+    }
+
     fn get_inventory(&self) -> Arc<PlayerInventory> {
         self.inventory.clone()
     }
@@ -11499,8 +11517,11 @@ impl InventoryPlayer for Player {
 
         if let Some(equip_sound) = stack
             .get_data_component::<EquippableImpl>()
+            .filter(|equippable| equippable.slot == slot)
             .and_then(|equippable| equippable.equip_sound.as_ref())
         {
+            // Vanilla takes the sound's seed from the wearer.
+            self.get_entity().random.skip(2);
             self.world()
                 .play_sound_event(equip_sound, SoundCategory::Players, &self.position());
         }
@@ -11602,7 +11623,7 @@ impl InventoryPlayer for Player {
             let state = world.get_block_state(&pos);
             let block = puffkin_data::Block::from_state_id(state.id);
             if block.has_tag(&puffkin_data::tag::Block::MINECRAFT_ANVIL) {
-                if !self.has_infinite_materials() && rand::random::<f32>() < 0.12 {
+                if !self.has_infinite_materials() && self.get_entity().random.next_f32() < 0.12 {
                     if let Some(new_state) =
                         crate::block::blocks::anvil::AnvilBlock::damage(state.id)
                     {
