@@ -14,10 +14,9 @@ use crate::world::World;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::{
-    AttackRangeImpl, AttributeModifiersImpl, EnchantmentsImpl, EquipmentSlot, KineticWeaponImpl,
-    Operation, PiercingWeaponImpl, WeaponImpl,
+    AttackRangeImpl, EnchantmentsImpl, EquipmentSlot, KineticWeaponImpl, PiercingWeaponImpl,
+    WeaponImpl,
 };
-use puffkin_data::effect::StatusEffect;
 use puffkin_data::entity::{EntityStatus, EntityType};
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
@@ -89,7 +88,9 @@ impl ItemBehaviour for SpearItem {
             return;
         }
 
-        let damage = Self::attack_damage(player, stack) as f32;
+        let damage = player
+            .living_entity
+            .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32;
         let mut hit_count = 0;
         for target in Self::targets_in_range(player, &server, stack) {
             if Self::stab_attack(
@@ -438,56 +439,6 @@ impl SpearItem {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 == Some(hand)
-    }
-
-    fn attack_damage(player: &Player, stack: &ItemStack) -> f64 {
-        let mut damage = Self::attribute_with_item_modifier(
-            player,
-            stack,
-            &Attributes::ATTACK_DAMAGE,
-            "minecraft:base_attack_damage",
-        );
-        if let Some(strength) = player.living_entity.get_effect(&StatusEffect::STRENGTH) {
-            damage += 3.0 * (f64::from(strength.amplifier) + 1.0);
-        }
-        if let Some(weakness) = player.living_entity.get_effect(&StatusEffect::WEAKNESS) {
-            damage -= 4.0 * (f64::from(weakness.amplifier) + 1.0);
-        }
-        damage.max(0.0)
-    }
-
-    fn attribute_with_item_modifier(
-        player: &Player,
-        stack: &ItemStack,
-        attribute: &Attributes,
-        modifier_id: &str,
-    ) -> f64 {
-        let living = &player.living_entity;
-        let value = living.get_attribute_value(attribute);
-        let already_applied = living
-            .attributes
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&attribute.id)
-            .is_some_and(|instance| {
-                instance
-                    .modifiers
-                    .iter()
-                    .any(|modifier| modifier.id == modifier_id)
-            });
-        if already_applied {
-            return value;
-        }
-        let Some(modifiers) = stack.get_data_component::<AttributeModifiersImpl>() else {
-            return value;
-        };
-        modifiers
-            .attribute_modifiers
-            .iter()
-            .filter(|modifier| {
-                modifier.id == modifier_id && modifier.operation == Operation::AddValue
-            })
-            .fold(value, |value, modifier| value + modifier.amount)
     }
 
     fn enchantment_damage(stack: &ItemStack, target: &Entity) -> f64 {
