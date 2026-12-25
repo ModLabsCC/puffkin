@@ -1,38 +1,20 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId};
+use puffkin_data::loaded_tags::HolderSet;
+use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId, fluid::Fluid};
 use puffkin_util::{
     math::{int_provider::IntProvider, position::BlockPos},
-    random::RandomGenerator,
+    random::{RandomGenerator, RandomImpl, legacy_rand::LegacyRand},
 };
 
-use crate::generation::feature::features::spring_feature::BlockWrapper;
 use crate::{
-    block::BlockStateCodec, generation::proto_chunk::GenerationCache, world::WorldPortalExt,
+    block::BlockStateCodec,
+    generation::{noise::perlin::DoublePerlinNoiseSampler, proto_chunk::GenerationCache},
+    world::WorldPortalExt,
 };
-use puffkin_util::random::RandomImpl;
-use std::cmp::Ordering;
 
-/// Minimal wrapper around the perlin sampler used for geode generation, to avoid exposing the entire noise module to this file.
-struct NormalNoise(crate::generation::noise::perlin::DoublePerlinNoiseSampler);
-
-impl NormalNoise {
-    fn create(rand: &mut RandomGenerator, first_octave: i32, amplitudes: &[f64]) -> Self {
-        Self(
-            crate::generation::noise::perlin::DoublePerlinNoiseSampler::new(
-                rand,
-                first_octave,
-                amplitudes,
-                false,
-            ),
-        )
-    }
-
-    #[inline]
-    fn get_value(&self, x: f64, y: f64, z: f64) -> f64 {
-        f64::from(self.0.sample(x, y, z))
-    }
-}
+/// `FluidState.isFull`
+const FULL_FLUID_LEVEL: i16 = 8;
 
 pub struct GeodeFeature {
     /* Block settings */
@@ -42,8 +24,8 @@ pub struct GeodeFeature {
     pub middle_layer_provider: crate::generation::block_state_provider::BlockStateProvider,
     pub outer_layer_provider: crate::generation::block_state_provider::BlockStateProvider,
     pub inner_placements: Vec<BlockStateCodec>,
-    pub cannot_replace: BlockWrapper,
-    pub invalid_blocks: BlockWrapper,
+    pub cannot_replace: HolderSet,
+    pub invalid_blocks: HolderSet,
     /* Layer settings */
     pub filling: f64,
     pub inner_layer: f64,
@@ -67,15 +49,23 @@ pub struct GeodeFeature {
 }
 
 impl GeodeFeature {
-    fn safe_set_block<T: GenerationCache>(
-        chunk: &mut T,
-        pos: BlockPos,
-        state: &'static BlockState,
-        can_replace: &dyn Fn(&BlockState) -> bool,
-    ) {
-        let existing = GenerationCache::get_block_state(chunk, &pos.0).to_state();
-        if can_replace(existing) {
+    fn safe_set_block<T: GenerationCache>(&self, chunk: &mut T, pos: BlockPos, state: &BlockState) {
+        let existing = GenerationCache::get_block_state(chunk, &pos.0).to_block_id();
+        if !self.cannot_replace.contains(existing.as_u16()) {
             chunk.set_block_state(&pos.0, state);
+        }
+    }
+
+    /// A crack opened next to a fluid, so the fluid has to flow into it.
+    fn schedule_adjacent_fluids<T: GenerationCache>(chunk: &mut T, pos: BlockPos) {
+        for direction in BlockDirection::all() {
+            let adjacent = pos.offset(direction.to_offset()).0;
+            let (fluid, _) = chunk.get_fluid_and_fluid_state(&adjacent);
+            if fluid.id != Fluid::EMPTY.id
+                && let Some(target) = chunk.get_chunk_mut(adjacent.x >> 4, adjacent.z >> 4)
+            {
+                target.schedule_fluid_tick(adjacent.x, adjacent.y, adjacent.z, fluid);
+            }
         }
     }
 
@@ -100,40 +90,12 @@ impl GeodeFeature {
     ) -> bool {
         let origin = pos;
         let num_points = self.distribution_points.get(random);
-        let noise = NormalNoise::create(random, -4, &[1.0]);
-
-        // Precompute sets of raw block ids for fast lookups
-        let mut invalid_raw_ids: HashSet<BlockId> = HashSet::new();
-        match &self.invalid_blocks {
-            BlockWrapper::Single(s) => {
-                if let Some(b) = Block::from_name(s.as_str()) {
-                    invalid_raw_ids.insert(b.id);
-                }
-            }
-            BlockWrapper::Multi(v) => {
-                for s in v {
-                    if let Some(b) = Block::from_name(s.as_str()) {
-                        invalid_raw_ids.insert(b.id);
-                    }
-                }
-            }
-        }
-
-        let mut cannot_replace_raw_ids: HashSet<BlockId> = HashSet::new();
-        match &self.cannot_replace {
-            BlockWrapper::Single(s) => {
-                if let Some(b) = Block::from_name(s.as_str()) {
-                    cannot_replace_raw_ids.insert(b.id);
-                }
-            }
-            BlockWrapper::Multi(v) => {
-                for s in v {
-                    if let Some(b) = Block::from_name(s.as_str()) {
-                        cannot_replace_raw_ids.insert(b.id);
-                    }
-                }
-            }
-        }
+        let noise = DoublePerlinNoiseSampler::new(
+            &mut LegacyRand::from_seed(chunk.get_center_chunk().world_seed),
+            -4,
+            &[1.0],
+            false,
+        );
 
         let mut points: Vec<(BlockPos, i32)> = Vec::with_capacity(num_points as usize);
         let mut crack_points: Vec<BlockPos> = Vec::new();
@@ -151,7 +113,7 @@ impl GeodeFeature {
                     0.0
                 })
             .sqrt();
-        let should_generate_crack = random.next_f32() < self.generate_crack_chance as f32;
+        let should_generate_crack = f64::from(random.next_f32()) < self.generate_crack_chance;
         let mut num_invalid_points = 0;
 
         // Sample distribution points; bail out early if too many fall into invalid blocks
@@ -160,12 +122,10 @@ impl GeodeFeature {
             let y = self.outer_wall_distance.get(random);
             let z = self.outer_wall_distance.get(random);
             let p = origin.add(x, y, z);
-            let raw = GenerationCache::get_block_state(chunk, &p.0);
-            let state = raw.to_state();
-
-            // Check against precomputed invalid raw ids
-            let raw_id = raw.to_block_id();
-            if state.is_air() || invalid_raw_ids.contains(&raw_id) {
+            let state = GenerationCache::get_block_state(chunk, &p.0);
+            if state.to_state().is_air()
+                || self.invalid_blocks.contains(state.to_block_id().as_u16())
+            {
                 num_invalid_points += 1;
                 if num_invalid_points > self.invalid_blocks_threshold {
                     return false;
@@ -204,12 +164,6 @@ impl GeodeFeature {
 
         let mut potential_crystal_placements: Vec<BlockPos> = Vec::new();
 
-        // Determine which blocks can be replaced
-        let can_replace_pred = |state: &BlockState| {
-            let block_id = state.id.to_block_id();
-            state.is_air() || !cannot_replace_raw_ids.contains(&block_id)
-        };
-
         let min = origin.add(
             self.min_gen_offset,
             self.min_gen_offset,
@@ -222,84 +176,57 @@ impl GeodeFeature {
         );
 
         for point_inside in BlockPos::iterate(min, max) {
-            let noise_offset = noise.get_value(
-                point_inside.0.x as f64,
-                point_inside.0.y as f64,
-                point_inside.0.z as f64,
-            ) * self.noise_multiplier;
-            let mut dist_sum_shell = 0.0;
-            let mut dist_sum_crack = 0.0;
-            for (pt, off) in &points {
-                let dx = (point_inside.0.x - pt.0.x) as f64;
-                let dy = (point_inside.0.y - pt.0.y) as f64;
-                let dz = (point_inside.0.z - pt.0.z) as f64;
-                let dist_sq = dx * dx + dy * dy + dz * dz;
-                dist_sum_shell += 1.0 / (dist_sq + (*off as f64)).sqrt() + noise_offset;
+            let noise_offset = f64::from(noise.sample(
+                f64::from(point_inside.0.x),
+                f64::from(point_inside.0.y),
+                f64::from(point_inside.0.z),
+            )) * self.noise_multiplier;
+            let inv_distance = |point: &BlockPos, offset: i32| {
+                let distance = point_inside.0.squared_distance_to_vec(&point.0) + offset;
+                1.0 / f64::from(distance).sqrt() + noise_offset
+            };
+            let dist_sum_shell: f64 = points
+                .iter()
+                .map(|(p, offset)| inv_distance(p, *offset))
+                .sum();
+            if dist_sum_shell < outer_crust {
+                continue;
             }
-            for pt in &crack_points {
-                let dx = (point_inside.0.x - pt.0.x) as f64;
-                let dy = (point_inside.0.y - pt.0.y) as f64;
-                let dz = (point_inside.0.z - pt.0.z) as f64;
-                let dist_sq = dx * dx + dy * dy + dz * dz;
-                dist_sum_crack +=
-                    1.0 / (dist_sq + self.crack_point_offset as f64).sqrt() + noise_offset;
-            }
-            if matches!(
-                dist_sum_shell.partial_cmp(&outer_crust),
-                Some(Ordering::Greater | Ordering::Equal)
-            ) {
-                if should_generate_crack
-                    && dist_sum_crack >= crack_size
-                    && dist_sum_shell < inner_air
+
+            let provider = if dist_sum_shell >= inner_air {
+                &self.filling_provider
+            } else if should_generate_crack
+                && crack_points
+                    .iter()
+                    .map(|p| inv_distance(p, self.crack_point_offset))
+                    .sum::<f64>()
+                    >= crack_size
+            {
+                self.safe_set_block(chunk, point_inside, BlockStateId::AIR.to_state());
+                Self::schedule_adjacent_fluids(chunk, point_inside);
+                continue;
+            } else if dist_sum_shell >= innermost_block_layer {
+                let use_alternate = f64::from(random.next_f32()) < self.use_alternate_layer0_chance;
+                let provider = if use_alternate {
+                    &self.alternate_inner_layer_provider
+                } else {
+                    &self.inner_layer_provider
+                };
+                let state = provider.get(random, point_inside, chunk, block_registry);
+                self.safe_set_block(chunk, point_inside, state);
+                if (!self.placements_require_layer0_alternate || use_alternate)
+                    && f64::from(random.next_f32()) < self.use_potential_placements_chance
                 {
-                    // Carve crack
-                    Self::safe_set_block(
-                        chunk,
-                        point_inside,
-                        BlockStateId::AIR.to_state(),
-                        &can_replace_pred,
-                    );
-                } else if dist_sum_shell >= inner_air {
-                    let state =
-                        self.filling_provider
-                            .get(random, point_inside, chunk, block_registry);
-                    Self::safe_set_block(chunk, point_inside, state, &can_replace_pred);
-                } else if dist_sum_shell >= innermost_block_layer {
-                    let use_alternate = random.next_f32() < self.use_alternate_layer0_chance as f32;
-                    if use_alternate {
-                        let state = self.alternate_inner_layer_provider.get(
-                            random,
-                            point_inside,
-                            chunk,
-                            block_registry,
-                        );
-                        Self::safe_set_block(chunk, point_inside, state, &can_replace_pred);
-                    } else {
-                        let state = self.inner_layer_provider.get(
-                            random,
-                            point_inside,
-                            chunk,
-                            block_registry,
-                        );
-                        Self::safe_set_block(chunk, point_inside, state, &can_replace_pred);
-                    }
-                    if (!self.placements_require_layer0_alternate || use_alternate)
-                        && random.next_f32() < self.use_potential_placements_chance as f32
-                    {
-                        potential_crystal_placements.push(point_inside);
-                    }
-                } else if dist_sum_shell >= inner_crust {
-                    let state =
-                        self.middle_layer_provider
-                            .get(random, point_inside, chunk, block_registry);
-                    Self::safe_set_block(chunk, point_inside, state, &can_replace_pred);
-                } else if dist_sum_shell >= outer_crust {
-                    let state =
-                        self.outer_layer_provider
-                            .get(random, point_inside, chunk, block_registry);
-                    Self::safe_set_block(chunk, point_inside, state, &can_replace_pred);
+                    potential_crystal_placements.push(point_inside);
                 }
-            }
+                continue;
+            } else if dist_sum_shell >= inner_crust {
+                &self.middle_layer_provider
+            } else {
+                &self.outer_layer_provider
+            };
+            let state = provider.get(random, point_inside, chunk, block_registry);
+            self.safe_set_block(chunk, point_inside, state);
         }
 
         // Iterate through potential placements (these are the budding blocks)
@@ -312,14 +239,14 @@ impl GeodeFeature {
                 for dir in &BlockDirection::all() {
                     let offset = dir.to_offset();
                     let place_pos = crystal_pos.add(offset.x, offset.y, offset.z);
-                    let place_raw = GenerationCache::get_block_state(chunk, &place_pos.0);
-                    let place_state = place_raw.to_state();
+                    let place_state = GenerationCache::get_block_state(chunk, &place_pos.0);
+                    let (_, fluid_state) = chunk.get_fluid_and_fluid_state(&place_pos.0);
 
-                    // Only place if the target block is replaceable (air/water)
-                    let is_air = place_state.is_air();
-                    let is_water = place_raw.to_block_id() == BlockId::WATER;
-
-                    if is_air || is_water {
+                    // `BuddingAmethystBlock.canClusterGrowAtState`
+                    if place_state.to_state().is_air()
+                        || (place_state.to_block_id() == BlockId::WATER
+                            && fluid_state.level == FULL_FLUID_LEVEL)
+                    {
                         let mut final_codec = base_codec.clone();
 
                         // Set facing based on direction
@@ -339,17 +266,19 @@ impl GeodeFeature {
                                 .insert("facing".to_string(), dir_name.to_string());
                         }
 
-                        // Handle waterlogging dynamically based on the block we are replacing
                         if Self::has_property(&final_codec, puffkin_data::PropertyKey::Waterlogged)
                         {
                             final_codec
                                 .properties
                                 .get_or_insert_with(HashMap::new)
-                                .insert("waterlogged".to_string(), is_water.to_string());
+                                .insert(
+                                    "waterlogged".to_string(),
+                                    fluid_state.is_source.to_string(),
+                                );
                         }
 
                         let final_state = final_codec.get_state();
-                        Self::safe_set_block(chunk, place_pos, final_state, &can_replace_pred);
+                        self.safe_set_block(chunk, place_pos, final_state);
 
                         // Only place one crystal per budding block per geode gen
                         break;
@@ -359,5 +288,69 @@ impl GeodeFeature {
         }
 
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use puffkin_data::{
+        Block, configured_feature::ConfiguredFeature as Key, dimension::Dimension,
+        placed_feature::PlacedFeature,
+    };
+    use puffkin_util::{
+        math::position::BlockPos,
+        random::{RandomGenerator, xoroshiro128::Xoroshiro},
+        world_seed::Seed,
+    };
+
+    use crate::{
+        ProtoChunk,
+        chunk_system::generation::tests::BlockRegistry,
+        generation::{
+            feature::configured_features::{CONFIGURED_FEATURES, ConfiguredFeature},
+            get_world_gen,
+        },
+    };
+
+    #[test]
+    fn geodes_grow_in_solid_ground_only() {
+        let generator = get_world_gen(
+            Seed(1),
+            Dimension::OVERWORLD,
+            false,
+            Vec::new(),
+            String::new(),
+        );
+        let Some(ConfiguredFeature::Geode(geode)) = CONFIGURED_FEATURES.get(&Key::AmethystGeode)
+        else {
+            panic!("the amethyst geode is missing");
+        };
+        let layers = [
+            &Block::AMETHYST_BLOCK,
+            &Block::CALCITE,
+            &Block::SMOOTH_BASALT,
+        ];
+        for (ground, grows) in [(&Block::DEEPSLATE, true), (&Block::WATER, false)] {
+            let mut chunk = ProtoChunk::new(0, 0, &generator);
+            let blocks = || BlockPos::iterate(BlockPos::new(0, -16, 0), BlockPos::new(15, 16, 15));
+            for pos in blocks() {
+                chunk.set_block_state(pos.0.x, pos.0.y, pos.0.z, ground.default_state);
+            }
+            let placed = geode.generate(
+                &mut chunk,
+                &BlockRegistry,
+                -64,
+                384,
+                PlacedFeature::AmethystGeode,
+                &mut RandomGenerator::Xoroshiro(Xoroshiro::from_seed(0)),
+                BlockPos::new(2, 0, 2),
+            );
+            assert_eq!(placed, grows, "in {}", ground.name);
+            for layer in layers {
+                let found =
+                    blocks().any(|pos| chunk.get_block_state(&pos.0).to_block_id() == layer.id);
+                assert_eq!(found, grows, "{} in {}", layer.name, ground.name);
+            }
+        }
     }
 }

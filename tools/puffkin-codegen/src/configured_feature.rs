@@ -1,7 +1,7 @@
 use heck::ToPascalCase;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -580,8 +580,8 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
                 .as_array()
                 .map(|arr| arr.iter().map(value_to_block_state_codec).collect())
                 .unwrap_or_default();
-            let cannot_replace = value_to_block_wrapper(&blocks["cannot_replace"]);
-            let invalid_blocks = value_to_block_wrapper(&blocks["invalid_blocks"]);
+            let cannot_replace = value_to_block_list(&blocks["cannot_replace"]);
+            let invalid_blocks = value_to_block_list(&blocks["invalid_blocks"]);
 
             let layers = &config["layers"];
             let filling = layers["filling"].as_f64().unwrap_or(1.7);
@@ -603,9 +603,22 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             let placements_require_layer0_alternate = config["placements_require_layer0_alternate"]
                 .as_bool()
                 .unwrap_or(true);
-            let outer_wall_distance = value_to_int_provider(&config["outer_wall_distance"]);
-            let distribution_points = value_to_int_provider(&config["distribution_points"]);
-            let point_offset = value_to_int_provider(&config["point_offset"]);
+            // `GeodeFeature.CODEC` has a uniform default for each of these.
+            let int_provider = |name: &str, min: i32, max: i32| {
+                config.get(name).map_or_else(
+                    || {
+                        value_to_int_provider(&json!({
+                            "type": "minecraft:uniform",
+                            "min_inclusive": min,
+                            "max_inclusive": max,
+                        }))
+                    },
+                    value_to_int_provider,
+                )
+            };
+            let outer_wall_distance = int_provider("outer_wall_distance", 4, 5);
+            let distribution_points = int_provider("distribution_points", 3, 4);
+            let point_offset = int_provider("point_offset", 1, 2);
             let min_gen_offset = config["min_gen_offset"].as_i64().unwrap_or(-16) as i32;
             let max_gen_offset = config["max_gen_offset"].as_i64().unwrap_or(16) as i32;
             let noise_multiplier = config["noise_multiplier"].as_f64().unwrap_or(0.05);
