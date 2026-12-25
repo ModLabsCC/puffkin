@@ -13,14 +13,14 @@ use crate::world::game_event::GameEventContext;
 use crate::world::loot::LootContextParameters;
 use std::sync::Arc;
 
-pub mod blocks;
+pub mod common;
 pub mod entities;
 pub mod fluid;
 pub mod placement;
 pub mod registry;
 pub mod viewer;
 
-use crate::block::registry::BlockActionResult;
+pub use crate::block::registry::BlockActionResult;
 use crate::entity::EntityBase;
 use crate::server::Server;
 use puffkin_data::BlockDirection;
@@ -30,6 +30,7 @@ use puffkin_data::game_event::GameEvent;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_inventory::Inventory;
 use puffkin_inventory::screen_handler::ScreenHandlerFactory;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
@@ -182,6 +183,12 @@ pub trait BlockBehaviour: Send + Sync {
     /// Called when a player starts digging this block, except in creative.
     fn attack(&self, _args: AttackArgs<'_>) {}
 
+    /// Vanilla `Block.playerWillDestroy`: runs before the block a player broke is removed.
+    /// Returns the state the break goes on with.
+    fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) -> &'static BlockState {
+        args.state
+    }
+
     fn broken(&self, _args: BrokenArgs<'_>) {}
 
     fn on_neighbor_update(&self, _args: OnNeighborUpdateArgs<'_>) {}
@@ -197,6 +204,15 @@ pub trait BlockBehaviour: Send + Sync {
     }
 
     fn on_scheduled_tick(&self, _args: OnScheduledTickArgs<'_>) {}
+
+    /// Vanilla `Block.handlePrecipitation`: rain or snow fell onto this block.
+    fn handle_precipitation(&self, _args: HandlePrecipitationArgs<'_>) {}
+
+    /// Vanilla `WorldlyContainerHolder.getContainer`: the container of a block that has no block
+    /// entity.
+    fn get_container(&self, _args: GetContainerArgs<'_>) -> Option<Arc<dyn Inventory>> {
+        None
+    }
 
     fn should_changed_state_keep_block_entity(&self, _old_block: &Block) -> bool {
         false
@@ -480,6 +496,27 @@ pub struct AttackArgs<'a> {
     pub player: &'a Arc<Player>,
 }
 
+pub struct PlayerWillDestroyArgs<'a> {
+    pub world: &'a Arc<World>,
+    pub position: &'a BlockPos,
+    pub state: &'static BlockState,
+    pub player: &'a Arc<Player>,
+}
+
+pub struct HandlePrecipitationArgs<'a> {
+    pub world: &'a Arc<World>,
+    pub block: &'a Block,
+    pub position: &'a BlockPos,
+    pub state_id: BlockStateId,
+    pub is_rain: bool,
+}
+
+pub struct GetContainerArgs<'a> {
+    pub world: &'a Arc<World>,
+    pub position: &'a BlockPos,
+    pub state_id: BlockStateId,
+}
+
 pub struct BrokenArgs<'a> {
     pub block: &'a Block,
     pub player: &'a Arc<Player>,
@@ -590,7 +627,7 @@ pub fn collect_loot(
 }
 
 /// Evaluate predicates against the live block without firing drop callbacks.
-pub(crate) fn roll_loot(
+pub fn roll_loot(
     world: &Arc<World>,
     block: &Block,
     params: &LootContextParameters,
@@ -611,7 +648,7 @@ pub(crate) fn roll_loot(
     crate::world::loot::generate_loot_from_handle(&loot_table, 0, &params)
 }
 
-pub(crate) fn finish_loot(
+pub fn finish_loot(
     world: &Arc<World>,
     block: &Block,
     pos: &BlockPos,
@@ -667,7 +704,7 @@ pub fn drop_loot(
     drop_rolled_loot(world, block, pos, experience, params, items, None);
 }
 
-pub(crate) fn drop_rolled_loot(
+pub fn drop_rolled_loot(
     world: &Arc<World>,
     block: &Block,
     pos: &BlockPos,
@@ -681,7 +718,7 @@ pub(crate) fn drop_rolled_loot(
     }
 
     if experience && block == &Block::SPAWNER {
-        blocks::spawner::SpawnerBlock::spawn_after_break(world, pos);
+        common::spawner::spawn_after_break(world, pos);
         return;
     }
 
@@ -715,7 +752,7 @@ fn pop_experience(world: &Arc<World>, pos: &BlockPos, origin: Vector3<f64>, amou
 }
 
 /// Plays the sound of a block `player` opened or closed, except to `player`, who predicts it.
-pub(crate) fn play_block_toggle_sound_expect(
+pub fn play_block_toggle_sound_expect(
     world: &World,
     player: &Player,
     sound: Sound,
@@ -978,7 +1015,7 @@ pub fn push_entities_up(
 
 /// Vanilla `turnToBaseBlock` of `FarmlandBlock` and `PathBlock`: raises what stands on the
 /// lower block before the full one replaces it.
-fn turn_to_dirt(
+pub fn turn_to_dirt(
     world: &Arc<World>,
     old_state: &BlockState,
     pos: &BlockPos,

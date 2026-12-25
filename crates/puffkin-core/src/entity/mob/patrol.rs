@@ -181,7 +181,7 @@ fn surface_pos(world: &World, pos: BlockPos) -> BlockPos {
 }
 
 /// Vanilla `PathNavigation.moveTo(double, double, double, double)`.
-pub(super) fn move_to(mob: &dyn Mob, target: Vector3<f64>, speed: f64) -> bool {
+pub fn move_to(mob: &dyn Mob, target: Vector3<f64>, speed: f64) -> bool {
     let steered = mob.get_mob_entity().steered();
     let living = &steered.mob_entity().living_entity;
     let mut navigator = steered.navigator();

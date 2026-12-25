@@ -89,11 +89,13 @@ pub fn can_smash_attack(attacker: &LivingEntity) -> bool {
 }
 
 /// Vanilla `Player.baseDamageScaleFactor`.
+#[must_use]
 pub fn base_damage_scale_factor(attack_strength_scale: f32) -> f32 {
     0.2 + attack_strength_scale * attack_strength_scale * 0.8
 }
 
 /// Vanilla `MaceItem.getAttackDamageBonus`, before the enchantment part.
+#[must_use]
 pub fn mace_smash_damage_bonus(fall_distance: f64) -> f64 {
     if fall_distance <= 3.0 {
         4.0 * fall_distance
@@ -195,9 +197,11 @@ fn mace_smash_can_knockback(
     })
 }
 
-/// Scales a knockback `strength` by a living entity's knockback resistance,
-/// mirroring vanilla `LivingEntity.knockback`: `strength *= 1.0 - resistance`.
+/// Scales a knockback `strength` by a living entity's knockback resistance.
+///
+/// Mirrors vanilla `LivingEntity.knockback`: `strength *= 1.0 - resistance`.
 /// A resistance of 1.0 (iron golem, warden, ...) cancels the knockback entirely.
+#[must_use]
 pub fn knockback_after_resistance(strength: f64, resistance: f64) -> f64 {
     strength * (1.0 - resistance)
 }

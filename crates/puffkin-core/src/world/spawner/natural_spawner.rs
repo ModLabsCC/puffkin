@@ -1362,7 +1362,7 @@ pub fn is_valid_empty_spawn_block(
 
 /// Vanilla `ChunkMap.anyPlayerCloseEnoughForSpawning`.
 #[must_use]
-pub(crate) fn any_player_close_enough_for_spawning(world: &World, pos: &BlockPos) -> bool {
+pub fn any_player_close_enough_for_spawning(world: &World, pos: &BlockPos) -> bool {
     let chunk_pos = pos.chunk_position();
     world.players.load().iter().any(|player| {
         !player.is_spectator()
@@ -1372,10 +1372,7 @@ pub(crate) fn any_player_close_enough_for_spawning(world: &World, pos: &BlockPos
 }
 
 #[must_use]
-pub(crate) fn is_valid_spawn_floor(
-    state: &'static BlockState,
-    entity_type: &'static EntityType,
-) -> bool {
+pub fn is_valid_spawn_floor(state: &'static BlockState, entity_type: &'static EntityType) -> bool {
     match Block::from_state_id(state.id).spawn_floor_predicate() {
         SpawnFloorPredicate::Default => {
             state.is_side_solid(BlockDirection::Up) && state.luminance < 14
@@ -1391,7 +1388,7 @@ pub(crate) fn is_valid_spawn_floor(
 }
 
 #[must_use]
-pub(crate) fn is_block_dangerous(entity_type: &'static EntityType, state: &BlockState) -> bool {
+pub fn is_block_dangerous(entity_type: &'static EntityType, state: &BlockState) -> bool {
     let block = Block::from_state_id(state.id);
     if block.has_tag(entity_type.immune_to) {
         return false;
@@ -1419,40 +1416,10 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn wolf_pack_uses_first_spawn_biome_before_chunk_load()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support::world, mob::spawn::SpawnGroupData};
-        use puffkin_data::wolf_variant::WolfVariant;
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let mut group = None;
-        for (x, biome) in [(4.0, &Biome::GROVE), (8.0, &Biome::FOREST)] {
-            let wolf = from_type(
-                &EntityType::WOLF,
-                Vector3::new(x, 64.0, 4.0),
-                &world,
-                Uuid::new_v4(),
-            );
-            group = finalize_spawn(
-                &wolf,
-                &world,
-                EntitySpawnReason::ChunkGeneration(biome),
-                group,
-            );
-            assert!(matches!(
-                group,
-                Some(SpawnGroupData::WolfPack(WolfVariant::Snowy))
-            ));
-        }
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn spawn_state_counts_entities_outside_active_chunks()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support::world, r#type::from_type};
+        use crate::entity::r#type::from_type;
+        use crate::test_support::world;
 
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
@@ -1488,7 +1455,7 @@ mod tests {
     async fn pack_crossing_into_a_neighbor_requires_the_whole_chunk_inside_the_border()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = BlockPos::new(96, 64, 0);
         *world.active_chunks.write().map_err(|_| "active chunks")? =
             Arc::new(std::iter::once(pos.chunk_position()).collect());
@@ -1507,7 +1474,7 @@ mod tests {
     #[tokio::test]
     async fn spawn_distance_uses_the_configured_respawn_dimension()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
 
         let folder = tempfile::tempdir()?;
@@ -1521,42 +1488,6 @@ mod tests {
         info.spawn_dimension = world.dimension.minecraft_name.to_owned();
         world.level_info.store(Arc::new(info));
         assert!(!allowed());
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn stationary_mob_uses_spawn_cost_from_newly_loaded_neighbor()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support::world, r#type::from_type};
-        use puffkin_world::chunk::ChunkData;
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        world
-            .level
-            .loaded_chunks
-            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
-        let pos = BlockPos::new(0, 64, 5);
-        let mob: Arc<dyn EntityBase> = from_type(
-            &EntityType::ENDERMAN,
-            Vector3::new(0.5, 64.0, 5.5),
-            &world,
-            Uuid::new_v4(),
-        );
-        let entities = EntityList::default();
-        entities.store(Arc::new(vec![mob]));
-        // Vanilla 26.4 BiomeManager with seed 0 selects quart (-1, 16, 0).
-        let chunk = ChunkData::empty_sync(-1, 0);
-        chunk
-            .section
-            .biome_sections
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)[8]
-            .set(3, 0, 0, Biome::WARPED_FOREST.id);
-        world.level.loaded_chunks.insert(Vector2::new(-1, 0), chunk);
-        let state = SpawnState::new(289, &entities, &world);
-        assert!(!state.can_spawn(&EntityType::ENDERMAN, &pos, &world));
         world.level.shutdown().await;
         Ok(())
     }

@@ -24,7 +24,7 @@ const VERTICAL_RANGE: i32 = 7;
 /// Vanilla only looks this far above and below for threats.
 const THREAT_SEARCH_HEIGHT: f64 = 3.0;
 
-fn random_flee_destination(mob: &dyn Mob, threat_pos: Vector3<f64>) -> Option<Vector3<f64>> {
+pub fn random_flee_destination(mob: &dyn Mob, threat_pos: Vector3<f64>) -> Option<Vector3<f64>> {
     default_random_pos::get_pos_away(mob, HORIZONTAL_RANGE, VERTICAL_RANGE, threat_pos)
 }
 
@@ -288,20 +288,16 @@ impl Goal for AvoidEntityGoal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::goal::wander_around::WanderAroundGoal;
-    use crate::entity::ai::test_support::world;
-    use crate::entity::mob::creeper::CreeperEntity;
-    use crate::entity::mob::skeleton::SkeletonEntityBase;
-    use crate::entity::mob::spider::SpiderEntity;
-    use crate::entity::passive::wolf::WolfEntity;
-    use crate::entity::{Entity, EntityBase};
+    use crate::entity::{Entity, mob::MobEntity};
+    use crate::test_support::{ProbeMob, world};
+    use crate::world::World;
     use puffkin_data::Block;
     use puffkin_util::math::position::BlockPos;
     use puffkin_util::math::vector2::Vector2;
     use puffkin_world::chunk::ChunkData;
     use puffkin_world::world::BlockFlags;
     use std::cell::Cell;
-    use std::sync::atomic::Ordering;
+    use std::sync::{Arc, atomic::Ordering};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -325,7 +321,7 @@ mod tests {
         }
     }
 
-    fn stone_floor(world: &std::sync::Arc<crate::world::World>) {
+    fn stone_floor(world: &Arc<World>) {
         for chunk_x in -2..=1 {
             for chunk_z in -2..=1 {
                 world.level.loaded_chunks.insert(
@@ -346,48 +342,40 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn creeper_retries_fleeing_a_spawned_ocelot_within_two_ticks() -> TestResult {
-        check_creeper_flee_retry(&EntityType::OCELOT).await
+    fn probe(world: &Arc<World>, x: f64, entity_type: &'static EntityType) -> Arc<ProbeMob> {
+        let mob = Arc::new(ProbeMob(MobEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(x, 64.0, 0.5),
+            entity_type,
+        ))));
+        mob.get_entity().on_ground.store(true, Ordering::Relaxed);
+        world.spawn_entity(mob.clone());
+        mob
     }
 
     #[tokio::test]
-    async fn creeper_retries_fleeing_a_spawned_cat_within_two_ticks() -> TestResult {
-        check_creeper_flee_retry(&EntityType::CAT).await
-    }
-
-    async fn check_creeper_flee_retry(threat_type: &'static EntityType) -> TestResult {
+    async fn fleeing_is_retried_within_two_ticks() -> TestResult {
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
         stone_floor(&world);
 
-        let creeper = CreeperEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::CREEPER,
-        ));
-        creeper
-            .get_entity()
-            .on_ground
-            .store(true, Ordering::Relaxed);
-        world.spawn_entity(creeper.clone());
+        let mob = probe(&world, 0.5, &EntityType::CREEPER);
+        probe(&world, 2.5, &EntityType::OCELOT);
 
-        let threat = crate::entity::r#type::from_type(
-            threat_type,
-            Vector3::new(2.5, 64.0, 0.5),
-            &world,
-            uuid::Uuid::new_v4(),
+        let goals = &mob.0.goals_selector;
+        goals.add_goal(
+            3,
+            Box::new(AvoidEntityGoal::new(
+                TargetMatch::Type(&EntityType::OCELOT),
+                6.0,
+                1.0,
+                1.2,
+            )),
         );
-        threat.get_entity().on_ground.store(true, Ordering::Relaxed);
-        world.spawn_entity(threat);
-
-        let goals = &creeper.mob_entity.goals_selector;
-        // Keep wandering from installing a route after the first failed flee attempt.
-        goals.remove_goal::<WanderAroundGoal>(creeper.as_ref());
-        let entity = creeper.get_entity();
+        let entity = mob.get_entity();
         let step = |tick| {
             entity.tick_count.store(tick, Ordering::Relaxed);
-            creeper.mob_entity.server_ai_step(&*creeper, &*creeper);
+            mob.0.server_ai_step(&*mob, &*mob);
         };
 
         // Make tick + ID even for a full pass. The next tick updates only running goals.
@@ -396,21 +384,16 @@ mod tests {
         step(start_tick);
         let sampled_initially = NEXT_FLEE_SAMPLE.take().is_none();
         let fled_initially = goals.is_running::<AvoidEntityGoal>();
-        let idle_initially = creeper.is_navigator_idle();
+        let idle_initially = mob.is_navigator_idle();
 
         let destination = Vector3::new(-5.5, 64.0, 0.5);
         NEXT_FLEE_SAMPLE.set(Some(FleeSample::Destination(destination)));
         let fled = (start_tick + 1..=start_tick + 2).any(|tick| {
             step(tick);
-            goals.is_running::<AvoidEntityGoal>() && !creeper.is_navigator_idle()
+            goals.is_running::<AvoidEntityGoal>() && !mob.is_navigator_idle()
         });
         let sampled = NEXT_FLEE_SAMPLE.take().is_none();
-        let path_target = creeper
-            .mob_entity
-            .steered()
-            .navigator()
-            .get_path()
-            .map(Path::get_target);
+        let path_target = mob.0.steered().navigator().get_path().map(Path::get_target);
         world.level.shutdown().await;
 
         assert!(
@@ -419,82 +402,20 @@ mod tests {
         );
         assert!(
             !fled_initially,
-            "creeper fled without an escape destination"
+            "the mob fled without an escape destination"
         );
         assert!(
             idle_initially,
-            "creeper navigated without an escape destination"
+            "the mob navigated without an escape destination"
         );
         assert!(
             fled && sampled,
-            "expected the creeper to sample and flee within two ticks (sampled: {sampled}, fled: {fled})"
+            "expected the mob to sample and flee within two ticks (sampled: {sampled}, fled: {fled})"
         );
         assert_eq!(
             path_target,
             Some(BlockPos::floored_v(destination)),
             "flee path targeted the wrong destination"
-        );
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn jockey_skeleton_flees_a_wolf_on_its_spider() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        stone_floor(&world);
-
-        let pos = Vector3::new(0.5, 64.0, 0.5);
-        let spider = SpiderEntity::new(Entity::new(world.clone(), pos, &EntityType::SPIDER));
-        let skeleton =
-            SkeletonEntityBase::new(Entity::new(world.clone(), pos, &EntityType::SKELETON));
-        for entity in [spider.get_entity(), skeleton.get_entity()] {
-            entity.on_ground.store(true, Ordering::Relaxed);
-        }
-        world.spawn_entity(spider.clone());
-        world.spawn_entity(skeleton.clone());
-        spider
-            .get_entity()
-            .add_passenger(spider.clone(), skeleton.clone());
-
-        let wolf = WolfEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(2.5, 64.0, 0.5),
-            &EntityType::WOLF,
-        ));
-        wolf.get_entity().on_ground.store(true, Ordering::Relaxed);
-        world.spawn_entity(wolf);
-
-        // The flee route belongs to the spider, so it survives the next continue check.
-        let mut fleeing_ticks = 0;
-        for tick in 1..=40 {
-            skeleton
-                .get_entity()
-                .tick_count
-                .store(tick, Ordering::Relaxed);
-            skeleton.mob_entity.server_ai_step(&*skeleton, &*skeleton);
-            if spider.is_navigator_idle() {
-                fleeing_ticks = 0;
-            } else {
-                fleeing_ticks += 1;
-            }
-            if fleeing_ticks > 4 {
-                break;
-            }
-        }
-        world.level.shutdown().await;
-
-        assert!(
-            fleeing_ticks > 4,
-            "the jockey never kept a flee route on its spider"
-        );
-        assert!(
-            skeleton
-                .mob_entity
-                .navigator
-                .lock()
-                .map_err(|e| e.to_string())?
-                .is_idle(),
-            "the rider planned the flee on its own navigator"
         );
         Ok(())
     }

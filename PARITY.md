@@ -18,8 +18,8 @@ The numbers here use Soulshale's commit `7afe047eb17fe6fc0657e24a7785d0de122b76e
 
 | What has to match | Matches | Differs | Random | Not runnable |
 | :-- | --: | --: | --: | --: |
-| Gameplay: blocks, block entities, light, items, health, inventories and which entities exist | 616 | 311 | 7 | 9 |
-| Everything, also position, motion, head turns, targets and scheduled ticks | 333 | 593 | 8 | 9 |
+| Gameplay: blocks, block entities, light, items, health, inventories and which entities exist | 618 | 313 | 3 | 9 |
+| Everything, also position, motion, head turns, targets and scheduled ticks | 335 | 594 | 5 | 9 |
 
 "Differs" means that the difference is the same in all three runs. "Random" means that each run differs in another way.
 
@@ -75,21 +75,21 @@ These Puffkin files are named most often as the likely place of a difference. La
 
 | Puffkin file | Named by scenarios |
 | :-- | --: |
-| `puffkin-core/src/entity/mod.rs` | 96 |
-| `puffkin-core/src/entity/mob/mod.rs` | 86 |
+| `puffkin-core/src/entity/mod.rs` | 97 |
+| `puffkin-core/src/entity/mob/mod.rs` | 89 |
 | `puffkin-core/src/entity/living.rs` | 69 |
-| `puffkin-core/src/world/mod.rs` | 68 |
-| `puffkin-core/src/entity/player.rs` | 62 |
-| `puffkin-core/src/entity/ai/pathfinder/mod.rs` | 48 |
+| `puffkin-core/src/world/mod.rs` | 64 |
+| `puffkin-core/src/entity/player.rs` | 63 |
+| `puffkin-core/src/entity/ai/pathfinder/mod.rs` | 53 |
 | `puffkin-core/src/block/mod.rs` | 32 |
-| `puffkin-core/src/entity/passive/abstract_horse.rs` | 26 |
-| `puffkin-core/src/entity/passive/pig.rs` | 25 |
+| `puffkin-core/src/entity/passive/abstract_horse.rs` | 25 |
+| `puffkin-mobs/src/passive/pig.rs` | 25 |
 | `puffkin-core/src/world/explosion.rs` | 22 |
+| `puffkin-core/src/enchantment/helper.rs` | 21 |
+| `puffkin-mobs/src/mob/zombie/mod.rs` | 20 |
 | `puffkin-world/src/poi/mod.rs` | 20 |
 | `puffkin-core/src/data/datapack/dynamic_registry_loader.rs` | 19 |
-| `puffkin-core/src/enchantment/helper.rs` | 19 |
 | `puffkin-core/src/entity/experience_orb.rs` | 19 |
-| `puffkin-core/src/world/loot/predicates.rs` | 18 |
 
 ## World generation
 

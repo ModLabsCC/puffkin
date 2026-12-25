@@ -1,4 +1,5 @@
 use crate::entity::mob::spawn::{EntitySpawnReason, SpawnRuleLevel};
+use crate::entity::mob::spawn_rules;
 use crate::entity::projectile::owner::ProjectileOwner;
 use std::sync::Arc;
 
@@ -8,8 +9,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use uuid::Uuid;
 
-use crate::entity::boss::ender_dragon::{EnderDragonEntity, EnderDragonPart};
-use crate::entity::boss::wither::WitherEntity;
 use crate::entity::decoration::{
     armor_stand::ArmorStandEntity,
     cushion::CushionEntity,
@@ -27,92 +26,7 @@ use crate::entity::item::ItemEntity;
 use crate::entity::lightning::LightningBoltEntity;
 use crate::entity::living::LivingEntity;
 use crate::entity::marker::MarkerEntity;
-use crate::entity::mob::bat::{self, BatEntity};
-use crate::entity::mob::blaze::BlazeEntity;
-use crate::entity::mob::breeze::BreezeEntity;
-use crate::entity::mob::cave_spider::CaveSpiderEntity;
-use crate::entity::mob::creaking::CreakingEntity;
-use crate::entity::mob::creeper::CreeperEntity;
-use crate::entity::mob::enderman::EndermanEntity;
-use crate::entity::mob::endermite::EndermiteEntity;
-use crate::entity::mob::evoker::EvokerEntity;
-use crate::entity::mob::ghast::GhastEntity;
-use crate::entity::mob::giant::GiantEntity;
-use crate::entity::mob::guardian::GuardianEntity;
-use crate::entity::mob::hoglin::HoglinEntity;
-use crate::entity::mob::illusioner::IllusionerEntity;
-use crate::entity::mob::magma_cube::MagmaCubeEntity;
-use crate::entity::mob::phantom::PhantomEntity;
-use crate::entity::mob::piglin::PiglinEntity;
-use crate::entity::mob::piglin_brute::PiglinBruteEntity;
-use crate::entity::mob::pillager::PillagerEntity;
-use crate::entity::mob::ravager::RavagerEntity;
-use crate::entity::mob::shulker::ShulkerEntity;
-use crate::entity::mob::silverfish::SilverfishEntity;
-use crate::entity::mob::skeleton::{
-    bogged::BoggedSkeletonEntity, parched::ParchedSkeletonEntity, skeleton::SkeletonEntity,
-    stray::StraySkeletonEntity, wither::WitherSkeletonEntity,
-};
-use crate::entity::mob::slime::SlimeEntity;
-use crate::entity::mob::spider::SpiderEntity;
-use crate::entity::mob::sulfur_cube::SulfurCubeEntity;
-use crate::entity::mob::vex::VexEntity;
-use crate::entity::mob::vindicator::VindicatorEntity;
-use crate::entity::mob::warden::WardenEntity;
-use crate::entity::mob::witch::WitchEntity;
-use crate::entity::mob::zoglin::ZoglinEntity;
-use crate::entity::mob::zombie::zombie_villager::ZombieVillagerEntity;
-use crate::entity::mob::zombie::{
-    drowned::DrownedEntity, frostbite::FrostbiteEntity, husk::HuskEntity, zombie::ZombieEntity,
-};
-use crate::entity::mob::zombified_piglin::ZombifiedPiglinEntity;
 use crate::entity::ominous_item_spawner::OminousItemSpawnerEntity;
-use crate::entity::passive::allay::AllayEntity;
-use crate::entity::passive::armadillo::ArmadilloEntity;
-use crate::entity::passive::axolotl::AxolotlEntity;
-use crate::entity::passive::bee::BeeEntity;
-use crate::entity::passive::camel::CamelEntity;
-use crate::entity::passive::cat::CatEntity;
-use crate::entity::passive::chicken::ChickenEntity;
-use crate::entity::passive::cod::CodEntity;
-use crate::entity::passive::copper_golem::CopperGolemEntity;
-use crate::entity::passive::cow::CowEntity;
-use crate::entity::passive::dolphin::DolphinEntity;
-use crate::entity::passive::donkey::DonkeyEntity;
-use crate::entity::passive::fox::FoxEntity;
-use crate::entity::passive::frog::FrogEntity;
-use crate::entity::passive::glow_squid::GlowSquidEntity;
-use crate::entity::passive::goat::GoatEntity;
-use crate::entity::passive::happy_ghast::HappyGhastEntity;
-use crate::entity::passive::horse::HorseEntity;
-use crate::entity::passive::iron_golem::IronGolemEntity;
-use crate::entity::passive::llama::LlamaEntity;
-use crate::entity::passive::mooshroom::MooshroomEntity;
-use crate::entity::passive::mule::MuleEntity;
-use crate::entity::passive::nautilus::NautilusEntity;
-use crate::entity::passive::ocelot::OcelotEntity;
-use crate::entity::passive::panda::PandaEntity;
-use crate::entity::passive::parrot::ParrotEntity;
-use crate::entity::passive::pig::PigEntity;
-use crate::entity::passive::polar_bear::PolarBearEntity;
-use crate::entity::passive::pufferfish::PufferfishEntity;
-use crate::entity::passive::rabbit::RabbitEntity;
-use crate::entity::passive::salmon::SalmonEntity;
-use crate::entity::passive::sheep::SheepEntity;
-use crate::entity::passive::skeleton_horse::SkeletonHorseEntity;
-use crate::entity::passive::sniffer::SnifferEntity;
-use crate::entity::passive::snow_golem::SnowGolemEntity;
-use crate::entity::passive::squid::SquidEntity;
-use crate::entity::passive::strider::StriderEntity;
-use crate::entity::passive::tadpole::TadpoleEntity;
-use crate::entity::passive::trader_llama::TraderLlamaEntity;
-use crate::entity::passive::tropical_fish::TropicalFishEntity;
-use crate::entity::passive::turtle::TurtleEntity;
-use crate::entity::passive::villager::VillagerEntity;
-use crate::entity::passive::wandering_trader::WanderingTraderEntity;
-use crate::entity::passive::wolf::WolfEntity;
-use crate::entity::passive::zombie_horse::ZombieHorseEntity;
-use crate::entity::passive::zombie_nautilus::ZombieNautilusEntity;
 use crate::entity::projectile::ThrownItemEntity;
 use crate::entity::projectile::arrow::ArrowEntity;
 use crate::entity::projectile::dragon_fireball::DragonFireballEntity;
@@ -141,16 +55,18 @@ use puffkin_data::Block;
 use puffkin_nbt::compound::NbtCompound;
 use tracing::{debug, warn};
 
+/// The head, neck, body, tail and wings of an ender dragon have ids of their own.
+pub const ENDER_DRAGON_PARTS: usize = 8;
+
 /// Reserve the parent and all client-assigned part IDs in one atomic operation.
 pub(super) const fn entity_id_count(entity_type: &EntityType) -> i32 {
     if entity_type.id == EntityType::ENDER_DRAGON.id {
-        1 + EnderDragonPart::COUNT
+        1 + ENDER_DRAGON_PARTS as i32
     } else {
         1
     }
 }
 
-#[expect(clippy::too_many_lines)]
 pub fn from_type(
     entity_type: &'static EntityType,
     position: Vector3<f64>,
@@ -165,106 +81,24 @@ pub fn from_type(
             kind,
         ));
     }
-    let entity = Entity::from_uuid(uuid, world.clone(), position, entity_type);
+    from_entity(Entity::from_uuid(
+        uuid,
+        world.clone(),
+        position,
+        entity_type,
+    ))
+}
 
-    let mob: Arc<dyn EntityBase> = match entity_type.id {
-        // Zombie
-        id if id == EntityType::ZOMBIE.id => ZombieEntity::new(entity),
-        id if id == EntityType::DROWNED.id => DrownedEntity::new(entity),
-        id if id == EntityType::HUSK.id => HuskEntity::new(entity),
-        id if id == EntityType::FROSTBITE.id => FrostbiteEntity::new(entity),
-        id if id == EntityType::ZOMBIE_VILLAGER.id => ZombieVillagerEntity::new(entity),
-        id if id == EntityType::ZOMBIFIED_PIGLIN.id => ZombifiedPiglinEntity::new(entity),
+/// Gives a plain entity the behaviour of its type.
+#[expect(clippy::too_many_lines)]
+pub fn from_entity(entity: Entity) -> Arc<dyn EntityBase> {
+    let entity_type = entity.entity_type;
+    let mob_constructor = entity.world.load().mob_constructor;
+    if let Some(new) = mob_constructor(entity_type) {
+        return new(entity);
+    }
 
-        // Skeleton
-        id if id == EntityType::SKELETON.id => SkeletonEntity::new(entity),
-        id if id == EntityType::BOGGED.id => BoggedSkeletonEntity::new(entity),
-        id if id == EntityType::PARCHED.id => ParchedSkeletonEntity::new(entity),
-        id if id == EntityType::WITHER_SKELETON.id => WitherSkeletonEntity::new(entity),
-        id if id == EntityType::STRAY.id => StraySkeletonEntity::new(entity),
-
-        id if id == EntityType::BAT.id => BatEntity::new(entity),
-        id if id == EntityType::CREEPER.id => CreeperEntity::new(entity),
-        id if id == EntityType::ENDERMAN.id => EndermanEntity::new(entity),
-
-        id if id == EntityType::BLAZE.id => BlazeEntity::new(entity),
-        id if id == EntityType::SPIDER.id => SpiderEntity::new(entity),
-        id if id == EntityType::CAVE_SPIDER.id => CaveSpiderEntity::new(entity),
-        id if id == EntityType::GHAST.id => GhastEntity::new(entity),
-        id if id == EntityType::MAGMA_CUBE.id => MagmaCubeEntity::new(entity),
-        id if id == EntityType::PHANTOM.id => PhantomEntity::new(entity),
-        id if id == EntityType::WITCH.id => WitchEntity::new(entity),
-        id if id == EntityType::PIGLIN.id => PiglinEntity::new(entity),
-        id if id == EntityType::PIGLIN_BRUTE.id => PiglinBruteEntity::new(entity),
-        id if id == EntityType::PILLAGER.id => PillagerEntity::new(entity),
-        id if id == EntityType::VINDICATOR.id => VindicatorEntity::new(entity),
-        id if id == EntityType::EVOKER.id => EvokerEntity::new(entity),
-        id if id == EntityType::RAVAGER.id => RavagerEntity::new(entity),
-        id if id == EntityType::GUARDIAN.id || id == EntityType::ELDER_GUARDIAN.id => {
-            GuardianEntity::new(entity)
-        }
-        id if id == EntityType::WARDEN.id => WardenEntity::new(entity),
-        id if id == EntityType::HOGLIN.id => HoglinEntity::new(entity),
-        id if id == EntityType::ZOGLIN.id => ZoglinEntity::new(entity),
-        id if id == EntityType::BREEZE.id => BreezeEntity::new(entity),
-        id if id == EntityType::CREAKING.id => CreakingEntity::new(entity),
-        id if id == EntityType::ILLUSIONER.id => IllusionerEntity::new(entity),
-        id if id == EntityType::VEX.id => VexEntity::new(entity),
-        id if id == EntityType::ENDERMITE.id => EndermiteEntity::new(entity),
-        id if id == EntityType::GIANT.id => GiantEntity::new(entity),
-
-        id if id == EntityType::CAT.id => CatEntity::new(entity),
-        id if id == EntityType::CHICKEN.id => ChickenEntity::new(entity),
-        id if id == EntityType::COW.id => CowEntity::new(entity),
-        id if id == EntityType::PIG.id => PigEntity::new(entity),
-        id if id == EntityType::SHEEP.id => SheepEntity::new(entity),
-        id if id == EntityType::WOLF.id => WolfEntity::new(entity),
-        id if id == EntityType::FOX.id => FoxEntity::new(entity),
-        id if id == EntityType::RABBIT.id => RabbitEntity::new(entity),
-        id if id == EntityType::TURTLE.id => TurtleEntity::new(entity),
-        id if id == EntityType::VILLAGER.id => VillagerEntity::new(entity),
-        id if id == EntityType::SQUID.id => SquidEntity::new(entity),
-        id if id == EntityType::HORSE.id => HorseEntity::new(entity),
-        id if id == EntityType::DONKEY.id => DonkeyEntity::new(entity),
-        id if id == EntityType::MULE.id => MuleEntity::new(entity),
-        id if id == EntityType::ZOMBIE_HORSE.id => ZombieHorseEntity::new(entity),
-        id if id == EntityType::SKELETON_HORSE.id => SkeletonHorseEntity::new(entity),
-        id if id == EntityType::LLAMA.id => LlamaEntity::new(entity),
-        id if id == EntityType::TRADER_LLAMA.id => TraderLlamaEntity::new(entity),
-        id if id == EntityType::WANDERING_TRADER.id => WanderingTraderEntity::new(entity),
-        id if id == EntityType::ALLAY.id => AllayEntity::new(entity),
-        id if id == EntityType::ARMADILLO.id => ArmadilloEntity::new(entity),
-        id if id == EntityType::AXOLOTL.id => AxolotlEntity::new(entity),
-        id if id == EntityType::BEE.id => BeeEntity::new(entity),
-        id if id == EntityType::CAMEL.id => CamelEntity::new(entity),
-        id if id == EntityType::CAMEL_HUSK.id => CamelEntity::new(entity),
-        id if id == EntityType::COPPER_GOLEM.id => CopperGolemEntity::new(entity),
-        id if id == EntityType::FROG.id => FrogEntity::new(entity),
-        id if id == EntityType::GOAT.id => GoatEntity::new(entity),
-        id if id == EntityType::HAPPY_GHAST.id => HappyGhastEntity::new(entity),
-        id if id == EntityType::MOOSHROOM.id => MooshroomEntity::new(entity),
-        id if id == EntityType::OCELOT.id => OcelotEntity::new(entity),
-        id if id == EntityType::PANDA.id => PandaEntity::new(entity),
-        id if id == EntityType::PARROT.id => ParrotEntity::new(entity),
-        id if id == EntityType::POLAR_BEAR.id => PolarBearEntity::new(entity),
-        id if id == EntityType::SNIFFER.id => SnifferEntity::new(entity),
-        id if id == EntityType::STRIDER.id => StriderEntity::new(entity),
-        id if id == EntityType::GLOW_SQUID.id => GlowSquidEntity::new(entity),
-        id if id == EntityType::COD.id => CodEntity::new(entity),
-        id if id == EntityType::SALMON.id => SalmonEntity::new(entity),
-        id if id == EntityType::PUFFERFISH.id => PufferfishEntity::new(entity),
-        id if id == EntityType::TROPICAL_FISH.id => TropicalFishEntity::new(entity),
-        id if id == EntityType::TADPOLE.id => TadpoleEntity::new(entity),
-        id if id == EntityType::DOLPHIN.id => DolphinEntity::new(entity),
-        id if id == EntityType::NAUTILUS.id => NautilusEntity::new(entity),
-        id if id == EntityType::ZOMBIE_NAUTILUS.id => ZombieNautilusEntity::new(entity),
-
-        id if id == EntityType::SNOW_GOLEM.id => SnowGolemEntity::new(entity),
-        id if id == EntityType::IRON_GOLEM.id => IronGolemEntity::new(entity),
-
-        id if id == EntityType::WITHER.id => WitherEntity::new(entity),
-        id if id == EntityType::ENDER_DRAGON.id => EnderDragonEntity::new(entity),
-
+    match entity_type.id {
         id if id == EntityType::AREA_EFFECT_CLOUD.id => {
             crate::entity::area_effect_cloud::AreaEffectCloudEntity::new(entity)
         }
@@ -287,10 +121,6 @@ pub fn from_type(
         id if id == EntityType::SNOWBALL.id => Arc::new(SnowballEntity::new(entity)),
         id if id == EntityType::ICE_BALL.id => Arc::new(IceBallEntity::new(entity)),
         id if id == EntityType::EGG.id => Arc::new(EggEntity::new(entity)),
-        id if id == EntityType::SILVERFISH.id => SilverfishEntity::new(entity),
-        id if id == EntityType::SLIME.id => SlimeEntity::new(entity),
-        id if id == EntityType::SULFUR_CUBE.id => SulfurCubeEntity::new(entity),
-        id if id == EntityType::SHULKER.id => ShulkerEntity::new(entity),
         id if id == EntityType::SHULKER_BULLET.id => {
             // Shulker bullets are normally spawned by ShulkerEntity directly;
             // when loaded from the world we create a no-target bullet at the given position.
@@ -374,9 +204,7 @@ pub fn from_type(
                 Arc::new(LivingEntity::new(entity))
             }
         }
-    };
-
-    mob
+    }
 }
 
 fn create_entity(
@@ -630,7 +458,7 @@ pub fn check_spawn_rules(
 
     // Slime
     if id == EntityType::SLIME.id {
-        return SlimeEntity::check_slime_spawn_rules(entity_type, world, pos, reason);
+        return spawn_rules::check_slime_spawn_rules(entity_type, world, pos, reason);
     }
 
     // Nether Mobs: Hoglin, Piglin, Zombified Piglin
@@ -643,12 +471,12 @@ pub fn check_spawn_rules(
 
     // Strider
     if id == EntityType::STRIDER.id {
-        return StriderEntity::check_strider_spawn_rules(entity_type, world, pos, reason);
+        return spawn_rules::check_strider_spawn_rules(entity_type, world, pos, reason);
     }
 
     // Bat
     if id == EntityType::BAT.id {
-        return bat::BatEntity::check_bat_spawn_rules(entity_type, world, pos, reason);
+        return spawn_rules::check_bat_spawn_rules(entity_type, world, pos, reason);
     }
 
     // Animals (General)

@@ -505,10 +505,7 @@ mod tests {
         use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world_in_dimension(
-            &folder,
-            Dimension::THE_END.clone(),
-        );
+        let world = crate::test_support::world_in_dimension(&folder, Dimension::THE_END.clone());
         let entry = BlockPos::new(100, 80, 0);
         let load = |x, z| {
             world
@@ -570,7 +567,7 @@ mod tests {
     async fn gateway_attention_flash_expires_after_forty_ticks()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
         let mut tag = NbtCompound::new();
         tag.put_long("Age", 2399);

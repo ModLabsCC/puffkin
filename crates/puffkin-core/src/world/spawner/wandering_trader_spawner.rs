@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::entity::EntityBase;
 use crate::entity::mob::spawn::{EntitySpawnReason, finalize_spawn};
-use crate::entity::passive::wandering_trader::WanderingTraderEntity;
+use crate::entity::mob::{Mob, role::MobRole};
 use crate::entity::r#type::from_type;
 use crate::world::World;
 use crate::world::natural_spawner::is_spawn_position_ok;
@@ -109,11 +109,13 @@ impl WanderingTraderSpawner {
         for _ in 0..2 {
             self.try_to_spawn_llama_for(world, &trader);
         }
-        if let Some(wandering_trader) = trader.cast_any().downcast_ref::<WanderingTraderEntity>() {
+        if let Some(MobRole::WanderingTrader(wandering_trader)) =
+            trader.get_mob().and_then(Mob::role)
+        {
             wandering_trader.set_despawn_delay(TRADER_DESPAWN_DELAY);
             wandering_trader.set_wander_target(Some(reference_pos));
             wandering_trader
-                .mob_entity
+                .get_mob_entity()
                 .set_home_to(reference_pos, HOME_RADIUS);
         }
         true

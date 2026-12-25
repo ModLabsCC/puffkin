@@ -4,13 +4,6 @@ use crate::block::registry::BlockActionResult;
 use crate::entity::EntityBase;
 use crate::entity::mob::equipment::equip_on_target;
 use crate::entity::player::Player;
-use crate::item::items::dye::DyeItem;
-use crate::item::items::glowing_ink_sac::GlowingInkSacItem;
-use crate::item::items::goat_horn::GoatHornItem;
-use crate::item::items::honeycomb::HoneyCombItem;
-use crate::item::items::ink_sac::InkSacItem;
-use crate::item::items::knowledge_book::KnowledgeBookItem;
-use crate::item::items::spear::SpearItem;
 use crate::server::Server;
 use crate::world::World;
 use puffkin_data::Block;
@@ -24,25 +17,20 @@ use puffkin_util::math::vector3::Vector3;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
-use super::{ItemBehaviour, ItemMetadata};
+use super::{ItemBehaviour, ItemMetadata, SignApplicator};
 
-pub(crate) const fn should_try_block_placement(result: &BlockActionResult) -> bool {
+#[must_use]
+pub const fn should_try_block_placement(result: &BlockActionResult) -> bool {
     matches!(result, BlockActionResult::Pass)
 }
 
 // Shelves handle the click themselves. Only a successful item fallback counts as use.
-pub(crate) fn should_defer_use_on_stat(target: &Block) -> bool {
+#[must_use]
+pub fn should_defer_use_on_stat(target: &Block) -> bool {
     use puffkin_data::tag::{self, Taggable};
     target == &Block::CHISELED_BOOKSHELF
         || target == &Block::VAULT
         || target.has_tag(&tag::Block::MINECRAFT_WOODEN_SHELVES)
-}
-
-pub(crate) enum SignApplicator<'a> {
-    Wax(&'a HoneyCombItem),
-    Glow(&'a GlowingInkSacItem),
-    Ink(&'a InkSacItem),
-    Dye(&'a DyeItem),
 }
 
 #[derive(Default)]
@@ -59,14 +47,9 @@ impl ItemRegistry {
         }
     }
 
-    pub(crate) fn sign_applicator(&self, item: &Item) -> Option<SignApplicator<'_>> {
-        let behavior = self.get_puffkin_item(item.id)?.as_any();
-        behavior
-            .downcast_ref()
-            .map(SignApplicator::Dye)
-            .or_else(|| behavior.downcast_ref().map(SignApplicator::Glow))
-            .or_else(|| behavior.downcast_ref().map(SignApplicator::Ink))
-            .or_else(|| behavior.downcast_ref().map(SignApplicator::Wax))
+    #[must_use]
+    pub fn sign_applicator(&self, item: &Item) -> Option<&dyn SignApplicator> {
+        self.get_puffkin_item(item.id)?.as_sign_applicator()
     }
 
     // Sign applicators award ITEM_USED only after changing the sign.
@@ -104,8 +87,7 @@ impl ItemRegistry {
 
         let result = self
             .get_puffkin_item(item.id)
-            .map(AsRef::as_ref)
-            .or_else(|| Self::behaviour_of_components(stack))
+            .or_else(|| self.behaviour_of_components(stack))
             .map_or(BlockActionResult::Pass, |behaviour| {
                 behaviour.normal_use_with_hand(item, player, yaw, pitch, hand)
             });
@@ -119,16 +101,31 @@ impl ItemRegistry {
         result
     }
 
-    fn behaviour_of_components(stack: &ItemStack) -> Option<&'static dyn ItemBehaviour> {
-        if stack.get_data_component::<KineticWeaponImpl>().is_some() {
-            Some(&SpearItem)
+    fn behaviour_of_components(&self, stack: &ItemStack) -> Option<&Arc<dyn ItemBehaviour>> {
+        let item = if stack.get_data_component::<KineticWeaponImpl>().is_some() {
+            Item::IRON_SPEAR
         } else if stack.get_data_component::<InstrumentImpl>().is_some() {
-            Some(&GoatHornItem)
+            Item::GOAT_HORN
         } else if stack.get_data_component::<RecipesImpl>().is_some() {
-            Some(&KnowledgeBookItem)
+            Item::KNOWLEDGE_BOOK
         } else {
-            None
-        }
+            return None;
+        };
+        self.get_puffkin_item(item.id)
+    }
+
+    /// The behaviour of the tool that a `minecraft:block_transformer` component names.
+    fn behaviour_of_transformer(&self, transformer: &str) -> Option<&Arc<dyn ItemBehaviour>> {
+        let item = match transformer
+            .strip_prefix("minecraft:")
+            .unwrap_or(transformer)
+        {
+            "axe" => Item::IRON_AXE,
+            "hoe" => Item::IRON_HOE,
+            "shovel" => Item::IRON_SHOVEL,
+            _ => return None,
+        };
+        self.get_puffkin_item(item.id)
     }
 
     pub fn on_stopped_using(&self, stack: &ItemStack, player: &Player) {
@@ -143,8 +140,9 @@ impl ItemRegistry {
         } else if stack
             .get_data_component::<puffkin_data::data_component_impl::PiercingWeaponImpl>()
             .is_some()
+            && let Some(spear) = self.get_puffkin_item(Item::IRON_SPEAR.id)
         {
-            crate::item::items::spear::SpearItem.on_spear_jab(stack, player);
+            spear.on_spear_jab(stack, player);
         }
     }
 
@@ -159,8 +157,9 @@ impl ItemRegistry {
         } else if stack
             .get_data_component::<puffkin_data::data_component_impl::KineticWeaponImpl>()
             .is_some()
+            && let Some(spear) = self.get_puffkin_item(Item::IRON_SPEAR.id)
         {
-            crate::item::items::spear::SpearItem.on_use_tick(stack, user, remaining_use_ticks);
+            spear.on_use_tick(stack, user, remaining_use_ticks);
         }
     }
 
@@ -218,24 +217,15 @@ impl ItemRegistry {
             return BlockActionResult::Pass;
         }
 
-        let puffkin_item = self.get_puffkin_item(stack.item.id);
-        let result = if let Some(puffkin_item) = puffkin_item {
+        let result = if let Some(puffkin_item) = self.get_puffkin_item(stack.item.id) {
             puffkin_item.use_on_block_with_hand(
                 stack, player, location, face, cursor_pos, block, server, hand,
             )
-        } else if let Some(bt) = stack
+        } else if let Some(tool) = stack
             .get_data_component::<puffkin_data::data_component_impl::BlockTransformerImpl>()
-            .map(|b| b.transformer.clone())
+            .and_then(|component| self.behaviour_of_transformer(&component.transformer))
         {
-            match bt.strip_prefix("minecraft:").unwrap_or(&bt) {
-                "axe" => crate::item::items::axe::AxeItem
-                    .use_on_block(stack, player, location, face, cursor_pos, block, server),
-                "hoe" => crate::item::items::hoe::HoeItem
-                    .use_on_block(stack, player, location, face, cursor_pos, block, server),
-                "shovel" => crate::item::items::shovel::ShovelItem
-                    .use_on_block(stack, player, location, face, cursor_pos, block, server),
-                _ => BlockActionResult::Pass,
-            }
+            tool.use_on_block(stack, player, location, face, cursor_pos, block, server)
         } else {
             BlockActionResult::Pass
         };

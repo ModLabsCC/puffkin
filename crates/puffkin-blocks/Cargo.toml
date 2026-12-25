@@ -1,0 +1,38 @@
+[package]
+name = "puffkin-blocks"
+version.workspace = true
+description = "The block behaviours of the Puffkin server."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+puffkin-core.workspace = true
+puffkin-data = { workspace = true, features = ["default"] }
+puffkin-inventory.workspace = true
+puffkin-items.workspace = true
+puffkin-macros.workspace = true
+puffkin-mobs.workspace = true
+puffkin-nbt.workspace = true
+puffkin-protocol = { workspace = true, features = ["default"] }
+puffkin-util.workspace = true
+puffkin-world.workspace = true
+
+bytes.workspace = true
+rustc-hash.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+puffkin-command.workspace = true
+puffkin-test-support.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

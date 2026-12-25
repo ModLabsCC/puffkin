@@ -11,7 +11,7 @@ use rayon::prelude::*;
 use uuid::Uuid;
 
 /// The random numbers of a world.
-pub(crate) struct WorldRandom {
+pub struct WorldRandom {
     /// Vanilla `Level.random`.
     shared: Arc<RandomSource>,
     /// Vanilla `Level.randValue`, which picks the positions of random ticks.
@@ -171,6 +171,7 @@ impl WorldRandom {
     }
 
     /// Vanilla `Level.getBlockRandomPos`.
+    #[inline]
     pub fn next_block_pos(&self, min: BlockPos, y_mask: i32) -> BlockPos {
         const ADDEND: i32 = 1_013_904_223;
         let next = self

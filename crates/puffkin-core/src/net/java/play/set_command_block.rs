@@ -1,6 +1,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use crate::block::blocks::command::CommandBlock;
+use crate::block::common::command_block;
 use puffkin_data::{block_properties::BlockProperties, translation};
 
 impl JavaClient {
@@ -65,12 +65,12 @@ impl JavaClient {
             entity.set_last_output(None);
         }
         let was_auto = entity.auto.swap(packet.is_automatic(), Ordering::Relaxed);
-        CommandBlock::schedule_auto_if_needed(&world, entity, &pos, was_auto);
+        command_block::schedule_auto_if_needed(&world, entity, &pos, was_auto);
         if mode_changed
             && block == &Block::REPEATING_COMMAND_BLOCK
             && (packet.is_automatic() || entity.powered.load(Ordering::Relaxed))
         {
-            CommandBlock::schedule(&world, block, entity);
+            command_block::schedule(&world, block, entity);
         }
         world.update_block_entity(&block_entity);
         world.update_neighbour_for_output_signal(&pos, block);

@@ -3,21 +3,27 @@ resolver = "3"
 members = [
     "crates/puffkin-java-multiversion",
     "crates/puffkin",
+    "crates/puffkin-content",
     "crates/puffkin-core",
     "crates/puffkin-api-macros",
     "crates/puffkin-auth",
+    "crates/puffkin-blocks",
     "crates/puffkin-bukkit",
+    "crates/puffkin-builtin-tests",
     "crates/puffkin-jar",
     "crates/puffkin-codecs",
     "crates/puffkin-command",
+    "crates/puffkin-commands",
     "crates/puffkin-config",
     "crates/puffkin-data",
     "crates/puffkin-datafix",
     "crates/puffkin-scheduler",
     "crates/puffkin-gametest",
     "crates/puffkin-inventory",
+    "crates/puffkin-items",
     "crates/puffkin-macros",
     "crates/puffkin-nbt",
+    "crates/puffkin-mobs",
     "crates/puffkin-native-wit",
     "crates/puffkin-native-wit-macro",
     "crates/puffkin-plugin-api",
@@ -26,6 +32,7 @@ members = [
     "crates/puffkin-plugin-runtime",
     "crates/puffkin-profiler",
     "crates/puffkin-protocol",
+    "crates/puffkin-test-support",
     "crates/puffkin-util",
     "crates/puffkin-wasm-host",
     "crates/puffkin-world",
@@ -143,6 +150,15 @@ codegen-units = 16
 [profile.release.package.puffkin-core]
 codegen-units = 16
 
+[profile.release.package.puffkin-mobs]
+codegen-units = 16
+
+[profile.release.package.puffkin-blocks]
+codegen-units = 16
+
+[profile.release.package.puffkin-commands]
+codegen-units = 16
+
 [profile.release.package.puffkin-world]
 codegen-units = 16
 
@@ -257,22 +273,29 @@ proc-macro2 = { version = "1.0", default-features = false, features = [
 puffkin-java-multiversion = { path = "crates/puffkin-java-multiversion", default-features = false }
 puffkin-auth = { path = "crates/puffkin-auth", default-features = false }
 puffkin-codecs = { path = "crates/puffkin-codecs", default-features = false }
+puffkin-blocks = { path = "crates/puffkin-blocks", default-features = false }
+puffkin-builtin-tests = { path = "crates/puffkin-builtin-tests", default-features = false }
 puffkin-bukkit = { path = "crates/puffkin-bukkit", default-features = false }
 puffkin-jar = { path = "crates/puffkin-jar", default-features = false }
 puffkin-command = { path = "crates/puffkin-command", default-features = false }
+puffkin-commands = { path = "crates/puffkin-commands", default-features = false }
 puffkin-config = { path = "crates/puffkin-config", default-features = false }
+puffkin-content = { path = "crates/puffkin-content", default-features = false }
 puffkin-core = { path = "crates/puffkin-core", default-features = false }
 puffkin-data = { path = "crates/puffkin-data", default-features = false }
 puffkin-datafix = { path = "crates/puffkin-datafix", default-features = false }
 puffkin-gametest = { path = "crates/puffkin-gametest", default-features = false }
 puffkin-inventory = { path = "crates/puffkin-inventory", default-features = false }
+puffkin-items = { path = "crates/puffkin-items", default-features = false }
 puffkin-macros = { path = "crates/puffkin-macros", default-features = false }
+puffkin-mobs = { path = "crates/puffkin-mobs", default-features = false }
 puffkin-nbt = { path = "crates/puffkin-nbt", default-features = false }
 puffkin-native-wit = { path = "crates/puffkin-native-wit", default-features = false }
 puffkin-native-wit-macro = { path = "crates/puffkin-native-wit-macro", default-features = false }
 puffkin-plugin-runtime = { path = "crates/puffkin-plugin-runtime", default-features = false }
 puffkin-protocol = { path = "crates/puffkin-protocol", default-features = false }
 puffkin-profiler = { path = "crates/puffkin-profiler", default-features = false }
+puffkin-test-support = { path = "crates/puffkin-test-support", default-features = false }
 puffkin-util = { path = "crates/puffkin-util", default-features = false }
 puffkin-wasm-host = { path = "crates/puffkin-wasm-host", default-features = false }
 puffkin-world = { path = "crates/puffkin-world", default-features = false }

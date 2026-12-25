@@ -63,7 +63,7 @@ impl BrainTick<'_> {
     }
 
     /// Queues an event and updates the originating Brain's target on approval.
-    pub(crate) fn defer_target_change(
+    pub fn defer_target_change(
         &mut self,
         target: Option<Arc<dyn crate::entity::EntityBase>>,
         reason: crate::plugin::api::events::entity::entity_target::TargetReason,
@@ -88,7 +88,7 @@ impl BrainTick<'_> {
         );
     }
 
-    pub(crate) fn defer_drop_attack_target(
+    pub fn defer_drop_attack_target(
         &mut self,
         reason: crate::plugin::api::events::entity::entity_target::TargetReason,
         backoff: &mut VetoBackoff<(i32, u64)>,
@@ -122,7 +122,7 @@ impl BrainTick<'_> {
 
     /// Applies the update after the action and before the next Brain callback.
     /// Effects queued by the update also run before that callback.
-    pub(crate) fn defer_with_update<T: Send + 'static>(
+    pub fn defer_with_update<T: Send + 'static>(
         &mut self,
         action: impl FnOnce(&dyn Mob) -> T + Send + 'static,
         update: impl FnOnce(&mut BrainTick<'_>, T) + Send + 'static,
@@ -134,7 +134,7 @@ impl BrainTick<'_> {
     }
 }
 
-pub(crate) struct VetoBackoff<K>(Option<(K, i64)>);
+pub struct VetoBackoff<K>(Option<(K, i64)>);
 
 impl<K> Default for VetoBackoff<K> {
     fn default() -> Self {
@@ -143,7 +143,7 @@ impl<K> Default for VetoBackoff<K> {
 }
 
 impl<K: PartialEq> VetoBackoff<K> {
-    pub(crate) fn try_attempt(&mut self, key: K, now: i64, retry_ticks: i32) -> bool {
+    pub fn try_attempt(&mut self, key: K, now: i64, retry_ticks: i32) -> bool {
         if self
             .0
             .as_ref()
@@ -155,7 +155,7 @@ impl<K: PartialEq> VetoBackoff<K> {
         true
     }
 
-    pub(crate) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.0 = None;
     }
 }
@@ -170,7 +170,7 @@ pub struct VisibilityContext<'a> {
 
 type ActivityConditions = Box<[(MemoryModuleId, MemoryStatus)]>;
 pub(crate) type BrainEffectUpdate = Box<dyn FnOnce(&mut BrainTick<'_>) + Send>;
-pub(crate) type BrainEffect = Box<dyn FnOnce(&dyn Mob) -> Option<BrainEffectUpdate> + Send>;
+pub type BrainEffect = Box<dyn FnOnce(&dyn Mob) -> Option<BrainEffectUpdate> + Send>;
 
 #[derive(Clone, Copy)]
 enum BrainCursor {
@@ -180,7 +180,7 @@ enum BrainCursor {
     Stop(usize),
 }
 
-pub(crate) fn run_brain_effects(
+pub fn run_brain_effects(
     effects: Vec<BrainEffect>,
     mob: &dyn Mob,
     world: &Arc<World>,
@@ -217,8 +217,8 @@ pub enum Schedule {
 }
 
 pub struct BrainState {
-    memories: MemoryStore,
-    effects: Vec<BrainEffect>,
+    pub memories: MemoryStore,
+    pub effects: Vec<BrainEffect>,
     activity_requirements: Vec<Option<ActivityConditions>>,
     activity_memories_to_erase: Vec<Option<Box<[MemoryModuleId]>>>,
     core_activities: ActivitySet,
@@ -226,7 +226,7 @@ pub struct BrainState {
     default_activity: Activity,
     schedule: Option<Schedule>,
     last_schedule_update: i64,
-    pub(crate) attack_target_is_plugin_override: bool,
+    pub attack_target_is_plugin_override: bool,
 }
 
 impl Default for BrainState {
@@ -279,7 +279,8 @@ impl BrainState {
         kept
     }
 
-    pub(crate) const fn attack_target_revision(&self) -> u64 {
+    #[must_use]
+    pub const fn attack_target_revision(&self) -> u64 {
         self.memories.attack_target_revision
     }
 
@@ -549,11 +550,12 @@ impl Brain {
     }
 
     /// Identity used when a deferred effect depends on another mob's installed Brain.
-    pub(crate) fn identity(&mut self) -> Arc<()> {
+    pub fn identity(&mut self) -> Arc<()> {
         self.identity.get_or_insert_with(|| Arc::new(())).clone()
     }
 
-    pub(crate) fn has_identity(&self, identity: &Arc<()>) -> bool {
+    #[must_use]
+    pub fn has_identity(&self, identity: &Arc<()>) -> bool {
         self.identity
             .as_ref()
             .is_some_and(|current| Arc::ptr_eq(current, identity))
@@ -844,7 +846,7 @@ mod tests {
     use crate::entity::{Entity, EntityBase, mob::MobEntity};
 
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
 

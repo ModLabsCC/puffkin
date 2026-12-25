@@ -16,7 +16,7 @@ use rustc_hash::FxHashMap;
 use puffkin_config::world::EntityIslandsConfig;
 use puffkin_world::chunk::CHUNK_WIDTH;
 
-use crate::block::blocks::redstone::SIGNAL_MAX;
+use crate::block::common::redstone::SIGNAL_MAX;
 use crate::entity::{
     DelayedLeash, EntityBase, projectile::wind_charge::WindChargeEntity, tnt::TNTEntity,
     vehicle::minecart::AbstractMinecart, velocity_transfer::PUSH_STRENGTH,
@@ -38,7 +38,7 @@ use crate::plugin::{
 use crate::world::World;
 
 /// Reach of same-tick neighbour updates: a full wire line, the powered block and one component.
-pub(crate) const BLOCK_UPDATE_REACH: f64 = SIGNAL_MAX as f64 + 2.0;
+pub const BLOCK_UPDATE_REACH: f64 = SIGNAL_MAX as f64 + 2.0;
 
 /// Grid cell size for large boxes.
 const CELL_SIZE: f64 = 16.0;
@@ -1200,8 +1200,9 @@ impl DisjointSets {
 mod tests {
     use super::*;
     use crate::Server;
+    use crate::test_support;
     use crate::{
-        entity::{Entity, ai::test_support, r#type::from_type},
+        entity::{Entity, r#type::from_type},
         plugin::{EventPriority, EventRwHandler, api::events::Payload, player::PlayerChatEvent},
         world::BlockFlags,
     };
@@ -1644,7 +1645,7 @@ mod tests {
         use puffkin_nbt::compound::NbtCompound;
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let tnt = TNTEntity::new(
             Entity::new(
                 world.clone(),
@@ -1672,43 +1673,6 @@ mod tests {
                 node(-2, 400.0, 0.0),
             ];
             assert_eq!(islands(&nodes, &[], &[]), [vec![0], vec![1], vec![2]]);
-        }
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn unaudited_living_motion_joins_entities_at_the_destination()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{Entity, mob::zombie::zombie::ZombieEntity};
-
-        let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
-        let zombie = ZombieEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::ZOMBIE,
-        ));
-        assert!(zombie.audited_reach().is_none());
-        let config = EntityIslandsConfig::default();
-        for speed in [0.0, -96.0, 96.0] {
-            zombie
-                .get_entity()
-                .velocity
-                .store(Vector3::new(speed, 0.0, 0.0));
-            let reaches = resolve(vec![EntityReach::of(zombie.as_ref(), &config)], &config)
-                .ok_or("unexpected serial fallback")?;
-            let nodes = [
-                (zombie.get_entity().entity_id, reaches[0].clone()),
-                node(-1, 96.0, 0.0),
-                node(-2, -96.0, 0.0),
-            ];
-            if speed == 0.0 {
-                assert_eq!(islands(&nodes, &[], &[]), [vec![0], vec![1], vec![2]]);
-            } else {
-                let destination = if speed > 0.0 { 1 } else { 2 };
-                assert!(islands(&nodes, &[], &[])[0].contains(&destination));
-            }
         }
         world.level.shutdown().await;
         Ok(())
@@ -1807,7 +1771,7 @@ mod tests {
     async fn large_contact_scans_request_serial_ticking() -> Result<(), Box<dyn std::error::Error>>
     {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let EntityReach::Audited(mut reach) = audited(0.0) else {
             return Err("expected audited reach".into());
         };
@@ -1824,41 +1788,6 @@ mod tests {
                 .is_none()
             );
         }
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn large_follow_ranges_exhaust_planning_without_changing_attributes()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{
-            Entity,
-            mob::{Mob, zombie::zombie::ZombieEntity},
-        };
-
-        let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
-        let zombie = ZombieEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::ZOMBIE,
-        ));
-        zombie
-            .get_mob_entity()
-            .living_entity
-            .set_attribute_base(&Attributes::FOLLOW_RANGE, 1000.0);
-        let config = EntityIslandsConfig::default();
-        let reports = (0..16)
-            .map(|_| EntityReach::of(zombie.as_ref(), &config))
-            .collect();
-        assert!(resolve(reports, &config).is_none());
-        assert_eq!(
-            zombie
-                .get_mob_entity()
-                .living_entity
-                .get_attribute_value(&Attributes::FOLLOW_RANGE),
-            1000.0
-        );
         world.level.shutdown().await;
         Ok(())
     }
@@ -1909,7 +1838,7 @@ mod tests {
     async fn oversized_write_queries_leave_pruning_results_unused()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         world.level.loaded_chunks.insert(
             Vector2::new(0, 0),
             puffkin_world::chunk::ChunkData::empty_sync(0, 0),
@@ -1972,7 +1901,7 @@ mod tests {
     async fn contact_writers_propagate_through_a_reverse_ordered_chain()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         for x in 0..=4 {
             world.level.loaded_chunks.insert(
                 Vector2::new(x, 0),
@@ -2018,7 +1947,7 @@ mod tests {
     async fn final_contact_region_keeps_hazards_and_missing_chunks_conservative()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let chunk = puffkin_world::chunk::ChunkData::empty_sync(0, 0);
         world
             .level
@@ -2075,7 +2004,7 @@ mod tests {
         use crate::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let chunk = puffkin_world::chunk::ChunkData::empty_sync(0, 0);
         // The cart's contact area is its whole body, which spans the neighbouring chunks.
         for x in -1..=1 {

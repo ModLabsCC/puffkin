@@ -312,7 +312,7 @@ mod tests {
         use puffkin_world::chunk::ChunkData;
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = BlockPos::new(14, 64, 8);
         let conduit = ConduitBlockEntity::new(pos);
         let level = &world.level;

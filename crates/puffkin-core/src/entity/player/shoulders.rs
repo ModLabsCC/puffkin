@@ -1,5 +1,6 @@
 use super::Player;
-use crate::entity::{EntityBase, passive::parrot::ParrotEntity};
+use crate::entity::EntityBase;
+use crate::entity::common::parrot;
 use puffkin_data::{entity::EntityType, entity_variant::ParrotVariant, tracked_data::player};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
@@ -43,7 +44,7 @@ impl Player {
         );
     }
 
-    pub(crate) fn accept_shoulder_parrot(&self, nbt: NbtCompound) -> bool {
+    pub fn accept_shoulder_parrot(&self, nbt: NbtCompound) -> bool {
         let e = self.get_entity();
         if e.has_vehicle() || !e.on_ground.load(Relaxed) || e.is_in_water() || e.is_in_powder_snow()
         {
@@ -119,16 +120,16 @@ impl Player {
         for audible in audible {
             if audible
                 && random.next_bounded_i32(SHOULDER_AMBIENT_INTERVAL) == 0
-                && !ParrotEntity::imitate_nearby(self)
+                && !parrot::imitate_nearby(self)
             {
                 // Vanilla `level.playSound(null, ...)`: the carrier hears it too.
                 let world = self.world();
                 world.play_sound_fine(
-                    ParrotEntity::ambient(&world, random),
+                    parrot::ambient(&world, random),
                     self.sound_source(),
                     &self.get_entity().pos.load(),
                     1.0,
-                    ParrotEntity::pitch(random),
+                    parrot::pitch(random),
                 );
             }
         }

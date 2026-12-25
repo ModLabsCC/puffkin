@@ -1,6 +1,6 @@
-use super::super::BrainTick;
-use super::super::memory::MemoryModuleId;
-use super::{BehaviorControl, Status};
+use crate::entity::ai::brain::BrainTick;
+use crate::entity::ai::brain::behavior::{BehaviorControl, Status};
+use crate::entity::ai::brain::memory::MemoryModuleId;
 
 pub struct DoNothing {
     min_duration: i32,

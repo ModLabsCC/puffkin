@@ -33,7 +33,7 @@ use std::sync::{
 };
 
 use super::{Entity, EntityBase, Teleported, living::LivingEntity, player::Player};
-use crate::block::blocks::bubble_column::SURFACE_UPWARD_ACCELERATION;
+use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
 use crate::world::entity_islands::{self, AuditedReach};
 
 pub struct ItemEntity {
@@ -1122,7 +1122,7 @@ mod tests {
     #[tokio::test]
     async fn destroyed_bundle_spills_contents() -> Result<(), Box<dyn std::error::Error>> {
         use super::{Entity, ItemEntity};
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_data::data_component_impl::BundleContentsImpl;
         use puffkin_data::entity::EntityType;
 

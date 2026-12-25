@@ -429,7 +429,8 @@ impl EntityBase for FireworkRocketEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{ai::test_support, r#type::load_entity};
+    use crate::entity::r#type::load_entity;
+    use crate::test_support;
     use puffkin_data::entity::EntityType;
 
     #[tokio::test]

@@ -170,7 +170,7 @@ impl AreaEffectCloudEntity {
         )
     }
 
-    pub(crate) fn create_dragon_flame(
+    pub fn create_dragon_flame(
         entity: Entity,
         owner: &Entity,
         duration: i32,
@@ -206,7 +206,7 @@ impl AreaEffectCloudEntity {
         })
     }
 
-    pub(crate) fn shrink_for_bottle(&self) {
+    pub fn shrink_for_bottle(&self) {
         self.adjust_radius(-Self::MINIMAL_RADIUS);
     }
 
@@ -643,7 +643,8 @@ impl EntityBase for AreaEffectCloudEntity {
 #[cfg(test)]
 mod tests {
     use super::{AreaEffectCloudEntity, EntityBase};
-    use crate::entity::{Entity, ai::test_support};
+    use crate::entity::Entity;
+    use crate::test_support;
     use puffkin_data::{
         data_component_impl::{DataComponentImpl, PotionContentsImpl, StatusEffectInstance},
         effect::StatusEffect,

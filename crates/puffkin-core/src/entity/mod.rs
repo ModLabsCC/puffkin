@@ -1,4 +1,4 @@
-use crate::block::blocks::bubble_column;
+use crate::block::common::bubble_column;
 use crate::block::entities::piston;
 use crate::plugin::api::events::entity::entity_teleport::EntityTeleportEvent;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
@@ -85,7 +85,6 @@ pub mod ai;
 pub mod area_effect_cloud;
 pub mod attributes;
 pub mod block_effects;
-pub mod boss;
 pub mod bouncy;
 pub mod breath;
 pub mod bucketable;
@@ -111,7 +110,7 @@ pub mod projectile;
 pub mod projectile_deflection;
 pub mod shearable;
 pub mod spawn_util;
-mod swing;
+pub mod swing;
 pub mod synched_entity_data;
 pub mod tnt;
 pub mod r#type;
@@ -121,7 +120,8 @@ pub mod weak_slot;
 
 pub use lightning::LightningBoltEntity;
 
-pub(crate) mod combat;
+pub mod combat;
+pub mod common;
 pub mod predicate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,7 +135,7 @@ struct SavedLeashHolder {
     uuid: Uuid,
 }
 
-const LEASH_RESTORE_TIMEOUT: i32 = 100;
+pub const LEASH_RESTORE_TIMEOUT: i32 = 100;
 
 /// The maximum number of scoreboard tags an entity can carry, matching Vanilla.
 pub const MAX_SCOREBOARD_TAGS: usize = 1024;
@@ -227,7 +227,7 @@ pub const fn equipment_break_status(slot: &EquipmentSlot) -> EntityStatus {
 }
 
 impl dyn EntityBase + '_ {
-    pub(crate) fn is_client_authoritative(&self) -> bool {
+    pub fn is_client_authoritative(&self) -> bool {
         self.get_entity().entity_type == &EntityType::PLAYER
             || self
                 .get_controlling_passenger()
@@ -273,7 +273,8 @@ impl dyn EntityBase + '_ {
 }
 
 /// `Direction.LEGACY_ID_CODEC` uses boxed `Number.byteValue`, which truncates fractions.
-fn read_legacy_direction(nbt: &NbtCompound, key: &str) -> Option<BlockDirection> {
+#[must_use]
+pub fn read_legacy_direction(nbt: &NbtCompound, key: &str) -> Option<BlockDirection> {
     let id = match nbt.get(key)? {
         NbtTag::Float(value) => *value as i32,
         NbtTag::Double(value) => *value as i32,
@@ -1600,6 +1601,11 @@ pub trait EntityBase: Send + Sync + std::any::Any {
 
     fn cast_any(&self) -> &dyn std::any::Any;
 
+    /// Bedrock metadata that this entity sends later, together with its next pose.
+    fn pending_actor_data(&self) -> Option<&crate::world::entity_tracker::PendingActorData> {
+        None
+    }
+
     fn get_item_entity(&self) -> Option<&ItemEntity> {
         None
     }
@@ -1770,7 +1776,8 @@ pub fn leashable_in_area(
 }
 
 /// Rotates `vector` around the Y axis.
-pub(crate) fn y_rot(vector: Vector3<f64>, angle: f32) -> Vector3<f64> {
+#[must_use]
+pub fn y_rot(vector: Vector3<f64>, angle: f32) -> Vector3<f64> {
     let cos = f64::from(puffkin_util::math::cos(angle));
     let sin = f64::from(puffkin_util::math::sin(angle));
     Vector3::new(
@@ -1795,7 +1802,8 @@ fn attachments_of(entity: &(impl EntityBase + ?Sized)) -> (&'static EntityAttach
     (attachments, f64::from(base.scale.load()))
 }
 
-pub(crate) fn attachment_point(point: [f64; 3], scale: f64, yaw: f32) -> Vector3<f64> {
+#[must_use]
+pub fn attachment_point(point: [f64; 3], scale: f64, yaw: f32) -> Vector3<f64> {
     let [x, y, z] = point;
     y_rot(Vector3::new(x, y, z) * scale, -yaw.to_radians())
 }
@@ -1922,7 +1930,7 @@ pub enum LeashTick {
 pub struct Entity {
     /// A unique identifier for the entity
     pub entity_id: i32,
-    part_of: Option<i32>,
+    pub part_of: Option<i32>,
     /// A persistent, unique identifier for the entity
     pub entity_uuid: uuid::Uuid,
     /// The type of entity (e.g., player, zombie, item)
@@ -1991,7 +1999,7 @@ pub struct Entity {
     pub pose: AtomicCell<EntityPose>,
     /// The bounding box of an entity (hitbox)
     pub bounding_box: EntityBoundingBox,
-    pub(crate) behavior: Option<Arc<dyn EntityBehavior>>,
+    pub behavior: Option<Arc<dyn EntityBehavior>>,
     ///The size (width and height) of the bounding box
     pub entity_dimension: AtomicCell<EntityDimensions>,
     /// Vanilla `getDefaultDimensions` when it differs from the type size (baby, slime, ...)
@@ -2108,7 +2116,7 @@ pub struct Entity {
 
 /// Overrides for APIs that operate directly on `Entity` or `LivingEntity`.
 /// Implementations own shared state, without a reference back to the entity.
-pub(crate) trait EntityBehavior: Send + Sync {
+pub trait EntityBehavior: Send + Sync {
     fn accepts_effects(&self) -> bool {
         true
     }
@@ -2151,7 +2159,7 @@ pub(crate) trait EntityBehavior: Send + Sync {
 /// Entity motion, including vanilla shulkers' no-op `setDeltaMovement`.
 pub struct EntityVelocity {
     value: AtomicCell<Vector3<f64>>,
-    movable: bool,
+    pub movable: bool,
 }
 
 impl EntityVelocity {
@@ -2304,7 +2312,7 @@ impl Entity {
         )
     }
 
-    pub(crate) fn parent_entity(&self) -> Option<Arc<dyn EntityBase>> {
+    pub fn parent_entity(&self) -> Option<Arc<dyn EntityBase>> {
         let parent = self.part_of?;
         self.world.load().get_entity_by_id(parent)
     }
@@ -2505,7 +2513,7 @@ impl Entity {
         self.world.store(world);
     }
 
-    fn init_bedrock_flags(&self) {
+    pub fn init_bedrock_flags(&self) {
         if self.bedrock_flags.load(Ordering::Relaxed) == 0 {
             self.bedrock_flags.fetch_or(
                 (1i64 << entity_data_flag::HAS_GRAVITY)
@@ -2872,7 +2880,7 @@ impl Entity {
             .unwrap_or_else(|| Self::make_bounding_box(self.entity_type, position, dimensions))
     }
 
-    fn dismount_candidate(
+    pub fn dismount_candidate(
         &self,
         position: Vector3<f64>,
         pose: EntityPose,
@@ -2982,7 +2990,7 @@ impl Entity {
     }
 
     /// Vanilla `Entity.setPortalCooldown()`.
-    pub(crate) fn set_portal_cooldown(&self) {
+    pub fn set_portal_cooldown(&self) {
         self.portal_cooldown
             .store(self.default_portal_cooldown(), Ordering::Relaxed);
     }
@@ -3711,7 +3719,7 @@ impl Entity {
 
     // Entity.updateVelocity in yarn
 
-    fn update_velocity_from_input(&self, movement_input: Vector3<f64>, speed: f64) {
+    pub fn update_velocity_from_input(&self, movement_input: Vector3<f64>, speed: f64) {
         let final_input = self.movement_input_to_velocity(movement_input, speed);
 
         self.velocity.store(self.velocity.load() + final_input);
@@ -4122,7 +4130,7 @@ impl Entity {
     }
 
     /// Vanilla `gameEvent(event)`: at the entity, with itself as the source.
-    pub(crate) fn emit_own_game_event(&self, caller: &dyn EntityBase, event: GameEvent) {
+    pub fn emit_own_game_event(&self, caller: &dyn EntityBase, event: GameEvent) {
         self.world.load().emit_game_event_with_context(
             event.name(),
             self.pos.load(),
@@ -4186,7 +4194,7 @@ impl Entity {
         self.velocity.store(velo);
     }
 
-    fn cancel_gateway(&self) {
+    pub fn cancel_gateway(&self) {
         self.portal_manager
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -4659,7 +4667,7 @@ impl Entity {
     }
 
     /// Removes the `Entity` from their current `World`
-    pub(crate) fn kill_and_emit_event(&self, caller: &dyn EntityBase) {
+    pub fn kill_and_emit_event(&self, caller: &dyn EntityBase) {
         if self
             .world
             .load()
@@ -5143,12 +5151,8 @@ impl Entity {
             if !tracked.has_bedrock_watchers() && self_bedrock.is_none() {
                 return;
             }
-            if let Some(warden) = tracked
-                .entity
-                .cast_any()
-                .downcast_ref::<mob::warden::WardenEntity>()
-            {
-                warden.pending_metadata.send(&tracked, Some(bedrock_meta));
+            if let Some(pending) = tracked.entity.pending_actor_data() {
+                pending.send(&tracked, Some(bedrock_meta));
                 return;
             }
             let packet = CSetActorData {
@@ -5304,7 +5308,7 @@ impl Entity {
         self.set_pose_if(pose, || true);
     }
 
-    fn set_pose_if(&self, pose: EntityPose, current: impl Fn() -> bool) {
+    pub fn set_pose_if(&self, pose: EntityPose, current: impl Fn() -> bool) {
         if self.pose.load() == pose || !current() {
             return;
         }
@@ -5324,7 +5328,7 @@ impl Entity {
         self.pose.store(pose);
         let mut bedrock_meta = SyncedActorDataList::new();
         if self.entity_type == &EntityType::WARDEN {
-            mob::warden::set_bedrock_pose(self, pose, &mut bedrock_meta);
+            common::warden::set_bedrock_pose(self, pose, &mut bedrock_meta);
         }
         let pose = pose as i32;
         bedrock_meta.set(entity_data_key::POSE_INDEX, MetadataValue::Int(pose));
@@ -5359,7 +5363,7 @@ impl Entity {
         self.send_bedrock_actor_data(&metadata);
     }
 
-    pub(crate) fn refresh_dimensions_without_relocation(&self) {
+    pub fn refresh_dimensions_without_relocation(&self) {
         let mut metadata = SyncedActorDataList::new();
         self.refresh_dimensions_into(&mut metadata, false);
         self.send_bedrock_actor_data(&metadata);
@@ -6199,7 +6203,11 @@ impl Entity {
         Some(dropped)
     }
 
-    fn drop_leash_from_shearing(&self, player: Option<&Arc<Player>>, held_by: Option<i32>) -> bool {
+    pub fn drop_leash_from_shearing(
+        &self,
+        player: Option<&Arc<Player>>,
+        held_by: Option<i32>,
+    ) -> bool {
         let Some(holder) = self.get_leash_holder() else {
             return false;
         };
@@ -6703,7 +6711,7 @@ impl Entity {
         self.try_spawn_at_location(stack);
     }
 
-    pub(crate) fn try_spawn_at_location(&self, stack: ItemStack) -> bool {
+    pub fn try_spawn_at_location(&self, stack: ItemStack) -> bool {
         self.spawn_at_location_with_lifetime(stack, Vector3::default(), false)
     }
 
@@ -6711,7 +6719,7 @@ impl Entity {
         self.spawn_at_location_with_lifetime(stack, offset, false);
     }
 
-    fn spawn_at_location_with_lifetime(
+    pub fn spawn_at_location_with_lifetime(
         &self,
         stack: ItemStack,
         offset: Vector3<f64>,
@@ -6750,7 +6758,7 @@ impl Entity {
     }
 
     /// Replaces the vehicle and returns the previous one.
-    pub(crate) fn set_vehicle(
+    pub fn set_vehicle(
         &self,
         vehicle: Option<Weak<dyn EntityBase>>,
     ) -> Option<Weak<dyn EntityBase>> {
@@ -7584,7 +7592,7 @@ impl Entity {
         }
     }
 
-    fn read_placement_nbt(&self, nbt: &NbtCompound) {
+    pub fn read_placement_nbt(&self, nbt: &NbtCompound) {
         if let Some(position) = nbt.get_list("Pos")
             && position.len() >= 3
         {
@@ -7718,7 +7726,7 @@ impl Entity {
         }
     }
 
-    pub(crate) fn join_team(&self, team_name: &str) {
+    pub fn join_team(&self, team_name: &str) {
         if self.entity_type == &EntityType::PLAYER {
             return;
         }
@@ -7947,62 +7955,6 @@ mod tests {
         assert_eq!(Entity::rotation_segment(11.25), 1);
     }
 
-    #[tokio::test]
-    async fn concurrent_leash_shearing_drops_one_lead_per_connection()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support::world, passive::snow_golem::SnowGolemEntity};
-        use std::sync::{Barrier, atomic::AtomicUsize};
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let golem = SnowGolemEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::SNOW_GOLEM,
-        ));
-        let holder: Arc<dyn EntityBase> = SnowGolemEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(4.5, 64.0, 0.5),
-            &EntityType::SNOW_GOLEM,
-        ));
-        let removals = AtomicUsize::new(0);
-        for _ in 0..16 {
-            golem.get_entity().attach_leash(&holder);
-            let barrier = Barrier::new(8);
-            std::thread::scope(|scope| {
-                for _ in 0..8 {
-                    scope.spawn(|| {
-                        barrier.wait();
-                        if golem.get_entity().drop_leash_from_shearing(None, None) {
-                            removals.fetch_add(1, Ordering::Relaxed);
-                        }
-                    });
-                }
-            });
-        }
-        assert_eq!(removals.load(Ordering::Relaxed), 16);
-        let leads: usize = world
-            .entities
-            .load()
-            .iter()
-            .filter_map(|entity| entity.cast_any().downcast_ref::<item::ItemEntity>())
-            .map(|item| {
-                let stack = item
-                    .get_item_stack()
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if stack.item == &puffkin_data::item::Item::LEAD {
-                    usize::from(stack.item_count)
-                } else {
-                    0
-                }
-            })
-            .sum();
-        assert_eq!(leads, 16);
-        world.level.shutdown().await;
-        Ok(())
-    }
-
     #[test]
     fn equipment_break_status_maps_all_slots() {
         // Status bytes from vanilla EntityEvent: mainhand=47, offhand=48,
@@ -8074,7 +8026,7 @@ mod tests {
     #[tokio::test]
     async fn drop_leash_drops_when_the_holder_is_gone() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = Vector3::new(0.0, 64.0, 0.0);
         let cow = Entity::new(world.clone(), pos, &EntityType::COW);
         let knot: Arc<dyn EntityBase> = Arc::new(LeashKnotEntity::new(Entity::new(
@@ -8091,89 +8043,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn save_keeps_expired_leash_holder_until_the_leashee_ticks()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{
-            ai::test_support::world, mob::ghast::GhastEntity, passive::cow::CowEntity,
-        };
-        use puffkin_data::item::Item;
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let pos = Vector3::new(0.5, 64.0, 0.5);
-        let cow = CowEntity::new(Entity::new(world.clone(), pos, &EntityType::COW));
-        let holder: Arc<dyn EntityBase> = GhastEntity::new(Entity::new(
-            world.clone(),
-            pos.add_raw(4.0, 0.0, 0.0),
-            &EntityType::GHAST,
-        ));
-        let holder_uuid = holder.get_entity().entity_uuid;
-        assert!(world.spawn_entity(holder.clone()));
-        assert!(cow.get_entity().attach_leash(&holder));
-        let save = |cow: &CowEntity| {
-            let mut nbt = NbtCompound::new();
-            EntityBase::write_nbt(cow, &mut nbt);
-            nbt
-        };
-        let saved_holder = |nbt: &NbtCompound| nbt.get_compound("leash")?.get_uuid("UUID");
-        let leads = || {
-            world
-                .entities
-                .load()
-                .iter()
-                .filter_map(|entity| entity.cast_any().downcast_ref::<ItemEntity>())
-                .map(|item| {
-                    let stack = item
-                        .get_item_stack()
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if stack.item == &Item::LEAD {
-                        usize::from(stack.item_count)
-                    } else {
-                        0
-                    }
-                })
-                .sum::<usize>()
-        };
-        assert_eq!(saved_holder(&save(&cow)), Some(holder_uuid));
-
-        world.remove_entity(holder.as_ref());
-        drop(holder);
-        // Reading the list applies the queued removal.
-        world.entities.load();
-        assert!(world.get_entity_by_uuid(holder_uuid).is_none());
-        assert!(cow.get_entity().get_leash_holder().is_none());
-        let saved = save(&cow);
-        assert_eq!(saved_holder(&saved), Some(holder_uuid));
-        assert_eq!(leads(), 0);
-
-        cow.get_entity().tick_leash(cow.as_ref());
-        assert!(!save(&cow).has("leash"));
-        assert_eq!(leads(), 1);
-
-        let reloaded = CowEntity::new(Entity::new(world.clone(), pos, &EntityType::COW));
-        EntityBase::read_nbt_non_mut(reloaded.as_ref(), &saved);
-        let reloaded_entity = reloaded.get_entity();
-        reloaded_entity
-            .tick_count
-            .store(LEASH_RESTORE_TIMEOUT, Relaxed);
-        reloaded_entity.tick_leash(reloaded.as_ref());
-        assert_eq!(saved_holder(&save(&reloaded)), Some(holder_uuid));
-        assert_eq!(leads(), 1);
-
-        reloaded_entity.tick_count.fetch_add(1, Relaxed);
-        reloaded_entity.tick_leash(reloaded.as_ref());
-        assert!(!save(&reloaded).has("leash"));
-        assert_eq!(leads(), 2);
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn unleash_held_by_keeps_a_leash_moved_to_another_holder()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = Vector3::new(0.0, 64.0, 0.0);
         let knot = |world: &Arc<crate::world::World>| -> Arc<dyn EntityBase> {
             Arc::new(LeashKnotEntity::new(Entity::new(
@@ -8200,15 +8073,12 @@ mod tests {
 
 #[cfg(test)]
 mod dimension_tests {
-    use puffkin_data::entity::{EntityPose, EntityType};
+    use puffkin_data::entity::EntityType;
     use puffkin_util::math::vector3::Vector3;
 
     use super::{Entity, EntityBase};
-    use crate::entity::ai::test_support::world;
-    use crate::entity::decoration::armor_stand::ArmorStandEntity;
-    use crate::entity::interaction::InteractionEntity;
-    use crate::entity::mob::warden::WardenEntity;
-    use crate::entity::passive::sniffer::{SnifferEntity, SnifferState};
+
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -8218,7 +8088,8 @@ mod dimension_tests {
 
     #[tokio::test]
     async fn horizontal_piston_push_preserves_player_driven_boat_support() -> TestResult {
-        use crate::entity::{MoverType, ai::test_support, r#type::from_type};
+        use crate::entity::{MoverType, r#type::from_type};
+        use crate::test_support;
         use puffkin_util::math::position::BlockPos;
         use std::sync::atomic::Ordering::Relaxed;
 
@@ -8242,72 +8113,6 @@ mod dimension_tests {
         assert!(close(entity.pos.load().x, 9.0));
         assert!(entity.on_ground.load(Relaxed));
         assert_eq!(entity.supporting_block_pos.load(), Some(support));
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn horizontal_shell_displacement_preserves_client_ground_state() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let shulker = crate::entity::mob::shulker::ShulkerEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::SHULKER,
-        ));
-        world.spawn_entity(shulker.clone());
-        let player = Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 65.0, 0.5),
-            &EntityType::PLAYER,
-        );
-        player
-            .on_ground
-            .store(true, std::sync::atomic::Ordering::Relaxed);
-        player.move_by_shulker(&player, Vector3::new(0.1, 0.0, 0.0));
-        assert!(player.on_ground.load(std::sync::atomic::Ordering::Relaxed));
-        assert!(player.supporting_block_pos.load().is_none());
-        player.move_by_shulker(&player, Vector3::new(1.0, 0.0, 0.0));
-        assert!(player.on_ground.load(std::sync::atomic::Ordering::Relaxed));
-        player.set_pos(Vector3::new(0.5, 64.5, 1.2));
-        player.move_by_shulker(&player, Vector3::new(0.1, 0.0, 0.0));
-        assert!(player.on_ground.load(std::sync::atomic::Ordering::Relaxed));
-        shulker
-            .get_living_entity()
-            .ok_or("missing living entity")?
-            .set_health(0.0);
-        player.set_pos(Vector3::new(0.5, 65.0, 0.5));
-        player.move_by_shulker(&player, Vector3::new(0.1, 0.0, 0.0));
-        assert!(player.on_ground.load(std::sync::atomic::Ordering::Relaxed));
-        player
-            .on_ground
-            .store(false, std::sync::atomic::Ordering::Relaxed);
-        player.move_by_shulker(&player, Vector3::new(0.1, 0.0, 0.0));
-        assert!(!player.on_ground.load(std::sync::atomic::Ordering::Relaxed));
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn vertical_shell_displacement_lands_on_entities_without_a_supporting_block() -> TestResult
-    {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let shulker = crate::entity::mob::shulker::ShulkerEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::SHULKER,
-        ));
-        world.spawn_entity(shulker);
-        let player = Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 65.25, 0.5),
-            &EntityType::PLAYER,
-        );
-        player.move_by_shulker(&player, Vector3::new(0.0, -0.5, 0.0));
-        assert_eq!(player.pos.load().y, 65.0);
-        assert!(player.on_ground.load(std::sync::atomic::Ordering::Relaxed));
-        assert!(player.supporting_block_pos.load().is_none());
         world.level.shutdown().await;
         Ok(())
     }
@@ -8354,60 +8159,6 @@ mod dimension_tests {
         world.level.shutdown().await;
         Ok(())
     }
-
-    #[tokio::test]
-    async fn special_sizes_match_vanilla() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let at =
-            |entity_type| Entity::new(world.clone(), Vector3::new(0.0, 64.0, 0.0), entity_type);
-
-        // Interaction keeps its own size when moved
-        let interaction = InteractionEntity::new(at(&EntityType::INTERACTION));
-        interaction.set_width(2.0);
-        interaction.set_height(3.0);
-        interaction.entity.set_pos(Vector3::new(10.0, 70.0, 0.0));
-        let aabb = interaction.entity.bounding_box.load();
-        assert!(close(aabb.min.x, 9.0) && close(aabb.max.y, 73.0));
-
-        // Small stand 0.25 x 0.9875, marker 0 x 0
-        let stand = ArmorStandEntity::new(at(&EntityType::ARMOR_STAND));
-        stand.set_small(true);
-        let size = stand.get_entity().entity_dimension.load();
-        assert!(close(f64::from(size.width), 0.25) && close(f64::from(size.height), 0.9875));
-        stand.set_marker(true);
-        let aabb = stand.get_entity().bounding_box.load();
-        assert!(close(aabb.max.y, aabb.min.y) && close(aabb.max.x, aabb.min.x));
-
-        // Warden 1 high while emerging, 2.9 again after
-        let warden = WardenEntity::new(at(&EntityType::WARDEN));
-        let entity = &warden.mob_entity.living_entity.entity;
-        entity.set_pose(EntityPose::Emerging);
-        assert!(close(f64::from(entity.entity_dimension.load().height), 1.0));
-        entity.set_pose(EntityPose::Standing);
-        assert!(close(f64::from(entity.entity_dimension.load().height), 2.9));
-
-        // Sniffer 1.35 high while digging
-        let sniffer = SnifferEntity::new(at(&EntityType::SNIFFER));
-        sniffer.set_state(SnifferState::Digging);
-        let entity = &sniffer.mob_entity.living_entity.entity;
-        assert!(close(
-            f64::from(entity.entity_dimension.load().height),
-            1.35
-        ));
-        sniffer.set_state(SnifferState::Idling);
-        assert!(close(
-            f64::from(entity.entity_dimension.load().height),
-            1.75
-        ));
-
-        // Wind charge box starts 0.15 below its position
-        let charge = at(&EntityType::WIND_CHARGE);
-        assert!(close(charge.bounding_box.load().min.y, 63.85));
-
-        world.level.shutdown().await;
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -8416,7 +8167,7 @@ mod velocity_sync_tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::Entity;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -8465,92 +8216,12 @@ mod cross_dimension_teleport_tests {
     use uuid::Uuid;
 
     use super::{Entity, RemovalReason};
-    use crate::entity::ai::test_support::world_in_dimension;
     use crate::entity::r#type::from_type;
     use crate::plugin::api::events::player::player_teleport::TeleportCause;
+    use crate::test_support::world_in_dimension;
     use crate::world::portal::TeleportTransition;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
-
-    #[tokio::test]
-    async fn teleport_moves_non_player_entity_across_worlds() -> TestResult {
-        let overworld_dir = tempfile::tempdir()?;
-        let end_dir = tempfile::tempdir()?;
-        let overworld = world_in_dimension(&overworld_dir, Dimension::OVERWORLD.clone());
-        let end_world = world_in_dimension(&end_dir, Dimension::THE_END.clone());
-
-        let start = Vector3::new(0.5, 64.0, 0.5);
-        let dest = Vector3::new(100.5, 50.0, 0.5);
-
-        let vex_uuid = Uuid::new_v4();
-        let vex = from_type(&EntityType::VEX, start, &overworld, vex_uuid);
-        let holder = from_type(&EntityType::COW, start, &overworld, Uuid::new_v4());
-        assert!(overworld.add_entity_silent(vex.clone()));
-        assert!(overworld.add_entity_silent(holder.clone()));
-        vex.get_mob()
-            .ok_or("vex is not a mob")?
-            .get_mob_entity()
-            .set_target(Some(holder.clone()));
-        assert!(vex.get_entity().leash_to(holder.clone()));
-
-        vex.teleport(dest, Some(90.0), Some(15.0), end_world.clone());
-
-        assert!(vex.get_entity().removal_reason.load() == Some(RemovalReason::ChangedDimension));
-        assert!(overworld.get_entity_by_uuid(vex_uuid).is_none());
-        let new_vex = end_world
-            .get_entity_by_uuid(vex_uuid)
-            .ok_or("vex missing in destination world")?;
-        assert_ne!(new_vex.get_entity().entity_id, vex.get_entity().entity_id);
-        assert!(Arc::ptr_eq(&new_vex.get_entity().world.load(), &end_world));
-        assert_eq!(new_vex.get_entity().pos.load(), dest);
-        assert_eq!(new_vex.get_entity().last_pos.load(), dest);
-        assert_eq!(new_vex.get_entity().head_yaw.load(), 90.0);
-        assert!(!new_vex.get_entity().is_leashed());
-        assert!(
-            new_vex
-                .get_mob()
-                .ok_or("new vex is not a mob")?
-                .get_mob_entity()
-                .get_target()
-                .is_none()
-        );
-
-        let dragon_uuid = Uuid::new_v4();
-        let dragon = from_type(&EntityType::ENDER_DRAGON, dest, &end_world, dragon_uuid);
-        let wither = from_type(&EntityType::WITHER, dest, &end_world, Uuid::new_v4());
-        assert!(end_world.add_entity_silent(dragon.clone()));
-        assert!(!dragon.can_use_portal());
-        assert!(!wither.can_use_portal());
-        assert!(dragon.get_entity().has_line_of_sight(new_vex.get_entity()));
-        assert!(!dragon.get_entity().has_line_of_sight(holder.get_entity()));
-        // Vanilla `teleport` returns null when the dragon cannot change world.
-        assert_eq!(
-            dragon.teleport_with_cause(
-                start,
-                None,
-                None,
-                overworld.clone(),
-                TeleportCause::Unknown
-            ),
-            None
-        );
-        assert!(end_world.get_entity_by_uuid(dragon_uuid).is_some());
-        assert!(overworld.get_entity_by_uuid(dragon_uuid).is_none());
-        assert_eq!(
-            dragon.teleport_with_cause(
-                start,
-                None,
-                None,
-                end_world.clone(),
-                TeleportCause::Unknown
-            ),
-            Some(start)
-        );
-
-        overworld.level.shutdown().await;
-        end_world.level.shutdown().await;
-        Ok(())
-    }
 
     /// Vanilla `calculatePassengerTransition`: a passenger keeps its offset from the vehicle
     /// and its rotation relative to it.

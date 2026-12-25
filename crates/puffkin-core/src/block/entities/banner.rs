@@ -281,7 +281,7 @@ pub fn banner_pattern_to_bedrock_code(pattern_name: &str) -> &'static str {
     }
 }
 
-pub(crate) fn banner_base_color(block: &Block) -> Option<DyeColor> {
+pub fn banner_base_color(block: &Block) -> Option<DyeColor> {
     static COLORS: std::sync::LazyLock<Vec<(&[u16], DyeColor)>> = std::sync::LazyLock::new(|| {
         DyeColor::ALL
             .iter()

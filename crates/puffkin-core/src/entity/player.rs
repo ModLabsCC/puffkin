@@ -1,3 +1,5 @@
+use crate::block::common::anvil;
+use crate::block::common::bed;
 use crate::block::registry::BlockActionResult;
 use crate::world::portal::TeleportTransition;
 pub mod advancement;
@@ -378,9 +380,7 @@ use puffkin_world::cylindrical_chunk_iterator::Cylindrical;
 use puffkin_world::world::BlockFlags;
 
 use crate::block;
-use crate::block::blocks::bed::BedBlock;
-use crate::block::blocks::chests;
-use crate::block::blocks::straw_bed::StrawBedBlock;
+use crate::block::common::chests;
 use crate::block::viewer::update_container_viewers;
 use crate::command::context::command_source::CommandSource;
 use crate::command::node::dispatcher::CommandDispatcher;
@@ -682,11 +682,12 @@ pub struct PendingTransfer {
 }
 
 impl PendingTransfer {
-    pub(crate) const fn is_tracked(&self) -> bool {
+    #[must_use]
+    pub const fn is_tracked(&self) -> bool {
         matches!(self.outcome, Enqueued::Tracked(_))
     }
 
-    pub(crate) fn finish_if_ready(self) -> Result<Option<(String, u16)>, Self> {
+    pub fn finish_if_ready(self) -> Result<Option<(String, u16)>, Self> {
         match self.outcome {
             Enqueued::Dropped => Ok(None),
             Enqueued::Queued => Ok(Some((self.host, self.port))),
@@ -1376,7 +1377,7 @@ impl Player {
         self.try_send_client_packet(&CTabList::new(header, footer));
     }
 
-    pub(crate) fn apply_use_cooldown(&self, stack: &ItemStack) {
+    pub fn apply_use_cooldown(&self, stack: &ItemStack) {
         if let Some(cooldown) = stack.get_use_cooldown() {
             let group = cooldown
                 .cooldown_group
@@ -1672,7 +1673,7 @@ impl Player {
         );
         let inventory = self.ender_chest_inventory();
         self.open_handled_screen(
-            &crate::block::blocks::ender_chest::EnderChestScreenFactory {
+            &crate::block::entities::ender_chest::EnderChestScreenFactory {
                 inventory: inventory.clone(),
                 tracker: None,
             },
@@ -1748,7 +1749,7 @@ impl Player {
         data.and(advancements)
     }
 
-    pub(crate) fn has_open_container(&self) -> bool {
+    pub fn has_open_container(&self) -> bool {
         !self
             .current_screen_handler
             .lock()
@@ -2702,7 +2703,7 @@ impl Player {
             let facing = BedProperties::from_state_id(state_id)
                 .facing
                 .to_block_direction();
-            let position = BedBlock::find_stand_up_position(
+            let position = bed::find_stand_up_position(
                 &EntityType::PLAYER,
                 &world,
                 pos,
@@ -3010,12 +3011,12 @@ impl Player {
             let is_straw_bed = bed == &Block::STRAW_BED;
             if is_straw_bed || bed.has_tag(&tag::Block::MINECRAFT_BEDS) {
                 if is_straw_bed {
-                    StrawBedBlock::destroy_after_use(&world, bed_pos);
+                    bed::destroy_after_use(&world, bed_pos);
                 } else {
-                    BedBlock::set_occupied(false, &world, bed, &bed_pos, bed_state);
+                    bed::set_occupied(false, &world, bed, &bed_pos, bed_state);
                 }
                 if stand_up {
-                    BedBlock::stand_up(self.get_entity(), &world, &bed_pos, bed_state);
+                    bed::stand_up(self.get_entity(), &world, &bed_pos, bed_state);
                 }
             }
         }
@@ -3052,7 +3053,7 @@ impl Player {
         self.sleeping_bed_pos.load().is_some_and(|bed_pos| {
             let (bed, state) = self.world().get_block_and_state(&bed_pos);
             (bed == &Block::STRAW_BED || bed.has_tag(&tag::Block::MINECRAFT_BEDS))
-                && BedBlock::get_sleep_height(state).is_some()
+                && bed::get_sleep_height(state).is_some()
         })
     }
 
@@ -3273,12 +3274,7 @@ impl Player {
     }
 
     /// Applies a client sign edit after checking the editor, reach, and wax state.
-    pub(crate) fn update_sign_text(
-        &self,
-        location: BlockPos,
-        is_front_text: bool,
-        lines: [&str; 4],
-    ) {
+    pub fn update_sign_text(&self, location: BlockPos, is_front_text: bool, lines: [&str; 4]) {
         let world = self.world();
         // Vanilla checks the chunk before looking up the block entity. The reusable
         // `may_update_text` gate repeats this for the Bedrock path, which has no pre-check.
@@ -4272,7 +4268,7 @@ impl Player {
     }
 
     /// Resends the block at `position`, unless an event moved the player out of `world`.
-    pub(crate) fn sync_block_state(&self, world: &Arc<World>, position: BlockPos) {
+    pub fn sync_block_state(&self, world: &Arc<World>, position: BlockPos) {
         if !Arc::ptr_eq(&self.world(), world) {
             return;
         }
@@ -9624,7 +9620,7 @@ impl Player {
 
         // Check offhand first
         let stack = inventory.get_slot(PlayerInventory::OFF_HAND_SLOT);
-        if crate::item::items::projectile_weapon::ProjectileWeaponItem::is_arrow(stack.item)
+        if crate::item::projectile_weapon::ProjectileWeaponItem::is_arrow(stack.item)
             && stack.item_count > 0
         {
             return Some(PlayerInventory::OFF_HAND_SLOT);
@@ -9633,7 +9629,7 @@ impl Player {
         // Check hotbar and main inventory
         for slot in 0..PlayerInventory::MAIN_SIZE {
             let stack = inventory.get_slot(slot);
-            if crate::item::items::projectile_weapon::ProjectileWeaponItem::is_arrow(stack.item)
+            if crate::item::projectile_weapon::ProjectileWeaponItem::is_arrow(stack.item)
                 && stack.item_count > 0
             {
                 return Some(slot);
@@ -9648,16 +9644,15 @@ impl Player {
         let inventory = &self.inventory;
 
         let off_hand = inventory.get_slot(PlayerInventory::OFF_HAND_SLOT);
-        if crate::item::items::projectile_weapon::ProjectileWeaponItem::is_arrow_or_firework(
-            off_hand.item,
-        ) && off_hand.item_count > 0
+        if crate::item::projectile_weapon::ProjectileWeaponItem::is_arrow_or_firework(off_hand.item)
+            && off_hand.item_count > 0
         {
             return Some(PlayerInventory::OFF_HAND_SLOT);
         }
 
         let selected = inventory.get_selected_slot() as usize;
         let main_hand = inventory.get_slot(selected);
-        if crate::item::items::projectile_weapon::ProjectileWeaponItem::is_arrow_or_firework(
+        if crate::item::projectile_weapon::ProjectileWeaponItem::is_arrow_or_firework(
             main_hand.item,
         ) && main_hand.item_count > 0
         {
@@ -11624,9 +11619,7 @@ impl InventoryPlayer for Player {
             let block = puffkin_data::Block::from_state_id(state.id);
             if block.has_tag(&puffkin_data::tag::Block::MINECRAFT_ANVIL) {
                 if !self.has_infinite_materials() && self.get_entity().random.next_f32() < 0.12 {
-                    if let Some(new_state) =
-                        crate::block::blocks::anvil::AnvilBlock::damage(state.id)
-                    {
+                    if let Some(new_state) = anvil::damage(state.id) {
                         world.set_block_state(
                             &pos,
                             new_state,
@@ -11784,10 +11777,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn teleport_on_bed_leave_finishes_the_wake_once() -> Result<(), Box<dyn std::error::Error>>
     {
-        use crate::{
-            entity::{EntityBase, ai::test_support},
-            plugin::player::player_bed::PlayerBedLeaveEvent,
-        };
+        use crate::test_support;
+        use crate::{entity::EntityBase, plugin::player::player_bed::PlayerBedLeaveEvent};
 
         struct TeleportOnLeave(Vector3<f64>);
         impl EventRwHandler<PlayerBedLeaveEvent> for TeleportOnLeave {
@@ -11828,7 +11819,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn knockback_after_a_jump_keeps_the_upward_motion()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
+        use crate::test_support;
 
         let folder = tempfile::tempdir()?;
         let server = test_support::server(&folder).await?;
@@ -11849,7 +11840,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn attack_cooldown_restarts_without_a_hit() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::{block::registry::BlockActionResult, entity::ai::test_support};
+        use crate::block::registry::BlockActionResult;
+        use crate::test_support;
         use puffkin_data::{
             data_component_impl::SwingAnimationImpl, effect::StatusEffect, item::Item,
             item_stack::ItemStack, potion::Effect,
@@ -11910,9 +11902,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn block_destroy_slot_change_cannot_redirect_tool_damage_or_usage()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::{
-            entity::ai::test_support, plugin::api::events::world::generic_game::GenericGameEvent,
-        };
+        use crate::plugin::api::events::world::generic_game::GenericGameEvent;
+        use crate::test_support;
         use puffkin_data::{
             game_event::GameEvent, item::Item, item_stack::ItemStack, statistic::StatisticCategory,
         };
@@ -12159,7 +12150,14 @@ mod tests {
         };
         let mut advanced = AdvancedConfiguration::default();
         advanced.networking.bedrock.online_mode = false;
-        let server = Server::new(basic, advanced, VanillaData::default(), vec![]).await?;
+        let server = Server::new(
+            basic,
+            advanced,
+            VanillaData::default(),
+            vec![],
+            crate::content::Content::EMPTY,
+        )
+        .await?;
         let world = server.worlds.load().first().cloned().ok_or("No world")?;
         let (transport, peer) = tokio::io::duplex(8192);
         let (read, write) = tokio::io::split(transport);
@@ -12252,7 +12250,7 @@ mod tests {
     async fn teleport_to_created_world(
         stalled: bool,
     ) -> Result<Vec<puffkin_protocol::RawPacket>, Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{java_sound_recipient, server};
+        use crate::test_support::{java_sound_recipient, server};
 
         let timeout = Duration::from_secs(60);
         let folder = tempfile::tempdir()?;
@@ -12343,7 +12341,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn set_respawn_point_announces_the_key_of_the_world_it_is_set_in()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{java_sound_recipient, server};
+        use crate::test_support::{java_sound_recipient, server};
         use puffkin_protocol::{java::client::play::CPlayerSpawnPosition, ser::NetworkReadExt};
 
         let timeout = Duration::from_secs(60);
@@ -12387,7 +12385,7 @@ mod tests {
     /// the earlier ones have placed the player. Returns the x of every position the client gets
     /// once it reads again.
     async fn superseded_arrivals(route: &[&str]) -> Result<Vec<f64>, Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{java_sound_recipient, server};
+        use crate::test_support::{java_sound_recipient, server};
         use puffkin_protocol::{java::client::play::CPlayerPosition, ser::NetworkReadExt};
 
         let timeout = Duration::from_secs(60);

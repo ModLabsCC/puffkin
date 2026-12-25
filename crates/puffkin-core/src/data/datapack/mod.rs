@@ -97,7 +97,7 @@ pub enum DatapackEnablePosition {
 
 pub struct DatapackManager {
     loaded_packs: RwLock<Vec<LoadedDatapack>>,
-    functions: RwLock<HashMap<String, Arc<[String]>>>,
+    pub functions: RwLock<HashMap<String, Arc<[String]>>>,
     /// The functions with a broken line that was logged already.
     broken_functions: Mutex<HashSet<String>>,
     function_tags: RwLock<HashMap<String, Vec<String>>>,
@@ -168,10 +168,10 @@ impl fmt::Display for FunctionRunError {
 }
 
 /// Counts nested function entries on this thread; the guard releases its level on drop.
-pub(crate) struct FunctionChainGuard;
+pub struct FunctionChainGuard;
 
 impl FunctionChainGuard {
-    pub(crate) fn enter() -> Result<Self, FunctionRunError> {
+    pub fn enter() -> Result<Self, FunctionRunError> {
         FUNCTION_CHAIN_DEPTH.with(|depth| {
             if depth.get() >= MAX_FUNCTION_CHAIN_DEPTH {
                 FUNCTION_CHAIN_HIT_DEPTH_LIMIT.with(|hit| hit.set(true));
@@ -237,7 +237,7 @@ fn function_frame() -> FunctionFrame {
 }
 
 /// Makes the current line the last one of the running function, if there is one.
-pub(crate) fn discard_function_frame() {
+pub fn discard_function_frame() {
     FUNCTION_FRAMES.with_borrow_mut(|frames| {
         if let Some(frame) = frames.last_mut() {
             frame.discarded = true;
@@ -246,7 +246,7 @@ pub(crate) fn discard_function_frame() {
 }
 
 /// Ends the running function with `value`. Only the first value of a line counts.
-pub(crate) fn return_from_function(value: ReturnValue) {
+pub fn return_from_function(value: ReturnValue) {
     FUNCTION_FRAMES.with_borrow_mut(|frames| {
         if let Some(frame) = frames.last_mut() {
             frame.discarded = true;
@@ -257,18 +257,19 @@ pub(crate) fn return_from_function(value: ReturnValue) {
 
 /// Whether the running function returns what the current line does, vanilla's
 /// `ChainModifiers.isReturn`.
-pub(crate) fn is_returning_from_function() -> bool {
+#[must_use]
+pub fn is_returning_from_function() -> bool {
     function_frame().discarded
 }
 
 /// The id and the lines of a function.
-pub(crate) type ResolvedFunction = (String, Arc<[String]>);
+pub type ResolvedFunction = (String, Arc<[String]>);
 
 /// How a function ran.
-pub(crate) struct FunctionCall {
+pub struct FunctionCall {
     executed: usize,
     /// `None` if the function ended without `return`.
-    pub(crate) result: Option<ReturnValue>,
+    pub result: Option<ReturnValue>,
 }
 
 impl Default for DatapackManager {
@@ -1389,7 +1390,8 @@ impl DatapackManager {
 
     /// The source of the lines in a function, vanilla's `FunctionCommand.modifySenderForExecution`.
     /// Only `return` reports a result to the callbacks of whoever runs the function.
-    pub(crate) fn function_source(source: &CommandSource) -> CommandSource {
+    #[must_use]
+    pub fn function_source(source: &CommandSource) -> CommandSource {
         source
             .clone()
             .with_silent()
@@ -1397,7 +1399,7 @@ impl DatapackManager {
     }
 
     /// Runs one function with `arguments` for its macros.
-    pub(crate) fn call_function(
+    pub fn call_function(
         &self,
         server: &Server,
         source: &CommandSource,
@@ -1511,10 +1513,7 @@ impl DatapackManager {
     }
 
     /// The functions a name or `#tag` stands for.
-    pub(crate) fn resolve_functions(
-        &self,
-        name: &str,
-    ) -> Result<Vec<ResolvedFunction>, FunctionRunError> {
+    pub fn resolve_functions(&self, name: &str) -> Result<Vec<ResolvedFunction>, FunctionRunError> {
         let (functions_to_run, is_tag) = if let Some(tag_name) = name.strip_prefix('#') {
             let tags = self
                 .function_tags
@@ -2489,7 +2488,7 @@ impl PackSource {
 }
 
 /// A vanilla `Pack` in `PackRepository.available`.
-struct AvailablePack {
+pub struct AvailablePack {
     id: String,
     source: PackSource,
     requested_features: Vec<&'static str>,
@@ -2550,7 +2549,7 @@ fn disabled_packs(
 
 /// Older Puffkin took flags from these pack names without saving `enabled_features`, so a
 /// feature pack id, or its `file/` or `minecraft:` alias, in `DataPacks.Enabled` keeps its flags.
-fn enable_legacy_pack_features(level: &mut LevelData, available: &[AvailablePack]) {
+pub fn enable_legacy_pack_features(level: &mut LevelData, available: &[AvailablePack]) {
     for id in &level.data_packs.enabled {
         let name = legacy_pack_name(id);
         // Without the bundled pack, the name maps to its flag like it did in those versions, so
@@ -2924,7 +2923,6 @@ mod tests {
         DatapackManager, FunctionChainGuard, FunctionRunError, MAX_FUNCTION_CHAIN_DEPTH,
         enable_legacy_pack_features,
     };
-    use crate::command::context::command_chain::ERROR_COMMAND_LIMIT_REACHED;
 
     #[test]
     fn function_chain_depth_is_bounded_instead_of_recursing_forever() {
@@ -3076,9 +3074,15 @@ mod tests {
                 crate::data::whitelist::WhitelistConfig::default(),
             ),
         };
-        crate::server::Server::new(basic_config, advanced_config, vanilla_data, Vec::new())
-            .await
-            .expect("the test server must start")
+        crate::server::Server::new(
+            basic_config,
+            advanced_config,
+            vanilla_data,
+            Vec::new(),
+            crate::content::Content::EMPTY,
+        )
+        .await
+        .expect("the test server must start")
     }
 
     #[test]
@@ -3165,127 +3169,6 @@ mod tests {
                 .is_flat()
         );
         restarted.shutdown().await;
-    }
-
-    #[tokio::test]
-    async fn fans_out_through_dispatcher_and_hits_the_command_chain_limit() {
-        let world_dir = tempfile::tempdir().expect("tempdir");
-        let server = test_server(world_dir.path()).await;
-
-        // Fan-out under the depth cap: each level spends its budget on leaf lines
-        // before the recursive call, so the command budget trips first.
-        let mut lines = vec!["say leaf".to_string(); 1024];
-        lines.push("function test:fanout".to_string());
-        server
-            .datapack_manager
-            .functions
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert("test:fanout".to_string(), lines.into());
-
-        let source = crate::command::CommandSender::Console.into_source(&server);
-        let error = server
-            .datapack_manager
-            .execute_function(&server, &source, "test:fanout")
-            .expect_err("a chain this wide must be stopped by the command budget");
-        assert_eq!(
-            error,
-            FunctionRunError::ChainStopped(Box::new(
-                ERROR_COMMAND_LIMIT_REACHED.create_without_context()
-            ))
-        );
-    }
-
-    #[tokio::test]
-    async fn recurse_through_dispatcher_and_hit_the_depth_limit() {
-        let world_dir = tempfile::tempdir().expect("tempdir");
-        let server = test_server(world_dir.path()).await;
-
-        server
-            .datapack_manager
-            .functions
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(
-                "test:self".to_string(),
-                vec!["function test:self".to_string()].into(),
-            );
-
-        let source = crate::command::CommandSender::Console.into_source(&server);
-        let error = server
-            .datapack_manager
-            .execute_function(&server, &source, "test:self")
-            .expect_err("self-recursion must be stopped by the depth limit");
-        assert_eq!(error, FunctionRunError::ChainLimitExceeded);
-    }
-
-    #[tokio::test]
-    async fn functions_report_what_they_return() {
-        use crate::command::context::command_source::{
-            ResultValueTaker, ReturnValue, ReturnValueCallable,
-        };
-        use crate::command::errors::command_syntax_error::CommandSyntaxError;
-        use std::sync::{Arc, Mutex};
-
-        #[derive(Default)]
-        struct Recorder(Mutex<Vec<ReturnValue>>);
-
-        impl ReturnValueCallable for Recorder {
-            fn call(&self, value: ReturnValue) -> Result<(), CommandSyntaxError> {
-                self.0.lock().unwrap().push(value);
-                Ok(())
-            }
-        }
-
-        let world_dir = tempfile::tempdir().expect("tempdir");
-        let server = test_server(world_dir.path()).await;
-        for (name, lines) in [
-            ("test:value", vec!["return 7", "return 8"]),
-            ("test:none", vec!["say x"]),
-            ("test:fail", vec!["return fail", "return 1"]),
-            ("test:run", vec!["return run function test:value"]),
-            ("test:run_none", vec!["return run function test:none"]),
-            (
-                "test:run_no_source",
-                vec!["return run execute if entity @e[type=pig] run say x"],
-            ),
-            ("test:macro", vec!["$return $(value)"]),
-        ] {
-            server
-                .datapack_manager
-                .functions
-                .write()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert(
-                    name.to_string(),
-                    lines.into_iter().map(str::to_string).collect(),
-                );
-        }
-
-        for (command, expected) in [
-            ("function test:value", vec![ReturnValue::Success(7)]),
-            ("function test:none", vec![]),
-            ("function test:fail", vec![ReturnValue::Failure]),
-            ("function test:run", vec![ReturnValue::Success(7)]),
-            ("function test:run_none", vec![ReturnValue::Failure]),
-            ("function test:run_no_source", vec![ReturnValue::Failure]),
-            (
-                "function test:macro {value:4}",
-                vec![ReturnValue::Success(4)],
-            ),
-            ("function test:macro", vec![ReturnValue::Failure]),
-        ] {
-            let recorder = Arc::new(Recorder::default());
-            let source = crate::command::CommandSender::Console
-                .into_source(&server)
-                .with_command_result_taker(ResultValueTaker(vec![recorder.clone()]));
-            // A failed command reports through the recorder as well.
-            let _ = server
-                .command_dispatcher
-                .load()
-                .execute_input(command, &source);
-            assert_eq!(*recorder.0.lock().unwrap(), expected, "{command}");
-        }
     }
 
     #[test]

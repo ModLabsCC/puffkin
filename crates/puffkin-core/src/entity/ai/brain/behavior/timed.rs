@@ -1,12 +1,13 @@
-use super::super::BrainTick;
-use super::super::memory::{MemoryModuleId, MemoryStatus};
-use super::{BehaviorControl, Status, required_memories_of};
+use crate::entity::ai::brain::BrainTick;
+use crate::entity::ai::brain::behavior::{BehaviorControl, Status, required_memories_of};
+use crate::entity::ai::brain::memory::{MemoryModuleId, MemoryStatus};
 
 pub const DEFAULT_DURATION: i32 = 60;
 
 /// The duration vanilla `Behavior.tryStart` picks. It takes a number even when both ends are
 /// the same.
-pub(super) fn pick_duration(tick: &BrainTick<'_>, min: i32, max: i32) -> i32 {
+#[must_use]
+pub fn pick_duration(tick: &BrainTick<'_>, min: i32, max: i32) -> i32 {
     min + tick.world.random().next_bounded_i32((max + 1 - min).max(1))
 }
 
@@ -120,8 +121,8 @@ impl<B: Behavior> BehaviorControl for Timed<B> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::memory::types;
     use super::*;
+    use crate::entity::ai::brain::memory::types;
 
     struct Probe {
         conditions: Vec<(MemoryModuleId, MemoryStatus)>,

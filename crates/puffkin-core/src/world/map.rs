@@ -464,7 +464,7 @@ impl MapData {
         ))
     }
 
-    pub(crate) fn track_frame(&mut self, frame: MapFrameSaveData) {
+    pub fn track_frame(&mut self, frame: MapFrameSaveData) {
         if let Some(old) = self.frames.iter_mut().find(|old| old.pos == frame.pos) {
             if *old == frame {
                 return;
@@ -476,7 +476,7 @@ impl MapData {
         self.save_dirty = true;
     }
 
-    pub(crate) fn remove_frame(&mut self, pos: [i32; 3]) {
+    pub fn remove_frame(&mut self, pos: [i32; 3]) {
         let before = self.frames.len();
         self.frames.retain(|frame| frame.pos != pos);
         self.save_dirty |= before != self.frames.len();
@@ -537,7 +537,7 @@ impl MapData {
         count > MAX_TRACKED_DECORATIONS
     }
 
-    pub(crate) fn toggle_banner(&mut self, world: &World, pos: BlockPos, map_id: i32) -> bool {
+    pub fn toggle_banner(&mut self, world: &World, pos: BlockPos, map_id: i32) -> bool {
         let Some(saved) = MapBanner::from_world(world, pos) else {
             return false;
         };
@@ -879,115 +879,9 @@ pub fn resolve_map_post_processing(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{block::registry::BlockActionResult, entity::ai::test_support};
-    use puffkin_data::{Block, BlockDirection, item::Item};
+    use crate::test_support;
+    use puffkin_data::item::Item;
     use puffkin_util::math::vector3::Vector3;
-    use puffkin_world::{chunk::ChunkData, world::BlockFlags};
-
-    #[tokio::test]
-    async fn banner_marker_tracks_the_named_block_across_reload()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        let server = test_support::server(&folder).await?;
-        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
-        let (player, _peer) = test_support::java_sound_recipient(&server, &world, "Mapper")?;
-        let pos = BlockPos::new(3, 64, 5);
-        world
-            .level
-            .loaded_chunks
-            .insert(pos.chunk_position(), ChunkData::empty_sync(0, 0));
-        world.set_block_state(
-            &pos.down(),
-            Block::STONE.default_state.id,
-            BlockFlags::empty(),
-        );
-        world.set_block_state(
-            &pos,
-            Block::RED_BANNER.default_state.id,
-            BlockFlags::empty(),
-        );
-        let banner = world.get_block_entity(&pos).ok_or("missing banner")?;
-        let mut stack = ItemStack::new(1, &Item::RED_BANNER);
-        let name = TextComponent::text("Home").bold();
-        stack.set_data_component(CustomNameImpl { name: name.clone() });
-        banner.apply_item_components(&stack);
-
-        let id = server.next_map_id();
-        let map = server
-            .map_manager
-            .create_map(id, Dimension::OVERWORLD.clone(), 0, 0, 1);
-        let mut filled = ItemStack::new(1, &Item::FILLED_MAP);
-        filled.set_data_component(MapIdImpl { id });
-        let uses = || {
-            player.get_stat(
-                puffkin_data::statistic::StatisticCategory::Used,
-                i32::from(Item::FILLED_MAP.id),
-            )
-        };
-        let mut use_map = |location| {
-            crate::item::record_item_use(&player, filled.item);
-            server.item_registry.use_on_block(
-                &mut filled,
-                &player,
-                location,
-                BlockDirection::Up,
-                Vector3::default(),
-                &Block::RED_BANNER,
-                &server,
-            )
-        };
-        assert!(use_map(pos) == BlockActionResult::Success);
-        assert_eq!(uses(), 1);
-        assert!(use_map(pos.up()) == BlockActionResult::Fail);
-        assert_eq!(uses(), 1);
-        let saved = {
-            let map = map
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let icon = map.decoration_icons().next().ok_or("missing marker")?;
-            assert_eq!(
-                icon,
-                MapIcon::new(
-                    VarInt(MapDecorationType::BANNER_RED.id as i32),
-                    4,
-                    6,
-                    8,
-                    Some(name)
-                )
-            );
-            map.to_saved_data()
-        };
-        assert!(use_map(pos) == BlockActionResult::Success);
-        assert!(
-            map.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .decoration_icons()
-                .next()
-                .is_none()
-        );
-        let mut restored = MapData::from_saved_data(saved).ok_or("missing map")?;
-        assert_eq!(restored.decoration_icons().count(), 1);
-        banner.apply_item_components(&ItemStack::new(1, &Item::RED_BANNER));
-        for _ in 0..16 {
-            restored.update(&player);
-        }
-        assert!(restored.to_saved_data().banners.is_empty());
-        assert!(restored.save_dirty);
-
-        // The limit check is strict, and removing an existing marker is always allowed.
-        for entity_id in 0..=256 {
-            restored.track_frame(MapFrameSaveData {
-                pos: [entity_id % 16, 64, entity_id / 16],
-                rotation: 0,
-                entity_id,
-            });
-        }
-        assert!(!restored.toggle_banner(&world, pos, id));
-        restored.remove_frame([0, 64, 16]);
-        assert!(restored.toggle_banner(&world, pos, id));
-        assert!(restored.toggle_banner(&world, pos, id));
-        Ok(())
-    }
 
     #[tokio::test]
     async fn banner_limit_tracks_live_frames_across_moves_and_removal()

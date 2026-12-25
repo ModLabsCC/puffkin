@@ -6,7 +6,7 @@ use puffkin_util::math::vector3::Vector3;
 
 use crate::entity::effect::MobEffect;
 use crate::entity::living::LivingEntity;
-use crate::entity::mob::slime::SlimeEntity;
+use crate::entity::mob::Mob;
 use crate::entity::r#type::from_type;
 
 const SPAWNED_COUNT: i64 = 2;
@@ -43,7 +43,7 @@ impl MobEffect for OozingMobEffect {
             let entity_arc = from_type(&EntityType::SLIME, spawn_pos, &world, Uuid::new_v4());
             let entity = entity_arc.get_entity();
 
-            if let Some(slime) = entity_arc.cast_any().downcast_ref::<SlimeEntity>() {
+            if let Some(slime) = entity_arc.get_mob().and_then(Mob::as_cube_mob) {
                 slime.set_size(2, true);
             }
 

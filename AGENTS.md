@@ -15,7 +15,22 @@ Things worth knowing before you start:
 
 ## Layout
 
-Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself, `crates/puffkin-wasm-host` is the Wasm plugin host, and `crates/puffkin` is the binary that wires them together. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
+Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself and `crates/puffkin` is the binary. `crates/puffkin-wasm-host` is the Wasm plugin host. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
+
+The game's content is in crates on top of `puffkin-core`, so that a change to one block doesn't rebuild the server. Each may use the ones above it:
+
+| Crate                                       | Holds                                                                  |
+| :------------------------------------------ | :--------------------------------------------------------------------- |
+| `puffkin-core`                              | World, tick, networking, players, plugins, block entities, other entities |
+| `puffkin-mobs`                              | Mobs and their AI                                                      |
+| `puffkin-items`                             | Item behaviours                                                        |
+| `puffkin-blocks`                            | Block behaviours                                                       |
+| `puffkin-commands`, `puffkin-builtin-tests` | Built-in commands, functions of the GameTests                          |
+| `puffkin-content`                           | Hands all of it to the server, and has the tests that need all of it   |
+
+- `puffkin-core` reaches the content only through `Content` in `content.rs`, the registries and traits like `Mob`. It never names a single mob, block behaviour or item behaviour. If it has to ask a certain mob for something, add a method to `Mob` or a trait to `entity/mob/role.rs`.
+- Rules that core and a crate above it both need are in `block/common/`, `item/common/` and `entity/common/` of `puffkin-core`.
+- Unit tests in `puffkin-core` run without any content: blocks and items do nothing, and mobs don't exist. A test that needs the real ones belongs into the crate that has them, or into `crates/puffkin-content/tests/server/`. Shared helpers are in `puffkin-test-support`.
 
 Some directories have their own `AGENTS.md` with details for that area. Read it when you work there:
 
@@ -84,16 +99,17 @@ Regenerate with `cargo run --locked -p puffkin-codegen` and never edit `crates/p
 
 ## Where things get wired up
 
-Paths are under `crates/puffkin-core/src/`. Forgetting to register a new implementation is a common mistake, so copy the wiring of the closest existing example.
+Paths are under `crates/`. Forgetting to register a new implementation is a common mistake, so copy the wiring of the closest existing example.
 
-| Adding          | Example to follow                | Register in                                                                          |
-| :-------------- | :------------------------------- | :----------------------------------------------------------------------------------- |
-| Block behaviour | `block/blocks/dirt_path.rs`      | `block/blocks/mod.rs`, `block/registry.rs`                                           |
-| Block entity    | `block/entities/campfire.rs`     | `block_entity_from_nbt()` in `block/entities/mod.rs`                                 |
-| Item behaviour  | `item/items/bucket.rs`           | `default_registry()` in `item/items/mod.rs`                                          |
-| Mob             | `entity/mob/bat.rs`              | `from_type()` in `entity/type.rs`, spawn rules in `world/spawner/natural_spawner.rs` |
-| AI goal         | `entity/ai/goal/melee_attack.rs` | `add_goal` / `add_target_goal` on `MobEntity`                                        |
-| Command         | `command/commands/time.rs`       | `default_dispatcher()` in `command/commands/mod.rs`                                  |
+| Adding          | Example to follow                               | Register in                                                                                                        |
+| :-------------- | :---------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
+| Block behaviour | `puffkin-blocks/src/dirt_path.rs`               | `lib.rs` and `registry.rs` next to it                                                                              |
+| Block entity    | `puffkin-core/src/block/entities/campfire.rs`   | `block_entity_from_nbt()` in `mod.rs` next to it                                                                   |
+| Item behaviour  | `puffkin-items/src/bucket.rs`                   | `default_registry()` in `lib.rs` next to it                                                                        |
+| Mob             | `puffkin-mobs/src/mob/bat.rs`                   | `constructor()` in `puffkin-mobs/src/lib.rs`, spawn rules in `puffkin-core/src/world/spawner/natural_spawner.rs`   |
+| Other entity    | `puffkin-core/src/entity/interaction.rs`        | `from_entity()` in `puffkin-core/src/entity/type.rs`                                                               |
+| AI goal         | `puffkin-mobs/src/ai/goal/melee_attack.rs`      | `add_goal` / `add_target_goal` on `MobEntity`                                                                      |
+| Command         | `puffkin-commands/src/time.rs`                  | `default_dispatcher()` in `lib.rs` next to it                                                                      |
 
 Things that aren't obvious from the code:
 
@@ -235,7 +251,7 @@ Pick the tests from your diff:
 ```bash
 # Find the tests
 ls assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance | grep -i hopper
-grep -rli hopper crates/puffkin-core/src/server/builtin_test_functions
+grep -rli hopper crates/puffkin-builtin-tests/src
 
 # Run a selection, then everything
 cargo run --locked --bin puffkin -- --tests "puffkin:*hopper*" --packs assets/tests/worldgen-datapacks

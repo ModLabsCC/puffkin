@@ -1,7 +1,7 @@
 use core::f32;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
-use crate::block::blocks::redstone::is_diode;
+use crate::block::common::redstone::is_diode;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase, living::LivingEntity};
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
@@ -156,7 +156,7 @@ impl PaintingEntity {
     }
 
     /// The direction the painting faces, from the spawn packet's data field.
-    pub(crate) fn facing(&self) -> BlockDirection {
+    pub fn facing(&self) -> BlockDirection {
         BlockDirection::from_index(self.entity.data.load(Ordering::Relaxed) as u8)
             .unwrap_or(BlockDirection::South)
     }

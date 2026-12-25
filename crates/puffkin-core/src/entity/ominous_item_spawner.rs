@@ -1,3 +1,4 @@
+use crate::block::common::dispenser;
 use puffkin_data::block_state::PistonBehavior;
 use std::sync::{
     Arc, Mutex,
@@ -19,7 +20,6 @@ use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_util::math::vector3::Vector3;
 
 use crate::{
-    block::blocks::redstone::dispenser::DispenserBlock,
     entity::{
         Entity, EntityBase,
         item::ItemEntity,
@@ -139,7 +139,7 @@ impl OminousItemSpawnerEntity {
         pos: Vector3<f64>,
         item: &ItemStack,
     ) -> Option<Arc<dyn EntityBase>> {
-        let config = DispenserBlock::shoot_config(item);
+        let config = dispenser::shoot_config(item);
         if let Some(sound) = &config.sound {
             let mut random = &self.entity.random;
             let volume = sound.volume.get(&mut random);

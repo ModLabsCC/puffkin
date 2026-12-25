@@ -949,7 +949,7 @@ mod tests {
     #[tokio::test]
     async fn fuel_speed_shortens_cooking_in_fast_furnaces() -> std::io::Result<()> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = BlockPos::new(1, 64, 1);
 
         let furnace = FurnaceBlockEntity::new(pos);

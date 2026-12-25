@@ -22,11 +22,13 @@ impl<T: Math + Copy> Vector2<T> {
     /// # Arguments
     /// * `x` – The X component.
     /// * `y` – The Y component.
+    #[inline]
     pub const fn new(x: T, y: T) -> Self {
         Self { x, y }
     }
 
     /// Returns the squared length of the vector.
+    #[inline]
     pub fn length_squared(&self) -> T {
         self.x * self.x + self.y * self.y
     }
@@ -35,6 +37,7 @@ impl<T: Math + Copy> Vector2<T> {
     ///
     /// # Arguments
     /// * `other` – The vector to add.
+    #[inline]
     #[must_use]
     pub fn add(&self, other: &Self) -> Self {
         Self {
@@ -48,6 +51,7 @@ impl<T: Math + Copy> Vector2<T> {
     /// # Arguments
     /// * `x` – Value to add to X.
     /// * `y` – Value to add to Y.
+    #[inline]
     #[must_use]
     pub fn add_raw(&self, x: T, y: T) -> Self {
         Self {
@@ -60,6 +64,7 @@ impl<T: Math + Copy> Vector2<T> {
     ///
     /// # Arguments
     /// * `other` – The vector to subtract.
+    #[inline]
     #[must_use]
     pub fn sub(&self, other: &Self) -> Self {
         Self {
@@ -73,6 +78,7 @@ impl<T: Math + Copy> Vector2<T> {
     /// # Arguments
     /// * `x` – Multiplier for X.
     /// * `y` – Multiplier for Y.
+    #[inline]
     #[must_use]
     pub fn multiply(self, x: T, y: T) -> Self {
         Self {
@@ -84,12 +90,14 @@ impl<T: Math + Copy> Vector2<T> {
 
 impl<T: Math + Copy + Float> Vector2<T> {
     /// Returns the length (magnitude) of the vector.
+    #[inline]
     pub fn length(&self) -> T {
         self.length_squared().sqrt()
     }
 
     /// Returns a normalized version of the vector, or the zero vector when
     /// normalization is not possible.
+    #[inline]
     #[must_use]
     pub fn normalize(&self) -> Self {
         let length_recip = self.length().recip();
@@ -111,6 +119,7 @@ impl<T: Math + Copy + Float> Vector2<T> {
 impl<T: Math + Copy> Mul<T> for Vector2<T> {
     type Output = Self;
 
+    #[inline]
     fn mul(self, scalar: T) -> Self {
         Self {
             x: self.x * scalar,
@@ -122,6 +131,7 @@ impl<T: Math + Copy> Mul<T> for Vector2<T> {
 impl<T: Math + Copy> Add for Vector2<T> {
     type Output = Self;
 
+    #[inline]
     fn add(self, rhs: Self) -> Self::Output {
         Self {
             x: self.x + rhs.x,
@@ -133,6 +143,7 @@ impl<T: Math + Copy> Add for Vector2<T> {
 impl<T: Math + Copy> Neg for Vector2<T> {
     type Output = Self;
 
+    #[inline]
     fn neg(self) -> Self {
         Self {
             x: -self.x,
@@ -142,12 +153,14 @@ impl<T: Math + Copy> Neg for Vector2<T> {
 }
 
 impl<T> From<(T, T)> for Vector2<T> {
+    #[inline]
     fn from((x, z): (T, T)) -> Self {
         Self { x, y: z }
     }
 }
 
 impl<T> From<Vector3<T>> for Vector2<T> {
+    #[inline]
     fn from(value: Vector3<T>) -> Self {
         Self {
             x: value.x,

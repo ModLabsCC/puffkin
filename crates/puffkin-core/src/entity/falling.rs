@@ -1,3 +1,5 @@
+use crate::block::common::anvil;
+use crate::block::common::falling;
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::Block;
 use puffkin_data::BlockState;
@@ -23,11 +25,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
 use crate::{
-    block::{
-        blocks::{anvil::AnvilBlock, falling::FallingBlock, speleothem},
-        entities::block_entity_from_nbt,
-        placement::can_replace_with_other_block,
-    },
+    block::{entities::block_entity_from_nbt, placement::can_replace_with_other_block},
     entity::{Entity, EntityBase, living::LivingEntity, predicate::EntityPredicate},
     plugin::api::events::entity::entity_change_block::EntityChangeBlockEvent,
     server::Server,
@@ -210,7 +208,7 @@ impl FallingEntity {
                 center,
                 &crate::world::game_event::GameEventContext::new(Some(self), None),
             );
-        } else if let Some(event) = speleothem::stalactite_landing_sound(block)
+        } else if let Some(event) = falling::stalactite_landing_sound(block)
             && !silent
         {
             world.sync_world_event(event, pos, 0);
@@ -219,7 +217,7 @@ impl FallingEntity {
 
     /// Vanilla `isStuckInWater`: where concrete powder is in water, or fell into it on a fast fall.
     fn concrete_water_pos(&self, world: &World) -> Option<BlockPos> {
-        FallingBlock::concrete_of(self.block_state_id.load().to_block())?;
+        falling::concrete_of(self.block_state_id.load().to_block())?;
         let entity = &self.entity;
         if entity.velocity.load().length_squared() > 1.0 {
             let hit = world.clip(&ClipContext::new(
@@ -228,18 +226,18 @@ impl FallingEntity {
                 ClipBlock::Collider,
                 ClipFluid::SourceOnly,
             ));
-            if !hit.is_miss && FallingBlock::can_solidify(world.get_block_state(&hit.block_pos)) {
+            if !hit.is_miss && falling::can_solidify(world.get_block_state(&hit.block_pos)) {
                 return Some(hit.block_pos);
             }
         }
         let pos = entity.block_pos.load();
-        FallingBlock::can_solidify(world.get_block_state(&pos)).then_some(pos)
+        falling::can_solidify(world.get_block_state(&pos)).then_some(pos)
     }
 
     /// Vanilla `Fallable.onLand`.
     fn on_land(&self, world: &Arc<World>, block: &Block, pos: BlockPos, replaced: &BlockState) {
-        if let Some(concrete) = FallingBlock::concrete_of(block) {
-            if FallingBlock::should_solidify(&**world, &pos, replaced) {
+        if let Some(concrete) = falling::concrete_of(block) {
+            if falling::should_solidify(&**world, &pos, replaced) {
                 world.set_block_state(&pos, concrete.default_state.id, BlockFlags::NOTIFY_ALL);
             }
         } else if block.has_tag(&tag::Block::MINECRAFT_ANVIL) && !self.entity.is_silent() {
@@ -286,7 +284,7 @@ impl EntityBase for FallingEntity {
                 let (below_block, below_state) = world.get_block_and_state(&landing_pos.down());
                 let may_replace = can_replace_with_other_block(current_block, current_state);
                 let would_continue_falling =
-                    !stuck_in_water && FallingBlock::can_fall_through(below_state, below_block);
+                    !stuck_in_water && falling::can_fall_through(below_state, below_block);
                 let would_survive = world.block_registry.can_place_at(
                     None,
                     Some(&**world),
@@ -399,7 +397,7 @@ impl EntityBase for FallingEntity {
             && damage > 0.0
             && self.entity.random.next_f32() < 0.05 + fall_distance as f32 * 0.05
         {
-            match AnvilBlock::damage(self.block_state_id.load()) {
+            match anvil::damage(self.block_state_id.load()) {
                 Some(damaged) => self.block_state_id.store(damaged),
                 None => self.disable_drop(),
             }

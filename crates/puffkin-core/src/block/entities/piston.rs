@@ -11,12 +11,13 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::{Axis, Vector3};
 
-use crate::block::blocks::piston::piston::PistonProps;
 use crate::entity::{EntityBase, MoverType};
 use crate::world::redstone::moving_block_nbt::MovingBlockData;
 use crate::world::{BlockFlags, World};
 
 use super::BlockEntity;
+
+pub type PistonProps = puffkin_data::block_properties::StickyPistonLikeProperties;
 
 /// Vanilla `PistonMovingBlockEntity.TICK_MOVEMENT`: the most a piston moves an entity per axis
 /// each game tick.

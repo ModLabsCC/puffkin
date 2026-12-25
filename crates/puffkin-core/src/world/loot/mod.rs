@@ -349,10 +349,8 @@ fn check_condition(
     }
 }
 
-pub(crate) fn test_loot_condition(
-    condition: LootCondition,
-    params: &LootContextParameters<'_>,
-) -> bool {
+#[must_use]
+pub fn test_loot_condition(condition: LootCondition, params: &LootContextParameters<'_>) -> bool {
     let has_silk_touch = params
         .tool
         .as_ref()
@@ -779,7 +777,7 @@ fn shuffle_and_split_items(
     result
 }
 
-pub(crate) fn add_stew_effect(
+pub fn add_stew_effect(
     stack: &mut ItemStack,
     effect: &puffkin_data::effect::StatusEffect,
     duration: i32,

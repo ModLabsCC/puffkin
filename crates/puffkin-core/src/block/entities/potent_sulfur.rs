@@ -1,3 +1,4 @@
+use crate::block::common::potent_sulfur;
 use std::sync::{
     Arc,
     atomic::{AtomicI32, Ordering},
@@ -17,9 +18,7 @@ use puffkin_util::{
 };
 use puffkin_world::world::BlockFlags;
 
-use crate::{
-    block::blocks::potent_sulfur::PotentSulfurBlock, entity::living::LivingEntity, world::World,
-};
+use crate::{entity::living::LivingEntity, world::World};
 
 use super::BlockEntity;
 
@@ -118,7 +117,7 @@ impl PotentSulfurBlockEntity {
         for y in (origin.0.y + 1)..=max_y {
             let pos = BlockPos::new(origin.0.x, y, origin.0.z);
             let (block, state) = world.get_block_and_state(&pos);
-            if !PotentSulfurBlock::is_water_source_block(world, &pos)
+            if !potent_sulfur::is_water_source_block(world, &pos)
                 || (block != &Block::WATER && !Self::is_geyser_passable_block(world, &pos))
             {
                 if state.is_air() || Self::is_geyser_passable_block(world, &pos) {
@@ -219,7 +218,7 @@ impl PotentSulfurBlockEntity {
             return false;
         }
         let below_eye_pos = BlockPos::floored(eye_pos.x, eye_pos.y - 1.0, eye_pos.z);
-        PotentSulfurBlock::is_water_source_block(world, &below_eye_pos)
+        potent_sulfur::is_water_source_block(world, &below_eye_pos)
     }
 
     fn tick_dormant_or_erupting(&self, world: &Arc<World>, mut props: PotentSulfurLikeProperties) {
@@ -259,7 +258,7 @@ impl PotentSulfurBlockEntity {
             props.potent_sulfur_state = new_sulfur_state;
             let new_state_id: BlockStateId = props.to_state_id(&Block::POTENT_SULFUR);
             world.set_block_state(&self.position, new_state_id, BlockFlags::NOTIFY_ALL);
-            PotentSulfurBlock::notify_eruption_started(world, &self.position, new_sulfur_state);
+            potent_sulfur::notify_eruption_started(world, &self.position, new_sulfur_state);
         }
     }
 

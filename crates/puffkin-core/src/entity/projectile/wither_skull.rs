@@ -1,7 +1,7 @@
+use crate::entity::common::wither;
 use crate::entity::projectile::owner::ProjectileOwner;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::entity::boss::wither::WitherEntity;
 use puffkin_data::{Block, damage::DamageType, effect::StatusEffect, potion::Effect, tracked_data};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{Difficulty, math::vector3::Vector3};
@@ -85,7 +85,7 @@ impl EntityBase for WitherSkullEntity {
     }
 
     fn get_block_explosion_resistance(&self, block: &Block, resistance: f32) -> f32 {
-        if self.is_dangerous() && WitherEntity::can_destroy(block) {
+        if self.is_dangerous() && wither::can_destroy(block) {
             resistance.min(0.8)
         } else {
             resistance

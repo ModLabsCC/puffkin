@@ -28,7 +28,6 @@ pub struct TrackTargetGoal {
     cancelled: bool,
 }
 
-#[expect(dead_code)]
 impl TrackTargetGoal {
     #[must_use]
     pub fn new(check_visibility: bool, check_can_navigate: bool) -> Self {
@@ -46,10 +45,12 @@ impl TrackTargetGoal {
         }
     }
 
+    #[must_use]
     pub fn with_default(check_visibility: bool) -> Self {
         Self::new(check_visibility, false)
     }
 
+    #[must_use]
     pub const fn set_unseen_memory_ticks(mut self, ticks: i32) -> Self {
         self.max_time_without_visibility = ticks;
         self

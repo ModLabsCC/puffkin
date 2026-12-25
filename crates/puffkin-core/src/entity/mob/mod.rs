@@ -1,12 +1,14 @@
 use super::{
     Entity, EntityBase, GearDamage, LeashTick, ai::pathfinder::Navigator, living::LivingEntity,
 };
-use crate::block::blocks::bubble_column::SURFACE_UPWARD_ACCELERATION;
+use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
 use crate::entity::ai::behavior::temperament::Temperament;
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::ai::brain::memory::value::MemoryValue;
-use crate::entity::ai::brain::memory::{MemoryModuleId, MemoryModuleType, PackedMemories, types};
-use crate::entity::ai::brain::{Brain, BrainEffect, BrainState, run_brain_effects};
+pub use crate::entity::ai::brain::memory::{
+    MemoryModuleId, MemoryModuleType, PackedMemories, types,
+};
+pub use crate::entity::ai::brain::{Brain, BrainEffect, BrainState, run_brain_effects};
 use crate::entity::ai::control::body_rotation_control::BodyRotationControl;
 use crate::entity::ai::control::jump_control::JumpControl;
 use crate::entity::ai::control::look_control::LookControl;
@@ -23,7 +25,7 @@ use crate::entity::predicate::EntityPredicate;
 use crate::entity::projectile::arrow::ArrowEntity;
 use crate::entity::projectile_deflection::{ProjectileDeflection, default_deflection};
 use crate::entity::vehicle::boat::BoatEntity;
-use crate::plugin::api::events::entity::entity_target::{EntityTargetEvent, TargetReason};
+pub use crate::plugin::api::events::entity::entity_target::{EntityTargetEvent, TargetReason};
 use crate::plugin::api::events::player::player_shear_entity::PlayerShearEntityEvent;
 use crate::server::Server;
 use crate::world::World;
@@ -57,55 +59,19 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Weak};
 use uuid::Uuid;
 
-pub mod abstract_piglin;
-pub mod bat;
-pub mod blaze;
-pub mod breeze;
-pub mod cave_spider;
 pub mod conversion;
-pub mod creaking;
-pub mod creeper;
 pub mod crossbow_attack_mob;
 pub mod cube_mob;
-pub mod elder_guardian;
-pub mod enderman;
-pub mod endermite;
 pub mod equipment;
-pub mod evoker;
-pub mod ghast;
-pub mod giant;
-pub mod guardian;
-pub mod hoglin;
-pub mod hoglin_ai;
-pub mod hoglin_base;
-pub mod illusioner;
-pub mod magma_cube;
 pub mod metadata;
 pub mod neutral;
 pub mod patrol;
-pub mod phantom;
-pub mod piglin;
-pub mod piglin_ai;
-pub mod piglin_brute;
-pub mod pillager;
 pub mod raider;
-pub mod ravager;
-pub mod shulker;
-pub mod silverfish;
-pub mod skeleton;
-pub mod slime;
+pub mod role;
 pub mod spawn;
-pub mod spider;
-pub mod sulfur_cube;
+pub mod spawn_rules;
 pub mod sun_burn;
-pub mod vex;
-pub mod vindicator;
-pub mod warden;
 pub mod warden_spawn_tracker;
-pub mod witch;
-pub mod zoglin;
-pub mod zombie;
-pub mod zombified_piglin;
 
 pub use metadata::MobMetadata;
 
@@ -167,7 +133,7 @@ pub struct MobEntity {
     pending_navigation_updates: crossbeam::queue::SegQueue<(BlockPos, Uuid, u64)>,
     pub target: std::sync::Mutex<Option<Weak<dyn EntityBase>>>,
     // Opt-in species initialize their brain before exposing the mob.
-    pub(in crate::entity) brain_attack_target_filter: Option<fn(&EntityType) -> bool>,
+    pub brain_attack_target_filter: Option<fn(&EntityType) -> bool>,
     pub look_control: std::sync::Mutex<Box<dyn LookControlTrait>>,
     pub sensing: std::sync::Mutex<Sensing>,
     pub move_control: std::sync::Mutex<Box<dyn MoveControlTrait>>,
@@ -248,7 +214,7 @@ pub(crate) fn resolve_target_change<M: Mob + ?Sized>(
 }
 
 #[derive(PartialEq, Eq)]
-enum BrainCallbackResult {
+pub enum BrainCallbackResult {
     Complete,
     Interrupted,
     Superseded,
@@ -1037,7 +1003,7 @@ impl MobEntity {
         }
     }
 
-    fn change_brain_target<M: Mob + ?Sized>(
+    pub fn change_brain_target<M: Mob + ?Sized>(
         &self,
         caller: &M,
         target: Option<Arc<dyn EntityBase>>,
@@ -1048,7 +1014,7 @@ impl MobEntity {
         })
     }
 
-    pub(crate) fn set_brain_target_with_expiry<M: Mob + ?Sized>(
+    pub fn set_brain_target_with_expiry<M: Mob + ?Sized>(
         &self,
         caller: &M,
         target: Arc<dyn EntityBase>,
@@ -1071,7 +1037,7 @@ impl MobEntity {
         });
     }
 
-    pub(crate) fn drop_brain_target_then<M: Mob + ?Sized>(
+    pub fn drop_brain_target_then<M: Mob + ?Sized>(
         &self,
         caller: &M,
         reason: TargetReason,
@@ -1194,7 +1160,7 @@ impl MobEntity {
     }
 
     /// Reads the target before eligibility filtering. Call outside the Brain lock.
-    pub(crate) fn stored_target(&self) -> Option<Arc<dyn EntityBase>> {
+    pub fn stored_target(&self) -> Option<Arc<dyn EntityBase>> {
         if self.brain_attack_target_filter.is_some() {
             self.brain
                 .lock()
@@ -1662,7 +1628,7 @@ pub(crate) fn finish_ai_step(mob: &dyn Mob) {
 }
 
 /// Vanilla `Mob.getAttackBoundingBox` without the ravager shrink.
-pub(super) fn attack_bounding_box(entity: &Entity, horizontal_expansion: f64) -> BoundingBox {
+pub fn attack_bounding_box(entity: &Entity, horizontal_expansion: f64) -> BoundingBox {
     let vehicle_opt = entity.get_vehicle();
     let base_box = vehicle_opt.as_ref().map_or_else(
         || entity.bounding_box.load(),
@@ -1719,7 +1685,7 @@ static LEAST_SLIPPERINESS: LazyLock<f32> = LazyLock::new(|| {
 
 /// Rolls a gift loot table at the mob and hands each stack a plugin did not cancel to `drop`.
 /// Returns whether anything was dropped.
-pub(crate) fn drop_from_gift_loot_table(
+pub fn drop_from_gift_loot_table(
     mob: &dyn Mob,
     key: &str,
     mut drop: impl FnMut(ItemStack),
@@ -1757,7 +1723,7 @@ pub(crate) fn drop_from_gift_loot_table(
     dropped
 }
 
-pub(crate) fn pick_up_nearby_items(mob: &dyn Mob) {
+pub fn pick_up_nearby_items(mob: &dyn Mob) {
     let living = &mob.get_mob_entity().living_entity;
     let entity = &living.entity;
     let world = entity.world.load();
@@ -1788,7 +1754,7 @@ pub(crate) fn pick_up_nearby_items(mob: &dyn Mob) {
     }
 }
 
-pub(crate) fn has_game_event_listener(mob: &dyn Mob) -> bool {
+pub fn has_game_event_listener(mob: &dyn Mob) -> bool {
     let mut listens = false;
     mob.for_each_game_event_listener(&mut |_| listens = true);
     listens
@@ -3130,7 +3096,7 @@ pub trait Mob: EntityBase + Send + Sync {
         None
     }
 
-    fn as_cat(&self) -> Option<&crate::entity::passive::cat::CatEntity> {
+    fn role(&self) -> Option<role::MobRole<'_>> {
         None
     }
 
@@ -3142,18 +3108,34 @@ pub trait Mob: EntityBase + Send + Sync {
         None
     }
 
-    fn as_zombie(&self) -> Option<&zombie::ZombieEntityBase> {
-        None
-    }
-
-    fn as_strider(&self) -> Option<&crate::entity::passive::strider::StriderEntity> {
-        None
-    }
-
     fn on_offspring_spawned_from_egg(&self, _spawner: &Player, _offspring: &dyn Mob) {}
 
     /// Runs after this mob was positioned on its vehicle.
     fn mob_ride_tick(&self) {}
+
+    /// Water from a potion reached this mob. Vanilla `Axolotl.rehydrate`.
+    fn rehydrate(&self) {}
+
+    /// Vanilla `SkeletonHorse.setTrap`.
+    fn set_trap(&self, _trap: bool) {}
+
+    fn is_sleeping_at(&self, _bed_pos: BlockPos) -> bool {
+        false
+    }
+
+    /// Vanilla `Entity.move` with `MoverType.SHULKER_BOX`.
+    fn mob_move_by_shulker(&self, caller: &dyn EntityBase, motion: Vector3<f64>) {
+        self.get_entity()
+            .move_by(caller, crate::entity::MoverType::Shulker, motion);
+    }
+
+    /// See [`EntityBase::pending_actor_data`].
+    fn mob_pending_actor_data(&self) -> Option<&crate::world::entity_tracker::PendingActorData> {
+        None
+    }
+
+    /// A player opened or broke something that piglins guard.
+    fn on_guarded_block_used(&self, _player: &Arc<dyn EntityBase>, _only_if_seen: bool) {}
 
     /// Whether a riding player can trigger a mount jump or dash (`PlayerRideableJumping.canJump`).
     fn mob_can_jump(&self) -> bool {
@@ -3205,19 +3187,7 @@ pub trait Mob: EntityBase + Send + Sync {
         )
     }
 
-    fn as_iron_golem(&self) -> Option<&crate::entity::passive::iron_golem::IronGolemEntity> {
-        None
-    }
-
     fn as_crossbow_attack_mob(&self) -> Option<&dyn crossbow_attack_mob::CrossbowAttackMob> {
-        None
-    }
-
-    fn as_hoglin(&self) -> Option<&crate::entity::mob::hoglin::HoglinEntity> {
-        None
-    }
-
-    fn as_piglin(&self) -> Option<&crate::entity::mob::piglin::PiglinEntity> {
         None
     }
 
@@ -4029,6 +3999,14 @@ impl<T: Mob + Send + 'static> EntityBase for T {
         Some(&self.get_mob_entity().living_entity)
     }
 
+    fn move_by_shulker(&self, caller: &dyn EntityBase, motion: Vector3<f64>) {
+        self.mob_move_by_shulker(caller, motion);
+    }
+
+    fn pending_actor_data(&self) -> Option<&crate::world::entity_tracker::PendingActorData> {
+        self.mob_pending_actor_data()
+    }
+
     fn cast_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -4219,256 +4197,18 @@ fn emit_entity_interact(entity: &Entity, player: &Arc<Player>) {
 mod tests {
     use std::sync::Arc;
 
-    use puffkin_data::data_component_impl::EquipmentSlot;
     use puffkin_data::entity::EntityType;
-    use puffkin_data::item::Item;
-    use puffkin_data::item_stack::ItemStack;
+
     use puffkin_util::math::vector3::Vector3;
 
-    use super::Mob;
-    use crate::entity::ai::test_support::world;
-    use crate::entity::mob::zombie::zombie::ZombieEntity;
     use crate::entity::{Entity, EntityBase};
+    use crate::test_support::world;
     use crate::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    use super::{Brain, MobEntity, TargetReason, types};
-    use crate::entity::ai::brain::{activity::ActivityData, behavior::start_attacking};
-    use crate::entity::ai::test_support::server;
-    use crate::plugin::{
-        BoxFuture, EventRwHandler,
-        api::events::{EventPriority, entity::entity_target::EntityTargetEvent},
-    };
-    use crate::server::Server;
-    use puffkin_data::{dimension::Dimension, environment_attribute::Activity};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    struct BrainMob(MobEntity);
-    impl Mob for BrainMob {
-        fn get_mob_entity(&self) -> &MobEntity {
-            &self.0
-        }
-    }
-
-    struct ReviewTarget {
-        actor: Arc<BrainMob>,
-        candidate_id: i32,
-        redirect_to: Arc<dyn EntityBase>,
-        calls: AtomicUsize,
-    }
-    impl EventRwHandler<EntityTargetEvent> for ReviewTarget {
-        fn handle<'a>(
-            &'a self,
-            _server: &'a Arc<Server>,
-            event: &'a mut EntityTargetEvent,
-        ) -> BoxFuture<'a, ()> {
-            Box::pin(async move {
-                assert_eq!(event.reason, TargetReason::ClosestEntity);
-                assert_eq!(event.target_id, Some(self.candidate_id));
-                match self.calls.fetch_add(1, Ordering::Relaxed) {
-                    0 => event.cancelled = true,
-                    1 => event.target_id = Some(self.redirect_to.get_entity().entity_id),
-                    2 | 5 => self.actor.0.set_target(Some(self.redirect_to.clone())),
-                    3 | 6 => self.actor.0.set_target(None),
-                    7 => {
-                        self.actor.0.set_target(None);
-                        self.actor.0.set_target(Some(self.redirect_to.clone()));
-                    }
-                    _ => {
-                        let mut replacement = Brain::default();
-                        replacement.register_memory(types::ATTACK_TARGET.id());
-                        replacement.register_memory(types::LAST_SLEPT.id());
-                        replacement.set(types::LAST_SLEPT, 123);
-                        self.actor.0.set_brain(replacement);
-                    }
-                }
-            })
-        }
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn brain_target_events_can_veto_redirect_and_replace_the_brain() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let server = server(&folder).await?;
-        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
-        let mut body = MobEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::ZOMBIE,
-        ));
-        body.brain_attack_target_filter = Some(|_| true);
-        let actor = Arc::new(BrainMob(body));
-        let candidate = zombie(&world, 64.0);
-        let candidate_id = candidate.get_entity().entity_id;
-        let proposed = candidate.clone();
-        let redirected = zombie(&world, 64.0);
-        let redirect_to = redirected.get_entity().entity_id;
-        world.add_entity_silent(redirected.clone());
-        let mut brain = Brain::default();
-        brain.add_activity(ActivityData::with_priority_start(
-            Activity::Core,
-            0,
-            vec![Box::new(start_attacking::create_with_reason(
-                |_| true,
-                move |_| Some(candidate.clone()),
-                |_| TargetReason::ClosestEntity,
-            ))],
-        ));
-        brain.set(types::CANT_REACH_WALK_TARGET_SINCE, 7);
-        actor.0.set_brain(brain);
-        let listener = Arc::new(ReviewTarget {
-            actor: actor.clone(),
-            candidate_id,
-            redirect_to: redirected,
-            calls: AtomicUsize::new(0),
-        });
-        server
-            .plugin_manager
-            .register_blocking::<EntityTargetEvent, _>(
-                listener.clone(),
-                EventPriority::Normal,
-                None,
-            );
-
-        actor.0.tick_brain(actor.as_ref());
-        actor.0.with_brain(actor.as_ref(), |brain| {
-            assert!(brain.get(types::ATTACK_TARGET).is_none());
-            assert_eq!(brain.get(types::CANT_REACH_WALK_TARGET_SINCE), Some(&7));
-        });
-        actor.0.tick_brain(actor.as_ref());
-        actor.0.with_brain(actor.as_ref(), |brain| {
-            assert_eq!(
-                brain
-                    .get(types::ATTACK_TARGET)
-                    .map(|target| target.get_entity().entity_id),
-                Some(redirect_to),
-            );
-            assert!(brain.get(types::CANT_REACH_WALK_TARGET_SINCE).is_none());
-        });
-        actor.0.with_brain(actor.as_ref(), |brain| {
-            brain.set(types::CANT_REACH_WALK_TARGET_SINCE, 9);
-        });
-        actor.0.set_target(None);
-        actor.0.tick_brain(actor.as_ref());
-        actor.0.with_brain(actor.as_ref(), |brain| {
-            assert_eq!(
-                brain
-                    .get(types::ATTACK_TARGET)
-                    .map(|target| target.get_entity().entity_id),
-                Some(redirect_to),
-            );
-            assert_eq!(brain.get(types::CANT_REACH_WALK_TARGET_SINCE), Some(&9));
-        });
-        actor.0.set_target(None);
-        actor.0.tick_brain(actor.as_ref());
-        actor.0.with_brain(actor.as_ref(), |brain| {
-            assert!(brain.get(types::ATTACK_TARGET).is_none());
-            assert_eq!(brain.get(types::CANT_REACH_WALK_TARGET_SINCE), Some(&9));
-        });
-        actor.0.tick_brain(actor.as_ref());
-        assert_eq!(listener.calls.load(Ordering::Relaxed), 5);
-        actor.0.with_brain(actor.as_ref(), |brain| {
-            assert_eq!(brain.get(types::LAST_SLEPT), Some(&123));
-            assert!(brain.get(types::ATTACK_TARGET).is_none());
-        });
-        // Creaking gaze changes its target synchronously, outside the Brain tick.
-        let try_change = || {
-            assert!(!actor.set_mob_target(Some(proposed.clone()), TargetReason::ClosestEntity));
-            actor
-                .0
-                .stored_target()
-                .map(|target| target.get_entity().entity_id)
-        };
-        assert_eq!(try_change(), Some(redirect_to));
-        actor.0.set_target(None);
-        assert_eq!(try_change(), None);
-        actor.0.set_target(Some(listener.redirect_to.clone()));
-        assert_eq!(try_change(), Some(redirect_to));
-        actor.0.set_target(None);
-        assert_eq!(try_change(), None);
-        assert_eq!(listener.calls.load(Ordering::Relaxed), 9);
-        server.shutdown().await;
-        Ok(())
-    }
-
-    fn zombie(world: &Arc<World>, y: f64) -> Arc<ZombieEntity> {
-        ZombieEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, y, 0.0),
-            &EntityType::ZOMBIE,
-        ))
-    }
-
     fn player_at(world: &Arc<World>, x: f64, y: f64) -> Entity {
         Entity::new(world.clone(), Vector3::new(x, y, 0.0), &EntityType::PLAYER)
-    }
-
-    fn reaches(world: &Arc<World>, zombie: &ZombieEntity, dx: f64, dy: f64) -> bool {
-        let y = zombie.get_entity().pos.load().y + dy;
-        zombie.is_in_attack_range(&player_at(world, dx, y))
-    }
-
-    #[tokio::test]
-    async fn zombie_reach_matches_vanilla() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let zombie = zombie(&world, 64.0);
-        // Half widths 0.3 + 0.3 plus the reach: sqrt(2.04) between the centres
-        assert!(reaches(&world, &zombie, 1.428, 0.0));
-        assert!(!reaches(&world, &zombie, 1.429, 0.0));
-        // No vertical reach: only the zombie's own 1.95 height and the player's 1.8
-        assert!(reaches(&world, &zombie, 1.0, 1.94));
-        assert!(!reaches(&world, &zombie, 1.0, 1.951));
-        assert!(reaches(&world, &zombie, 1.0, -1.79));
-        assert!(!reaches(&world, &zombie, 1.0, -1.801));
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn spear_reach_uses_mob_factor_and_min_range() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let zombie = zombie(&world, 64.0);
-        zombie
-            .get_mob_entity()
-            .living_entity
-            .entity_equipment
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .put(
-                &EquipmentSlot::MAIN_HAND,
-                ItemStack::new(1, &Item::IRON_SPEAR),
-            );
-        // Spear 2.0..4.5 at mob factor 0.5: 1.0..2.25 past the 0.6 of half widths
-        assert!(!reaches(&world, &zombie, 1.59, 0.0));
-        assert!(reaches(&world, &zombie, 1.61, 0.0));
-        assert!(reaches(&world, &zombie, 2.84, 0.0));
-        assert!(!reaches(&world, &zombie, 2.86, 0.0));
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn mounted_reach_spans_the_vehicle_width() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let horse: Arc<dyn EntityBase> = Arc::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::HORSE,
-        ));
-        let zombie = zombie(&world, 64.0);
-        horse
-            .get_entity()
-            .add_passenger(horse.clone(), zombie.clone());
-        crate::entity::position_rider(horse.as_ref(), zombie.as_ref());
-        // Horse half width 0.6982422 + player 0.3 + reach
-        assert!(reaches(&world, &zombie, 1.826, 0.0));
-        assert!(!reaches(&world, &zombie, 1.827, 0.0));
-        world.level.shutdown().await;
-        Ok(())
     }
 
     #[tokio::test]
@@ -4514,8 +4254,8 @@ mod navigation_update_tests {
     use crate::entity::ai::{
         goal::Goal,
         pathfinder::{node::Node, path::Path},
-        test_support::world,
     };
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -4722,298 +4462,6 @@ mod navigation_update_tests {
         first.level.shutdown().await;
         second.level.shutdown().await;
         assert_eq!(index, Some(1));
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod lifecycle_tests {
-    use super::*;
-    use crate::entity::{
-        ai::{goal::Goal, test_support::world},
-        mob::slime::SlimeEntity,
-        passive::cow::CowEntity,
-    };
-
-    struct ControlProbe(Controls, Arc<AtomicBool>);
-
-    #[tokio::test]
-    async fn audited_reach_covers_entity_collisions_at_an_increased_step_height()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let cow = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::COW,
-        ));
-        cow.get_mob_entity().living_entity.update_attribute(
-            &Attributes::STEP_HEIGHT,
-            |attribute| {
-                attribute.base_value = 10.0;
-                attribute.mark_dirty();
-            },
-        );
-        let shulker = super::shulker::ShulkerEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 74.0, 0.5),
-            &EntityType::SHULKER,
-        ));
-        let reach = cow
-            .get_mob_entity()
-            .audited_reach(cow.as_ref())
-            .ok_or("missing audited reach")?;
-        let body = reach
-            .bounding_box
-            .expand(reach.motion.0, reach.motion.1, reach.motion.0);
-        assert!(body.intersects(&shulker.get_entity().bounding_box.load()));
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn audited_reach_covers_a_route_after_the_mob_grows_up()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::pathfinder::{node::Node, path::Path};
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let cow = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::COW,
-        ));
-        let mob = cow.get_mob_entity();
-        let standing = mob
-            .audited_reach(cow.as_ref())
-            .ok_or("missing adult reach")?;
-        let destination = BlockPos::new(8, 64, 0);
-        assert!(
-            mob.navigator
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .move_to_path(
-                    Some(Path::new(vec![Node::new(destination)], destination, true)),
-                    1.25,
-                    &mob.living_entity,
-                )
-        );
-        cow.get_entity().age.store(-1, Relaxed);
-        let baby = mob
-            .audited_reach(cow.as_ref())
-            .ok_or("missing baby reach")?;
-        cow.get_entity().age.store(0, Relaxed);
-        let grown = mob
-            .audited_reach(cow.as_ref())
-            .ok_or("missing grown reach")?;
-        assert!(baby.motion.0 > standing.motion.0);
-        assert_eq!(grown.motion, baby.motion);
-        cow.get_entity().age.store(-1, Relaxed);
-        mob.navigator
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .set_speed(1.0);
-        let slower_route = mob
-            .audited_reach(cow.as_ref())
-            .ok_or("missing slower route reach")?;
-        assert_eq!(slower_route.motion, baby.motion);
-        cow.get_entity().age.store(0, Relaxed);
-        mob.navigator
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get_path_mut()
-            .ok_or("missing retained path")?
-            .advance();
-        let done = mob
-            .audited_reach(cow.as_ref())
-            .ok_or("missing done reach")?;
-        assert_eq!(done.motion, standing.motion);
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    impl Goal for ControlProbe {
-        fn can_start(&mut self, _mob: &dyn Mob) -> bool {
-            true
-        }
-        fn tick(&mut self, _mob: &dyn Mob) {
-            self.1.store(true, Relaxed);
-        }
-        fn controls(&self) -> Controls {
-            self.0
-        }
-    }
-
-    fn run_controlled_goals(mob: &dyn Mob) -> [bool; 3] {
-        let entity = mob.get_mob_entity();
-        entity.clear_ai_goals(mob);
-        let ran: [Arc<AtomicBool>; 3] = std::array::from_fn(|_| Arc::new(AtomicBool::new(false)));
-        {
-            let goals = &entity.goals_selector;
-            for (control, observed) in [Controls::MOVE, Controls::LOOK, Controls::JUMP]
-                .into_iter()
-                .zip(&ran)
-            {
-                goals.add_goal(0, Box::new(ControlProbe(control, observed.clone())));
-            }
-        }
-        mob.update_control_flags();
-        GoalSelector::tick(&entity.goals_selector, mob);
-        ran.map(|ran| ran.load(Relaxed))
-    }
-
-    #[tokio::test]
-    async fn control_flags_use_the_controlling_passenger_and_boat_state()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let cow = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::COW,
-        ));
-        let rider = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::COW,
-        ));
-        cow.get_entity()
-            .passengers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(rider.clone());
-        assert_eq!(run_controlled_goals(&*cow), [false, false, false]);
-        let slime = SlimeEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::SLIME,
-        ));
-        {
-            let mut passengers = cow
-                .get_entity()
-                .passengers
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            passengers.insert(0, slime);
-        };
-        assert_eq!(run_controlled_goals(&*cow), [true, true, true]);
-        cow.get_entity()
-            .passengers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
-        let boat: Arc<dyn EntityBase> = Arc::new(BoatEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::OAK_BOAT,
-        )));
-        cow.get_entity().set_vehicle(Some(Arc::downgrade(&boat)));
-        let boat_controls = run_controlled_goals(&*cow);
-        let chest_boat: Arc<dyn EntityBase> = Arc::new(BoatEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::OAK_CHEST_BOAT,
-        )));
-        cow.get_entity()
-            .set_vehicle(Some(Arc::downgrade(&chest_boat)));
-        let chest_boat_controls = run_controlled_goals(&*cow);
-        world.level.shutdown().await;
-        assert_eq!(boat_controls, [true, true, false]);
-        assert_eq!(chest_boat_controls, [true, true, false]);
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn riders_steer_the_mob_they_control() -> Result<(), Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let cow = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::COW,
-        ));
-        let rider = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::COW,
-        ));
-        cow.get_entity()
-            .passengers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(rider.clone());
-        let cow_base: Arc<dyn EntityBase> = cow.clone();
-        rider
-            .get_entity()
-            .set_vehicle(Some(Arc::downgrade(&cow_base)));
-        rider.get_mob_entity().steered().navigator().set_progress(
-            crate::entity::ai::pathfinder::NavigatorGoal::new(
-                Vector3::new(0.0, 64.0, 0.0),
-                Vector3::new(8.0, 64.0, 0.0),
-                1.0,
-            ),
-        );
-        let cow_navigating = !cow
-            .get_mob_entity()
-            .navigator
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_idle();
-        let rider_navigating = !rider
-            .get_mob_entity()
-            .navigator
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_idle();
-        cow.get_mob_entity().set_no_ai(true);
-        let steers_itself = std::ptr::eq(
-            rider.get_mob_entity().steered().mob_entity(),
-            rider.get_mob_entity(),
-        );
-        world.level.shutdown().await;
-        assert!(cow_navigating);
-        assert!(!rider_navigating);
-        assert!(steers_itself);
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn animal_server_ai_step_clears_love_when_age_is_nonzero()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ageable::AgeableMob;
-        use crate::entity::passive::armadillo::ArmadilloEntity;
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let armadillo = ArmadilloEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::ARMADILLO,
-        ));
-
-        armadillo.mob_entity.set_love_ticks(600, None);
-        armadillo
-            .mob_entity
-            .server_ai_step(armadillo.as_ref(), armadillo.as_ref());
-        let adult_in_love = armadillo.mob_entity.is_in_love();
-
-        armadillo.set_age(6000);
-        armadillo
-            .mob_entity
-            .server_ai_step(armadillo.as_ref(), armadillo.as_ref());
-        let cooldown_in_love = armadillo.mob_entity.is_in_love();
-
-        armadillo.set_baby(true);
-        armadillo.mob_entity.set_love_ticks(600, None);
-        armadillo
-            .mob_entity
-            .server_ai_step(armadillo.as_ref(), armadillo.as_ref());
-        let baby_in_love = armadillo.mob_entity.is_in_love();
-
-        world.level.shutdown().await;
-        assert!(adult_in_love);
-        assert!(!cooldown_in_love);
-        assert!(!baby_in_love);
         Ok(())
     }
 }

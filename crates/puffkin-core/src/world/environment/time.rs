@@ -274,9 +274,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn send_world_info_sends_the_world_clock_and_keeps_health()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::{
-            java_sound_recipient, server, wait_for_java_packets,
-        };
+        use crate::test_support::{java_sound_recipient, server, wait_for_java_packets};
         use puffkin_data::{
             game_rules::{GameRule, GameRuleValue},
             packet::clientbound::play::SET_TIME,

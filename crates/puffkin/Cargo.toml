@@ -18,6 +18,7 @@ LegalCopyright = "Copyright © 2026 Aleksander Medvedev"
 
 [dependencies]
 puffkin-bukkit.workspace = true
+puffkin-content.workspace = true
 puffkin-core.workspace = true
 puffkin-wasm-host.workspace = true
 puffkin-config.workspace = true

@@ -4,7 +4,7 @@ use puffkin_data::game_event::GameEvent;
 use puffkin_util::math::position::BlockPos;
 
 use crate::{
-    block::{blocks::chests, entities::BlockEntity},
+    block::{common::chests, entities::BlockEntity},
     world::World,
 };
 

@@ -79,11 +79,7 @@ impl BreedGoal {
 
     /// Calls `on_no_offspring` after approved breeding when the animal produces no baby.
     /// The caller provides its own handling for the animal's no-offspring state.
-    pub(crate) fn breed(
-        mob: &dyn Mob,
-        mate: &dyn EntityBase,
-        on_no_offspring: impl FnOnce(&dyn Animal),
-    ) {
+    pub fn breed(mob: &dyn Mob, mate: &dyn EntityBase, on_no_offspring: impl FnOnce(&dyn Animal)) {
         let mob_entity = mob.get_mob_entity();
         let entity = mob.get_entity();
         let world = entity.world.load();

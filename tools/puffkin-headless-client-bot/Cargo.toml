@@ -9,6 +9,7 @@ license.workspace = true
 aws-lc-rs.workspace = true
 bytes.workspace = true
 puffkin-config.workspace = true
+puffkin-content.workspace = true
 puffkin-core.workspace = true
 puffkin-data.workspace = true
 puffkin-protocol.workspace = true

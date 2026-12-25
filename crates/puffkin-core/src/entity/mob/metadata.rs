@@ -9,7 +9,7 @@ use puffkin_protocol::java::client::play::{CSetEntityMetadata, Metadata};
 use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::entity::Entity;
-use crate::entity::passive::villager::VillagerData;
+use crate::entity::passive::villager_data::VillagerData;
 
 /// A single typed Java metadata property ready for binary serialization.
 #[derive(Clone)]

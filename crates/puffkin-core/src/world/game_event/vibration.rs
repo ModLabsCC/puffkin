@@ -20,16 +20,16 @@ pub const PARTICLE_SEND_DISTANCE: f64 = 32.0;
 
 #[derive(Clone)]
 pub struct VibrationInfo {
-    pub(crate) event: GameEvent,
+    pub event: GameEvent,
     pub(crate) distance: f32,
-    pub(crate) pos: Vector3<f64>,
-    pub(crate) source: Option<Uuid>,
-    pub(crate) projectile_owner: Option<Uuid>,
+    pub pos: Vector3<f64>,
+    pub source: Option<Uuid>,
+    pub projectile_owner: Option<Uuid>,
     pub(crate) entity: Option<Arc<dyn crate::entity::EntityBase>>,
 }
 
 impl VibrationInfo {
-    pub(crate) fn from_context(
+    pub fn from_context(
         event: GameEvent,
         pos: Vector3<f64>,
         destination: Vector3<f64>,
@@ -51,7 +51,7 @@ impl VibrationInfo {
         }
     }
 
-    pub(crate) fn source_entity(&self, world: &World) -> Option<Arc<dyn EntityBase>> {
+    pub fn source_entity(&self, world: &World) -> Option<Arc<dyn EntityBase>> {
         self.entity
             .clone()
             .or_else(|| self.source.and_then(|id| world.get_entity_by_uuid(id)))
@@ -106,15 +106,15 @@ impl VibrationInfo {
 
 #[derive(Default)]
 pub struct VibrationData {
-    pub(crate) current: Option<VibrationInfo>,
-    pub(crate) candidate: Option<(VibrationInfo, i64)>,
-    pub(crate) delay: i32,
-    pub(crate) reload_particle: bool,
+    pub current: Option<VibrationInfo>,
+    pub candidate: Option<(VibrationInfo, i64)>,
+    pub delay: i32,
+    pub reload_particle: bool,
 }
 
 impl VibrationData {
     // Forced steps can enter the selector while another vibration is travelling.
-    pub(crate) fn offer(&mut self, info: VibrationInfo, time: i64) {
+    pub fn offer(&mut self, info: VibrationInfo, time: i64) {
         if self.candidate.as_ref().is_none_or(|(previous, tick)| {
             *tick == time
                 && (info.distance < previous.distance
@@ -125,7 +125,7 @@ impl VibrationData {
         }
     }
 
-    pub(crate) fn tick(
+    pub fn tick(
         &mut self,
         time: i64,
         destination: Vector3<f64>,
@@ -168,7 +168,7 @@ impl VibrationData {
         self.delay == 0 && can_receive()
     }
 
-    pub(crate) fn read_nbt(nbt: &NbtCompound) -> Self {
+    pub fn read_nbt(nbt: &NbtCompound) -> Self {
         let Some(selector) = nbt.get_compound("selector") else {
             return Self::default();
         };
@@ -190,7 +190,8 @@ impl VibrationData {
         }
     }
 
-    pub(crate) fn write_nbt(&self) -> NbtCompound {
+    #[must_use]
+    pub fn write_nbt(&self) -> NbtCompound {
         let mut nbt = NbtCompound::new();
         if let Some(event) = &self.current {
             nbt.put_compound("event", event.write_nbt());
@@ -209,6 +210,7 @@ impl VibrationData {
     }
 }
 
+#[must_use]
 pub fn is_valid_vibration(
     event: GameEvent,
     context: &GameEventContext<'_>,

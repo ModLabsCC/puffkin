@@ -73,7 +73,7 @@ pub struct NetherNetSession {
 }
 
 impl NetherNetSession {
-    pub(super) fn new(
+    pub fn new(
         peer: Arc<dyn PeerConnection>,
         client_public_key: Option<PublicKey>,
         address: SocketAddr,

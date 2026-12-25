@@ -327,7 +327,7 @@ impl EntityBase for MannequinEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_data::{data_component_impl::ProfileProperty, entity::EntityType};
     use puffkin_util::math::vector3::Vector3;
 

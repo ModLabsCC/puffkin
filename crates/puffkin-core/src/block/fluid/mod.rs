@@ -56,7 +56,7 @@ pub(crate) fn form_from_fluid(
 }
 
 /// Vanilla `LiquidBlockContainer.placeLiquid` with source water, for a waterloggable block.
-pub(crate) fn place_source_water(world: &Arc<World>, pos: &BlockPos, state: &BlockState) {
+pub fn place_source_water(world: &Arc<World>, pos: &BlockPos, state: &BlockState) {
     let block = state.id.to_block();
     let Some(mut state_id) = block.set_waterlogged(state.id, true) else {
         return;

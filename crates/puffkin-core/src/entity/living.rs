@@ -1,3 +1,4 @@
+use crate::entity::common::piglin_ai;
 use crate::entity::swing::SwingState;
 use crate::plugin::api::events::entity::entity_death::EntityDeathEvent;
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
@@ -293,8 +294,8 @@ pub struct EffectSource<'a> {
 }
 
 impl LivingEntity {
-    pub(crate) const DEFAULT_OFF_GROUND_SPEED: f64 = 0.02;
-    pub(crate) const FRICTION_SPEED_THRESHOLD: f64 = 0.6;
+    pub const DEFAULT_OFF_GROUND_SPEED: f64 = 0.02;
+    pub const FRICTION_SPEED_THRESHOLD: f64 = 0.6;
 
     pub fn is_dead_or_dying(&self) -> bool {
         self.health.load() <= 0.0 || self.dead.load(Relaxed)
@@ -514,7 +515,7 @@ impl LivingEntity {
         );
     }
 
-    pub(crate) fn get_pitch(&self) -> f32 {
+    pub fn get_pitch(&self) -> f32 {
         let random = &self.entity.random;
         let base = if self.is_baby() { 1.5 } else { 1.0 };
         (random.next_f32() - random.next_f32()) * 0.2 + base
@@ -657,7 +658,7 @@ impl LivingEntity {
             .store(self.entity.tick_count.load(Relaxed), Relaxed);
     }
 
-    pub(crate) fn resolve_mob_responsible_for_damage(
+    pub fn resolve_mob_responsible_for_damage(
         &self,
         damage_type: DamageType,
         attacker: Option<&dyn EntityBase>,
@@ -728,7 +729,7 @@ impl LivingEntity {
             .map(|player| player.get_entity().entity_id)
     }
 
-    pub(crate) fn set_last_hurt_by_player(&self, uuid: Option<Uuid>) {
+    pub fn set_last_hurt_by_player(&self, uuid: Option<Uuid>) {
         self.last_hurt_by_player.store(uuid);
         self.last_hurt_by_player_memory_time
             .store(uuid.map_or(0, |_| LAST_HURT_BY_PLAYER_MEMORY_TIME), Relaxed);
@@ -1215,7 +1216,7 @@ impl LivingEntity {
     }
 
     /// Vanilla `LivingEntity.onItemPickup`, with the ground stack as it was before the pickup.
-    pub(crate) fn on_item_pickup(&self, item: &crate::entity::item::ItemEntity, stack: &ItemStack) {
+    pub fn on_item_pickup(&self, item: &crate::entity::item::ItemEntity, stack: &ItemStack) {
         let Some(owner) = item.get_owner_entity() else {
             return;
         };
@@ -1226,7 +1227,7 @@ impl LivingEntity {
             entity_type: format!("minecraft:{}", self.entity.entity_type.resource_name),
             item_id: stack.item.registry_key.to_string(),
             is_baby: self.is_baby(),
-            player_wearing_safe_armor: crate::entity::mob::piglin_ai::PiglinAi::is_wearing_safe_armor(&player.living_entity),
+            player_wearing_safe_armor: piglin_ai::is_wearing_safe_armor(&player.living_entity),
         });
     }
 
@@ -1669,7 +1670,7 @@ impl LivingEntity {
         removal_time.fetch_sub(1, Relaxed) - 1 <= 0
     }
 
-    fn update_scale(&self) {
+    pub fn update_scale(&self) {
         let scale = self.get_attribute_value(&Attributes::SCALE) as f32;
         let scale = self
             .entity
@@ -2312,7 +2313,7 @@ impl LivingEntity {
         true
     }
 
-    fn tick_movement(&self, caller: &dyn EntityBase) {
+    pub fn tick_movement(&self, caller: &dyn EntityBase) {
         if let Some(mob) = caller.get_mob() {
             mob.before_mob_ai_step();
             if self.entity.is_removed() {
@@ -2420,7 +2421,7 @@ impl LivingEntity {
         }
     }
 
-    pub(crate) fn push_entities(&self, dyn_self: &dyn EntityBase) {
+    pub fn push_entities(&self, dyn_self: &dyn EntityBase) {
         if dyn_self.get_mob().is_some_and(|mob| !mob.pushes_entities()) {
             return;
         }
@@ -2559,7 +2560,8 @@ impl LivingEntity {
         movement
     }
 
-    pub(crate) fn compute_modified_friction(friction: f32, modifier: f32) -> f64 {
+    #[must_use]
+    pub fn compute_modified_friction(friction: f32, modifier: f32) -> f64 {
         f64::from((1.0 - (1.0 - friction) * modifier).clamp(0.0, 1.0))
     }
 
@@ -2572,7 +2574,8 @@ impl LivingEntity {
     }
 
     /// `getFrictionInfluencedSpeed`.
-    pub(crate) fn friction_influenced_speed(speed: f64, block_friction: f64) -> f64 {
+    #[must_use]
+    pub fn friction_influenced_speed(speed: f64, block_friction: f64) -> f64 {
         if block_friction > Self::FRICTION_SPEED_THRESHOLD {
             speed * 0.216_000_02 / block_friction.powi(3)
         } else {
@@ -2595,7 +2598,7 @@ impl LivingEntity {
         }
     }
 
-    fn travel_in_air(&self, caller: &dyn EntityBase) -> f64 {
+    pub fn travel_in_air(&self, caller: &dyn EntityBase) -> f64 {
         // applyMovementInput
 
         let effective_speed = if caller.get_mob().is_some() {
@@ -2627,7 +2630,7 @@ impl LivingEntity {
         let mut velo = self.entity.velocity.load();
 
         let can_powder_snow_climb = if self.entity.was_in_powder_snow.load(Relaxed) {
-            crate::block::blocks::powder_snow::can_entity_walk_on_powder_snow(caller)
+            crate::block::common::powder_snow::can_entity_walk_on_powder_snow(caller)
         } else {
             false
         };
@@ -2666,12 +2669,12 @@ impl LivingEntity {
         friction
     }
 
-    pub(crate) fn travel_flying(&self, caller: &dyn EntityBase) {
+    pub fn travel_flying(&self, caller: &dyn EntityBase) {
         self.travel_flying_with_speed(caller, self.get_speed());
     }
 
     /// Flies with `air_speed` out of fluids, slowing down in water and lava.
-    pub(crate) fn travel_flying_with_speed(&self, caller: &dyn EntityBase, air_speed: f32) {
+    pub fn travel_flying_with_speed(&self, caller: &dyn EntityBase, air_speed: f32) {
         let (speed, drag) = if self.entity.is_in_water() {
             (f64::from(0.02f32), f64::from(0.8f32))
         } else if self.entity.touching_lava.load(Relaxed) {
@@ -2688,12 +2691,7 @@ impl LivingEntity {
     }
 
     /// Vanilla `LivingEntity.travelInWater`. Returns the horizontal friction.
-    pub(crate) fn travel_in_water(
-        &self,
-        caller: &dyn EntityBase,
-        gravity: f64,
-        falling: bool,
-    ) -> f64 {
+    pub fn travel_in_water(&self, caller: &dyn EntityBase, gravity: f64, falling: bool) -> f64 {
         let old_y = self.entity.pos.load().y;
         let movement_input = self.movement_input.load();
         let effective_speed = if caller.get_mob().is_some() {
@@ -2744,7 +2742,7 @@ impl LivingEntity {
         friction
     }
 
-    fn travel_in_fluid(&self, caller: &dyn EntityBase, water: bool) -> f64 {
+    pub fn travel_in_fluid(&self, caller: &dyn EntityBase, water: bool) -> f64 {
         let movement_input = self.movement_input.load();
 
         let falling = self.entity.velocity.load().y <= 0.0;
@@ -2823,7 +2821,7 @@ impl LivingEntity {
         }
     }
 
-    pub(crate) fn make_move(&self, caller: &dyn EntityBase) {
+    pub fn make_move(&self, caller: &dyn EntityBase) {
         self.entity.move_entity(caller, self.entity.velocity.load());
         self.check_climbing(caller);
     }
@@ -2941,7 +2939,7 @@ impl LivingEntity {
         }
     }
 
-    pub(super) fn jump(&self, caller: &dyn EntityBase) {
+    pub fn jump(&self, caller: &dyn EntityBase) {
         let mob = caller.get_mob();
         if let Some(cube) = mob.and_then(crate::entity::mob::Mob::as_cube_mob) {
             crate::entity::mob::cube_mob::jump_from_ground(cube);
@@ -2953,7 +2951,7 @@ impl LivingEntity {
         }
     }
 
-    pub(crate) fn jump_from_ground(&self, multiplier: f32) {
+    pub fn jump_from_ground(&self, multiplier: f32) {
         let jump = self.get_jump_velocity(f64::from(multiplier));
 
         if jump <= 1.0e-5 {
@@ -3232,7 +3230,7 @@ impl LivingEntity {
     /// `Death` (3) entity event, and hand out XP. Safe to call on every lethal
     /// damage event; only the first call has an effect.
     #[allow(clippy::too_many_lines)]
-    pub(crate) fn on_death_with_sound(
+    pub fn on_death_with_sound(
         &self,
         damage_type: DamageType,
         source: Option<&dyn EntityBase>,
@@ -3400,7 +3398,7 @@ impl LivingEntity {
         }
     }
 
-    pub(crate) fn trigger_on_death_mob_effects(&self, damage_type: DamageType) {
+    pub fn trigger_on_death_mob_effects(&self, damage_type: DamageType) {
         let active_effects_vec: Vec<_> = {
             let effects = self
                 .active_effects
@@ -3843,7 +3841,7 @@ impl LivingEntity {
     /// Vanilla `LivingEntity.applyItemBlocking`: resolves data-driven `minecraft:blocks_attacks`
     /// damage reduction, item durability loss, and attacker weapon disable cooldown.
     #[allow(clippy::too_many_lines)]
-    pub(crate) fn apply_item_blocking(
+    pub fn apply_item_blocking(
         &self,
         caller: &dyn EntityBase,
         world: &crate::world::World,
@@ -4245,7 +4243,7 @@ impl LivingEntity {
         self.entity.air_supply.load(Relaxed) <= -DROWNING_INTERVAL
     }
 
-    pub(crate) fn tick_air_supply(&self, caller: &dyn crate::entity::mob::Mob) {
+    pub fn tick_air_supply(&self, caller: &dyn crate::entity::mob::Mob) {
         if !self.is_alive() {
             return;
         }
@@ -4746,7 +4744,7 @@ impl LivingEntity {
         damage
     }
 
-    pub(crate) fn fire_damage_events(
+    pub fn fire_damage_events(
         &self,
         amount: f32,
         damage_type: DamageType,
@@ -5075,7 +5073,7 @@ impl LivingEntity {
 
     /// Vanilla `LivingEntity.actuallyHurt`: armor, enchantments and effects, then absorption and
     /// health. A mob that overrides it through `Mob::actually_hurt` calls this first.
-    pub(crate) fn actually_hurt(
+    pub fn actually_hurt(
         &self,
         caller: &dyn EntityBase,
         damage_type: DamageType,
@@ -5188,7 +5186,7 @@ impl LivingEntity {
 
     /// Vanilla `LivingEntity.knockback`.
     #[expect(clippy::too_many_arguments)]
-    pub(crate) fn knockback(
+    pub fn knockback(
         &self,
         caller: &dyn EntityBase,
         strength: f64,
@@ -5221,7 +5219,7 @@ impl LivingEntity {
 
     /// Vanilla `LivingEntity.dealDefaultKnockback`.
     // Callers pass the hit point as `position` for projectiles, so the source entity goes first.
-    pub(crate) fn deal_default_knockback(
+    pub fn deal_default_knockback(
         &self,
         caller: &dyn EntityBase,
         position: Option<Vector3<f64>>,
@@ -5591,7 +5589,7 @@ impl LivingEntity {
         super_factor + efficiency * (1.0 - super_factor)
     }
 
-    pub(crate) fn consume_food_and_effects(&self, caller: &dyn EntityBase, item: &ItemStack) {
+    pub fn consume_food_and_effects(&self, caller: &dyn EntityBase, item: &ItemStack) {
         self.emit_consume_particles_and_sounds(caller, item, 16);
         self.on_consume_food(caller, item);
         self.apply_consumable_effects(caller, item);
@@ -5653,7 +5651,7 @@ impl LivingEntity {
         }
     }
 
-    pub(crate) fn apply_use_remainder(
+    pub fn apply_use_remainder(
         consumed_template: &ItemStack,
         mut stack: ItemStack,
         is_creative: bool,
@@ -6128,7 +6126,7 @@ fn update_effect(chain: &mut Vec<Effect>, index: usize, take_over: &Effect) -> b
 
 /// Vanilla `MobEffectInstance.endsWithin`.
 #[must_use]
-pub(crate) const fn ends_within(duration: i32, ticks: i32) -> bool {
+pub const fn ends_within(duration: i32, ticks: i32) -> bool {
     duration != INFINITE_DURATION && duration <= ticks
 }
 
@@ -6166,7 +6164,8 @@ mod consumable_effect_tests {
         assert_eq!(random_teleport_coordinate(10.0, 16.0, 1.0), 18.0);
     }
 }
-pub(crate) fn prevents_armor_change(stack: &ItemStack) -> bool {
+#[must_use]
+pub fn prevents_armor_change(stack: &ItemStack) -> bool {
     stack
         .get_data_component::<EnchantmentsImpl>()
         .is_some_and(|enchantments| {
@@ -6228,133 +6227,12 @@ pub fn source_weapon_item(source: Option<&dyn EntityBase>) -> Option<ItemStack> 
 
 #[cfg(test)]
 mod tests {
-    #[tokio::test]
-    async fn mounted_shulker_scale_relocates_until_rider_position_is_restored()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world;
-        use crate::entity::mob::shulker::ShulkerEntity;
-        use crate::entity::passive::cow::CowEntity;
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let seat = Vector3::new(0.5, 64.25, 0.5);
-        let shulker = ShulkerEntity::new(Entity::new(world.clone(), seat, &EntityType::SHULKER));
-        world.spawn_entity(shulker.clone());
-        let vehicle = Arc::new(Entity::new(world.clone(), seat, &EntityType::COW));
-        world.spawn_entity(vehicle.clone());
-        vehicle.add_passenger_silently(vehicle.clone(), shulker.clone());
-        let living = shulker.get_living_entity().ok_or("missing living entity")?;
-        living.entity.set_pos(seat);
-        living.entity.first_tick.store(false, Relaxed);
-        living.update_attribute(&Attributes::SCALE, |attribute| {
-            attribute.base_value = 2.0;
-            attribute.mark_dirty();
-        });
-        living.update_scale();
-        assert!(living.entity.pos.load().y < seat.y);
-        crate::entity::position_rider(vehicle.as_ref(), shulker.as_ref());
-        let restored = living.entity.pos.load();
-        crate::entity::position_rider(vehicle.as_ref(), shulker.as_ref());
-        assert_eq!(living.entity.pos.load(), restored);
-        assert_eq!(living.entity.entity_dimension.load().width, 2.0);
-        assert_eq!(living.entity.bounding_box.load().max.y, restored.y + 2.0);
-
-        living.update_attribute(&Attributes::SCALE, |attribute| {
-            attribute.base_value = 10.0;
-            attribute.mark_dirty();
-        });
-        living.update_scale();
-        assert_eq!(living.entity.entity_dimension.load().width, 3.0);
-        assert_eq!(
-            living.entity.bounding_box.load().max.x - living.entity.bounding_box.load().min.x,
-            3.0
-        );
-
-        let cow = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(10.5, 64.0, 0.5),
-            &EntityType::COW,
-        ));
-        world.spawn_entity(cow.clone());
-        let living = cow.get_living_entity().ok_or("missing living entity")?;
-        living.entity.first_tick.store(false, Relaxed);
-        living.update_attribute(&Attributes::SCALE, |attribute| {
-            attribute.base_value = 2.0;
-            attribute.mark_dirty();
-        });
-        living.update_scale();
-        assert!(living.entity.pos.load().y < 64.0);
-        world.level.shutdown().await;
-        Ok(())
-    }
-
     use super::*;
-
-    #[tokio::test]
-    async fn equipment_change_preserves_effect_attribute_modifiers()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::EntityBase;
-        use crate::entity::ai::test_support::world;
-        use crate::entity::passive::cow::CowEntity;
-        use puffkin_data::item::Item;
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let cow = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::COW,
-        ));
-        let living = cow.get_living_entity().ok_or("missing living entity")?;
-        living.update_attribute(&Attributes::ATTACK_DAMAGE, |instance| {
-            instance.add_or_replace_modifier(Modifier {
-                id: "test:strength".to_string(),
-                amount: 3.0,
-                operation: ModifierOperation::Add,
-            });
-        });
-
-        living.send_equipment_changes(&[(
-            EquipmentSlot::MAIN_HAND,
-            ItemStack::new(1, &Item::DIAMOND_SWORD),
-        )]);
-
-        let (keeps_effect, keeps_item_damage, keeps_item_speed) = {
-            let attributes = living
-                .attributes
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let attack_damage = attributes
-                .get(&Attributes::ATTACK_DAMAGE.id)
-                .ok_or("missing attack damage attribute")?;
-            let attack_speed = attributes
-                .get(&Attributes::ATTACK_SPEED.id)
-                .ok_or("missing attack speed attribute")?;
-            (
-                attack_damage
-                    .modifiers
-                    .iter()
-                    .any(|modifier| modifier.id == "test:strength"),
-                attack_damage
-                    .modifiers
-                    .iter()
-                    .any(|modifier| modifier.id == "minecraft:base_attack_damage"),
-                attack_speed
-                    .modifiers
-                    .iter()
-                    .any(|modifier| modifier.id == "minecraft:base_attack_speed"),
-            )
-        };
-        assert!(keeps_effect);
-        assert!(keeps_item_damage);
-        assert!(keeps_item_speed);
-        world.level.shutdown().await;
-        Ok(())
-    }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn finishing_item_use_syncs_hand_slot_and_equipment()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::item::Item;
         use puffkin_data::packet::CURRENT_MC_VERSION;
@@ -6423,7 +6301,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn finishing_item_use_only_consumes_the_used_hand()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
+        use crate::test_support;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::item::Item;
 
@@ -6477,12 +6355,12 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn finishing_item_use_keeps_a_hand_change_made_by_a_plugin_listener()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
         use crate::plugin::api::events::{
             EventPriority, entity::entity_potion_effect::EntityPotionEffectEvent,
             player::player_advancement_done::PlayerAdvancementDoneEvent,
         };
         use crate::plugin::{BoxFuture, EventRwHandler};
+        use crate::test_support;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::item::Item;
 
@@ -6568,11 +6446,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn finishing_item_use_keeps_a_hand_change_made_while_delivering_remainders()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support;
         use crate::plugin::api::events::{
             EventPriority, player::player_statistic_increment::PlayerStatisticIncrementEvent,
         };
         use crate::plugin::{BoxFuture, EventRwHandler};
+        use crate::test_support;
         use puffkin_data::dimension::Dimension;
         use puffkin_data::item::Item;
         use puffkin_inventory::Inventory;
@@ -6633,7 +6511,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn remote_blowback_reward_runs_on_the_players_tick()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{ai::test_support, r#type::from_type};
+        use crate::entity::r#type::from_type;
+        use crate::test_support;
         use puffkin_data::{Advancement, dimension::Dimension};
 
         let folder = tempfile::tempdir()?;
@@ -6687,7 +6566,7 @@ mod tests {
     #[tokio::test]
     async fn saved_health_is_limited_to_the_maximum() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let cow = LivingEntity::new(Entity::new(
             world.clone(),
             Vector3::new(0.0, 64.0, 0.0),
@@ -6786,15 +6665,15 @@ mod ai_step_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
+    use crate::entity::Entity;
     use crate::entity::ai::control::move_control::MoveControl;
     use crate::entity::ai::control::{Control, MoveControlTrait};
     use crate::entity::ai::goal::Goal;
     use crate::entity::ai::pathfinder::node::Node;
     use crate::entity::ai::pathfinder::path::Path;
     use crate::entity::ai::pathfinder::{NavigationTarget, Navigator, NavigatorGoal};
-    use crate::entity::ai::test_support::world;
     use crate::entity::mob::{Mob, MobEntity};
-    use crate::entity::{Entity, EntityBase};
+    use crate::test_support::world;
     use crate::world::World;
     use puffkin_data::{attributes::Attributes, entity::EntityType};
     use puffkin_util::math::position::BlockPos;
@@ -6943,34 +6822,6 @@ mod ai_step_tests {
             mob,
             immobile: false,
         }
-    }
-
-    #[tokio::test]
-    async fn bat_does_not_push_overlapping_mobs() -> TestResult {
-        use crate::entity::mob::bat::BatEntity;
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let bat = BatEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::BAT,
-        ));
-        let other = Arc::new(probe(world.clone(), Arc::new(AtomicUsize::new(0))));
-        other.get_entity().set_pos(Vector3::new(0.1, 64.0, 0.0));
-        world.add_entity_silent(bat.clone());
-        world.add_entity_silent(other.clone());
-
-        bat.mob_entity.living_entity.push_entities(bat.as_ref());
-        let other_velocity = other.get_entity().velocity.load();
-        other.mob.living_entity.push_entities(other.as_ref());
-        let bat_velocity = bat.get_entity().velocity.load();
-        world.level.shutdown().await;
-
-        assert!(!bat.is_pushable());
-        assert_eq!(other_velocity, Vector3::new(0.0, 0.0, 0.0));
-        assert_eq!(bat_velocity, Vector3::new(0.0, 0.0, 0.0));
-        Ok(())
     }
 
     #[tokio::test]
@@ -7253,33 +7104,6 @@ mod ai_step_tests {
     }
 
     #[tokio::test]
-    async fn flying_applies_air_physics_before_bat_vertical_damping() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        world.level.loaded_chunks.insert(
-            puffkin_util::math::vector2::Vector2::new(0, 0),
-            puffkin_world::chunk::ChunkData::empty_sync(0, 0),
-        );
-        let bat = crate::entity::mob::bat::BatEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::BAT,
-        ));
-        bat.set_roosting(false);
-        let entity = bat.get_entity();
-        entity.velocity.store(Vector3::new(0.0, 0.5, 0.0));
-        bat.mob_entity.living_entity.travel_in_air(bat.as_ref());
-        let moved_y = entity.pos.load().y;
-        bat.post_tick();
-        let velocity_y = entity.velocity.load().y;
-        world.level.shutdown().await;
-
-        assert!((moved_y - 64.5).abs() < 1.0e-7);
-        assert!((velocity_y - 0.24696).abs() < 1.0e-7);
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn ground_control_speed_reaches_travel_without_losing_its_modifier() -> TestResult {
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
@@ -7367,73 +7191,6 @@ mod ai_step_tests {
     }
 
     #[tokio::test]
-    async fn dolphin_water_travel_consumes_control_speed_and_unscaled_direction() -> TestResult {
-        use crate::entity::passive::dolphin::DolphinEntity;
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let dolphin = DolphinEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::DOLPHIN,
-        ));
-        let living = &dolphin.mob_entity.living_entity;
-        living.entity.set_rotation(0.0, 0.0);
-        living.set_attribute_base(&Attributes::MOVEMENT_SPEED, 0.4);
-        living.entity.touching_water.store(true, Ordering::Relaxed);
-        {
-            let mut navigator = dolphin
-                .mob_entity
-                .navigator
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            navigator.move_to_path(
-                Some(Path::new(
-                    vec![Node::new(BlockPos::new(0, 64, 8))],
-                    BlockPos::new(0, 64, 8),
-                    true,
-                )),
-                0.5,
-                living,
-            )
-        };
-        let input = {
-            let mut control = dolphin
-                .mob_entity
-                .move_control
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            control.set_wanted_position(0.0, 64.0, 8.0, 0.5);
-            control.tick(&*dolphin);
-            living.movement_input.load()
-        };
-        living.travel_in_fluid(&*dolphin, true);
-        let position = living.entity.pos.load();
-        let velocity = living.entity.velocity.load();
-        world.level.loaded_chunks.insert(
-            puffkin_util::math::vector2::Vector2::new(0, 0),
-            puffkin_world::chunk::ChunkData::empty_sync(0, 0),
-        );
-        world.set_block_state(
-            &BlockPos::new(0, 64, 1),
-            puffkin_data::Block::STONE.default_state.id,
-            puffkin_world::world::BlockFlags::SKIP_BLOCK_ADDED_CALLBACK
-                | puffkin_world::world::BlockFlags::UPDATE_KNOWN_SHAPE,
-        );
-        living.entity.set_pos(Vector3::new(0.5, 64.0, 0.5));
-        living.entity.velocity.store(Vector3::new(0.0, 0.0, 1.0));
-        living.travel_in_fluid(&*dolphin, true);
-        let wall_velocity = living.entity.velocity.load();
-        let wall_collision = living.entity.horizontal_collision.load(Ordering::Relaxed);
-        world.level.shutdown().await;
-        assert!(wall_collision);
-        assert!(wall_velocity.y < 0.0);
-        assert!((input.z - 0.2).abs() < 1.0e-7);
-        assert!((position.z - 0.0008).abs() < 1.0e-9);
-        assert!((velocity.z - 0.00072).abs() < 1.0e-9);
-        assert!((velocity.y + 0.0005).abs() < 1.0e-9);
-        Ok(())
-    }
-    #[tokio::test]
     async fn zero_air_drag_preserves_controller_velocity_in_travel() -> TestResult {
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
@@ -7449,45 +7206,6 @@ mod ai_step_tests {
         Ok(())
     }
 
-    #[tokio::test]
-    async fn installed_bee_look_control_pauses_while_angry() -> TestResult {
-        use crate::entity::passive::bee::BeeEntity;
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let bee = BeeEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::BEE,
-        ));
-        let entity = &bee.mob_entity.living_entity.entity;
-        entity.pitch.store(30.0);
-        bee.neutral_data
-            .anger_end_time
-            .store(100, Ordering::Relaxed);
-        let angry_pitch = {
-            let mut look = bee
-                .mob_entity
-                .look_control
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            look.tick(&*bee);
-            entity.pitch.load()
-        };
-        assert_eq!(angry_pitch, 30.0);
-        bee.neutral_data.anger_end_time.store(-1, Ordering::Relaxed);
-        let pitch = {
-            let mut look = bee
-                .mob_entity
-                .look_control
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            look.tick(&*bee);
-            entity.pitch.load()
-        };
-        world.level.shutdown().await;
-        assert_eq!(pitch, 0.0);
-        Ok(())
-    }
     #[tokio::test]
     async fn immobile_living_mobs_skip_ai_without_discarding_knockback() -> TestResult {
         let folder = tempfile::tempdir()?;
@@ -7508,57 +7226,6 @@ mod ai_step_tests {
         assert!(living.entity.pos.load().x > 0.05);
         Ok(())
     }
-
-    #[tokio::test]
-    async fn no_ai_pauses_species_decisions_while_age_still_advances() -> TestResult {
-        use crate::entity::{ageable::AgeableMob, passive::bee::BeeEntity};
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let bee = BeeEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::BEE,
-        ));
-        bee.set_age(-20);
-        bee.set_has_stung(true);
-        bee.time_since_sting.store(100, Ordering::Relaxed);
-        bee.mob_entity.set_no_ai(true);
-        bee.mob_tick(&*bee);
-        bee.mob_entity.living_entity.tick_movement(&*bee);
-        assert_eq!(bee.get_age(), -19);
-        assert_eq!(bee.time_since_sting.load(Ordering::Relaxed), 100);
-        bee.mob_entity.set_no_ai(false);
-        bee.mob_tick(&*bee);
-        bee.mob_entity.living_entity.tick_movement(&*bee);
-        let age = bee.get_age();
-        let sting = bee.time_since_sting.load(Ordering::Relaxed);
-        world.level.shutdown().await;
-        assert_eq!(age, -18);
-        assert_eq!(sting, 101);
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn ageable_mobs_grow_once_per_ai_step_without_tick_count() -> TestResult {
-        use crate::entity::{ageable::AgeableMob, passive::cow::CowEntity};
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let cow = CowEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::COW,
-        ));
-        cow.set_age(-20);
-        let entity = &cow.mob_entity.living_entity.entity;
-        entity.tick_count.store(7, Ordering::Relaxed);
-        cow.mob_entity.living_entity.tick_movement(&*cow);
-        let age = cow.get_age();
-        let tick_count = entity.tick_count.load(Ordering::Relaxed);
-        world.level.shutdown().await;
-        assert_eq!(age, -19);
-        assert_eq!(tick_count, 7);
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -7576,7 +7243,7 @@ mod fall_damage_tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn fall_damage_includes_the_landing_move() -> TestResult {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
         world.level.loaded_chunks.insert(
             puffkin_util::math::vector2::Vector2::new(0, 0),
@@ -7627,7 +7294,7 @@ mod player_wall_tests {
 
     use super::LivingEntity;
     use crate::entity::Entity;
-    use crate::entity::ai::test_support::{self, world};
+    use crate::test_support::{self, world};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -7881,45 +7548,6 @@ mod player_wall_tests {
         assert!(!absorption_left);
         Ok(())
     }
-
-    #[tokio::test]
-    async fn resistance_caps_at_level_five_instead_of_overflowing() -> TestResult {
-        use crate::entity::mob::bat::BatEntity;
-        use puffkin_data::{damage::DamageType, effect::StatusEffect, potion::Effect};
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let bat = BatEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::BAT,
-        ));
-        let living = &bat.mob_entity.living_entity;
-
-        // Each level is stronger than the last, so every `add_effect` replaces the previous one.
-        let mut after_resistance = Vec::new();
-        for amplifier in [0, 1, 3, 4, 5, 50, 255] {
-            living.add_effect(Effect {
-                effect_type: &StatusEffect::RESISTANCE,
-                duration: 600,
-                amplifier,
-                ambient: false,
-                show_particles: false,
-                show_icon: false,
-                blend: false,
-            });
-            after_resistance.push(living.get_damage_after_magic_absorb(
-                10.0,
-                &DamageType::MOB_ATTACK,
-                bat.as_ref(),
-                None,
-            ));
-        }
-        world.level.shutdown().await;
-
-        assert_eq!(after_resistance, [8.0, 6.0, 2.0, 0.0, 0.0, 0.0, 0.0]);
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -7931,7 +7559,7 @@ mod equipment_enchantment_tests {
 
     use crate::enchantment::EnchantmentHelper;
     use crate::entity::EntityBase;
-    use crate::entity::ai::test_support::{java_sound_recipient, server};
+    use crate::test_support::{java_sound_recipient, server};
     use puffkin_inventory::Inventory;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

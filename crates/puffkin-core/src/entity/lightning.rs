@@ -1,3 +1,5 @@
+use crate::block::common::fire;
+use crate::block::common::lightning_rod;
 use rustc_hash::FxHashSet;
 use std::sync::{
     Arc, Mutex, Weak,
@@ -13,7 +15,6 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
 
-use crate::block::blocks::fire::{FireBlockBase, fire::FireBlock};
 use crate::entity::living::LivingEntity;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
@@ -93,10 +94,7 @@ impl LightningBoltEntity {
             block,
             &puffkin_data::tag::Block::MINECRAFT_LIGHTNING_RODS,
         ) {
-            crate::block::blocks::redstone::lightning_rod::LightningRodBlock::trigger(
-                world,
-                &strike_pos,
-            );
+            lightning_rod::trigger(world, &strike_pos);
         }
     }
 
@@ -106,13 +104,13 @@ impl LightningBoltEntity {
         }
 
         let pos = self.entity.block_pos.load();
-        if !FireBlock::can_spread_fire_around(world, &pos) {
+        if !fire::can_spread_fire_around(world, &pos) {
             return;
         }
 
         let try_place = |p: BlockPos| {
-            if world.get_block_state(&p).is_air() && FireBlockBase::can_survive_at(world, &p) {
-                let fire = FireBlockBase::get_state(world, &p);
+            if world.get_block_state(&p).is_air() && fire::can_survive_at(world, &p) {
+                let fire = fire::get_state(world, &p);
                 world.set_block_state(&p, fire, BlockFlags::NOTIFY_ALL);
                 self.blocks_set_on_fire.fetch_add(1, Ordering::Relaxed);
             }

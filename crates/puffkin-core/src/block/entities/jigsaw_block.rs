@@ -1,3 +1,4 @@
+use crate::block::common::jigsaw;
 use crate::block::entities::BlockEntityChanges;
 use std::sync::{
     Arc, Mutex,
@@ -15,7 +16,6 @@ use puffkin_world::generation::structure::structures::{
     },
 };
 
-use crate::block::blocks::jigsaw::JigsawBlock;
 use crate::world::World;
 
 use super::BlockEntity;
@@ -63,7 +63,7 @@ impl JigsawBlockEntity {
 
     #[must_use]
     pub const fn get_default_joint_type(orientation: Orientation) -> JigsawJointType {
-        let front = JigsawBlock::get_front_facing(orientation);
+        let front = jigsaw::get_front_facing(orientation);
         if front.is_horizontal() {
             JigsawJointType::Aligned
         } else {
@@ -88,7 +88,7 @@ impl JigsawBlockEntity {
             return;
         }
         let props = JigsawLikeProperties::from_state_id(block_state.id);
-        let front = JigsawBlock::get_front_facing(props.r#orientation);
+        let front = jigsaw::get_front_facing(props.r#orientation);
 
         let position = self.position.offset(front.to_offset());
 

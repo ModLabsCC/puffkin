@@ -1,9 +1,10 @@
+use crate::block::common::campfire;
 use crate::entity::projectile::owner::ProjectileOwner;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};
 
 use crate::{
-    block::blocks::{campfire::CampfireBlock, candles},
+    block::common::candles,
     entity::{
         Entity, EntityBase,
         projectile::{ProjectileHit, ThrownItemEntity},
@@ -96,7 +97,8 @@ fn potion_has_tag(stack: &ItemStack, tag: puffkin_data::tag::Tag) -> bool {
         })
 }
 
-pub(crate) fn hurts_water_sensitive_entities(stack: &ItemStack) -> bool {
+#[must_use]
+pub fn hurts_water_sensitive_entities(stack: &ItemStack) -> bool {
     potion_has_tag(
         stack,
         puffkin_data::tag::Potion::MINECRAFT_HURTS_WATER_SENSITIVE_ENTITIES,
@@ -119,11 +121,8 @@ pub(crate) fn rehydrate_axolotls_around(
         return;
     }
     for entity in world.get_all_at_box(search_box) {
-        if let Some(axolotl) = entity
-            .cast_any()
-            .downcast_ref::<crate::entity::passive::axolotl::AxolotlEntity>()
-        {
-            axolotl.rehydrate();
+        if let Some(mob) = entity.get_mob() {
+            mob.rehydrate();
         }
     }
 }
@@ -183,7 +182,7 @@ fn douse_fire(
             cake.lit = false;
             candles::extinguish(world, pos, cake.to_state_id(block));
         }
-    } else if CampfireBlock::is_lit_campfire(block, state_id) {
+    } else if campfire::is_lit_campfire(block, state_id) {
         world.sync_world_event(WorldEvent::SoundExtinguishFire, *pos, 0);
         world.emit_game_event_with_context(
             GameEvent::BlockChange.name(),
@@ -438,104 +437,5 @@ impl EntityBase for SplashPotionEntity {
                 );
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::atomic::Ordering;
-
-    use puffkin_data::{
-        data_component::DataComponent, data_component_impl::PotionContentsImpl, entity::EntityType,
-        item::Item, potion::Potion,
-    };
-
-    use super::*;
-    use crate::entity::{ai::test_support::world, passive::axolotl::AxolotlEntity};
-
-    type TestResult = Result<(), Box<dyn std::error::Error>>;
-
-    fn potion_stack(potion: &Potion) -> ItemStack {
-        ItemStack::new_with_component(
-            1,
-            &Item::SPLASH_POTION,
-            vec![(
-                DataComponent::PotionContents,
-                Some(Box::new(PotionContentsImpl {
-                    potion_id: Some(i32::from(potion.id)),
-                    custom_color: None,
-                    custom_effects: Vec::new(),
-                    custom_name: None,
-                }) as Box<_>),
-            )],
-        )
-    }
-
-    fn axolotl_at(world: &Arc<crate::world::World>, x: f64, y: f64) -> Arc<AxolotlEntity> {
-        let axolotl = AxolotlEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(x, y, 0.0),
-            &EntityType::AXOLOTL,
-        ));
-        axolotl
-            .get_entity()
-            .air_supply
-            .store(100, Ordering::Relaxed);
-        world.spawn_entity(axolotl.clone());
-        axolotl
-    }
-
-    #[tokio::test]
-    async fn a_thrown_water_potion_rehydrates_the_axolotls_it_lands_next_to() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let throw = |stack: ItemStack| {
-            let potion = SplashPotionEntity::new(Entity::new(
-                world.clone(),
-                Vector3::new(0.0, 64.0, 0.0),
-                &EntityType::SPLASH_POTION,
-            ));
-            *potion
-                .item_stack
-                .write()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = stack;
-            potion.on_hit(crate::entity::projectile::ProjectileHit::Block {
-                pos: BlockPos(Vector3::new(0, 63, 0)),
-                face: puffkin_data::BlockDirection::Up,
-                hit_pos: Vector3::new(0.0, 64.0, 0.0),
-                normal: Vector3::new(0.0, 1.0, 0.0),
-                world_border: false,
-            });
-        };
-        let air =
-            |axolotl: &Arc<AxolotlEntity>| axolotl.get_entity().air_supply.load(Ordering::Relaxed);
-        let near = axolotl_at(&world, 2.0, 64.0);
-        let far = axolotl_at(&world, 9.0, 64.0);
-
-        throw(potion_stack(&Potion::AWKWARD));
-        let awkward = (air(&near), air(&far));
-        throw(potion_stack(&Potion::WATER));
-        let water = (air(&near), air(&far));
-        near.get_entity().air_supply.store(100, Ordering::Relaxed);
-        let lingering = super::super::lingering_potion::LingeringPotionEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(0.0, 64.0, 0.0),
-            &EntityType::LINGERING_POTION,
-        ));
-        lingering.set_item_stack(potion_stack(&Potion::WATER));
-        lingering.on_hit(crate::entity::projectile::ProjectileHit::Block {
-            pos: BlockPos(Vector3::new(0, 63, 0)),
-            face: puffkin_data::BlockDirection::Up,
-            hit_pos: Vector3::new(0.0, 64.0, 0.0),
-            normal: Vector3::new(0.0, 1.0, 0.0),
-            world_border: false,
-        });
-        let lingering_water = (air(&near), air(&far));
-        world.level.shutdown().await;
-
-        assert_eq!(awkward, (100, 100));
-        assert_eq!(water, (1900, 100));
-        assert_eq!(lingering_water, (1900, 100));
-        Ok(())
     }
 }

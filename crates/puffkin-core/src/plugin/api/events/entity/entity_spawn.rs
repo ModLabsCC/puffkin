@@ -46,8 +46,9 @@ impl EntitySpawnEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support;
     use crate::{
-        entity::{Entity, ai::test_support, decoration::end_crystal::EndCrystalEntity},
+        entity::{Entity, decoration::end_crystal::EndCrystalEntity},
         plugin::{BoxFuture, EventRwHandler, api::events::EventPriority},
         server::Server,
     };

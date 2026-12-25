@@ -30,8 +30,9 @@ use puffkin_util::{
 use puffkin_world::world::BlockFlags;
 
 use crate::entity::{
-    Entity, EntityBase, boss::ender_dragon::EnderDragonEntity,
+    Entity, EntityBase,
     decoration::end_crystal::EndCrystalEntity,
+    mob::role::{EnderDragon, MobRole},
 };
 use crate::world::{
     World,
@@ -40,7 +41,7 @@ use crate::world::{
 
 // ── Constants (match vanilla exactly) ────────────────────────────────────────
 
-pub(in crate::world) const SAVE_FILE: &str = "ender_dragon_fight.dat";
+pub const SAVE_FILE: &str = "ender_dragon_fight.dat";
 pub const MAX_TICKS_BEFORE_DRAGON_RESPAWN: i32 = 1200;
 pub const TIME_BETWEEN_CRYSTAL_SCANS: i32 = 100;
 pub const TIME_BETWEEN_PLAYER_SCANS: i32 = 20;
@@ -132,6 +133,13 @@ impl Default for DragonFight {
     }
 }
 
+fn as_ender_dragon(entity: &dyn EntityBase) -> Option<&dyn EnderDragon> {
+    match entity.get_mob()?.role()? {
+        MobRole::EnderDragon(dragon) => Some(dragon),
+        _ => None,
+    }
+}
+
 impl DragonFight {
     #[must_use]
     pub fn new() -> Self {
@@ -194,7 +202,7 @@ impl DragonFight {
         }
     }
 
-    fn load(folder: &std::path::Path, seed: u64) -> Result<Self, WorldInfoError> {
+    pub fn load(folder: &std::path::Path, seed: u64) -> Result<Self, WorldInfoError> {
         let mut fight = Self::new_with_seed(seed, BlockPos::new(0, 0, 0));
         let Some(data) = read_saved_data(folder, SAVE_FILE)? else {
             return Ok(fight);
@@ -273,7 +281,7 @@ impl DragonFight {
         Ok(fight)
     }
 
-    pub(in crate::world) fn save(&self) -> NbtCompound {
+    pub fn save(&self) -> NbtCompound {
         let mut data = NbtCompound::new();
         data.put_bool("needs_state_scanning", self.needs_state_scanning);
         data.put_bool("dragon_killed", self.dragon_killed);
@@ -695,7 +703,7 @@ impl DragonFight {
         })
     }
 
-    fn create_new_dragon(
+    pub fn create_new_dragon(
         world: &Arc<World>,
         origin: BlockPos,
         summoning_crystal: Option<Uuid>,
@@ -709,8 +717,8 @@ impl DragonFight {
         let dragon =
             crate::entity::r#type::from_type(&EntityType::ENDER_DRAGON, position, world, uuid);
 
-        if let Some(dragon_entity) = dragon.cast_any().downcast_ref::<EnderDragonEntity>() {
-            dragon_entity.summoning_crystal.store(summoning_crystal);
+        if let Some(dragon_entity) = as_ender_dragon(dragon.as_ref()) {
+            dragon_entity.set_summoning_crystal(summoning_crystal);
             dragon_entity.start_fight(origin);
             let yaw = world.random().next_f32() * 360.0;
             dragon.get_entity().set_rotation(yaw, 0.0);
@@ -1010,14 +1018,13 @@ impl DragonFight {
         Self::tick_respawn_stage(mutex, world, stage, time, &crystals);
     }
 
-    fn matches_summon(&self, dragon: &EnderDragonEntity) -> bool {
+    fn matches_summon(&self, dragon: &dyn EnderDragon) -> bool {
         dragon
-            .summoning_crystal
-            .load()
+            .summoning_crystal()
             .is_some_and(|id| self.respawn_crystals.contains(&id))
     }
 
-    pub(crate) fn can_tick_death(mutex: &Mutex<Self>, dragon: &EnderDragonEntity) -> bool {
+    pub fn can_tick_death(mutex: &Mutex<Self>, dragon: &dyn EnderDragon) -> bool {
         let fight = mutex
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1039,7 +1046,7 @@ impl DragonFight {
     }
 
     // Region writes precede the fight file. Recover completed effects without replaying them.
-    fn reconcile_saved_arena(mutex: &Mutex<Self>, world: &Arc<World>) {
+    pub fn reconcile_saved_arena(mutex: &Mutex<Self>, world: &Arc<World>) {
         let mut fight = mutex
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1067,10 +1074,7 @@ impl DragonFight {
         });
         if fight.is_respawning() {
             let mut matches = arena_dragons.filter(|entity| {
-                entity
-                    .cast_any()
-                    .downcast_ref::<EnderDragonEntity>()
-                    .is_some_and(|dragon| fight.matches_summon(dragon))
+                as_ender_dragon(entity.as_ref()).is_some_and(|dragon| fight.matches_summon(dragon))
             });
             if let (Some(dragon), None) = (matches.next(), matches.next()) {
                 Self::recover_completed_summon(
@@ -1095,10 +1099,8 @@ impl DragonFight {
             for dragon in dragons {
                 let uuid = dragon.get_entity().entity_uuid;
                 if Some(uuid) != fight.dragon_uuid
-                    && dragon
-                        .cast_any()
-                        .downcast_ref::<EnderDragonEntity>()
-                        .is_some_and(|boss| boss.summoning_crystal.load().is_some())
+                    && as_ender_dragon(dragon.as_ref())
+                        .is_some_and(|boss| boss.summoning_crystal().is_some())
                 {
                     if successor.is_some() {
                         return;
@@ -1552,8 +1554,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn dragon_fight_veto_restores_portal_without_consuming_crystals()
     -> Result<(), Box<dyn std::error::Error>> {
+        use crate::test_support;
         use crate::{
-            entity::ai::test_support,
             plugin::{
                 BoxFuture, EventRwHandler, Payload,
                 api::events::{
@@ -1624,7 +1626,7 @@ mod tests {
 
     #[tokio::test]
     async fn dragon_fight_replays_only_its_own_pillar() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::chunk::ChunkData;
 
@@ -1671,7 +1673,7 @@ mod tests {
 
     #[tokio::test]
     async fn dragon_fight_first_beam_and_abort() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::chunk::ChunkData;
         let folder = tempfile::tempdir()?;
@@ -1720,7 +1722,7 @@ mod tests {
     #[tokio::test]
     async fn dragon_fight_recovers_interrupted_podium_saves()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
+        use crate::test_support::world_in_dimension;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::chunk::ChunkData;
 
@@ -1777,122 +1779,10 @@ mod tests {
         Ok(())
     }
 
-    #[tokio::test]
-    async fn dragon_fight_requires_a_reopened_portal_to_retire_a_dragon_without_a_gateway()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
-        use puffkin_data::dimension::Dimension;
-        use puffkin_world::chunk::ChunkData;
-
-        let folder = tempfile::tempdir()?;
-        let world = world_in_dimension(&folder, Dimension::THE_END);
-        let portal = BlockPos::new(8, 64, 8);
-        world
-            .level
-            .loaded_chunks
-            .insert(portal.chunk_position(), ChunkData::empty_sync(0, 0));
-        let dragon = DragonFight::create_new_dragon(&world, BlockPos::new(0, 0, 0), None);
-        let uuid = dragon.get_entity().entity_uuid;
-        assert!(world.spawn_entity(dragon.clone()));
-        let mutex = world.dragon_fight.as_ref().ok_or("missing fight")?;
-        let fight = || {
-            mutex
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-        };
-        fight().needs_state_scanning = false;
-        fight().dragon_uuid = Some(uuid);
-        fight().exit_portal_location = Some(portal);
-        world.set_block_state(
-            &portal.west(),
-            Block::END_PORTAL.default_state.id,
-            BlockFlags::empty(),
-        );
-        DragonFight::reconcile_saved_arena(mutex, &world);
-        assert!(!dragon.get_entity().is_removed());
-        world.set_block_state(
-            &portal.west(),
-            Block::AIR.default_state.id,
-            BlockFlags::empty(),
-        );
-        DragonFight::reconcile_saved_arena(mutex, &world);
-        write_saved_data(folder.path(), SAVE_FILE, fight().save())?;
-        *fight() = DragonFight::load(folder.path(), 42)?;
-        // A saved dragon may already be partway through its XP animation.
-        let mut saved = NbtCompound::new();
-        saved.put_int("DragonDeathTime", 199);
-        let mob = dragon.get_mob().ok_or("missing dragon mob")?;
-        mob.mob_read_nbt(&saved);
-        dragon
-            .get_living_entity()
-            .ok_or("not living")?
-            .set_health(0.0);
-        mob.base_tick();
-        assert!(!dragon.get_entity().is_removed());
-        world.set_block_state(
-            &portal.west(),
-            Block::END_PORTAL.default_state.id,
-            BlockFlags::empty(),
-        );
-        DragonFight::reconcile_saved_arena(mutex, &world);
-        assert!(dragon.get_entity().is_removed());
-        assert!(fight().dragon_killed);
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn dragon_fight_recovers_dying_summon_before_last_death_tick()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::world_in_dimension;
-        use puffkin_data::dimension::Dimension;
-
-        let folder = tempfile::tempdir()?;
-        let world = world_in_dimension(&folder, Dimension::THE_END);
-        let crystal = Uuid::new_v4();
-        let mut checkpoint = NbtCompound::new();
-        checkpoint.put_bool("needs_state_scanning", false);
-        checkpoint.put_bool("dragon_killed", true);
-        checkpoint.put_bool("previously_killed", true);
-        checkpoint.put_string("respawn_stage", "summoning_dragon".into());
-        checkpoint.put_list("respawn_crystals", vec![NbtTag::uuid(crystal)]);
-        write_saved_data(folder.path(), SAVE_FILE, checkpoint)?;
-        let mutex = world.dragon_fight.as_ref().ok_or("missing fight")?;
-        let fight = || {
-            mutex
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-        };
-        *fight() = DragonFight::load(folder.path(), 42)?;
-
-        let dragon = DragonFight::create_new_dragon(&world, BlockPos::new(0, 0, 0), None);
-        let mob = dragon.get_mob().ok_or("missing dragon mob")?;
-        let mut saved = NbtCompound::new();
-        saved.put_uuid("PuffkinSummoningCrystal", crystal);
-        saved.put_int("DragonDeathTime", 199);
-        mob.mob_read_nbt(&saved);
-        assert!(world.spawn_entity(dragon.clone()));
-        dragon
-            .get_living_entity()
-            .ok_or("not living")?
-            .set_health(0.0);
-        mob.base_tick();
-        assert!(!dragon.get_entity().is_removed());
-        DragonFight::reconcile_saved_arena(mutex, &world);
-        assert_eq!(fight().dragon_uuid, Some(dragon.get_entity().entity_uuid));
-        assert!(!fight().is_respawning());
-        assert!(!fight().dragon_killed);
-        mob.base_tick();
-        assert!(fight().dragon_killed);
-        assert!(dragon.get_entity().is_removed());
-        world.level.shutdown().await;
-        Ok(())
-    }
-
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn dragon_fight_busy_unload_keeps_world_open() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world =
             server.create_world("arena".into(), puffkin_data::dimension::Dimension::THE_END);
         let mutex = world.dragon_fight.as_ref().ok_or("missing fight")?;
@@ -1912,7 +1802,7 @@ mod tests {
 
     #[tokio::test]
     async fn dragon_fight_keeps_failed_save_intact() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::ai::test_support::server;
+        use crate::test_support::server;
         use puffkin_data::dimension::Dimension;
         use puffkin_world::{level::Level, world_info::data_files::minecraft_data_dir};
 

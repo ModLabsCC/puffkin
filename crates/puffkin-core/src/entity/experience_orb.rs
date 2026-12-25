@@ -12,14 +12,10 @@ use puffkin_util::math::{
 };
 use puffkin_util::random::RandomSource;
 
-use crate::{
-    block::blocks::bubble_column::SURFACE_UPWARD_ACCELERATION,
-    server::Server,
-    world::{
-        World,
-        entity_islands::{self, AuditedReach},
-    },
-};
+use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
+use crate::server::Server;
+use crate::world::World;
+use crate::world::entity_islands::{self, AuditedReach};
 
 use super::{Entity, EntityBase, living::LivingEntity, player::Player, weak_slot::WeakSlot};
 
@@ -32,8 +28,8 @@ pub struct ExperienceOrbEntity {
 }
 
 impl ExperienceOrbEntity {
-    #[cfg(test)]
-    pub(crate) const fn experience_amount(&self) -> u32 {
+    #[must_use]
+    pub const fn experience_amount(&self) -> u32 {
         self.amount
     }
 
@@ -494,10 +490,7 @@ mod tests {
     async fn resting_orb_reach_covers_lava_bounce_and_attraction()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world_in_dimension(
-            &folder,
-            Dimension::OVERWORLD.clone(),
-        );
+        let world = crate::test_support::world_in_dimension(&folder, Dimension::OVERWORLD.clone());
         let orb = ExperienceOrbEntity::new(
             Entity::new(
                 world.clone(),

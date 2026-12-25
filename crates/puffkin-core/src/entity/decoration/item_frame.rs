@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::block::blocks::redstone::is_diode;
+use crate::block::common::redstone::is_diode;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase, living::LivingEntity};
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
@@ -89,7 +89,7 @@ impl ItemFrameEntity {
     }
 
     /// Vanilla `ItemFrame.survives`. `None` while a block it needs is in an unloaded chunk.
-    pub(crate) fn survives(&self) -> Option<bool> {
+    pub fn survives(&self) -> Option<bool> {
         if self.is_fixed() {
             return Some(true);
         }

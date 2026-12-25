@@ -528,7 +528,7 @@ pub struct PathNavigation {
     pub can_path_to_targets_below_surface: bool,
     /// Frogs never cut a corner onto a water border node.
     pub cuts_water_border_corners: bool,
-    pub(crate) allowed_fall_damage: f32,
+    pub allowed_fall_damage: f32,
     path_length_override: Option<f32>,
     path_finder: Option<PathFinder>,
     update_pathfinder_max_visited_nodes: bool,
@@ -2765,10 +2765,8 @@ mod tests {
     use puffkin_util::math::boundingbox::EntityDimensions;
 
     use super::*;
-    use crate::entity::{
-        Entity,
-        ai::test_support::{world, world_in_dimension},
-    };
+    use crate::entity::Entity;
+    use crate::test_support::{world, world_in_dimension};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -2794,39 +2792,6 @@ mod tests {
         world.level.shutdown().await;
         assert!(steering_target.is_none());
         assert!(navigation.is_done());
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn fish_paths_cross_water_plants() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let chunk = puffkin_world::chunk::ChunkData::empty_sync(0, 0);
-        for z in 0..=4 {
-            chunk.set_block_absolute_y(0, 64, z, puffkin_data::Block::WATER.default_state.id);
-        }
-        world.level.loaded_chunks.insert(
-            puffkin_util::math::vector2::Vector2::new(0, 0),
-            chunk.clone(),
-        );
-        let living = living(world.clone(), &EntityType::COD);
-        living.entity.touching_water.store(true, Ordering::Relaxed);
-        for plant in [
-            &puffkin_data::Block::SEAGRASS,
-            &puffkin_data::Block::TALL_SEAGRASS,
-            &puffkin_data::Block::KELP,
-            &puffkin_data::Block::KELP_PLANT,
-        ] {
-            chunk.set_block_absolute_y(0, 64, 2, plant.default_state.id);
-            let mut navigation = WaterBoundPathNavigation::new(false);
-            let path = navigation.create_path(&living, Vector3::new(0.5, 64.0, 4.5), 0);
-            assert!(
-                path.is_some_and(|path| path.can_reach()),
-                "{} blocked the water corridor",
-                plant.name
-            );
-        }
-        world.level.shutdown().await;
         Ok(())
     }
 
@@ -3014,98 +2979,6 @@ mod tests {
                 .as_ref()
                 .is_some_and(|first| first.same_as(paths[1].as_ref()))
         );
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn flying_navigation_advances_from_the_start_node_and_gains_height() -> TestResult {
-        use crate::entity::{ai::control::MoveControlTrait, passive::allay::AllayEntity};
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let allay = AllayEntity::new(crate::entity::Entity::new(
-            world.clone(),
-            Vector3::new(0.5, 64.0, 0.5),
-            &EntityType::ALLAY,
-        ));
-        let living = &allay.mob_entity.living_entity;
-        living.entity.on_ground.store(true, Ordering::Relaxed);
-        let mut navigation = FlyingPathNavigation::new();
-        let target = BlockPos::new(2, 66, 0);
-        navigation.move_to_path(
-            Some(Path::new(
-                vec![
-                    Node::new(BlockPos::new(0, 64, 0)),
-                    Node::new(BlockPos::new(1, 65, 0)),
-                    Node::new(target),
-                ],
-                target,
-                true,
-            )),
-            1.0,
-            living,
-        );
-        let next = navigation.tick(living).ok_or("missing flight waypoint")?;
-        assert_eq!(
-            navigation.get_path().map(Path::get_next_node_index),
-            Some(1)
-        );
-        assert_eq!(next.position, Vector3::new(1.5, 65.0, 0.5));
-        let mut control =
-            crate::entity::ai::control::flying_move_control::FlyingMoveControl::new(20, true);
-        for _ in 0..80 {
-            if let Some(next) = navigation.tick(living) {
-                control.set_wanted_position(
-                    next.position.x,
-                    next.position.y,
-                    next.position.z,
-                    next.speed_modifier,
-                );
-            }
-            control.tick(allay.as_ref());
-            living.travel_flying(allay.as_ref());
-        }
-        let pos = living.entity.pos.load();
-        world.level.shutdown().await;
-        assert!(pos.y > 65.0, "Allay failed to gain height: {pos:?}");
-        assert!(
-            pos.x > 1.0,
-            "Allay stayed around its starting node: {pos:?}"
-        );
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn flying_navigation_cuts_a_corner_when_the_flight_line_is_clear() -> TestResult {
-        use crate::entity::passive::allay::AllayEntity;
-
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let allay = AllayEntity::new(crate::entity::Entity::new(
-            world.clone(),
-            Vector3::new(1.0, 64.0, 0.5),
-            &EntityType::ALLAY,
-        ));
-        let living = &allay.mob_entity.living_entity;
-        let mut navigation = FlyingPathNavigation::new();
-        let target = BlockPos::new(4, 64, 0);
-        navigation.move_to_path(
-            Some(Path::new(
-                vec![
-                    Node::new(BlockPos::new(2, 64, 0)),
-                    Node::new(BlockPos::new(3, 64, 0)),
-                    Node::new(target),
-                ],
-                target,
-                true,
-            )),
-            1.0,
-            living,
-        );
-        navigation.tick(living);
-        let next_index = navigation.get_path().map(Path::get_next_node_index);
-        world.level.shutdown().await;
-        assert_eq!(next_index, Some(1));
         Ok(())
     }
 

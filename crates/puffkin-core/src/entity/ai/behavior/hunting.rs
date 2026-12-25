@@ -1,12 +1,12 @@
 use puffkin_data::entity::EntityType;
 
+use crate::entity::ageable::AgeableMob;
 use crate::entity::ai::goal::active_target::{ActiveTargetGoal, TargetCondition};
 use crate::entity::ai::goal::goal_selector::GoalSelector;
 use crate::entity::ai::goal::revenge::MobFilter;
 use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::living::LivingEntity;
 use crate::entity::mob::{Mob, MobEntity};
-use crate::entity::passive::turtle::is_baby_on_land;
 use crate::world::World;
 
 /// Vanilla's target selector: hunter, candidate.
@@ -120,6 +120,11 @@ pub fn apply(targets: &GoalSelector, mob: &MobEntity, hunts: &[Hunt]) {
     for hunt in hunts {
         targets.add_goal(hunt.priority, hunt.build(mob));
     }
+}
+
+/// Turtle is prey for wolves and cats.
+fn is_baby_on_land(mob: &dyn Mob) -> bool {
+    mob.as_ageable().is_some_and(AgeableMob::is_baby) && !mob.get_entity().is_in_water()
 }
 
 /// Vanilla `Turtle.BABY_ON_LAND_SELECTOR` hunts.

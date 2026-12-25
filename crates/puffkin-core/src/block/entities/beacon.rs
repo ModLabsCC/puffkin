@@ -140,7 +140,7 @@ impl BeaconBlockEntity {
         }
     }
 
-    pub(crate) fn load_additional(&self, nbt: &NbtCompound) {
+    pub fn load_additional(&self, nbt: &NbtCompound) {
         let load = |name| {
             nbt.get_string(name)
                 .and_then(|key| {
@@ -597,7 +597,7 @@ mod tests {
         use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = BlockPos::new(8, 64, 8);
         world
             .level
@@ -652,8 +652,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn beacon_payment_refund_respects_item_spawn_cancellation()
     -> Result<(), Box<dyn std::error::Error>> {
+        use crate::test_support;
         use crate::{
-            entity::ai::test_support,
             plugin::{
                 BoxFuture, EventRwHandler,
                 api::events::{EventPriority, entity::item_spawn::ItemSpawnEvent},
@@ -727,7 +727,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn beacon_activation_and_effects_have_distinct_ranges()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::entity::{EntityBase, ai::test_support};
+        use crate::entity::EntityBase;
+        use crate::test_support;
         use puffkin_data::{Advancement, dimension::Dimension};
         use puffkin_util::math::vector3::Vector3;
         use puffkin_world::{chunk::ChunkData, world::BlockFlags};

@@ -10,7 +10,7 @@ in Cargo's target directory or a path supplied with `--binary`.
 ```sh
 python3 -m unittest discover -s tools/parity
 python3 tools/parity/parity.py check
-cargo build --locked -p puffkin-core --example parity_replay
+cargo build --locked -p puffkin-content --example parity_replay
 python3 tools/parity/parity.py quick
 python3 tools/parity/parity.py replay tools/parity/entities.json
 ```
@@ -77,7 +77,7 @@ does not authenticate untrusted files.
 recordings are not part of this repository, so clone Soulshale outside of it.
 
 ```sh
-cargo build --locked -p puffkin-core --example scenario_replay
+cargo build --locked -p puffkin-content --example scenario_replay
 python3 tools/parity/soulshale.py run --soulshale "$SOULSHALE" --binary target/debug/examples/scenario_replay --out "$OUT"
 python3 tools/parity/soulshale.py run --soulshale "$SOULSHALE" --binary target/debug/examples/scenario_replay --out "$OUT" --details "player_dig*"
 python3 tools/parity/soulshale.py repeat --soulshale "$SOULSHALE" --old "$OLD" --new "$NEW" --out "$OUT" item_mace_smash

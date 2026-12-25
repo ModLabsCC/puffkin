@@ -143,7 +143,7 @@ impl BedrockUpdate {
 /// Replaceable metadata belongs to one pairing. A new pairing gets a complete
 /// snapshot from `AddActor`, even if the previous client rejected an update.
 #[derive(Default)]
-pub(crate) struct PendingActorData {
+pub struct PendingActorData {
     updates: Mutex<FxHashMap<Uuid, PendingUpdate>>,
 }
 
@@ -159,7 +159,7 @@ impl PendingActorData {
         self.updates.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn retry(&self, world: &World, id: i32) {
+    pub fn retry(&self, world: &World, id: i32) {
         if self.updates().is_empty() {
             return;
         }
@@ -1826,7 +1826,7 @@ impl TrackedEntity {
         })
     }
 
-    pub(crate) fn send_warden_vibration(
+    pub fn send_warden_vibration(
         &self,
         signal: &CVibrationSignal,
         nearby: impl Fn(&Player) -> bool,
@@ -2203,8 +2203,8 @@ impl EntityTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{java_sound_recipient, server};
     use crate::{
-        entity::ai::test_support::{java_sound_recipient, server},
         plugin::{BoxFuture, EventPriority, EventRwHandler, server::packet::PacketSentEvent},
         server::Server,
     };

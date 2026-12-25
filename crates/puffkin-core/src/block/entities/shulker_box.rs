@@ -1,4 +1,5 @@
 use crate::block::entities::BlockEntityChanges;
+use crate::entity::common::shulker;
 use puffkin_data::block_state::PistonBehavior;
 use puffkin_data::data_component_impl::ContainerImpl;
 use puffkin_data::item_stack::ItemStack;
@@ -11,7 +12,6 @@ use std::{array::from_fn, sync::Arc};
 
 use crate::block::entities::BlockEntity;
 use crate::block::viewer::{ViewerCountListener, ViewerCountTracker, ViewerCountTrackerExt};
-use crate::entity::mob::shulker::ShulkerEntity;
 use crate::world::{BlockFlags, World};
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::{FacingExt, block_properties::ShulkerBoxProperties};
@@ -226,11 +226,11 @@ impl ShulkerBoxBlockEntity {
         }
     }
 
-    pub(crate) fn is_closed(&self) -> bool {
+    pub fn is_closed(&self) -> bool {
         self.animation.load() == AnimationStatus::Closed
     }
 
-    pub(crate) fn trigger_event(&self, viewers: u8) {
+    pub fn trigger_event(&self, viewers: u8) {
         match viewers {
             0 => self.animation.store(AnimationStatus::Closing),
             1 => self.animation.store(AnimationStatus::Opening),
@@ -284,7 +284,7 @@ impl ShulkerBoxBlockEntity {
                 .to_block_direction();
             // Vanilla sweeps the full progress delta even though the lid extends only half a block.
             let area =
-                ShulkerEntity::progress_aabb(1.0, direction, old, progress, self.position.to_f64());
+                shulker::progress_aabb(1.0, direction, old, progress, self.position.to_f64());
             let size = area.max - area.min;
             let motion = direction.to_offset().to_f64().multiply(
                 size.x + PUSH_MARGIN,
@@ -295,11 +295,7 @@ impl ShulkerBoxBlockEntity {
                 if other.is_spectator() || other.piston_push_reaction() == PistonBehavior::Ignore {
                     continue;
                 }
-                if let Some(shulker) = other.cast_any().downcast_ref::<ShulkerEntity>() {
-                    shulker.teleport_somewhere();
-                } else {
-                    other.move_by_shulker(other.as_ref(), motion);
-                }
+                other.move_by_shulker(other.as_ref(), motion);
             }
         }
     }

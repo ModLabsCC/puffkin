@@ -1,0 +1,336 @@
+use puffkin_core::block::common::fire;
+use puffkin_data::BlockStateId;
+use puffkin_data::dimension::Dimension;
+use puffkin_data::environment_attribute::EnvironmentAttribute;
+use puffkin_data::tag::{self, Taggable};
+use puffkin_data::{Block, BlockDirection};
+use puffkin_macros::puffkin_block;
+use puffkin_util::math::position::BlockPos;
+use puffkin_util::math::vector3::Vector3;
+use puffkin_world::tick::TickPriority;
+use puffkin_world::world::{BlockAccessor, BlockFlags};
+use std::sync::Arc;
+
+use crate::tnt::TNTBlock;
+use puffkin_core::block::{
+    BlockBehaviour, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnEntityCollisionArgs,
+    OnScheduledTickArgs, PlacedArgs,
+};
+use puffkin_core::world::World;
+
+type FireProperties = puffkin_data::block_properties::FireLikeProperties;
+
+use super::FireBlockBase;
+
+#[puffkin_block("minecraft:fire")]
+pub struct FireBlock;
+
+impl FireBlock {
+    /// Vanilla `FireBlock.getFireTickDelay`.
+    fn get_fire_tick_delay(world: &World) -> i32 {
+        30 + world.random().next_bounded_i32(10)
+    }
+
+    // Used for spreading fire
+    pub fn get_burn_chance(&self, world: &Arc<World>, pos: &BlockPos) -> i32 {
+        let block_state = world.get_block_state(pos);
+        if !block_state.is_air() {
+            return 0;
+        }
+        let mut total_burn_chance = 0;
+
+        for dir in BlockDirection::all() {
+            let neighbor_id = world.get_block_state_id(&pos.offset(dir.to_offset()));
+            let neighbor_block = neighbor_id.to_block();
+            if neighbor_block.is_waterlogged(neighbor_id) {
+                continue;
+            }
+            if let Some(flammable) = &neighbor_block.flammable {
+                total_burn_chance = total_burn_chance.max(i32::from(flammable.spread_chance));
+            }
+        }
+
+        total_burn_chance
+    }
+
+    fn is_near_rain(world: &World, pos: &BlockPos) -> bool {
+        world.is_raining_at(pos)
+            || world.is_raining_at(&pos.west())
+            || world.is_raining_at(&pos.east())
+            || world.is_raining_at(&pos.north())
+            || world.is_raining_at(&pos.south())
+    }
+
+    /// Vanilla `FireBlock.getStateWithAge`.
+    fn get_state_with_age(world: &World, pos: &BlockPos, age: u8) -> BlockStateId {
+        let state_id = fire::get_state(world, pos);
+        if state_id.to_block() != &Block::FIRE {
+            return state_id;
+        }
+        let mut props = FireProperties::from_state_id(state_id);
+        props.age = age;
+        props.to_state_id(&Block::FIRE)
+    }
+
+    // Get burn odds for a block, used in try_spreading_fire
+    fn get_burn_odds(block: &Block) -> i32 {
+        block.flammable.as_ref().map_or(0, |f| f.burn_chance.into())
+    }
+
+    fn is_increased_burnout_biome(world: &World, pos: &BlockPos) -> bool {
+        world
+            .environment_attributes()
+            .get_value_bool(EnvironmentAttribute::GameplayIncreasedFireBurnout, pos)
+    }
+
+    fn try_spreading_fire(world: &Arc<World>, pos: &BlockPos, chance: i32, age: u8) {
+        let state_id = world.get_block_state_id(pos);
+        let block = state_id.to_block();
+        let odds = if block.is_waterlogged(state_id) {
+            0
+        } else {
+            Self::get_burn_odds(block)
+        };
+        let random = world.random();
+        if random.next_bounded_i32(chance) < odds {
+            let event = puffkin_core::plugin::api::events::block::block_burn::BlockBurnEvent {
+                world: world.clone(),
+                igniting_block: &Block::FIRE,
+                block,
+                block_pos: *pos,
+                cancelled: false,
+            };
+            if world.fire_block_event(pos, block, event).is_none() {
+                return;
+            }
+            let old_block = block;
+            let age = i32::from(age);
+            if random.next_bounded_i32(age + 10) < 5 && !world.is_raining_at(pos) {
+                let new_age = (age + random.next_bounded_i32(5) / 4).min(15) as u8;
+                let new_state_id = Self::get_state_with_age(world, pos, new_age);
+                world.set_block_state(pos, new_state_id, BlockFlags::NOTIFY_ALL);
+            } else {
+                world.set_block_state(pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
+            }
+
+            // The TNT was already replaced above, so `prime` would find no TNT here.
+            if old_block == &Block::TNT {
+                TNTBlock::spawn_primed(world, pos, None);
+            }
+        }
+    }
+}
+
+impl BlockBehaviour for FireBlock {
+    /// Vanilla `FireBlock.onPlace` also draws a delay when only the age or the sides change.
+    fn on_state_placed(&self, args: PlacedArgs<'_>) {
+        FireBlockBase::on_place(&args);
+
+        args.world.schedule_block_tick(
+            args.block,
+            *args.position,
+            Self::get_fire_tick_delay(args.world),
+            TickPriority::Normal,
+        );
+    }
+
+    fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
+        FireBlockBase::apply_fire_collision(args, 1.0);
+    }
+
+    fn get_state_for_neighbor_update(
+        &self,
+        args: GetStateForNeighborUpdateArgs<'_>,
+    ) -> BlockStateId {
+        if self.can_place_at(CanPlaceAtArgs {
+            server: None,
+            world: Some(args.world),
+            block_accessor: args.world,
+            block: &Block::FIRE,
+            state: Block::FIRE.default_state,
+            position: args.position,
+            direction: None,
+            player: None,
+            place_context: None,
+        }) {
+            let age = FireProperties::from_state_id(args.state_id).age;
+            Self::get_state_with_age(args.world, args.position, age)
+        } else {
+            Block::AIR.default_state.id
+        }
+    }
+
+    fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        fire::can_fire_survive(args.block_accessor, args.position)
+    }
+
+    #[expect(clippy::too_many_lines)]
+    fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
+        let (world, block, pos) = (args.world, args.block, args.position);
+        let random = world.random();
+
+        // Schedule next tick first
+        world.schedule_block_tick(
+            block,
+            *pos,
+            Self::get_fire_tick_delay(world),
+            TickPriority::Normal,
+        );
+
+        if !fire::can_spread_fire_around(world, pos) {
+            return;
+        }
+
+        // Vanilla goes on with the rest of the tick when the fire can't survive.
+        if !self.can_place_at(CanPlaceAtArgs {
+            server: None,
+            world: Some(world),
+            block_accessor: world.as_ref(),
+            block,
+            state: block.default_state,
+            position: pos,
+            direction: None,
+            player: None,
+            place_context: None,
+        }) {
+            world.set_block_state(pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
+        }
+
+        let block_below = world.get_block(&pos.down());
+
+        // Check for infiniburn blocks (depending on dimension)
+        let infiniburn = match world.dimension.id {
+            id if id == Dimension::OVERWORLD.id => {
+                block_below.has_tag(&tag::Block::MINECRAFT_INFINIBURN_OVERWORLD)
+            }
+            id if id == Dimension::THE_NETHER.id => {
+                block_below.has_tag(&tag::Block::MINECRAFT_INFINIBURN_NETHER)
+            }
+            id if id == Dimension::THE_END.id => {
+                block_below.has_tag(&tag::Block::MINECRAFT_INFINIBURN_END)
+            }
+            _ => false,
+        };
+
+        let mut fire_props = FireProperties::from_state_id(args.state_id);
+        let age = fire_props.age;
+
+        // Check if rain should extinguish the fire
+        if !infiniburn && Self::is_near_rain(world.as_ref(), pos) {
+            let rain_chance = 0.2 + (age as f32) * 0.03;
+            if random.next_f32() < rain_chance {
+                world.set_block_state(pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
+                return;
+            }
+        }
+
+        // Clients don't show the age, and the rest of the tick still uses the old one.
+        let new_age = (age + (random.next_bounded_i32(3) / 2) as u8).min(15);
+        if new_age != age {
+            fire_props.age = new_age;
+            let new_state_id = fire_props.to_state_id(&Block::FIRE);
+            world.set_block_state(pos, new_state_id, BlockFlags::empty());
+        }
+
+        if !infiniburn {
+            // Check if fire should extinguish due to lack of fuel
+            if !fire::are_blocks_around_flammable(world.as_ref(), pos) {
+                let block_below_state = world.get_block_state(&pos.down());
+                if !block_below_state.is_side_solid(BlockDirection::Up) || age > 3 {
+                    world.set_block_state(pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
+                }
+                return;
+            }
+
+            // At max age, fire has a chance to extinguish if not on flammable block
+            if age == 15
+                && random.next_bounded_i32(4) == 0
+                && !fire::is_flammable(world.get_block_state_id(&pos.down()))
+            {
+                world.set_block_state(pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
+                return;
+            }
+        }
+
+        // Burn adjacent blocks
+        let increased_burnout = Self::is_increased_burnout_biome(world, pos);
+        let extra = if increased_burnout {
+            -50 // Increases chance of block being destroyed
+        } else {
+            0
+        };
+
+        for (direction, chance) in [
+            (BlockDirection::East, 300),
+            (BlockDirection::West, 300),
+            (BlockDirection::Down, 250),
+            (BlockDirection::Up, 250),
+            (BlockDirection::North, 300),
+            (BlockDirection::South, 300),
+        ] {
+            let neighbor = pos.offset(direction.to_offset());
+            Self::try_spreading_fire(world, &neighbor, chance + extra, age);
+        }
+
+        // Try to spread fire to nearby air blocks
+        let difficulty = world.level_info.load().difficulty as i32;
+        for xx in -1..=1 {
+            for zz in -1..=1 {
+                for yy in -1..=4 {
+                    if xx != 0 || yy != 0 || zz != 0 {
+                        let offset_pos = pos.offset(Vector3::new(xx, yy, zz));
+                        let ignite_odds = self.get_burn_chance(world, &offset_pos);
+
+                        if ignite_odds > 0 {
+                            // Calculate spread rate based on height
+                            let rate = if yy > 1 { 100 + (yy - 1) * 100 } else { 100 };
+
+                            // Calculate odds of spreading
+                            let mut odds = (ignite_odds + 40 + difficulty * 7) / (age as i32 + 30);
+
+                            // Reduce spread odds in certain biomes
+                            if increased_burnout {
+                                odds /= 2; // Fire spreads 50% slower
+                            }
+
+                            if odds > 0
+                                && random.next_bounded_i32(rate) <= odds
+                                && !Self::is_near_rain(world.as_ref(), &offset_pos)
+                            {
+                                let spread_age =
+                                    (age + (random.next_bounded_i32(5) / 4) as u8).min(15);
+                                let new_state_id =
+                                    Self::get_state_with_age(world, &offset_pos, spread_age);
+
+                                let target_state_id = world.get_block_state_id(&offset_pos);
+                                let event = puffkin_core::plugin::api::events::block::block_spread::BlockSpreadEvent::new(
+                                    *pos,
+                                    offset_pos,
+                                    world.clone(),
+                                    new_state_id,
+                                );
+                                if world
+                                    .fire_block_event(
+                                        &offset_pos,
+                                        Block::from_state_id(target_state_id),
+                                        event,
+                                    )
+                                    .is_none()
+                                {
+                                    continue;
+                                }
+
+                                world.set_block_state_if(
+                                    &offset_pos,
+                                    new_state_id,
+                                    BlockFlags::NOTIFY_ALL,
+                                    |id| id == target_state_id,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

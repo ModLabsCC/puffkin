@@ -8,7 +8,7 @@ use crate::command::argument_types::{
     argument_type::ArgumentType, coordinates::block_pos::BlockPosArgumentType,
     identifier::IdentifierArgumentType, nbt_path::NbtPathArgumentType,
 };
-use crate::command::commands::{
+use crate::command::data_accessor::{
     DataAccessor, EntityDataAccessor, StorageDataAccessor, snbt_colorful_display,
 };
 use crate::command::{
@@ -99,7 +99,8 @@ fn literal_message(raw: &str, original: &str) -> Box<str> {
 }
 
 /// Unresolved score and NBT contents display no text but still have a style and siblings.
-pub(crate) fn display_line(message: &str) -> TextComponent {
+#[must_use]
+pub fn display_line(message: &str) -> TextComponent {
     if message.is_empty() {
         return TextComponent::empty();
     }
@@ -672,7 +673,7 @@ impl<'a> SignEntityRef<'a> {
         editor
     }
 
-    pub(crate) fn other_player_is_editing(&self, world: &World, player: &Player) -> bool {
+    pub fn other_player_is_editing(&self, world: &World, player: &Player) -> bool {
         self.editor(world)
             .is_some_and(|id| id != player.gameprofile.id)
     }
@@ -1023,7 +1024,7 @@ mod tests {
     async fn trusted_sign_data_sources_require_operator_features()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
         let mut storage = NbtCompound::new();
         let mut styled = NbtCompound::new();

@@ -1,5 +1,5 @@
 use crate::entity::EntityBase;
-use crate::entity::mob::piglin_ai::PiglinAi;
+use crate::entity::common::piglin_ai;
 use crate::entity::player::Player;
 use crate::entity::player::advancement::PlayerAdvancement;
 use crate::entity::player::advancement::predicate::{self, CriterionConditions, KilledArrowVictim};
@@ -360,11 +360,7 @@ impl Player {
     }
 
     /// Evaluates `minecraft:player_interacted_with_entity` against the clicked entity.
-    pub(crate) fn trigger_interacted_with_entity(
-        &self,
-        target: &dyn EntityBase,
-        stack: &ItemStack,
-    ) {
+    pub fn trigger_interacted_with_entity(&self, target: &dyn EntityBase, stack: &ItemStack) {
         let origin = self.position();
         self.trigger_criterion_event(
             "minecraft:player_interacted_with_entity",
@@ -383,7 +379,7 @@ impl Player {
                         && !(player
                             .as_ref()
                             .is_some_and(predicate::EntityPredicate::disallows_safe_armor)
-                            && PiglinAi::is_wearing_safe_armor(&self.living_entity))
+                            && piglin_ai::is_wearing_safe_armor(&self.living_entity))
                 }
                 CriterionConditions::Custom { .. } => true,
                 _ => false,
@@ -1123,7 +1119,7 @@ impl Player {
 #[tokio::test]
 async fn busy_advancements_preserve_blowback_on_tick_or_disconnect()
 -> Result<(), Box<dyn std::error::Error>> {
-    use crate::entity::ai::test_support;
+    use crate::test_support;
     use puffkin_data::{Advancement, dimension::Dimension};
 
     let folder = tempfile::tempdir()?;

@@ -29,6 +29,7 @@ pub async fn run_embedded_stop_test(summary_lines: &mut Vec<String>) -> Result<(
         advanced_config,
         VanillaData::default(),
         Vec::new(),
+        puffkin_content::CONTENT,
         false,
     )
     .await

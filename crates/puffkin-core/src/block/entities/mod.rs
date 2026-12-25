@@ -62,7 +62,7 @@ pub mod sculk_sensor;
 pub mod sculk_shrieker;
 pub mod shelf;
 pub mod skull;
-pub(crate) mod spawn_data;
+pub mod spawn_data;
 pub mod structure_block;
 pub mod test_block;
 pub mod test_instance_block;
@@ -371,7 +371,8 @@ fn decode_lock(lock: &mut LockImpl) {
     decode_item(&mut lock.predicate);
 }
 
-pub(crate) fn can_unlock(lock: &LockImpl, mut key: ItemStack) -> bool {
+#[must_use]
+pub fn can_unlock(lock: &LockImpl, mut key: ItemStack) -> bool {
     use puffkin_data::data_component::DataComponent;
     use puffkin_data::data_component_impl::{BundleContentsImpl, ContainerImpl, get_mut};
 

@@ -19,7 +19,7 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockAccessor;
 
-pub(crate) const RANDOM_SPAWN_BONUS_ID: &str = "minecraft:random_spawn_bonus";
+pub const RANDOM_SPAWN_BONUS_ID: &str = "minecraft:random_spawn_bonus";
 
 pub trait SpawnRuleLevel: BlockAccessor {
     fn world(&self) -> &World;

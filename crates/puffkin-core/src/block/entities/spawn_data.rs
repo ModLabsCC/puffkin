@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Vanilla `WeightedList.getRandom`: a list without weight draws nothing.
-pub(super) fn choose_weighted<'a, T>(
+pub fn choose_weighted<'a, T>(
     entries: &'a [T],
     weight: impl Fn(&T) -> i32,
     random: &RandomSource,
@@ -33,7 +33,7 @@ pub(super) fn choose_weighted<'a, T>(
     })
 }
 
-pub(super) fn load_spawner_entity(
+pub fn load_spawner_entity(
     ty: &'static EntityType,
     pos: Vector3<f64>,
     tag: &NbtCompound,
@@ -54,6 +54,7 @@ pub struct SpawnData {
 }
 
 impl SpawnData {
+    #[must_use]
     pub fn from_entity_type(ty: &'static EntityType) -> Self {
         let mut data = Self::default();
         data.set_entity(ty, None);
@@ -68,10 +69,12 @@ impl SpawnData {
             .put_string("id", format!("minecraft:{}", ty.resource_name));
     }
 
+    #[must_use]
     pub fn entity_type(&self) -> Option<&'static EntityType> {
         EntityType::from_name(self.entity.get_string("id")?)
     }
 
+    #[must_use]
     pub fn from_nbt(tag: &NbtCompound) -> Option<Self> {
         let mut entity = tag.get_compound("entity")?.clone();
         if let Some(id) = entity
@@ -97,6 +100,7 @@ impl SpawnData {
         })
     }
 
+    #[must_use]
     pub fn to_nbt(&self) -> NbtCompound {
         let mut tag = NbtCompound::new();
         tag.put_compound("entity", self.entity.clone());
@@ -263,7 +267,7 @@ mod tests {
     async fn invalid_passengers_are_skipped_with_their_subtrees()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let server = crate::entity::ai::test_support::server(&folder).await?;
+        let server = crate::test_support::server(&folder).await?;
         let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
         world.set_difficulty(Difficulty::Peaceful);
         let pos = Vector3::new(8.0, 64.0, 8.0);

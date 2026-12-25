@@ -210,11 +210,7 @@ impl GoalSelector {
     }
 
     /// Adds the reach of every registered goal; `None` if one is unaudited or busy.
-    pub(in crate::entity) fn tick_reach(
-        selector: &Self,
-        mob: &dyn Mob,
-        reach: &mut GoalReach,
-    ) -> Option<()> {
+    pub fn tick_reach(selector: &Self, mob: &dyn Mob, reach: &mut GoalReach) -> Option<()> {
         for entry in Self::snapshot(selector).iter() {
             if !entry.registered.load(Relaxed) {
                 continue;
@@ -323,7 +319,7 @@ impl GoalSelector {
     }
 
     /// Runs one selector pass. Scheduler entry points must not be called from callbacks.
-    pub(in crate::entity) fn tick(selector: &Self, mob: &dyn Mob) {
+    pub fn tick(selector: &Self, mob: &dyn Mob) {
         let disabled = Self::lock(selector).disabled_controls.clone();
         let _execution = selector
             .execution
@@ -386,7 +382,7 @@ impl GoalSelector {
         Self::tick_running(selector, mob, true);
     }
 
-    pub(in crate::entity) fn tick_goals(selector: &Self, mob: &dyn Mob, tick_all: bool) {
+    pub fn tick_goals(selector: &Self, mob: &dyn Mob, tick_all: bool) {
         let _execution = selector
             .execution
             .lock()
@@ -444,11 +440,8 @@ mod tests {
     use puffkin_util::math::vector3::Vector3;
 
     use super::*;
-    use crate::entity::{
-        Entity,
-        ai::test_support::{HANG_TIMEOUT, world},
-        mob::MobEntity,
-    };
+    use crate::entity::{Entity, mob::MobEntity};
+    use crate::test_support::{HANG_TIMEOUT, world};
     use crate::world::World;
 
     struct ProbeMob(MobEntity);

@@ -9,7 +9,7 @@ use puffkin_world::chunk::ChunkData;
 use puffkin_world::generation::section_coords::section_to_block;
 use std::sync::{Arc, Weak, atomic::Ordering};
 
-pub(crate) mod vibration;
+pub mod vibration;
 
 use super::{World, entity_islands};
 use crate::entity::EntityBase;
@@ -43,7 +43,7 @@ impl<'a> GameEventContext<'a> {
         }
     }
 
-    pub(crate) fn from_source(
+    pub fn from_source(
         source: Option<&'a Arc<dyn EntityBase>>,
         affected_state: Option<&'a BlockState>,
     ) -> Self {

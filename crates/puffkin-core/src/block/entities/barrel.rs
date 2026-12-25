@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, RwLock, Weak};
 use std::{array::from_fn, sync::Arc};
 
-use crate::block::blocks::chests::unpack_loot_table;
+use crate::block::common::chests::unpack_loot_table;
 use crate::block::viewer::{ViewerCountListener, ViewerCountTracker, ViewerCountTrackerExt};
 use crate::world::loot::ContainerLoot;
 use crate::world::{BlockFlags, World};
@@ -458,7 +458,7 @@ mod tests {
     #[tokio::test]
     async fn accessing_a_barrel_generates_abandoned_camp_loot() {
         let folder = tempfile::tempdir().expect("test directory");
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let mut nbt = NbtCompound::new();
         nbt.put_string(
             "LootTable",

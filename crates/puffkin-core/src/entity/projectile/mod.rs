@@ -1,5 +1,5 @@
 use super::{Entity, EntityBase, living::LivingEntity};
-use crate::block::blocks::bubble_column;
+use crate::block::common::bubble_column;
 use crate::entity::projectile_deflection::{ProjectileDeflection, deflect};
 use crate::plugin::api::events::entity::projectile_hit::ProjectileHitEvent;
 use crate::server::Server;
@@ -548,7 +548,7 @@ impl HurtingProjectile {
 }
 
 /// Turns the projectile part of the way towards its movement.
-fn rotate_towards_movement(entity: &Entity, speed: f32) {
+pub fn rotate_towards_movement(entity: &Entity, speed: f32) {
     let velocity = entity.velocity.load();
     if velocity.length_squared() == 0.0 {
         return;
@@ -664,7 +664,7 @@ pub fn get_hit_result_on_move_vector(
     )
 }
 
-pub(crate) fn get_hit_result_on_view_vector(
+pub fn get_hit_result_on_view_vector(
     entity: &Entity,
     from: Vector3<f64>,
     to: Vector3<f64>,

@@ -30,10 +30,10 @@ use puffkin_world::clip::ClipBlock;
 const DIR_DOWN: u8 = BlockDirection::Down as u8;
 const DIR_UP: u8 = BlockDirection::Up as u8;
 const DIR_NORTH: u8 = BlockDirection::North as u8;
-const DIR_SOUTH: u8 = BlockDirection::South as u8;
+pub const DIR_SOUTH: u8 = BlockDirection::South as u8;
 const DIR_WEST: u8 = BlockDirection::West as u8;
 const DIR_EAST: u8 = BlockDirection::East as u8;
-const DIR_NONE: u8 = 255;
+pub const DIR_NONE: u8 = 255;
 
 const SPEED: f64 = 0.15;
 /// How fast a bullet without a target falls.
@@ -44,12 +44,12 @@ pub struct ShulkerBulletEntity {
     pub owner: ProjectileOwner,
     target: EntityReference,
     /// Current movement direction (direction ordinal, or `DIR_NONE`)
-    current_dir: AtomicU8,
+    pub current_dir: AtomicU8,
     /// How many ticks remain on the current axis segment
     flight_steps: AtomicI32,
     /// Steering velocity components (updated each tick)
-    target_delta_x: AtomicCell<f64>,
-    target_delta_y: AtomicCell<f64>,
+    pub target_delta_x: AtomicCell<f64>,
+    pub target_delta_y: AtomicCell<f64>,
     target_delta_z: AtomicCell<f64>,
 }
 
@@ -212,7 +212,7 @@ impl ShulkerBulletEntity {
         self.flight_steps.store(steps, Ordering::Relaxed);
     }
 
-    pub(crate) fn target(&self) -> Option<std::sync::Arc<dyn EntityBase>> {
+    pub fn target(&self) -> Option<std::sync::Arc<dyn EntityBase>> {
         self.target.get(&self.entity.world.load())
     }
 
@@ -529,8 +529,7 @@ impl EntityBase for ShulkerBulletEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
-    use crate::entity::passive::cow::CowEntity;
+    use crate::test_support::world;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -563,39 +562,6 @@ mod tests {
         nbt.put_string("Dir", "invalid".into());
         bullet.read_custom_nbt(&nbt);
         assert_eq!(bullet.current_dir.load(Ordering::Relaxed), DIR_NONE);
-        world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn steering_uses_target_height_and_reports_the_retained_target() -> TestResult {
-        let folder = tempfile::tempdir()?;
-        let world = world(&folder);
-        let position = Vector3::new(0.5, 64.0, 0.5);
-        let owner = Entity::new(world.clone(), position, &EntityType::SHULKER);
-        let target = CowEntity::new(Entity::new(world.clone(), position, &EntityType::COW));
-        world.spawn_entity(target.clone());
-        let bullet = ShulkerBulletEntity::new(&owner, target.get_entity(), Axis::Y);
-        assert_eq!(bullet.current_dir.load(Ordering::Relaxed), DIR_NONE);
-        assert_eq!(bullet.target_delta_y.load(), 0.15);
-        assert_eq!(bullet.target_delta_x.load(), 0.0);
-        assert!(
-            crate::world::entity_islands::links_of(&bullet)
-                .contains(&target.get_entity().entity_id)
-        );
-        target.get_entity().set_pos(Vector3::new(10.5, 64.0, 10.5));
-        let shulker = crate::entity::mob::shulker::ShulkerEntity::new(owner);
-        shulker.set_attach_face(BlockDirection::East);
-        let bullet = ShulkerBulletEntity::new(
-            shulker.get_entity(),
-            target.get_entity(),
-            shulker.get_attach_face().to_axis(),
-        );
-        assert_eq!(bullet.current_dir.load(Ordering::Relaxed), DIR_SOUTH);
-        assert_eq!(
-            bullet.target().map(|entity| entity.get_entity().entity_id),
-            Some(target.get_entity().entity_id),
-        );
         world.level.shutdown().await;
         Ok(())
     }

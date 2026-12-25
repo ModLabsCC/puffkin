@@ -1268,7 +1268,7 @@ mod tests {
     async fn legacy_displays_migrate_and_preserve_light_channels()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let at = |kind| Entity::new(world.clone(), Vector3::new(0.0, 64.0, 0.0), kind);
         let block = BlockDisplayEntity::new(at(&EntityType::BLOCK_DISPLAY));
         let mut old = NbtCompound::new();

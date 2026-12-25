@@ -47,7 +47,7 @@ use spawner::SpawnerMinecart;
 use tnt::TntMinecart;
 
 /// Rail top above the block floor.
-pub(crate) const RAIL_HEIGHT: f64 = 0.0625;
+pub const RAIL_HEIGHT: f64 = 0.0625;
 /// Vanilla `AbstractMinecart.WATER_SLOWDOWN_FACTOR`.
 const WATER_SLOWDOWN_FACTOR: f64 = 0.95f32 as f64;
 const LOWERED_PASSENGER_ATTACHMENT: Vector3<f64> = Vector3::new(0.0, 0.0, 0.0);
@@ -252,7 +252,7 @@ impl AbstractMinecart {
         player: Option<&Player>,
     ) -> Self {
         let minecart = Self::new(world, position, kind);
-        crate::item::items::spawn_egg::apply_entity_variant(stack, &minecart, player);
+        crate::item::common::spawn_egg::apply_entity_variant(stack, &minecart, player);
         if let Some(behavior) = minecart.behavior.new_behavior() {
             let (pos, rail) = minecart.current_rail(&minecart.vehicle.entity.world.load());
             minecart.adjust_to_rails(behavior, pos, rail, Snap::Instant);
@@ -470,7 +470,7 @@ impl AbstractMinecart {
         if self.container().is_some()
             && let Some(player) = source.and_then(EntityBase::get_player)
         {
-            crate::entity::mob::piglin_ai::PiglinAi::anger_nearby_piglins(&world, player, true);
+            crate::entity::common::piglin_ai::anger_nearby_piglins(&world, player, true);
         }
     }
 }
@@ -862,7 +862,7 @@ impl EntityBase for AbstractMinecart {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::ai::test_support::world;
+    use crate::test_support::world;
     use puffkin_util::text::TextComponent;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

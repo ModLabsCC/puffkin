@@ -1956,11 +1956,9 @@ impl JavaClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::{
-        EntityBase,
-        ai::test_support::{java_sound_recipient, server, wait_for_java_packets},
-    };
+    use crate::entity::EntityBase;
     use crate::plugin::{BoxFuture, EventRwHandler, api::events::EventPriority};
+    use crate::test_support::{java_sound_recipient, server, wait_for_java_packets};
     use puffkin_data::{dimension::Dimension, packet::clientbound::play::KEEP_ALIVE};
     use puffkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};
     use puffkin_world::chunk::ChunkData;

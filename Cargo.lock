@@ -3179,6 +3179,7 @@ dependencies = [
  "libc",
  "puffkin-bukkit",
  "puffkin-config",
+ "puffkin-content",
  "puffkin-core",
  "puffkin-data",
  "puffkin-gametest",
@@ -3222,6 +3223,51 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "webpki-root-certs",
+]
+
+[[package]]
+name = "puffkin-blocks"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "bytes",
+ "futures",
+ "puffkin-command",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-items",
+ "puffkin-macros",
+ "puffkin-mobs",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rustc-hash",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "puffkin-builtin-tests"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "crossbeam",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-gametest",
+ "puffkin-inventory",
+ "puffkin-mobs",
+ "puffkin-nbt",
+ "puffkin-util",
+ "puffkin-world",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -3312,6 +3358,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-commands"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "indexmap",
+ "puffkin-command",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-gametest",
+ "puffkin-inventory",
+ "puffkin-macros",
+ "puffkin-nbt",
+ "puffkin-profiler",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rand 0.10.5",
+ "rustc-hash",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "puffkin-config"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
@@ -3322,6 +3396,38 @@ dependencies = [
  "toml",
  "toml-spanner",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "puffkin-content"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "flate2",
+ "futures",
+ "hex",
+ "puffkin-blocks",
+ "puffkin-builtin-tests",
+ "puffkin-command",
+ "puffkin-commands",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-items",
+ "puffkin-mobs",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rayon",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "uuid",
 ]
 
@@ -3454,6 +3560,7 @@ dependencies = [
  "aws-lc-rs",
  "bytes",
  "puffkin-config",
+ "puffkin-content",
  "puffkin-core",
  "puffkin-data",
  "puffkin-protocol",
@@ -3478,6 +3585,25 @@ dependencies = [
  "rustc-hash",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "puffkin-items"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-mobs",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -3517,6 +3643,31 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "puffkin-mobs"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "bytes",
+ "crossbeam",
+ "futures",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-inventory",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rand 0.10.5",
+ "rustc-hash",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -3651,6 +3802,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-test-support"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "bytes",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-protocol",
+ "puffkin-util",
+ "puffkin-world",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "webrtc",
+]
+
+[[package]]
 name = "puffkin-util"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
@@ -3686,6 +3856,7 @@ dependencies = [
  "puffkin-data",
  "puffkin-inventory",
  "puffkin-macros",
+ "puffkin-mobs",
  "puffkin-native-wit",
  "puffkin-nbt",
  "puffkin-plugin-runtime",

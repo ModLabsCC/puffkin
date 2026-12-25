@@ -82,7 +82,7 @@ macro_rules! impl_block_entity_for_chest {
                 world: &Arc<$crate::world::World>,
                 position: &BlockPos,
             ) {
-                $crate::block::blocks::chests::unpack_loot_table(world, self.as_ref(), None);
+                $crate::block::common::chests::unpack_loot_table(world, self.as_ref(), None);
                 let inventory: Arc<dyn puffkin_inventory::Inventory> = self;
                 world.scatter_inventory(position, &inventory);
             }
@@ -444,7 +444,7 @@ macro_rules! impl_chest_helper_methods {
                     .id
                     .has_tag(puffkin_data::tag::Block::MINECRAFT_COPPER_CHESTS)
                 {
-                    $crate::block::blocks::chests::CopperChestBlock::get_hinge_sound(block, open)
+                    $crate::block::common::chests::get_hinge_sound(block, open)
                 } else if open {
                     puffkin_data::sound::Sound::BlockChestOpen
                 } else {
@@ -582,7 +582,7 @@ mod tests {
         use std::sync::Arc;
 
         let folder = tempfile::tempdir().expect("test directory");
-        let world = crate::entity::ai::test_support::world(&folder);
+        let world = crate::test_support::world(&folder);
         let pos = BlockPos::new(0, 64, 0);
         let chest = Arc::new(ChestBlockEntity::new(pos));
         *chest

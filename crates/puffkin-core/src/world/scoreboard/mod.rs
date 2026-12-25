@@ -27,11 +27,9 @@ use crate::{
 };
 
 mod save_data;
-#[cfg(test)]
-mod server_tests;
 
 /// `DisplaySlot` by the name that commands and saved data use.
-pub(crate) const DISPLAY_SLOTS: &[(&str, ScoreboardDisplaySlot)] = &[
+pub const DISPLAY_SLOTS: &[(&str, ScoreboardDisplaySlot)] = &[
     ("list", ScoreboardDisplaySlot::List),
     ("sidebar", ScoreboardDisplaySlot::Sidebar),
     ("below_name", ScoreboardDisplaySlot::BelowName),
@@ -1018,8 +1016,8 @@ pub struct Team {
 }
 
 impl Team {
-    pub(crate) const ALLOW_FRIENDLY_FIRE: i8 = 0x01;
-    pub(crate) const SEE_FRIENDLY_INVISIBLES: i8 = 0x02;
+    pub const ALLOW_FRIENDLY_FIRE: i8 = 0x01;
+    pub const SEE_FRIENDLY_INVISIBLES: i8 = 0x02;
 
     #[must_use]
     pub const fn is_allow_friendly_fire(&self) -> bool {

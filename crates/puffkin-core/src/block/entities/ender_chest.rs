@@ -1,14 +1,51 @@
-use puffkin_data::Block;
 use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_data::{Block, translation};
+use puffkin_inventory::{
+    generic_container_screen_handler::create_generic_9x3,
+    player::{ender_chest_inventory::EnderChestInventory, player_inventory::PlayerInventory},
+    screen_handler::{InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler},
+};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::text::TextComponent;
 use std::any::Any;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::block::viewer::{ViewerCountListener, ViewerCountTracker, ViewerCountTrackerExt};
 use crate::world::World;
 
 use super::BlockEntity;
+
+pub struct EnderChestScreenFactory {
+    pub inventory: Arc<EnderChestInventory>,
+    pub tracker: Option<Arc<ViewerCountTracker>>,
+}
+
+impl ScreenHandlerFactory for EnderChestScreenFactory {
+    fn create_screen_handler(
+        &self,
+        sync_id: u8,
+        player_inventory: &Arc<PlayerInventory>,
+        player: &dyn InventoryPlayer,
+    ) -> Option<SharedScreenHandler> {
+        if !player.is_spectator()
+            && let Some(tracker) = &self.tracker
+        {
+            self.inventory.set_tracker(tracker.clone());
+        }
+        let handler = create_generic_9x3(sync_id, player_inventory, self.inventory.clone(), player);
+        let concrete_arc = Arc::new(Mutex::new(handler));
+
+        Some(concrete_arc as SharedScreenHandler)
+    }
+
+    fn get_display_name(&self) -> TextComponent {
+        puffkin_macros::translate_cross!(
+            translation::java::CONTAINER_ENDERCHEST,
+            translation::bedrock::CONTAINER_ENDERCHEST
+        )
+    }
+}
 
 pub struct EnderChestBlockEntity {
     pub position: BlockPos,

@@ -210,10 +210,10 @@ fn chunks_loaded_under(world: &World, bounding_box: &BoundingBox) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{CHECK_INTERVAL, hanging_block, hanging_position};
-    use crate::entity::ai::test_support::server;
     use crate::entity::decoration::item_frame::ItemFrameEntity;
     use crate::entity::decoration::painting::PaintingEntity;
     use crate::entity::{Entity, EntityBase};
+    use crate::test_support::server;
     use puffkin_data::dimension::Dimension;
     use puffkin_data::entity::EntityType;
     use puffkin_data::painting_variant::PaintingVariant;
