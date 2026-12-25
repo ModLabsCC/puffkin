@@ -1,6 +1,6 @@
-use puffkin_data::{Block, BlockDirection};
+use puffkin_data::{Block, BlockDirection, BlockStateId, fluid::Fluid};
 use puffkin_util::{
-    math::position::BlockPos,
+    math::{position::BlockPos, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
@@ -12,6 +12,8 @@ use crate::world::WorldPortalExt;
 pub struct RootSystemFeature {
     pub feature: Box<crate::generation::feature::placed_features::PlacedFeature>,
     pub required_vertical_space_for_tree: i32,
+    pub level_test_distance: i32,
+    pub max_level_deviation: i32,
     pub root_radius: i32,
     pub root_replaceable: BlockPredicate,
     pub root_state_provider: BlockStateProvider,
@@ -63,23 +65,26 @@ impl RootSystemFeature {
         for i in 1..=self.required_vertical_space_for_tree {
             column_up = column_up.up();
             let state = GenerationCache::get_block_state(chunk, &column_up.0);
-            if !self.is_allowed_tree_space(state.to_block_id(), i) {
+            if !self.is_allowed_tree_space(state, i) {
                 return false;
             }
         }
-        true
+
+        self.level_test_distance <= 0
+            || BlockDirection::horizontal().iter().all(|direction| {
+                let corner = pos.0 + direction.to_offset() * self.level_test_distance;
+                let deviation = Vector3::new(0, self.max_level_deviation, 0);
+                !chunk.is_air(&(corner - deviation)) && chunk.is_air(&(corner + deviation))
+            })
     }
 
-    fn is_allowed_tree_space(
-        &self,
-        block_id: puffkin_data::BlockId,
-        blocks_above_origin: i32,
-    ) -> bool {
-        if block_id == Block::AIR.id {
+    const fn is_allowed_tree_space(&self, state: BlockStateId, blocks_above_origin: i32) -> bool {
+        if state.to_state().is_air() {
             return true;
         }
         let blocks_above_ground = blocks_above_origin + 1;
-        blocks_above_ground <= self.allowed_vertical_water_for_tree && block_id == Block::WATER.id
+        blocks_above_ground <= self.allowed_vertical_water_for_tree
+            && Fluid::of_block_state(state).id == Fluid::WATER.id
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -108,8 +113,7 @@ impl RootSystemFeature {
             {
                 let below_pos = working_pos.down();
                 let below_state = GenerationCache::get_block_state(chunk, &below_pos.0);
-                if below_state.to_block_id() == Block::LAVA.id
-                    || !below_state.to_state().is_side_solid(BlockDirection::Up)
+                if below_state.to_block_id() == Block::LAVA.id || !below_state.to_state().is_solid()
                 {
                     return false;
                 }

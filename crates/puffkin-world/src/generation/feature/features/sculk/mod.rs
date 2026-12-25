@@ -155,7 +155,7 @@ impl<T: GenerationCache> SculkLevel for T {
             ) && let Some(chunk) = self.get_chunk_mut(pos.0.x >> 4, pos.0.z >> 4)
                 && chunk.get_block_state(&pos.0) == state.id
             {
-                chunk.ensure_sculk_block_entity(pos, state);
+                chunk.ensure_block_entity(pos, state);
             }
         }
     }

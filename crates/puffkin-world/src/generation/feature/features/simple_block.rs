@@ -83,6 +83,8 @@ impl SimpleBlockFeature {
             // SimpleBlock succeeds after the placement checks even if the bounded
             // view discards the write. Natural patches use the regional cache.
             super::sculk::SculkLevel::sculk_set(chunk, pos, state);
+        } else if block.id == BlockId::POTENT_SULFUR {
+            super::set_block_with_entity(chunk, pos, state);
         } else if block.id == BlockId::PALE_MOSS_CARPET {
             Self::place_pale_moss_carpet(chunk, pos, random);
         } else {

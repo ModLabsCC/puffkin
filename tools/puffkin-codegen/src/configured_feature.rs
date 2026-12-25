@@ -843,10 +843,18 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
         "minecraft:lake" => {
             let fluid = value_to_block_state_provider(&config["fluid"]);
             let barrier = value_to_block_state_provider(&config["barrier"]);
+            let can_place_feature = value_to_block_predicate(&config["can_place_feature"]);
+            let can_replace_with_air_or_fluid =
+                value_to_block_predicate(&config["can_replace_with_air_or_fluid"]);
+            let can_replace_with_barrier =
+                value_to_block_predicate(&config["can_replace_with_barrier"]);
             quote! {
                 ConfiguredFeature::Lake(crate::generation::feature::features::lake::LakeFeature {
                     fluid: #fluid,
                     barrier: #barrier,
+                    can_place_feature: #can_place_feature,
+                    can_replace_with_air_or_fluid: #can_replace_with_air_or_fluid,
+                    can_replace_with_barrier: #can_replace_with_barrier,
                 })
             }
         }
@@ -864,6 +872,8 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             let required_vertical_space_for_tree = config["required_vertical_space_for_tree"]
                 .as_i64()
                 .unwrap_or(0) as i32;
+            let level_test_distance = config["level_test_distance"].as_i64().unwrap_or(0) as i32;
+            let max_level_deviation = config["max_level_deviation"].as_i64().unwrap_or(0) as i32;
             let root_radius = config["root_radius"].as_i64().unwrap_or(0) as i32;
             let root_replaceable = value_to_block_predicate(&config["root_replaceable"]);
             let root_state_provider = value_to_block_state_provider(&config["root_state_provider"]);
@@ -890,6 +900,8 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
                 ConfiguredFeature::RootSystem(crate::generation::feature::features::root_system::RootSystemFeature {
                     feature: Box::new(#feature),
                     required_vertical_space_for_tree: #required_vertical_space_for_tree,
+                    level_test_distance: #level_test_distance,
+                    max_level_deviation: #max_level_deviation,
                     root_radius: #root_radius,
                     root_replaceable: #root_replaceable,
                     root_state_provider: #root_state_provider,
@@ -1092,11 +1104,6 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
         }
         "minecraft:sequence" => {
             let features = config["features"].as_array().unwrap();
-            // Both 26.4 sculk sequences begin with a patch followed by a simple
-            // block or overlay. Other sequences still depend on unsupported features.
-            if config["features"][0]["feature"]["type"] != "minecraft:sculk_patch" {
-                return quote! { ConfiguredFeature::NoOp };
-            }
             let children = features.iter().map(value_to_placed_feature_wrapper);
             quote! { ConfiguredFeature::Sequence(OverlayFeature { features: vec![#(#children),*] }) }
         }
@@ -1322,7 +1329,34 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             }
         }
         "minecraft:template" => {
-            quote! { ConfiguredFeature::NoOp }
+            let templates = config["templates"].as_array().unwrap();
+            // Desert wells also need structure processors, `randomly_selected` and `volume_match`.
+            if templates[0]["data"]["id"]
+                .as_str()
+                .unwrap()
+                .starts_with("minecraft:desert_well/")
+            {
+                return quote! { ConfiguredFeature::NoOp };
+            }
+            let templates = templates.iter().map(|entry| {
+                let id = entry["data"]["id"].as_str().unwrap();
+                let weight = entry["weight"].as_i64().unwrap() as i32;
+                assert!(
+                    entry["data"]["rotations"].is_null(),
+                    "template {id} limits its rotations"
+                );
+                quote! {
+                    crate::generation::feature::features::template::TemplateEntry {
+                        id: #id,
+                        weight: #weight,
+                    }
+                }
+            });
+            quote! {
+                ConfiguredFeature::Template(crate::generation::feature::features::template::TemplateFeature {
+                    templates: vec![#(#templates),*],
+                })
+            }
         }
         other => {
             let msg = format!("unknown configured feature type: {other}");

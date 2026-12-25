@@ -15,7 +15,7 @@ use puffkin_util::random::{RandomImpl, get_large_feature_seed, legacy_rand::Lega
 use puffkin_util::{
     HeightMap,
     math::{block_box::BlockBox, position::BlockPos, vector3::Vector3},
-    random::{RandomGenerator, get_decorator_seed, worldgen_random::WorldgenRandom},
+    random::{RandomGenerator, worldgen_random::WorldgenRandom},
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -824,7 +824,7 @@ impl ProtoChunk {
         self.pending_block_entities.push(nbt);
     }
 
-    pub(super) fn ensure_sculk_block_entity(&mut self, pos: BlockPos, state: &BlockState) {
+    pub(super) fn ensure_block_entity(&mut self, pos: BlockPos, state: &BlockState) {
         let Some(id) =
             crate::generation::structure::template::get_block_entity_id(state.id.to_block().name)
         else {
@@ -1283,12 +1283,15 @@ impl ProtoChunk {
         } else if self.flat_block_map[index] == block_state.id {
             return;
         }
-        // A later feature or template can replace a generated sculk growth.
+        // A later feature or template can replace a generated sculk growth or potent sulfur.
         if !self.pending_block_entities.is_empty() {
             let previous = self.flat_block_map[index].to_block_id();
             if matches!(
                 previous,
-                BlockId::SCULK_SENSOR | BlockId::SCULK_SHRIEKER | BlockId::SCULK_CATALYST
+                BlockId::SCULK_SENSOR
+                    | BlockId::SCULK_SHRIEKER
+                    | BlockId::SCULK_CATALYST
+                    | BlockId::POTENT_SULFUR
             ) && previous != block_state.id.to_block_id()
             {
                 let pos = BlockPos::new((self.x << 4) + local_x, y, (self.z << 4) + local_z);
@@ -1913,6 +1916,7 @@ impl ProtoChunk {
         let start_block_z = chunk_pos::start_block_z(center_z);
         let population_seed =
             WorldgenRandom::get_population_seed(random_config.seed, start_block_x, start_block_z);
+        let mut random = RandomGenerator::Worldgen(WorldgenRandom::from_seed(population_seed));
         for step in 0..11 {
             Self::generate_structure_step(
                 cache,
@@ -1920,6 +1924,7 @@ impl ProtoChunk {
                 step,
                 population_seed,
                 random_config.seed as i64,
+                &mut random,
             );
         }
     }
@@ -1973,6 +1978,7 @@ impl ProtoChunk {
             }
         }
 
+        let mut random = RandomGenerator::Worldgen(WorldgenRandom::from_seed(population_seed));
         for step in 0..11 {
             Self::generate_structure_step(
                 cache,
@@ -1980,17 +1986,14 @@ impl ProtoChunk {
                 step,
                 population_seed,
                 random_config.seed as i64,
+                &mut random,
             );
 
             let selected = select_features(&possible_biomes, step);
 
             for (global_index, feature_enum) in selected {
                 if let Some(feature) = PLACED_FEATURES.get(&feature_enum) {
-                    let decorator_seed =
-                        get_decorator_seed(population_seed, global_index as u64, step as u64);
-                    let mut random =
-                        RandomGenerator::Worldgen(WorldgenRandom::from_seed(decorator_seed));
-
+                    random.set_feature_seed(population_seed, global_index as u64, step as u64);
                     feature.generate(
                         cache,
                         block_registry,
@@ -2013,6 +2016,7 @@ impl ProtoChunk {
         step: usize,
         population_seed: u64,
         world_seed: i64,
+        random: &mut RandomGenerator,
     ) {
         static STRUCTURES_PER_STEP: LazyLock<[Vec<StructureKeys>; 11]> = LazyLock::new(|| {
             let mut steps: [Vec<StructureKeys>; 11] = Default::default();
@@ -2095,14 +2099,12 @@ impl ProtoChunk {
                 continue;
             }
 
-            let decorator_seed = get_decorator_seed(population_seed, index as u64, step as u64);
-            let mut random = RandomGenerator::Worldgen(WorldgenRandom::from_seed(decorator_seed));
-
+            random.set_feature_seed(population_seed, index as u64, step as u64);
             for collector_arc in tasks {
                 let mut collector = collector_arc
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                collector.generate_in_chunk(cache, block_registry, &mut random, world_seed);
+                collector.generate_in_chunk(cache, block_registry, random, world_seed);
             }
         }
     }

@@ -54,6 +54,7 @@ pub mod single_block_pillar;
 pub mod speleothem;
 pub mod spring_feature;
 pub mod stepped_column_cluster;
+pub mod template;
 pub mod tree;
 pub mod twisting_vines;
 pub mod underwater_magma;
@@ -64,7 +65,24 @@ pub mod waterlogged_vegetation_patch;
 pub mod weeping_vines;
 pub mod weighted_random_selector;
 
+use puffkin_data::BlockState;
 use puffkin_util::math::position::BlockPos;
+
+use crate::generation::proto_chunk::GenerationCache;
+
+/// Sets a block and creates its block entity, like vanilla's `WorldGenRegion.setBlock`.
+fn set_block_with_entity<T: GenerationCache>(
+    chunk: &mut T,
+    pos: BlockPos,
+    state: &'static BlockState,
+) {
+    chunk.set_block_state(&pos.0, state);
+    if let Some(chunk) = chunk.get_chunk_mut(pos.0.x >> 4, pos.0.z >> 4)
+        && chunk.get_block_state(&pos.0) == state.id
+    {
+        chunk.ensure_block_entity(pos, state);
+    }
+}
 
 /// A hash set of [`BlockPos`] that preserves `OpenJDK` `java.util.HashSet<BlockPos>` iteration order.
 #[derive(Clone, Debug)]

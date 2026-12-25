@@ -1,6 +1,9 @@
 use crate::population_seed_fn;
 
-use super::{RandomDeriver, RandomImpl, gaussian::GaussianGenerator, xoroshiro128::Xoroshiro};
+use super::{
+    RandomDeriver, RandomImpl, gaussian::GaussianGenerator, get_decorator_seed,
+    xoroshiro128::Xoroshiro,
+};
 
 /// A Xoroshiro source accessed through Java `WorldgenRandom` bit-source semantics.
 ///
@@ -20,6 +23,11 @@ impl WorldgenRandom {
             source: Xoroshiro::from_seed(seed),
             internal_next_gaussian: None,
         }
+    }
+
+    /// Java `setFeatureSeed`, which keeps an unused gaussian of the previous feature.
+    pub const fn set_feature_seed(&mut self, population_seed: u64, index: u64, step: u64) {
+        self.source = Xoroshiro::from_seed(get_decorator_seed(population_seed, index, step));
     }
 
     const fn next(&mut self, bits: u64) -> u64 {
@@ -89,7 +97,6 @@ impl RandomImpl for WorldgenRandom {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::random::get_decorator_seed;
 
     const SEED: u64 = 1_786_192_857_164_469_025;
 
@@ -101,6 +108,18 @@ mod tests {
         assert_eq!(chunk_87, 0xcdc9_553d_e86a_6171);
         assert_eq!(get_decorator_seed(chunk_86, 69, 9), 0x36e9_895d_da2d_0d56);
         assert_eq!(get_decorator_seed(chunk_87, 69, 9), 0xcdc9_553d_e86b_c146);
+    }
+
+    #[test]
+    fn unused_gaussian_outlives_the_feature() {
+        let mut random = WorldgenRandom::from_seed(SEED);
+        random.next_gaussian();
+        let unused = random.internal_next_gaussian;
+        assert!(unused.is_some());
+
+        random.set_feature_seed(0x36e9_895d_da2b_ad81, 69, 9);
+        assert_eq!(Some(random.next_gaussian()), unused);
+        assert_eq!(random.next_f32().to_bits(), 0x3db2_ba18);
     }
 
     #[test]

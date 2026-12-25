@@ -252,6 +252,16 @@ pub trait RandomImpl {
     }
 }
 
+impl RandomGenerator {
+    /// Java `WorldgenRandom.setFeatureSeed`. Only the source that decorates chunks has it.
+    pub const fn set_feature_seed(&mut self, population_seed: u64, index: u64, step: u64) {
+        match self {
+            Self::Worldgen(random) => random.set_feature_seed(population_seed, index, step),
+            _ => debug_assert!(false, "only decorating chunks uses feature seeds"),
+        }
+    }
+}
+
 impl RandomImpl for RandomGenerator {
     #[inline]
     fn next_splitter(&mut self) -> RandomDeriver {
