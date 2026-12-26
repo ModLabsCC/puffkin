@@ -1,6 +1,6 @@
 //! Generates small areas for the comparison with vanilla. The example `world_sweep` uses this too.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::error::Error;
 
 use puffkin_blocks::registry::default_registry;
@@ -15,6 +15,7 @@ use puffkin_world::chunk_system::{Cache, Chunk, StagedChunkEnum};
 use puffkin_world::generation::generator::WorldGenerator;
 use puffkin_world::generation::get_world_gen_with_settings;
 use puffkin_world::generation::proto_chunk::GenerationCache;
+use puffkin_world::tick::ScheduledTick;
 use puffkin_world::world::{BlockAccessor, ShapeUpdateLevel, WorldPortalExt};
 use puffkin_world::world_info::FlatLevelGeneratorPreset;
 
@@ -151,17 +152,78 @@ impl GeneratedArea {
     }
 }
 
-/// FNV-1a over the big-endian state ids of a chunk, with x in the inner loop, then z, then y.
-pub struct BlockHash(pub u64);
+/// The number of entries and the hash over their values, like the recorder counts them.
+fn count_and_hash(entries: impl Iterator<Item = Vec<i64>>) -> (i64, i64) {
+    entries.fold((0, 0), |(count, hash), values| {
+        let hash = values.into_iter().fold(hash, |hash: i64, value| {
+            hash.wrapping_mul(31).wrapping_add(value)
+        });
+        (count + 1, hash)
+    })
+}
 
-impl BlockHash {
+/// Vanilla `ProtoChunk.packOffsetCoordinates`.
+const fn packed_offset(pos: &BlockPos) -> i32 {
+    (pos.0.x & 15) | (pos.0.y & 15) << 4 | (pos.0.z & 15) << 8
+}
+
+/// What the recorder hashes of each tick. Vanilla only keeps the first one of a kind and position.
+fn tick_values<T: 'static>(
+    ticks: &[ScheduledTick<&'static T>],
+    name: impl Fn(&T) -> &str,
+) -> Vec<Vec<i64>> {
+    let mut scheduled = BTreeSet::new();
+    let mut values = Vec::new();
+    for tick in ticks {
+        let name = format!("minecraft:{}", name(tick.value));
+        let name_hash = name.bytes().fold(0i32, |hash, byte| {
+            hash.wrapping_mul(31).wrapping_add(byte.into())
+        });
+        let pos = tick.position.0;
+        if scheduled.insert((name, pos.x, pos.y, pos.z)) {
+            let priority = tick.priority as i32;
+            values.push(
+                [name_hash, pos.x, pos.y, pos.z, priority]
+                    .map(i64::from)
+                    .to_vec(),
+            );
+        }
+    }
+    values
+}
+
+/// The marks for post-processing of each section, then the block ticks and the fluid ticks.
+pub fn marks_and_ticks(chunk: &ProtoChunk) -> Vec<(i64, i64)> {
+    let marks = (0..i32::from(chunk.height()) / 16).map(|section| {
+        count_and_hash(
+            chunk
+                .post_processing
+                .iter()
+                .filter(|pos| (pos.0.y - i32::from(chunk.bottom_y())) / 16 == section)
+                .map(|pos| vec![packed_offset(pos).into()]),
+        )
+    });
+    let ticks = [
+        tick_values(&chunk.block_ticks, |block| block.name),
+        tick_values(&chunk.fluid_ticks, |fluid| fluid.name),
+    ];
+    marks
+        .chain(ticks.map(|ticks| count_and_hash(ticks.into_iter())))
+        .collect()
+}
+
+/// FNV-1a over the big-endian state ids of a chunk, with x in the inner loop, then z, then y, and
+/// over [`marks_and_ticks`].
+pub struct ChunkHash(pub u64);
+
+impl ChunkHash {
     pub const fn new() -> Self {
         Self(0xcbf2_9ce4_8422_2325)
     }
 
-    pub fn add(&mut self, state: u16) {
-        for byte in state.to_be_bytes() {
-            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
+    pub fn add(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01B3);
         }
     }
 }
