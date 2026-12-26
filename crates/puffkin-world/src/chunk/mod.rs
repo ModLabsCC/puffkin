@@ -871,6 +871,45 @@ impl ChunkSections {
         }
     }
 
+    /// Sets the biomes of single blocks by absolute Y and returns whether any changed. A chunk
+    /// that kept none per block starts from `resolve`, the biomes its blocks show now. The cells
+    /// stay the same, because the blocks of neighbor chunks depend on them.
+    pub fn set_block_biomes(
+        &self,
+        resolve: impl FnOnce() -> Box<[SectionBiomePalette]>,
+        biomes: impl IntoIterator<Item = (usize, i32, usize, u8)>,
+    ) -> bool {
+        let has_block_biomes = self
+            .block_biome_sections
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some();
+        // Resolving reads the biomes itself, so it must run before the write locks.
+        let resolved = (!has_block_biomes).then(resolve);
+        let mut block_biome_sections = self
+            .block_biome_sections
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(resolved) = resolved {
+            block_biome_sections.get_or_insert(resolved);
+        }
+        let Some(sections) = block_biome_sections.as_mut() else {
+            return false;
+        };
+
+        let mut changed = false;
+        for (x, y, z, biome) in biomes {
+            let Ok(relative_y) = usize::try_from(y - self.min_y) else {
+                continue;
+            };
+            if let Some(section) = sections.get_mut(relative_y / SectionBiomePalette::SIZE) {
+                let y = relative_y % SectionBiomePalette::SIZE;
+                changed |= section.set(x, y, z, biome) != biome;
+            }
+        }
+        changed
+    }
+
     /// The stored biome of one block, for chunks that keep one per block.
     #[must_use]
     pub fn get_block_biome(&self, relative_x: usize, y: i32, relative_z: usize) -> Option<u8> {
@@ -887,6 +926,13 @@ impl ChunkSections {
                     relative_z,
                 )
             })
+    }
+
+    /// The biome of one block, or of its cell in chunks that keep none per block.
+    #[must_use]
+    pub fn get_stored_biome(&self, relative_x: usize, y: i32, relative_z: usize) -> Option<u8> {
+        self.get_block_biome(relative_x & 15, y, relative_z & 15)
+            .or_else(|| self.get_rough_biome_absolute_y(relative_x, y, relative_z))
     }
 
     #[must_use]
@@ -1503,5 +1549,21 @@ mod tests {
             chunk.section.get_noise_biome_quart(-1, max_quart + 10, -1),
             Some(19)
         );
+    }
+
+    #[test]
+    fn biomes_of_blocks_change_without_their_cell() {
+        let section = super::ChunkData::empty(0, 0).section;
+        section.set_relative_biome(0, 0, 0, 7);
+        let y = section.min_y;
+        assert_eq!(section.get_stored_biome(0, y, 0), Some(7));
+
+        let resolve = || vec![super::SectionBiomePalette::Homogeneous(3); section.count];
+        let paint = || section.set_block_biomes(|| resolve().into(), [(0, y, 0, 19)]);
+        assert!(paint());
+        assert!(!paint());
+        assert_eq!(section.get_stored_biome(0, y, 0), Some(19));
+        assert_eq!(section.get_stored_biome(1, y, 0), Some(3));
+        assert_eq!(section.get_noise_biome(0, 0, 0, 0), Some(7));
     }
 }

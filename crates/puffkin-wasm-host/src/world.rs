@@ -2604,7 +2604,7 @@ impl puffkin::plugin::world::HostChunk for PluginHostState {
         Ok(data.upgrade().and_then(|chunk| {
             chunk
                 .section
-                .get_rough_biome_absolute_y(pos.x as usize, pos.y, pos.z as usize)
+                .get_stored_biome(pos.x as usize, pos.y, pos.z as usize)
         }))
     }
 
@@ -2616,7 +2616,7 @@ impl puffkin::plugin::world::HostChunk for PluginHostState {
         let chunk_data = loaded_chunk_data(self, &chunk)?;
         let id = chunk_data
             .section
-            .get_rough_biome_absolute_y(pos.x as usize, pos.y, pos.z as usize)
+            .get_stored_biome(pos.x as usize, pos.y, pos.z as usize)
             .unwrap_or(0);
         let biome =
             puffkin_data::biome::Biome::from_id(id).unwrap_or(&puffkin_data::biome::Biome::PLAINS);

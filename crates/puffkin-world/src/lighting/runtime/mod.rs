@@ -63,7 +63,9 @@ impl DynamicLightEngine {
         }
     }
 
-    fn queues_empty(&self) -> bool {
+    /// Whether the light of every queued position has been re-derived.
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
         self.nodes_to_check.is_empty()
             && self.block_decrease.is_empty()
             && self.block_increase.is_empty()
@@ -127,7 +129,7 @@ impl DynamicLightEngine {
     /// Vanilla `LightEngine.runLightUpdates`. One budgeted slice per tick so a sky
     /// refill into newly loaded chunks cannot dump the leftover onto the first `setBlock`.
     pub fn drain_queued(&self, level: &Arc<Level>) {
-        if !self.queues_empty() {
+        if !self.is_idle() {
             let mut seen = self
                 .propagate_lock
                 .lock()
