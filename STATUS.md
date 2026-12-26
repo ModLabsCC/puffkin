@@ -4,13 +4,12 @@
 
 ## Compatibility
 
-"Works" needs a real client or program that tried it. "Partly" means that known things are missing. "Untested" means that it is built, but only our own tests or bots have tried it.
+"Works" needs a real client or program that tried it. "Partly" means that Puffkin lacks known things. What an older game cannot show does not count: the server still has it. "Untested" means that it is built, but only our own tests or bots have tried it.
 
 | Group | What | State | Details |
 | :-- | :-- | :-- | :-- |
 | Games | Minecraft Java 26.4.1 | Works | The version Puffkin runs. |
-| Games | Minecraft Java 1.21.11 to 26.3 | Works | Built in. |
-| Games | Minecraft Java 1.7.2 to 1.21.10 | Partly | Only tried by bots. Some things are missing, such as maps in 1.7. |
+| Games | Minecraft Java 1.7.2 to 26.3 | Works | Built in. Newer blocks, items and mobs show up as similar ones, or not at all. |
 | Games | Minecraft Bedrock | Works | Built in. |
 | Mods | [Axiom](https://axiom.moulberry.com) | Works | Built in. |
 | Mods | [Simple Voice Chat 2.6](https://modrinth.com/plugin/simple-voice-chat) | Works | Built in. |
@@ -19,7 +18,7 @@
 | Plugins | Bukkit, Spigot and Paper plugins (.jar) | Partly | Parts of the API are missing. Some need Java 25. |
 | Plugins | Folia plugins | No | They need a Java server. |
 
-Not on the website: last tried with the real Java 1.21.11, 26.1.2 and 26.3, Bedrock, Axiom 6.2.1 and Simple Voice Chat 2.6. Version 2.7 of the voice chat does not work yet.
+Not on the website: last tried with the real Java 1.21.11, 26.1.2 and 26.3 (bots tried the versions before 1.21.11), Bedrock, Axiom 6.2.1 and Simple Voice Chat 2.6. Version 2.7 of the voice chat does not work yet.
 
 ## Memory
 
