@@ -345,6 +345,7 @@ impl EntityBase for PaintingEntity {
     }
 
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
+        super::write_block_pos(nbt, self.hanging_block(self.entity.pos.load()));
         let index = self.entity.data.load(Ordering::Relaxed) as u8;
         let direction = BlockDirection::from_index(index).unwrap_or(BlockDirection::South);
         nbt.put_byte("facing", facing_to_horizontal(direction) as i8);

@@ -66,10 +66,12 @@ fn kill_with_damage(
     true
 }
 
+use crate::entity::ai::brain::memory::codec::block_pos_to_tag;
 use crate::world::World;
 use puffkin_data::BlockDirection;
 use puffkin_data::block_properties::Axis;
 use puffkin_data::entity::EntityType;
+use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
@@ -114,6 +116,11 @@ pub fn hanging_block(
     height: u32,
 ) -> BlockPos {
     BlockPos::floored_v(position - hanging_offset(facing, width, height))
+}
+
+/// Vanilla `BlockAttachedEntity.addAdditionalSaveData`.
+fn write_block_pos(nbt: &mut NbtCompound, block: BlockPos) {
+    nbt.put("block_pos", block_pos_to_tag(block));
 }
 
 /// Moves a summoned or loaded hanging entity to its place in the block containing it, unless it
