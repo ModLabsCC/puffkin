@@ -34,6 +34,10 @@ git clean --quiet -ffdx --exclude=/assets/datapack
 
 cargo fmt --check
 
+# What puffcube.net/puffkin shows. First, because a table it cannot read should not cost an hour.
+python3 -m unittest discover -s ci
+python3 ci/status.py > /out/status.json
+
 # The puffkin-data build script only downloads the vanilla datapack when it runs and finds none,
 # so start over when the Minecraft version or the bundled tags change, or a download was cut short.
 datapack=$(git rev-parse HEAD:crates/puffkin-data/build.rs HEAD:assets/conventional_tags)

@@ -76,7 +76,7 @@ If you couldn't check part of a port against vanilla, say which part in the PR.
 
 ### Parity score
 
-Every new feature has to aim for a high parity score, and so does every change to existing gameplay. The score is the share of scenarios and vanilla code that match in [the parity report](tools/parity/README.md#the-parity-report). [PARITY.md](PARITY.md) has the current numbers.
+Every new feature has to aim for a high parity score, and so does every change to existing gameplay. The score is the share of scenarios and vanilla code that match in [the parity report](tools/parity/README.md#the-parity-report). [PARITY.md](PARITY.md) has the current numbers. The website shows them, together with [STATUS.md](STATUS.md). Update that one when a game version, mod or kind of plugin starts or stops working.
 
 1. **Before you write code,** look up the vanilla classes you port in the report. It lists the scenarios that run them.
 2. **Run those scenarios** with `tools/parity/soulshale.py` on the starting commit and on your change. `run --details` shows the first difference of each one, `repeat` compares two builds.

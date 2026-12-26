@@ -34,7 +34,7 @@ pipeline {
                     junit testResults: 'target/jenkins/junit.xml', allowEmptyResults: false
                 }
                 success {
-                    archiveArtifacts artifacts: 'target/jenkins/puffkin-X64-Linux,target/jenkins/puffkin-X64-Linux.sha256', fingerprint: true
+                    archiveArtifacts artifacts: 'target/jenkins/puffkin-X64-Linux,target/jenkins/puffkin-X64-Linux.sha256,target/jenkins/status.json', fingerprint: true
                 }
             }
         }
