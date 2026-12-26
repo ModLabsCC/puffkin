@@ -17,9 +17,9 @@ import org.jacoco.agent.rt.RT;
  *
  * <p>Each input line is {@code <scenario.json>\t<trace.json>\t<coverage.exec>} and is answered
  * with {@code @@done} or {@code @@failed <reason>}. A line that starts with an area of {@link
- * WorldSweep}, {@code <kind>:<seed>:<x>:<z>:<size>\t<folder>\t<coverage.exec>}, records generated
- * chunks instead. It has to be in this package because {@link ScenarioRecorder#record} is not
- * public.
+ * WorldSweep} or {@link OwnSweep}, {@code
+ * <kind>:<seed>:<x>:<z>:<size>\t<folder>\t<coverage.exec>}, records generated chunks instead. It
+ * has to be in this package because {@link ScenarioRecorder#record} is not public.
  */
 public final class CoverageRecorder {
   private CoverageRecorder() {}
@@ -40,7 +40,11 @@ public final class CoverageRecorder {
       try {
         coverage.reset();
         if (paths[0].matches("\\w+(:-?\\d+){4}")) {
-          WorldSweep.main(new String[] {paths[1], paths[0]});
+          if (OwnSweep.records(paths[0])) {
+            OwnSweep.record(Path.of(paths[1]), paths[0]);
+          } else {
+            WorldSweep.main(new String[] {paths[1], paths[0]});
+          }
         } else {
           Path scenario = Path.of(paths[0]);
           String trace =

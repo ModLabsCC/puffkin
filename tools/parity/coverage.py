@@ -126,7 +126,27 @@ BIOME_AREAS = {
     "windswept_hills": "overworld:8:83:37:4",
     "windswept_savanna": "overworld:7:-55:-19:4",
 }
-AREAS += [*STRUCTURE_AREAS.values(), *BIOME_AREAS.values()]
+# Superflat worlds with the settings of a preset, and normal worlds with a single biome.
+CUSTOM_AREAS = [
+    "flat:1:15:8:8",
+    "flat:1:-21:-110:8",
+    "flat_bottomless_pit:1:13:6:8",
+    "flat_classic_flat:1:0:0:4",
+    "flat_desert:1:13:6:8",
+    "flat_overworld:1:3:18:8",
+    "flat_overworld:1:17:17:4",
+    "flat_redstone_ready:1:0:0:4",
+    "flat_snowy_kingdom:1:13:6:8",
+    "flat_snowy_kingdom:1:-1:9:4",
+    "flat_the_void:1:-2:-2:4",
+    "flat_tunnelers_dream:1:-3:-45:8",
+    "flat_water_world:1:13:-25:8",
+    "flat_water_world:1:3:8:4",
+    "biome_plains:1:-12:-120:8",
+    "biome_desert:1:13:6:8",
+    "biome_lush_caves:1:0:0:4",
+]
+AREAS += [*STRUCTURE_AREAS.values(), *BIOME_AREAS.values(), *CUSTOM_AREAS]
 
 
 def log(text):
