@@ -1,0 +1,17 @@
+[package]
+name = "puffkin-wasm-link-player"
+version.workspace = true
+description = "Links the player, server and GameTest interfaces to Wasm plugins."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+puffkin-wasm-host.workspace = true
+wasmtime.workspace = true
+
+[lints]
+workspace = true

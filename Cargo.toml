@@ -37,6 +37,9 @@ members = [
     "crates/puffkin-test-support",
     "crates/puffkin-util",
     "crates/puffkin-wasm-host",
+    "crates/puffkin-wasm-link-events",
+    "crates/puffkin-wasm-link-player",
+    "crates/puffkin-wasm-link-world",
     "crates/puffkin-world",
     "tools/puffkin-codegen",
     "tools/puffkin-fuzzer",
@@ -305,6 +308,9 @@ puffkin-profiler = { path = "crates/puffkin-profiler", default-features = false 
 puffkin-test-support = { path = "crates/puffkin-test-support", default-features = false }
 puffkin-util = { path = "crates/puffkin-util", default-features = false }
 puffkin-wasm-host = { path = "crates/puffkin-wasm-host", default-features = false }
+puffkin-wasm-link-events = { path = "crates/puffkin-wasm-link-events", default-features = false }
+puffkin-wasm-link-player = { path = "crates/puffkin-wasm-link-player", default-features = false }
+puffkin-wasm-link-world = { path = "crates/puffkin-wasm-link-world", default-features = false }
 puffkin-world = { path = "crates/puffkin-world", default-features = false }
 puffkin-worldgen-math = { path = "crates/puffkin-worldgen-math", default-features = false }
 quote = { version = "1.0", default-features = false, features = ["proc-macro"] }

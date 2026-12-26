@@ -11,8 +11,14 @@ use puffkin_core::{
     PuffkinServer, SERVER_EXIT_CODE, data::VanillaData, plugin::loader::PluginLoader,
 };
 use puffkin_util::text::{TextComponent, color::NamedColor};
-use puffkin_wasm_host::WasmPluginLoader;
+use puffkin_wasm_host::{LinkFn, WasmPluginLoader};
 use tracing::{info, warn};
+
+const WASM_LINKS: &[LinkFn] = &[
+    puffkin_wasm_link_events::link,
+    puffkin_wasm_link_player::link,
+    puffkin_wasm_link_world::link,
+];
 
 #[allow(clippy::too_many_lines)]
 pub async fn run(options: DedicatedServerOptions) {
@@ -135,7 +141,7 @@ pub async fn run(options: DedicatedServerOptions) {
         }
     }
 
-    let wasm_loader = Arc::new(WasmPluginLoader::default());
+    let wasm_loader = Arc::new(WasmPluginLoader::new(WASM_LINKS));
     let native_wit_loader = Arc::new(wasm_loader.native_wit_loader());
     let bukkit_loader = Arc::new(BukkitPluginLoader::new(
         config.advanced.plugins.bukkit.clone(),
@@ -225,4 +231,54 @@ pub async fn run(options: DedicatedServerOptions) {
     );
 
     exit(SERVER_EXIT_CODE.load(Ordering::Acquire));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WASM_LINKS;
+    use wasmtime::{
+        Config, Engine,
+        component::{Component, Linker},
+    };
+    use wit_component::{ComponentEncoder, IndexType, StringEncoding, embed_component_metadata};
+    use wit_parser::{LiftLowerAbi, ManglingAndAbi, Resolve};
+
+    #[test]
+    fn links_every_function_of_the_plugin_wit() {
+        let mut resolve = Resolve::default();
+        let (package, _) = resolve
+            .push_dir(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../puffkin-plugin-wit/v0.2"
+            ))
+            .expect("plugin WIT");
+        let world = resolve
+            .select_world(&[package], Some("plugin"))
+            .expect("plugin world");
+        let mut module = wit_component::dummy_module(
+            &resolve,
+            world,
+            ManglingAndAbi::Legacy(LiftLowerAbi::Sync),
+            IndexType::I32,
+        );
+        embed_component_metadata(&mut module, &resolve, world, StringEncoding::UTF8, false)
+            .expect("metadata");
+        let component = ComponentEncoder::default()
+            .module(&module)
+            .and_then(ComponentEncoder::encode)
+            .expect("component that imports everything");
+
+        let mut config = Config::new();
+        config.wasm_component_model_async(true);
+        let engine = Engine::new(&config).expect("engine");
+        let component = Component::new(&engine, component).expect("valid component");
+        let mut linker = Linker::new(&engine);
+        puffkin_wasm_host::link(&mut linker).expect("host links");
+        for link in WASM_LINKS {
+            link(&mut linker).expect("no function is linked twice");
+        }
+        linker
+            .instantiate_pre(&component)
+            .expect("every function is linked");
+    }
 }

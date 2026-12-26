@@ -1,0 +1,17 @@
+[package]
+name = "puffkin-wasm-link-events"
+version.workspace = true
+description = "Links the event interface to Wasm plugins."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+puffkin-wasm-host.workspace = true
+wasmtime.workspace = true
+
+[lints]
+workspace = true

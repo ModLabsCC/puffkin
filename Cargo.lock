@@ -3187,12 +3187,18 @@ dependencies = [
  "puffkin-profiler",
  "puffkin-util",
  "puffkin-wasm-host",
+ "puffkin-wasm-link-events",
+ "puffkin-wasm-link-player",
+ "puffkin-wasm-link-world",
  "puffkin-world",
  "rayon",
  "rustls",
  "tempfile",
  "tokio",
  "tracing",
+ "wasmtime",
+ "wit-component 0.264.0",
+ "wit-parser 0.264.0",
  "zip",
 ]
 
@@ -3916,6 +3922,30 @@ dependencies = [
  "wasmtime",
  "wasmtime-wasi",
  "wasmtime-wasi-http",
+]
+
+[[package]]
+name = "puffkin-wasm-link-events"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "puffkin-wasm-host",
+ "wasmtime",
+]
+
+[[package]]
+name = "puffkin-wasm-link-player"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "puffkin-wasm-host",
+ "wasmtime",
+]
+
+[[package]]
+name = "puffkin-wasm-link-world"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "puffkin-wasm-host",
+ "wasmtime",
 ]
 
 [[package]]
@@ -6680,6 +6710,7 @@ dependencies = [
  "wasm-encoder 0.264.0",
  "wasm-metadata 0.264.0",
  "wasmparser 0.264.0",
+ "wat",
  "wit-parser 0.264.0",
 ]
 

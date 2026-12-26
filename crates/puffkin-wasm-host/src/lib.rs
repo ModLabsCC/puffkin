@@ -110,20 +110,22 @@ impl CorePlugin for WasmPluginHandle {
 }
 
 pub struct WasmPluginLoader {
+    links: &'static [LinkFn],
     legacy_sync_reentry: LegacySyncReentry,
     task_scheduler: Arc<TaskScheduler>,
 }
 
-impl Default for WasmPluginLoader {
-    fn default() -> Self {
+impl WasmPluginLoader {
+    /// Creates a loader. `links` are those of all `puffkin-wasm-link-*` crates.
+    #[must_use]
+    pub fn new(links: &'static [LinkFn]) -> Self {
         Self {
+            links,
             legacy_sync_reentry: LegacySyncReentry::new(),
             task_scheduler: Arc::new(TaskScheduler::new()),
         }
     }
-}
 
-impl WasmPluginLoader {
     /// Creates a [`NativeWitPluginLoader`] sharing the same cross-plugin reentry policy.
     #[must_use]
     pub fn native_wit_loader(&self) -> NativeWitPluginLoader {
@@ -228,6 +230,7 @@ impl WasmPluginLoader {
             let spawner = Arc::new(TokioSpawner::new(tokio::runtime::Handle::current()));
             let runtime = PluginRuntime::new(
                 path,
+                self.links,
                 self.legacy_sync_reentry.clone(),
                 Arc::clone(&self.task_scheduler),
                 spawner,
@@ -1092,10 +1095,70 @@ impl puffkin::plugin::game_events::Host for PluginHostState {}
 impl puffkin::plugin::potions::Host for PluginHostState {}
 impl puffkin::plugin::entity_statuses::Host for PluginHostState {}
 
-pub fn add_to_linker(linker: &mut Linker<PluginHostState>) -> wasmtime::Result<()> {
-    bindings::Plugin::add_to_linker::<_, HasSelf<_>>(linker, |state: &mut PluginHostState| state)?;
-    Ok(())
+/// Adds host functions to the linker of Wasm plugins.
+///
+/// Wasmtime has glue for each of the roughly 2000 functions, and rustc compiles all glue of a crate
+/// on one core. The largest interfaces are therefore linked by crates of their own,
+/// `puffkin-wasm-link-*`, which compile at the same time as this one.
+pub type LinkFn = fn(&mut Linker<PluginHostState>) -> wasmtime::Result<()>;
+
+/// Defines a [`LinkFn`] called `link` for interfaces of the plugin WIT.
+#[macro_export]
+macro_rules! link_interfaces {
+    ($($interface:ident),+ $(,)?) => {
+        pub fn link(
+            linker: &mut ::wasmtime::component::Linker<$crate::state::PluginHostState>,
+        ) -> ::wasmtime::Result<()> {
+            $($crate::puffkin::plugin::$interface::add_to_linker::<
+                _,
+                ::wasmtime::component::HasSelf<_>,
+            >(linker, |state: &mut $crate::state::PluginHostState| state)?;)+
+            Ok(())
+        }
+    };
 }
+
+link_interfaces!(
+    advancement,
+    attributes,
+    bedrock_packets,
+    biomes,
+    boss_bar,
+    command,
+    common,
+    context,
+    damage_types,
+    data_components,
+    datapack,
+    display,
+    enchantments,
+    entity,
+    entity_statuses,
+    entity_types,
+    forms,
+    game_events,
+    game_rules,
+    gui,
+    i18n,
+    inventory,
+    ipc,
+    item_stack,
+    java_dialogs,
+    java_packets,
+    logging,
+    particles,
+    permission,
+    potions,
+    recipe,
+    scheduler,
+    scoreboard,
+    screens,
+    sounds,
+    statistics,
+    status_effect,
+    text,
+    uuid,
+);
 
 pub fn prepare_plugin(
     instance_pre: &InstancePre<PluginHostState>,
@@ -1273,7 +1336,7 @@ mod tests {
         let non_wit_lib = dir.path().join(format!("legacy.{native_ext}"));
         std::fs::write(&non_wit_lib, b"not an elf/pe/macho library").expect("write dummy lib");
 
-        let wasm_loader = WasmPluginLoader::default();
+        let wasm_loader = WasmPluginLoader::new(&[]);
         let native_wit_loader = wasm_loader.native_wit_loader();
 
         assert!(wasm_loader.can_load(&wasm_path));
