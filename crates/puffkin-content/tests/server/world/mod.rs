@@ -1,3 +1,4 @@
+mod bulk_edit;
 mod end;
 mod entities;
 mod explosion;

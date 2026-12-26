@@ -8,7 +8,7 @@ use puffkin_data::entity::EntityType;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::{self, Taggable};
-use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, translation};
+use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId, translation};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::GameMode;
 use puffkin_util::math::boundingbox::BoundingBox;
@@ -17,8 +17,8 @@ use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
 
 use crate::block::entities::{
-    block_entity_from_nbt, command_block::CommandBlockEntity, mob_spawner::MobSpawnerBlockEntity,
-    trial_spawner::TrialSpawnerBlockEntity,
+    BlockEntity, block_entity_from_nbt, command_block::CommandBlockEntity,
+    mob_spawner::MobSpawnerBlockEntity, trial_spawner::TrialSpawnerBlockEntity,
 };
 use crate::block::registry::BlockRegistry;
 use crate::block::{BlockIsReplacing, BlockPlaceContext};
@@ -367,48 +367,7 @@ impl BlockRegistry {
             BlockState::to_be_network_id(new_state) as i32,
         );
 
-        if !held_stack.is_empty() && placed_block.has_block_entity() {
-            let data = held_stack.get_data_component::<BlockEntityDataImpl>();
-            if let Some(block_entity_data) = data
-                && let Some(existing_be) = world.get_block_entity(&final_block_pos)
-            {
-                let expected_id = existing_be
-                    .resource_location()
-                    .strip_prefix("minecraft:")
-                    .unwrap_or(existing_be.resource_location());
-                let id_matches = block_entity_data
-                    .nbt
-                    .get_string("id")
-                    .is_none_or(|id| id.strip_prefix("minecraft:").unwrap_or(id) == expected_id);
-                if id_matches
-                    && ((!matches!(
-                        existing_be.resource_location(),
-                        CommandBlockEntity::ID
-                            | MobSpawnerBlockEntity::ID
-                            | TrialSpawnerBlockEntity::ID
-                    ) && !placed_block.has_tag(&tag::Block::MINECRAFT_ALL_SIGNS))
-                        || player.can_use_game_master_blocks())
-                {
-                    let mut nbt = NbtCompound::new();
-                    existing_be.write_internal(&mut nbt);
-                    for (k, v) in &block_entity_data.nbt.child_tags {
-                        if !matches!(k.as_ref(), "x" | "y" | "z" | "id") {
-                            nbt.child_tags.insert(k.clone(), v.clone());
-                        }
-                    }
-                    if let Some(reloaded) = block_entity_from_nbt(&nbt) {
-                        world.add_block_entity(reloaded);
-                    }
-                }
-            }
-            if let Some(block_entity) = world.get_block_entity(&final_block_pos) {
-                block_entity.apply_item_components(held_stack);
-                if let Some(command) = block_entity.as_any().downcast_ref::<CommandBlockEntity>() {
-                    command_block::set_placed_by(&world, placed_block, command, data.is_some());
-                }
-                block_entity.set_changed(&world);
-            }
-        }
+        apply_item_block_entity_data(&world, player, placed_block, &final_block_pos, held_stack);
 
         self.player_placed(
             &world,
@@ -433,6 +392,79 @@ impl BlockRegistry {
         );
         Ok(Some((final_block_pos, new_state)))
     }
+}
+
+/// Hands the data of a placed item to the block entity it created. Vanilla
+/// `BlockItem.updateCustomBlockEntityTag` and `BlockEntity.applyComponentsFromItemStack`.
+pub fn apply_item_block_entity_data(
+    world: &Arc<World>,
+    player: &Player,
+    placed_block: &Block,
+    position: &BlockPos,
+    held_stack: &ItemStack,
+) {
+    if held_stack.is_empty() || !placed_block.has_block_entity() {
+        return;
+    }
+    let data = held_stack.get_data_component::<BlockEntityDataImpl>();
+    if let Some(block_entity_data) = data
+        && let Some(existing_be) = world.get_block_entity(position)
+    {
+        let expected_id = existing_be
+            .resource_location()
+            .strip_prefix("minecraft:")
+            .unwrap_or(existing_be.resource_location());
+        let id_matches = block_entity_data
+            .nbt
+            .get_string("id")
+            .is_none_or(|id| id.strip_prefix("minecraft:").unwrap_or(id) == expected_id);
+        if id_matches
+            && (!only_op_can_set_nbt(placed_block, existing_be.as_ref())
+                || player.can_use_game_master_blocks())
+        {
+            let mut nbt = NbtCompound::new();
+            existing_be.write_internal(&mut nbt);
+            for (k, v) in &block_entity_data.nbt.child_tags {
+                if !matches!(k.as_ref(), "x" | "y" | "z" | "id") {
+                    nbt.child_tags.insert(k.clone(), v.clone());
+                }
+            }
+            if let Some(reloaded) = block_entity_from_nbt(&nbt) {
+                world.add_block_entity(reloaded);
+            }
+        }
+    }
+    if let Some(block_entity) = world.get_block_entity(position) {
+        block_entity.apply_item_components(held_stack);
+        if let Some(command) = block_entity.as_any().downcast_ref::<CommandBlockEntity>() {
+            command_block::set_placed_by(world, placed_block, command, data.is_some());
+        }
+        block_entity.set_changed(world);
+    }
+}
+
+/// Vanilla `GameMasterBlock`, which only operators can place, break and change.
+// TODO: Extractor game_master flag, replace this list
+#[must_use]
+pub const fn is_game_master_block(block: &Block) -> bool {
+    matches!(
+        block.id,
+        BlockId::COMMAND_BLOCK
+            | BlockId::CHAIN_COMMAND_BLOCK
+            | BlockId::REPEATING_COMMAND_BLOCK
+            | BlockId::STRUCTURE_BLOCK
+            | BlockId::JIGSAW
+            | BlockId::TEST_BLOCK
+            | BlockId::TEST_INSTANCE_BLOCK
+    )
+}
+
+/// Vanilla `BlockEntityType.OP_ONLY_CUSTOM_DATA`.
+fn only_op_can_set_nbt(block: &Block, block_entity: &dyn BlockEntity) -> bool {
+    matches!(
+        block_entity.resource_location(),
+        CommandBlockEntity::ID | MobSpawnerBlockEntity::ID | TrialSpawnerBlockEntity::ID
+    ) || block.has_tag(&tag::Block::MINECRAFT_ALL_SIGNS)
 }
 
 #[cfg(test)]

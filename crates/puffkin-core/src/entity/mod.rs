@@ -839,6 +839,12 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         self.get_entity().is_sneaking()
     }
 
+    /// Whether blocks react to this entity's steps. Only players can turn that off.
+    fn disturbs_blocks(&self) -> bool {
+        self.get_player()
+            .is_none_or(|player| !player.is_ignoring_block_triggers())
+    }
+
     fn dampens_vibrations(&self) -> bool {
         false
     }

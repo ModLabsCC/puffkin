@@ -203,6 +203,7 @@ use time::LevelTime;
 pub mod block_placer;
 pub mod border;
 pub mod bossbar;
+pub mod bulk_edit;
 pub use bossbar::custom_bossbar;
 pub mod end;
 pub use end::{dragon_fight, end_podium};
@@ -8102,8 +8103,6 @@ impl World {
             .flatten()
     }
 
-    /// Everything `set_block_state` does after the chunk write: callbacks, neighbour updates,
-    /// client sync, POI and lighting.
     fn update_poi(
         &self,
         position: &BlockPos,
@@ -8127,6 +8126,8 @@ impl World {
         }
     }
 
+    /// Everything `set_block_state` does after the chunk write: callbacks, neighbour updates,
+    /// client sync, POI and lighting.
     pub fn on_block_state_set(
         self: &Arc<Self>,
         position: &BlockPos,

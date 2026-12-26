@@ -249,7 +249,7 @@ fn write_entry(
 }
 
 /// One paletted container: bits per entry, palette, then the packed longs without a length.
-fn write_palette<V: Copy + Into<VarInt>>(
+pub fn write_palette<V: Copy + Into<VarInt>>(
     buf: &mut Vec<u8>,
     network: NetworkSerialization<V>,
 ) -> Result<(), WritingError> {
