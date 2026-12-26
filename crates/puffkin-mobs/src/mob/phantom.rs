@@ -27,11 +27,10 @@ use puffkin_core::entity::{
     Entity, EntityBase,
     mob::{
         Mob, MobEntity,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
 };
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
-use puffkin_core::world::World;
 
 /// Vanilla `Phantom.TICKS_PER_FLAP`, `Mth.ceil(24.166098F)`.
 const TICKS_PER_FLAP: i32 = 25;
@@ -196,7 +195,7 @@ impl Mob for PhantomEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
@@ -207,7 +206,7 @@ impl Mob for PhantomEntity {
                 .up_height(ANCHOR_SPAWN_HEIGHT),
         ));
         self.set_phantom_size(0);
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn mob_write_nbt(&self, nbt: &mut NbtCompound) {

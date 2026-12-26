@@ -1,3 +1,4 @@
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{
     Arc, Weak,
     atomic::{AtomicU8, Ordering},
@@ -25,7 +26,6 @@ use puffkin_core::entity::{
     player::Player,
     shearable::{Shearable, shear_by_player},
 };
-use puffkin_core::world::World;
 use puffkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
 
 use puffkin_data::chunk::Biome;
@@ -374,13 +374,13 @@ impl Mob for SheepEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let biome = world.get_biome(&self.get_entity().block_pos.load());
-        self.set_color(Self::get_random_sheep_color(biome, world.random()).id());
-        self.finalize_spawn_super(group_data)
+        let biome = level.get_biome(&self.get_entity().block_pos.load());
+        self.set_color(Self::get_random_sheep_color(biome, level.random()).id());
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {

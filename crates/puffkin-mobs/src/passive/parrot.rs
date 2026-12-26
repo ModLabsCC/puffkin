@@ -1,5 +1,6 @@
 mod shoulder;
 use puffkin_core::entity::common::parrot;
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{Arc, Weak, atomic::Ordering};
 
 use crossbeam::atomic::AtomicCell;
@@ -234,12 +235,12 @@ impl Mob for ParrotEntity {
     }
     fn finalize_spawn(
         &self,
-        world: &Arc<puffkin_core::world::World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group: Option<puffkin_core::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<puffkin_core::entity::mob::spawn::SpawnGroupData> {
-        self.set_variant(ParrotVariant::ALL[world.random().next_index(ParrotVariant::ALL.len())]);
-        self.default_finalize_spawn(world, group)
+        self.set_variant(ParrotVariant::ALL[level.random().next_index(ParrotVariant::ALL.len())]);
+        self.finalize_spawn_super(level, group)
     }
     fn mob_set_variant_name(&self, name: &str) {
         if let Some(v) = ParrotVariant::from_name(name.strip_prefix("minecraft:").unwrap_or(name)) {

@@ -13,7 +13,7 @@ use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::{
     HeightMap,
     math::{position::BlockPos, vector3::Vector3, wrap_degrees},
-    random::{RandomGenerator, RandomImpl},
+    random::{RandomGenerator, RandomImpl, RandomSource},
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -45,7 +45,7 @@ pub trait BlockPlacer {
     fn max_y(&self) -> i32;
     fn sea_level(&self) -> i32;
     /// Vanilla `WorldGenLevel.getRandom`, which is not the random source of a structure.
-    fn level_random(&mut self) -> &mut RandomGenerator;
+    fn level_random(&self) -> &RandomSource;
     fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: &'static Fluid, delay: i32);
     fn place_feature(
         &mut self,
@@ -88,12 +88,8 @@ impl<T: GenerationCache> BlockPlacer for RegionPlacer<'_, T> {
     }
 
     fn add_entity(&mut self, nbt: NbtCompound, finalize: bool) {
-        let chunk = self.chunk.get_center_chunk_mut();
-        if finalize {
-            chunk.add_structure_entity(nbt);
-        } else {
-            chunk.add_template_entity(nbt, finalize);
-        }
+        self.chunk
+            .add_structure_entity(self.block_registry, nbt, finalize);
     }
 
     fn get_height(&self, heightmap: HeightMap, x: i32, z: i32) -> i32 {
@@ -120,7 +116,7 @@ impl<T: GenerationCache> BlockPlacer for RegionPlacer<'_, T> {
         self.chunk.get_sea_level()
     }
 
-    fn level_random(&mut self) -> &mut RandomGenerator {
+    fn level_random(&self) -> &RandomSource {
         self.chunk.level_random()
     }
 
@@ -312,12 +308,14 @@ impl StructureTemplate {
                     NbtTag::IntArray(vec![block_pos.x, block_pos.y, block_pos.z]),
                 );
             }
-            if let Some([yaw, pitch]) = nbt.get_list("Rotation") {
-                let yaw = yaw.extract_float().unwrap_or_default();
-                let pitch = pitch.extract_float().unwrap_or_default();
-                let yaw = transform_yaw(yaw, settings.mirror, settings.rotation);
-                nbt.put_list("Rotation", vec![yaw.into(), pitch.into()]);
-            }
+            let [yaw, pitch] = match nbt.get_list("Rotation") {
+                Some([yaw, pitch]) => {
+                    [yaw, pitch].map(|angle| angle.extract_float().unwrap_or_default())
+                }
+                _ => [0.0; 2],
+            };
+            let yaw = transform_yaw(yaw, settings.mirror, settings.rotation);
+            nbt.put_list("Rotation", vec![yaw.into(), pitch.into()]);
             level.add_entity(nbt, settings.finalize_entities);
         }
     }

@@ -28,12 +28,11 @@ use puffkin_core::entity::custom_sound::CustomSound;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::mob::conversion::{ConversionParams, convert_to};
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::passive::villager_data::VillagerData;
 use puffkin_core::entity::player::Player;
 use puffkin_core::entity::player::advancement::trigger::AdvancementTrigger;
 use puffkin_core::entity::{Entity, EntityBase};
-use puffkin_core::world::World;
 
 /// Every equipment slot, in drop order.
 const EQUIPMENT_SLOTS: [EquipmentSlot; 8] = [
@@ -137,11 +136,11 @@ impl ZombieVillagerEntity {
         );
     }
 
-    fn finalize_villager_type(&self, world: &World) {
+    fn finalize_villager_type(&self, level: &dyn SpawnRuleLevel) {
         if self.get_villager_data_finalized() {
             return;
         }
-        let biome = world.get_biome(&self.get_entity().block_pos.load());
+        let biome = level.get_biome(&self.get_entity().block_pos.load());
         let data = self.get_villager_data();
         self.set_villager_data(VillagerData::new(
             villager_type_for_biome(biome.registry_id),
@@ -414,13 +413,13 @@ impl Mob for ZombieVillagerEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        self.finalize_villager_type(world);
+        self.finalize_villager_type(level);
         self.mob_entity
-            .finalize_zombie_spawn(self, world, reason, group_data)
+            .finalize_zombie_spawn(self, level, reason, group_data)
     }
 
     fn do_hurt_target(&self, target: &dyn EntityBase) -> bool {

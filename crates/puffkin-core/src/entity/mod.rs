@@ -7633,7 +7633,8 @@ impl Entity {
             angle.unwrap_or(0.0)
         });
         if yaw.is_finite() && pitch.is_finite() {
-            self.set_rotation(yaw, pitch);
+            // Vanilla keeps the turns of the head and body.
+            self.set_rotation(yaw % 360.0, pitch);
             // TODO: use `puffkin_util::math::pack_degrees`.
             let yaw_byte = (yaw * 256.0 / 360.0).rem_euclid(256.0) as u8;
             let pitch_byte = (pitch * 256.0 / 360.0).rem_euclid(256.0) as u8;
@@ -8027,6 +8028,20 @@ mod tests {
             "minecraft:chest_boat"
         );
         assert_eq!(entity_type_to_bedrock_identifier(&EntityType::COW), "cow");
+    }
+
+    #[tokio::test]
+    async fn a_loaded_yaw_loses_its_full_turns() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = crate::test_support::world(&folder);
+        let cat = Entity::new(world.clone(), Vector3::default(), &EntityType::CAT);
+        let mut nbt = NbtCompound::new();
+        nbt.put_list("Rotation", vec![427.5f32.into(), 0.0f32.into()]);
+        cat.read_placement_nbt(&nbt);
+        assert_eq!(cat.yaw.load(), 67.5);
+        assert_eq!(cat.head_yaw.load(), 427.5);
+        world.level.shutdown().await;
+        Ok(())
     }
 
     #[tokio::test]

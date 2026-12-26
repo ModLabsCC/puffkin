@@ -4,7 +4,11 @@ use std::sync::{
 };
 
 use super::abstract_fish::AbstractFish;
-use crate::entity::{EntityBase, mob::spawn::SpawnGroupData, weak_slot::WeakSlot};
+use crate::entity::{
+    EntityBase,
+    mob::spawn::{SpawnGroupData, SpawnRuleLevel},
+    weak_slot::WeakSlot,
+};
 
 pub const SCHOOL_SEARCH_RANGE: f64 = 8.0;
 const LEADER_DISTANCE_SQR: f64 = 121.0;
@@ -143,8 +147,12 @@ pub trait AbstractSchoolingFish: AbstractFish {
         }
     }
 
-    fn finalize_school_spawn(&self, group: Option<SpawnGroupData>) -> Option<SpawnGroupData> {
-        self.get_mob_entity().finalize_spawn_base();
+    fn finalize_school_spawn(
+        &self,
+        level: &dyn SpawnRuleLevel,
+        group: Option<SpawnGroupData>,
+    ) -> Option<SpawnGroupData> {
+        self.get_mob_entity().finalize_spawn_base(level);
         if let Some(SpawnGroupData::School(leader) | SpawnGroupData::TropicalFish { leader, .. }) =
             &group
         {

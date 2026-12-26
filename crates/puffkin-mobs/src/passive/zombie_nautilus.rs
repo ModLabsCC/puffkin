@@ -28,23 +28,20 @@ use crate::passive::nautilus::{
     travel_in_water_abstract_nautilus,
 };
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
-use puffkin_core::{
-    entity::{
-        Entity, EntityBase,
-        ageable::{AgeableData, AgeableMob},
-        ai::brain::{Brain, memory::PackedMemories},
-        custom_sound::CustomSound,
-        mob::{
-            Mob, MobEntity,
-            spawn::{EntitySpawnReason, SpawnGroupData},
-        },
-        passive::{
-            animal::Animal,
-            tamable::{TamableAnimal, TamableData},
-        },
-        player::Player,
+use puffkin_core::entity::{
+    Entity, EntityBase,
+    ageable::{AgeableData, AgeableMob},
+    ai::brain::{Brain, memory::PackedMemories},
+    custom_sound::CustomSound,
+    mob::{
+        Mob, MobEntity,
+        spawn::{EntitySpawnReason, SpawnGroupData},
     },
-    world::World,
+    passive::{
+        animal::Animal,
+        tamable::{TamableAnimal, TamableData},
+    },
+    player::Player,
 };
 
 pub struct ZombieNautilusEntity {
@@ -319,16 +316,16 @@ impl Mob for ZombieNautilusEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let biome = world.get_biome(&self.get_entity().block_pos.load());
+        let biome = level.get_biome(&self.get_entity().block_pos.load());
         // Vanilla `VariantUtils.selectVariantToSpawn` also draws when only one variant matches.
-        world.random().skip(1);
+        level.random().skip(1);
         self.set_variant(ZombieNautilusVariant::select_for_biome(biome.registry_id));
-        ai::init_memories(self);
-        self.finalize_spawn_super(group_data)
+        ai::init_memories(self, level.random());
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn mob_set_variant_name(&self, name: &str) {

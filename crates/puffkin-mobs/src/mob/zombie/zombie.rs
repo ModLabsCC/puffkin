@@ -1,9 +1,8 @@
 use crate::mob::zombie::ZombieEntityBase;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::{Entity, EntityBase};
-use puffkin_core::world::World;
 use puffkin_data::BlockState;
 use puffkin_data::entity::EntityType;
 use puffkin_data::item_stack::ItemStack;
@@ -47,12 +46,12 @@ impl Mob for ZombieEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.entity
-            .finalize_zombie_spawn(self, world, reason, group_data)
+            .finalize_zombie_spawn(self, level, reason, group_data)
     }
 
     fn do_hurt_target(&self, target: &dyn EntityBase) -> bool {

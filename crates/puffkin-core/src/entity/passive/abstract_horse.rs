@@ -45,12 +45,11 @@ use crate::entity::living::prevents_equipment_drop;
 use crate::entity::mob::Mob;
 use crate::entity::mob::equipment::EquipmentSlotContainer;
 use crate::entity::mob::equipment::equip_on_target;
-use crate::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use crate::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use crate::entity::passive::animal::Animal;
 use crate::entity::player::Player;
 use crate::entity::r#type::from_type;
 use crate::entity::{Entity, EntityBase};
-use crate::world::World;
 
 pub const FLAG_TAME: i8 = 2;
 pub const FLAG_BRED: i8 = 8;
@@ -211,20 +210,19 @@ pub trait AbstractHorse: Animal + AgeableMob {
         self.play_entity_sound(Sound::EntityHorseJump, JUMP_SOUND_VOLUME, 1.0);
     }
 
-    /// Vanilla draws these from the world's random.
-    fn randomize_attributes(&self) {}
+    fn randomize_attributes(&self, _random: &RandomSource) {}
 
     /// Re-pins a size override after growing up; the age size itself comes from data.
     fn refresh_age_dimensions(&self) {}
 
     fn finalize_horse_spawn(
         &self,
-        _world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        self.randomize_attributes();
-        self.finalize_spawn_super(group_data)
+        self.randomize_attributes(level.random());
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn bedrock_variant_data(&self) -> SyncedActorDataList {
@@ -1386,12 +1384,12 @@ macro_rules! abstract_horse_mob_hooks {
 
         fn finalize_spawn(
             &self,
-            world: &std::sync::Arc<$crate::world::World>,
+            level: &dyn $crate::entity::mob::spawn::SpawnRuleLevel,
             reason: $crate::entity::mob::spawn::EntitySpawnReason,
             group_data: Option<$crate::entity::mob::spawn::SpawnGroupData>,
         ) -> Option<$crate::entity::mob::spawn::SpawnGroupData> {
             $crate::entity::passive::abstract_horse::AbstractHorse::finalize_horse_spawn(
-                self, world, reason, group_data,
+                self, level, reason, group_data,
             )
         }
 

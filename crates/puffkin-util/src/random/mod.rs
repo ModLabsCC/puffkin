@@ -393,7 +393,7 @@ impl RandomDeriverImpl for RandomDeriver {
     fn split_pos(&self, x: i32, y: i32, z: i32) -> RandomGenerator {
         match self {
             Self::Xoroshiro(s) => RandomGenerator::Xoroshiro(s.split_pos(x, y, z)),
-            Self::Legacy(s) => s.split_pos(x, y, z),
+            Self::Legacy(s) => RandomGenerator::Legacy(s.split_pos(x, y, z)),
         }
     }
 }

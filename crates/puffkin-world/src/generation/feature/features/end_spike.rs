@@ -96,7 +96,7 @@ impl EndSpikeFeature {
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
-        _block_registry: &dyn WorldPortalExt,
+        block_registry: &dyn WorldPortalExt,
         _min_y: i8,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
@@ -129,7 +129,7 @@ impl EndSpikeFeature {
                 vec![(random.next_f32() * 360.0).into(), 0f32.into()],
             );
             crystal.put_bool("Invulnerable", self.crystal_invulnerable);
-            chunk.get_center_chunk_mut().add_structure_entity(crystal);
+            chunk.add_structure_entity(block_registry, crystal, false);
         }
 
         true

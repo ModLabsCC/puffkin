@@ -71,7 +71,7 @@ impl Xoroshiro {
     ///
     /// # Returns
     /// A new `Xoroshiro` instance.
-    const fn new(lo: u64, hi: u64) -> Self {
+    pub(super) const fn new(lo: u64, hi: u64) -> Self {
         let (lo, hi) = if (lo | hi) == 0 {
             (0x9E3779B97F4A7C15, 0x6A09E667F3BCC909)
         } else {
@@ -82,6 +82,11 @@ impl Xoroshiro {
             hi,
             internal_next_gaussian: None,
         }
+    }
+
+    /// The two words that [`Self::new`] makes the same generator from.
+    pub(super) const fn state(&self) -> (u64, u64) {
+        (self.lo, self.hi)
     }
 
     /// Mixes a 64-bit seed into two 64-bit state words.

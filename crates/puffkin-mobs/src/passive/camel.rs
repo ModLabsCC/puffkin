@@ -26,7 +26,7 @@ use puffkin_core::entity::{
     mob::{
         Mob, MobEntity,
         equipment::equip_on_target,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     passive::{
         abstract_horse::{
@@ -37,7 +37,6 @@ use puffkin_core::entity::{
     },
     player::Player,
 };
-use puffkin_core::world::World;
 use puffkin_data::entity::EntityPose;
 use puffkin_util::math::vector3::Vector3;
 
@@ -325,13 +324,13 @@ puffkin_core::impl_abstract_horse!(
 
         fn finalize_horse_spawn(
             &self,
-            world: &Arc<World>,
+            level: &dyn SpawnRuleLevel,
             _reason: EntitySpawnReason,
             group_data: Option<SpawnGroupData>,
         ) -> Option<SpawnGroupData> {
-            self.reset_last_pose_change_tick_to_full_stand(world.get_world_age());
-            self.randomize_attributes();
-            self.finalize_spawn_super(group_data)
+            self.reset_last_pose_change_tick_to_full_stand(level.world().get_world_age());
+            self.randomize_attributes(level.random());
+            self.finalize_spawn_super(level, group_data)
         }
 
         fn subclass_ai_step(&self) {

@@ -33,7 +33,7 @@ use puffkin_core::entity::ageable::{AgeableData, AgeableMob};
 use puffkin_core::entity::ai::brain::Brain;
 use puffkin_core::entity::ai::brain::memory::PackedMemories;
 use puffkin_core::entity::mob::conversion::{ConversionParams, convert_to};
-use puffkin_core::entity::mob::spawn::EntitySpawnReason;
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnRuleLevel};
 use puffkin_core::entity::player::Player;
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -507,15 +507,11 @@ impl VillagerEntity {
             .set_synced_data(tracked_data::villager::VILLAGER_DATA_FINALIZED, finalized);
     }
 
-    pub fn finalize_villager_type(&self, world: &World, pos: &BlockPos) {
-        self.finalize_villager_type_in_biome(world.get_biome(pos));
-    }
-
-    pub fn finalize_villager_type_in_biome(&self, biome: &puffkin_data::chunk::Biome) {
+    pub fn finalize_villager_type(&self, level: &dyn SpawnRuleLevel, pos: &BlockPos) {
         if self.get_villager_data_finalized() {
             return;
         }
-        let biome_type = breeding::villager_type_for_biome(biome.registry_id);
+        let biome_type = breeding::villager_type_for_biome(level.get_biome(pos).registry_id);
         let data = *self
             .villager_data
             .lock()
@@ -1467,13 +1463,9 @@ impl Mob for VillagerEntity {
         false
     }
 
-    fn finalize_spawn_in_biome(&self, biome: &'static puffkin_data::chunk::Biome) {
-        self.finalize_villager_type_in_biome(biome);
-    }
-
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<puffkin_core::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<puffkin_core::entity::mob::spawn::SpawnGroupData> {
@@ -1488,8 +1480,8 @@ impl Mob for VillagerEntity {
                 data.level.0,
             ));
         }
-        self.finalize_villager_type(world, &self.get_entity().block_pos.load());
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_villager_type(level, &self.get_entity().block_pos.load());
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn as_ageable(&self) -> Option<&dyn AgeableMob> {

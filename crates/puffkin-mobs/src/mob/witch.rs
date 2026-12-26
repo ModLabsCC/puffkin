@@ -35,7 +35,7 @@ use puffkin_core::entity::{
             ObtainRaidLeaderBannerGoal, Raider, RaiderCelebrationGoal, RaiderData,
             RaiderMoveThroughVillageGoal, is_raider,
         },
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     projectile::splash_potion::SplashPotionEntity,
 };
@@ -455,13 +455,13 @@ impl Mob for WitchEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.set_can_join_raid(reason != EntitySpawnReason::Natural);
-        self.finalize_patrol_spawn(reason);
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_patrol_spawn(level, reason);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn pre_damage(&self, _damage_type: DamageType, source: Option<&dyn EntityBase>) -> bool {

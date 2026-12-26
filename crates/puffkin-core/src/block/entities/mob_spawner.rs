@@ -267,7 +267,7 @@ impl BaseSpawner {
     }
 
     fn can_spawn(
-        world: &World,
+        world: &Arc<World>,
         ty: &'static EntityType,
         data: &SpawnData,
         pos: Vector3<f64>,
@@ -355,8 +355,8 @@ impl BaseSpawner {
                 .get_entity()
                 .set_rotation(random.next_f32() * 360.0, 0.0);
             if entity.get_mob().is_some_and(|mob| {
-                (data.custom_spawn_rules.is_none() && !mob.check_spawn_rules(world.as_ref()))
-                    || !mob.check_spawn_obstruction(world.as_ref())
+                (data.custom_spawn_rules.is_none() && !mob.check_spawn_rules(world))
+                    || !mob.check_spawn_obstruction(world)
             }) {
                 continue;
             }

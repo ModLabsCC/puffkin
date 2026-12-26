@@ -401,12 +401,12 @@ impl Mob for TurtleEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.set_home_pos(self.get_entity().block_pos.load());
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn mob_write_nbt(&self, nbt: &mut NbtCompound) {

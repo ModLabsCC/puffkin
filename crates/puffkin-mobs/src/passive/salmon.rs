@@ -1,3 +1,4 @@
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{
     Arc,
     atomic::{AtomicI32, Ordering::Relaxed},
@@ -92,12 +93,12 @@ impl Mob for SalmonEntity {
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<puffkin_core::world::World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<puffkin_core::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<puffkin_core::entity::mob::spawn::SpawnGroupData> {
         self.set_variant(self.random_spawn_variant());
-        self.finalize_school_spawn(group_data)
+        self.finalize_school_spawn(level, group_data)
     }
 
     fn mob_write_nbt(&self, nbt: &mut NbtCompound) {

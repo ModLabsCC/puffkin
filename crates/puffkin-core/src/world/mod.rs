@@ -215,10 +215,13 @@ pub mod waypoints;
 pub use environment::{EnvironmentAttributes, brightness, sleep_status, time, weather};
 pub use puffkin_data::environment_attribute::{Activity, MoonPhase};
 
+use crate::entity::mob::spawn::{
+    EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders,
+};
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
 use crate::plugin::api::events::{Cancellable, Payload};
-use crate::world::natural_spawner::{SpawnState, spawn_for_chunk};
+use crate::world::natural_spawner::{SpawnRegion, SpawnState, spawn_for_chunk};
 use crate::world::players::player_touch::{pickup_body, touch_entities};
 use puffkin_config::lighting::LightingEngineConfig;
 use puffkin_data::effect::StatusEffect;
@@ -10082,34 +10085,26 @@ impl World {
         }
     }
 
-    pub fn spawn_structure_entity(
-        self: &Arc<Self>,
-        mut nbt: NbtCompound,
-        biome: Option<&'static Biome>,
-        finalize: bool,
-    ) {
-        nbt.child_tags.remove("UUID");
-        let explicit_variant = nbt.get_string("variant").map(ToString::to_string);
-        if let Some(entity) = load_static_entity_from_nbt(&nbt, Vector3::default(), self) {
-            if finalize && let Some(mob) = entity.get_mob() {
-                let biome =
-                    biome.unwrap_or_else(|| self.get_biome(&entity.get_entity().block_pos.load()));
-                // Apply worldgen biome before `finalize_spawn` for one-shot biome mobs
-                // (e.g. Villager) and after for mobs whose `finalize_spawn` reads `world.get_biome`
-                // on an unloaded chunk.
-                mob.finalize_spawn_in_biome(biome);
-                mob.finalize_spawn(
-                    self,
-                    crate::entity::mob::spawn::EntitySpawnReason::Structure,
-                    None,
-                );
-                mob.finalize_spawn_in_biome(biome);
-                if let Some(variant) = explicit_variant.as_deref() {
-                    mob.mob_set_variant_name(variant);
-                }
-            }
+    /// Spawns an entity from its data in a structure. With `finalize` a mob gets the equipment and
+    /// variant of a naturally spawned one.
+    pub fn spawn_structure_entity(self: &Arc<Self>, nbt: NbtCompound, finalize: bool) {
+        if let Some(entity) = self.create_structure_entity(self, nbt, finalize) {
             self.spawn_entity(entity);
         }
+    }
+
+    fn create_structure_entity(
+        self: &Arc<Self>,
+        level: &dyn SpawnRuleLevel,
+        mut nbt: NbtCompound,
+        finalize: bool,
+    ) -> Option<Arc<dyn EntityBase>> {
+        nbt.child_tags.remove("UUID");
+        let entity = load_static_entity_from_nbt(&nbt, Vector3::default(), self)?;
+        if finalize {
+            finalize_spawn(&entity, level, EntitySpawnReason::Structure, None);
+        }
+        Some(entity)
     }
 
     #[must_use]
@@ -11266,17 +11261,34 @@ impl WorldPortalExt for WorldPortal {
 
     fn spawn_mobs_for_chunk_generation(
         &self,
-        cache: &mut dyn GenerationCache,
+        cache: &dyn GenerationCache,
         biome: &'static Biome,
         chunk_x: i32,
         chunk_z: i32,
-    ) {
-        natural_spawner::spawn_mobs_for_chunk_generation(&self.0, cache, biome, chunk_x, chunk_z);
+    ) -> Vec<NbtCompound> {
+        natural_spawner::spawn_mobs_for_chunk_generation(&self.0, cache, biome, chunk_x, chunk_z)
     }
 
-    fn spawn_structure_entities(&self, entities: Vec<(NbtCompound, &'static Biome, bool)>) {
-        for (nbt, biome, finalize) in entities {
-            self.0.spawn_structure_entity(nbt, Some(biome), finalize);
+    fn create_structure_entity(
+        &self,
+        cache: &dyn GenerationCache,
+        nbt: NbtCompound,
+        finalize: bool,
+    ) -> Option<NbtCompound> {
+        let world = &self.0;
+        let region = SpawnRegion { world, cache };
+        let entity = world.create_structure_entity(&region, nbt, finalize)?;
+        Some(save_with_riders(&entity))
+    }
+
+    fn add_generated_entities(&self, entities: Vec<NbtCompound>) {
+        for nbt in entities {
+            let Some(root) = load_entity_from_nbt(&nbt, Vector3::default(), &self.0) else {
+                continue;
+            };
+            for entity in self_and_passengers(&root) {
+                self.0.spawn_entity(entity);
+            }
         }
     }
 }

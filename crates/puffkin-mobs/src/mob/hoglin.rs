@@ -296,14 +296,14 @@ impl Mob for HoglinEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        if hoglin_base::should_spawn_as_baby(world) {
+        if hoglin_base::should_spawn_as_baby(level) {
             self.set_baby(true);
         }
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn should_drop_experience(&self) -> bool {

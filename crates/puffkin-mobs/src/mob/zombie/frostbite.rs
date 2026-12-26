@@ -24,7 +24,7 @@ use puffkin_core::entity::ai::goal::wander_around::WanderAroundGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal};
 use puffkin_core::entity::ai::pathfinder::node::PathType;
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::mob::{Mob, RangedAttackMob};
 use puffkin_core::entity::projectile::ice_ball::IceBallEntity;
 use puffkin_core::entity::{Entity, EntityBase};
@@ -237,12 +237,12 @@ impl Mob for FrostbiteEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.entity
-            .finalize_zombie_spawn(self, world, reason, group_data)
+            .finalize_zombie_spawn(self, level, reason, group_data)
     }
 
     fn post_tick(&self) {

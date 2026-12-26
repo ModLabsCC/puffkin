@@ -10,10 +10,9 @@ use puffkin_core::entity::{
     mob::{
         Mob, MobEntity,
         cube_mob::{self, CubeMob, CubeMobData},
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
 };
-use puffkin_core::world::World;
 
 pub struct MagmaCubeEntity {
     slime: SlimeEntity,
@@ -139,11 +138,11 @@ impl Mob for MagmaCubeEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        cube_mob::finalize_hostile_cube_spawn(self, world, group_data)
+        cube_mob::finalize_hostile_cube_spawn(self, level, group_data)
     }
 
     fn jump_in_liquid(&self, velocity: &mut Vector3<f64>, only_lava: bool) {

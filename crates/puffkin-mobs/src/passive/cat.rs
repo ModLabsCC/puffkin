@@ -47,7 +47,7 @@ use puffkin_core::entity::{
     },
     mob::{
         Mob, MobEntity, drop_from_gift_loot_table,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     passive::{
         animal::{Animal, get_mixed_color},
@@ -55,7 +55,6 @@ use puffkin_core::entity::{
     },
     player::Player,
 };
-use puffkin_core::world::World;
 
 const CAT_FLEES: &[Flee] = &[feline::flee_players(4, is_untamed)];
 
@@ -242,7 +241,8 @@ impl CatEntity {
         }
     }
 
-    fn select_variant_to_spawn(&self, world: &World) -> Option<CatVariant> {
+    fn select_variant_to_spawn(&self, level: &dyn SpawnRuleLevel) -> Option<CatVariant> {
+        let world = level.world();
         let pos = self.get_entity().block_pos.load();
         let mut entries: Vec<_> = CatVariant::all()
             .iter()
@@ -262,7 +262,7 @@ impl CatEntity {
             let matches = match selector.condition {
                 None => true,
                 Some(CatSpawnCondition::Structure(structures)) => {
-                    world.has_structure_piece_at(pos, structures)
+                    level.has_structure_piece_at(pos, structures)
                 }
                 Some(CatSpawnCondition::MoonBrightness { min, max }) => {
                     let brightness = f64::from(world.get_moon_brightness(&pos));
@@ -278,7 +278,7 @@ impl CatEntity {
         if entries.is_empty() {
             return None;
         }
-        Some(entries[world.random().next_index(entries.len())].0)
+        Some(entries[level.random().next_index(entries.len())].0)
     }
 }
 
@@ -370,16 +370,16 @@ impl TamableAnimal for CatEntity {
 impl Mob for CatEntity {
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let group_data = self.finalize_spawn_super(group_data);
-        if let Some(variant) = self.select_variant_to_spawn(world) {
+        let group_data = self.finalize_spawn_super(level, group_data);
+        if let Some(variant) = self.select_variant_to_spawn(level) {
             self.set_variant(variant.id());
         }
         let sound_variants = CatSoundVariant::ALL;
-        self.set_sound_variant(sound_variants[world.random().next_index(sound_variants.len())]);
+        self.set_sound_variant(sound_variants[level.random().next_index(sound_variants.len())]);
         group_data
     }
 

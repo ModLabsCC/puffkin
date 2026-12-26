@@ -103,8 +103,7 @@ impl ItemFrameEntity {
         if !world.no_block_collision(pop_box) {
             return Some(false);
         }
-        let support = super::hanging_block(self.entity.pos.load(), facing, 1, 1)
-            .offset(facing.opposite().to_offset());
+        let support = self.hanging_block().offset(facing.opposite().to_offset());
         let (block, state) = world.get_block_and_state(&support);
         Some(
             (state.is_solid() || (facing.is_horizontal() && is_diode(block)))
@@ -161,6 +160,10 @@ impl ItemFrameEntity {
         } else {
             Sound::EntityItemFramePlace
         }
+    }
+
+    fn hanging_block(&self) -> BlockPos {
+        super::hanging_block(self.entity.pos.load(), self.get_facing(), 1, 1)
     }
 
     pub fn get_facing(&self) -> BlockDirection {
@@ -464,6 +467,7 @@ impl EntityBase for ItemFrameEntity {
     }
 
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
+        super::write_block_pos(nbt, self.hanging_block());
         let item = self.displayed_item();
         if let Some(item_compound) = item.stack.to_nbt() {
             nbt.put_compound("Item", item_compound);
@@ -507,9 +511,7 @@ impl EntityBase for ItemFrameEntity {
     /// Vanilla `HangingEntity.trackingPosition` (MC-311788): the block the frame
     /// hangs in. The client places the frame from it.
     fn tracking_position(&self) -> Vector3<f64> {
-        super::hanging_block(self.entity.pos.load(), self.get_facing(), 1, 1)
-            .0
-            .to_f64()
+        self.hanging_block().0.to_f64()
     }
 
     /// Vanilla `BlockAttachedEntity.setPos`: it hangs in the block containing the

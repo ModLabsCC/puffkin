@@ -42,7 +42,7 @@ use puffkin_core::entity::mob::cube_mob::{
     self, CubeMob, CubeMobData, CubeMobFloatGoal, CubeMobKeepOnJumpingGoal, CubeMobMoveControl,
     CubeMobRandomDirectionGoal,
 };
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::mob::{Mob, MobEntity};
 use puffkin_core::entity::player::advancement::trigger::AdvancementTrigger;
 use puffkin_core::entity::projectile::arrow::ArrowEntity;
@@ -51,7 +51,6 @@ use puffkin_core::entity::tnt::TNTEntity;
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::plugin::api::events::player::player_shear_entity::PlayerShearEntityEvent;
 use puffkin_core::world::ExplosionInteraction;
-use puffkin_core::world::World;
 use puffkin_core::world::loot::{LootContextParameters, test_loot_condition};
 
 const PASSENGER_SINK_PER_SIZE: f64 = 0.015_625;
@@ -1271,11 +1270,11 @@ impl Mob for SulfurCubeEntity {
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let group_data = self.finalize_spawn_super(group_data);
+        let group_data = self.finalize_spawn_super(level, group_data);
         if AgeableMob::is_baby(self) {
             self.set_size(MIN_SIZE, true);
         } else {

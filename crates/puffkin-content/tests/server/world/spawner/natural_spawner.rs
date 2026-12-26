@@ -12,28 +12,33 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 #[tokio::test]
-async fn wolf_pack_uses_first_spawn_biome_before_chunk_load()
--> Result<(), Box<dyn std::error::Error>> {
+async fn wolf_pack_keeps_the_variant_of_its_first_biome() -> Result<(), Box<dyn std::error::Error>>
+{
     use crate::test_support::world;
     use puffkin_core::entity::mob::spawn::SpawnGroupData;
     use puffkin_data::wolf_variant::WolfVariant;
+    use puffkin_world::chunk::{ChunkData, palette::BiomePalette};
 
     let folder = tempfile::tempdir()?;
     let world = world(&folder);
     let mut group = None;
-    for (x, biome) in [(4.0, &Biome::GROVE), (8.0, &Biome::FOREST)] {
+    for (chunk_x, biome) in [(0, Biome::GROVE), (1, Biome::FOREST)] {
+        let chunk = ChunkData::empty_sync(chunk_x, 0);
+        chunk
+            .section
+            .biome_sections
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .fill(BiomePalette::Homogeneous(biome.id));
+        let chunk_pos = Vector2::new(chunk_x, 0);
+        world.level.loaded_chunks.insert(chunk_pos, chunk);
         let wolf = from_type(
             &EntityType::WOLF,
-            Vector3::new(x, 64.0, 4.0),
+            Vector3::new(f64::from(chunk_x * 16 + 8), 64.0, 8.0),
             &world,
             Uuid::new_v4(),
         );
-        group = finalize_spawn(
-            &wolf,
-            &world,
-            EntitySpawnReason::ChunkGeneration(biome),
-            group,
-        );
+        group = finalize_spawn(&wolf, &world, EntitySpawnReason::ChunkGeneration, group);
         assert!(matches!(
             group,
             Some(SpawnGroupData::WolfPack(WolfVariant::Snowy))

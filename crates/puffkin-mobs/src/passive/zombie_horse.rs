@@ -9,6 +9,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 use uuid::Uuid;
 
 use puffkin_core::entity::{
@@ -17,7 +18,7 @@ use puffkin_core::entity::{
     ai::goal::{swim::SwimGoal, tempt::TemptGoal},
     mob::{
         Mob, MobEntity,
-        spawn::{EntitySpawnReason, SpawnGroupData, finalize_spawn},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel, finalize_spawn},
     },
     passive::{
         abstract_horse::{
@@ -28,7 +29,6 @@ use puffkin_core::entity::{
     player::Player,
     r#type::from_type,
 };
-use puffkin_core::world::World;
 
 const ZOMBIE_HORSE_JUMP_STEP: f64 = 0.066_666_666_666_666_67;
 
@@ -85,7 +85,7 @@ puffkin_core::impl_abstract_horse!(
 
         fn finalize_horse_spawn(
             &self,
-            world: &Arc<World>,
+            level: &dyn SpawnRuleLevel,
             reason: EntitySpawnReason,
             group_data: Option<SpawnGroupData>,
         ) -> Option<SpawnGroupData> {
@@ -94,11 +94,11 @@ puffkin_core::impl_abstract_horse!(
                 let zombie = from_type(
                     &EntityType::ZOMBIE,
                     entity.pos.load(),
-                    world,
+                    level.world(),
                     Uuid::new_v4(),
                 );
                 zombie.get_entity().set_rotation(entity.yaw.load(), 0.0);
-                finalize_spawn(&zombie, world, reason, None);
+                finalize_spawn(&zombie, level, reason, None);
                 if let Some(mob) = zombie.get_mob() {
                     mob.get_mob_entity().set_item_slot(
                         &EquipmentSlot::MAIN_HAND,
@@ -107,13 +107,11 @@ puffkin_core::impl_abstract_horse!(
                 }
                 self.mob_entity.add_pending_rider(zombie);
             }
-            self.randomize_attributes();
-            self.finalize_spawn_super(group_data)
+            self.randomize_attributes(level.random());
+            self.finalize_spawn_super(level, group_data)
         }
 
-        fn randomize_attributes(&self) {
-            let world = self.get_entity().world.load();
-            let random = world.random();
+        fn randomize_attributes(&self, random: &RandomSource) {
             let living = &self.mob_entity.living_entity;
             living.set_attribute_base(
                 &Attributes::JUMP_STRENGTH,

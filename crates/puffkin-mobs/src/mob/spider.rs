@@ -32,11 +32,10 @@ use puffkin_core::entity::{
     mob::{
         Mob, MobEntity, MobMetadata,
         equipment::RegionalDifficulty,
-        spawn::{SpawnGroupData, finalize_spawn},
+        spawn::{SpawnGroupData, SpawnRuleLevel, finalize_spawn},
     },
     r#type::from_type,
 };
-use puffkin_core::world::World;
 
 const VEHICLE_SEAT_HEIGHT: f64 = 0.3125;
 
@@ -165,24 +164,24 @@ pub fn tick_wall_climbing(
 /// the whole spawn group.
 fn finalize_spider_spawn(
     mob: &MobEntity,
-    world: &Arc<World>,
+    level: &dyn SpawnRuleLevel,
     reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
     group_data: Option<SpawnGroupData>,
 ) -> SpawnGroupData {
-    mob.finalize_spawn_base();
-    let random = world.random();
+    mob.finalize_spawn_base(level);
+    let random = level.random();
     let entity = &mob.living_entity.entity;
     let pos = entity.pos.load();
 
     if random.next_bounded_i32(100) == 0 {
-        let skeleton = from_type(&EntityType::SKELETON, pos, world, Uuid::new_v4());
+        let skeleton = from_type(&EntityType::SKELETON, pos, level.world(), Uuid::new_v4());
         skeleton.get_entity().set_rotation(entity.yaw.load(), 0.0);
-        finalize_spawn(&skeleton, world, reason, None);
+        finalize_spawn(&skeleton, level, reason, None);
         mob.add_pending_rider(skeleton);
     }
 
     let group_data = group_data.unwrap_or_else(|| {
-        let difficulty = RegionalDifficulty::at(world, pos);
+        let difficulty = RegionalDifficulty::at(level.world(), pos);
         let effect = (difficulty.base_difficulty == Difficulty::Hard
             && random.next_f32() < 0.1 * difficulty.special_multiplier)
             .then(|| match random.next_bounded_i32(5) {
@@ -238,13 +237,13 @@ impl Mob for SpiderEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         Some(finalize_spider_spawn(
             &self.mob_entity,
-            world,
+            level,
             reason,
             group_data,
         ))

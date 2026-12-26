@@ -25,7 +25,7 @@ use puffkin_core::entity::ai::target_predicate::TargetPredicate;
 use puffkin_core::entity::living::LivingEntity;
 use puffkin_core::entity::mob::{
     Mob, MobEntity, equipment, raider,
-    spawn::{EntitySpawnReason, SpawnGroupData},
+    spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
 };
 use puffkin_core::entity::projectile::owner::EntityReference;
 use puffkin_core::entity::{
@@ -36,7 +36,6 @@ use puffkin_core::entity::{
     },
 };
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
-use puffkin_core::world::World;
 
 const FLAG_IS_CHARGING: u8 = 1;
 const TICKS_PER_FLAP: i32 = 4;
@@ -168,14 +167,15 @@ impl Mob for VexEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let difficulty = equipment::RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world.random(), &difficulty);
-        self.populate_default_equipment_enchantments(world.random(), &difficulty);
-        self.default_finalize_spawn(world, group_data)
+        let difficulty =
+            equipment::RegionalDifficulty::at(level.world(), self.get_entity().pos.load());
+        self.populate_default_equipment_slots(level.random(), &difficulty);
+        self.populate_default_equipment_enchantments(level.random(), &difficulty);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn populate_default_equipment_slots(

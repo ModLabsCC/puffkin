@@ -8,6 +8,7 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -55,9 +56,7 @@ puffkin_core::impl_abstract_horse!(DonkeyEntity, {
         self.play_entity_sound(Sound::EntityDonkeyJump, JUMP_SOUND_VOLUME, 1.0);
     }
 
-    fn randomize_attributes(&self) {
-        let world = self.get_entity().world.load();
-        let random = world.random();
+    fn randomize_attributes(&self, random: &RandomSource) {
         self.mob_entity
             .living_entity
             .set_max_health(generate_max_health(|bound| random.next_bounded_i32(bound)));

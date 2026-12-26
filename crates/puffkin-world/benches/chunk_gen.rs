@@ -28,11 +28,12 @@ impl WorldPortalExt for BlockRegistry {
 
     fn spawn_mobs_for_chunk_generation(
         &self,
-        _cache: &mut dyn puffkin_world::generation::proto_chunk::GenerationCache,
+        _cache: &dyn puffkin_world::generation::proto_chunk::GenerationCache,
         _biome: &'static puffkin_data::chunk::Biome,
         _chunk_x: i32,
         _chunk_z: i32,
-    ) {
+    ) -> Vec<puffkin_nbt::compound::NbtCompound> {
+        Vec::new()
     }
 }
 

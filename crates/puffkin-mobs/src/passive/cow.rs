@@ -1,3 +1,4 @@
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{
     Arc, Weak,
     atomic::{AtomicU8, Ordering},
@@ -29,7 +30,6 @@ use puffkin_core::entity::{
     player::Player,
 };
 use puffkin_core::item::common::bucket::fill_bucket_stack;
-use puffkin_core::world::World;
 
 const SOUND_VOLUME: f32 = 0.4;
 
@@ -191,17 +191,17 @@ impl Mob for CowEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let biome = world.get_biome(&self.get_entity().block_pos.load());
+        let biome = level.get_biome(&self.get_entity().block_pos.load());
         // Vanilla `VariantUtils.selectVariantToSpawn` also draws when only one variant matches.
-        world.random().skip(1);
+        level.random().skip(1);
         self.set_variant(CowVariant::select_for_biome(biome.registry_id));
         let sound_variants = CowSoundVariant::ALL;
-        self.set_sound_variant(sound_variants[world.random().next_index(sound_variants.len())]);
-        self.finalize_spawn_super(group_data)
+        self.set_sound_variant(sound_variants[level.random().next_index(sound_variants.len())]);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn has_audited_tick(&self) -> bool {

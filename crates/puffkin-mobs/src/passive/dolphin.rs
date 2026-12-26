@@ -19,7 +19,6 @@ use super::ageable_water_creature::AgeableWaterCreature;
 use puffkin_core::entity::ageable::{AgeableData, AgeableMob};
 use puffkin_core::entity::custom_sound::CustomSound;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
-use puffkin_core::world::World;
 
 use crate::ai::goal::breath_air::BreathAirGoal;
 use puffkin_core::entity::ai::behavior::fleeing::{self, Flee};
@@ -312,13 +311,13 @@ impl Mob for DolphinEntity {
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<puffkin_core::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<puffkin_core::entity::mob::spawn::SpawnGroupData> {
         self.get_entity().set_air_supply(TOTAL_AIR_SUPPLY);
         self.get_entity().set_pitch(0.0);
-        self.finalize_ageable_spawn(group_data)
+        self.finalize_ageable_spawn(level, group_data)
     }
 
     fn mob_init_data_tracker(&self) {

@@ -31,6 +31,7 @@ use puffkin_core::entity::ai::brain::{
 use puffkin_core::entity::ai::target_predicate::TargetPredicate;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
+use puffkin_util::random::RandomSource;
 
 const SPEED_MULTIPLIER_WHEN_IDLING_IN_WATER: f32 = 1.0;
 const SPEED_MULTIPLIER_WHEN_TEMPTED: f32 = 1.3;
@@ -77,8 +78,8 @@ pub fn attack_target_conditions() -> TargetPredicate {
     predicate
 }
 
-pub fn init_memories(mob: &dyn Mob) {
-    let cooldown = mob.get_entity().world.load().random().next_inbetween_i32(
+pub fn init_memories(mob: &dyn Mob, random: &RandomSource) {
+    let cooldown = random.next_inbetween_i32(
         TIME_BETWEEN_NON_PLAYER_ATTACKS_MIN,
         TIME_BETWEEN_NON_PLAYER_ATTACKS_MAX,
     );

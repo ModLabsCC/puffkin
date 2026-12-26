@@ -16,10 +16,9 @@ use puffkin_core::entity::{
         Mob, MobEntity,
         conversion::ConversionTracker,
         equipment::RegionalDifficulty,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
 };
-use puffkin_core::world::World;
 
 /// Ticks in powder snow before the conversion starts.
 const FREEZE_AFFLICTION_TICKS: i32 = 140;
@@ -83,11 +82,11 @@ impl Mob for SkeletonEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        super::finalize_skeleton_spawn(self, world, group_data)
+        super::finalize_skeleton_spawn(self, level, group_data)
     }
 
     fn can_use_non_melee_weapon(&self, stack: &ItemStack) -> bool {

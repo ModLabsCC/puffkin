@@ -1,6 +1,8 @@
 use crate::block::PathComputationType;
 use crate::entity::EntityBase;
-use crate::entity::mob::spawn::{EntitySpawnReason, SpawnRuleLevel, finalize_spawn};
+use crate::entity::mob::spawn::{
+    EntitySpawnReason, SpawnRuleLevel, finalize_spawn, save_with_riders,
+};
 use crate::entity::r#type::{check_spawn_rules, from_type};
 use crate::world::World;
 use crate::world::entity_list::EntityList;
@@ -11,20 +13,23 @@ use puffkin_data::chunk::Biome;
 use puffkin_data::chunk_view_lut::get_chebyshev_square;
 use puffkin_data::entity::{EntityType, MobCategory, SpawnLocation};
 use puffkin_data::fluid::Fluid;
+use puffkin_data::structures::StructureKeys;
 use puffkin_data::tag::Block::{
     MINECRAFT_CAMPFIRES, MINECRAFT_FIRE, MINECRAFT_PREVENT_MOB_SPAWNING_INSIDE,
 };
 use puffkin_data::tag::Fluid::{MINECRAFT_LAVA, MINECRAFT_WATER};
-use puffkin_data::tag::Taggable;
 use puffkin_data::tag::WorldgenBiome::MINECRAFT_REDUCE_WATER_AMBIENT_SPAWNS;
+use puffkin_data::tag::{Tag, Taggable};
 use puffkin_data::{Block, BlockDirection, BlockState, SpawnFloorPredicate};
+use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::GameMode;
+use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::chunk_order::vanilla_order;
 use puffkin_util::math::get_section_cord;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomSource, legacy_rand::LegacyRand, xoroshiro128::Xoroshiro};
+use puffkin_util::random::{RandomSource, legacy_rand::LegacyRand};
 use puffkin_world::chunk::{ChunkData, ChunkHeightmapType};
 use puffkin_world::generation::proto_chunk::GenerationCache;
 use puffkin_world::world::BlockAccessor;
@@ -630,33 +635,10 @@ pub fn get_random_pos_within(
     BlockPos::new(x, y, z)
 }
 
-struct SpawnRegion<'a> {
-    world: &'a World,
-    cache: &'a dyn GenerationCache,
-    random: RandomSource,
-}
-
-impl<'a> SpawnRegion<'a> {
-    fn new(
-        world: &'a World,
-        cache: &'a dyn GenerationCache,
-        min_block_x: i32,
-        min_block_z: i32,
-    ) -> Self {
-        use puffkin_util::random::RandomImpl;
-
-        // Vanilla draws from this Xoroshiro source itself.
-        let mut source = Xoroshiro::from_seed(world.level.seed.0)
-            .next_splitter()
-            .split_string("minecraft:worldgen_region_random")
-            .next_splitter()
-            .split_pos(min_block_x, 0, min_block_z);
-        Self {
-            world,
-            cache,
-            random: RandomSource::from_seed(source.next_i64() as u64),
-        }
-    }
+/// Vanilla `WorldGenRegion`, as far as creating entities needs it.
+pub(crate) struct SpawnRegion<'a> {
+    pub(crate) world: &'a Arc<World>,
+    pub(crate) cache: &'a dyn GenerationCache,
 }
 
 impl BlockAccessor for SpawnRegion<'_> {
@@ -678,12 +660,12 @@ impl BlockAccessor for SpawnRegion<'_> {
 }
 
 impl SpawnRuleLevel for SpawnRegion<'_> {
-    fn world(&self) -> &World {
+    fn world(&self) -> &Arc<World> {
         self.world
     }
 
     fn random(&self) -> &RandomSource {
-        &self.random
+        self.cache.level_random()
     }
 
     fn get_sky_light_level(&self, pos: &BlockPos) -> u8 {
@@ -702,28 +684,47 @@ impl SpawnRuleLevel for SpawnRegion<'_> {
         self.cache
             .get_biome_for_terrain_gen(pos.0.x, pos.0.y, pos.0.z)
     }
+
+    fn get_entities_of_type(
+        &self,
+        _area: &BoundingBox,
+        _entity_type: &'static EntityType,
+    ) -> Vec<Arc<dyn EntityBase>> {
+        Vec::new()
+    }
+
+    fn has_structure_piece_at(&self, pos: BlockPos, structures: &Tag) -> bool {
+        // The lookup would wait forever for the pieces that are being placed. A mob that they add
+        // stands in one of them.
+        let placing = self.cache.get_center_chunk().placing_structure;
+        structures
+            .values()
+            .iter()
+            .any(|name| placing.is_some() && StructureKeys::from_name(name) == placing)
+            || World::has_structure_piece_at(self.world, pos, structures)
+    }
 }
 
-/// Spawns the initial passive creatures for a newly generated chunk, like vanilla
-/// `NaturalSpawner::spawnMobsForChunkGeneration`.
+/// Vanilla `NaturalSpawner.spawnMobsForChunkGeneration`: the animals that a new chunk starts with,
+/// the way they are saved.
 pub fn spawn_mobs_for_chunk_generation(
     world: &Arc<World>,
-    cache: &mut dyn GenerationCache,
+    cache: &dyn GenerationCache,
     biome: &'static Biome,
     chunk_x: i32,
     chunk_z: i32,
-) {
+) -> Vec<NbtCompound> {
+    let mut animals = Vec::new();
     let mob_settings = &biome.spawners;
     let creatures = &mob_settings.creature;
 
     if !creatures.iter().any(|s| s.weight > 0) || !world.level_info.load().game_rules.spawn_mobs {
-        return;
+        return animals;
     }
 
     let xo = chunk_x << 4;
     let zo = chunk_z << 4;
-    let cache: &dyn GenerationCache = cache;
-    let region = SpawnRegion::new(world, cache, xo, zo);
+    let region = SpawnRegion { world, cache };
     let random =
         RandomSource::from_seed(LegacyRand::get_population_seed(world.level.seed.0, xo, zo));
 
@@ -769,7 +770,7 @@ pub fn spawn_mobs_for_chunk_generation(
                     let check_pos = BlockPos::new(fx.floor() as i32, pos.0.y, fz.floor() as i32);
 
                     let spawn_bb = entity_type.get_spawn_bounding_box(fx, f64::from(pos.0.y), fz);
-                    let reason = EntitySpawnReason::ChunkGeneration(region.get_biome(&check_pos));
+                    let reason = EntitySpawnReason::ChunkGeneration;
                     // WorldGenRegion has no live entities in its collision query.
                     if !region.is_space_empty(spawn_bb)
                         || !check_spawn_rules(entity_type, &region, &check_pos, false, reason)
@@ -784,9 +785,8 @@ pub fn spawn_mobs_for_chunk_generation(
                     if entity.get_mob().is_some_and(|mob| {
                         mob.check_spawn_rules(&region) && mob.check_spawn_obstruction(&region)
                     }) {
-                        group_data = finalize_spawn(&entity, world, reason, group_data);
-                        entity.init_data_tracker();
-                        world.spawn_entity_non_save(entity);
+                        group_data = finalize_spawn(&entity, &region, reason, group_data);
+                        animals.push(save_with_riders(&entity));
                         success = true;
                     }
                 }
@@ -800,6 +800,7 @@ pub fn spawn_mobs_for_chunk_generation(
             }
         }
     }
+    animals
 }
 
 pub fn get_top_non_colliding_pos(
@@ -980,8 +981,8 @@ pub fn spawn_category_for_position(
                         let despawn_dist = f64::from(entity_type.category.despawn_distance);
                         !(player_distance_sq > despawn_dist * despawn_dist
                             && mob.remove_when_far_away(player_distance_sq))
-                            && mob.check_spawn_rules(world.as_ref())
-                            && mob.check_spawn_obstruction(world.as_ref())
+                            && mob.check_spawn_rules(world)
+                            && mob.check_spawn_obstruction(world)
                     });
 
                     if is_valid_for_mob {
@@ -1209,7 +1210,7 @@ pub fn is_valid_spawn_position_for_type(
     }
     if !check_spawn_rules(
         entity_type,
-        world.as_ref(),
+        world,
         block_pos,
         is_thundering,
         EntitySpawnReason::Natural,
@@ -1257,17 +1258,13 @@ pub fn is_spawn_position_ok(
             let is_valid_spawn_below = is_valid_spawn_floor(down, entity_type);
 
             if is_valid_spawn_below {
-                is_valid_empty_spawn_block(
-                    world.as_ref(),
-                    cur,
-                    Fluid::of_block_state(cur.id),
-                    entity_type,
-                ) && is_valid_empty_spawn_block(
-                    world.as_ref(),
-                    up,
-                    Fluid::of_block_state(up.id),
-                    entity_type,
-                )
+                is_valid_empty_spawn_block(world, cur, Fluid::of_block_state(cur.id), entity_type)
+                    && is_valid_empty_spawn_block(
+                        world,
+                        up,
+                        Fluid::of_block_state(up.id),
+                        entity_type,
+                    )
             } else {
                 false
             }
@@ -1278,7 +1275,7 @@ pub fn is_spawn_position_ok(
 
 #[must_use]
 pub fn is_spawn_position_ok_cache(
-    world: &World,
+    world: &Arc<World>,
     cache: &dyn GenerationCache,
     block_pos: &BlockPos,
     entity_type: &'static EntityType,

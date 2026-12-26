@@ -19,13 +19,14 @@ use puffkin_protocol::bedrock::client::set_actor_data::{
 };
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 
 use puffkin_core::entity::{
     Entity, EntityBase, GearDamage,
     ageable::{AgeableData, AgeableMob, DEFAULT_BABY_SPAWN_CHANCE},
     mob::{
         Mob, MobEntity,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     passive::{
         abstract_horse::{
@@ -37,7 +38,6 @@ use puffkin_core::entity::{
     },
     player::Player,
 };
-use puffkin_core::world::World;
 
 const HORSE_PARTNERS: &[&EntityType] = &[&EntityType::HORSE, &EntityType::DONKEY];
 const MARKINGS_SHIFT: i32 = 8;
@@ -100,11 +100,11 @@ impl HorseEntity {
 puffkin_core::impl_abstract_horse!(HorseEntity, {
     fn finalize_horse_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let random = world.random();
+        let random = level.random();
         let (color, group_size) = match group_data {
             Some(SpawnGroupData::Horse { color, group_size }) => (color, group_size),
             _ => (
@@ -114,12 +114,15 @@ puffkin_core::impl_abstract_horse!(HorseEntity, {
         };
         let markings = HorseMarkings::ALL[random.next_index(HorseMarkings::ALL.len())];
         self.set_variant(pack_variant(color.id(), markings.id()));
-        self.randomize_attributes();
-        let group_size = match self.finalize_ageable_spawn(Some(SpawnGroupData::Ageable {
-            group_size,
-            should_spawn_baby: true,
-            baby_spawn_chance: DEFAULT_BABY_SPAWN_CHANCE,
-        })) {
+        self.randomize_attributes(level.random());
+        let group_size = match self.finalize_ageable_spawn(
+            level,
+            Some(SpawnGroupData::Ageable {
+                group_size,
+                should_spawn_baby: true,
+                baby_spawn_chance: DEFAULT_BABY_SPAWN_CHANCE,
+            }),
+        ) {
             Some(SpawnGroupData::Ageable { group_size, .. }) => group_size,
             _ => group_size + 1,
         };
@@ -180,9 +183,7 @@ puffkin_core::impl_abstract_horse!(HorseEntity, {
         })
     }
 
-    fn randomize_attributes(&self) {
-        let world = self.get_entity().world.load();
-        let random = world.random();
+    fn randomize_attributes(&self, random: &RandomSource) {
         let living = &self.mob_entity.living_entity;
         living.set_max_health(generate_max_health(|bound| random.next_bounded_i32(bound)));
         living.set_attribute_base(

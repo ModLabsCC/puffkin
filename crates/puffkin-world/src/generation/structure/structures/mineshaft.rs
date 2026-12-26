@@ -1183,6 +1183,8 @@ impl MineShaftCorridor {
                 );
                 nbt.put_list("Motion", vec![0.0f64.into(), 0.0f64.into(), 0.0f64.into()]);
                 nbt.put_list("Rotation", vec![0.0f32.into(), 0.0f32.into()]);
+                // Vanilla stores `firstTick` under this name.
+                nbt.put_bool("HasTicked", true);
                 nbt.put_string("LootTable", loot_table.to_string());
                 if seed != 0 {
                     nbt.put_long("LootTableSeed", seed);
@@ -2013,9 +2015,9 @@ mod tests {
         );
 
         assert!(created);
-        let entities = chunk.take_pending_template_entities();
-        let [(entity, false)] = entities.as_slice() else {
-            panic!("expected one entity that isn't finalized: {entities:?}");
+        let entities = chunk.entities;
+        let [entity] = entities.as_slice() else {
+            panic!("expected one entity: {entities:?}");
         };
         assert_eq!(entity.get_string("id"), Some("minecraft:chest_minecart"));
         assert_eq!(

@@ -80,15 +80,29 @@ pub trait WorldPortalExt: Send + Sync {
         state_id
     }
 
+    /// The animals that a new chunk starts with, the way they are saved. The chunk keeps them
+    /// until it is complete.
     fn spawn_mobs_for_chunk_generation(
         &self,
-        cache: &mut dyn GenerationCache,
+        cache: &dyn GenerationCache,
         biome: &'static Biome,
         chunk_x: i32,
         chunk_z: i32,
-    );
+    ) -> Vec<NbtCompound>;
 
-    fn spawn_structure_entities(&self, _entities: Vec<(NbtCompound, &'static Biome, bool)>) {}
+    /// Turns the data of a structure's entity into the way the entity is saved. With `finalize` a
+    /// mob gets the equipment and variant of a naturally spawned one.
+    fn create_structure_entity(
+        &self,
+        _cache: &dyn GenerationCache,
+        nbt: NbtCompound,
+        _finalize: bool,
+    ) -> Option<NbtCompound> {
+        Some(nbt)
+    }
+
+    /// Vanilla `ServerLevel.addWorldGenChunkEntities`, for the entities of a chunk that is complete.
+    fn add_generated_entities(&self, _entities: Vec<NbtCompound>) {}
 }
 
 pub trait BlockAccessor: Send + Sync {

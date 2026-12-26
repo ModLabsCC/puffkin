@@ -35,7 +35,7 @@ use puffkin_core::entity::ai::control::{Control, MoveControlTrait};
 use puffkin_core::entity::ai::goal::revenge::RevengeGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, ParentHandle};
 use puffkin_core::entity::attributes::{Modifier, ModifierOperation};
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::{
     Entity, EntityBase,
     ageable::{AgeableData, AgeableMob},
@@ -234,8 +234,8 @@ impl RabbitEntity {
         );
     }
 
-    fn get_random_rabbit_variant(world: &World, pos: &BlockPos) -> RabbitVariant {
-        random_rabbit_variant(world.get_biome(pos), world.random().next_bounded_i32(100))
+    fn get_random_rabbit_variant(level: &dyn SpawnRuleLevel, pos: &BlockPos) -> RabbitVariant {
+        random_rabbit_variant(level.get_biome(pos), level.random().next_bounded_i32(100))
     }
 
     fn wants_more_food(&self) -> bool {
@@ -512,12 +512,12 @@ impl Mob for RabbitEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let mut variant =
-            Self::get_random_rabbit_variant(world, &self.get_entity().block_pos.load());
+            Self::get_random_rabbit_variant(level, &self.get_entity().block_pos.load());
         let group_size = match group_data {
             Some(SpawnGroupData::Rabbit {
                 variant: group_variant,
@@ -529,11 +529,14 @@ impl Mob for RabbitEntity {
             _ => 0,
         };
         self.set_variant(variant);
-        let group_size = match self.finalize_ageable_spawn(Some(SpawnGroupData::Ageable {
-            group_size,
-            should_spawn_baby: true,
-            baby_spawn_chance: 1.0,
-        })) {
+        let group_size = match self.finalize_ageable_spawn(
+            level,
+            Some(SpawnGroupData::Ageable {
+                group_size,
+                should_spawn_baby: true,
+                baby_spawn_chance: 1.0,
+            }),
+        ) {
             Some(SpawnGroupData::Ageable { group_size, .. }) => group_size,
             _ => group_size + 1,
         };

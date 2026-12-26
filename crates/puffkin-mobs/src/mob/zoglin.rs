@@ -27,11 +27,10 @@ use puffkin_core::entity::ai::brain::behavior::{
 use puffkin_core::entity::ai::brain::memory::{PackedMemories, types};
 use puffkin_core::entity::ai::brain::sensing::{SensorType, is_entity_attackable};
 use puffkin_core::entity::ai::brain::{Brain, BrainProvider, BrainTick};
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::mob::{Mob, MobEntity, MobMetadata};
 use puffkin_core::entity::{Entity, EntityBase};
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
-use puffkin_core::world::World;
 
 const SENSOR_TYPES: [SensorType; 2] = [
     sensor_type::NEAREST_LIVING_ENTITIES,
@@ -371,14 +370,14 @@ impl Mob for ZoglinEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        if hoglin_base::should_spawn_as_baby(world) {
+        if hoglin_base::should_spawn_as_baby(level) {
             self.set_baby(true);
         }
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn spawn_as_baby(&self) -> bool {
@@ -414,6 +413,7 @@ mod tests {
     use crate::test_support::{server, world, world_in_dimension};
     use puffkin_core::entity::ageable::AgeableMob;
     use puffkin_core::entity::ai::brain::memory::NearestVisibleLivingEntities;
+    use puffkin_core::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

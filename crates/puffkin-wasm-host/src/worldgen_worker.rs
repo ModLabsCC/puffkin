@@ -683,7 +683,7 @@ impl HostWorldgenChunkBuffer {
                 NbtTag::Double(f64::from(chunk_pos::start_block_z(self.z)) + pos.2),
             ],
         );
-        self.center_chunk_mut().0.add_structure_entity(compound);
+        self.center_chunk_mut().0.add_initial_entity(compound);
         Ok(())
     }
 
@@ -828,7 +828,7 @@ impl HostWorldgenChunkBuffer {
                     ],
                 );
             }
-            proto.add_structure_entity(nbt);
+            proto.add_initial_entity(nbt);
         }
 
         placed
@@ -2281,7 +2281,7 @@ mod tests {
         )?);
         let mut chunk = ProtoChunk::new(2, -1, &WorldGenerator::Custom(worker.clone()));
         worker.step_to_noise(&mut chunk);
-        let entities = chunk.take_pending_structure_entities();
+        let entities = chunk.take_initial_entities();
         assert_eq!(entities.len(), 1);
         assert_eq!(
             entities[0].get_list("Pos"),

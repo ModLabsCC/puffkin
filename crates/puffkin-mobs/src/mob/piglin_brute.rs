@@ -27,7 +27,7 @@ use puffkin_core::entity::{
     mob::{
         Mob, MobEntity, MobMetadata,
         equipment::RegionalDifficulty,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
 };
 use puffkin_core::world::World;
@@ -78,18 +78,18 @@ impl Mob for PiglinBruteEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        if let Some(dimension) = Dimension::from_name(world.dimension.minecraft_name) {
+        if let Some(dimension) = Dimension::from_name(level.world().dimension.minecraft_name) {
             let home = GlobalPos::new(dimension, self.get_entity().block_pos.load());
             self.mob_entity
                 .with_brain(self, |brain| brain.set(types::HOME, home));
         }
-        let difficulty = RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world.random(), &difficulty);
-        self.finalize_spawn_super(group_data)
+        let difficulty = RegionalDifficulty::at(level.world(), self.get_entity().pos.load());
+        self.populate_default_equipment_slots(level.random(), &difficulty);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn populate_default_equipment_slots(

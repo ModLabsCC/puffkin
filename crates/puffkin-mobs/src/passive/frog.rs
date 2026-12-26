@@ -1,6 +1,7 @@
 mod ai;
 mod shoot_tongue;
 
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{
     Arc,
     atomic::{AtomicI32, Ordering},
@@ -29,7 +30,6 @@ use puffkin_core::entity::{
     passive::animal::Animal,
     player::Player,
 };
-use puffkin_core::world::World;
 
 use puffkin_data::frog_variant::FrogVariant;
 
@@ -142,10 +142,6 @@ impl FrogEntity {
                 VarInt(id + 1),
             );
         }
-    }
-
-    fn select_variant_for_biome(&self, biome_name: &str) {
-        self.set_variant(FrogVariant::select_for_biome(biome_name));
     }
 }
 
@@ -261,22 +257,18 @@ impl Mob for FrogEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<puffkin_core::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<puffkin_core::entity::mob::spawn::SpawnGroupData> {
-        let biome = world.get_biome(&self.get_entity().block_pos.load());
-        self.select_variant_for_biome(biome.registry_id);
-        let random = world.random();
+        let biome = level.get_biome(&self.get_entity().block_pos.load());
+        self.set_variant(FrogVariant::select_for_biome(biome.registry_id));
+        let random = level.random();
         // Vanilla draws the variant from a list with one element.
         random.skip(1);
         self.mob_entity
             .with_brain(self, |brain| ai::init_memories(brain, random));
-        self.finalize_spawn_super(group_data)
-    }
-
-    fn finalize_spawn_in_biome(&self, biome: &'static puffkin_data::chunk::Biome) {
-        self.select_variant_for_biome(biome.registry_id);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn mob_get_component(

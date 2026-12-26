@@ -487,9 +487,8 @@ mod tests {
             BlockFlags::FORCE_STATE,
         );
         let (player, _peer) = test_support::java_sound_recipient(&server, &world, "SpawnCheck")?;
-        let can_spawn = |reason| {
-            check_spawn_rules(&EntityType::SILVERFISH, world.as_ref(), &pos, false, reason)
-        };
+        let can_spawn =
+            |reason| check_spawn_rules(&EntityType::SILVERFISH, &world, &pos, false, reason);
         player.gamemode.store(GameMode::Survival);
         player
             .get_entity()

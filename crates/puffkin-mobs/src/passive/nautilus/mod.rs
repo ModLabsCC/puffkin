@@ -41,7 +41,6 @@ use puffkin_core::entity::passive::tamable::{TamableAnimal, TamableData};
 use puffkin_core::entity::passive::water_animal;
 use puffkin_core::entity::player::Player;
 use puffkin_core::entity::{Entity, EntityBase};
-use puffkin_core::world::World;
 
 pub(super) const SMALL_RESTRICTION_RADIUS: i32 = 16;
 pub(super) const LARGE_RESTRICTION_RADIUS: i32 = 32;
@@ -608,12 +607,12 @@ impl Mob for NautilusEntity {
 
     fn finalize_spawn(
         &self,
-        _world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        ai::init_memories(self);
-        self.finalize_spawn_super(group_data)
+        ai::init_memories(self, level.random());
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn check_spawn_obstruction(&self, level: &dyn SpawnRuleLevel) -> bool {

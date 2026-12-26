@@ -20,11 +20,14 @@ use crate::entity::{
     ai::control::{Control, MoveControlTrait, move_control::MoveControl},
     ai::goal::{Goal, to_goal_ticks},
     ai::target_match::TargetMatch,
-    mob::{Mob, MobEntity, conversion, equipment::RegionalDifficulty, spawn::SpawnGroupData},
+    mob::{
+        Mob, MobEntity, conversion,
+        equipment::RegionalDifficulty,
+        spawn::{SpawnGroupData, SpawnRuleLevel},
+    },
     push_entity,
 };
 use crate::plugin::api::events::entity::slime_split::SlimeSplitEvent;
-use crate::world::World;
 
 const MIN_SIZE: i32 = 1;
 const MAX_SIZE: i32 = 127;
@@ -217,7 +220,7 @@ pub fn read_cube_mob_nbt(cube: &dyn CubeMob, nbt: &NbtCompound) {
 /// `finalize_spawn` of slimes and magma cubes: a random size of 1, 2 or 4.
 pub fn finalize_hostile_cube_spawn(
     cube: &dyn CubeMob,
-    world: &Arc<World>,
+    level: &dyn SpawnRuleLevel,
     group_data: Option<SpawnGroupData>,
 ) -> Option<SpawnGroupData> {
     // Hostile cubes join ageable groups but never roll for babies.
@@ -229,9 +232,9 @@ pub fn finalize_hostile_cube_spawn(
     if let SpawnGroupData::Ageable { group_size, .. } = &mut group_data {
         *group_size += 1;
     }
-    let group_data = cube.default_finalize_spawn(world, Some(group_data));
-    let difficulty = RegionalDifficulty::at(world, cube.get_entity().pos.load());
-    let random = world.random();
+    let group_data = cube.finalize_spawn_super(level, Some(group_data));
+    let difficulty = RegionalDifficulty::at(level.world(), cube.get_entity().pos.load());
+    let random = level.random();
     let mut size_scale = random.next_bounded_i32(3);
     if size_scale < 2 && random.next_f32() < 0.5 * difficulty.special_multiplier {
         size_scale += 1;

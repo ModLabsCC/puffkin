@@ -1,3 +1,4 @@
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use puffkin_data::attributes::Attributes;
@@ -9,7 +10,6 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_core::enchantment::EnchantmentHelper;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::{EntityBase, y_rot};
-use puffkin_core::world::World;
 
 pub const ATTACK_ANIMATION_DURATION: i32 = 10;
 pub const PROBABILITY_OF_SPAWNING_AS_BABY: f32 = 0.2;
@@ -43,8 +43,8 @@ impl AttackAnimation {
 }
 
 #[must_use]
-pub fn should_spawn_as_baby(world: &World) -> bool {
-    world.random().next_f32() < PROBABILITY_OF_SPAWNING_AS_BABY
+pub fn should_spawn_as_baby(level: &dyn SpawnRuleLevel) -> bool {
+    level.random().next_f32() < PROBABILITY_OF_SPAWNING_AS_BABY
 }
 
 // Vanilla `Vec3.normalize()` treats lengths below `1.0e-5F` as zero.

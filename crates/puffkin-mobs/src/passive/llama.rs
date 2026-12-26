@@ -29,7 +29,7 @@ use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};
 use puffkin_core::entity::ai::goal::run_around_like_crazy::RunAroundLikeCrazyGoal;
 use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::custom_sound::CustomSound;
-use puffkin_core::entity::mob::spawn::SpawnGroupData;
+use puffkin_core::entity::mob::spawn::{SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::passive::abstract_horse::{
     AbstractHorse, AbstractHorseData, BEDROCK_CHESTED_INVENTORY_SIZE, FLAG_TAME,
     bedrock_equip_slot_nbt, follow_mommy, generate_max_health, roll_tail_flick,
@@ -49,7 +49,6 @@ use puffkin_core::entity::{
     player::Player,
     projectile::llama_spit::LlamaSpitEntity,
 };
-use puffkin_core::world::World;
 
 const MAX_STRENGTH: i32 = 5;
 const MAX_TEMPER: i32 = 30;
@@ -351,9 +350,7 @@ impl AbstractHorse for LlamaEntity {
         false
     }
 
-    fn randomize_attributes(&self) {
-        let world = self.get_entity().world.load();
-        let random = world.random();
+    fn randomize_attributes(&self, random: &RandomSource) {
         let max_health = generate_max_health(|bound| random.next_bounded_i32(bound));
         self.mob_entity.living_entity.set_max_health(max_health);
     }
@@ -581,11 +578,11 @@ impl Mob for LlamaEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let random = world.random();
+        let random = level.random();
         self.set_random_strength(random);
         let (variant, group_size) = if let Some(SpawnGroupData::Llama {
             variant,
@@ -598,12 +595,15 @@ impl Mob for LlamaEntity {
             (variants[random.next_index(variants.len())], 0)
         };
         self.set_variant(variant);
-        self.randomize_attributes();
-        let group_size = match self.finalize_ageable_spawn(Some(SpawnGroupData::Ageable {
-            group_size,
-            should_spawn_baby: true,
-            baby_spawn_chance: DEFAULT_BABY_SPAWN_CHANCE,
-        })) {
+        self.randomize_attributes(level.random());
+        let group_size = match self.finalize_ageable_spawn(
+            level,
+            Some(SpawnGroupData::Ageable {
+                group_size,
+                should_spawn_baby: true,
+                baby_spawn_chance: DEFAULT_BABY_SPAWN_CHANCE,
+            }),
+        ) {
             Some(SpawnGroupData::Ageable { group_size, .. }) => group_size,
             _ => group_size + 1,
         };

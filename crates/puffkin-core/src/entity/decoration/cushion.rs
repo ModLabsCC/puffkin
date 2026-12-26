@@ -4,6 +4,7 @@ use std::sync::{
 };
 
 use puffkin_data::damage::DamageType;
+use puffkin_data::dye_color::DyeColor;
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
@@ -234,12 +235,21 @@ impl EntityBase for CushionEntity {
     }
 
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
-        nbt.put_byte("Color", self.color() as i8);
+        super::write_block_pos(nbt, self.entity.block_pos.load());
+        if let Some(color) = DyeColor::ALL.get(usize::from(self.color())) {
+            nbt.put_string("color", color.name().to_string());
+        }
     }
 
     fn read_custom_nbt(&self, nbt: &NbtCompound) {
-        if let Some(color) = nbt.get_byte("Color") {
-            self.set_color(color as u8);
+        let color = nbt
+            .get_string("color")
+            .and_then(|name| DyeColor::ALL.iter().find(|color| color.name() == name))
+            .map(DyeColor::id)
+            // Puffkin's own key for it before it used vanilla's.
+            .or_else(|| nbt.get_byte("Color").map(|color| color as u8));
+        if let Some(color) = color {
+            self.set_color(color);
         }
     }
 
@@ -302,7 +312,9 @@ impl EntityBase for CushionEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{java_sound_recipient, read_java_packets_through_marker, server};
+    use crate::test_support::{
+        java_sound_recipient, read_java_packets_through_marker, server, world,
+    };
     use puffkin_data::packet::{CURRENT_MC_VERSION, clientbound::play::SOUND};
     use puffkin_data::{dimension::Dimension, entity::EntityType};
     use puffkin_protocol::java::{client::play::CKeepAlive, packet_decoder::TCPNetworkDecoder};
@@ -310,6 +322,37 @@ mod tests {
     use puffkin_util::GameMode;
     use puffkin_util::math::vector2::Vector2;
     use puffkin_world::{chunk::ChunkData, world::BlockFlags};
+
+    #[tokio::test]
+    async fn color_is_saved_by_name() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let entity = Entity::new(
+            world.clone(),
+            Vector3::new(-1.5, 64.0, 0.5),
+            &EntityType::CUSHION,
+        );
+        let cushion = CushionEntity::new(entity, 0);
+        let mut nbt = NbtCompound::new();
+        nbt.put_string("color", "light_blue".to_string());
+        cushion.read_custom_nbt(&nbt);
+        assert_eq!(cushion.color(), DyeColor::LightBlue.id());
+
+        let mut saved = NbtCompound::new();
+        cushion.write_custom_nbt(&mut saved);
+        assert_eq!(saved.get_string("color"), Some("light_blue"));
+        assert_eq!(
+            saved.get_int_array("block_pos"),
+            Some([-2, 64, 0].as_slice())
+        );
+
+        let mut old = NbtCompound::new();
+        old.put_byte("Color", DyeColor::Red.id() as i8);
+        cushion.read_custom_nbt(&old);
+        assert_eq!(cushion.color(), DyeColor::Red.id());
+        world.level.shutdown().await;
+        Ok(())
+    }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn entity_drops_controls_items_without_preventing_destruction()

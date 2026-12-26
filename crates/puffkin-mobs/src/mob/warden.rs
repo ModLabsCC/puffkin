@@ -669,7 +669,7 @@ impl Mob for WardenEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
@@ -680,7 +680,7 @@ impl Mob for WardenEntity {
                 brain.set_with_expiry(types::DIG_COOLDOWN, (), ai::DIGGING_COOLDOWN);
             });
         }
-        self.default_finalize_spawn(world, group)
+        self.finalize_spawn_super(level, group)
     }
 
     fn make_brain(&self, packed: &PackedMemories) -> Brain {

@@ -3,7 +3,6 @@ use std::sync::{Mutex, PoisonError};
 use puffkin_data::fluid::Fluid;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId};
 use puffkin_util::math::{position::BlockPos, vector3::Axis, vector3::Vector3};
-use puffkin_util::random::{RandomGenerator, RandomImpl};
 
 use super::proto_chunk::GenerationCache;
 use crate::tick::TickPriority;
@@ -157,20 +156,17 @@ fn update_shape<T: GenerationCache>(
     if state == BlockStateId::AIR {
         return state;
     }
-    let random = std::mem::replace(
-        chunk.level_random(),
-        RandomGenerator::Legacy(puffkin_util::random::legacy_rand::LegacyRand::from_seed(0)),
-    );
     let level = GeneratingLevel {
         chunk: &*chunk,
-        random: Mutex::new(random),
         ticks: Mutex::new(Vec::new()),
     };
     let state =
         block_registry.update_shape(&level, state, &pos, direction, &neighbor_pos, neighbor);
-    let GeneratingLevel { random, ticks, .. } = level;
-    *chunk.level_random() = random.into_inner().unwrap_or_else(PoisonError::into_inner);
-    for tick in ticks.into_inner().unwrap_or_else(PoisonError::into_inner) {
+    for tick in level
+        .ticks
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
+    {
         match tick {
             NewTick::Block(pos, block, delay, priority) => {
                 chunk.schedule_block_tick(pos, block, delay, priority);
@@ -189,7 +185,6 @@ enum NewTick {
 /// The chunks that are being generated, as a shape update sees them.
 struct GeneratingLevel<'a, T> {
     chunk: &'a T,
-    random: Mutex<RandomGenerator>,
     ticks: Mutex<Vec<NewTick>>,
 }
 
@@ -241,9 +236,6 @@ impl<T: GenerationCache> ShapeUpdateLevel for GeneratingLevel<'_, T> {
     }
 
     fn next_bounded_i32(&self, bound: i32) -> i32 {
-        self.random
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .next_bounded_i32(bound)
+        self.chunk.level_random().next_bounded_i32(bound)
     }
 }

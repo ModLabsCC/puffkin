@@ -6,10 +6,7 @@ use puffkin_data::{
     },
     fluid::Fluid,
 };
-use puffkin_util::{
-    math::position::BlockPos,
-    random::{RandomGenerator, RandomImpl},
-};
+use puffkin_util::{math::position::BlockPos, random::RandomGenerator};
 
 use crate::generation::proto_chunk::GenerationCache;
 use crate::tick::TickPriority;
