@@ -2371,6 +2371,11 @@ impl Server {
             for player in world.players_in_credits.load().iter() {
                 player.process_inbound_packets();
             }
+            // Vanilla's `ServerChunkCache.tick` and light engine run while frozen too.
+            phase.switch(Phase::Environment);
+            world.update_active_chunks();
+            phase.switch(Phase::Lighting);
+            world.level.light_engine.drain_queued(&world.level);
             phase.switch(Phase::Players);
             world.random.for_each(&players, |player| {
                 player.tick();

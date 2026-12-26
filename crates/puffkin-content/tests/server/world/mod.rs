@@ -412,6 +412,31 @@ async fn marked_blocks_connect_to_the_chunks_around() -> Result<(), Box<dyn std:
     Ok(())
 }
 
+/// Vanilla also finishes chunks after `/tick freeze`.
+#[tokio::test]
+async fn marked_blocks_connect_while_the_game_is_frozen() -> Result<(), Box<dyn std::error::Error>>
+{
+    let folder = tempfile::tempdir()?;
+    let server = crate::test_support::server(&folder).await?;
+    let world = server.worlds.load()[0].clone();
+    let owner = Vector2::new(0, 0);
+    let chunk = ChunkData::empty_sync(0, 0);
+    let torch = BlockPos::new(4, 40, 8);
+    chunk.set_block_absolute_y(4, 40, 8, Block::TORCH.default_state.id);
+    mark_for_post_processing(&chunk, &[torch]);
+    world.level.loaded_chunks.insert(owner, chunk);
+    load_chunks_around_origin(&world);
+    world.forced_chunks.lock().unwrap().insert(owner);
+    server.tick_rate_manager.set_frozen(&server, true);
+    server.tick_rate_manager.tick();
+
+    server.tick();
+    assert_eq!(world.get_block(&torch), &Block::AIR);
+    server.stop();
+    server.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn summon_updates_support_only_after_the_last_write_succeeds()
 -> Result<(), Box<dyn std::error::Error>> {
