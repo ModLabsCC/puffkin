@@ -9,6 +9,7 @@
 #![allow(clippy::trivially_copy_pass_by_ref, clippy::option_option)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod block_states;
 mod legacy;
 mod packet;
 #[cfg(test)]
@@ -16,6 +17,7 @@ mod reference;
 mod remap;
 mod translate;
 
+pub use block_states::ClientBlockStates;
 pub use packet::translator::{
     PlayTranslator, connection_packet_from_current, connection_packet_to_current,
     play_packet_answer, play_packet_to_current,

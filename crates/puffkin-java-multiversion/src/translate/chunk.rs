@@ -18,7 +18,7 @@ use super::{
         decode_current_light, inline_section_lights, write_chunk_light_packet, write_light_data,
     },
     nbt::{split_network_nbt, write_network_nbt},
-    palette::{self, Container, PaletteFormat},
+    palette::{self, PaletteFormat},
 };
 
 eras! {
@@ -739,12 +739,7 @@ fn sections(
 ) -> Option<Vec<u8>> {
     let palette_format = PaletteFormat::of(version);
     let biome_remap = BiomeRemap::new(version);
-    let blocks = Container {
-        entries: 4096,
-        max_indirect_bits: 8,
-        direct_bits: block::direct_bits(version),
-        remap: |id| block::remap_state(id, version),
-    };
+    let blocks = block::section_container(version);
     let biome_bits = biome_remap.direct_bits();
 
     let mut out = Vec::with_capacity(data.len());

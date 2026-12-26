@@ -9,7 +9,7 @@ use puffkin_protocol::{
 };
 use puffkin_util::{math::position::BlockPos, version::JavaMinecraftVersion};
 
-use super::ceil_log2;
+use super::{ceil_log2, palette::Container};
 use crate::legacy::block_pos_to_version;
 use crate::remap::block_state_remap::remap_block_state_for_version;
 
@@ -34,6 +34,16 @@ pub fn direct_bits(version: JavaMinecraftVersion) -> u8 {
     let bits = ceil_log2(u32::from(max) + 1);
     cache.push((version, bits));
     bits
+}
+
+/// The blocks of a chunk section.
+pub fn section_container(version: JavaMinecraftVersion) -> Container<impl Fn(u32) -> u32> {
+    Container {
+        entries: 4096,
+        max_indirect_bits: 8,
+        direct_bits: direct_bits(version),
+        remap: move |id| remap_state(id, version),
+    }
 }
 
 /// `BLOCK_UPDATE`: position, state.
