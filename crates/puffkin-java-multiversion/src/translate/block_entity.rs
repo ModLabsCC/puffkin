@@ -5,6 +5,7 @@ use puffkin_data::{
     block_properties::{BLOCK_ENTITY_TYPES, Property},
     dye_color::DyeColor,
 };
+use puffkin_datafix::BANNER_PATTERNS;
 use puffkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
     VarInt,
@@ -361,51 +362,6 @@ fn front_text(data: &mut NbtCompound) {
     }
 }
 
-/// `ViaVersion`'s `BannerPatterns1_20_5`.
-const PATTERNS: [(&str, &str); 41] = [
-    ("base", "b"),
-    ("square_bottom_left", "bl"),
-    ("square_bottom_right", "br"),
-    ("square_top_left", "tl"),
-    ("square_top_right", "tr"),
-    ("stripe_bottom", "bs"),
-    ("stripe_top", "ts"),
-    ("stripe_left", "ls"),
-    ("stripe_right", "rs"),
-    ("stripe_center", "cs"),
-    ("stripe_middle", "ms"),
-    ("stripe_downright", "drs"),
-    ("stripe_downleft", "dls"),
-    ("small_stripes", "ss"),
-    ("cross", "cr"),
-    ("straight_cross", "sc"),
-    ("triangle_bottom", "bt"),
-    ("triangle_top", "tt"),
-    ("triangles_bottom", "bts"),
-    ("triangles_top", "tts"),
-    ("diagonal_left", "ld"),
-    ("diagonal_up_right", "rd"),
-    ("diagonal_up_left", "lud"),
-    ("diagonal_right", "rud"),
-    ("circle", "mc"),
-    ("rhombus", "mr"),
-    ("half_vertical", "vh"),
-    ("half_horizontal", "hh"),
-    ("half_vertical_right", "vhr"),
-    ("half_horizontal_bottom", "hhb"),
-    ("border", "bo"),
-    ("curly_border", "cbo"),
-    ("gradient", "gra"),
-    ("gradient_up", "gru"),
-    ("bricks", "bri"),
-    ("globe", "glb"),
-    ("creeper", "cre"),
-    ("skull", "sku"),
-    ("flower", "flo"),
-    ("mojang", "moj"),
-    ("piglin", "pig"),
-];
-
 /// Short names and colour ids before 1.20.5; patterns without one are left out.
 pub fn patterns(data: &mut NbtCompound, version: JavaMinecraftVersion) {
     let Some(NbtTag::List(patterns)) = data.child_tags.remove("patterns") else {
@@ -417,7 +373,7 @@ pub fn patterns(data: &mut NbtCompound, version: JavaMinecraftVersion) {
         };
         let pattern = layer.get_string("pattern")?;
         let pattern = pattern.strip_prefix("minecraft:").unwrap_or(pattern);
-        let (_, short) = PATTERNS.iter().find(|(name, _)| *name == pattern)?;
+        let (_, short) = BANNER_PATTERNS.iter().find(|(name, _)| *name == pattern)?;
         let color = layer.get_string("color")?;
         let color = DyeColor::ALL.iter().find(|dye| dye.name() == color)?;
         let mut old = NbtCompound::new();

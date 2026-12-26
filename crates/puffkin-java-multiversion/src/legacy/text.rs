@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use puffkin_datafix::text::{self as datafix_text, click_event_to_1_21_4, hover_event_to_1_21_4};
 use puffkin_nbt::{compound::NbtCompound, serializer::NbtWriteHelperJava, tag::NbtTag};
 use puffkin_util::{
     text::{TextComponent, TextComponentBase, color::Color},
@@ -26,7 +27,7 @@ pub fn encode(component: &TextComponent, version: &JavaMinecraftVersion) -> Box<
 /// JSON before 1.20.3: also the sign text layout up to 1.21.4
 #[must_use]
 pub fn to_json(component: &TextComponent, version: &JavaMinecraftVersion) -> String {
-    tag_to_json(&to_nbt(component, version)).to_string()
+    datafix_text::to_json(&to_nbt(component, version)).to_string()
 }
 
 #[must_use]
@@ -90,11 +91,11 @@ fn downgrade_compound(tag: &mut NbtCompound, version: JavaMinecraftVersion) {
     // Snake case events, flat hover fields (ViaBackwards 1.21.5 -> 1.21.4)
     if version < JavaMinecraftVersion::V_1_21_5 {
         if let Some(NbtTag::Compound(mut click)) = tag.child_tags.remove("click_event") {
-            click_to_1_21_4(&mut click);
+            click_event_to_1_21_4(&mut click);
             tag.put_compound("clickEvent", click);
         }
         if let Some(NbtTag::Compound(mut hover)) = tag.child_tags.remove("hover_event") {
-            hover_to_1_21_4(&mut hover);
+            hover_event_to_1_21_4(&mut hover);
             tag.put_compound("hoverEvent", hover);
         }
     }
@@ -182,58 +183,6 @@ fn object_to_text(tag: &mut NbtCompound) {
     }
 }
 
-fn click_to_1_21_4(click: &mut NbtCompound) {
-    let value = match click.get_string("action") {
-        Some("open_url") => click.child_tags.remove("url"),
-        Some("open_file") => click.child_tags.remove("path"),
-        Some("suggest_command") => click.child_tags.remove("command"),
-        // Commands needed their slash until 1.21.5
-        Some("run_command") => match click.child_tags.remove("command") {
-            Some(NbtTag::String(command)) if !command.starts_with('/') => {
-                Some(NbtTag::String(format!("/{command}").into()))
-            }
-            command => command,
-        },
-        Some("change_page") => click.child_tags.remove("page").and_then(|page| match page {
-            NbtTag::Int(page) => Some(NbtTag::String(page.to_string().into())),
-            _ => None,
-        }),
-        _ => None,
-    };
-    if let Some(value) = value {
-        click.put("value", value);
-    }
-}
-
-fn hover_to_1_21_4(hover: &mut NbtCompound) {
-    match hover.get_string("action") {
-        Some("show_text") => {
-            if let Some(value) = hover.child_tags.remove("value") {
-                hover.put("contents", value);
-            }
-        }
-        Some("show_item") => {
-            let mut contents = NbtCompound::new();
-            for key in ["id", "count", "components", "Damage", "tag"] {
-                if let Some(value) = hover.child_tags.remove(key) {
-                    contents.put(key, value);
-                }
-            }
-            hover.put_compound("contents", contents);
-        }
-        Some("show_entity") => {
-            let mut contents = NbtCompound::new();
-            for (from, to) in [("id", "type"), ("uuid", "id"), ("name", "name")] {
-                if let Some(value) = hover.child_tags.remove(from) {
-                    contents.put(to, value);
-                }
-            }
-            hover.put_compound("contents", contents);
-        }
-        _ => {}
-    }
-}
-
 /// Before 1.16 items and entities were SNBT in a text `value`.
 fn hover_to_1_15(hover: &mut NbtCompound, version: JavaMinecraftVersion) {
     let Some(contents) = hover.child_tags.remove("contents") else {
@@ -262,7 +211,7 @@ fn hover_to_1_15(hover: &mut NbtCompound, version: JavaMinecraftVersion) {
             if let Some(name) = entity.get("name") {
                 // A JSON component since 1.13, plain text before
                 let name = if version >= JavaMinecraftVersion::V_1_13 {
-                    tag_to_json(name).to_string()
+                    datafix_text::to_json(name).to_string()
                 } else {
                     TextComponent::from_nbt(name).get_text()
                 };
@@ -280,55 +229,6 @@ fn hover_to_1_15(hover: &mut NbtCompound, version: JavaMinecraftVersion) {
 
 fn snbt_string(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-const BOOLEAN_KEYS: [&str; 7] = [
-    "bold",
-    "italic",
-    "underlined",
-    "strikethrough",
-    "obfuscated",
-    "interpret",
-    "hat",
-];
-
-/// Component NBT to JSON: style flags are booleans and `{"": x}` list wrappers unwrap.
-fn tag_to_json(tag: &NbtTag) -> serde_json::Value {
-    match tag {
-        NbtTag::Compound(compound) => {
-            if compound.child_tags.len() == 1
-                && let Some(inner) = compound.get("")
-            {
-                return tag_to_json(inner);
-            }
-            compound
-                .child_tags
-                .iter()
-                .map(|(key, value)| {
-                    let json = match value {
-                        NbtTag::Byte(flag) if BOOLEAN_KEYS.contains(&&**key) => {
-                            serde_json::Value::Bool(*flag != 0)
-                        }
-                        other => tag_to_json(other),
-                    };
-                    (key.to_string(), json)
-                })
-                .collect::<serde_json::Map<_, _>>()
-                .into()
-        }
-        NbtTag::List(list) => list.iter().map(tag_to_json).collect(),
-        NbtTag::String(text) => serde_json::Value::String(text.to_string()),
-        NbtTag::Byte(v) => (*v).into(),
-        NbtTag::Short(v) => (*v).into(),
-        NbtTag::Int(v) => (*v).into(),
-        NbtTag::Long(v) => (*v).into(),
-        NbtTag::Float(v) => (*v).into(),
-        NbtTag::Double(v) => (*v).into(),
-        NbtTag::ByteArray(v) => v.iter().copied().collect(),
-        NbtTag::IntArray(v) => v.iter().copied().collect(),
-        NbtTag::LongArray(v) => v.iter().copied().collect(),
-        NbtTag::End => serde_json::Value::Null,
-    }
 }
 
 #[cfg(test)]

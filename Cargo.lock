@@ -3867,6 +3867,7 @@ dependencies = [
  "bytes",
  "flate2",
  "puffkin-data",
+ "puffkin-datafix",
  "puffkin-nbt",
  "puffkin-protocol",
  "puffkin-util",

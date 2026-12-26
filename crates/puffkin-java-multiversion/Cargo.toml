@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 puffkin-data.workspace = true
+puffkin-datafix.workspace = true
 puffkin-nbt.workspace = true
 puffkin-protocol.workspace = true
 puffkin-util.workspace = true
