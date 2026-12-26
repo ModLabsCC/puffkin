@@ -613,11 +613,9 @@ impl DisplayEntity {
             Ordering::Relaxed,
         );
         self.brightness.store(
-            nbt.get_compound("brightness").map_or(-1, |brightness| {
-                let block = brightness.get_int("block").unwrap_or(0);
-                let sky = brightness.get_int("sky").unwrap_or(0);
-                ((sky & 0xF) << 20) | ((block & 0xF) << 4)
-            }),
+            nbt.get_compound("brightness")
+                .and_then(read_brightness)
+                .unwrap_or(-1),
             Ordering::Relaxed,
         );
         self.set_interpolation_start_delta_ticks(
@@ -630,6 +628,15 @@ fn store<T>(field: &Mutex<T>, value: T) {
     *field
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = value;
+}
+
+/// Vanilla ignores a brightness without both values, such as the empty one Axiom sends.
+fn read_brightness(brightness: &NbtCompound) -> Option<i32> {
+    let level = |name| {
+        let level = brightness.get_numeric_int(name)?;
+        (0..=15).contains(&level).then_some(level)
+    };
+    Some((level("sky")? << 20) | (level("block")? << 4))
 }
 
 fn read_floats<const N: usize>(list: &[NbtTag]) -> Option<[f32; N]> {
@@ -1263,6 +1270,10 @@ mod tests {
         let mut saved = NbtCompound::new();
         block.write_custom_nbt(&mut saved);
         assert_eq!(saved.get_string("block_state"), Some("minecraft:stone"));
+
+        old.put_compound("brightness", NbtCompound::new());
+        block.read_custom_nbt(&old);
+        assert_eq!(block.display.get_brightness(), -1);
 
         let text = TextDisplayEntity::new(at(&EntityType::TEXT_DISPLAY));
         let mut input = NbtCompound::new();
