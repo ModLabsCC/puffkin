@@ -205,6 +205,15 @@ typos
 Passing clippy and tests doesn't show that a gameplay change works. Run the server and exercise the change before you call it done:
 
 - **Boot test.** Start the server in a scratch directory (`cargo run --manifest-path <repo>/Cargo.toml -p puffkin` from that directory, because the server writes config and world files into the working directory). Wait for the "done" line in the log. Send console commands over stdin to reach the feature. Stop it with `stop`. Then read the log for panics, errors and warnings your change added. Use debug builds: the release profile uses fat LTO and takes many times longer to build.
+- **Loopback only.** Write the settings below to `puffkin.toml` in the scratch directory before the first start, whatever the binary is called. With the defaults the server listens on every interface, and Windows Firewall shows a popup for each new binary path. For Bedrock, set `address = "127.0.0.1:19132"` under `[networking.bedrock.nethernet]` instead of turning it off. Tests bind to `127.0.0.1` as well, and build WebRTC peers with `loopback_peer` from `puffkin-test-support`.
+
+  ```toml
+  [networking.java]
+  address = "127.0.0.1:25565"
+  [networking.bedrock]
+  enabled = false
+  ```
+
 - **Bots.** Log a headless client in for anything that needs a player: movement, chunk loading, combat, inventories, packets. [Mineflayer](https://github.com/PrismarineJS/mineflayer) is scriptable and good for "walk here, use this item, check the block". [rust-mc-bot](https://github.com/Eoghanmc22/rust-mc-bot) is good for load tests with many players. Bot libraries often lag behind the newest protocol, so check which version the bot supports first. If no bot supports it, don't turn that into a side project: do the checks you can and identify remaining real-client checks.
 - **Load and memory.** Follow [the hosting benchmark guide](benchmarks/README.md). Compare the starting commit and candidate under matching conditions. Record server CPU, memory, tick health and delivered views. Repeat close results.
 - **Counters over guesses.** When you're chasing a bug, add temporary counters or `tracing` output to prove the cause before changing code. Take the instrumentation out before committing.
