@@ -8,18 +8,25 @@ use puffkin_util::random::RandomSource;
 use std::any::Any;
 use std::array::from_fn;
 use std::sync::Arc;
-use std::sync::RwLock;
+use std::sync::{RwLock, Weak};
+
+use super::pending_loot::PendingLoot;
+use crate::world::World;
+use crate::world::loot::ContainerLoot;
 
 pub struct DispenserBlockEntity {
     pub position: BlockPos,
     pub items: RwLock<[ItemStack; Self::INVENTORY_SIZE]>,
     pub changes: BlockEntityChanges,
     pub metadata: super::ContainerMetadata,
+    loot: PendingLoot,
 }
 
 impl BlockEntity for DispenserBlockEntity {
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        self.write_inventory_nbt(nbt, true);
+        if !self.loot.write_nbt(nbt) {
+            self.write_inventory_nbt(nbt, true);
+        }
         self.metadata.write_nbt(nbt);
     }
 
@@ -32,21 +39,25 @@ impl BlockEntity for DispenserBlockEntity {
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
             changes: BlockEntityChanges::new(),
             metadata: super::ContainerMetadata::from_nbt(nbt),
+            loot: PendingLoot::from_nbt(nbt),
         };
 
-        puffkin_inventory::sync_read_items_from_nbt(
-            nbt,
-            dispenser
-                .items
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        if !dispenser.has_loot_table() {
+            puffkin_inventory::sync_read_items_from_nbt(
+                nbt,
+                dispenser
+                    .items
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+        }
 
         dispenser
     }
 
     fn apply_item_components(&self, stack: &ItemStack) {
         self.metadata.apply_item_components(stack);
+        self.loot.apply_item_components(stack);
         let mut items = self
             .items
             .write()
@@ -60,6 +71,7 @@ impl BlockEntity for DispenserBlockEntity {
 
     fn collect_pick_item_components(&self, stack: &mut ItemStack) {
         self.metadata.collect_item_components(stack);
+        self.loot.collect_item_components(stack);
         let items = self
             .items
             .read()
@@ -73,6 +85,24 @@ impl BlockEntity for DispenserBlockEntity {
 
     fn get_custom_name(&self) -> Option<puffkin_util::text::TextComponent> {
         self.metadata.get_custom_name()
+    }
+
+    fn set_world(&self, world: Weak<World>) {
+        self.loot.set_world(world);
+    }
+
+    fn loot_table_key(&self) -> Option<String> {
+        self.loot.key()
+    }
+
+    fn has_loot_table(&self) -> bool {
+        self.loot.is_pending()
+    }
+
+    fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {
+        if self.loot.unpack_into(&self.items, generate) {
+            self.mark_dirty();
+        }
     }
 
     fn resource_location(&self) -> &'static str {
@@ -93,7 +123,9 @@ impl BlockEntity for DispenserBlockEntity {
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         let mut nbt = NbtCompound::new();
-        if let Ok(items) = self.items.try_read() {
+        if !self.has_loot_table()
+            && let Ok(items) = self.items.try_read()
+        {
             sync_write_items_to_nbt(items.as_slice(), &mut nbt);
         }
         Some(nbt)
@@ -134,10 +166,12 @@ impl DispenserBlockEntity {
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
             changes: BlockEntityChanges::new(),
             metadata: super::ContainerMetadata::default(),
+            loot: PendingLoot::default(),
         }
     }
 
     pub fn get_random_slot(&self, random: &RandomSource) -> Option<(usize, ItemStack)> {
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -163,6 +197,7 @@ impl Inventory for DispenserBlockEntity {
     }
 
     fn is_empty(&self) -> bool {
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -171,6 +206,7 @@ impl Inventory for DispenserBlockEntity {
     }
 
     fn get_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -179,6 +215,7 @@ impl Inventory for DispenserBlockEntity {
     }
 
     fn remove_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -189,6 +226,7 @@ impl Inventory for DispenserBlockEntity {
     }
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -203,6 +241,7 @@ impl Inventory for DispenserBlockEntity {
     }
 
     fn set_stack(&self, slot: usize, stack: ItemStack) {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -212,6 +251,7 @@ impl Inventory for DispenserBlockEntity {
     }
 
     fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
+        self.loot.unpack_on_access(self);
         puffkin_inventory::update_locked_stack(&self.items, slot, update)
     }
 
@@ -232,5 +272,38 @@ impl Clearable for DispenserBlockEntity {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         items.fill_with(|| ItemStack::EMPTY.clone());
         self.mark_dirty();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_first_shot_fills_a_generated_dispenser() {
+        const LOOT_TABLE: &str = "minecraft:chests/jungle_temple_dispenser";
+        let folder = tempfile::tempdir().expect("test directory");
+        let world = crate::test_support::world(&folder);
+        let mut generated = NbtCompound::new();
+        generated.put_string("LootTable", LOOT_TABLE.to_owned());
+        generated.put_long("LootTableSeed", 42);
+
+        let mut saved = NbtCompound::new();
+        DispenserBlockEntity::from_nbt(&generated, BlockPos::ZERO).write_nbt(&mut saved);
+        assert_eq!(saved, generated);
+
+        let dispenser = DispenserBlockEntity::from_nbt(&saved, BlockPos::ZERO);
+        dispenser.set_world(Arc::downgrade(&world));
+        assert!(dispenser.get_random_slot(world.random()).is_some());
+        assert!(!dispenser.has_loot_table());
+        let mut saved = NbtCompound::new();
+        dispenser.write_nbt(&mut saved);
+        assert!(saved.get_string("LootTable").is_none());
+        assert!(
+            saved
+                .get_list("Items")
+                .is_some_and(|items| !items.is_empty())
+        );
+        world.level.shutdown().await;
     }
 }

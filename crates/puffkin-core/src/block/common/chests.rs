@@ -1,7 +1,7 @@
 //! Chest rules that containers and entities share with the blocks.
 
-use crate::block::entities::BlockEntity;
 use crate::block::entities::chest::ChestBlockEntity;
+use crate::block::entities::{BlockEntity, can_unlock};
 use crate::entity::EntityBase;
 use crate::entity::mob::Mob;
 use crate::entity::passive::tamable::TamableAnimal;
@@ -17,6 +17,7 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_inventory::Inventory;
 use puffkin_inventory::double::DoubleInventory;
+use puffkin_util::GameMode;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use std::cell::RefCell;
@@ -144,6 +145,22 @@ pub fn unpack_loot_table(world: &World, entity: &dyn BlockEntity, player: Option
             },
         );
     }
+}
+
+/// Vanilla `RandomizableContainerBlockEntity.createMenu`: fills the container for a player that may
+/// open it. Returns whether loot is still pending, which keeps the container shut for spectators.
+pub fn unpack_loot_table_for_menu(
+    world: &World,
+    entity: &dyn BlockEntity,
+    player: &Player,
+) -> bool {
+    let unlocked = entity
+        .get_lock()
+        .is_none_or(|lock| can_unlock(&lock, player.inventory.held_item()));
+    if player.gamemode.load() != GameMode::Spectator && unlocked {
+        unpack_loot_table(world, entity, Some(player));
+    }
+    entity.has_loot_table()
 }
 
 pub fn generate_chest_loot(

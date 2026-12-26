@@ -6,8 +6,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use std::any::Any;
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Mutex, RwLock, Weak};
+use std::sync::{RwLock, Weak};
 use std::{array::from_fn, sync::Arc};
 
 use crate::block::common::chests::unpack_loot_table;
@@ -17,6 +16,7 @@ use crate::world::{BlockFlags, World};
 use puffkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
 
 use super::BlockEntity;
+use super::pending_loot::PendingLoot;
 
 pub struct BarrelBlockEntity {
     pub position: BlockPos,
@@ -26,9 +26,7 @@ pub struct BarrelBlockEntity {
     // Viewer
     viewers: ViewerCountTracker,
     pub metadata: super::ContainerMetadata,
-    loot_table: Mutex<Option<String>>,
-    loot_table_seed: AtomicI64,
-    world: RwLock<Weak<World>>,
+    loot: PendingLoot,
 }
 
 impl BlockEntity for BarrelBlockEntity {
@@ -50,9 +48,7 @@ impl BlockEntity for BarrelBlockEntity {
             changes: BlockEntityChanges::new(),
             viewers: ViewerCountTracker::new(),
             metadata: super::ContainerMetadata::from_nbt(nbt),
-            loot_table: Mutex::new(nbt.get_string("LootTable").map(str::to_owned)),
-            loot_table_seed: AtomicI64::new(nbt.get_long("LootTableSeed").unwrap_or(0)),
-            world: RwLock::new(Weak::new()),
+            loot: PendingLoot::from_nbt(nbt),
         };
 
         if !barrel.has_loot_table() {
@@ -69,13 +65,7 @@ impl BlockEntity for BarrelBlockEntity {
     }
 
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        if let Some(key) = self.loot_table_key() {
-            nbt.put_string("LootTable", key);
-            let seed = self.loot_table_seed.load(Ordering::Relaxed);
-            if seed != 0 {
-                nbt.put_long("LootTableSeed", seed);
-            }
-        } else {
+        if !self.loot.write_nbt(nbt) {
             self.write_inventory_nbt(nbt, true);
         }
         self.metadata.write_nbt(nbt);
@@ -83,15 +73,7 @@ impl BlockEntity for BarrelBlockEntity {
 
     fn apply_item_components(&self, stack: &ItemStack) {
         self.metadata.apply_item_components(stack);
-        if let Some(loot) =
-            stack.get_data_component::<puffkin_data::data_component_impl::ContainerLootImpl>()
-        {
-            self.loot_table_seed.store(loot.seed, Ordering::Relaxed);
-            *self
-                .loot_table
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(loot.loot_table.clone());
-        }
+        self.loot.apply_item_components(stack);
         let mut items = self
             .items
             .write()
@@ -105,12 +87,7 @@ impl BlockEntity for BarrelBlockEntity {
 
     fn collect_pick_item_components(&self, stack: &mut ItemStack) {
         self.metadata.collect_item_components(stack);
-        if let Some(loot_table) = self.loot_table_key() {
-            stack.set_data_component(puffkin_data::data_component_impl::ContainerLootImpl {
-                loot_table,
-                seed: self.loot_table_seed.load(Ordering::Relaxed),
-            });
-        }
+        self.loot.collect_item_components(stack);
         let items = self
             .items
             .read()
@@ -131,35 +108,19 @@ impl BlockEntity for BarrelBlockEntity {
     }
 
     fn set_world(&self, world: Weak<World>) {
-        *self
-            .world
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = world;
+        self.loot.set_world(world);
     }
 
     fn loot_table_key(&self) -> Option<String> {
-        self.loot_table
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        self.loot.key()
     }
 
     fn has_loot_table(&self) -> bool {
-        self.loot_table
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_some()
+        self.loot.is_pending()
     }
 
     fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {
-        if crate::world::loot::unpack_loot_into_slots(
-            &self.loot_table,
-            self.loot_table_seed.load(Ordering::Relaxed),
-            &self.items,
-            generate,
-        )
-        .is_some()
-        {
+        if self.loot.unpack_into(&self.items, generate) {
             self.mark_dirty();
         }
     }
@@ -245,23 +206,7 @@ impl BarrelBlockEntity {
             changes: BlockEntityChanges::new(),
             viewers: ViewerCountTracker::new(),
             metadata: super::ContainerMetadata::default(),
-            loot_table: Mutex::new(None),
-            loot_table_seed: AtomicI64::new(0),
-            world: RwLock::new(Weak::new()),
-        }
-    }
-
-    fn unpack_on_access(&self) {
-        if !self.has_loot_table() {
-            return;
-        }
-        let world = self
-            .world
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .upgrade();
-        if let Some(world) = world {
-            unpack_loot_table(&world, self, None);
+            loot: PendingLoot::default(),
         }
     }
 
@@ -309,7 +254,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn is_empty(&self) -> bool {
-        self.unpack_on_access();
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -318,7 +263,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn get_stack(&self, slot: usize) -> ItemStack {
-        self.unpack_on_access();
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -327,7 +272,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn remove_stack(&self, slot: usize) -> ItemStack {
-        self.unpack_on_access();
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -338,7 +283,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack {
-        self.unpack_on_access();
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -353,7 +298,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn set_stack(&self, slot: usize, stack: ItemStack) {
-        self.unpack_on_access();
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -363,7 +308,7 @@ impl Inventory for BarrelBlockEntity {
     }
 
     fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
-        self.unpack_on_access();
+        self.loot.unpack_on_access(self);
         puffkin_inventory::update_locked_stack(&self.items, slot, update)
     }
 
