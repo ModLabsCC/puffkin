@@ -115,12 +115,23 @@ This doesn't prove that every chunk of every world matches. A rare variant of a 
 
 A test compares 34 chunks with vanilla each time the tests run: `chunks_are_the_same_as_in_vanilla` in `crates/puffkin-content`. If it fails after a change to world generation, run the report to see what differs.
 
+### Entities of new chunks
+
+Villagers, shulkers, animals and everything else that comes with a chunk are drawn from vanilla's random numbers for that chunk. We recorded the report's areas again with their entities, except for one in which the recorder fails. **All 541 entities match**: the same kinds at the same places, with the same variants, colors, sounds, ages and riders. Before, 24 were missing and 28 others were there instead.
+
+These parts are random in vanilla too: when a chicken lays its next egg, the way a shulker faces, and the knockback resistance and reinforcements of zombies.
+
+What we save differs in a few details that make no difference once the entity is loaded. Vanilla leaves out attributes that nothing asked for yet, and it saves `HurtTime`, the gossip and inventory of villagers when they are empty, and the health of a horse above its maximum.
+
+The test `chunks_have_the_entities_of_vanilla` compares 17 of them each time the tests run.
+
 ### In a running world
 
 The recordings end before the last step. So we also started Mojang's server four times and Puffkin with seed 7, loaded the same 11 areas of 256 chunks, and compared 2156 of the saved chunks. Some are around villages, mineshafts, a stronghold and a mansion.
 
 - **The last step has the same result** where the blocks around are the same. Fences, ladders, rails and walls connect like in vanilla, and no marks are left.
 - **Vanilla doesn't build the same world twice.** Where trees, ores or caves of two chunks meet, the result depends on which chunk generates first. Vanilla starts with the chunks closest to a player, but chunks at the same distance come in an arbitrary order. Two runs of vanilla had the same blocks in 1259 of the 2156 chunks. Our order is a different one: Puffkin and a run of vanilla had the same blocks in 509. The areas above don't have this problem, because the recorder and our generator go through the chunks in the same order.
+- **Entities match as well as between two runs of vanilla.** In 1568 of the chunks we have 188 entities, and 186 of them are the same as in one of the runs, at the same place. Of the 193 entities in one run of vanilla, 183 are in another.
 
 ### What still differs
 
@@ -133,8 +144,8 @@ The recordings end before the last step. So we also started Mojang's server four
 
 ### What the comparison doesn't show
 
-- Entities that generate with a chunk, such as villagers, shulkers and animals. In the running worlds above, 5 of 1568 chunks had other entities than every run of vanilla, for example no chest minecart in a mineshaft.
 - Light.
+- Entities, which the report doesn't read yet. We recorded [them](#entities-of-new-chunks) separately.
 
 ## Game data
 
@@ -150,7 +161,6 @@ Every world and every entity has its own seeded generator, and random ticks pick
 
 These still draw other numbers than vanilla:
 
-- Mobs that spawn while a chunk generates use the world's generator.
 - Status effects tick in no fixed order.
 - The saved state of the random sequences of loot tables (`random_sequences.dat`) is missing, so they start again after a restart.
 - Zombies from a trial spawner, dismounted horses and donkeys, dispensed fire charges, dolphins, frogs, bees and vexes draw a few numbers more or fewer in some ticks.
@@ -172,7 +182,7 @@ The report has the first difference of every scenario. These are sorted by topic
 - **Vehicles and leashes:** minecart pushes, dismounting a horse, leashes on fences.
 - **Blocks:** scaffolding and leaves distances, drops of double plants, furnace experience per recipe, comparators next to a container with unopened loot, a wire that loses its support.
 - **Light:** sky light in empty sections under a platform, light just above and below the world.
-- **Templates:** waterlogging and entities.
+- **Templates** that a structure block places: waterlogging and entities.
 - **Storage:** `/data ... storage` is only kept in memory.
 
 ## What is not measured yet
@@ -198,6 +208,8 @@ The report has the first difference of every scenario. These are sorted by topic
 | 27 | Areas with every structure and biome, and the list of what differs in them |
 | 31 | World generation matches vanilla in every compared chunk, dispensers in structures have their loot, saplings and nylium grow the same plants |
 | 32 | The last step of a chunk: fences connect, plants without support disappear and fluids start to flow |
+| 33 | Superflat worlds and worlds with a single biome |
+| 39 | The entities of new chunks, and the colors of cushions in structures |
 
 Pull request 19 follows vanilla's tick order: `ServerPlayer.tick` runs with the entities, then the block entities tick, entity changes are sent, and `ServerPlayer.doTick` comes last. Vanilla also moves its own copy of a player each tick and puts it back afterwards. That move decides whether the player stands on the ground, which mining speed, critical hits and magma blocks depend on.
 
