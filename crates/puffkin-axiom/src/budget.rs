@@ -43,11 +43,18 @@ impl SectionBudget {
     }
 
     /// Takes the sections of an edit and follows a client that believes it has less left.
-    /// Returns false if the player ignored the limit.
-    pub fn take(&mut self, sections: usize, client_available: i32, limit: u32) -> bool {
-        self.available =
-            (self.available - sections as i64 * PARTS).min(i64::from(client_available) * PARTS);
-        self.available >= -i64::from(limit) * PARTS
+    /// Returns false if the player ignored the limit. Then nothing is taken, because the edit
+    /// is not made.
+    pub fn take(&mut self, sections: usize, client_available: Option<i32>, limit: u32) -> bool {
+        let mut available = self.available - sections as i64 * PARTS;
+        if let Some(client_available) = client_available {
+            available = available.min(i64::from(client_available) * PARTS);
+        }
+        let within_limit = available >= -i64::from(limit) * PARTS;
+        if within_limit {
+            self.available = available;
+        }
+        within_limit
     }
 }
 
@@ -66,7 +73,7 @@ mod tests {
             }
         );
         assert_eq!(budget.refill(100), None);
-        assert!(budget.take(100, 0, 100));
+        assert!(budget.take(100, Some(0), 100));
         let added: i32 = (0..20)
             .filter_map(|_| budget.refill(100))
             .map(|update| update.added)
@@ -78,7 +85,7 @@ mod tests {
     #[test]
     fn slow_limits_only_tell_whole_sections() {
         let (mut budget, _) = SectionBudget::new(5);
-        assert!(budget.take(5, 0, 5));
+        assert!(budget.take(5, Some(0), 5));
         let updates: Vec<_> = (0..8).map(|_| budget.refill(5).is_some()).collect();
         assert_eq!(
             updates,
@@ -89,12 +96,21 @@ mod tests {
     #[test]
     fn only_clients_far_over_the_limit_are_refused() {
         let (mut budget, _) = SectionBudget::new(100);
-        assert!(budget.take(200, 100, 100));
-        assert!(!budget.take(1, 100, 100));
+        assert!(budget.take(200, Some(100), 100));
+        assert!(!budget.take(1, Some(100), 100));
         // A lower count of the client wins, a higher one doesn't.
         let (mut budget, _) = SectionBudget::new(100);
-        assert!(budget.take(10, 50, 100));
-        assert!(budget.take(150, 100, 100));
-        assert!(!budget.take(1, 1000, 100));
+        assert!(budget.take(10, Some(50), 100));
+        assert!(budget.take(150, Some(100), 100));
+        assert!(!budget.take(1, Some(1000), 100));
+    }
+
+    #[test]
+    fn refused_edits_take_nothing() {
+        let (mut budget, _) = SectionBudget::new(100);
+        assert!(budget.take(150, None, 100));
+        assert!(!budget.take(1000, None, 100));
+        assert!(budget.take(50, None, 100));
+        assert!(!budget.take(1, None, 100));
     }
 }

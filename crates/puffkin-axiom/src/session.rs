@@ -17,21 +17,20 @@ use puffkin_util::{
 use tracing::warn;
 
 use crate::{
-    API_VERSION, Axiom, annotations, blueprint, blueprints,
+    Axiom, annotations, blueprints,
     budget::{BudgetUpdate, SectionBudget},
     context::Context,
-    heightmaps, lock, markers,
+    entities::ENTITY_DATA,
+    heightmaps, hotbars, lock, markers,
     permission::{Permission, Restrictions, is_operator},
     properties,
-    tunnel::{PART_SIZE, PartialPacket},
+    protocol::{ClientVersion, Protocol},
+    tunnel::PartialPacket,
     wire::ClientBlocks,
 };
 
 const NO_PERMISSION: &str = "You don't have permission to use Axiom. Give yourself /op or \
                              axiom.default (if using a permission plugin)";
-
-/// The client compares it with its own.
-const SERVER_CONFIG_VERSION: u8 = 0;
 
 /// How far the greeting of a player got.
 #[derive(Default)]
@@ -41,6 +40,8 @@ pub enum Phase {
     New,
     /// Knows that the permission is missing.
     Refused,
+    /// The version of the mod or the game doesn't work here.
+    Unsupported,
     /// Got this handshake id. Players without the mod stay here.
     Greeted(i64),
     /// Uses Axiom.
@@ -50,6 +51,12 @@ pub enum Phase {
 #[derive(Default)]
 pub struct Session {
     phase: Phase,
+    /// Whether the join event was there. The client can say hello before that.
+    joined: bool,
+    /// What the client uses if it is older than protocol 10.
+    older: Option<ClientVersion>,
+    /// Whether the client told its channels and doesn't listen to entity data.
+    lacks_entity_data: bool,
     /// The packet that is arriving in parts.
     pub partial: PartialPacket,
     budget: Option<SectionBudget>,
@@ -68,6 +75,25 @@ impl Session {
             Phase::Active(blocks) => Some(blocks),
             _ => None,
         }
+    }
+
+    pub fn join(&mut self) {
+        if self.joined {
+            // Of a connection that this one replaces.
+            *self = Self::default();
+        }
+        self.joined = true;
+    }
+
+    /// Forgets everything except for what is known about the client.
+    fn restart(&mut self, phase: Phase) {
+        *self = Self {
+            phase,
+            joined: self.joined,
+            older: self.older,
+            lacks_entity_data: self.lacks_entity_data,
+            ..Self::default()
+        };
     }
 
     /// Refills the budget or creates it.
@@ -109,13 +135,17 @@ impl Context<'_> {
         self.refill_budget();
         self.refresh_permissions();
         // Clients without the mod never answer the greeting.
-        let waits = |session: &mut Session| matches!(session.phase, Phase::Greeted(_));
+        let waits = |session: &mut Session| {
+            !session.joined || matches!(session.phase, Phase::Greeted(_) | Phase::Unsupported)
+        };
         if !check || self.axiom.with_session(self.player, waits) != Some(false) {
             return;
         }
+
         let allowed = self.may(Permission::Use);
         let mut sessions = lock(&self.axiom.sessions);
-        let Some(Session { phase, .. }) = sessions.get_mut(&self.player.gameprofile.id) else {
+        let Some(Session { phase, older, .. }) = sessions.get_mut(&self.player.gameprofile.id)
+        else {
             return;
         };
         match phase {
@@ -128,6 +158,11 @@ impl Context<'_> {
                 self.deactivate();
             }
             Phase::New | Phase::Refused if allowed => {
+                if let Some(client) = *older {
+                    drop(sessions);
+                    self.activate(client);
+                    return;
+                }
                 // 0 is not a valid id.
                 let id = rand::random_range(1..=i64::MAX);
                 *phase = Phase::Greeted(id);
@@ -145,7 +180,7 @@ impl Context<'_> {
 
     fn deactivate(self) {
         self.axiom
-            .with_session(self.player, |session| *session = Session::default());
+            .with_session(self.player, |session| session.restart(Phase::New));
         self.player
             .ignores_block_triggers
             .store(false, Ordering::Relaxed);
@@ -156,9 +191,10 @@ impl Context<'_> {
         let update = self
             .axiom
             .with_session(self.player, |session| {
-                session.blocks().is_some().then(|| session.refill())
+                let protocol = session.blocks()?.protocol();
+                // Older clients only know the limit.
+                session.refill().filter(|_| protocol >= Protocol::V9)
             })
-            .flatten()
             .flatten();
         if let Some(BudgetUpdate { added, limit }) = update {
             self.send("axiom:update_available_dispatch_sends", |data| {
@@ -168,8 +204,9 @@ impl Context<'_> {
         }
     }
 
-    /// Takes sections from the budget of the player. Kicks clients that ignore it.
-    pub fn use_sections(self, sections: usize, client_available: i32) -> bool {
+    /// Takes sections from the budget of the player. Kicks clients that ignore it. Older ones
+    /// don't say what they think is left, and may not even know that there is a limit.
+    pub fn use_sections(self, sections: usize, client_available: Option<i32>) -> bool {
         let within_limit = self
             .axiom
             .with_session(self.player, |session| {
@@ -181,7 +218,12 @@ impl Context<'_> {
             })
             .unwrap_or_default();
         if !within_limit {
-            self.kick("You are sending updates too fast!".to_string());
+            let message = "You are sending updates too fast!".to_string();
+            if client_available.is_some() {
+                self.kick(message);
+            } else {
+                self.warn(message);
+            }
         }
         within_limit
     }
@@ -231,40 +273,84 @@ impl Context<'_> {
         let changed = self.axiom.with_session(self.player, |session| {
             session.section_limit = limit;
             let restrictions = if is_operator(self.player) {
-                Restrictions::none(reach)
+                Restrictions::none(reach, limit)
             } else {
-                Restrictions::new(&session.explicit, reach)
+                Restrictions::new(&session.explicit, reach, limit)
             };
             let changed = session.restrictions.as_ref() != Some(&restrictions);
             session.restrictions = Some(restrictions.clone());
-            changed.then_some(restrictions)
+            let protocol = session.blocks()?.protocol();
+            changed.then_some((restrictions, protocol))
         });
-        if let Some(restrictions) = changed.flatten() {
-            self.send("axiom:restrictions", |data| restrictions.write(data));
+        if let Some((restrictions, protocol)) = changed.flatten() {
+            let annotations = self.axiom.config.annotations;
+            self.send("axiom:restrictions", |data| {
+                restrictions.write(data, protocol, annotations)
+            });
         }
     }
 
-    /// The answer to the greeting, which only clients with the mod send.
+    /// Only clients with the mod say hello, since protocol 10 as an answer to the greeting.
     pub fn hello(self, reader: &mut &[u8]) -> Result<(), ReadingError> {
         let config = &self.axiom.config;
         let api_version = reader.get_var_int()?.0;
-        if api_version != API_VERSION {
-            let problem = if api_version < API_VERSION {
-                "you're on an outdated version! Please update to the latest version of Axiom to \
-                 use it on this server."
+        let protocol = if let Some(protocol) = Protocol::from_api_version(api_version) {
+            protocol
+        } else {
+            let (problem, closest) = if api_version < Protocol::OLDEST as i32 {
+                let problem = "you're on an outdated version! Please update to the latest version \
+                               of Axiom to use it on this server.";
+                (problem, Protocol::OLDEST)
             } else {
-                "server hasn't updated Axiom yet."
+                ("server hasn't updated Axiom yet.", Protocol::CURRENT)
             };
-            let message =
-                format!("Unable to use Axiom, {problem} (C={api_version} S={API_VERSION})");
+            let message = format!(
+                "Unable to use Axiom, {problem} (C={api_version} S={})",
+                Protocol::CURRENT as i32
+            );
             if !self.mismatch(message, config.unsupported_axiom_version) {
                 return Ok(());
             }
+            closest
+        };
+        let mut data_version = if protocol >= Protocol::V7 {
+            Some(reader.get_var_int()?.0)
+        } else {
+            None
+        };
+        let mut version = if protocol >= Protocol::V8 {
+            JavaMinecraftVersion::from_protocol(reader.get_var_int()?.0 as u32)
+        } else {
+            let client = self.player.client.java();
+            client.map_or(CURRENT_MC_VERSION, |client| client.version.load())
+        };
+        if version != CURRENT_MC_VERSION && !puffkin_java_multiversion::supports(version) {
+            let message = format!(
+                "Axiom: Incompatible Minecraft version detected (client {version}, server \
+                 {CURRENT_MC_VERSION})"
+            );
+            if !self.mismatch(message, config.unsupported_minecraft_version) {
+                return Ok(());
+            }
+            version = CURRENT_MC_VERSION;
+            data_version = None;
         }
-        reader.get_var_int()?; // Data version, which follows from the protocol version
-        let protocol = reader.get_var_int()?.0;
-        let id = reader.get_i64_be()?;
+        let lacks_entity_data = self
+            .axiom
+            .with_session(self.player, |session| session.lacks_entity_data);
+        let client = ClientVersion::new(
+            protocol,
+            version,
+            data_version,
+            lacks_entity_data != Some(true),
+        );
+        if protocol < Protocol::V10 {
+            // The next check turns it on if the player has the permission.
+            self.start_session(Phase::New, Some(client));
+            return Ok(());
+        }
 
+        let id = reader.get_i64_be()?;
         let expected = self.axiom.with_session(
             self.player,
             |session| matches!(session.phase, Phase::Greeted(expected) if expected == id),
@@ -279,38 +365,21 @@ impl Context<'_> {
             self.goodbye("Missing axiom.use permission");
             return Ok(());
         }
-
-        let version = JavaMinecraftVersion::from_protocol(protocol as u32);
-        let mut older = None;
-        if version != CURRENT_MC_VERSION {
-            older = ClientBlockStates::new(version).map(Arc::new);
-            if older.is_some() {
-                self.warn(
-                    "Axiom: Warning, client and server versions don't match. The server will \
-                     translate blocks, but this may cause problems"
-                        .to_string(),
-                );
-            } else {
-                let message = format!(
-                    "Axiom: Incompatible Minecraft version detected (client {protocol}, server {})",
-                    CURRENT_MC_VERSION.protocol_version()
-                );
-                if !self.mismatch(message, config.unsupported_minecraft_version) {
-                    return Ok(());
-                }
-            }
-        }
-        let version = if older.is_some() {
-            version
-        } else {
-            CURRENT_MC_VERSION
-        };
-        self.activate(ClientBlocks::new(
-            version,
-            older,
-            self.axiom.rules.disallowed_blocks.clone(),
-        ));
+        self.activate(client);
         Ok(())
+    }
+
+    /// Mod loaders tell the channels of their mods before those start to send.
+    pub fn register_channels(self, channels: &[u8]) {
+        let channels = || channels.split(|byte| *byte == 0);
+        if !channels().any(|channel| channel.starts_with(b"axiom:")) {
+            return;
+        }
+        let knows_entity_data = channels().any(|channel| channel == ENTITY_DATA.as_bytes());
+        lock(&self.axiom.sessions)
+            .entry(self.player.gameprofile.id)
+            .or_default()
+            .lacks_entity_data = !knows_entity_data;
     }
 
     /// Returns whether the player can use Axiom anyway.
@@ -321,36 +390,40 @@ impl Context<'_> {
             AxiomMismatchAction::Kick => self.kick(message),
             AxiomMismatchAction::Ignore => return true,
         }
+        self.start_session(Phase::Unsupported, None);
         false
     }
 
-    fn activate(self, blocks: ClientBlocks) {
+    /// Older clients say hello on their own, which can be before the join event.
+    fn start_session(self, phase: Phase, older: Option<ClientVersion>) {
+        if self.player.client.closed() {
+            return;
+        }
+        let mut sessions = lock(&self.axiom.sessions);
+        let session = sessions.entry(self.player.gameprofile.id).or_default();
+        session.older = older;
+        session.restart(phase);
+    }
+
+    fn activate(self, client: ClientVersion) {
+        let config = &self.axiom.config;
+        let blocks = ClientBlocks::new(
+            client,
+            ClientBlockStates::new(client.minecraft).map(Arc::new),
+            self.axiom.rules.disallowed_blocks.clone(),
+        );
         self.send("axiom:enable", |data| {
-            data.write_bool(true)?;
-            data.write_u8(SERVER_CONFIG_VERSION)?;
-            data.write_var_int(&VarInt(blueprint::VERSION))?;
-            data.write_i32_be(PART_SIZE as i32)?;
-            data.write_i32_be(self.axiom.config.max_packet_size as i32)?;
-            // Blocks with custom data and blocks that ignore rotation, which plugins can add.
-            data.write_var_int(&VarInt(0))?;
-            data.write_var_int(&VarInt(0))?;
-            data.write_var_int(&VarInt(self.axiom.channels.len() as i32))?;
-            self.axiom
-                .channels
-                .iter()
-                .try_for_each(|channel| data.write_string(channel))
+            client.write_enable(data, config.max_packet_size, &self.axiom.channels)
         });
         let section_limit = self.section_limit();
         self.axiom.with_session(self.player, |session| {
-            *session = Session {
-                phase: Phase::Active(blocks),
-                section_limit,
-                ..Session::default()
-            };
+            session.restart(Phase::Active(blocks));
+            session.section_limit = section_limit;
         });
         self.refill_budget();
         self.refresh_permissions();
         self.update_limits();
+        hotbars::send_all(self);
         self.enter_world(&self.player.world());
         blueprints::send_list_to(self);
         heightmaps::send_all(self);

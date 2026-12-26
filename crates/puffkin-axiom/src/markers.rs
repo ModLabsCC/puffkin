@@ -17,7 +17,7 @@ use puffkin_util::math::vector3::Vector3;
 use rustc_hash::FxHashMap;
 use uuid::Uuid;
 
-use crate::{Axiom, context::Context, permission::Permission};
+use crate::{Axiom, context::Context, permission::Permission, protocol::Protocol};
 
 /// Vanilla's limit for strings in packets.
 const MAX_NAME_LENGTH: usize = 32_767;
@@ -208,11 +208,13 @@ fn send(context: Context, mut changed: &[(Uuid, MarkerData)], mut removed: &[Uui
 
 /// `MarkerNbtRequestPacketListener`.
 pub fn request_nbt(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> {
-    let uuid = reader.get_uuid()?;
-    reader.get_var_int()?; // What the client needs it for
     let Some(blocks) = context.blocks() else {
         return Ok(());
     };
+    let uuid = reader.get_uuid()?;
+    if blocks.protocol() >= Protocol::V9 {
+        reader.get_var_int()?; // What the client needs it for
+    }
     let world = context.player.world();
     if !context.may(Permission::EntityRequestData) || !context.may_modify(&world, world.world_key())
     {

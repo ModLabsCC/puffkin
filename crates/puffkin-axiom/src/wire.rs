@@ -13,6 +13,8 @@ use puffkin_util::{encompassing_bits, version::JavaMinecraftVersion};
 use puffkin_world::chunk::palette::BlockPalette;
 use rustc_hash::FxBuildHasher;
 
+use crate::protocol::{ClientVersion, Protocol};
+
 /// Ends a list of packed positions. No world has this one.
 pub const END_OF_POSITIONS: i64 = 0x8000_0020_0000_0800u64.cast_signed();
 
@@ -75,7 +77,7 @@ pub type BlockSet = HashSet<BlockStateId, FxBuildHasher>;
 /// Turns the block ids of one client into blocks it may place.
 #[derive(Clone)]
 pub struct ClientBlocks {
-    version: JavaMinecraftVersion,
+    client: ClientVersion,
     /// The ids of an older client. `None` if it uses the server's.
     older: Option<Arc<ClientBlockStates>>,
     disallowed: Arc<BlockSet>,
@@ -83,27 +85,40 @@ pub struct ClientBlocks {
 
 impl ClientBlocks {
     pub fn new(
-        version: JavaMinecraftVersion,
+        client: ClientVersion,
         older: Option<Arc<ClientBlockStates>>,
         disallowed: Arc<BlockSet>,
     ) -> Self {
         Self {
-            version,
+            client,
             older: older.filter(|states| !states.is_current()),
             disallowed,
         }
     }
 
-    /// Whether the client's ids are not the server's.
-    pub const fn is_older(&self) -> bool {
-        self.older.is_some()
+    /// The same for a player who may place every block.
+    pub fn with_every_block(self) -> Self {
+        Self {
+            disallowed: Arc::default(),
+            ..self
+        }
     }
 
+    pub const fn client(&self) -> ClientVersion {
+        self.client
+    }
+
+    /// The version of Axiom's protocol.
+    pub const fn protocol(&self) -> Protocol {
+        self.client.protocol
+    }
+
+    /// The Minecraft version.
     pub const fn version(&self) -> JavaMinecraftVersion {
-        self.version
+        self.client.minecraft
     }
 
-    /// The block behind an id. `None` leaves the current block alone: Axiom sends void air for
+    /// The block behind an id. `None` leaves the current block alone: Axiom has a block that means
     /// that, and blocks that don't exist here or aren't allowed are left out the same way.
     pub fn state(&self, id: i32) -> Result<Option<BlockStateId>, ReadingError> {
         let state = match &self.older {
@@ -116,7 +131,7 @@ impl ClientBlocks {
             ),
         };
         Ok(state.filter(|state| {
-            *state != Block::VOID_AIR.default_state.id && !self.disallowed.contains(state)
+            *state != self.protocol().empty_block() && !self.disallowed.contains(state)
         }))
     }
 
@@ -135,6 +150,26 @@ impl ClientBlocks {
             .section_from_current(&current)
             .ok_or_else(|| WritingError::Message("no blocks for this version".to_string()))?;
         data.write_slice(&section)
+    }
+
+    /// The same, with void air for blocks that are left alone.
+    pub fn write_section_with_gaps(
+        &self,
+        data: &mut Vec<u8>,
+        section: &BlockPalette,
+    ) -> Result<(), WritingError> {
+        let void_air = Block::VOID_AIR.default_state.id;
+        let empty = self.protocol().empty_block();
+        if empty == void_air {
+            return self.write_section(data, section);
+        }
+        let mut translated = BlockPalette::Homogeneous(empty);
+        for (index, state) in section.iter().enumerate() {
+            if state != void_air {
+                translated.set(index & 15, index >> 8, index >> 4 & 15, state);
+            }
+        }
+        self.write_section(data, &translated)
     }
 
     fn direct_bits(&self) -> u8 {
@@ -159,7 +194,7 @@ impl SectionBlocks {
         if bits == 0 {
             let state = blocks.state(reader.get_var_int()?.0)?;
             // Before 1.21.5, the empty list of longs has a length too.
-            if blocks.version < JavaMinecraftVersion::V_1_21_5 {
+            if blocks.version() < JavaMinecraftVersion::V_1_21_5 {
                 read_length(reader, 0)?;
             }
             return Ok(Self::Single(state));
@@ -175,7 +210,7 @@ impl SectionBlocks {
 
         let per_long = 64 / usize::from(bits);
         let longs = SECTION_VOLUME.div_ceil(per_long);
-        if blocks.version < JavaMinecraftVersion::V_1_21_5 {
+        if blocks.version() < JavaMinecraftVersion::V_1_21_5 {
             let length = read_length(reader, longs)?;
             if length != longs {
                 return Err(ReadingError::Message(format!(
@@ -226,7 +261,11 @@ mod tests {
     use puffkin_util::math::position::BlockPos;
 
     fn current() -> ClientBlocks {
-        ClientBlocks::new(CURRENT_MC_VERSION, None, Arc::default())
+        ClientBlocks::new(client(CURRENT_MC_VERSION), None, Arc::default())
+    }
+
+    fn client(version: JavaMinecraftVersion) -> ClientVersion {
+        ClientVersion::new(Protocol::CURRENT, version, None, true)
     }
 
     #[test]
@@ -243,14 +282,15 @@ mod tests {
     fn sections_read_what_the_server_writes() {
         let older = |version| {
             let states = ClientBlockStates::new(version).map(Arc::new);
-            ClientBlocks::new(version, states, Arc::default())
+            ClientBlocks::new(client(version), states, Arc::default())
         };
         let clients = [
             current(),
             older(JavaMinecraftVersion::V_26_3),
             older(JavaMinecraftVersion::V_1_21_4),
         ];
-        assert!(!clients[0].is_older() && clients[1].is_older() && clients[2].is_older());
+        assert!(clients[0].older.is_none());
+        assert!(clients[1].older.is_some() && clients[2].older.is_some());
         let cases = [1usize, 2, 16, 200, 1000].map(|count| clients.iter().map(move |c| (count, c)));
         for (count, client) in cases.into_iter().flatten() {
             let mut palette = BlockPalette::default();
@@ -271,19 +311,27 @@ mod tests {
     }
 
     #[test]
-    fn void_air_and_disallowed_blocks_change_nothing() {
+    fn empty_and_disallowed_blocks_change_nothing() {
         let stone = Block::STONE.default_state.id;
         let dirt = Block::DIRT.default_state.id;
-        let blocks = ClientBlocks::new(
-            CURRENT_MC_VERSION,
-            None,
-            Arc::new(std::iter::once(dirt).collect()),
-        );
+        let client = |protocol| {
+            let client = ClientVersion::new(protocol, CURRENT_MC_VERSION, None, true);
+            let disallowed = std::iter::once(dirt).collect();
+            ClientBlocks::new(client, None, Arc::new(disallowed))
+        };
+        let blocks = client(Protocol::V9);
         let id = |state: BlockStateId| i32::from(state.as_u16());
         assert_eq!(blocks.state(id(stone)).unwrap(), Some(stone));
         assert_eq!(blocks.state(id(dirt)).unwrap(), None);
-        let void_air = id(Block::VOID_AIR.default_state.id);
-        assert_eq!(blocks.state(void_air).unwrap(), None);
+        let void_air = Block::VOID_AIR.default_state.id;
+        let structure_void = Block::STRUCTURE_VOID.default_state.id;
+        assert_eq!(blocks.state(id(void_air)).unwrap(), None);
+        assert_eq!(
+            blocks.state(id(structure_void)).unwrap(),
+            Some(structure_void)
+        );
+        let older = client(Protocol::V8);
+        assert_eq!(older.state(id(structure_void)).unwrap(), None);
         assert!(blocks.state(-1).is_err());
         assert!(blocks.state(i32::from(BlockStateId::COUNT)).is_err());
     }

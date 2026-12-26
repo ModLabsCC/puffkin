@@ -12,8 +12,8 @@ use puffkin_util::text::{TextComponent, color::NamedColor};
 use tracing::warn;
 
 use crate::{
-    Axiom, annotations, blueprints, edit, entities, markers, permission::Permission, place, player,
-    properties, request, tick_blocks, tunnel, wire::ClientBlocks,
+    Axiom, annotations, blueprints, edit, entities, hotbars, markers, permission::Permission,
+    place, player, properties, request, tick_blocks, tunnel, wire::ClientBlocks,
 };
 
 const TUNNEL: &str = "axiom:tunnel";
@@ -49,6 +49,14 @@ pub fn channels(config: &AxiomConfig) -> Vec<&'static str> {
     }
     channels
 }
+
+/// Channels that only clients before protocol 9 send on.
+pub const OLDER_CHANNELS: &[&str] = &[
+    "axiom:request_block_entity",
+    "axiom:set_hotbar_slot",
+    "axiom:switch_active_hotbar",
+    "axiom:set_editor_views",
+];
 
 /// `AxiomPaper.getPacketCollectionReadLimit`.
 const MAX_LIST_LENGTH: usize = 1024;
@@ -104,7 +112,7 @@ impl Context<'_> {
     /// Returns false for channels nobody listens to. Every handler reads the whole packet before
     /// it checks permissions, because clients are kicked for data that is left over.
     fn dispatch(self, channel: &str, reader: &mut &[u8]) -> Result<bool, ReadingError> {
-        if !self.axiom.channels.contains(&channel) {
+        if !self.axiom.channels.contains(&channel) && !OLDER_CHANNELS.contains(&channel) {
             return Ok(false);
         }
         match channel {
@@ -115,6 +123,7 @@ impl Context<'_> {
             "axiom:set_world_time" => properties::set_time(self, reader)?,
             "axiom:set_world_property" => properties::set_property(self, reader)?,
             "axiom:request_chunk_data" => request::request_chunks(self, reader)?,
+            "axiom:request_block_entity" => request::request_block_entities(self, reader)?,
             "axiom:set_block" => place::set_blocks(self, reader)?,
             "axiom:set_buffer" => edit::set_buffer(self, reader)?,
             "axiom:tick_blocks" => tick_blocks::tick_blocks(self, reader)?,
@@ -126,6 +135,9 @@ impl Context<'_> {
             "axiom:request_blueprint" => blueprints::request(self, reader)?,
             "axiom:upload_blueprint" => blueprints::upload(self, reader)?,
             "axiom:annotation_update" => annotations::update(self, reader)?,
+            "axiom:set_hotbar_slot" => hotbars::set_slot(self, reader)?,
+            "axiom:switch_active_hotbar" => hotbars::switch(self, reader)?,
+            "axiom:set_editor_views" => hotbars::set_views(self, reader)?,
             _ => return Ok(false),
         }
         Ok(true)

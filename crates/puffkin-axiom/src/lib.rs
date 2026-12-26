@@ -1,7 +1,7 @@
 //! Lets players with the [Axiom](https://axiom.moulberry.com) mod edit worlds.
 //!
 //! A native version of Moulberry's `AxiomPaperPlugin`, which is under the MIT license, see
-//! `LICENSE-AXIOM`. It speaks the same protocol, [`API_VERSION`].
+//! `LICENSE-AXIOM`. It speaks the same protocol, and the ones of older versions, see [`Protocol`].
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
@@ -16,11 +16,13 @@ mod edit;
 mod entities;
 mod entity_data;
 mod heightmaps;
+mod hotbars;
 mod markers;
 mod permission;
 mod place;
 mod player;
 mod properties;
+mod protocol;
 mod queue;
 mod request;
 mod rules;
@@ -51,11 +53,15 @@ use rustc_hash::FxHashMap;
 use uuid::Uuid;
 
 use crate::{
-    context::Context, permission::Permission, queue::WorldState, rules::Rules, session::Session,
+    context::{Context, OLDER_CHANNELS},
+    permission::Permission,
+    queue::WorldState,
+    rules::Rules,
+    session::Session,
 };
 
-/// The version of the protocol, `AxiomConstants.API_VERSION`.
-const API_VERSION: i32 = 10;
+/// The channel on which both sides tell what they listen to.
+const REGISTER: &str = "minecraft:register";
 
 /// Ticks between two checks of who can use Axiom.
 const CHECK_INTERVAL: u32 = 20;
@@ -71,6 +77,8 @@ pub(crate) struct Axiom {
     worlds: Mutex<FxHashMap<Uuid, WorldState>>,
     ticks: AtomicU32,
     blueprints_changed: blueprints::Changed,
+    /// Of everyone who saved some, until the server stops.
+    saved: Mutex<FxHashMap<Uuid, hotbars::Saved>>,
 }
 
 /// Lets players use Axiom on this server.
@@ -86,6 +94,7 @@ pub fn register(server: &Arc<Server>) {
         worlds: Mutex::default(),
         ticks: AtomicU32::new(0),
         blueprints_changed: blueprints::Changed::default(),
+        saved: Mutex::default(),
     });
     let events = &server.plugin_manager;
     let priority = EventPriority::Normal;
@@ -157,11 +166,15 @@ impl EventRwHandler<PlayerJoinEvent> for Axiom {
         event: &'a mut PlayerJoinEvent,
     ) -> BoxFuture<'a, ()> {
         // Mod loaders only send on channels the server listens to.
+        let channels = [&self.channels, OLDER_CHANNELS].concat();
         event.player.try_send_client_packet(&CCustomPayload::new(
-            "minecraft:register",
-            self.channels.join("\0").as_bytes(),
+            REGISTER,
+            channels.join("\0").as_bytes(),
         ));
-        lock(&self.sessions).insert(event.player.gameprofile.id, Session::default());
+        lock(&self.sessions)
+            .entry(event.player.gameprofile.id)
+            .or_default()
+            .join();
         Box::pin(async {})
     }
 }
@@ -197,9 +210,11 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Axiom {
         server: &'a Arc<Server>,
         event: &'a mut PlayerCustomPayloadEvent,
     ) -> BoxFuture<'a, ()> {
-        if event.channel.starts_with("axiom:") {
-            self.context(server, &event.player)
-                .receive(&event.channel, &event.data);
+        let context = self.context(server, &event.player);
+        if event.channel == REGISTER {
+            context.register_channels(&event.data);
+        } else if event.channel.starts_with("axiom:") {
+            context.receive(&event.channel, &event.data);
         }
         Box::pin(async {})
     }

@@ -66,7 +66,7 @@ pub struct AxiomConfig {
     /// Other limits for players with the permission `axiomlimits.<name>`.
     #[toml(default = Self::default().limits)]
     pub limits: HashMap<String, AxiomLimit>,
-    /// Largest packet a client may send in parts, in bytes.
+    /// Largest packet a client may send, in bytes. Axiom before version 6 sends at most 1 MiB.
     #[toml(default = Self::default().max_packet_size)]
     pub max_packet_size: u32,
     /// Whether to accept much longer lists and larger block entities. Not for public servers.

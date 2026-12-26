@@ -2,6 +2,8 @@
 
 use std::{io::Cursor, sync::LazyLock};
 
+use puffkin_data::{BlockStateId, block_properties::BLOCK_ENTITY_TYPES};
+use puffkin_datafix::DataFixType;
 use puffkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava};
 use puffkin_protocol::{
     VarInt,
@@ -9,7 +11,7 @@ use puffkin_protocol::{
 };
 use zrip::Dictionary;
 
-use crate::wire::read_length;
+use crate::{protocol::ClientVersion, wire::read_length};
 
 /// `NbtAccounter`'s limit in the plugin.
 const MAX_SIZE: usize = 0x2_0000;
@@ -85,6 +87,18 @@ impl CompressedBlockEntity {
             .ok()
             .map(|nbt| nbt.root_tag)
     }
+}
+
+/// The id in the data of the block entity that a block has.
+pub fn block_entity_id(state: BlockStateId) -> Option<String> {
+    let name = BLOCK_ENTITY_TYPES.get(usize::from(state.to_block().block_entity_type))?;
+    Some(format!("minecraft:{name}"))
+}
+
+/// Compresses data with an id for a client.
+pub fn compress_for(client: ClientVersion, mut nbt: NbtCompound) -> Option<CompressedBlockEntity> {
+    client.downgrade(DataFixType::BlockEntity, &mut nbt);
+    CompressedBlockEntity::compress(without_metadata(nbt))
 }
 
 /// Vanilla `BlockEntity.saveWithoutMetadata`.

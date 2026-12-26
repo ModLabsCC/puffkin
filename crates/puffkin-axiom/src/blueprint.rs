@@ -5,11 +5,7 @@ use std::{
     io::{self, Cursor, Read},
 };
 
-use puffkin_core::{
-    block::entities::create_block_entity_for_state,
-    net::java::chunk_data::level_chunk::write_palette,
-};
-use puffkin_data::{Block, BlockStateId, packet::CURRENT_MC_VERSION};
+use puffkin_data::{Block, BlockStateId};
 use puffkin_datafix::{CURRENT_DATA_VERSION, DataFixType, FixContext, update_to_current};
 use puffkin_nbt::{
     Nbt,
@@ -30,8 +26,9 @@ use puffkin_world::{
 use rustc_hash::FxHashMap;
 
 use crate::{
-    block_entity::{CompressedBlockEntity, without_metadata},
+    block_entity::{CompressedBlockEntity, block_entity_id, compress_for, without_metadata},
     player::MAX_NAME_LENGTH,
+    protocol::ClientVersion,
     wire::{ClientBlocks, SectionBlocks, read_length, read_list, write_bytes},
 };
 
@@ -55,6 +52,21 @@ const MAX_TAGS: usize = 1024;
 
 pub type FileResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
+/// What packets with blueprints consist of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Layout {
+    /// Axiom 1.5 to 4.1: a header, blocks and block entities.
+    Blocks,
+    /// Axiom 4.2 to 4.9, with entities and whether there is air.
+    Entities,
+    /// Since Axiom 5, with the version in front.
+    Versioned,
+}
+
+impl Layout {
+    pub const EVERY: [Self; 3] = [Self::Blocks, Self::Entities, Self::Versioned];
+}
+
 /// What players see in the list of blueprints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Header {
@@ -69,8 +81,10 @@ pub struct Header {
 
 impl Header {
     /// `RawBlueprint.writeHeader`.
-    pub fn write(&self, data: &mut Vec<u8>) -> Result<(), WritingError> {
-        data.write_var_int(&VarInt(VERSION))?;
+    pub fn write(&self, data: &mut Vec<u8>, layout: Layout) -> Result<(), WritingError> {
+        if layout >= Layout::Versioned {
+            data.write_var_int(&VarInt(VERSION))?;
+        }
         data.write_string(&self.name)?;
         data.write_string(&self.author)?;
         data.write_var_int(&VarInt(self.tags.len() as i32))?;
@@ -78,12 +92,16 @@ impl Header {
             data.write_string(tag)?;
         }
         data.write_i32_be(self.block_count)?;
-        data.write_bool(self.contains_air)?;
+        if layout >= Layout::Entities {
+            data.write_bool(self.contains_air)?;
+        }
         write_bytes(data, &self.thumbnail)
     }
 
-    fn read(reader: &mut &[u8]) -> Result<Self, ReadingError> {
-        reader.get_var_int()?; // Clients only send the current version
+    fn read(reader: &mut &[u8], layout: Layout) -> Result<Self, ReadingError> {
+        if layout >= Layout::Versioned {
+            reader.get_var_int()?; // Clients only send the current version
+        }
         let string = |reader: &mut &[u8]| {
             let string = reader.get_str_bounded(MAX_NAME_LENGTH)?;
             Ok::<_, ReadingError>(string.into_string())
@@ -93,7 +111,7 @@ impl Header {
             author: string(reader)?,
             tags: read_list(reader, MAX_TAGS, string)?,
             block_count: reader.get_i32_be()?,
-            contains_air: reader.get_bool()?,
+            contains_air: layout >= Layout::Entities && reader.get_bool()?,
             thumbnail: {
                 let length = read_length(reader, reader.len())?;
                 reader.read_slice_borrowed(length)?.to_vec()
@@ -179,12 +197,14 @@ pub struct Blueprint {
 }
 
 impl Blueprint {
-    pub fn read(reader: &mut &[u8], version: &ClientBlocks) -> Result<Self, ReadingError> {
-        let header = Header::read(reader)?;
+    /// Block entities and entities stay the way the client stores them.
+    pub fn read(reader: &mut &[u8], blocks: &ClientBlocks) -> Result<Self, ReadingError> {
+        let layout = blocks.client().blueprints;
+        let header = Header::read(reader, layout)?;
         let sections = read_list(reader, reader.len(), |reader| {
             let section = BlockPos::from_i64(reader.get_i64_be()?).0;
             let mut palette = BlockPalette::Homogeneous(Block::VOID_AIR.default_state.id);
-            for (index, state) in SectionBlocks::read(reader, version)?.iter() {
+            for (index, state) in SectionBlocks::read(reader, blocks)?.iter() {
                 palette.set(index & 15, index >> 8, index >> 4 & 15, state);
             }
             Ok((section, palette))
@@ -193,10 +213,14 @@ impl Blueprint {
             let position = BlockPos::from_i64(reader.get_i64_be()?);
             Ok((position, CompressedBlockEntity::read(reader)?))
         })?;
-        let entities = read_list(reader, reader.len(), |reader| {
-            let nbt = reader.get_compound_nbt(&version.version())?;
-            Ok(nbt.unwrap_or_default())
-        })?;
+        let entities = if layout >= Layout::Entities {
+            read_list(reader, reader.len(), |reader| {
+                let nbt = reader.get_compound_nbt(&blocks.version())?;
+                Ok(nbt.unwrap_or_default())
+            })?
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             header,
             sections: sections.into_iter().collect(),
@@ -205,23 +229,57 @@ impl Blueprint {
         })
     }
 
-    pub fn write(&self, data: &mut Vec<u8>) -> Result<(), WritingError> {
-        self.header.write(data)?;
+    /// Writes a blueprint from [`Self::read_file`].
+    pub fn write(&self, data: &mut Vec<u8>, blocks: &ClientBlocks) -> Result<(), WritingError> {
+        let client = blocks.client();
+        self.header.write(data, client.blueprints)?;
         data.write_var_int(&VarInt(self.sections.len() as i32))?;
         for (section, palette) in &self.sections {
             data.write_i64_be(BlockPos(*section).as_long())?;
-            write_palette(&mut *data, palette.convert_network())?;
+            blocks.write_section_with_gaps(data, palette)?;
         }
-        data.write_var_int(&VarInt(self.block_entities.len() as i32))?;
-        for (position, block_entity) in &self.block_entities {
-            data.write_i64_be(position.as_long())?;
-            block_entity.write(data)?;
+        if client.has_current_data() {
+            data.write_var_int(&VarInt(self.block_entities.len() as i32))?;
+            for (position, block_entity) in &self.block_entities {
+                data.write_i64_be(position.as_long())?;
+                block_entity.write(data)?;
+            }
+        } else {
+            let block_entities: Vec<_> = self
+                .block_entities
+                .iter()
+                .filter_map(|(position, data)| {
+                    let nbt = self.block_entity_nbt(position, data)?;
+                    Some((position, compress_for(client, nbt)?))
+                })
+                .collect();
+            data.write_var_int(&VarInt(block_entities.len() as i32))?;
+            for (position, block_entity) in &block_entities {
+                data.write_i64_be(position.as_long())?;
+                block_entity.write(data)?;
+            }
         }
-        data.write_var_int(&VarInt(self.entities.len() as i32))?;
-        for entity in &self.entities {
-            data.write_compound_nbt_with_version(Some(entity), &CURRENT_MC_VERSION)?;
+        if client.blueprints >= Layout::Entities {
+            data.write_var_int(&VarInt(self.entities.len() as i32))?;
+            for entity in &self.entities {
+                let mut entity = entity.clone();
+                client.downgrade(DataFixType::Entity, &mut entity);
+                data.write_compound_nbt_with_version(Some(&entity), &client.minecraft)?;
+            }
         }
         Ok(())
+    }
+
+    /// The data of a block entity with its id. `None` if it is broken or the block has none.
+    fn block_entity_nbt(
+        &self,
+        position: &BlockPos,
+        data: &CompressedBlockEntity,
+    ) -> Option<NbtCompound> {
+        let id = self.state(position).and_then(block_entity_id)?;
+        let mut nbt = data.decompress(false)?;
+        nbt.put_string("id", id);
+        Some(nbt)
     }
 
     fn state(&self, position: &BlockPos) -> Option<BlockStateId> {
@@ -240,6 +298,7 @@ impl Blueprint {
         };
         let context = FixContext::default();
         update_to_current(DataFixType::EntityChunk, &mut nbt, data_version, &context);
+        update_blocks(&mut nbt, data_version);
 
         let mut blueprint = Self {
             header,
@@ -278,8 +337,8 @@ impl Blueprint {
         Ok(blueprint)
     }
 
-    /// `BlueprintIo.writeRaw`.
-    pub fn write_file(self) -> FileResult<Vec<u8>> {
+    /// `BlueprintIo.writeRaw` for a blueprint from this client.
+    pub fn write_file(mut self, client: ClientVersion) -> FileResult<Vec<u8>> {
         let mut sections = Vec::with_capacity(self.sections.len());
         for (position, palette) in &self.sections {
             let mut section = NbtCompound::new();
@@ -292,11 +351,7 @@ impl Blueprint {
         let mut size = 0;
         let mut block_entities = Vec::new();
         for (position, data) in &self.block_entities {
-            let id = self
-                .state(position)
-                .and_then(|state| create_block_entity_for_state(state, *position))
-                .map(|block_entity| block_entity.resource_location());
-            let (Some(id), Some(mut nbt)) = (id, data.decompress(false)) else {
+            let Some(mut nbt) = self.block_entity_nbt(position, data) else {
                 continue;
             };
             size += data.size();
@@ -306,8 +361,11 @@ impl Blueprint {
             nbt.put_int("x", position.0.x);
             nbt.put_int("y", position.0.y);
             nbt.put_int("z", position.0.z);
-            nbt.put_string("id", id.to_string());
+            client.upgrade(DataFixType::BlockEntity, &mut nbt);
             block_entities.push(NbtTag::Compound(nbt));
+        }
+        for entity in &mut self.entities {
+            client.upgrade(DataFixType::Entity, entity);
         }
         let entities = self.entities.into_iter().map(NbtTag::Compound).collect();
         let mut nbt = NbtCompound::new();
@@ -326,6 +384,31 @@ impl Blueprint {
 fn compounds<'a>(nbt: &'a NbtCompound, key: &str) -> impl Iterator<Item = &'a NbtCompound> {
     let list = nbt.get_list(key).unwrap_or_default();
     list.iter().filter_map(NbtTag::extract_compound)
+}
+
+/// Upgrades the blocks of a file, which are stored like those of a chunk.
+fn update_blocks(nbt: &mut NbtCompound, data_version: i32) {
+    let Some(NbtTag::List(sections)) = nbt.child_tags.get_mut("BlockRegion") else {
+        return;
+    };
+    for section in sections {
+        let NbtTag::Compound(section) = section else {
+            continue;
+        };
+        let Some(blocks) = section.child_tags.remove("BlockStates") else {
+            continue;
+        };
+        let mut chunk_section = NbtCompound::new();
+        chunk_section.put("block_states", blocks);
+        let mut chunk = NbtCompound::new();
+        chunk.put_list("sections", vec![NbtTag::Compound(chunk_section)]);
+        let context = FixContext::default();
+        update_to_current(DataFixType::Chunk, &mut chunk, data_version, &context);
+        let blocks = compounds(&chunk, "sections").next();
+        if let Some(blocks) = blocks.and_then(|section| section.get_compound("block_states")) {
+            section.put_compound("BlockStates", blocks.clone());
+        }
+    }
 }
 
 fn read_blocks(blocks: &NbtCompound, version: i32) -> BlockPalette {
@@ -375,6 +458,10 @@ fn write_blocks(blocks: &BlockPalette) -> NbtCompound {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::Protocol;
+    use puffkin_data::packet::CURRENT_MC_VERSION;
+    use puffkin_java_multiversion::ClientBlockStates;
+    use puffkin_util::version::JavaMinecraftVersion;
     use std::sync::Arc;
 
     fn blueprint() -> Blueprint {
@@ -385,6 +472,7 @@ mod tests {
         chest.put_string("CustomName", "Loot".to_string());
         let mut pig = NbtCompound::new();
         pig.put_string("id", "minecraft:pig".to_string());
+        pig.put_string("CustomName", "Oink".to_string());
         Blueprint {
             header: Header {
                 name: "House".to_string(),
@@ -403,28 +491,102 @@ mod tests {
         }
     }
 
-    fn packet(blueprint: &Blueprint) -> Vec<u8> {
+    fn client(protocol: Protocol, version: JavaMinecraftVersion) -> ClientBlocks {
+        ClientBlocks::new(
+            ClientVersion::new(protocol, version, None, true),
+            ClientBlockStates::new(version).map(Arc::new),
+            Arc::default(),
+        )
+    }
+
+    fn current() -> ClientBlocks {
+        client(Protocol::CURRENT, CURRENT_MC_VERSION)
+    }
+
+    fn packet(blueprint: &Blueprint, blocks: &ClientBlocks) -> Vec<u8> {
         let mut data = Vec::new();
-        blueprint.write(&mut data).unwrap();
+        blueprint.write(&mut data, blocks).unwrap();
         data
+    }
+
+    /// Data can have its keys in another order after an upgrade.
+    fn assert_same(one: &Blueprint, other: &Blueprint) {
+        assert_eq!(one.header, other.header);
+        assert_eq!(one.entities, other.entities);
+        assert_eq!(one.sections.len(), other.sections.len());
+        for (position, blocks) in &one.sections {
+            assert!(blocks.iter().eq(other.sections[position].iter()));
+        }
+        let block_entities = |blueprint: &Blueprint| -> Vec<_> {
+            let block_entities = blueprint.block_entities.iter();
+            block_entities
+                .map(|(position, data)| (*position, data.decompress(false).unwrap()))
+                .collect()
+        };
+        assert_eq!(block_entities(one), block_entities(other));
     }
 
     #[test]
     fn uploads_stay_the_same_in_the_file() {
-        let sent = packet(&blueprint());
-        let blocks = ClientBlocks::new(CURRENT_MC_VERSION, None, Arc::default());
-        let mut reader = sent.as_slice();
-        let uploaded = Blueprint::read(&mut reader, &blocks).unwrap();
-        assert!(reader.is_empty());
-        let file = uploaded.write_file().unwrap();
-        let saved = Blueprint::read_file(&mut file.as_slice()).unwrap();
-        assert_eq!(saved.header, blueprint().header);
-        assert_eq!(packet(&saved), sent);
+        let clients = [
+            current(),
+            client(Protocol::V10, JavaMinecraftVersion::V_1_20),
+            client(Protocol::V9, JavaMinecraftVersion::V_1_20_5),
+            client(Protocol::V8, JavaMinecraftVersion::V_1_21_4),
+            client(Protocol::V7, JavaMinecraftVersion::V_1_20),
+        ];
+        for blocks in clients {
+            let sent = packet(&blueprint(), &blocks);
+            let mut reader = sent.as_slice();
+            let uploaded = Blueprint::read(&mut reader, &blocks).unwrap();
+            assert!(reader.is_empty());
+            let file = uploaded.write_file(blocks.client()).unwrap();
+            let saved = Blueprint::read_file(&mut file.as_slice()).unwrap();
+            let mut expected = blueprint();
+            if blocks.protocol() < Protocol::V9 {
+                // It means nothing in packets of these clients.
+                let nothing = Block::VOID_AIR.default_state.id;
+                for section in expected.sections.values_mut() {
+                    section.set(4, 5, 6, nothing);
+                }
+            }
+            if blocks.client().blueprints < Layout::Entities {
+                expected.entities.clear();
+            }
+            assert_same(&saved, &expected);
+        }
+    }
+
+    #[test]
+    fn older_clients_get_the_names_of_their_version() {
+        let blocks = client(Protocol::V9, JavaMinecraftVersion::V_1_20);
+        let sent = packet(&blueprint(), &blocks);
+        let sent = Blueprint::read(&mut sent.as_slice(), &blocks).unwrap();
+        let chest = sent.block_entities[0].1.decompress(false).unwrap();
+        assert_eq!(chest.get_string("CustomName"), Some("\"Loot\""));
+        assert_eq!(sent.entities[0].get_string("CustomName"), Some("\"Oink\""));
+    }
+
+    /// `minecraft:grass` got another name in 1.20.3.
+    #[test]
+    fn blocks_of_old_files_are_upgraded() {
+        let mut entry = NbtCompound::new();
+        entry.put_string("Name", "minecraft:grass".to_string());
+        let mut blocks = NbtCompound::new();
+        blocks.put_list("palette", vec![NbtTag::Compound(entry)]);
+        let mut section = NbtCompound::new();
+        section.put_compound("BlockStates", blocks);
+        let mut nbt = NbtCompound::new();
+        nbt.put_list("BlockRegion", vec![NbtTag::Compound(section)]);
+        update_blocks(&mut nbt, 3465);
+        let blocks = compounds(&nbt, "BlockRegion").next().unwrap();
+        let blocks = read_blocks(blocks.get_compound("BlockStates").unwrap(), VERSION);
+        assert_eq!(blocks.get(0, 0, 0), Block::SHORT_GRASS.default_state.id);
     }
 
     #[test]
     fn incomplete_files_are_refused() {
-        let file = blueprint().write_file().unwrap();
+        let file = blueprint().write_file(current().client()).unwrap();
         for length in 0..file.len() {
             assert!(
                 Blueprint::read_file(&mut &file[..length]).is_err(),

@@ -13,12 +13,17 @@ use puffkin_core::{
 };
 use puffkin_data::{BlockDirection, BlockStateId, Property};
 use puffkin_protocol::ser::{NetworkReadExt, ReadingError};
-use puffkin_util::{Hand, math::position::BlockPos};
+use puffkin_util::{Hand, math::position::BlockPos, version::JavaMinecraftVersion};
 use puffkin_world::world::BlockFlags;
 use rustc_hash::FxHashSet;
 use tracing::info;
 
-use crate::{context::Context, permission::Permission, wire::read_list};
+use crate::{
+    context::Context,
+    permission::Permission,
+    protocol::Protocol,
+    wire::{ClientBlocks, read_list},
+};
 
 /// `SetBlockPacketListener.REASON_REPLACEMODE` and `REASON_ANGEL`, which don't click a block.
 const REASON_REPLACE_MODE: i32 = 1;
@@ -39,6 +44,7 @@ pub const WITHOUT_UPDATES: BlockFlags = KEEP_NEIGHBOURS
     .union(BlockFlags::SKIP_BLOCK_ADDED_CALLBACK);
 
 /// The block the player clicked on.
+#[derive(Debug, PartialEq, Eq)]
 struct Click {
     position: BlockPos,
     face: BlockDirection,
@@ -48,38 +54,93 @@ struct Click {
 
 type Blocks = Vec<(BlockPos, BlockStateId)>;
 
+/// `SetBlockPacketListener`.
+struct Placement {
+    /// `None` stands for blocks that can't be placed.
+    blocks: Vec<(BlockPos, Option<BlockStateId>)>,
+    update_neighbours: bool,
+    keep: Vec<BlockPos>,
+    reason: i32,
+    click: Click,
+    sequence: i32,
+}
+
+fn read_position(reader: &mut &[u8]) -> Result<BlockPos, ReadingError> {
+    reader.get_i64_be().map(BlockPos::from_i64)
+}
+
+impl Placement {
+    fn read(reader: &mut &[u8], ids: &ClientBlocks, limit: usize) -> Result<Self, ReadingError> {
+        let read_block =
+            |reader: &mut &[u8]| Ok((read_position(reader)?, ids.state(reader.get_var_int()?.0)?));
+        if ids.protocol() == Protocol::V5 {
+            // One block, without what was clicked.
+            let (position, state) = read_block(reader)?;
+            return Ok(Self {
+                blocks: vec![(position, state)],
+                update_neighbours: reader.get_bool()?,
+                keep: Vec::new(),
+                reason: 0,
+                click: Click {
+                    position,
+                    face: BlockDirection::Up,
+                    hand: Hand::Right,
+                    breaking: state.is_some_and(|state| state.to_state().is_air()),
+                },
+                sequence: reader.get_i32_be()?,
+            });
+        }
+        let blocks = read_list(reader, limit, read_block)?;
+        let update_neighbours = reader.get_bool()?;
+        let keep = if update_neighbours && ids.protocol() >= Protocol::V9 {
+            read_list(reader, limit, read_position)?
+        } else {
+            Vec::new()
+        };
+        let reason = reader.get_var_int()?.0;
+        let breaking = reader.get_bool()?;
+        let position = read_position(reader)?;
+        let face = reader.get_u8()?;
+        for _ in 0..3 {
+            reader.get_f32_be()?; // Where exactly the block was hit
+        }
+        reader.get_bool()?; // Whether the player is inside of the block
+        if ids.version() >= JavaMinecraftVersion::V_1_21_2 {
+            reader.get_bool()?; // Whether the world border was hit
+        }
+        let hand = if reader.get_var_int()?.0 == 0 {
+            Hand::Right
+        } else {
+            Hand::Left
+        };
+        Ok(Self {
+            blocks,
+            update_neighbours,
+            keep,
+            reason,
+            click: Click {
+                position,
+                face: BlockDirection::from_index(face % 6).unwrap_or(BlockDirection::Up),
+                hand,
+                breaking,
+            },
+            sequence: reader.get_var_int()?.0,
+        })
+    }
+}
+
 pub fn set_blocks(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> {
     let Some(ids) = context.blocks() else {
         return Ok(());
     };
-    let limit = context.list_limit();
-    let blocks = read_list(reader, limit, |reader| {
-        let position = BlockPos::from_i64(reader.get_i64_be()?);
-        Ok((position, ids.state(reader.get_var_int()?.0)?))
-    })?;
-    let update_neighbours = reader.get_bool()?;
-    let keep = if update_neighbours {
-        read_list(reader, limit, |reader| {
-            reader.get_i64_be().map(BlockPos::from_i64)
-        })?
-    } else {
-        Vec::new()
-    };
-    let reason = reader.get_var_int()?.0;
-    let breaking = reader.get_bool()?;
-    let position = BlockPos::from_i64(reader.get_i64_be()?);
-    let face = reader.get_u8()?;
-    for _ in 0..3 {
-        reader.get_f32_be()?; // Where exactly the block was hit
-    }
-    reader.get_bool()?; // Whether the player is inside of the block
-    reader.get_bool()?; // Whether the world border was hit
-    let hand = if reader.get_var_int()?.0 == 0 {
-        Hand::Right
-    } else {
-        Hand::Left
-    };
-    let sequence = reader.get_var_int()?.0;
+    let Placement {
+        blocks,
+        update_neighbours,
+        keep,
+        reason,
+        click,
+        sequence,
+    } = Placement::read(reader, &ids, context.list_limit())?;
 
     // Also without permission: the client then takes back what it placed.
     if sequence >= 0
@@ -103,12 +164,6 @@ pub fn set_blocks(context: Context, reader: &mut &[u8]) -> Result<(), ReadingErr
         .filter_map(|(position, state)| Some((position, state?)))
         .filter(|(position, _)| world.level.is_chunk_loaded(&position.chunk_position()))
         .collect();
-    let click = Click {
-        position,
-        face: BlockDirection::from_index(face % 6).unwrap_or(BlockDirection::Up),
-        hand,
-        breaking,
-    };
     if reason & (REASON_REPLACE_MODE | REASON_ANGEL) == 0
         && !ask_plugins(context, &world, &blocks, &click)
     {
