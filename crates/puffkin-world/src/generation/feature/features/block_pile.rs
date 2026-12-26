@@ -13,18 +13,14 @@ pub struct BlockPileFeature {
 }
 
 impl BlockPileFeature {
-    #[expect(clippy::too_many_arguments)]
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
-        _height: u16,
-        _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
         pos: BlockPos,
     ) -> bool {
-        if pos.0.y < min_y as i32 + 5 {
+        if pos.0.y < i32::from(chunk.bottom_y()) + 5 {
             return false;
         }
 

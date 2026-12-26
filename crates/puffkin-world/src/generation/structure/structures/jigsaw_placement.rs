@@ -660,9 +660,9 @@ impl JigsawPlacement {
         box_.move_pos(0, y_offset, 0);
         let piece_pos = adjusted_position.add(0, y_offset, 0);
 
-        let max_y = context.min_y + context.height as i32 - 1;
-        if is_start_too_close_to_world_height_limits(context.min_y, max_y, dimension_padding, &box_)
-        {
+        let min_y = context.heights.world_min_y;
+        let max_y = min_y + context.heights.world_height - 1;
+        if is_start_too_close_to_world_height_limits(min_y, max_y, dimension_padding, &box_) {
             tracing::debug!(
                 "Center piece with bounding box {:?} does not fit dimension padding {:?}",
                 box_,
@@ -679,8 +679,7 @@ impl JigsawPlacement {
 
         let global_bounding_box = BlockBox::new(
             center_x - max_distance_from_center.horizontal,
-            (center_y - max_distance_from_center.vertical)
-                .max(context.min_y + dimension_padding.bottom),
+            (center_y - max_distance_from_center.vertical).max(min_y + dimension_padding.bottom),
             center_z - max_distance_from_center.horizontal,
             center_x + max_distance_from_center.horizontal,
             (center_y + max_distance_from_center.vertical).min(max_y - dimension_padding.top),

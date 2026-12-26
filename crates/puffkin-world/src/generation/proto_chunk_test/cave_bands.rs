@@ -44,13 +44,7 @@ fn find_bands(
 /// server for `overworld/ice_cave_bands` and `overworld/sulfur_cave_bands` with seed 0.
 #[test]
 fn cave_bands_change_with_height() {
-    let world_gen = get_world_gen(
-        Seed(0),
-        Dimension::OVERWORLD,
-        false,
-        Vec::new(),
-        String::new(),
-    );
+    let world_gen = get_world_gen(Seed(0), Dimension::OVERWORLD);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };

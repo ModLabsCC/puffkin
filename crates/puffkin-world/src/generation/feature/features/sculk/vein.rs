@@ -444,13 +444,7 @@ mod tests {
         use puffkin_data::block_properties::WaterLikeProperties;
         use puffkin_data::dimension::Dimension;
         use puffkin_util::world_seed::Seed;
-        let world_gen = get_world_gen(
-            Seed(1),
-            Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
-        );
+        let world_gen = get_world_gen(Seed(1), Dimension::OVERWORLD);
         let mut chunk = crate::generation::proto_chunk::ProtoChunk::new(0, 0, &world_gen);
         let pos = BlockPos::new(8, 60, 8);
         chunk.sculk_set(pos.down(), Block::STONE.default_state);
@@ -531,13 +525,7 @@ mod tests {
         use puffkin_data::dimension::Dimension;
         use puffkin_util::world_seed::Seed;
 
-        let world_gen = get_world_gen(
-            Seed(1),
-            Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
-        );
+        let world_gen = get_world_gen(Seed(1), Dimension::OVERWORLD);
         let mut view = ProtoChunk::new(0, 0, &world_gen);
         let pos = BlockPos::new(0, 60, 0);
         assert!(view.sculk_get(pos.west()).is_none());

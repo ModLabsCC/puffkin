@@ -177,44 +177,23 @@ fn search_structure_starts(
         .flatten()
 }
 
-impl<'a> super::StructureContext<'a> {
-    fn has_start(
-        &mut self,
-        key: StructureKeys,
-        chunk_x: i32,
-        chunk_z: i32,
-        biome_sampler: &mut Option<
-            crate::generation::noise::router::multi_noise_sampler::MultiNoiseSampler<'a>,
-        >,
-    ) -> bool {
-        use crate::generation::{
-            noise::router::multi_noise_sampler::MultiNoiseSampler,
-            structure::{lazily_generate_structure, structures::StructureGeneratorContext},
+impl super::StructureContext<'_> {
+    fn has_start(&mut self, key: StructureKeys, chunk_x: i32, chunk_z: i32) -> bool {
+        use crate::generation::structure::{
+            lazily_generate_structure, structures::StructureGeneratorContext,
         };
         use puffkin_data::structures::Structure;
-        let noise_generator = self.generator;
-        let world_seed = noise_generator.random_config.seed as i64;
         self.starts
             .get_or_compute(key, chunk_x, chunk_z, || {
-                let biome_sampler = biome_sampler.get_or_insert_with(|| {
-                    MultiNoiseSampler::generate(&noise_generator.base_router.multi_noise)
-                });
                 let context = StructureGeneratorContext::new(
-                    world_seed,
+                    self.state.calculator.seed,
                     chunk_x,
                     chunk_z,
-                    noise_generator.settings,
-                    &noise_generator.dimension,
+                    self.heights,
                     Some(&mut *self.height_sampler),
                 )
                 .with_key(key);
-                lazily_generate_structure(
-                    &key,
-                    Structure::get(&key),
-                    context,
-                    self.biome_supplier,
-                    biome_sampler,
-                )
+                lazily_generate_structure(&key, Structure::get(&key), context, &mut *self.biomes)
             })
             .is_some()
     }
@@ -231,12 +210,10 @@ fn search_structure_starts_in(
         proto_chunk::ProtoChunk, structure::placement::should_generate_structure,
     };
     let mut ctx = ctx;
-    let noise_generator = ctx.generator;
-    let mut biome_sampler = None;
+    let state = ctx.state;
     let chunk_origin_x = origin.0.x >> 4;
     let chunk_origin_z = origin.0.z >> 4;
-    let world_seed = noise_generator.random_config.seed as i64;
-    let global_cache = &noise_generator.global_structure_cache;
+    let world_seed = state.calculator.seed;
 
     for radius in 0..=max_search_radius {
         let mut nearest: Option<(FoundStructure, StructureKeys)> = None;
@@ -262,16 +239,15 @@ fn search_structure_starts_in(
                     );
                     if !should_generate_structure(
                         &structure_set.placement,
-                        &noise_generator.structure_calculator,
+                        &state.calculator,
                         chunk_x,
                         chunk_z,
-                        global_cache,
+                        &state.cache,
                     ) {
                         continue;
                     }
 
-                    let mut start_at =
-                        |key| ctx.has_start(key, chunk_x, chunk_z, &mut biome_sampler);
+                    let mut start_at = |key| ctx.has_start(key, chunk_x, chunk_z);
                     // Like vanilla's `StructureCheck`, look further only where a target can
                     // start at all, so most candidates cost one build as before.
                     if !target_structures.iter().any(|&key| start_at(key)) {
@@ -282,7 +258,7 @@ fn search_structure_starts_in(
                     // here. Fortresses and bastions share `nether_complexes`.
                     let Some(key) = ProtoChunk::weighted_structure_order(
                         structure_set.structures,
-                        noise_generator.random_config.seed,
+                        world_seed as u64,
                         chunk_x,
                         chunk_z,
                     )
@@ -361,10 +337,9 @@ fn find_nearest_concentric(
     candidates.sort_by(compare);
     let found = generator
         .with_structure_context(|mut ctx| {
-            let mut sampler = None;
             candidates.into_iter().find(|candidate| {
                 let pos = candidate.pos.chunk_position();
-                ctx.has_start(StructureKeys::Stronghold, pos.x, pos.y, &mut sampler)
+                ctx.has_start(StructureKeys::Stronghold, pos.x, pos.y)
             })
         })
         .flatten();

@@ -624,7 +624,7 @@ fn verify_stage_parity(seed: u64, stage_dumps: &[ChunkStageDump]) {
             _ => Dimension::OVERWORLD,
         };
         let seed = Seed(seed);
-        let world_gen = get_world_gen(seed, dim, false, Vec::new(), String::new());
+        let world_gen = get_world_gen(seed, dim);
         let WorldGenerator::Noise(generator) = &*world_gen else {
             unreachable!()
         };
@@ -695,6 +695,7 @@ fn verify_stage_parity(seed: u64, stage_dumps: &[ChunkStageDump]) {
             &mut grid_cache,
             &block_registry,
             &generator.random_config,
+            &generator.decoration,
         );
 
         let center = grid_cache.chunks.get(&(cx, cz)).unwrap();
@@ -727,13 +728,7 @@ fn end_stage_parity_hashes() {
 }
 
 fn sculk_floor() -> TestGridCache {
-    let generator = get_world_gen(
-        Seed(42),
-        Dimension::OVERWORLD,
-        false,
-        Vec::new(),
-        String::new(),
-    );
+    let generator = get_world_gen(Seed(42), Dimension::OVERWORLD);
     let mut grid = TestGridCache {
         center_pos: (0, 0),
         chunks: std::collections::HashMap::new(),

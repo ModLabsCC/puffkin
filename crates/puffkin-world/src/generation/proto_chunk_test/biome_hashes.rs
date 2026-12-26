@@ -21,7 +21,7 @@ struct DimensionBiomeHashes {
 
 fn verify_biome_hashes_for_dimension(dim: Dimension, data: &DimensionBiomeHashes, seed: u64) {
     use rayon::prelude::*;
-    let world_gen = get_world_gen(Seed(seed), dim, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(Seed(seed), dim);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };

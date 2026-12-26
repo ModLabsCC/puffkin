@@ -317,9 +317,10 @@ impl StructurePieceBase for MansionFoundationPiece {
 
 #[cfg(test)]
 mod tests {
+    use puffkin_data::dimension::Dimension;
     use puffkin_util::{math::position::BlockPos, random::legacy_rand::LegacyRand};
 
-    use crate::generation::structure::structures::HeightSampler;
+    use crate::generation::structure::{state::GenerationHeights, structures::HeightSampler};
 
     use super::*;
 
@@ -356,9 +357,7 @@ mod tests {
                 chunk_x: 3,
                 chunk_z: -2,
                 random: RandomGenerator::Legacy(LegacyRand::from_seed(seed)),
-                sea_level: 63,
-                min_y: -64,
-                height: 384,
+                heights: GenerationHeights::of_dimension(&Dimension::OVERWORLD),
                 height_sampler: Some(&mut sampler),
                 structure_key: None,
             })

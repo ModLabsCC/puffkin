@@ -12,20 +12,17 @@ use puffkin_util::{
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    biome::BiomeSupplier,
-    generation::{
-        biome_coords,
-        noise::router::multi_noise_sampler::MultiNoiseSampler,
-        positions::chunk_pos::{get_center_x, get_center_z, start_block_x, start_block_z},
-        structure::{
-            piece::StructurePieceType,
-            structures::{
-                StructureGenerator, StructureGeneratorContext, StructurePiece, StructurePieceBase,
-                StructurePiecesCollector, StructurePosition,
-            },
-            template::BlockPlacer,
+use crate::generation::{
+    biome_coords,
+    positions::chunk_pos::{get_center_x, get_center_z, start_block_x, start_block_z},
+    structure::{
+        piece::StructurePieceType,
+        state::StructureBiomes,
+        structures::{
+            StructureGenerator, StructureGeneratorContext, StructurePiece, StructurePieceBase,
+            StructurePiecesCollector, StructurePosition,
         },
+        template::BlockPlacer,
     },
 };
 
@@ -43,8 +40,7 @@ const WATER: &BlockState = Block::WATER.default_state;
 pub struct OceanMonumentGenerator;
 
 pub(crate) fn has_valid_biomes(
-    biome_supplier: &dyn BiomeSupplier,
-    sampler: &mut MultiNoiseSampler,
+    biomes: &mut dyn StructureBiomes,
     chunk_x: i32,
     chunk_z: i32,
     sea_level: i32,
@@ -55,12 +51,11 @@ pub(crate) fn has_valid_biomes(
     let start_biomes =
         puffkin_data::tag::WorldgenBiome::MINECRAFT_HAS_STRUCTURE_OCEAN_MONUMENT.ids();
     if !start_biomes.contains(
-        &(biome_supplier
+        &(biomes
             .biome(
                 biome_coords::from_block(start_x),
                 biome_coords::from_block(start_y),
                 biome_coords::from_block(start_z),
-                sampler,
             )
             .id as u16),
     ) {
@@ -79,10 +74,8 @@ pub(crate) fn has_valid_biomes(
         puffkin_data::tag::WorldgenBiome::MINECRAFT_REQUIRED_OCEAN_MONUMENT_SURROUNDING.ids();
 
     (min_x..=max_x).all(|x| {
-        (min_z..=max_z).all(|z| {
-            (min_y..=max_y)
-                .all(|y| allowed.contains(&(biome_supplier.biome(x, y, z, sampler).id as u16)))
-        })
+        (min_z..=max_z)
+            .all(|z| (min_y..=max_y).all(|y| allowed.contains(&(biomes.biome(x, y, z).id as u16))))
     })
 }
 
@@ -98,7 +91,7 @@ impl StructureGenerator for OceanMonumentGenerator {
             start_block_x(context.chunk_x) - 29,
             start_block_z(context.chunk_z) - 29,
             direction,
-            context.sea_level,
+            context.heights.sea_level,
         );
         let mut collector = StructurePiecesCollector::default();
         collector.add_piece(Box::new(building));
@@ -520,6 +513,7 @@ mod tests {
             get_world_gen,
             positions::chunk_pos::{start_block_x, start_block_z},
             structure::{
+                state::GenerationHeights,
                 structures::{HeightSampler, StructureGenerator, StructureGeneratorContext},
                 template::RegionPlacer,
             },
@@ -548,9 +542,7 @@ mod tests {
             chunk_x: 2,
             chunk_z: -3,
             random: RandomGenerator::Legacy(LegacyRand::from_seed(0)),
-            sea_level: 63,
-            min_y: -64,
-            height: 384,
+            heights: GenerationHeights::of_dimension(&Dimension::OVERWORLD),
             height_sampler: Some(&mut height_sampler),
             structure_key: None,
         };
@@ -601,13 +593,7 @@ mod tests {
 
     #[test]
     fn every_orientation_places_the_complete_treasure_core() {
-        let world_gen = get_world_gen(
-            Seed(0),
-            Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
-        );
+        let world_gen = get_world_gen(Seed(0), Dimension::OVERWORLD);
 
         for direction in [
             BlockDirection::North,

@@ -314,13 +314,7 @@ mod tests {
 
     #[test]
     fn geodes_grow_in_solid_ground_only() {
-        let generator = get_world_gen(
-            Seed(1),
-            Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
-        );
+        let generator = get_world_gen(Seed(1), Dimension::OVERWORLD);
         let Some(ConfiguredFeature::Geode(geode)) = CONFIGURED_FEATURES.get(&Key::AmethystGeode)
         else {
             panic!("the amethyst geode is missing");

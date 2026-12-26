@@ -16,7 +16,7 @@ fn verify_chunk_noise(
     test_name: &str,
 ) {
     let seed = Seed(seed);
-    let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, dimension);
     let mut chunk = ProtoChunk::new(chunk_x, chunk_z, &world_gen);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
@@ -104,7 +104,7 @@ fn verify_chunk_surface(
     test_name: &str,
 ) {
     let seed = Seed(seed);
-    let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, dimension);
     let mut chunk = ProtoChunk::new(chunk_x, chunk_z, &world_gen);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
@@ -146,7 +146,7 @@ fn verify_chunk_biomes(
     test_name: &str,
 ) {
     let seed = Seed(seed);
-    let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, dimension);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };
@@ -182,7 +182,7 @@ fn verify_chunk_carvers(
     test_name: &str,
 ) {
     let seed = Seed(seed);
-    let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, dimension);
     let mut chunk = ProtoChunk::new(chunk_x, chunk_z, &world_gen);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()

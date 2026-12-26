@@ -358,8 +358,11 @@ impl StructurePieceBase for SwampHutPiece {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generation::structure::structures::{HeightSampler, create_chunk_random};
-    use puffkin_data::structures::StructureKeys;
+    use crate::generation::structure::{
+        state::GenerationHeights,
+        structures::{HeightSampler, create_chunk_random},
+    };
+    use puffkin_data::{dimension::Dimension, structures::StructureKeys};
 
     struct RidgeAtCenter;
 
@@ -376,9 +379,7 @@ mod tests {
             chunk_x: 0,
             chunk_z: 0,
             random: create_chunk_random(42, 0, 0),
-            sea_level: 63,
-            min_y: -64,
-            height: 384,
+            heights: GenerationHeights::of_dimension(&Dimension::OVERWORLD),
             height_sampler: Some(&mut RidgeAtCenter),
             structure_key: Some(StructureKeys::SwampHut),
         };

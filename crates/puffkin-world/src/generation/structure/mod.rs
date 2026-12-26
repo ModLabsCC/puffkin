@@ -6,12 +6,11 @@ use puffkin_data::{
 };
 use puffkin_util::{HeightMap, math::position::BlockPos};
 
-use crate::{
-    biome::BiomeSupplier,
-    generation::{
-        biome_coords,
-        noise::router::multi_noise_sampler::MultiNoiseSampler,
-        structure::structures::{
+use crate::generation::{
+    biome_coords,
+    structure::{
+        state::StructureBiomes,
+        structures::{
             StructureGenerator, StructureGeneratorContext, StructurePosition,
             buried_treasure::BuriedTreasureGenerator,
             desert_pyramid::DesertPyramidGenerator,
@@ -37,6 +36,7 @@ pub(crate) mod height_sampler;
 pub mod piece;
 pub mod placement;
 pub mod shiftable_piece;
+pub mod state;
 pub mod structures;
 pub mod template;
 
@@ -157,7 +157,7 @@ fn generate_structure_position_checked(
         | StructureKeys::RuinedPortalMountain
         | StructureKeys::RuinedPortalOcean
         | StructureKeys::RuinedPortalNether => {
-            let sea_level = context.sea_level;
+            let sea_level = context.heights.sea_level;
             let mut start_biome = None;
             let position = RuinedPortalGenerator { variant: key }.get_structure_position_in(
                 context,
@@ -212,8 +212,7 @@ pub fn lazily_generate_structure(
     key: &StructureKeys,
     structure: &Structure,
     mut context: StructureGeneratorContext, // Replaces 5 separate arguments!
-    biome_supplier: &dyn BiomeSupplier,
-    multi_noise_sampler: &mut MultiNoiseSampler,
+    structure_biomes: &mut dyn StructureBiomes,
 ) -> Option<StructurePosition> {
     let biomes = get_tag_ids(
         RegistryKey::WorldgenBiome,
@@ -225,11 +224,10 @@ pub fn lazily_generate_structure(
     if *key == StructureKeys::Monument {
         let start_y = context.on_top_of_chunk_center(HeightMap::OceanFloorWg).0.y;
         if !has_valid_biomes(
-            biome_supplier,
-            multi_noise_sampler,
+            structure_biomes,
             context.chunk_x,
             context.chunk_z,
-            context.sea_level,
+            context.heights.sea_level,
             start_y,
         ) {
             return None;
@@ -237,11 +235,10 @@ pub fn lazily_generate_structure(
     }
 
     let mut biome_at = |BlockPos(pos)| {
-        biome_supplier.biome(
+        structure_biomes.biome(
             biome_coords::from_block(pos.x),
             biome_coords::from_block(pos.y),
             biome_coords::from_block(pos.z),
-            multi_noise_sampler,
         )
     };
     generate_structure_position_checked(*key, structure, context, Some((biomes, &mut biome_at)))

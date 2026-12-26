@@ -551,7 +551,10 @@ impl Cache {
                         .get_proto_chunk_mut()
                         .set_structure_starts(noise_gen);
                 }
-                generator::WorldGenerator::Flat(_) => {}
+                generator::WorldGenerator::Flat(flat_gen) => {
+                    let chunk = self.chunks[index].get_proto_chunk_mut();
+                    flat_gen.with_structure_context(|ctx| chunk.set_structure_starts_in(ctx));
+                }
                 generator::WorldGenerator::Custom(custom_gen) => {
                     custom_gen.set_structure_starts(self.chunks[index].get_proto_chunk_mut());
                 }
@@ -565,7 +568,10 @@ impl Cache {
                         .get_proto_chunk_mut()
                         .set_structure_references(noise_gen);
                 }
-                generator::WorldGenerator::Flat(_) => {}
+                generator::WorldGenerator::Flat(flat_gen) => {
+                    let chunk = self.chunks[index].get_proto_chunk_mut();
+                    flat_gen.with_structure_context(|ctx| chunk.set_structure_references_in(ctx));
+                }
                 generator::WorldGenerator::Custom(custom_gen) => {
                     custom_gen.set_structure_references(self.chunks[index].get_proto_chunk_mut());
                 }
@@ -654,8 +660,9 @@ impl Cache {
                         .get_proto_chunk_mut()
                         .set_structure_starts(noise_gen);
                 }
-                generator::WorldGenerator::Flat(_) => {
-                    self.chunks[mid].get_proto_chunk_mut().stage = StagedChunkEnum::StructureStart;
+                generator::WorldGenerator::Flat(flat_gen) => {
+                    let chunk = self.chunks[mid].get_proto_chunk_mut();
+                    flat_gen.with_structure_context(|ctx| chunk.set_structure_starts_in(ctx));
                 }
                 generator::WorldGenerator::Custom(custom_gen) => {
                     custom_gen.set_structure_starts(self.chunks[mid].get_proto_chunk_mut());
@@ -673,9 +680,9 @@ impl Cache {
                         .get_proto_chunk_mut()
                         .set_structure_references(noise_gen);
                 }
-                generator::WorldGenerator::Flat(_) => {
-                    self.chunks[mid].get_proto_chunk_mut().stage =
-                        StagedChunkEnum::StructureReferences;
+                generator::WorldGenerator::Flat(flat_gen) => {
+                    let chunk = self.chunks[mid].get_proto_chunk_mut();
+                    flat_gen.with_structure_context(|ctx| chunk.set_structure_references_in(ctx));
                 }
                 generator::WorldGenerator::Custom(custom_gen) => {
                     custom_gen.set_structure_references(self.chunks[mid].get_proto_chunk_mut());
@@ -772,10 +779,16 @@ impl Cache {
                         self,
                         block_registry,
                         &noise_gen.random_config,
+                        &noise_gen.decoration,
                     );
                 }
-                generator::WorldGenerator::Flat(_) => {
-                    self.chunks[mid].get_proto_chunk_mut().stage = StagedChunkEnum::Features;
+                generator::WorldGenerator::Flat(flat_gen) => {
+                    ProtoChunk::generate_features_and_structure(
+                        self,
+                        block_registry,
+                        &flat_gen.random_config,
+                        &flat_gen.decoration,
+                    );
                 }
                 generator::WorldGenerator::Custom(custom_gen) => {
                     custom_gen.step_to_features(self, block_registry);
@@ -807,7 +820,9 @@ impl Cache {
                 if self.read_failed {
                     self.chunks[mid].get_proto_chunk_mut().stage = StagedChunkEnum::Spawn;
                 } else {
-                    ProtoChunk::spawn_mobs(self, block_registry);
+                    // Vanilla `FlatLevelSource.spawnOriginalMobs` does nothing.
+                    let original_mobs = !matches!(generator, generator::WorldGenerator::Flat(_));
+                    ProtoChunk::spawn_mobs(self, block_registry, original_mobs);
                 }
             }
             StagedChunkEnum::Full => {

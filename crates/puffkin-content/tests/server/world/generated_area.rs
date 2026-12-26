@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::error::Error;
+use std::sync::Arc;
 
 use puffkin_blocks::registry::default_registry;
 use puffkin_config::lighting::LightingEngineConfig;
@@ -13,13 +14,13 @@ use puffkin_util::world_seed::Seed;
 use puffkin_world::ProtoChunk;
 use puffkin_world::chunk_system::{Cache, Chunk, StagedChunkEnum};
 use puffkin_world::generation::generator::WorldGenerator;
-use puffkin_world::generation::get_world_gen_with_settings;
 use puffkin_world::generation::proto_chunk::GenerationCache;
+use puffkin_world::level::Level;
 use puffkin_world::tick::ScheduledTick;
 use puffkin_world::world::{BlockAccessor, ShapeUpdateLevel, WorldPortalExt};
-use puffkin_world::world_info::FlatLevelGeneratorPreset;
+use puffkin_world::world_info::{BiomeSource, Generator, GeneratorSettings, WorldPreset};
 
-struct Blocks(std::sync::Arc<BlockRegistry>);
+struct Blocks(Arc<BlockRegistry>);
 
 impl WorldPortalExt for Blocks {
     fn can_place_at(
@@ -64,35 +65,52 @@ impl WorldPortalExt for Blocks {
     }
 }
 
+/// The dimension and the settings of the worlds that vanilla records. `flat_<preset>` is a
+/// superflat world and `biome_<biome>` one with a single biome.
+fn world_of(kind: &str) -> Result<(Dimension, Option<Generator>), Box<dyn Error>> {
+    let generator = |generator_type: &str, settings: &str, biome_source| Generator {
+        settings: Some(GeneratorSettings::Reference(settings.into())),
+        biome_source,
+        generator_type: format!("minecraft:{generator_type}"),
+    };
+    let generator = match kind {
+        "nether" => return Ok((Dimension::THE_NETHER, None)),
+        "end" => return Ok((Dimension::THE_END, None)),
+        "overworld" => None,
+        "amplified" | "large_biomes" => Some(generator("noise", kind, None)),
+        "flat" => WorldPreset::from_name(kind)
+            .and_then(|mut preset| preset.dimensions.remove("minecraft:overworld"))
+            .map(|dimension| dimension.generator),
+        _ => {
+            if let Some(preset) = kind.strip_prefix("flat_") {
+                Some(generator("flat", preset, None))
+            } else if let Some(biome) = kind.strip_prefix("biome_") {
+                let source = BiomeSource::Fixed {
+                    biome: format!("minecraft:{biome}"),
+                    biome_type: "minecraft:fixed".into(),
+                };
+                Some(generator("noise", "minecraft:overworld", Some(source)))
+            } else {
+                return Err(format!("unknown kind {kind}").into());
+            }
+        }
+    };
+    Ok((Dimension::OVERWORLD, generator))
+}
+
 /// An area of a world, generated in the order that Soulshale's `WorldSweep` uses: the features of every chunk of
 /// the area and one ring around it, z in the outer loop.
 pub struct GeneratedArea {
-    generator: Box<WorldGenerator>,
+    generator: Arc<WorldGenerator>,
     blocks: Blocks,
     chunks: HashMap<(i32, i32), Chunk>,
 }
 
 impl GeneratedArea {
     pub fn new(kind: &str, seed: i64) -> Result<Self, Box<dyn Error>> {
-        let (dimension, settings) = match kind {
-            "overworld" | "flat" => (Dimension::OVERWORLD, None),
-            "nether" => (Dimension::THE_NETHER, None),
-            "end" => (Dimension::THE_END, None),
-            "amplified" => (Dimension::OVERWORLD, Some("minecraft:amplified")),
-            "large_biomes" => (Dimension::OVERWORLD, Some("minecraft:large_biomes")),
-            _ => return Err(format!("unknown kind {kind}").into()),
-        };
-        let flat = FlatLevelGeneratorPreset::from_name("classic_flat")
-            .ok_or("no classic flat preset")?
-            .settings;
-        let generator = get_world_gen_with_settings(
-            Seed(seed as u64),
-            dimension,
-            kind == "flat",
-            flat.to_flat_layers(),
-            flat.biome,
-            settings,
-        );
+        let (dimension, settings) = world_of(kind)?;
+        let generator =
+            Level::configured_generator(Seed(seed as u64), dimension, settings.as_ref());
         Ok(Self {
             generator,
             blocks: Blocks(default_registry()),

@@ -51,7 +51,11 @@ impl StructureGenerator for NetherFossilGenerator {
         let height = context
             .structure_key
             .and_then(|key| Structure::get(&key).start_height)?;
-        let mut y = height.get(&mut context.random, context.min_y as i8, context.height);
+        let mut y = height.get(
+            &mut context.random,
+            context.heights.min_y as i8,
+            context.heights.height,
+        );
 
         let sampler = context.height_sampler.as_deref_mut()?;
         let mut column_block = |y| {
@@ -59,7 +63,7 @@ impl StructureGenerator for NetherFossilGenerator {
                 .sample_column_block(x, z, y)
                 .unwrap_or(Block::AIR.default_state)
         };
-        while y > context.sea_level {
+        while y > context.heights.sea_level {
             y -= 1;
             let ground = column_block(y);
             if !ground.is_air() && !ground.is_liquid() && column_block(y + 1).is_air() {
@@ -67,7 +71,7 @@ impl StructureGenerator for NetherFossilGenerator {
             }
         }
         // Also for a start height at the sea level, which never enters the loop.
-        if y <= context.sea_level {
+        if y <= context.heights.sea_level {
             return None;
         }
 
@@ -155,8 +159,8 @@ impl TemplateStructurePiece for NetherFossilPiece {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generation::structure::structures::HeightSampler;
-    use puffkin_data::BlockState;
+    use crate::generation::structure::{state::GenerationHeights, structures::HeightSampler};
+    use puffkin_data::{BlockState, dimension::Dimension};
 
     struct MockColumnSampler {
         ground_y: i32,
@@ -190,9 +194,7 @@ mod tests {
                 chunk_x: 0,
                 chunk_z: 0,
                 random: crate::generation::structure::structures::create_chunk_random(seed, 0, 0),
-                sea_level: 32,
-                min_y: 0,
-                height: 128,
+                heights: GenerationHeights::of_dimension(&Dimension::THE_NETHER),
                 height_sampler: Some(&mut sampler),
                 structure_key: Some(puffkin_data::structures::StructureKeys::NetherFossil),
             };
@@ -219,9 +221,7 @@ mod tests {
             chunk_x: 0,
             chunk_z: 0,
             random: crate::generation::structure::structures::create_chunk_random(42, 0, 0),
-            sea_level: 32,
-            min_y: 0,
-            height: 128,
+            heights: GenerationHeights::of_dimension(&Dimension::THE_NETHER),
             height_sampler: Some(&mut sampler),
             structure_key: Some(puffkin_data::structures::StructureKeys::NetherFossil),
         };

@@ -223,9 +223,9 @@ fn find_suitable_y(
     surface_y_at_center: i32,
     y_span: i32,
     bounding_box: &BlockBox,
-    min_chunk_y: i32,
+    world_min_y: i32,
 ) -> i32 {
-    let min_y = min_chunk_y + 15;
+    let min_y = world_min_y + 15;
     let new_y = match vertical_placement {
         VerticalPlacement::InNether => {
             if air_pocket {
@@ -361,8 +361,8 @@ impl RuinedPortalGenerator {
             VerticalPlacement::OnOceanFloor => context
                 .height_sampler
                 .as_deref_mut()
-                .map_or(context.sea_level, |s| {
-                    s.estimate_ocean_floor_height(center.x, center.z)
+                .map_or(context.heights.sea_level, |s| {
+                    s.estimate_ocean_floor_height(center.x, center.z) - 1
                 }),
             _ => context
                 .height_sampler
@@ -379,7 +379,7 @@ impl RuinedPortalGenerator {
             surface_y,
             y_span,
             &bounding_box,
-            context.min_y,
+            context.heights.world_min_y,
         );
 
         let origin = Vector3::new(base_position.x, projected_y, base_position.z);
