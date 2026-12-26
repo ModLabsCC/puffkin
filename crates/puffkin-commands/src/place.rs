@@ -36,7 +36,10 @@ use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
 use puffkin_core::world::generation_cache::WorldGenerationCache;
 use puffkin_core::world::structure_placement::{JIGSAW_PIECE_FLAGS, generate_jigsaw};
 use puffkin_core::world::{World, WorldPortal};
-use puffkin_world::generation::feature::configured_features::CONFIGURED_FEATURES;
+use puffkin_world::generation::feature::configured_features::{
+    CONFIGURED_FEATURES, ConfiguredFeature,
+};
+use puffkin_world::generation::feature::features::tree::TreeFeature;
 use puffkin_world::generation::feature::placed_features::{Feature, PLACED_FEATURES};
 use puffkin_world::generation::height_limit::HeightLimitView;
 use puffkin_world::generation::structure::structures::StructurePosition;
@@ -300,7 +303,10 @@ impl CommandExecutor for PlaceFeatureExecutor {
         if !placed {
             return Err(FEATURE_FAILED.create_without_context());
         }
-        cache.apply();
+        cache.apply_with(match configured {
+            ConfiguredFeature::Tree(_) => TreeFeature::BLOCK_UPDATE_FLAGS,
+            _ => BlockFlags::NOTIFY_ALL,
+        });
 
         context.source.send_feedback(
             puffkin_macros::translate_cross!(

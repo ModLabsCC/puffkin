@@ -12,6 +12,7 @@ use std::{
     num::NonZeroU8,
     path::Path,
     sync::{Arc, atomic::Ordering},
+    thread,
     time::Duration,
 };
 
@@ -1626,8 +1627,18 @@ async fn replay(path: &Path, root: &Path) -> Result<Value> {
     result
 }
 
+/// Debug builds need more stack than the main thread has on Windows.
+const STACK_SIZE: usize = 8 << 20;
+
+fn main() -> Result<()> {
+    let replaying = (thread::Builder::new().stack_size(STACK_SIZE))
+        .spawn(|| replay_all().map_err(|error| error.to_string()))?;
+    replaying.join().map_err(|_| "a scenario panicked")??;
+    Ok(())
+}
+
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn replay_all() -> Result<()> {
     let mut args = env::args().skip(1);
     let scenarios = std::path::absolute(args.next().ok_or("missing scenario folder")?)?;
     let output = std::path::absolute(args.next().ok_or("missing output folder")?)?;

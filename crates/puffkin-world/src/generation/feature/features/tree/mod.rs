@@ -12,7 +12,7 @@ use super::java_hash_set::JavaBlockPosHashSet;
 use crate::generation::block_shape::{BlockShape, update_shape_at_edge};
 use crate::generation::proto_chunk::GenerationCache;
 use crate::generation::{block_state_provider::BlockStateProvider, feature::size::FeatureSize};
-use crate::world::WorldPortalExt;
+use crate::world::{BlockFlags, WorldPortalExt};
 
 pub mod decorator;
 pub mod foliage;
@@ -82,6 +82,10 @@ impl<T: GenerationCache> GrowingTree<'_, T> {
 }
 
 impl TreeFeature {
+    /// How a tree sets its blocks in a running world. Leaves keep the distance the tree gave them.
+    pub const BLOCK_UPDATE_FLAGS: BlockFlags =
+        BlockFlags::NOTIFY_ALL.union(BlockFlags::UPDATE_KNOWN_SHAPE);
+
     pub fn generate<T: GenerationCache>(
         &self,
         block_registry: &dyn WorldPortalExt,

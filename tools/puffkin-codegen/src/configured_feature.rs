@@ -1301,14 +1301,11 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             quote! { ConfiguredFeature::DesertWell(crate::generation::feature::features::desert_well::DesertWellFeature) }
         }
         "minecraft:overlay" => {
-            let features_arr = config["features"]
-                .as_array()
-                .map(|a| a.as_slice())
-                .unwrap_or(&[]);
-            let features: Vec<TokenStream> = features_arr
+            // A list of one may be written without the list.
+            let features = (config["features"].as_array())
+                .map_or(std::slice::from_ref(&config["features"]), Vec::as_slice)
                 .iter()
-                .map(value_to_placed_feature_wrapper)
-                .collect();
+                .map(value_to_placed_feature_wrapper);
             quote! {
                 ConfiguredFeature::Overlay(crate::generation::feature::features::overlay::OverlayFeature {
                     features: vec![#(#features),*],
