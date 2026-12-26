@@ -5,10 +5,11 @@ use puffkin_data::{
     Enchantment, data_component::DataComponent, data_component_impl::ItemNameImpl,
     entity::EntityType, item::Item, item_stack::ItemStack,
 };
+use puffkin_datafix::text::to_json;
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::version::JavaMinecraftVersion;
 
-use super::{client_has_translation, downgrade, snbt_string, tag_to_json, to_nbt};
+use super::{client_has_translation, downgrade, snbt_string, to_nbt};
 use crate::remap::item_id_remap::{remap_item_id_for_version, remap_item_id_from_version};
 use crate::translate::{
     enchantment, item::damaged_item_id, item::name::SUBSTITUTED_ITEM, item::nbt::nested_nbt,
@@ -89,7 +90,7 @@ fn item_components(components: NbtCompound, version: JavaMinecraftVersion) -> Nb
     let text = |mut text: NbtTag| {
         downgrade(&mut text, version);
         if is_json {
-            text = NbtTag::String(tag_to_json(&text).to_string().into());
+            text = NbtTag::String(to_json(&text).to_string().into());
         }
         text
     };
@@ -185,7 +186,7 @@ mod tests {
     use super::*;
 
     fn hover(event: HoverEvent, version: V) -> serde_json::Value {
-        let text = tag_to_json(&to_nbt(
+        let text = to_json(&to_nbt(
             &TextComponent::text("x").hover_event(event),
             &version,
         ));

@@ -7,6 +7,7 @@ use std::{
 
 use puffkin_core::{entity::player::Player, world::World};
 use puffkin_protocol::{
+    VarInt,
     java::client::play::CCustomPayload,
     ser::{NetworkReadExt, NetworkWriteExt, ReadingError, WritingError},
 };
@@ -17,34 +18,69 @@ use tracing::warn;
 
 use crate::{
     Axiom,
-    block_entity::{CompressedBlockEntity, without_metadata},
+    block_entity::compress_for,
     chunk_loads::{ChunkLoads, Next},
     context::Context,
     permission::Permission,
     player::MAX_NAME_LENGTH,
+    protocol::Protocol,
     queue::{self, Operation},
     wire::{ClientBlocks, END_OF_POSITIONS, MAX_PAYLOAD_SIZE, read_list},
 };
 
 const RESPONSE: &str = "axiom:response_chunk_data";
+/// What clients before protocol 7 get instead.
+const BLOCK_ENTITY_RESPONSE: &str = "axiom:block_entities";
 
 pub fn request_chunks(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> {
     let id = reader.get_i64_be()?;
     let name = reader.get_str_bounded(MAX_NAME_LENGTH)?;
     let with_block_entities = reader.get_bool()?;
-    let limit = reader.len() / size_of::<i64>();
-    let mut block_entities = read_list(reader, limit, |reader| reader.get_i64_be())?;
-    let mut sections = read_list(reader, limit, |reader| reader.get_i64_be())?;
+    let block_entities = read_positions(reader)?;
+    let sections = read_positions(reader)?;
+    request(
+        context,
+        id,
+        &name,
+        block_entities,
+        sections,
+        with_block_entities,
+    );
+    Ok(())
+}
 
+/// `RequestBlockEntityPacketListener`, which the plugin had for clients before protocol 7.
+pub fn request_block_entities(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> {
+    let id = reader.get_i64_be()?;
+    let name = reader.get_str_bounded(MAX_NAME_LENGTH)?;
+    let block_entities = read_positions(reader)?;
+    request(context, id, &name, block_entities, Vec::new(), false);
+    Ok(())
+}
+
+fn read_positions(reader: &mut &[u8]) -> Result<Vec<i64>, ReadingError> {
+    let limit = reader.len() / size_of::<i64>();
+    read_list(reader, limit, |reader| reader.get_i64_be())
+}
+
+/// Answers with block entities and chunk sections.
+fn request(
+    context: Context,
+    id: i64,
+    name: &str,
+    mut block_entities: Vec<i64>,
+    mut sections: Vec<i64>,
+    with_block_entities: bool,
+) {
     let world = context.player.world();
     let Some(blocks) = context.blocks() else {
-        return Ok(());
+        return;
     };
     let response = Response::new(context.player.clone(), blocks, id);
-    if !context.may(Permission::ChunkRequest) || !context.may_modify(&world, &name) {
+    if !context.may(Permission::ChunkRequest) || !context.may_modify(&world, name) {
         // The client waits for an answer.
         response.finish();
-        return Ok(());
+        return;
     }
     let may_see_block_entities = context.may(Permission::ChunkRequestBlockEntity);
     if !may_see_block_entities {
@@ -69,12 +105,12 @@ pub fn request_chunks(context: Context, reader: &mut &[u8]) -> Result<(), Readin
     }
     let operation = ReadChunks {
         loads: ChunkLoads::new(chunks.keys().copied().collect()),
+        unfinished: None,
         chunks,
         with_block_entities: with_block_entities && may_see_block_entities,
         response: Some(response),
     };
     queue::add(context.axiom, &world, Box::new(operation));
-    Ok(())
 }
 
 /// What a client wants to know about one chunk.
@@ -88,6 +124,8 @@ struct Request {
 struct ReadChunks {
     chunks: FxHashMap<Vector2<i32>, Request>,
     loads: ChunkLoads,
+    /// Has block entities left that didn't fit into the last tick, and is still held.
+    unfinished: Option<Vector2<i32>>,
     /// Whether to add the block entities of the sections.
     with_block_entities: bool,
     /// `None` once it is sent.
@@ -101,22 +139,36 @@ impl Operation for ReadChunks {
         };
         loop {
             if response.player.client.closed() {
+                if let Some(chunk) = self.unfinished.take() {
+                    world.release_chunk(chunk);
+                }
                 self.loads.cancel(world);
                 return true;
             }
             let center = response.player.position().to_block_pos().chunk_position();
             let distance = axiom.config.max_chunk_load_distance;
-            match self.loads.next(world, center, distance) {
+            let next = match self.unfinished.take() {
+                Some(chunk) => Next::Chunk(chunk),
+                None => self.loads.next(world, center, distance),
+            };
+            match next {
                 Next::Chunk(position) => {
                     let request = self.chunks.remove(&position).unwrap_or_default();
                     let chunk = world.level.read_chunk_sync(&position, Arc::clone);
-                    if let Some(chunk) = chunk
-                        && let Err(error) =
-                            response.add_chunk(world, &chunk, request, self.with_block_entities)
-                    {
-                        warn!("Failed to write a chunk for Axiom: {error}");
+                    let rest = chunk.and_then(|chunk| {
+                        response
+                            .add_chunk(world, &chunk, request, self.with_block_entities, deadline)
+                            .unwrap_or_else(|error| {
+                                warn!("Failed to write a chunk for Axiom: {error}");
+                                None
+                            })
+                    });
+                    if let Some(rest) = rest {
+                        self.chunks.insert(position, rest);
+                        self.unfinished = Some(position);
+                    } else {
+                        world.release_chunk(position);
                     }
-                    world.release_chunk(position);
                 }
                 Next::Later => return false,
                 Next::Done => break,
@@ -137,6 +189,8 @@ struct Response {
     player: Arc<Player>,
     blocks: ClientBlocks,
     id: i64,
+    /// How many are in `block_entities`.
+    block_entity_count: i32,
     block_entities: Vec<u8>,
     sections: Vec<u8>,
 }
@@ -147,26 +201,30 @@ impl Response {
             player,
             blocks,
             id,
+            block_entity_count: 0,
             block_entities: Vec::new(),
             sections: Vec::new(),
         }
     }
 
+    /// Returns what is left at the deadline.
     fn add_chunk(
         &mut self,
         world: &World,
         chunk: &ChunkData,
         mut request: Request,
         with_block_entities: bool,
-    ) -> Result<(), WritingError> {
+        deadline: Instant,
+    ) -> Result<Option<Request>, WritingError> {
         request.sections.sort_unstable();
         request.sections.dedup();
         let mut has_blocks = false;
         for y in &request.sections {
             if let Some(section) = write_section(chunk, *y, &self.blocks)? {
                 has_blocks |= section.has_blocks;
-                self.make_room(section.data.len());
-                self.sections.extend_from_slice(&section.data);
+                if self.make_room(section.data.len()) {
+                    self.sections.extend_from_slice(&section.data);
+                }
             }
         }
         if with_block_entities && has_blocks {
@@ -187,29 +245,51 @@ impl Response {
             .block_entities
             .sort_unstable_by_key(BlockPos::as_long);
         request.block_entities.dedup();
-        for position in request.block_entities {
+        let mut block_entities = request.block_entities.into_iter();
+        for position in block_entities.by_ref() {
             let Some(block_entity) = world
                 .get_block_entity_nbt_in_chunk(chunk, &position)
-                .and_then(|nbt| CompressedBlockEntity::compress(without_metadata(nbt)))
+                .and_then(|nbt| compress_for(self.blocks.client(), nbt))
             else {
                 continue;
             };
             let mut data = Vec::new();
             data.write_i64_be(position.as_long())?;
             block_entity.write(&mut data)?;
-            self.make_room(data.len());
-            self.block_entities.extend_from_slice(&data);
+            if self.make_room(data.len()) {
+                self.block_entities.extend_from_slice(&data);
+                self.block_entity_count += 1;
+            }
+            // Translating a full chest for an older client can take a millisecond.
+            if Instant::now() >= deadline {
+                break;
+            }
         }
-        Ok(())
+        let block_entities: Vec<_> = block_entities.collect();
+        Ok((!block_entities.is_empty()).then(|| Request {
+            sections: Vec::new(),
+            block_entities,
+        }))
     }
 
-    /// Sends what is there if the next bytes don't fit anymore.
-    fn make_room(&mut self, size: usize) {
+    /// Whether there is only one answer, without chunk sections.
+    fn is_single(&self) -> bool {
+        self.blocks.protocol() < Protocol::V7
+    }
+
+    /// Sends what is there if the next bytes don't fit anymore. Returns false if they can't be
+    /// sent at all.
+    fn make_room(&mut self, size: usize) -> bool {
         if self.block_entities.len() + self.sections.len() + size > MAX_PAYLOAD_SIZE {
+            if self.is_single() {
+                return false;
+            }
             self.send(false);
+            self.block_entity_count = 0;
             self.block_entities.clear();
             self.sections.clear();
         }
+        true
     }
 
     fn finish(self) {
@@ -217,10 +297,15 @@ impl Response {
     }
 
     fn send(&self, finished: bool) {
+        let channel = if self.is_single() {
+            BLOCK_ENTITY_RESPONSE
+        } else {
+            RESPONSE
+        };
         match self.write(finished) {
             Ok(data) => self
                 .player
-                .try_send_client_packet(&CCustomPayload::new(RESPONSE, &data)),
+                .try_send_client_packet(&CCustomPayload::new(channel, &data)),
             Err(error) => warn!("Failed to write chunks for Axiom: {error}"),
         }
     }
@@ -228,6 +313,11 @@ impl Response {
     fn write(&self, finished: bool) -> Result<Vec<u8>, WritingError> {
         let mut data = Vec::new();
         data.write_i64_be(self.id)?;
+        if self.is_single() {
+            data.write_var_int(&VarInt(self.block_entity_count))?;
+            data.write_slice(&self.block_entities)?;
+            return Ok(data);
+        }
         for entries in [&self.block_entities, &self.sections] {
             data.write_slice(entries)?;
             data.write_i64_be(END_OF_POSITIONS)?;

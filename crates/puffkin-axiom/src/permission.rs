@@ -13,6 +13,8 @@ use puffkin_util::{
 };
 use tracing::warn;
 
+use crate::protocol::Protocol;
+
 macro_rules! permissions {
     ($($name:ident $(< $parent:ident)? = $node:literal,)*) => {
         /// The plugin's `AxiomPermission`, with the same nodes and order.
@@ -201,31 +203,46 @@ pub fn is_operator(player: &Player) -> bool {
     player.permission_lvl.load() >= OPERATOR
 }
 
+/// `Restrictions.ALLOW_*` of the plugin for protocol 8.
+const CAPABILITIES: [(Permission, i32); 9] = [
+    (Permission::CapabilityBulldozer, 1),
+    (Permission::CapabilityReplaceMode, 1 << 1),
+    (Permission::CapabilityForcePlace, 1 << 2),
+    (Permission::CapabilityNoUpdates, 1 << 3),
+    (Permission::CapabilityTinker, 1 << 4),
+    (Permission::CapabilityInfiniteReach, 1 << 5),
+    (Permission::CapabilityFastPlace, 1 << 6),
+    (Permission::CapabilityAngelPlacement, 1 << 7),
+    (Permission::CapabilityNoClip, 1 << 8),
+];
+
 /// What the client is told about its permissions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Restrictions {
     allowed: Vec<Permission>,
     denied: Vec<Permission>,
     infinite_reach_limit: i32,
+    section_limit: u32,
 }
 
 impl Restrictions {
     /// Everything is allowed.
-    pub fn none(infinite_reach_limit: i32) -> Self {
+    pub fn none(infinite_reach_limit: i32, section_limit: u32) -> Self {
         Self {
             allowed: vec![Permission::All],
             denied: Vec::new(),
             infinite_reach_limit,
+            section_limit,
         }
     }
 
     /// `explicit` has the setting of every permission, in the order of the enum.
-    pub fn new(explicit: &[Option<bool>], infinite_reach_limit: i32) -> Self {
+    pub fn new(explicit: &[Option<bool>], infinite_reach_limit: i32, section_limit: u32) -> Self {
         let is = |permission: Permission, granted| {
             explicit.get(permission as usize) == Some(&Some(granted))
         };
         if is(Permission::All, true) {
-            return Self::none(infinite_reach_limit);
+            return Self::none(infinite_reach_limit, section_limit);
         }
         let with = |granted: bool| {
             Permission::EVERY
@@ -244,10 +261,30 @@ impl Restrictions {
             allowed: with(true),
             denied: with(false),
             infinite_reach_limit,
+            section_limit,
         }
     }
 
-    pub fn write(&self, data: &mut Vec<u8>) -> Result<(), WritingError> {
+    fn allows(&self, permission: Permission) -> bool {
+        permission.resolve(|permission| {
+            if self.allowed.contains(&permission) {
+                Some(true)
+            } else {
+                self.denied.contains(&permission).then_some(false)
+            }
+        })
+    }
+
+    /// `annotations` is whether the server has them at all.
+    pub fn write(
+        &self,
+        data: &mut Vec<u8>,
+        protocol: Protocol,
+        annotations: bool,
+    ) -> Result<(), WritingError> {
+        if protocol < Protocol::V9 {
+            return self.write_older(data, protocol, annotations);
+        }
         for list in [&self.allowed, &self.denied] {
             data.write_var_int(&VarInt(list.len() as i32))?;
             for permission in list {
@@ -256,6 +293,31 @@ impl Restrictions {
         }
         data.write_i32_be(self.infinite_reach_limit)?;
         // Areas the player is limited to, which only plot plugins have.
+        data.write_var_int(&VarInt(0))
+    }
+
+    fn write_older(
+        &self,
+        data: &mut Vec<u8>,
+        protocol: Protocol,
+        annotations: bool,
+    ) -> Result<(), WritingError> {
+        data.write_bool(self.allows(Permission::CanImportBlocks))?;
+        data.write_bool(self.allows(Permission::EditorUse))?;
+        data.write_bool(self.allows(Permission::EntityManipulate))?;
+        if protocol == Protocol::V8 {
+            data.write_bool(annotations && self.allows(Permission::AnnotationCreate))?;
+            let denied: i32 = CAPABILITIES
+                .iter()
+                .filter(|(permission, _)| !self.allows(*permission))
+                .map(|(_, flag)| flag)
+                .sum();
+            data.write_i32_be(!denied)?;
+            data.write_i32_be(self.infinite_reach_limit)?;
+        }
+        // Clients count on their own, so they get a bit less, like in the plugin. 0 is unlimited.
+        let section_limit = (u64::from(self.section_limit) * 8 / 10).max(1);
+        data.write_var_int(&VarInt(section_limit as i32))?;
         data.write_var_int(&VarInt(0))
     }
 }
@@ -308,12 +370,12 @@ mod tests {
             .iter()
             .map(|permission| explicit(*permission, &nodes))
             .collect();
-        let restrictions = Restrictions::new(&settings, 256);
+        let restrictions = Restrictions::new(&settings, 256, 1024);
         let allowed = [Permission::EntitySpawn, Permission::Default];
         assert_eq!(restrictions.allowed, allowed);
         assert_eq!(restrictions.denied, [Permission::Tool]);
         let mut data = Vec::new();
-        restrictions.write(&mut data).unwrap();
+        restrictions.write(&mut data, Protocol::V10, true).unwrap();
         let mut expected = vec![2, 18];
         expected.extend_from_slice(b"axiom.entity.spawn");
         expected.push(7);
@@ -322,5 +384,42 @@ mod tests {
         expected.extend_from_slice(b"axiom.tool.*");
         expected.extend_from_slice(&[0, 0, 1, 0, 0]);
         assert_eq!(data, expected);
+    }
+
+    /// The bytes of `Restrictions.send` before permissions were sent by name.
+    #[test]
+    fn older_clients_get_flags() {
+        let written = |restrictions: &Restrictions, protocol, annotations| {
+            let mut data = Vec::new();
+            restrictions
+                .write(&mut data, protocol, annotations)
+                .unwrap();
+            data
+        };
+        let operator = Restrictions::none(-1, 1000);
+        let limit = [0xA0, 0x06, 0]; // 800 sections and no areas
+        assert_eq!(
+            written(&operator, Protocol::V7, true),
+            [&[1, 1, 1], &limit[..]].concat()
+        );
+        let everything = [&[1, 1, 1, 0], &[0xFF; 8][..], &limit].concat();
+        assert_eq!(written(&operator, Protocol::V8, false), everything);
+
+        let nodes = [
+            ("axiom.default", true),
+            ("axiom.annotation.create", true),
+            ("axiom.editor.use", false),
+            ("axiom.capability.tinker", false),
+            ("axiom.capability.no_clip", false),
+        ];
+        let settings: Vec<_> = Permission::EVERY
+            .iter()
+            .map(|permission| explicit(*permission, &nodes))
+            .collect();
+        let restrictions = Restrictions::new(&settings, 256, 1);
+        assert_eq!(
+            written(&restrictions, Protocol::V8, true),
+            [1, 0, 0, 1, 0xFF, 0xFF, 0xFE, 0xEF, 0, 0, 1, 0, 1, 0]
+        );
     }
 }

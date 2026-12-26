@@ -17,7 +17,7 @@ use tracing::warn;
 
 use crate::{
     Axiom,
-    blueprint::{Blueprint, FileResult, Header},
+    blueprint::{Blueprint, FileResult, Header, Layout},
     context::{Context, warn_player},
     permission::Permission,
     player::MAX_NAME_LENGTH,
@@ -41,36 +41,46 @@ pub fn tick(axiom: &Axiom, server: &Arc<Server>) {
     let players = server
         .get_all_players()
         .into_iter()
-        .filter(|player| may_see_list(axiom.context(server, player)))
+        .filter_map(|player| Some((layout_of(axiom.context(server, &player))?, player)))
         .collect();
     send_list(server, players);
 }
 
 pub fn send_list_to(context: Context) {
-    if may_see_list(context) {
-        send_list(context.server, vec![context.player.clone()]);
+    if let Some(layout) = layout_of(context) {
+        send_list(context.server, vec![(layout, context.player.clone())]);
     }
 }
 
-fn may_see_list(context: Context) -> bool {
-    context.axiom.config.blueprint_sharing
-        && context.is_active()
-        && context.may(Permission::BlueprintManifest)
+/// How the player gets the list. `None` if they may not see it.
+fn layout_of(context: Context) -> Option<Layout> {
+    let blocks = context.blocks()?;
+    (context.axiom.config.blueprint_sharing && context.may(Permission::BlueprintManifest))
+        .then_some(blocks.client().blueprints)
 }
 
-fn send_list(server: &Server, players: Vec<Arc<Player>>) {
+fn send_list(server: &Server, players: Vec<(Layout, Arc<Player>)>) {
     if players.is_empty() {
         return;
     }
     server.runtime.spawn_blocking(move || {
         let mut blueprints = Vec::new();
         find_blueprints(Path::new(FOLDER), "/", 0, &mut blueprints);
-        for part in manifest(&blueprints) {
-            for player in &players {
-                player.try_send_client_packet(&CCustomPayload::new(
-                    "axiom:blueprint_manifest",
-                    &part,
-                ));
+        for layout in Layout::EVERY {
+            let mut players = players
+                .iter()
+                .filter(|(wanted, _)| *wanted == layout)
+                .map(|(_, player)| player)
+                .peekable();
+            if players.peek().is_none() {
+                continue;
+            }
+            let parts = manifest(&blueprints, layout);
+            for player in players {
+                for part in &parts {
+                    let packet = CCustomPayload::new("axiom:blueprint_manifest", part);
+                    player.try_send_client_packet(&packet);
+                }
             }
         }
     });
@@ -108,14 +118,14 @@ fn find_blueprints(folder: &Path, name: &str, depth: usize, found: &mut Vec<(Str
 }
 
 /// `ServerBlueprintManager.sendManifest`: packets that are not too large.
-fn manifest(blueprints: &[(String, Header)]) -> Vec<Vec<u8>> {
+fn manifest(blueprints: &[(String, Header)], layout: Layout) -> Vec<Vec<u8>> {
     // The first one replaces the list of the client.
     let mut parts = vec![vec![1]];
     for (name, header) in blueprints {
         let mut entry = Vec::new();
         let written = entry
             .write_string(name)
-            .and_then(|()| header.write(&mut entry));
+            .and_then(|()| header.write(&mut entry, layout));
         if written.is_err() || entry.len() >= MAX_PAYLOAD_SIZE {
             warn!("Blueprint {name} is too large for the list");
             continue;
@@ -154,31 +164,20 @@ fn path_of(name: &str) -> Option<PathBuf> {
     Some(path)
 }
 
-fn wrong_version(context: Context) -> bool {
-    let is_older = context.blocks().is_none_or(|blocks| blocks.is_older());
-    if is_older {
-        context.warn(
-            "Axiom: Sharing blueprints only works with the Minecraft version of the server"
-                .to_string(),
-        );
-    }
-    is_older
-}
-
 /// `BlueprintRequestPacketListener`.
 pub fn request(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> {
     let name = reader.get_str_bounded(MAX_NAME_LENGTH)?.into_string();
-    if !context.may(Permission::BlueprintRequest) || wrong_version(context) {
+    if !context.may(Permission::BlueprintRequest) {
         return Ok(());
     }
-    let Some(path) = path_of(&name) else {
+    let (Some(blocks), Some(path)) = (context.blocks(), path_of(&name)) else {
         return Ok(());
     };
     let player = context.player.clone();
     context
         .server
         .runtime
-        .spawn_blocking(move || match response(&name, &path) {
+        .spawn_blocking(move || match response(&name, &path, &blocks) {
             Ok(data) => player
                 .try_send_client_packet(&CCustomPayload::new("axiom:response_blueprint", &data)),
             Err(error) => warn!("Failed to read blueprint {}: {error}", path.display()),
@@ -186,11 +185,11 @@ pub fn request(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError>
     Ok(())
 }
 
-fn response(name: &str, path: &Path) -> FileResult<Vec<u8>> {
+fn response(name: &str, path: &Path, blocks: &ClientBlocks) -> FileResult<Vec<u8>> {
     let blueprint = Blueprint::read_file(&mut BufReader::new(File::open(path)?))?;
     let mut data = Vec::new();
     data.write_string(name)
-        .and_then(|()| blueprint.write(&mut data))
+        .and_then(|()| blueprint.write(&mut data, blocks))
         .map_err(|error: WritingError| error.to_string())?;
     Ok(data)
 }
@@ -201,16 +200,12 @@ pub fn upload(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> 
     let Some(blocks) = context.blocks() else {
         return Ok(());
     };
-    if blocks.is_older() || !context.may(Permission::BlueprintUpload) {
-        // The blocks have other ids, so there is nothing to read.
+    if !context.may(Permission::BlueprintUpload) {
         *reader = &[];
-        if context.may(Permission::BlueprintUpload) {
-            wrong_version(context);
-        }
         return Ok(());
     }
     // Blocks that can't be placed can still be shared.
-    let blocks = ClientBlocks::new(blocks.version(), None, Arc::default());
+    let blocks = blocks.with_every_block();
     let blueprint = Blueprint::read(reader, &blocks)?;
     let Some(path) = name
         .strip_suffix(EXTENSION)
@@ -223,7 +218,7 @@ pub fn upload(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> 
     let changed = context.axiom.blueprints_changed.0.clone();
     context.server.runtime.spawn_blocking(move || {
         match blueprint
-            .write_file()
+            .write_file(blocks.client())
             .and_then(|file| Ok(write_file(&path, &file)?))
         {
             Ok(()) => changed.store(true, Ordering::Relaxed),

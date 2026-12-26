@@ -111,7 +111,7 @@ Players with the [Axiom](https://axiom.moulberry.com) mod can edit worlds withou
 - Operators can use everything. Other players need permissions, with the same names as in the plugin: `axiom.default` for building, plus `axiom.entity.*`, `axiom.blueprint.*`, `axiom.annotation.*` and `axiom.build_dangerous.*` if they should have those too. `axiom.all` includes everything. A permission set to false takes away single tools, for example `axiom.tool.script_brush`.
 - The settings are in `[axiom]` in `puffkin.toml`. `enabled = false` turns Axiom off. `blueprint_sharing`, `annotations` and `show_markers` are off at first, as in the plugin.
 - Shared blueprints are in `axiom/blueprints` and heightmaps (PNG files) in `axiom/heightmaps`, both next to `puffkin.toml`. New files need no restart, but players only see them after they join again.
-- Clients with an older Minecraft version can build too. Only blueprints, annotations and copying entities need the version of the server.
+- It works with every version of Axiom since 1.2.4 and with every Minecraft version those exist for, from 1.20 on. Blocks, block entities, entities and blueprints are translated in both directions. A block that the player's version doesn't have looks like another one there, so copying it copies the other one.
 
 ## License & Attribution
 

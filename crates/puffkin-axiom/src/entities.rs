@@ -10,7 +10,8 @@ use puffkin_core::{
     plugin::player::player_teleport::TeleportCause,
     world::World,
 };
-use puffkin_data::{entity::EntityType, packet::CURRENT_MC_VERSION};
+use puffkin_data::entity::EntityType;
+use puffkin_datafix::DataFixType;
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
     VarInt,
@@ -26,11 +27,14 @@ use uuid::Uuid;
 
 use crate::{
     context::Context,
-    entity_data::{hanging_yaw, merge, sanitize, set_placement, turn_hanging},
+    entity_data::{hanging_yaw, merge_from, sanitize, set_placement, turn_hanging},
     permission::Permission,
+    protocol::ClientVersion,
     rules::{Rules, entity_type},
     wire::{MAX_PAYLOAD_SIZE, read_list},
 };
+
+pub const ENTITY_DATA: &str = "axiom:response_entity_data";
 
 /// Vanilla `Relative`: which values of a movement are added to the current ones.
 const RELATIVE_X: i8 = 1;
@@ -85,11 +89,11 @@ pub fn delete(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> 
 pub fn request_data(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> {
     let id = reader.get_i64_be()?;
     let mut uuids = read_list(reader, context.list_limit(), |reader| reader.get_uuid())?;
+    let Some(client) = context.blocks().map(|blocks| blocks.client()) else {
+        return Ok(());
+    };
     let world = context.player.world();
-    if !context.may(Permission::EntityRequestData)
-        // The data would be that of the server's version.
-        || context.blocks().is_none_or(|blocks| blocks.is_older())
-        || !context.may_modify(&world, world.world_key())
+    if !context.may(Permission::EntityRequestData) || !context.may_modify(&world, world.world_key())
     {
         // The client waits for an answer.
         uuids.clear();
@@ -110,10 +114,11 @@ pub fn request_data(context: Context, reader: &mut &[u8]) -> Result<(), ReadingE
         }
         let mut nbt = NbtCompound::new();
         entity.write_nbt(&mut nbt);
+        client.downgrade(DataFixType::Entity, &mut nbt);
         let mut entry = Vec::new();
         let written = entry
             .write_uuid(&uuid)
-            .and_then(|()| entry.write_compound_nbt_with_version(Some(&nbt), &CURRENT_MC_VERSION));
+            .and_then(|()| entry.write_compound_nbt_with_version(Some(&nbt), &client.minecraft));
         if let Err(error) = written {
             warn!("Failed to write an entity for Axiom: {error}");
             continue;
@@ -156,9 +161,7 @@ impl DataResponse {
     }
 
     fn send(&self, context: Context, finished: bool) {
-        context.send("axiom:response_entity_data", |data| {
-            self.write(data, finished)
-        });
+        context.send(ENTITY_DATA, |data| self.write(data, finished));
     }
 }
 
@@ -235,6 +238,7 @@ pub fn spawn(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError> {
         if context.axiom.config.sanitize_entities {
             sanitize(&mut nbt);
         }
+        blocks.client().upgrade(DataFixType::Entity, &mut nbt);
         if let Some(source) = spawn
             .copy_from
             .and_then(|uuid| world.get_entity_by_uuid(uuid))
@@ -372,7 +376,7 @@ pub fn manipulate(context: Context, reader: &mut &[u8]) -> Result<(), ReadingErr
             sanitize(&mut change.nbt);
         }
         if !change.nbt.is_empty() {
-            merge_data(&entity, &world, change.nbt);
+            merge_data(blocks.client(), &entity, &world, change.nbt);
         }
         if let Some(movement) = &change.movement {
             move_entity(&entity, &world, movement);
@@ -395,12 +399,17 @@ fn change_data(entity: &Arc<dyn EntityBase>, change: impl FnOnce(&mut NbtCompoun
     entity.remove_nbt(&removed);
 }
 
-fn merge_data(entity: &Arc<dyn EntityBase>, world: &Arc<World>, changes: NbtCompound) {
+fn merge_data(
+    client: ClientVersion,
+    entity: &Arc<dyn EntityBase>,
+    world: &Arc<World>,
+    changes: NbtCompound,
+) {
     let base = entity.get_entity();
     let position = base.pos.load();
     let turns = changes.has("Rotation");
     change_data(entity, |nbt| {
-        merge(nbt, changes);
+        merge_from(client, nbt, changes);
         // Only a movement moves the entity.
         nbt.put("Pos", NbtTag::List(position_list(position)));
     });

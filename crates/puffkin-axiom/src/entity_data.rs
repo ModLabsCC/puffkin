@@ -1,14 +1,17 @@
 //! Changes of saved entity data.
 
 use puffkin_data::{BlockDirection, entity::EntityType};
+use puffkin_datafix::DataFixType;
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::math::vector3::Vector3;
+
+use crate::protocol::ClientVersion;
 
 /// Replaces a compound as a whole instead of merging it.
 const MODIFY: &str = "axiom:modify";
 
 /// `NbtSanitization.ALLOWED_KEYS`: what a client may set.
-const ALLOWED_KEYS: [&str; 43] = [
+const ALLOWED_KEYS: [&str; 44] = [
     "id",
     // Every entity
     "Pos",
@@ -21,9 +24,10 @@ const ALLOWED_KEYS: [&str; 43] = [
     "Glowing",
     "Tags",
     "Passengers",
-    // Armor stands
+    // Armor stands, with one key for all items since 1.21.5
     "ArmorItems",
     "HandItems",
+    "equipment",
     "Small",
     "ShowArms",
     "DisabledSlots",
@@ -67,6 +71,32 @@ pub fn sanitize(nbt: &mut NbtCompound) {
             if let NbtTag::Compound(passenger) = passenger {
                 sanitize(passenger);
             }
+        }
+    }
+}
+
+/// Merges the changes of a client, which may store entities in another way than the server.
+pub fn merge_from(client: ClientVersion, nbt: &mut NbtCompound, changes: NbtCompound) {
+    if client.has_current_data() {
+        merge(nbt, changes);
+        return;
+    }
+    let mut changed = nbt.clone();
+    client.downgrade(DataFixType::Entity, &mut changed);
+    let mut unchanged = changed.clone();
+    merge(&mut changed, changes);
+    for nbt in [&mut unchanged, &mut changed] {
+        client.upgrade(DataFixType::Entity, nbt);
+    }
+    // Not everything survives that, so only what the client changed is taken over.
+    for key in unchanged.child_tags.keys() {
+        if !changed.has(key) {
+            nbt.child_tags.remove(key);
+        }
+    }
+    for (key, value) in changed.child_tags {
+        if unchanged.get(&key) != Some(&value) {
+            nbt.child_tags.insert(key, value);
         }
     }
 }
@@ -164,6 +194,8 @@ pub fn turn_hanging(entity_type: &EntityType, nbt: &mut NbtCompound, yaw: f32) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::Protocol;
+    use puffkin_util::version::JavaMinecraftVersion;
 
     fn compound(entries: &[(&str, NbtTag)]) -> NbtCompound {
         let mut nbt = NbtCompound::new();
@@ -247,6 +279,51 @@ mod tests {
                 NbtTag::Compound(compound(&[("c", NbtTag::Int(3))])),
             ),
         ]);
+        assert_eq!(nbt, expected);
+    }
+
+    /// The names and items as Minecraft 1.20.1 stores them.
+    #[test]
+    fn older_clients_only_change_what_they_edit() {
+        let item = |id: &str, count: (&str, NbtTag)| {
+            NbtTag::Compound(compound(&[("id", id.into()), count]))
+        };
+        let mut nbt = compound(&[
+            ("id", "minecraft:armor_stand".into()),
+            ("CustomName", "Guard".into()),
+            ("fall_distance", NbtTag::Double(1.5)),
+            (
+                "equipment",
+                NbtTag::Compound(compound(&[
+                    ("head", item("minecraft:stone", ("count", NbtTag::Int(1)))),
+                    ("feet", item("minecraft:dirt", ("count", NbtTag::Int(1)))),
+                ])),
+            ),
+        ]);
+        let mut expected = nbt.clone();
+        let nothing = || NbtTag::Compound(NbtCompound::new());
+        let changes = compound(&[
+            ("CustomName", "{\"text\":\"Knight\"}".into()),
+            (
+                "ArmorItems",
+                NbtTag::List(vec![
+                    nothing(),
+                    nothing(),
+                    nothing(),
+                    item("minecraft:grass", ("Count", NbtTag::Byte(2))),
+                ]),
+            ),
+        ]);
+        let client = ClientVersion::new(Protocol::V9, JavaMinecraftVersion::V_1_20, None, true);
+        merge_from(client, &mut nbt, changes);
+        expected.put_compound("CustomName", compound(&[("text", "Knight".into())]));
+        expected.put_compound(
+            "equipment",
+            compound(&[(
+                "head",
+                item("minecraft:short_grass", ("count", NbtTag::Int(2))),
+            )]),
+        );
         assert_eq!(nbt, expected);
     }
 

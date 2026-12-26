@@ -8,6 +8,7 @@ use puffkin_core::{
     world::{World, bulk_edit::ChunkEdit},
 };
 use puffkin_data::biome::Biome;
+use puffkin_datafix::DataFixType;
 use puffkin_protocol::ser::{NetworkReadExt, NetworkReadSliceExt, ReadingError};
 use puffkin_util::{
     PermissionLvl,
@@ -19,11 +20,12 @@ use tracing::info;
 
 use crate::{
     Axiom,
-    block_entity::CompressedBlockEntity,
+    block_entity::{CompressedBlockEntity, block_entity_id},
     chunk_loads::{ChunkLoads, Next},
     context::{Context, warn_player},
     permission::Permission,
     player::MAX_NAME_LENGTH,
+    protocol::{ClientVersion, Protocol},
     queue::{self, Operation, chunk_changed},
     wire::{ClientBlocks, SECTION_VOLUME, SectionBlocks, read_until_end},
 };
@@ -47,6 +49,10 @@ pub fn set_buffer(context: Context, reader: &mut &[u8]) -> Result<(), ReadingErr
     };
     let name = reader.get_str_bounded(MAX_NAME_LENGTH)?;
     reader.get_uuid()?; // Which edit this belongs to
+    let is_first_part = blocks.protocol() < Protocol::V9 && !reader.get_bool()?;
+    if is_first_part {
+        reader.get_compound_nbt(&blocks.version())?; // Where the blocks come from
+    }
     let kind = reader.get_u8()?;
     let world = context.player.world();
     let (operation, sections): (Box<dyn Operation>, usize) = match kind {
@@ -57,6 +63,7 @@ pub fn set_buffer(context: Context, reader: &mut &[u8]) -> Result<(), ReadingErr
             let count = sections.len();
             let operation = SetBlocks::new(
                 context.player.clone(),
+                blocks.client(),
                 sections,
                 context.may(Permission::BuildNbt),
             );
@@ -71,7 +78,11 @@ pub fn set_buffer(context: Context, reader: &mut &[u8]) -> Result<(), ReadingErr
             return Err(ReadingError::Message(format!("unknown buffer type {kind}")));
         }
     };
-    let client_available = reader.get_var_int()?.0;
+    let client_available = if blocks.protocol() >= Protocol::V9 {
+        Some(reader.get_var_int()?.0)
+    } else {
+        None
+    };
 
     if context.axiom.config.log_large_changes {
         info!(
@@ -127,6 +138,7 @@ const fn block_at(section: Vector3<i32>, index: usize) -> BlockPos {
 /// `SetBlockBufferOperation`.
 struct SetBlocks {
     player: Arc<Player>,
+    client: ClientVersion,
     chunks: FxHashMap<Vector2<i32>, Vec<Section>>,
     loads: ChunkLoads,
     /// Whether the player may set the data of block entities.
@@ -136,7 +148,12 @@ struct SetBlocks {
 }
 
 impl SetBlocks {
-    fn new(player: Arc<Player>, sections: Vec<Section>, allow_nbt: bool) -> Self {
+    fn new(
+        player: Arc<Player>,
+        client: ClientVersion,
+        sections: Vec<Section>,
+        allow_nbt: bool,
+    ) -> Self {
         let mut chunks: FxHashMap<_, Vec<Section>> = FxHashMap::default();
         for section in sections {
             let chunk = Vector2::new(section.position.x, section.position.z);
@@ -144,6 +161,7 @@ impl SetBlocks {
         }
         Self {
             player,
+            client,
             loads: ChunkLoads::new(chunks.keys().copied().collect()),
             chunks,
             allow_nbt,
@@ -197,9 +215,13 @@ impl SetBlocks {
             self.needs_operator = true;
             return false;
         }
-        let Some(nbt) = data.decompress(axiom.config.allow_large_payloads) else {
+        let Some(mut nbt) = data.decompress(axiom.config.allow_large_payloads) else {
             return false;
         };
+        if let Some(id) = block_entity_id(state) {
+            nbt.put_string("id", id);
+            self.client.upgrade(DataFixType::BlockEntity, &mut nbt);
+        }
         if world.get_block_entity(&position).is_none()
             && let Some(block_entity) = create_block_entity_for_state(state, position)
         {

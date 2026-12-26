@@ -3766,6 +3766,8 @@ version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "puffkin-data",
  "puffkin-nbt",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -3866,6 +3868,7 @@ dependencies = [
  "bytes",
  "flate2",
  "puffkin-data",
+ "puffkin-datafix",
  "puffkin-nbt",
  "puffkin-protocol",
  "puffkin-util",

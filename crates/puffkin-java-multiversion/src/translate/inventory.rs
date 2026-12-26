@@ -196,6 +196,27 @@ fn write_item(read: &mut &[u8], version: JavaMinecraftVersion, out: &mut Vec<u8>
     write_item_for_version(&read_item(read)?, version, out).ok()
 }
 
+/// A stack as [`write_item_for_version`] writes it. `None` when unreadable.
+pub fn read_item_for_version(read: &mut &[u8], version: JavaMinecraftVersion) -> Option<ItemStack> {
+    let mut out = Vec::new();
+    if ItemFormat::of(version) < ItemFormat::V1_20_5 {
+        write_untrusted(&read_legacy_item(read, version)?, &mut out)?;
+        let item = ItemStackSerializer::read_length_prefixed_optional(&mut out.as_slice());
+        return Some(item.ok()?.to_stack());
+    }
+    let count = read.get_var_int().ok()?;
+    if count.0 <= 0 {
+        return Some(ItemStack::EMPTY.clone());
+    }
+    let mut id = item_id_to_current(read, version)?;
+    let mut patch = Vec::new();
+    patch_to_current(read, version, false, 0, &mut id, &mut patch)?;
+    out.write_var_int(&count).ok()?;
+    out.write_var_int(&VarInt(i32::from(id))).ok()?;
+    out.extend_from_slice(&patch);
+    read_item(&mut out.as_slice())
+}
+
 /// `CONTAINER_SET_CONTENT`.
 pub fn container_set_content_from_current(
     mut payload: &[u8],
