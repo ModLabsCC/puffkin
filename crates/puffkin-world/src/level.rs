@@ -1587,11 +1587,9 @@ impl Level {
     pub fn get_rough_biome_id(&self, position: &BlockPos) -> Option<u8> {
         let (chunk_coordinate, relative) = position.chunk_and_chunk_relative_position();
         let id = self.read_chunk_sync(&chunk_coordinate, |chunk| {
-            chunk.section.get_rough_biome_absolute_y(
-                relative.x as usize,
-                relative.y,
-                relative.z as usize,
-            )
+            chunk
+                .section
+                .get_stored_biome(relative.x as usize, relative.y, relative.z as usize)
         });
         id.flatten()
     }

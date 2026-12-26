@@ -99,6 +99,7 @@ impl TurtleEggBlock {
         randomness: i32,
     ) {
         if Self::can_destroy_egg(world, pos, entity)
+            && entity.disturbs_blocks()
             && world.random().next_bounded_i32(randomness) == 0
         {
             Self::decrease_eggs(world, pos, state_id, block);

@@ -40,6 +40,11 @@ fn main() {
         _ => "unknown".to_string(),
     };
 
+    // Windows only gives the main thread 1 MiB, which a debug build fills up. Linux gives it 8.
+    if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+        println!("cargo::rustc-link-arg-bins=/STACK:{}", 8 * 1024 * 1024);
+    }
+
     println!("cargo::rerun-if-changed=../../.git/HEAD");
     println!("cargo::rerun-if-changed=../../.git/refs/heads/");
     println!("cargo::rustc-env=GIT_HASH={git_hash_short}");

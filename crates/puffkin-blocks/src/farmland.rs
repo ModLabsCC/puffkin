@@ -63,6 +63,7 @@ impl BlockBehaviour for FarmlandBlock {
         if args.world.get_block(&pos) == &Block::FARMLAND
             && f64::from(args.world.random().next_f32()) < args.fall_distance - 0.5
             && args.entity.get_living_entity().is_some()
+            && args.entity.disturbs_blocks()
         {
             let can_trample = args.entity.get_player().map_or_else(
                 || args.world.level_info.load().game_rules.mob_griefing,

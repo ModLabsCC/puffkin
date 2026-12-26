@@ -7,7 +7,8 @@ use std::{
 
 use puffkin_config::plugins::BukkitConfig;
 use puffkin_core::plugin::{
-    Context, EventPriority, server::server_tick_start::ServerTickStartEvent,
+    Context, EventPriority, player::PlayerPermissionCheckEvent,
+    server::server_tick_start::ServerTickStartEvent,
 };
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_world::world_info::MAXIMUM_SUPPORTED_WORLD_DATA_VERSION;
@@ -127,6 +128,7 @@ impl Bridge {
         commands::register(&bridge);
         events::register(&bridge);
         packets::register(&bridge);
+        events::listen::<PlayerPermissionCheckEvent>(&bridge);
         bridge
             .context
             .register_event_blocking::<ServerTickStartEvent, _>(
@@ -204,7 +206,9 @@ impl Bridge {
         if self.game.recipes_changed.swap(false, Ordering::Relaxed) {
             self.game.server.send_recipes();
         }
-        if self.host.take_commands_rebuild() || self.host.late_commands_pending() {
+        // Taking the late commands clears their mark. `register` finds them in the full list.
+        let late = self.host.late_command_trees().is_some();
+        if self.host.take_commands_rebuild() || late {
             commands::register(self);
         }
         events::register(self);

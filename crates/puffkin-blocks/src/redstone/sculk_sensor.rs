@@ -44,6 +44,7 @@ impl BlockBehaviour for SculkSensorBlock {
         if args.entity.get_entity().entity_type == &EntityType::WARDEN
             || sculk_sensor::sculk_sensor_phase(args.block, args.state.id)
                 != SculkSensorPhase::Inactive
+            || !args.entity.disturbs_blocks()
         {
             return;
         }

@@ -3177,6 +3177,7 @@ dependencies = [
  "console-subscriber",
  "flate2",
  "libc",
+ "puffkin-axiom",
  "puffkin-bukkit",
  "puffkin-config",
  "puffkin-content",
@@ -3223,6 +3224,30 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "webpki-root-certs",
+]
+
+[[package]]
+name = "puffkin-axiom"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "puffkin-command",
+ "puffkin-config",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-datafix",
+ "puffkin-java-multiversion",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "puffkin-world",
+ "rand 0.10.5",
+ "rustc-hash",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zrip",
 ]
 
 [[package]]

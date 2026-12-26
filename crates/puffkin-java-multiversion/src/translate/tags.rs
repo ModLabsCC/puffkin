@@ -21,7 +21,7 @@ include!("../generated/block_id.rs");
 
 /// 26.4 block ids as the client's. Blocks the client lacks become the block their default
 /// state is shown as, like Via's block state substitutes.
-struct BlockIds {
+pub struct BlockIds {
     version: JavaMinecraftVersion,
     /// Via's block id table for the client; `None` when the ids are unchanged.
     table: Option<&'static [i32]>,
@@ -31,7 +31,7 @@ struct BlockIds {
 
 impl BlockIds {
     /// `None` before 1.13, which has no block tags.
-    fn new(version: JavaMinecraftVersion) -> Option<Self> {
+    pub fn new(version: JavaMinecraftVersion) -> Option<Self> {
         let (_, table) = BLOCK_IDS
             .iter()
             .rev()
@@ -43,7 +43,7 @@ impl BlockIds {
         })
     }
 
-    fn mapped(&self, id: u16) -> Option<u32> {
+    pub fn mapped(&self, id: u16) -> Option<u32> {
         let Some(table) = self.table else {
             return Some(u32::from(id));
         };

@@ -59,6 +59,7 @@ use puffkin_core::{
             player_level_change::PlayerLevelChangeEvent,
             player_login::PlayerLoginEvent,
             player_move::PlayerMoveEvent,
+            player_permission_check::PlayerPermissionCheckEvent,
             player_respawn::PlayerRespawnEvent,
             player_swap_hands::PlayerSwapHandItemsEvent,
             player_teleport::PlayerTeleportEvent,
@@ -74,7 +75,7 @@ use puffkin_core::{
     },
     server::Server,
 };
-use puffkin_util::text::TextComponent;
+use puffkin_util::{permission::PermissionLvl, text::TextComponent};
 use soulshale_abi::events::event;
 use soulshale_plugin_host::{ChatLine, EventWorlds, TextDecision};
 
@@ -229,6 +230,24 @@ impl EventRwHandler<ServerTickStartEvent> for Bridge {
         Box::pin(async move {
             self.with(Self::tick).await;
         })
+    }
+}
+
+/// Permission plugins decide about the server's own permissions too.
+impl EventRwHandler<PlayerPermissionCheckEvent> for Bridge {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut PlayerPermissionCheckEvent,
+    ) -> BoxFuture<'a, ()> {
+        let player = &event.player;
+        let operator = player.permission_lvl.load() > PermissionLvl::Zero;
+        let id = player.gameprofile.id.as_u128();
+        // Like for commands, any thread may ask.
+        if let Some(granted) = self.host.permission_answer(id, &event.permission, operator) {
+            event.result = granted;
+        }
+        Box::pin(std::future::ready(()))
     }
 }
 

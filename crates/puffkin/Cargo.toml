@@ -17,6 +17,7 @@ OriginalFilename = "puffkin.exe"
 LegalCopyright = "Copyright © 2026 Aleksander Medvedev"
 
 [dependencies]
+puffkin-axiom.workspace = true
 puffkin-bukkit.workspace = true
 puffkin-content.workspace = true
 puffkin-core.workspace = true

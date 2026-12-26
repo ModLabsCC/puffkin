@@ -41,12 +41,11 @@ impl EntityBase for MarkerEntity {
     }
 
     fn read_custom_nbt(&self, nbt: &NbtCompound) {
-        if let Some(data) = nbt.get_compound("data") {
-            *self
-                .data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = data.clone();
-        }
+        *self
+            .data
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            nbt.get_compound("data").cloned().unwrap_or_default();
     }
 
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}

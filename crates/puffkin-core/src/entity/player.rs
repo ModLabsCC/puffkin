@@ -322,7 +322,7 @@ use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::statistic::StatisticCategory;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{
-    Block, BlockId, BlockState, BlockStateId, Enchantment, screen::WindowType, tag, translation,
+    Block, BlockState, BlockStateId, Enchantment, screen::WindowType, tag, translation,
 };
 use puffkin_inventory::beacon_screen_handler::BeaconScreenHandler;
 use puffkin_inventory::mount_screen_handler::MountScreenHandler;
@@ -381,6 +381,7 @@ use puffkin_world::world::BlockFlags;
 
 use crate::block;
 use crate::block::common::chests;
+use crate::block::placement::is_game_master_block;
 use crate::block::viewer::update_container_viewers;
 use crate::command::context::command_source::CommandSource;
 use crate::command::node::dispatcher::CommandDispatcher;
@@ -821,6 +822,8 @@ pub struct Player {
     pub bedrock_spawned: AtomicBool,
     /// Whether the player is frozen in place (movement locked for dialogues/cutscenes).
     pub is_movement_locked: AtomicBool,
+    /// Whether the player sets off no pressure plates or tripwires and tramples nothing.
+    pub ignores_block_triggers: AtomicBool,
     /// The amount of time (in ticks) the client has to report having finished loading before being timed out.
     pub client_loaded_timeout: AtomicU32,
     /// Counter for tracking chat and command spam. Decays each server tick.
@@ -1168,6 +1171,7 @@ impl Player {
             previous_gamemode: AtomicCell::new(None),
             camera_target_id: AtomicCell::new(None),
             is_movement_locked: AtomicBool::new(false),
+            ignores_block_triggers: AtomicBool::new(false),
             // TODO: Send the CPlayerSpawnPosition packet when the client connects with proper values
             respawn_point: std::sync::Mutex::new(None),
             last_death_location: std::sync::Mutex::new(None),
@@ -6894,19 +6898,7 @@ impl Player {
         {
             return None;
         }
-        // GameMasterBlock
-        // TODO: Extractor game_master flag, replace this list
-        let game_master = matches!(
-            block.id,
-            BlockId::COMMAND_BLOCK
-                | BlockId::CHAIN_COMMAND_BLOCK
-                | BlockId::REPEATING_COMMAND_BLOCK
-                | BlockId::STRUCTURE_BLOCK
-                | BlockId::JIGSAW
-                | BlockId::TEST_BLOCK
-                | BlockId::TEST_INSTANCE_BLOCK
-        );
-        if (game_master && !self.can_use_game_master_blocks())
+        if (is_game_master_block(block) && !self.can_use_game_master_blocks())
             || self.block_action_restricted(block)
         {
             return None;
@@ -9970,6 +9962,10 @@ impl NBTStorageInit for EnderChestInventory {}
 impl EntityBase for Player {
     fn get_gravity(&self) -> f64 {
         self.living_entity.get_gravity()
+    }
+
+    fn is_ignoring_block_triggers(&self) -> bool {
+        self.ignores_block_triggers.load(Ordering::Relaxed)
     }
 
     /// The client moves the player itself; only pistons and shulkers move it on the server.

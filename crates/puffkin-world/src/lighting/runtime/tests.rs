@@ -249,7 +249,7 @@ fn settle(engine: &DynamicLightEngine, level: &Arc<Level>) {
     assert!(
         (0..64).any(|_| {
             engine.drain_queued(level);
-            engine.queues_empty()
+            engine.is_idle()
         }),
         "light updates did not converge"
     );
@@ -499,7 +499,7 @@ async fn propagation_stops_at_the_world_edges() {
     assert!(
         (0..64).any(|_| {
             engine.drain_queued(&level);
-            engine.queues_empty()
+            engine.is_idle()
         }),
         "light updates at the world edges did not converge"
     );
