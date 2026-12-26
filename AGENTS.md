@@ -15,7 +15,7 @@ Things worth knowing before you start:
 
 ## Layout
 
-Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself and `crates/puffkin` is the binary. `crates/puffkin-wasm-host` is the Wasm plugin host. The bindings it implements are generated in `crates/puffkin-plugin-bindings`, which builds next to the server instead of after it. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
+Crates live in `crates/` and are named after what they do (`puffkin-world` for chunks and generation, `puffkin-protocol` for packets, and so on). `crates/puffkin-core` is the server itself and `crates/puffkin` is the binary. `crates/puffkin-wasm-host` is the Wasm plugin host. The bindings it implements are generated in `crates/puffkin-plugin-bindings`, which builds next to the server instead of after it. `crates/puffkin-axiom` is the server side of the Axiom mod. `assets/` holds the extracted vanilla data and `tools/puffkin-codegen` turns it into `puffkin-data`. The server is GPL-3.0; the plugin crates have their own licenses (see Plugin API below).
 
 The game's content is in crates on top of `puffkin-core`, so that a change to one block doesn't rebuild the server. Each may use the ones above it:
 

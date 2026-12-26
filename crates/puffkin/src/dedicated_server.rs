@@ -157,6 +157,9 @@ pub async fn run(options: DedicatedServerOptions) {
         tracing::error!("{error}");
         exit(1);
     });
+    if puffkin_server.server.advanced_config.axiom.enabled {
+        puffkin_axiom::register(&puffkin_server.server);
+    }
     let plugin_wait_time = puffkin_server.init_plugins().await;
 
     let time_elapsed = time.elapsed().saturating_sub(plugin_wait_time);

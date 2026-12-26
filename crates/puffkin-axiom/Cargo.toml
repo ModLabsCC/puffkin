@@ -1,0 +1,36 @@
+[package]
+name = "puffkin-axiom"
+version.workspace = true
+description = "Lets players edit worlds with the Axiom mod."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+puffkin-command.workspace = true
+puffkin-config.workspace = true
+puffkin-core.workspace = true
+puffkin-data = { workspace = true, features = ["default"] }
+puffkin-datafix.workspace = true
+puffkin-java-multiversion.workspace = true
+puffkin-nbt.workspace = true
+puffkin-protocol = { workspace = true, features = ["default"] }
+puffkin-util.workspace = true
+puffkin-world.workspace = true
+
+rand.workspace = true
+rustc-hash.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+zrip.workspace = true
+
+[dev-dependencies]
+puffkin-test-support.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

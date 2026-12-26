@@ -16,6 +16,8 @@ use std::path::PathBuf;
 use std::{fs, io, num::NonZero, path::Path};
 use tracing::{debug, warn};
 
+/// Axiom world editing configuration options.
+pub mod axiom;
 /// Fun and experimental configuration options.
 pub mod fun;
 /// Server logging configuration options.
@@ -30,6 +32,7 @@ pub mod recipe;
 /// Resource pack configuration options.
 pub mod resource_pack;
 
+pub use axiom::AxiomConfig;
 pub use chat::{AntiSpamConfig, ChatConfig};
 pub use commands::{CommandOverride, CommandsConfig};
 pub use networking::auth::AuthenticationConfig;
@@ -97,6 +100,8 @@ impl<'de> FromToml<'de> for PuffkinConfig {
 
 /// Largest chunk view accepted for Java and Bedrock players.
 pub const MAX_VIEW_DISTANCE: u8 = 64;
+/// Largest packet that Axiom clients can be allowed to send in parts, in bytes.
+pub const MAX_AXIOM_PACKET_SIZE: u32 = 0x0400_0000;
 
 /// Largest voice chat distance in blocks.
 const MAX_VOICE_DISTANCE: f64 = 1_000_000.0;
@@ -142,6 +147,21 @@ impl LoadConfiguration for PuffkinConfig {
                 "When online mode is enabled, encryption must be enabled"
             );
         }
+
+        // Validate Axiom
+        let axiom = &self.advanced.axiom;
+        assert!(
+            axiom.section_rate_limit > 0
+                && axiom
+                    .limits
+                    .values()
+                    .all(|limit| limit.section_rate_limit > 0),
+            "Axiom section rate limits must be greater than 0"
+        );
+        assert!(
+            axiom.max_packet_size <= MAX_AXIOM_PACKET_SIZE,
+            "Axiom packets can be at most {MAX_AXIOM_PACKET_SIZE} bytes"
+        );
 
         // Validate Bedrock
         assert!(
@@ -248,6 +268,9 @@ pub struct AdvancedConfiguration {
     /// Profiler and automatic lag captures.
     #[toml(default = Self::default().profiler)]
     pub profiler: ProfilerConfig,
+    /// World editing with the Axiom mod.
+    #[toml(default = Self::default().axiom)]
+    pub axiom: AxiomConfig,
 }
 
 /// Basic configuration for core server settings.

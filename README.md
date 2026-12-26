@@ -38,7 +38,7 @@ On Linux, `/restart` or `SIGUSR2` replaces the running server with the executabl
 - `/stop`, `SIGTERM` and stopping the container still disconnect everyone.
 - Vanilla clients give up after 30 seconds without data, so the save and the start together have to be faster than that. The log shows how long players were paused.
 - Players go through a loading screen if registries, tags, worlds or the resource pack changed, if they are dead, or if a plugin sent them raw packets.
-- Open containers close, and the item on the cursor returns to the inventory.
+- Open containers close, and the item on the cursor returns to the inventory. The editor of [Axiom](#axiom) closes too, but keeps its history and clipboard.
 - Bedrock players, players on an older Java version and players who are still logging in have to join again. Voice chat reconnects by itself, but its groups are gone.
 - The server refuses and keeps running if the new executable is missing or cannot take over from this one.
 
@@ -89,9 +89,19 @@ Put Bukkit, Spigot or Paper plugin jars into `plugins/`. They run on the [Open B
 - Plugins that use Minecraft's own classes (NMS) need Mojang's server jar, which also has the English texts of translated messages. It is downloaded from Mojang into `plugins/openbukkit/minecraft/`. Set `download_minecraft = false` to go without it.
 - `plugins/openbukkit/config.toml` limits the memory of the Java part with `max-heap` and chooses its garbage collector with `gc`.
 - Plugins read some settings from `server.properties`. Puffkin writes its own values into that file when the first plugin jar loads and leaves the other lines alone. Changing the file does not change the server.
+- Permission plugins such as LuckPerms also decide about Puffkin's own permissions, for example `voicechat:speak`, `axiom.default` or `minecraft:command.time`.
 - Players stay connected through a [restart](#restarts-without-disconnects) with Bukkit plugins too. The plugins start anew and see those players join again.
 - All plugin code runs on one thread of its own, which is the main thread as far as plugins can tell. The tick waits for the events that plugins listen to and for the tasks they schedule.
 - Not every part of the API works yet. Structures, raids, loot tables, mob goals, maps, trading and anvil menus, dialogs, world creation, chunk events and recipes for furnaces and brewing stands do not. A plugin that asks for them gets an error in the log.
+
+## Axiom
+
+Players with the [Axiom](https://axiom.moulberry.com) mod can edit worlds without another plugin. The server part is built in and does the same as AxiomPaperPlugin 6.0.1. Remove that plugin if a server still has it.
+
+- Operators can use everything. Other players need permissions, with the same names as in the plugin: `axiom.default` for building, plus `axiom.entity.*`, `axiom.blueprint.*`, `axiom.annotation.*` and `axiom.build_dangerous.*` if they should have those too. `axiom.all` includes everything. A permission set to false takes away single tools, for example `axiom.tool.script_brush`.
+- The settings are in `[axiom]` in `puffkin.toml`. `enabled = false` turns Axiom off. `blueprint_sharing`, `annotations` and `show_markers` are off at first, as in the plugin.
+- Shared blueprints are in `axiom/blueprints` and heightmaps (PNG files) in `axiom/heightmaps`, both next to `puffkin.toml`. New files need no restart, but players only see them after they join again.
+- Clients with an older Minecraft version can build too. Only blueprints, annotations and copying entities need the version of the server.
 
 ## License & Attribution
 
@@ -99,4 +109,5 @@ Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pump
 
 * **Puffkin Server**: Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
 * **Plugin API (`puffkin-plugin-api` & `puffkin-plugin-wit`)**: Dual-licensed under [MIT](crates/puffkin-plugin-api/LICENSE-MIT) OR [Apache-2.0](crates/puffkin-plugin-api/LICENSE-APACHE) for maximum flexibility when writing plugins.
+* **Axiom (`puffkin-axiom`)**: Based on [AxiomPaperPlugin](https://github.com/Moulberry/AxiomPaperPlugin) by Moulberry, licensed under [MIT](crates/puffkin-axiom/LICENSE-AXIOM).
 * **Third-Party Assets & Data**: Bedrock mappings, protocol conversion data, and Minecraft assets are subject to their respective licenses and attribution terms. See [assets/NOTICE.md](assets/NOTICE.md) for full details.
