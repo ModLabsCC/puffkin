@@ -2,10 +2,7 @@ use puffkin_data::packet::serverbound::play::CUSTOM_PAYLOAD;
 use puffkin_macros::java_packet;
 use puffkin_util::version::JavaMinecraftVersion;
 
-use crate::{ReadingError, ServerPacket, ser::NetworkReadSliceExt};
-
-/// The maximum allowed size for a play custom payload (32 KiB).
-const MAX_PAYLOAD_SIZE: usize = 32_767;
+use crate::{MAX_PACKET_DATA_SIZE, ReadingError, ServerPacket, ser::NetworkReadSliceExt};
 
 /// A packet used for custom communication between the client and server.
 ///
@@ -16,15 +13,21 @@ pub struct SCustomPayload<'a> {
     /// The name of the channel used to distinguish different types of messages.
     /// Example: `minecraft:brand` or `voicechat:request_secret`.
     pub channel: &'a str,
-    /// The payload sent by the client.
+    /// The payload sent by the client. Can be longer than [`Self::MAX_PAYLOAD_SIZE`].
     pub data: &'a [u8],
+}
+
+impl SCustomPayload<'_> {
+    /// Vanilla's limit. Some mods have a higher one of their own, so whoever knows the channels
+    /// checks it.
+    pub const MAX_PAYLOAD_SIZE: usize = 32_767;
 }
 
 impl<'a> ServerPacket<'a> for SCustomPayload<'a> {
     fn read(read: &mut &'a [u8], _version: &JavaMinecraftVersion) -> Result<Self, ReadingError> {
         Ok(Self {
             channel: read.get_str_borrowed()?,
-            data: read.read_remaining_slice_borrowed(MAX_PAYLOAD_SIZE)?,
+            data: read.read_remaining_slice_borrowed(MAX_PACKET_DATA_SIZE)?,
         })
     }
 }

@@ -7,6 +7,7 @@ use std::{io::Write, sync::Arc};
 
 use bytes::Bytes;
 use crossbeam::atomic::AtomicCell;
+use puffkin_config::AxiomConfig;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::translation;
 use puffkin_java_multiversion::{PlayTranslator, play_packet_answer, play_packet_to_current};
@@ -36,7 +37,7 @@ use puffkin_protocol::{
         packet_decoder::TCPNetworkDecoder,
         packet_encoder::TCPNetworkEncoder,
     },
-    ser::{NetworkReadExt, NetworkWriteExt, WritingError},
+    ser::{NetworkReadExt, NetworkWriteExt, ReadingError, WritingError},
 };
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::text::TextComponent;
@@ -103,6 +104,15 @@ use crate::{error::PuffkinError, server::Server};
 
 /// How long a player may take to enter the world. Clients give up earlier if they get no packet.
 const SPAWN_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
+
+/// How long a custom payload may be. Axiom sends large edits, before version 6 as a whole.
+fn max_payload_size(axiom: &AxiomConfig, channel: &str) -> usize {
+    if axiom.enabled && channel.starts_with("axiom:") {
+        SCustomPayload::MAX_PAYLOAD_SIZE.max(axiom.max_packet_size as usize)
+    } else {
+        SCustomPayload::MAX_PAYLOAD_SIZE
+    }
+}
 
 /// Packet id followed by its payload, as the outgoing writer expects it.
 fn frame_packet(packet_id: i32, payload: &[u8]) -> Option<Bytes> {
@@ -1784,6 +1794,11 @@ impl JavaClient {
             }
             id if id == SCustomPayload::to_id(version) => {
                 let payload = SCustomPayload::read(&mut payload, &version)?;
+                let limit = max_payload_size(&server.advanced_config.axiom, payload.channel);
+                if payload.data.len() > limit {
+                    let problem = format!("payload on channel {}", payload.channel);
+                    return Err(ReadingError::TooLarge(problem).into());
+                }
                 let channel_str = payload.channel.to_string();
                 let event = PlayerCustomPayloadEvent::new(
                     player.clone(),
