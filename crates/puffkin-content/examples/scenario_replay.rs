@@ -1052,15 +1052,11 @@ impl Run {
             if base.is_removed() {
                 return;
             }
-            // `AABB.encapsulatingFullBlocks`, compared by the entity's box like `getEntities`.
-            let bounds = base.bounding_box.load();
-            let (min, max) = (min.0.to_f64(), max.0.to_f64());
-            if bounds.max.x <= min.x
-                || bounds.max.y <= min.y
-                || bounds.max.z <= min.z
-                || bounds.min.x >= max.x + 1.0
-                || bounds.min.y >= max.y + 1.0
-                || bounds.min.z >= max.z + 1.0
+            // The recordings have the entities whose block is in the region.
+            let block = base.block_pos.load().0;
+            if !(min.0.x..=max.0.x).contains(&block.x)
+                || !(min.0.y..=max.0.y).contains(&block.y)
+                || !(min.0.z..=max.0.z).contains(&block.z)
             {
                 return;
             }
