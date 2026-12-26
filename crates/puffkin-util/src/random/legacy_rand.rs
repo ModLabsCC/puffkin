@@ -177,6 +177,11 @@ impl LegacySplitter {
     const fn new(seed: u64) -> Self {
         Self { seed }
     }
+
+    #[must_use]
+    pub const fn split_pos(&self, x: i32, y: i32, z: i32) -> LegacyRand {
+        LegacyRand::from_seed((hash_block_pos(x, y, z) as u64) ^ self.seed)
+    }
 }
 
 impl RandomDeriverImpl for LegacySplitter {
@@ -191,9 +196,7 @@ impl RandomDeriverImpl for LegacySplitter {
     }
 
     fn split_pos(&self, x: i32, y: i32, z: i32) -> RandomGenerator {
-        let pos_hash = hash_block_pos(x, y, z);
-
-        RandomGenerator::Legacy(LegacyRand::from_seed((pos_hash as u64) ^ self.seed))
+        RandomGenerator::Legacy(self.split_pos(x, y, z))
     }
 }
 
