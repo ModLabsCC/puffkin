@@ -35,6 +35,27 @@ impl PlacedFeatureWrapper {
             Self::Direct(feature) => Some(feature),
         }
     }
+
+    /// Places it as a part of the feature with `feature_name`.
+    #[expect(clippy::too_many_arguments)]
+    pub fn generate<T: GenerationCache>(
+        &self,
+        chunk: &mut T,
+        block_registry: &dyn WorldPortalExt,
+        min_y: i8,
+        height: u16,
+        feature_name: puffkin_data::placed_feature::PlacedFeature,
+        random: &mut RandomGenerator,
+        pos: BlockPos,
+    ) -> bool {
+        let name = match self {
+            Self::Named(name) => *name,
+            Self::Direct(_) => feature_name,
+        };
+        self.get().is_some_and(|feature| {
+            feature.generate(chunk, block_registry, min_y, height, name, random, pos)
+        })
+    }
 }
 
 pub struct PlacedFeature {
@@ -173,6 +194,8 @@ pub enum PlacementModifier {
     RandomOffset(RandomOffsetPlacementModifier),
     Offset(OffsetPlacementModifier),
     FixedPlacement(Vec<BlockPos>),
+    RandomlySelected(Vec<Self>),
+    Cuboid(CuboidPlacementModifier),
 }
 
 impl PlacementModifier {
@@ -216,7 +239,25 @@ impl PlacementModifier {
             Self::InSquare(_) => SquarePlacementModifier::get_positions(random, pos),
             Self::RandomOffset(modifier) => modifier.get_positions(random, pos),
             Self::Offset(modifier) => modifier.get_positions(random, pos),
-            Self::FixedPlacement(positions) => Box::new(positions.clone().into_iter()),
+            Self::FixedPlacement(positions) => {
+                let chunk_pos = pos.chunk_position();
+                let mut positions = positions.clone();
+                positions.retain(|position| position.chunk_position() == chunk_pos);
+                Box::new(positions.into_iter())
+            }
+            Self::RandomlySelected(placements) => {
+                let index = random.next_bounded_i32(placements.len() as i32) as usize;
+                placements[index].get_positions(
+                    chunk,
+                    block_registry,
+                    min_y,
+                    height,
+                    feature,
+                    random,
+                    pos,
+                )
+            }
+            Self::Cuboid(modifier) => modifier.get_positions(random, pos),
         }
     }
 }
@@ -229,12 +270,9 @@ pub struct NoiseBasedCountPlacementModifier {
 
 impl CountPlacementModifierBase for NoiseBasedCountPlacementModifier {
     fn get_count(&self, _random: &mut RandomGenerator, pos: BlockPos) -> i32 {
-        let noise = FOLIAGE_NOISE.sample(
-            pos.0.x as f64 / self.factor,
-            pos.0.z as f64 / self.factor,
-            false,
-        );
-        ((noise + self.offset) * self.to_count_ratio as f64).ceil() as i32
+        let noise =
+            FOLIAGE_NOISE.sample(pos.0.x as f64 / self.factor, pos.0.z as f64 / self.factor);
+        ((f64::from(noise) + self.offset) * f64::from(self.to_count_ratio)).ceil() as i32
     }
 }
 
@@ -246,8 +284,8 @@ pub struct NoiseThresholdCountPlacementModifier {
 
 impl CountPlacementModifierBase for NoiseThresholdCountPlacementModifier {
     fn get_count(&self, _random: &mut RandomGenerator, pos: BlockPos) -> i32 {
-        let noise = FOLIAGE_NOISE.sample(pos.0.x as f64 / 200.0, pos.0.z as f64 / 200.0, false);
-        if noise < self.noise_level {
+        let noise = FOLIAGE_NOISE.sample(pos.0.x as f64 / 200.0, pos.0.z as f64 / 200.0);
+        if f64::from(noise) < self.noise_level {
             self.below_noise
         } else {
             self.above_noise
@@ -337,6 +375,40 @@ impl OffsetPlacementModifier {
     }
 }
 
+pub struct CuboidPlacementModifier {
+    pub xz_size: IntProvider,
+    pub y_size: IntProvider,
+    pub include_edges: bool,
+    pub include_interior: bool,
+}
+
+impl CuboidPlacementModifier {
+    pub fn get_positions(
+        &self,
+        random: &mut RandomGenerator,
+        pos: BlockPos,
+    ) -> Box<dyn Iterator<Item = BlockPos>> {
+        let height = self.y_size.get(random);
+        let width = self.xz_size.get(random);
+        let length = self.xz_size.get(random);
+        let mut positions = Vec::new();
+        for x in 0..width {
+            for y in 0..height {
+                for z in 0..length {
+                    let faces = [(x, width), (y, height), (z, length)]
+                        .into_iter()
+                        .filter(|(offset, size)| *offset == 0 || *offset == size - 1)
+                        .count();
+                    if (self.include_edges || faces < 2) && (self.include_interior || faces > 0) {
+                        positions.push(pos.add(x, y, z));
+                    }
+                }
+            }
+        }
+        Box::new(positions.into_iter())
+    }
+}
+
 pub struct CountOnEveryLayerPlacementModifier {
     pub count: IntProvider,
 }
@@ -354,7 +426,10 @@ impl CountOnEveryLayerPlacementModifier {
 
         loop {
             bl = false;
-            for _j in 0..self.count.get(random) {
+            // Vanilla samples the count again for every position.
+            let mut placed = 0;
+            while placed < self.count.get(random) {
+                placed += 1;
                 let x = random.next_bounded_i32(16) + pos.0.x;
                 let z = random.next_bounded_i32(16) + pos.0.z;
                 let y = chunk.top_motion_blocking_block_height_exclusive(x, z);

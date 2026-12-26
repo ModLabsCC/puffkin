@@ -56,7 +56,7 @@ impl BlockBehaviour for LayeredSnowBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !snow::can_place_at(args.world, args.position) {
+        if !snow::can_place_at(args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id

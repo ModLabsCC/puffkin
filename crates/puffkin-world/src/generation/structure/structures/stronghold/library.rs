@@ -6,19 +6,17 @@ use puffkin_data::{
 };
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
     },
+    template::BlockPlacer,
 };
 
 pub struct LibraryPiece {
@@ -76,13 +74,12 @@ impl StructurePieceBase for LibraryPiece {
     }
 
     #[expect(clippy::too_many_lines)]
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn crate::world::WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let randomizer = StoneBrickRandomizer;
         let box_limit = *chunk_box;
@@ -100,18 +97,18 @@ impl StructurePieceBase for LibraryPiece {
             max_y,
             14,
             &randomizer,
-            chunk,
+            level,
             true,
             random,
             &box_limit,
         );
 
         // 2. Entrance
-        p.generate_entrance(chunk, &box_limit, self.piece.entry_door, 4, 1, 0);
+        p.generate_entrance(level, &box_limit, self.piece.entry_door, 4, 1, 0);
 
         // 3. Cobwebs (Random probability placement)
         inner.fill_with_outline_under_sea_level(
-            chunk,
+            level,
             &box_limit,
             random,
             0.07,
@@ -139,32 +136,32 @@ impl StructurePieceBase for LibraryPiece {
         for l in 1..=13 {
             if (l - 1) % 4 == 0 {
                 // Pillars
-                inner.fill_with_outline(chunk, &box_limit, false, 1, 1, l, 1, 4, l, planks, planks);
+                inner.fill_with_outline(level, &box_limit, false, 1, 1, l, 1, 4, l, planks, planks);
                 inner.fill_with_outline(
-                    chunk, &box_limit, false, 12, 1, l, 12, 4, l, planks, planks,
+                    level, &box_limit, false, 12, 1, l, 12, 4, l, planks, planks,
                 );
                 // Torches
-                inner.add_block(chunk, torch_e, 2, 3, l, &box_limit);
-                inner.add_block(chunk, torch_w, 11, 3, l, &box_limit);
+                inner.add_block(level, torch_e, 2, 3, l, &box_limit);
+                inner.add_block(level, torch_w, 11, 3, l, &box_limit);
 
                 if self.tall {
                     inner.fill_with_outline(
-                        chunk, &box_limit, false, 1, 6, l, 1, 9, l, planks, planks,
+                        level, &box_limit, false, 1, 6, l, 1, 9, l, planks, planks,
                     );
                     inner.fill_with_outline(
-                        chunk, &box_limit, false, 12, 6, l, 12, 9, l, planks, planks,
+                        level, &box_limit, false, 12, 6, l, 12, 9, l, planks, planks,
                     );
                 }
             } else {
                 // Shelf Walls
-                inner.fill_with_outline(chunk, &box_limit, false, 1, 1, l, 1, 4, l, books, books);
-                inner.fill_with_outline(chunk, &box_limit, false, 12, 1, l, 12, 4, l, books, books);
+                inner.fill_with_outline(level, &box_limit, false, 1, 1, l, 1, 4, l, books, books);
+                inner.fill_with_outline(level, &box_limit, false, 12, 1, l, 12, 4, l, books, books);
                 if self.tall {
                     inner.fill_with_outline(
-                        chunk, &box_limit, false, 1, 6, l, 1, 9, l, books, books,
+                        level, &box_limit, false, 1, 6, l, 1, 9, l, books, books,
                     );
                     inner.fill_with_outline(
-                        chunk, &box_limit, false, 12, 6, l, 12, 9, l, books, books,
+                        level, &box_limit, false, 12, 6, l, 12, 9, l, books, books,
                     );
                 }
             }
@@ -172,24 +169,24 @@ impl StructurePieceBase for LibraryPiece {
 
         // 5. Central Freestanding Shelves
         for l in (3..12).step_by(2) {
-            inner.fill_with_outline(chunk, &box_limit, false, 3, 1, l, 4, 3, l, books, books);
-            inner.fill_with_outline(chunk, &box_limit, false, 6, 1, l, 7, 3, l, books, books);
-            inner.fill_with_outline(chunk, &box_limit, false, 9, 1, l, 10, 3, l, books, books);
+            inner.fill_with_outline(level, &box_limit, false, 3, 1, l, 4, 3, l, books, books);
+            inner.fill_with_outline(level, &box_limit, false, 6, 1, l, 7, 3, l, books, books);
+            inner.fill_with_outline(level, &box_limit, false, 9, 1, l, 10, 3, l, books, books);
         }
 
         if self.tall {
             // Upper Walkways
-            inner.fill_with_outline(chunk, &box_limit, false, 1, 5, 1, 3, 5, 13, planks, planks);
+            inner.fill_with_outline(level, &box_limit, false, 1, 5, 1, 3, 5, 13, planks, planks);
             inner.fill_with_outline(
-                chunk, &box_limit, false, 10, 5, 1, 12, 5, 13, planks, planks,
+                level, &box_limit, false, 10, 5, 1, 12, 5, 13, planks, planks,
             );
-            inner.fill_with_outline(chunk, &box_limit, false, 4, 5, 1, 9, 5, 2, planks, planks);
-            inner.fill_with_outline(chunk, &box_limit, false, 4, 5, 12, 9, 5, 13, planks, planks);
+            inner.fill_with_outline(level, &box_limit, false, 4, 5, 1, 9, 5, 2, planks, planks);
+            inner.fill_with_outline(level, &box_limit, false, 4, 5, 12, 9, 5, 13, planks, planks);
 
             // Walkway corners
-            inner.add_block(chunk, planks, 9, 5, 11, &box_limit);
-            inner.add_block(chunk, planks, 8, 5, 11, &box_limit);
-            inner.add_block(chunk, planks, 9, 5, 10, &box_limit);
+            inner.add_block(level, planks, 9, 5, 11, &box_limit);
+            inner.add_block(level, planks, 8, 5, 11, &box_limit);
+            inner.add_block(level, planks, 9, 5, 10, &box_limit);
 
             // Fences / Railings
             let make_fence =
@@ -205,14 +202,14 @@ impl StructurePieceBase for LibraryPiece {
             let f_ns = make_fence(true, true, false, false);
             let f_ew = make_fence(false, false, true, true);
 
-            inner.fill_with_outline(chunk, &box_limit, false, 3, 6, 3, 3, 6, 11, f_ns, f_ns);
-            inner.fill_with_outline(chunk, &box_limit, false, 10, 6, 3, 10, 6, 9, f_ns, f_ns);
-            inner.fill_with_outline(chunk, &box_limit, false, 4, 6, 2, 9, 6, 2, f_ew, f_ew);
-            inner.fill_with_outline(chunk, &box_limit, false, 4, 6, 12, 7, 6, 12, f_ew, f_ew);
+            inner.fill_with_outline(level, &box_limit, false, 3, 6, 3, 3, 6, 11, f_ns, f_ns);
+            inner.fill_with_outline(level, &box_limit, false, 10, 6, 3, 10, 6, 9, f_ns, f_ns);
+            inner.fill_with_outline(level, &box_limit, false, 4, 6, 2, 9, 6, 2, f_ew, f_ew);
+            inner.fill_with_outline(level, &box_limit, false, 4, 6, 12, 7, 6, 12, f_ew, f_ew);
 
             // Complex fence junctions (matching the m-loop and specific offsets)
             inner.add_block(
-                chunk,
+                level,
                 make_fence(true, false, true, false),
                 3,
                 6,
@@ -220,7 +217,7 @@ impl StructurePieceBase for LibraryPiece {
                 &box_limit,
             );
             inner.add_block(
-                chunk,
+                level,
                 make_fence(false, true, true, false),
                 3,
                 6,
@@ -228,7 +225,7 @@ impl StructurePieceBase for LibraryPiece {
                 &box_limit,
             );
             inner.add_block(
-                chunk,
+                level,
                 make_fence(true, false, false, true),
                 10,
                 6,
@@ -237,7 +234,7 @@ impl StructurePieceBase for LibraryPiece {
             );
             for m in 0..=2 {
                 inner.add_block(
-                    chunk,
+                    level,
                     make_fence(false, true, false, true),
                     8 + m,
                     6,
@@ -246,7 +243,7 @@ impl StructurePieceBase for LibraryPiece {
                 );
                 if m != 2 {
                     inner.add_block(
-                        chunk,
+                        level,
                         make_fence(true, false, true, false),
                         8 + m,
                         6,
@@ -261,25 +258,25 @@ impl StructurePieceBase for LibraryPiece {
             props.facing = HorizontalFacing::South;
             let ladder = BlockState::from_id(props.to_state_id(&Block::LADDER));
             for y in 1..=7 {
-                inner.add_block(chunk, ladder, 10, y, 13, &box_limit);
+                inner.add_block(level, ladder, 10, y, 13, &box_limit);
             }
 
             // Chandelier (The central structure)
             let f_e = make_fence(false, false, true, false);
             let f_w = make_fence(false, false, false, true);
-            inner.add_block(chunk, f_e, 6, 9, 7, &box_limit);
-            inner.add_block(chunk, f_w, 7, 9, 7, &box_limit);
-            inner.add_block(chunk, f_e, 6, 8, 7, &box_limit);
-            inner.add_block(chunk, f_w, 7, 8, 7, &box_limit);
+            inner.add_block(level, f_e, 6, 9, 7, &box_limit);
+            inner.add_block(level, f_w, 7, 9, 7, &box_limit);
+            inner.add_block(level, f_e, 6, 8, 7, &box_limit);
+            inner.add_block(level, f_w, 7, 8, 7, &box_limit);
 
             let f_full = make_fence(true, true, true, true);
-            inner.add_block(chunk, f_full, 6, 7, 7, &box_limit);
-            inner.add_block(chunk, f_full, 7, 7, 7, &box_limit);
+            inner.add_block(level, f_full, 6, 7, 7, &box_limit);
+            inner.add_block(level, f_full, 7, 7, 7, &box_limit);
 
-            inner.add_block(chunk, f_e, 5, 7, 7, &box_limit);
-            inner.add_block(chunk, f_w, 8, 7, 7, &box_limit);
+            inner.add_block(level, f_e, 5, 7, 7, &box_limit);
+            inner.add_block(level, f_w, 8, 7, 7, &box_limit);
             inner.add_block(
-                chunk,
+                level,
                 make_fence(true, false, true, false),
                 6,
                 7,
@@ -287,7 +284,7 @@ impl StructurePieceBase for LibraryPiece {
                 &box_limit,
             );
             inner.add_block(
-                chunk,
+                level,
                 make_fence(false, true, true, false),
                 6,
                 7,
@@ -295,7 +292,7 @@ impl StructurePieceBase for LibraryPiece {
                 &box_limit,
             );
             inner.add_block(
-                chunk,
+                level,
                 make_fence(true, false, false, true),
                 7,
                 7,
@@ -303,7 +300,7 @@ impl StructurePieceBase for LibraryPiece {
                 &box_limit,
             );
             inner.add_block(
-                chunk,
+                level,
                 make_fence(false, true, false, true),
                 7,
                 7,
@@ -313,17 +310,17 @@ impl StructurePieceBase for LibraryPiece {
 
             // Chandelier Torches (Total 6 standing torches at Y=8)
             let t = Block::TORCH.default_state;
-            inner.add_block(chunk, t, 5, 8, 7, &box_limit);
-            inner.add_block(chunk, t, 8, 8, 7, &box_limit);
-            inner.add_block(chunk, t, 6, 8, 6, &box_limit);
-            inner.add_block(chunk, t, 6, 8, 8, &box_limit);
-            inner.add_block(chunk, t, 7, 8, 6, &box_limit);
-            inner.add_block(chunk, t, 7, 8, 8, &box_limit);
+            inner.add_block(level, t, 5, 8, 7, &box_limit);
+            inner.add_block(level, t, 8, 8, 7, &box_limit);
+            inner.add_block(level, t, 6, 8, 6, &box_limit);
+            inner.add_block(level, t, 6, 8, 8, &box_limit);
+            inner.add_block(level, t, 7, 8, 6, &box_limit);
+            inner.add_block(level, t, 7, 8, 8, &box_limit);
         }
 
         // 6. Chests
         inner.add_chest(
-            chunk,
+            level,
             &box_limit,
             random,
             3,
@@ -332,9 +329,9 @@ impl StructurePieceBase for LibraryPiece {
             "minecraft:chests/stronghold_library",
         );
         if self.tall {
-            inner.add_block(chunk, Block::AIR.default_state, 12, 9, 1, &box_limit); // Clear space above top chest
+            inner.add_block(level, Block::CAVE_AIR.default_state, 12, 9, 1, &box_limit); // Clear space above top chest
             inner.add_chest(
-                chunk,
+                level,
                 &box_limit,
                 random,
                 12,
@@ -349,56 +346,17 @@ impl StructurePieceBase for LibraryPiece {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ProtoChunk;
+    use crate::chunk_system::generation::tests::BlockRegistry;
     use crate::generation::get_world_gen;
-    use crate::world::{BlockAccessor, WorldPortalExt};
+    use crate::generation::structure::template::RegionPlacer;
     use puffkin_data::BlockId;
     use puffkin_data::dimension::Dimension;
-    use puffkin_util::math::position::BlockPos;
     use puffkin_util::random::legacy_rand::LegacyRand;
     use puffkin_util::world_seed::Seed;
 
-    struct DummyPortalExt;
-    impl WorldPortalExt for DummyPortalExt {
-        fn can_place_at(
-            &self,
-            _block: &Block,
-            _state: &BlockState,
-            _block_accessor: &dyn BlockAccessor,
-            _block_pos: &BlockPos,
-        ) -> bool {
-            true
-        }
-
-        fn mirror(
-            &self,
-            _block: &Block,
-            state_id: puffkin_data::BlockStateId,
-            mirror: puffkin_data::Mirror,
-        ) -> &'static BlockState {
-            BlockState::from_id(state_id).mirror(mirror)
-        }
-
-        fn rotate(
-            &self,
-            _block: &Block,
-            state_id: puffkin_data::BlockStateId,
-            rotation: puffkin_data::Rotation,
-        ) -> &'static BlockState {
-            BlockState::from_id(state_id).rotate(rotation)
-        }
-
-        fn spawn_mobs_for_chunk_generation(
-            &self,
-            _cache: &mut dyn crate::generation::proto_chunk::GenerationCache,
-            _biome: &'static puffkin_data::biome::Biome,
-            _chunk_x: i32,
-            _chunk_z: i32,
-        ) {
-        }
-    }
-
-    #[test]
-    fn tall_library_places_torches_and_fences() {
+    /// Places the library into an empty chunk.
+    fn place(library: &mut LibraryPiece, seed: u64) -> ProtoChunk {
         let world_gen = get_world_gen(
             Seed(0),
             Dimension::OVERWORLD,
@@ -407,9 +365,37 @@ mod tests {
             String::new(),
         );
         let mut chunk = ProtoChunk::new(0, 0, &world_gen);
-        let chunk_box = BlockBox::new(0, 0, 0, 15, 127, 15);
-        let mut random = RandomGenerator::Legacy(LegacyRand::from_seed(12345));
+        library.post_process(
+            &mut RegionPlacer {
+                chunk: &mut chunk,
+                block_registry: &BlockRegistry,
+            },
+            &mut RandomGenerator::Legacy(LegacyRand::from_seed(seed)),
+            &CHUNK_BOX,
+            Vector3::default(),
+        );
+        chunk
+    }
 
+    fn block_at(
+        library: &LibraryPiece,
+        chunk: &mut ProtoChunk,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> &'static BlockState {
+        let level = RegionPlacer {
+            chunk,
+            block_registry: &BlockRegistry,
+        };
+        let state = (library.piece.piece).get_block_at(&level, x, y, z, &CHUNK_BOX);
+        state.id.to_state()
+    }
+
+    const CHUNK_BOX: BlockBox = BlockBox::new(0, 0, 0, 15, 127, 15);
+
+    #[test]
+    fn tall_library_places_torches_and_fences() {
         let mut piece = StrongholdPiece::new(
             StructurePieceType::StrongholdLibrary,
             0,
@@ -418,21 +404,15 @@ mod tests {
         piece.piece.set_facing(Some(BlockDirection::North));
         let mut library = LibraryPiece { piece, tall: true };
 
-        library.place(&mut chunk, &DummyPortalExt, &mut random, 0, &chunk_box);
+        let mut chunk = place(&mut library, 12345);
 
         // Verify pillar wall torches
-        let torch_e = library
-            .piece
-            .piece
-            .get_block_at(&chunk, 2, 3, 1, &chunk_box);
+        let torch_e = block_at(&library, &mut chunk, 2, 3, 1);
         assert_eq!(torch_e.id.to_block_id(), BlockId::WALL_TORCH);
         let props_e = WallTorchLikeProperties::from_state_id(torch_e.id);
         assert_eq!(props_e.facing, HorizontalFacing::East);
 
-        let torch_w = library
-            .piece
-            .piece
-            .get_block_at(&chunk, 11, 3, 1, &chunk_box);
+        let torch_w = block_at(&library, &mut chunk, 11, 3, 1);
         assert_eq!(torch_w.id.to_block_id(), BlockId::WALL_TORCH);
         let props_w = WallTorchLikeProperties::from_state_id(torch_w.id);
         assert_eq!(props_w.facing, HorizontalFacing::West);
@@ -447,10 +427,7 @@ mod tests {
             (7, 8, 8),
         ];
         for (x, y, z) in torch_coords {
-            let torch = library
-                .piece
-                .piece
-                .get_block_at(&chunk, x, y, z, &chunk_box);
+            let torch = block_at(&library, &mut chunk, x, y, z);
             assert_eq!(
                 torch.id.to_block_id(),
                 BlockId::TORCH,
@@ -459,26 +436,17 @@ mod tests {
         }
 
         // Verify chandelier fences
-        let fence_6_9 = library
-            .piece
-            .piece
-            .get_block_at(&chunk, 6, 9, 7, &chunk_box);
+        let fence_6_9 = block_at(&library, &mut chunk, 6, 9, 7);
         assert_eq!(fence_6_9.id.to_block_id(), BlockId::OAK_FENCE);
         let props = OakFenceLikeProperties::from_state_id(fence_6_9.id);
         assert!(props.east);
 
-        let fence_7_9 = library
-            .piece
-            .piece
-            .get_block_at(&chunk, 7, 9, 7, &chunk_box);
+        let fence_7_9 = block_at(&library, &mut chunk, 7, 9, 7);
         assert_eq!(fence_7_9.id.to_block_id(), BlockId::OAK_FENCE);
         let props = OakFenceLikeProperties::from_state_id(fence_7_9.id);
         assert!(props.west);
 
-        let fence_center = library
-            .piece
-            .piece
-            .get_block_at(&chunk, 6, 7, 7, &chunk_box);
+        let fence_center = block_at(&library, &mut chunk, 6, 7, 7);
         assert_eq!(fence_center.id.to_block_id(), BlockId::OAK_FENCE);
         let props = OakFenceLikeProperties::from_state_id(fence_center.id);
         assert!(props.north && props.south && props.east && props.west);
@@ -486,17 +454,6 @@ mod tests {
 
     #[test]
     fn short_library_places_pillar_torches_only() {
-        let world_gen = get_world_gen(
-            Seed(0),
-            Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
-        );
-        let mut chunk = ProtoChunk::new(0, 0, &world_gen);
-        let chunk_box = BlockBox::new(0, 0, 0, 15, 127, 15);
-        let mut random = RandomGenerator::Legacy(LegacyRand::from_seed(54321));
-
         let mut piece = StrongholdPiece::new(
             StructurePieceType::StrongholdLibrary,
             0,
@@ -505,25 +462,16 @@ mod tests {
         piece.piece.set_facing(Some(BlockDirection::North));
         let mut library = LibraryPiece { piece, tall: false };
 
-        library.place(&mut chunk, &DummyPortalExt, &mut random, 0, &chunk_box);
+        let mut chunk = place(&mut library, 54321);
 
         // Pillar wall torches must still be placed
-        let torch_e = library
-            .piece
-            .piece
-            .get_block_at(&chunk, 2, 3, 1, &chunk_box);
+        let torch_e = block_at(&library, &mut chunk, 2, 3, 1);
         assert_eq!(torch_e.id.to_block_id(), BlockId::WALL_TORCH);
-        let torch_w = library
-            .piece
-            .piece
-            .get_block_at(&chunk, 11, 3, 1, &chunk_box);
+        let torch_w = block_at(&library, &mut chunk, 11, 3, 1);
         assert_eq!(torch_w.id.to_block_id(), BlockId::WALL_TORCH);
 
         // Chandelier torches at Y=8 must NOT be placed
-        let torch_upper = library
-            .piece
-            .piece
-            .get_block_at(&chunk, 5, 8, 7, &chunk_box);
+        let torch_upper = block_at(&library, &mut chunk, 5, 8, 7);
         assert_ne!(torch_upper.id.to_block_id(), BlockId::TORCH);
     }
 }

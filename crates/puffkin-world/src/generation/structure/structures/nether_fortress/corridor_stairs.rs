@@ -2,17 +2,19 @@ use puffkin_data::{
     Block,
     block_properties::{HorizontalFacing, OakFenceLikeProperties, WhiteWoolStairsLikeProperties},
 };
-use puffkin_util::{BlockDirection, math::block_box::BlockBox, random::RandomGenerator};
+use puffkin_util::{
+    BlockDirection,
+    math::{block_box::BlockBox, vector3::Vector3},
+    random::RandomGenerator,
+};
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector, WorldPortalExt,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
+    template::BlockPlacer,
 };
 
 /// Descending interior corridor staircase (5 × 14 × 10).
@@ -58,13 +60,12 @@ impl StructurePieceBase for CorridorStairsPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
@@ -87,38 +88,38 @@ impl StructurePieceBase for CorridorStairsPiece {
 
         for i in 0..=9i32 {
             let j = 1.max(7 - i);
-            let k = (j + 5).min(14 - i).min(13);
+            let k = (j + 5).max(14 - i).min(13);
             let l = i;
 
             // Solid base
-            p.fill_with_outline(chunk, &bb, false, 0, 0, i, 4, j, i, nb, nb);
+            p.fill_with_outline(level, &bb, false, 0, 0, i, 4, j, i, nb, nb);
 
             // Air interior
-            p.fill_with_outline(chunk, &bb, false, 1, j + 1, i, 3, k - 1, i, air, air);
+            p.fill_with_outline(level, &bb, false, 1, j + 1, i, 3, k - 1, i, air, air);
 
             // Stair treads (only for the descending section)
             if i <= 6 {
-                p.add_block(chunk, stair, 1, j + 1, i, &bb);
-                p.add_block(chunk, stair, 2, j + 1, i, &bb);
-                p.add_block(chunk, stair, 3, j + 1, i, &bb);
+                p.add_block(level, stair, 1, j + 1, i, &bb);
+                p.add_block(level, stair, 2, j + 1, i, &bb);
+                p.add_block(level, stair, 3, j + 1, i, &bb);
             }
 
             // Ceiling row
-            p.fill_with_outline(chunk, &bb, false, 0, k, i, 4, k, i, nb, nb);
+            p.fill_with_outline(level, &bb, false, 0, k, i, 4, k, i, nb, nb);
 
             // Side walls
-            p.fill_with_outline(chunk, &bb, false, 0, j + 1, i, 0, k - 1, i, nb, nb);
-            p.fill_with_outline(chunk, &bb, false, 4, j + 1, i, 4, k - 1, i, nb, nb);
+            p.fill_with_outline(level, &bb, false, 0, j + 1, i, 0, k - 1, i, nb, nb);
+            p.fill_with_outline(level, &bb, false, 4, j + 1, i, 4, k - 1, i, nb, nb);
 
             // Fence railings every 2 slices
             if (i & 1) == 0 {
-                p.fill_with_outline(chunk, &bb, false, 0, j + 2, i, 0, j + 3, i, f_ns, f_ns);
-                p.fill_with_outline(chunk, &bb, false, 4, j + 2, i, 4, j + 3, i, f_ns, f_ns);
+                p.fill_with_outline(level, &bb, false, 0, j + 2, i, 0, j + 3, i, f_ns, f_ns);
+                p.fill_with_outline(level, &bb, false, 4, j + 2, i, 4, j + 3, i, f_ns, f_ns);
             }
 
             // Fill downwards beneath each slice
             for m in 0..=4i32 {
-                p.fill_downwards(chunk, nb, m, -1, l, &bb);
+                p.fill_downwards(level, nb, m, -1, l, &bb);
             }
         }
     }

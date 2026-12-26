@@ -4,13 +4,20 @@ use puffkin_data::dimension::Dimension;
 use puffkin_data::material_rule::MaterialRule;
 use puffkin_data::noise_router::BaseNoiseRouters;
 use puffkin_data::noise_settings::NoiseSettings;
+use puffkin_util::math::position::BlockPos;
 
 use super::noise::router::proto_noise_router::ProtoNoiseRouters;
 use crate::biome::BiomeSupplier;
 use crate::generation::proto_chunk::TerrainCache;
+use crate::generation::structure::generate_structure_position;
 use crate::generation::structure::height_sampler::NoiseHeightSampler;
 use crate::generation::structure::placement::StructureStartCache;
-use crate::generation::structure::structures::HeightSampler;
+use crate::generation::structure::structures::{
+    HeightSampler, StructureGeneratorContext, StructurePosition,
+    jigsaw_placement::{
+        DimensionPadding, JigsawPlacement, LiquidSettings, MaxDistance, PoolAliasLookup,
+    },
+};
 use crate::generation::{GlobalRandomConfig, Seed};
 
 mod base_structure_terrain;
@@ -23,7 +30,9 @@ pub trait GeneratorInit {
     fn new(seed: Seed, dimension: Dimension) -> Self;
 }
 
-use puffkin_data::structures::{StructureKeys, StructurePlacementCalculator, StructureSet};
+use puffkin_data::structures::{
+    Structure, StructureKeys, StructurePlacementCalculator, StructureSet,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use std::sync::Arc;
@@ -256,11 +265,7 @@ pub struct StructureContext<'a> {
 impl StructureContext<'_> {
     /// Whether a piece of one of the `wanted` structures covers `pos`.
     #[must_use]
-    pub fn has_structure_piece_at(
-        self,
-        pos: puffkin_util::math::position::BlockPos,
-        wanted: &[StructureKeys],
-    ) -> bool {
+    pub fn has_structure_piece_at(self, pos: BlockPos, wanted: &[StructureKeys]) -> bool {
         let dimension = &self.generator.dimension;
         let bottom_y = dimension.min_y as i8;
         let shape = self
@@ -607,11 +612,15 @@ impl HybridChunkGenerator {
         chunk: &mut ProtoChunk,
         surface_biomes: &crate::chunk_system::generation_cache::SurfaceBiomeNeighborhood,
     ) {
+        // Plugins have to see and change the surface before it is carved.
+        let with_carvers = self.phases.surface.is_vanilla()
+            && self.phases.carvers.is_vanilla()
+            && !self.overlays.iter().any(|o| o.phases.surface);
         self.run_chunk_stage(
             chunk,
             self.phases.surface,
             |p| p.surface,
-            |v, c| c.step_to_surface(v, surface_biomes),
+            |v, c| c.step_to_surface(v, surface_biomes, with_carvers),
             |base, chunk, vanilla, run| {
                 base.step_to_surface_with_vanilla(chunk, vanilla, run);
                 true
@@ -810,13 +819,79 @@ impl WorldGenerator {
         }
     }
 
+    /// Vanilla `Structure.generate` with every biome allowed, as `/place structure` calls it.
+    #[must_use]
+    pub fn generate_structure_start(
+        &self,
+        key: StructureKeys,
+        chunk_x: i32,
+        chunk_z: i32,
+    ) -> Option<StructurePosition> {
+        self.with_generation_context(chunk_x, chunk_z, |context| {
+            generate_structure_position(&key, Structure::get(&key), context.with_key(key))
+        })
+    }
+
+    /// The pieces of vanilla `JigsawPlacement.generateJigsaw`.
+    #[must_use]
+    pub fn generate_jigsaw_pieces(
+        &self,
+        pool: &str,
+        target: &str,
+        max_depth: i32,
+        position: BlockPos,
+    ) -> Option<StructurePosition> {
+        let chunk = position.chunk_position();
+        self.with_generation_context(chunk.x, chunk.y, |mut context| {
+            JigsawPlacement::add_pieces(
+                &mut context,
+                pool,
+                Some(target),
+                max_depth,
+                position,
+                false,
+                false,
+                &MaxDistance::new(128),
+                DimensionPadding::ZERO,
+                LiquidSettings::ApplyWaterlog,
+                &PoolAliasLookup::default(),
+            )
+        })
+    }
+
+    fn with_generation_context<R>(
+        &self,
+        chunk_x: i32,
+        chunk_z: i32,
+        generate: impl Fn(StructureGeneratorContext<'_>) -> R,
+    ) -> R {
+        let seed = self.seed() as i64;
+        let dimension = self.dimension();
+        self.with_structure_context(|ctx| {
+            generate(StructureGeneratorContext::new(
+                seed,
+                chunk_x,
+                chunk_z,
+                ctx.generator.settings,
+                dimension,
+                Some(&mut *ctx.height_sampler),
+            ))
+        })
+        .unwrap_or_else(|| {
+            generate(StructureGeneratorContext::new(
+                seed,
+                chunk_x,
+                chunk_z,
+                NoiseSettings::from_dimension(dimension),
+                dimension,
+                None,
+            ))
+        })
+    }
+
     /// Whether a piece of one of the `wanted` structures covers `pos`.
     #[must_use]
-    pub fn has_structure_piece_at(
-        &self,
-        pos: puffkin_util::math::position::BlockPos,
-        wanted: &[StructureKeys],
-    ) -> bool {
+    pub fn has_structure_piece_at(&self, pos: BlockPos, wanted: &[StructureKeys]) -> bool {
         self.with_structure_context(|ctx| ctx.has_structure_piece_at(pos, wanted))
             .unwrap_or(false)
     }

@@ -1,5 +1,5 @@
 use puffkin_data::{
-    Block, BlockId, BlockState, Property,
+    Block, BlockId, BlockState, BlockStateId, Property,
     processor_list::{
         StaticAxis, StaticBlockEntityModifier, StaticHeightmapType, StaticPosRuleTest,
         StaticProcessor, StaticProcessorList, StaticRottableBlocks, StaticRuleTest,
@@ -10,7 +10,9 @@ use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::{
     HeightMap,
     math::{int_provider::IntProvider, vector3::Vector3},
-    random::{RandomImpl, hash_block_pos, legacy_rand::LegacyRand},
+    random::{
+        RandomDeriverImpl, RandomGenerator, RandomImpl, hash_block_pos, legacy_rand::LegacyRand,
+    },
 };
 use serde::Deserialize;
 use std::{
@@ -45,7 +47,7 @@ pub enum StructureProcessor {
     BlackstoneReplace,
     /// Replaces jigsaw blocks with their target `final_state`.
     JigsawReplacement,
-    /// Blocks with incomplete outline shapes cannot override lava in the world.
+    /// Lava in the world stays where a block without a full outline would be placed.
     LavaSubmergedBlock,
     /// Limits the maximum number of blocks modified by a delegate processor.
     Capped {
@@ -141,6 +143,20 @@ pub struct ProcessorRule {
     pub location_predicate: RuleTest,
     pub output_state: &'static BlockState,
     pub block_entity_modifier: Option<BlockEntityModifier>,
+}
+
+impl ProcessorRule {
+    /// A rule for blocks that match, wherever they are.
+    #[must_use]
+    pub const fn new(input_predicate: RuleTest, output_state: &'static BlockState) -> Self {
+        Self {
+            position_predicate: PosRuleTest::AlwaysTrue,
+            input_predicate,
+            location_predicate: RuleTest::AlwaysTrue,
+            output_state,
+            block_entity_modifier: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -311,12 +327,7 @@ pub enum BlockEntityModifier {
 }
 
 impl BlockEntityModifier {
-    pub fn apply(
-        &self,
-        nbt: &mut Option<NbtCompound>,
-        _pos: Vector3<i32>,
-        rng: &mut impl RandomImpl,
-    ) {
+    pub fn apply(&self, nbt: &mut Option<NbtCompound>, rng: &mut impl RandomImpl) {
         match self {
             Self::AppendLoot { loot_table } => {
                 let compound = nbt.get_or_insert_with(NbtCompound::new);
@@ -329,9 +340,7 @@ impl BlockEntityModifier {
                     compound.child_tags.insert(k.clone(), v.clone());
                 }
             }
-            Self::Clear => {
-                *nbt = None;
-            }
+            Self::Clear => *nbt = Some(NbtCompound::new()),
             Self::Passthrough => {}
         }
     }
@@ -353,181 +362,217 @@ pub fn check_block_has_tag(block_id: BlockId, tag: &str) -> bool {
     false
 }
 
-/// Execution context passed during structure template processing.
-#[derive(Clone, Debug, Default)]
-pub struct ProcessorContext {
-    pub structure_start: Vector3<i32>,
-    pub capped_limits: Vec<i32>,
-    pub capped_counts: Vec<i32>,
+/// A block of a template on its way into the world, vanilla's `StructureBlockInfo`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProcessedBlock {
+    pub pos: Vector3<i32>,
+    pub state: BlockStateId,
+    pub nbt: Option<NbtCompound>,
 }
 
-impl ProcessorContext {
-    #[must_use]
-    pub fn new(
-        structure_start: Vector3<i32>,
-        processors: &[StructureProcessor],
-        rng: &mut impl RandomImpl,
-    ) -> Self {
-        let mut capped_limits = Vec::new();
-        let mut capped_counts = Vec::new();
-        collect_capped_limits(processors, &mut capped_limits, &mut capped_counts, rng);
-        Self {
-            structure_start,
-            capped_limits,
-            capped_counts,
+/// What the processors of a template can ask for.
+pub struct ProcessorContext<'a> {
+    pub level: &'a dyn BlockPlacer,
+    /// Position predicates measure their distances from here.
+    pub reference_pos: Vector3<i32>,
+    /// Vanilla `StructurePlaceSettings.random`. Without it every position has its own source.
+    pub random: Option<&'a mut RandomGenerator>,
+}
+
+impl ProcessorContext<'_> {
+    /// Vanilla `StructurePlaceSettings.getRandom`.
+    fn with_random<R>(
+        &mut self,
+        pos: Vector3<i32>,
+        draw: impl FnOnce(&mut RandomGenerator) -> R,
+    ) -> R {
+        match &mut self.random {
+            Some(random) => draw(random),
+            None => draw(&mut random_at(pos)),
         }
     }
 }
 
-fn collect_capped_limits(
-    processors: &[StructureProcessor],
-    limits: &mut Vec<i32>,
-    counts: &mut Vec<i32>,
-    rng: &mut impl RandomImpl,
-) {
-    for processor in processors {
-        if let StructureProcessor::Capped { limit, delegate } = processor {
-            limits.push(limit.get(rng));
-            counts.push(0);
-            collect_capped_limits(std::slice::from_ref(delegate.as_ref()), limits, counts, rng);
-        }
-    }
+/// Vanilla `RandomSource.create(Mth.getSeed(pos))`.
+pub(super) const fn random_at(pos: Vector3<i32>) -> RandomGenerator {
+    RandomGenerator::Legacy(LegacyRand::from_seed(
+        hash_block_pos(pos.x, pos.y, pos.z) as u64
+    ))
 }
 
 impl StructureProcessor {
+    /// Vanilla `BlockIgnoreProcessor.STRUCTURE_BLOCK`.
     #[must_use]
-    pub fn process(
-        &self,
-        placer: &impl BlockPlacer,
-        world_pos: Vector3<i32>,
-        state: &'static BlockState,
-    ) -> Option<&'static BlockState> {
-        let mut nbt = None;
-        let mut context = ProcessorContext::default();
-        let mut capped_idx = 0;
-        let mut rng =
-            LegacyRand::from_seed(hash_block_pos(world_pos.x, world_pos.y, world_pos.z) as u64);
-        self.process_with_context(
-            placer,
-            world_pos,
-            state,
-            &mut nbt,
-            &mut context,
-            &mut capped_idx,
-            &mut rng,
+    pub fn ignore_structure_blocks() -> Self {
+        Self::ignore_blocks([Block::STRUCTURE_BLOCK.id])
+    }
+
+    /// Vanilla `BlockIgnoreProcessor.STRUCTURE_AND_AIR`.
+    #[must_use]
+    pub fn ignore_structure_blocks_and_air() -> Self {
+        Self::ignore_blocks([Block::AIR.id, Block::STRUCTURE_BLOCK.id])
+    }
+
+    fn ignore_blocks<const N: usize>(blocks: [BlockId; N]) -> Self {
+        Self::BlockIgnore(
+            blocks
+                .into_iter()
+                .map(|block_id| IgnoredBlock {
+                    block_id,
+                    properties: None,
+                })
+                .collect(),
         )
     }
 
+    /// Vanilla `StructureProcessor.evaluatesEntirePieceState`.
     #[must_use]
-    #[expect(clippy::too_many_arguments)]
-    pub fn process_with_context(
+    pub const fn evaluates_entire_piece_state(&self) -> bool {
+        matches!(self, Self::Capped { .. })
+    }
+
+    /// Vanilla `StructureProcessor.processBlock`: the block to place, or `None` to leave the
+    /// world as it is.
+    #[must_use]
+    pub fn process_block(
         &self,
-        placer: &impl BlockPlacer,
-        world_pos: Vector3<i32>,
-        state: &'static BlockState,
-        nbt: &mut Option<NbtCompound>,
-        context: &mut ProcessorContext,
-        capped_idx: &mut usize,
-        rng: &mut impl RandomImpl,
-    ) -> Option<&'static BlockState> {
+        context: &mut ProcessorContext<'_>,
+        template_pos: Vector3<i32>,
+        mut block: ProcessedBlock,
+    ) -> Option<ProcessedBlock> {
         match self {
             Self::Rule(rules) => {
-                let world_state_id = placer.get_block_state(&world_pos);
-                let world_state = BlockState::from_id(world_state_id);
-                for rule in rules {
-                    if rule
-                        .position_predicate
-                        .test(world_pos, context.structure_start, rng)
-                        && rule.input_predicate.test(state, rng)
-                        && rule.location_predicate.test(world_state, rng)
-                    {
-                        if let Some(modifier) = &rule.block_entity_modifier {
-                            modifier.apply(nbt, world_pos, rng);
-                        }
-                        return Some(rule.output_state);
+                let mut random = random_at(block.pos);
+                let input = BlockState::from_id(block.state);
+                let location = BlockState::from_id(context.level.get_block_state(&block.pos));
+                if let Some(rule) = rules.iter().find(|rule| {
+                    rule.input_predicate.test(input, &mut random)
+                        && rule.location_predicate.test(location, &mut random)
+                        && rule.position_predicate.test(
+                            block.pos,
+                            context.reference_pos,
+                            &mut random,
+                        )
+                }) {
+                    block.state = rule.output_state.id;
+                    if let Some(modifier) = &rule.block_entity_modifier {
+                        modifier.apply(&mut block.nbt, &mut random);
                     }
                 }
-                Some(state)
             }
             Self::BlockRot {
                 integrity,
                 rottable_blocks,
             } => {
-                let input_block = state.id.to_block_id();
-                if let Some(rottable) = rottable_blocks
-                    && !rottable.matches(input_block)
-                {
-                    return Some(state);
+                let can_rot = rottable_blocks
+                    .as_ref()
+                    .is_none_or(|blocks| blocks.matches(block.state.to_block_id()));
+                if can_rot && context.with_random(block.pos, RandomImpl::next_f32) > *integrity {
+                    return None;
                 }
-                (rng.next_f32() <= *integrity).then_some(state)
             }
-            Self::BlockAge { mossiness } => Some(process_block_age(state, *mossiness, rng)),
+            Self::BlockAge { mossiness } => {
+                let state = BlockState::from_id(block.state);
+                block.state = context
+                    .with_random(block.pos, |random| {
+                        process_block_age(state, *mossiness, random)
+                    })
+                    .id;
+            }
             Self::BlockIgnore(ignored_blocks) => {
+                let state = BlockState::from_id(block.state);
                 if ignored_blocks.iter().any(|ignored| ignored.matches(state)) {
-                    None
-                } else {
-                    Some(state)
+                    return None;
                 }
             }
-            // Gravity moves the block instead of changing it, see `place_template_with_options`.
-            Self::Gravity { .. } | Self::Nop => Some(state),
+            Self::Gravity { heightmap, offset } => {
+                let height = (context.level).get_height(*heightmap, block.pos.x, block.pos.z);
+                block.pos.y = height + offset + template_pos.y;
+            }
             Self::ProtectedBlocks(tag) => {
-                let world_state_id = placer.get_block_state(&world_pos);
-                if tag.matches(world_state_id.to_block_id()) {
-                    None
-                } else {
-                    Some(state)
+                if tag.matches(context.level.get_block_state(&block.pos).to_block_id()) {
+                    return None;
                 }
             }
-            Self::BlackstoneReplace => Some(process_blackstone_replace(state)),
+            Self::BlackstoneReplace => {
+                block.state = process_blackstone_replace(BlockState::from_id(block.state)).id;
+            }
             Self::JigsawReplacement => {
-                if state.id.to_block_id() == BlockId::JIGSAW {
-                    let final_state_str = nbt
-                        .as_ref()
-                        .and_then(|n| n.get_string("final_state"))
-                        .map(str::to_string);
-                    *nbt = None;
-                    let final_str = final_state_str.as_deref().unwrap_or("minecraft:air");
-                    let palette_entry = PaletteEntry::from_string(final_str);
-                    BlockStateResolver::resolve_simple(&palette_entry)
-                        .or(Some(Block::AIR.default_state))
-                } else {
-                    Some(state)
+                if block.state.to_block_id() == BlockId::JIGSAW
+                    && let Some(nbt) = &block.nbt
+                {
+                    let final_state = nbt.get_string("final_state").unwrap_or("minecraft:air");
+                    let state = BlockStateResolver::resolve_simple(&PaletteEntry::from_string(
+                        final_state,
+                    ))?
+                    .id;
+                    if state.to_block_id() == BlockId::STRUCTURE_VOID {
+                        return None;
+                    }
+                    block.state = state;
+                    block.nbt = None;
                 }
             }
             Self::LavaSubmergedBlock => {
-                let world_state_id = placer.get_block_state(&world_pos);
-                if world_state_id.to_block_id() == BlockId::LAVA && !state.is_solid_render() {
-                    return None;
+                if context.level.get_block_state(&block.pos).to_block_id() == BlockId::LAVA
+                    && !has_full_outline(BlockState::from_id(block.state))
+                {
+                    block.state = Block::LAVA.default_state.id;
                 }
-                Some(state)
             }
-            Self::Capped { delegate, .. } => {
-                let idx = *capped_idx;
-                *capped_idx += 1;
-                if idx < context.capped_limits.len() {
-                    let limit = context.capped_limits[idx];
-                    let count = context.capped_counts[idx];
-                    if count < limit {
-                        let prev_state = state;
-                        let prev_nbt = nbt.clone();
-                        let res = delegate.process_with_context(
-                            placer, world_pos, state, nbt, context, capped_idx, rng,
-                        );
-                        if res != Some(prev_state) || *nbt != prev_nbt {
-                            context.capped_counts[idx] += 1;
-                        }
-                        return res;
-                    }
-                    Some(state)
-                } else {
-                    delegate.process_with_context(
-                        placer, world_pos, state, nbt, context, capped_idx, rng,
-                    )
-                }
+            Self::Capped { .. } | Self::Nop => {}
+        }
+        Some(block)
+    }
+
+    /// Vanilla `StructureProcessor.finalizeProcessing`. `template_positions` are the positions the
+    /// blocks have in the template.
+    pub fn finalize_processing(
+        &self,
+        context: &mut ProcessorContext<'_>,
+        position: Vector3<i32>,
+        template_positions: &[Vector3<i32>],
+        blocks: &mut [ProcessedBlock],
+    ) {
+        let Self::Capped { limit, delegate } = self else {
+            return;
+        };
+        if limit.get_max() == 0 || blocks.is_empty() {
+            return;
+        }
+        let mut random = LegacyRand::from_seed(context.level.world_seed() as u64)
+            .next_splitter()
+            .split_pos(position.x, position.y, position.z);
+        let max_to_replace = (limit.get(&mut random).max(0) as usize).min(blocks.len());
+        if max_to_replace == 0 {
+            return;
+        }
+        let mut indices: Vec<usize> = (0..blocks.len()).collect();
+        random.shuffle(&mut indices);
+
+        let mut replaced = 0;
+        for index in indices {
+            if replaced == max_to_replace {
+                break;
+            }
+            let altered =
+                delegate.process_block(context, template_positions[index], blocks[index].clone());
+            if let Some(altered) = altered
+                && altered != blocks[index]
+            {
+                blocks[index] = altered;
+                replaced += 1;
             }
         }
     }
+}
+
+/// Vanilla `Block.isShapeFullBlock(state.getShape(level, pos))`.
+fn has_full_outline(state: &BlockState) -> bool {
+    let mut shapes = state.get_block_outline_shapes();
+    shapes.next().is_some_and(|shape| {
+        shape.min == Vector3::new(0.0, 0.0, 0.0) && shape.max == Vector3::new(1.0, 1.0, 1.0)
+    }) && shapes.next().is_none()
 }
 
 fn replace_preserving_properties(
@@ -551,8 +596,8 @@ fn get_random_facing_stairs(
     stair_block: &'static Block,
 ) -> &'static BlockState {
     use puffkin_data::block_properties::{Facing, Half};
-    let facings = [Facing::North, Facing::South, Facing::East, Facing::West];
-    let halves = [Half::Bottom, Half::Top];
+    let facings = [Facing::North, Facing::East, Facing::South, Facing::West];
+    let halves = [Half::Top, Half::Bottom];
     let facing = facings[rng.next_bounded_i32(4) as usize];
     let half = halves[rng.next_bounded_i32(2) as usize];
     let props = [Property::Facing(facing), Property::Half(half)];
@@ -560,23 +605,35 @@ fn get_random_facing_stairs(
     BlockState::from_id(state_id)
 }
 
+/// Vanilla `BlockAgeProcessor.getRandomBlock` with a `mossiness`.
+fn random_age(
+    rng: &mut impl RandomImpl,
+    mossiness: f32,
+    non_mossy: [&'static BlockState; 2],
+    mossy: [&'static BlockState; 2],
+) -> &'static BlockState {
+    let states = if rng.next_f32() < mossiness {
+        mossy
+    } else {
+        non_mossy
+    };
+    states[rng.next_bounded_i32(2) as usize]
+}
+
 fn process_block_age(
     state: &'static BlockState,
     mossiness: f32,
     rng: &mut impl RandomImpl,
 ) -> &'static BlockState {
-    let block_id = state.id.to_block_id();
+    const PROBABILITY_OF_REPLACING_FULL_BLOCK: f32 = 0.5;
+    const PROBABILITY_OF_REPLACING_STAIRS: f32 = 0.5;
+    const PROBABILITY_OF_REPLACING_OBSIDIAN: f32 = 0.15;
 
-    if matches!(
-        block_id,
-        BlockId::STONE_BRICKS
-            | BlockId::STONE
-            | BlockId::CHISELED_STONE_BRICKS
-            | BlockId::INFESTED_STONE
-            | BlockId::INFESTED_STONE_BRICKS
-            | BlockId::INFESTED_CHISELED_STONE_BRICKS
-    ) {
-        if rng.next_f32() < 0.5 {
+    match state.id.to_block_id() {
+        BlockId::STONE_BRICKS | BlockId::STONE | BlockId::CHISELED_STONE_BRICKS => {
+            if rng.next_f32() >= PROBABILITY_OF_REPLACING_FULL_BLOCK {
+                return state;
+            }
             let non_mossy = [
                 Block::CRACKED_STONE_BRICKS.default_state,
                 get_random_facing_stairs(rng, &Block::STONE_BRICK_STAIRS),
@@ -585,81 +642,90 @@ fn process_block_age(
                 Block::MOSSY_STONE_BRICKS.default_state,
                 get_random_facing_stairs(rng, &Block::MOSSY_STONE_BRICK_STAIRS),
             ];
-            let idx = rng.next_bounded_i32(2) as usize;
-            if rng.next_f32() < mossiness {
-                return mossy[idx];
+            random_age(rng, mossiness, non_mossy, mossy)
+        }
+        block if block.has_tag(puffkin_data::tag::Block::MINECRAFT_STAIRS) => {
+            if rng.next_f32() >= PROBABILITY_OF_REPLACING_STAIRS {
+                return state;
             }
-            return non_mossy[idx];
+            random_age(
+                rng,
+                mossiness,
+                [
+                    Block::STONE_SLAB.default_state,
+                    Block::STONE_BRICK_SLAB.default_state,
+                ],
+                [
+                    replace_preserving_properties(state, &Block::MOSSY_STONE_BRICK_STAIRS),
+                    Block::MOSSY_STONE_BRICK_SLAB.default_state,
+                ],
+            )
         }
-    } else if block_id.has_tag(puffkin_data::tag::Block::MINECRAFT_STAIRS) {
-        if rng.next_f32() < 0.5 {
-            let non_mossy = [
-                Block::STONE_SLAB.default_state,
-                Block::STONE_BRICK_SLAB.default_state,
-            ];
-            let mossy = [
-                replace_preserving_properties(state, &Block::MOSSY_STONE_BRICK_STAIRS),
-                Block::MOSSY_STONE_BRICK_SLAB.default_state,
-            ];
-            let idx = rng.next_bounded_i32(2) as usize;
+        block if block.has_tag(puffkin_data::tag::Block::MINECRAFT_SLABS) => {
             if rng.next_f32() < mossiness {
-                return mossy[idx];
+                replace_preserving_properties(state, &Block::MOSSY_STONE_BRICK_SLAB)
+            } else {
+                state
             }
-            return non_mossy[idx];
         }
-    } else if block_id.has_tag(puffkin_data::tag::Block::MINECRAFT_SLABS) {
-        if rng.next_f32() < mossiness {
-            return replace_preserving_properties(state, &Block::MOSSY_STONE_BRICK_SLAB);
+        block if block.has_tag(puffkin_data::tag::Block::MINECRAFT_WALLS) => {
+            if rng.next_f32() < mossiness {
+                replace_preserving_properties(state, &Block::MOSSY_STONE_BRICK_WALL)
+            } else {
+                state
+            }
         }
-    } else if block_id.has_tag(puffkin_data::tag::Block::MINECRAFT_WALLS) {
-        if rng.next_f32() < mossiness {
-            return replace_preserving_properties(state, &Block::MOSSY_STONE_BRICK_WALL);
+        BlockId::OBSIDIAN if rng.next_f32() < PROBABILITY_OF_REPLACING_OBSIDIAN => {
+            Block::CRYING_OBSIDIAN.default_state
         }
-    } else if block_id == BlockId::OBSIDIAN && rng.next_f32() < 0.15 {
-        return Block::CRYING_OBSIDIAN.default_state;
+        _ => state,
     }
-
-    state
 }
 
 fn process_blackstone_replace(state: &'static BlockState) -> &'static BlockState {
-    let block_id = state.id.to_block_id();
-    match block_id {
-        BlockId::COBBLESTONE | BlockId::MOSSY_COBBLESTONE | BlockId::INFESTED_COBBLESTONE => {
-            Block::BLACKSTONE.default_state
+    let new_block = match state.id.to_block_id() {
+        BlockId::COBBLESTONE | BlockId::MOSSY_COBBLESTONE => &Block::BLACKSTONE,
+        BlockId::STONE => &Block::POLISHED_BLACKSTONE,
+        BlockId::STONE_BRICKS | BlockId::MOSSY_STONE_BRICKS => &Block::POLISHED_BLACKSTONE_BRICKS,
+        BlockId::COBBLESTONE_STAIRS | BlockId::MOSSY_COBBLESTONE_STAIRS => {
+            &Block::BLACKSTONE_STAIRS
         }
-        BlockId::STONE | BlockId::INFESTED_STONE => Block::POLISHED_BLACKSTONE.default_state,
-        BlockId::STONE_BRICKS
-        | BlockId::MOSSY_STONE_BRICKS
-        | BlockId::INFESTED_STONE_BRICKS
-        | BlockId::INFESTED_MOSSY_STONE_BRICKS => Block::POLISHED_BLACKSTONE_BRICKS.default_state,
-        BlockId::CRACKED_STONE_BRICKS | BlockId::INFESTED_CRACKED_STONE_BRICKS => {
-            Block::CRACKED_POLISHED_BLACKSTONE_BRICKS.default_state
-        }
-        BlockId::CHISELED_STONE_BRICKS | BlockId::INFESTED_CHISELED_STONE_BRICKS => {
-            Block::CHISELED_POLISHED_BLACKSTONE.default_state
-        }
+        BlockId::STONE_STAIRS => &Block::POLISHED_BLACKSTONE_STAIRS,
         BlockId::STONE_BRICK_STAIRS | BlockId::MOSSY_STONE_BRICK_STAIRS => {
-            replace_preserving_properties(state, &Block::POLISHED_BLACKSTONE_BRICK_STAIRS)
+            &Block::POLISHED_BLACKSTONE_BRICK_STAIRS
         }
-        BlockId::COBBLESTONE_STAIRS | BlockId::MOSSY_COBBLESTONE_STAIRS | BlockId::STONE_STAIRS => {
-            replace_preserving_properties(state, &Block::BLACKSTONE_STAIRS)
-        }
+        BlockId::COBBLESTONE_SLAB | BlockId::MOSSY_COBBLESTONE_SLAB => &Block::BLACKSTONE_SLAB,
+        BlockId::SMOOTH_STONE_SLAB | BlockId::STONE_SLAB => &Block::POLISHED_BLACKSTONE_SLAB,
         BlockId::STONE_BRICK_SLAB | BlockId::MOSSY_STONE_BRICK_SLAB => {
-            replace_preserving_properties(state, &Block::POLISHED_BLACKSTONE_BRICK_SLAB)
-        }
-        BlockId::COBBLESTONE_SLAB | BlockId::MOSSY_COBBLESTONE_SLAB | BlockId::STONE_SLAB => {
-            replace_preserving_properties(state, &Block::BLACKSTONE_SLAB)
+            &Block::POLISHED_BLACKSTONE_BRICK_SLAB
         }
         BlockId::STONE_BRICK_WALL | BlockId::MOSSY_STONE_BRICK_WALL => {
-            replace_preserving_properties(state, &Block::POLISHED_BLACKSTONE_BRICK_WALL)
+            &Block::POLISHED_BLACKSTONE_BRICK_WALL
         }
-        BlockId::COBBLESTONE_WALL | BlockId::MOSSY_COBBLESTONE_WALL => {
-            replace_preserving_properties(state, &Block::BLACKSTONE_WALL)
-        }
-        BlockId::IRON_BARS => replace_preserving_properties(state, &Block::IRON_CHAIN),
-        _ => state,
+        BlockId::COBBLESTONE_WALL | BlockId::MOSSY_COBBLESTONE_WALL => &Block::BLACKSTONE_WALL,
+        BlockId::CHISELED_STONE_BRICKS => &Block::CHISELED_POLISHED_BLACKSTONE,
+        BlockId::CRACKED_STONE_BRICKS => &Block::CRACKED_POLISHED_BLACKSTONE_BRICKS,
+        BlockId::IRON_BARS => &Block::IRON_CHAIN,
+        _ => return state,
+    };
+    let kept: Vec<Property> = state
+        .id
+        .to_block()
+        .properties(state.id)
+        .map(|properties| properties.to_props())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|property| {
+            matches!(
+                property,
+                Property::Facing(_) | Property::Half(_) | Property::SlabType(_)
+            )
+        })
+        .collect();
+    if kept.is_empty() {
+        return new_block.default_state;
     }
+    BlockState::from_id(new_block.from_properties(&kept).to_state_id(new_block))
 }
 
 #[derive(Deserialize, Debug)]

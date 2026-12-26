@@ -29,14 +29,14 @@ impl BlockBehaviour for CoralBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !scan_for_water(args.world, args.position) && !is_dead_coral(args.block) {
-            try_schedule_die_tick(args.block, args.world, args.position);
+        if !scan_for_water(args.level, args.position) && !is_dead_coral(args.block) {
+            try_schedule_die_tick(args.block, args.level, args.position);
         }
         args.state_id
     }
 
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
-        if !scan_for_water(args.world, args.position) && !is_dead_coral(args.block) {
+        if !scan_for_water(args.world.as_ref(), args.position) && !is_dead_coral(args.block) {
             let Some(dead_block) = get_dead_coral_block_type(args.block.id) else {
                 return;
             };

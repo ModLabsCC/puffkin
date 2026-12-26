@@ -1,11 +1,12 @@
-use puffkin_data::{Block, BlockDirection};
+use puffkin_data::tag::{self, Taggable};
+use puffkin_data::{Block, BlockDirection, BlockState};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::generation::proto_chunk::GenerationCache;
+use crate::generation::proto_chunk::{GenerationCache, spawner_nbt};
 
 const DUNGEON_MOBS: [&str; 4] = [
     "minecraft:skeleton",
@@ -17,6 +18,15 @@ const DUNGEON_MOBS: [&str; 4] = [
 pub struct DungeonFeature;
 
 impl DungeonFeature {
+    fn safe_set_block<T: GenerationCache>(chunk: &mut T, pos: &Vector3<i32>, state: &BlockState) {
+        if !GenerationCache::get_block_state(chunk, pos)
+            .to_block()
+            .has_tag(&tag::Block::MINECRAFT_FEATURES_CANNOT_REPLACE)
+        {
+            chunk.set_block_state(pos, state);
+        }
+    }
+
     #[expect(clippy::too_many_lines)]
     pub fn generate<T: GenerationCache>(
         chunk: &mut T,
@@ -93,12 +103,17 @@ impl DungeonFeature {
                             chunk.set_block_state(&wall_pos, Block::CAVE_AIR.default_state);
                         } else if cur_solid && !is_chest {
                             if dy == -1 && random.next_bounded_i32(4) != 0 {
-                                chunk.set_block_state(
+                                Self::safe_set_block(
+                                    chunk,
                                     &wall_pos,
                                     Block::MOSSY_COBBLESTONE.default_state,
                                 );
                             } else {
-                                chunk.set_block_state(&wall_pos, Block::COBBLESTONE.default_state);
+                                Self::safe_set_block(
+                                    chunk,
+                                    &wall_pos,
+                                    Block::COBBLESTONE.default_state,
+                                );
                             }
                         }
                     } else {
@@ -106,7 +121,7 @@ impl DungeonFeature {
                         let is_chest = state.id.to_block() == &Block::CHEST;
                         let is_spawner = state.id.to_block() == &Block::SPAWNER;
                         if !is_chest && !is_spawner {
-                            chunk.set_block_state(&wall_pos, Block::CAVE_AIR.default_state);
+                            Self::safe_set_block(chunk, &wall_pos, Block::CAVE_AIR.default_state);
                         }
                     }
                 }
@@ -159,22 +174,13 @@ impl DungeonFeature {
             }
         }
 
+        Self::safe_set_block(chunk, &pos.0, Block::SPAWNER.default_state);
+        if GenerationCache::get_block_state(chunk, &pos.0).to_block() != &Block::SPAWNER {
+            return true;
+        }
         let mob = DUNGEON_MOBS[random.next_bounded_i32(DUNGEON_MOBS.len() as i32) as usize];
-        chunk.set_block_state(&pos.0, Block::SPAWNER.default_state);
 
-        let mut entity_nbt = NbtCompound::new();
-        entity_nbt.put_string("id", "minecraft:mob_spawner".to_string());
-        entity_nbt.put_int("x", pos.0.x);
-        entity_nbt.put_int("y", pos.0.y);
-        entity_nbt.put_int("z", pos.0.z);
-
-        let mut spawn_entry = NbtCompound::new();
-        let mut entity_nbt_inner = NbtCompound::new();
-        entity_nbt_inner.put_string("id", mob.to_string());
-        spawn_entry.put_compound("entity", entity_nbt_inner);
-        entity_nbt.put_compound("SpawnData", spawn_entry);
-
-        chunk.add_block_entity(&pos.0, entity_nbt);
+        chunk.add_block_entity(&pos.0, spawner_nbt(&pos.0, mob));
 
         true
     }

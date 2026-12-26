@@ -61,7 +61,7 @@ impl BlockBehaviour for LanternBlock {
         } else {
             BlockDirection::Down
         };
-        if support_dir == args.direction && !can_survive(args.world, args.position, props.r#hanging)
+        if support_dir == args.direction && !can_survive(args.level, args.position, props.r#hanging)
         {
             return Block::AIR.default_state.id;
         }

@@ -181,10 +181,8 @@ impl VeinRules {
                     continue;
                 }
                 let vein_pos = support_pos.offset(vein_dir.to_offset());
-                if let Some(vs) = level.sculk_get(vein_pos)
-                    && vs.to_block_id() == BlockId::SCULK_VEIN
-                {
-                    Self::on_discharged(level, vein_pos);
+                if let Some(vs) = level.sculk_get(vein_pos) {
+                    Self::on_discharged(level, vs, vein_pos);
                 }
             }
             return true;
@@ -266,11 +264,9 @@ impl VeinRules {
         })
     }
 
-    /// Removes vein faces left unsupported when charge runs out.
-    pub fn on_discharged(level: &mut dyn SculkLevel, pos: BlockPos) {
-        let Some(state) = level.sculk_get(pos) else {
-            return;
-        };
+    /// Removes faces on sculk when charge runs out. `state` is what the cursor started on, so
+    /// faces that `pos` got since then are lost.
+    pub fn on_discharged(level: &mut dyn SculkLevel, state: BlockStateId, pos: BlockPos) {
         if state.to_block_id() != BlockId::SCULK_VEIN {
             return;
         }
@@ -381,8 +377,9 @@ impl VeinRules {
         any
     }
 
-    /// Checks whether a vein may spread into the target position.
-    fn can_spread_into(
+    /// Checks whether a vein may spread into the target position (vanilla's
+    /// `SculkVeinSpreaderConfig.stateCanBeReplaced`).
+    pub(crate) fn can_spread_into(
         level: &dyn SculkLevel,
         source_pos: BlockPos,
         placement_pos: BlockPos,
@@ -463,13 +460,7 @@ impl VeinRules {
     fn can_attach_to(level: &dyn SculkLevel, pos: BlockPos, face: BlockDirection) -> bool {
         level
             .sculk_get(pos.offset(face.to_offset()))
-            .is_some_and(|id| Self::supports_face(id.to_state(), face))
-    }
-
-    #[must_use]
-    pub fn supports_face(neighbor: &BlockState, face: BlockDirection) -> bool {
-        let support = face.opposite();
-        neighbor.is_side_solid(support) || neighbor.is_collision_face_full(support)
+            .is_some_and(|id| id.to_state().can_attach_to(face))
     }
 
     /// Gate before regrowing: the state must be air or hold water.
@@ -548,7 +539,8 @@ mod tests {
         chunk.sculk_set(pos.north(), Block::STONE.default_state);
         assert!(VeinRules::spread_same_space(&mut chunk, pos));
         chunk.sculk_set(pos.north(), Block::SCULK.default_state);
-        VeinRules::on_discharged(&mut chunk, pos);
+        let state = chunk.sculk_get(pos).unwrap();
+        VeinRules::on_discharged(&mut chunk, state, pos);
         assert_eq!(chunk.sculk_get(pos), Some(Block::WATER.default_state.id));
         let mut sensor = puffkin_data::block_properties::SculkSensorLikeProperties::default(
             &Block::SCULK_SENSOR,
@@ -673,7 +665,7 @@ mod tests {
         assert!(view.sculk_get(pos.west()).is_none());
         let waterlogged = VeinRules::with_waterlogged(Block::SCULK_VEIN.default_state.id, true);
         view.sculk_set(pos, BlockState::from_id(waterlogged));
-        VeinRules::on_discharged(&mut view, pos);
+        VeinRules::on_discharged(&mut view, waterlogged, pos);
         assert!(
             view.sculk_get(pos)
                 .is_some_and(|s| s.to_block_id() == BlockId::WATER)

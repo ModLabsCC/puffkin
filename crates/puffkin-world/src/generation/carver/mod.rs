@@ -4,111 +4,14 @@ pub mod mask;
 
 use crate::ProtoChunk;
 use crate::biome::BiomeSupplier;
-use crate::generation::GlobalRandomConfig;
 use crate::generation::generator::VanillaGenerator;
-use crate::generation::noise::aquifer_sampler::CarverAquiferSampler;
-use crate::generation::noise::perlin::DoublePerlinNoiseSampler;
 use crate::generation::noise::router::multi_noise_sampler::MultiNoiseSampler;
-use crate::generation::noise::router::surface_height_sampler::{
-    SurfaceHeightEstimateSampler, SurfaceHeightSamplerBuilderOptions,
-};
-use crate::generation::surface::rule::try_apply_material_rule;
-use crate::generation::surface::terrain::SurfaceTerrainBuilder;
-use crate::generation::surface::{MaterialRuleContext, steep_material_condition};
 use crate::generation::{biome_coords, section_coords};
 use puffkin_data::block_state::BlockState;
 use puffkin_data::carver::{CarverAdditionalConfig, CarverConfig};
-#[cfg(test)]
-use puffkin_data::dimension::Dimension;
 use puffkin_data::fluid::Fluid;
-use puffkin_data::material_rule::MaterialRule;
 use puffkin_util::math::vector2::Vector2;
-use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::{RandomGenerator, RandomImpl};
-
-pub struct CarverBlockIds {
-    pub air: &'static BlockState,
-    pub cave_air: &'static BlockState,
-    pub lava: &'static BlockState,
-    pub dirt: &'static BlockState,
-    pub grass_block: &'static BlockState,
-    pub mycelium: &'static BlockState,
-}
-
-impl Default for CarverBlockIds {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl CarverBlockIds {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            air: puffkin_data::Block::AIR.default_state,
-            cave_air: puffkin_data::Block::CAVE_AIR.default_state,
-            lava: puffkin_data::Block::LAVA.default_state,
-            dirt: puffkin_data::Block::DIRT.default_state,
-            grass_block: puffkin_data::Block::GRASS_BLOCK.default_state,
-            mycelium: puffkin_data::Block::MYCELIUM.default_state,
-        }
-    }
-}
-
-pub struct CarvingContext<'a> {
-    pub min_y: i8,
-    pub height: u16,
-    pub random_config: &'a GlobalRandomConfig,
-    pub surface_noise: &'a DoublePerlinNoiseSampler,
-    pub secondary_noise: &'a DoublePerlinNoiseSampler,
-    pub terrain_builder: &'a SurfaceTerrainBuilder,
-    pub sea_level: i32,
-    pub default_block: &'static BlockState,
-    pub default_fluid: &'static BlockState,
-    pub surface_rule: &'a MaterialRule,
-    pub surface_height_sampler: SurfaceHeightEstimateSampler<'a>,
-    pub carver_aquifer: Option<CarverAquiferSampler<'a>>,
-}
-
-pub struct CarveRun<'a, 'b> {
-    pub ctx: &'a mut CarvingContext<'b>,
-    pub chunk: &'a mut ProtoChunk,
-    pub ids: CarverBlockIds,
-}
-
-impl CarvingContext<'_> {
-    pub fn top_material(
-        &mut self,
-        chunk: &mut ProtoChunk,
-        x: i32,
-        y: i32,
-        z: i32,
-        under_fluid: bool,
-        steep: bool,
-    ) -> Option<&'static BlockState> {
-        let mut context = MaterialRuleContext::new(
-            self.min_y,
-            self.height,
-            &self.random_config.base_random_deriver,
-            self.random_config.legacy_random_source,
-            self.random_config.seed,
-            self.terrain_builder,
-            self.surface_noise,
-            self.secondary_noise,
-            self.sea_level,
-        );
-        context.init_horizontal(x, z);
-        context.set_steep_material_condition(steep);
-        context.init_vertical(1, 1, y, if under_fluid { y + 1 } else { i32::MIN });
-
-        try_apply_material_rule(
-            self.surface_rule,
-            chunk,
-            &mut context,
-            &mut self.surface_height_sampler,
-        )
-    }
-}
 
 pub trait CarverOutput {
     fn carve(&mut self, x: usize, y: i32, z: usize);
@@ -201,15 +104,13 @@ pub trait Carver {
     );
 }
 
-#[allow(clippy::too_many_lines)]
-pub fn carve(chunk: &mut ProtoChunk, generator: &VanillaGenerator) {
-    let existing_height_cache = std::mem::take(&mut chunk.surface_height_cache);
-    let existing_aquifer = chunk.aquifer_sampler.take();
-
-    if let Some(uniform_carvers) = generator.uniform_carvers
-        && uniform_carvers.is_empty()
-    {
-        return;
+/// The blocks of a chunk that carvers remove, if there are any.
+pub fn generate_carving_mask(
+    chunk: &ProtoChunk,
+    generator: &VanillaGenerator,
+) -> Option<mask::CarvingMask> {
+    if generator.uniform_carvers.is_some_and(<[_]>::is_empty) {
+        return None;
     }
 
     // Vanilla applyCarvers uses a range of 8 chunks (17x17 area)
@@ -295,89 +196,7 @@ pub fn carve(chunk: &mut ProtoChunk, generator: &VanillaGenerator) {
         }
     }
 
-    if !mask.is_empty() {
-        let surface_config = SurfaceHeightSamplerBuilderOptions::new(
-            generation_shape.min_y as i32,
-            generation_shape.max_y() as i32,
-            generation_shape.vertical_cell_block_count() as usize,
-        );
-        let surface_height_sampler = SurfaceHeightEstimateSampler::generate_with_cache(
-            &generator.base_router.surface_estimator,
-            &surface_config,
-            existing_height_cache,
-        );
-        let carver_aquifer = generator.settings.aquifers_enabled.then(|| {
-            CarverAquiferSampler::new_for_carving(
-                chunk_x,
-                chunk_z,
-                &generator.base_router,
-                &generator.random_config,
-                generator.settings,
-                existing_aquifer,
-            )
-        });
-
-        let mut context = CarvingContext {
-            min_y: generator.dimension.min_y as i8,
-            height: generator.dimension.logical_height as u16,
-            random_config: &generator.random_config,
-            surface_noise: &generator.terrain_cache.surface_noise,
-            secondary_noise: &generator.terrain_cache.secondary_noise,
-            terrain_builder: &generator.terrain_cache.terrain_builder,
-            sea_level: generator.settings.sea_level,
-            default_block: generator.settings.default_block,
-            default_fluid: generator.settings.default_fluid,
-            surface_rule: generator.surface_rule,
-            surface_height_sampler,
-            carver_aquifer,
-        };
-
-        let mut run = CarveRun {
-            ctx: &mut context,
-            chunk,
-            ids: CarverBlockIds::new(),
-        };
-
-        apply_carving_mask(&mut run, &mask);
-    }
-}
-
-fn apply_carving_mask(run: &mut CarveRun, mask: &mask::CarvingMask) {
-    let chunk_x = run.chunk.x;
-    let chunk_z = run.chunk.z;
-    let overworld = run.ctx.carver_aquifer.is_some();
-    let bedrock_id = puffkin_data::Block::BEDROCK.default_state.id;
-    let grass_block_id = puffkin_data::Block::GRASS_BLOCK.default_state.id;
-    let mycelium_id = puffkin_data::Block::MYCELIUM.default_state.id;
-
-    mask.visit(|x, z, bottom_y, top_y| {
-        let mut has_grass = false;
-        let world_x = (chunk_x << 4) + x as i32;
-        let world_z = (chunk_z << 4) + z as i32;
-        for world_y in (bottom_y..=top_y).rev() {
-            let current_state_id = run
-                .chunk
-                .get_block_state(&Vector3::new(world_x, world_y, world_z));
-            if current_state_id == bedrock_id {
-                continue;
-            }
-            if current_state_id == grass_block_id || current_state_id == mycelium_id {
-                has_grass = true;
-            }
-            if let Some((state, should_schedule_fluid_update)) =
-                overworld_carve_state(run, world_x, world_y, world_z)
-            {
-                place_carved_block(
-                    run,
-                    Vector3::new(world_x, world_y, world_z),
-                    state,
-                    should_schedule_fluid_update,
-                    has_grass,
-                    overworld,
-                );
-            }
-        }
-    });
+    (!mask.is_empty()).then_some(mask)
 }
 
 fn should_carve(config: &CarverConfig, random: &mut RandomGenerator) -> bool {
@@ -400,75 +219,6 @@ const fn new_carver_random(seed: u64, _non_vanilla_random: bool) -> RandomGenera
     ))
 }
 
-fn carve_top_material(
-    run: &mut CarveRun,
-    x: i32,
-    carved_y: i32,
-    z: i32,
-    carved_state: &'static BlockState,
-    has_grass: bool,
-    overworld: bool,
-) {
-    if !overworld || !has_grass {
-        return;
-    }
-
-    let below_y = carved_y - 1;
-    let below_state = run.chunk.get_block_state(&Vector3::new(x, below_y, z));
-    if below_state != run.ids.dirt.id {
-        return;
-    }
-
-    let steep = steep_material_condition(run.chunk, x, z);
-    if let Some(top_material) =
-        run.ctx
-            .top_material(run.chunk, x, below_y, z, carved_state.is_liquid(), steep)
-    {
-        run.chunk.set_block_state(x, below_y, z, top_material);
-
-        schedule_fluid_tick_for_state(run.chunk, x, below_y, z, top_material);
-    }
-}
-
-fn overworld_carve_state(
-    run: &mut CarveRun,
-    x: i32,
-    y: i32,
-    z: i32,
-) -> Option<(&'static BlockState, bool)> {
-    if let Some(aquifer) = run.ctx.carver_aquifer.as_mut() {
-        let result = aquifer.compute_with_estimator(
-            &Vector3::new(x, y, z),
-            0.0,
-            &mut run.ctx.surface_height_sampler,
-        );
-        result
-            .state
-            .map(|state| (state, result.should_schedule_fluid_update))
-    } else if y < run.ctx.sea_level {
-        Some((run.ctx.default_fluid, false))
-    } else {
-        Some((run.ids.air, false))
-    }
-}
-
-fn place_carved_block(
-    run: &mut CarveRun,
-    pos: Vector3<i32>,
-    state: &'static BlockState,
-    should_schedule_fluid_update: bool,
-    has_grass: bool,
-    overworld: bool,
-) {
-    run.chunk.set_block_state(pos.x, pos.y, pos.z, state);
-
-    if overworld && should_schedule_fluid_update && state.is_liquid() {
-        schedule_fluid_tick_for_state(run.chunk, pos.x, pos.y, pos.z, state);
-    }
-
-    carve_top_material(run, pos.x, pos.y, pos.z, state, has_grass, overworld);
-}
-
 pub(crate) fn schedule_fluid_tick_for_state(
     chunk: &mut ProtoChunk,
     x: i32,
@@ -484,225 +234,7 @@ pub(crate) fn schedule_fluid_tick_for_state(
 }
 
 #[cfg(test)]
-fn with_carve_run<F>(dimension: Dimension, test: F)
-where
-    F: FnOnce(&mut CarveRun<'_, '_>),
-{
-    with_carve_run_options(dimension, None, true, test);
-}
-
-#[cfg(test)]
-fn with_carve_run_options<F>(
-    dimension: Dimension,
-    surface_rule: Option<&MaterialRule>,
-    use_carver_aquifer: bool,
-    test: F,
-) where
-    F: FnOnce(&mut CarveRun<'_, '_>),
-{
-    use crate::generation::generator::{GeneratorInit, VanillaGenerator, WorldGenerator};
-    use puffkin_util::world_seed::Seed;
-
-    let world_gen = WorldGenerator::Noise(std::sync::Arc::new(VanillaGenerator::new(
-        Seed(42),
-        dimension,
-    )));
-    let WorldGenerator::Noise(generator) = &world_gen else {
-        unreachable!()
-    };
-    let mut chunk = ProtoChunk::new(0, 0, &world_gen);
-
-    let generation_shape = &generator.settings.shape;
-    let surface_config = SurfaceHeightSamplerBuilderOptions::new(
-        generation_shape.min_y as i32,
-        generation_shape.max_y() as i32,
-        generation_shape.vertical_cell_block_count() as usize,
-    );
-    let surface_height_sampler = SurfaceHeightEstimateSampler::generate(
-        &generator.base_router.surface_estimator,
-        &surface_config,
-    );
-    let carver_aquifer = use_carver_aquifer.then(|| {
-        CarverAquiferSampler::new(
-            chunk.x,
-            chunk.z,
-            &generator.base_router,
-            &generator.random_config,
-            generator.settings,
-        )
-    });
-    let mut context = CarvingContext {
-        min_y: generator.dimension.min_y as i8,
-        height: generator.dimension.logical_height as u16,
-        random_config: &generator.random_config,
-        surface_noise: &generator.terrain_cache.surface_noise,
-        secondary_noise: &generator.terrain_cache.secondary_noise,
-        terrain_builder: &generator.terrain_cache.terrain_builder,
-        sea_level: generator.settings.sea_level,
-        default_block: generator.settings.default_block,
-        default_fluid: generator.settings.default_fluid,
-        surface_rule: surface_rule.unwrap_or(generator.surface_rule),
-        surface_height_sampler,
-        carver_aquifer,
-    };
-    let mut run = CarveRun {
-        ctx: &mut context,
-        chunk: &mut chunk,
-        ids: CarverBlockIds::new(),
-    };
-
-    test(&mut run);
-}
-
-#[cfg(test)]
 mod tests {
-    use super::*;
-    use puffkin_data::Block;
-    use puffkin_data::material_rule::{
-        BlockMaterialRule, ConditionMaterialRule, MaterialCondition, SequenceMaterialRule,
-        WaterMaterialCondition,
-    };
-
-    static PODZOL_RULE: MaterialRule = MaterialRule::Block(BlockMaterialRule {
-        result_state: Block::PODZOL.default_state,
-    });
-    static GRASS_RULE: MaterialRule = MaterialRule::Block(BlockMaterialRule {
-        result_state: Block::GRASS_BLOCK.default_state,
-    });
-    static WATER_SENSITIVE_RULES: [MaterialRule; 2] = [
-        MaterialRule::Condition(ConditionMaterialRule {
-            if_true: MaterialCondition::Water(WaterMaterialCondition {
-                offset: 0,
-                surface_depth_multiplier: 0,
-                add_stone_depth: false,
-            }),
-            then_run: &GRASS_RULE,
-        }),
-        MaterialRule::Block(BlockMaterialRule {
-            result_state: Block::DIRT.default_state,
-        }),
-    ];
-    static WATER_SENSITIVE_RULE: MaterialRule = MaterialRule::Sequence(SequenceMaterialRule {
-        sequence: &WATER_SENSITIVE_RULES,
-    });
-
-    #[test]
-    fn overworld_has_aquifer() {
-        with_carve_run(Dimension::OVERWORLD, |run| {
-            assert!(run.ctx.carver_aquifer.is_some());
-        });
-    }
-
-    #[test]
-    fn restores_surface() {
-        with_carve_run_options(Dimension::OVERWORLD, Some(&PODZOL_RULE), false, |run| {
-            let x = 4;
-            let y = 70;
-            let z = 5;
-            run.chunk
-                .set_block_state(x, y - 1, z, Block::DIRT.default_state);
-
-            carve_top_material(run, x, y, z, Block::AIR.default_state, true, true);
-
-            assert_eq!(
-                run.chunk.get_block_state(&Vector3::new(x, y - 1, z)),
-                Block::PODZOL.default_state.id,
-            );
-        });
-    }
-
-    #[test]
-    fn skips_surface_restore() {
-        with_carve_run_options(Dimension::OVERWORLD, Some(&PODZOL_RULE), false, |run| {
-            let x = 4;
-            let y = 70;
-            let z = 5;
-
-            run.chunk
-                .set_block_state(x, y - 1, z, Block::DIRT.default_state);
-            carve_top_material(run, x, y, z, Block::AIR.default_state, false, true);
-            assert_eq!(
-                run.chunk.get_block_state(&Vector3::new(x, y - 1, z)),
-                Block::DIRT.default_state.id,
-            );
-
-            run.chunk
-                .set_block_state(x, y - 1, z, Block::STONE.default_state);
-            carve_top_material(run, x, y, z, Block::AIR.default_state, true, true);
-            assert_eq!(
-                run.chunk.get_block_state(&Vector3::new(x, y - 1, z)),
-                Block::STONE.default_state.id,
-            );
-
-            run.chunk
-                .set_block_state(x, y - 1, z, Block::DIRT.default_state);
-            carve_top_material(run, x, y, z, Block::AIR.default_state, true, false);
-            assert_eq!(
-                run.chunk.get_block_state(&Vector3::new(x, y - 1, z)),
-                Block::DIRT.default_state.id,
-            );
-        });
-    }
-
-    #[test]
-    fn passes_fluid_to_rule() {
-        with_carve_run_options(
-            Dimension::OVERWORLD,
-            Some(&WATER_SENSITIVE_RULE),
-            false,
-            |run| {
-                let x = 6;
-                let y = 70;
-                let z = 7;
-
-                let dry = run
-                    .ctx
-                    .top_material(run.chunk, x, y - 1, z, false, false)
-                    .unwrap();
-                let under_fluid = run
-                    .ctx
-                    .top_material(run.chunk, x, y - 1, z, true, false)
-                    .unwrap();
-
-                assert_eq!(dry.id, Block::GRASS_BLOCK.default_state.id);
-                assert_eq!(under_fluid.id, Block::DIRT.default_state.id);
-            },
-        );
-    }
-
-    #[test]
-    fn steep_matches_vanilla() {
-        with_carve_run(Dimension::OVERWORLD, |run| {
-            let x = 5;
-            let z = 5;
-
-            run.chunk.flat_surface_height_map = [64; crate::chunk::CHUNK_AREA];
-            set_surface_height(run.chunk, x, z - 1, 60);
-            set_surface_height(run.chunk, x, z + 1, 64);
-            assert!(steep_material_condition(run.chunk, x, z));
-
-            run.chunk.flat_surface_height_map = [64; crate::chunk::CHUNK_AREA];
-            set_surface_height(run.chunk, x, z - 1, 64);
-            set_surface_height(run.chunk, x, z + 1, 60);
-            assert!(!steep_material_condition(run.chunk, x, z));
-
-            run.chunk.flat_surface_height_map = [64; crate::chunk::CHUNK_AREA];
-            set_surface_height(run.chunk, x - 1, z, 64);
-            set_surface_height(run.chunk, x + 1, z, 60);
-            assert!(steep_material_condition(run.chunk, x, z));
-
-            run.chunk.flat_surface_height_map = [64; crate::chunk::CHUNK_AREA];
-            set_surface_height(run.chunk, x - 1, z, 60);
-            set_surface_height(run.chunk, x + 1, z, 64);
-            assert!(!steep_material_condition(run.chunk, x, z));
-        });
-    }
-
-    fn set_surface_height(chunk: &mut ProtoChunk, x: i32, z: i32, height: i16) {
-        let index = (x & 15) as usize * 16 + (z & 15) as usize;
-        chunk.flat_surface_height_map[index] = height;
-    }
-
     #[test]
     fn biome_carvers_driven_by_data() {
         use puffkin_data::biome::Biome;
@@ -720,29 +252,5 @@ mod tests {
         assert!(std::ptr::eq(Biome::NETHER_WASTES.carvers[0], &NETHER_CAVE));
 
         assert!(Biome::THE_END.carvers.is_empty());
-    }
-
-    #[test]
-    fn apply_carving_mask_skips_bedrock() {
-        with_carve_run(Dimension::OVERWORLD, |run| {
-            let bedrock = Block::BEDROCK.default_state;
-            let stone = Block::STONE.default_state;
-            run.chunk.set_block_state(5, 10, 5, bedrock);
-            run.chunk.set_block_state(5, 11, 5, stone);
-
-            let mut mask = mask::CarvingMask::new(-64, 320);
-            mask.set(5, 10, 5);
-            mask.set(5, 11, 5);
-
-            apply_carving_mask(run, &mask);
-
-            // Bedrock must not be carved
-            assert_eq!(
-                run.chunk.get_block_state(&Vector3::new(5, 10, 5)),
-                bedrock.id
-            );
-            // Stone must be carved
-            assert_ne!(run.chunk.get_block_state(&Vector3::new(5, 11, 5)), stone.id);
-        });
     }
 }

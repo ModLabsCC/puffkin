@@ -1,16 +1,17 @@
 use puffkin_data::{Block, block_properties::OakFenceLikeProperties};
-use puffkin_util::{BlockDirection, math::block_box::BlockBox, random::RandomGenerator};
+use puffkin_util::{
+    BlockDirection,
+    math::{block_box::BlockBox, vector3::Vector3},
+    random::RandomGenerator,
+};
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
-    world::WorldPortalExt,
+    template::BlockPlacer,
 };
 
 /// Stairway that transitions from bridge level to interior level (7 × 11 × 7).
@@ -55,28 +56,27 @@ impl StructurePieceBase for BridgeStairsPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
         let nb = Block::NETHER_BRICKS.default_state;
         let air = Block::AIR.default_state;
 
-        p.fill_with_outline(chunk, &bb, false, 0, 0, 0, 6, 1, 6, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 6, 10, 6, air, air);
+        p.fill_with_outline(level, &bb, false, 0, 0, 0, 6, 1, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 6, 10, 6, air, air);
 
         // Walls
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 1, 8, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 5, 2, 0, 6, 8, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 1, 0, 8, 6, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 6, 2, 1, 6, 8, 6, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 1, 2, 6, 5, 8, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 1, 8, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 5, 2, 0, 6, 8, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 1, 0, 8, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 6, 2, 1, 6, 8, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 1, 2, 6, 5, 8, 6, nb, nb);
 
         // Fence helpers
         let fence = |west: bool, east: bool, north: bool, south: bool| {
@@ -91,30 +91,30 @@ impl StructurePieceBase for BridgeStairsPiece {
         let f_ns = fence(false, false, true, true);
 
         // Fence railings
-        p.fill_with_outline(chunk, &bb, false, 0, 3, 2, 0, 5, 4, f_ns, f_ns);
-        p.fill_with_outline(chunk, &bb, false, 6, 3, 2, 6, 5, 2, f_ns, f_ns);
-        p.fill_with_outline(chunk, &bb, false, 6, 3, 4, 6, 5, 4, f_ns, f_ns);
+        p.fill_with_outline(level, &bb, false, 0, 3, 2, 0, 5, 4, f_ns, f_ns);
+        p.fill_with_outline(level, &bb, false, 6, 3, 2, 6, 5, 2, f_ns, f_ns);
+        p.fill_with_outline(level, &bb, false, 6, 3, 4, 6, 5, 4, f_ns, f_ns);
 
         // Stair steps (bottom to top, going from z=5 → z=1)
-        p.add_block(chunk, nb, 5, 2, 5, &bb);
-        p.fill_with_outline(chunk, &bb, false, 4, 2, 5, 4, 3, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 3, 2, 5, 3, 4, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 2, 5, 2, 5, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 1, 2, 5, 1, 6, 5, nb, nb);
+        p.add_block(level, nb, 5, 2, 5, &bb);
+        p.fill_with_outline(level, &bb, false, 4, 2, 5, 4, 3, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 3, 2, 5, 3, 4, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 2, 5, 2, 5, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 1, 2, 5, 1, 6, 5, nb, nb);
 
         // Upper floor platform
-        p.fill_with_outline(chunk, &bb, false, 1, 7, 1, 5, 7, 4, nb, nb);
+        p.fill_with_outline(level, &bb, false, 1, 7, 1, 5, 7, 4, nb, nb);
 
         // Open the SE exit gap
-        p.fill_with_outline(chunk, &bb, false, 6, 8, 2, 6, 8, 4, air, air);
+        p.fill_with_outline(level, &bb, false, 6, 8, 2, 6, 8, 4, air, air);
 
         // Battlement above forward opening
-        p.fill_with_outline(chunk, &bb, false, 2, 6, 0, 4, 8, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 5, 0, 4, 5, 0, f_ew, f_ew);
+        p.fill_with_outline(level, &bb, false, 2, 6, 0, 4, 8, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 5, 0, 4, 5, 0, f_ew, f_ew);
 
         for i in 0..=6i32 {
             for j in 0..=6i32 {
-                p.fill_downwards(chunk, nb, i, -1, j, &bb);
+                p.fill_downwards(level, nb, i, -1, j, &bb);
             }
         }
     }

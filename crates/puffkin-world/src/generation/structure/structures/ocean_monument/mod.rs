@@ -7,13 +7,12 @@ use std::sync::{Arc, Mutex};
 use puffkin_data::{Block, BlockState};
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::{
-    BlockDirection,
-    math::{block_box::BlockBox, position::BlockPos, vector3::Vector3},
+    BlockDirection, HeightMap,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
 use crate::{
-    ProtoChunk,
     biome::BiomeSupplier,
     generation::{
         biome_coords,
@@ -23,8 +22,9 @@ use crate::{
             piece::StructurePieceType,
             structures::{
                 StructureGenerator, StructureGeneratorContext, StructurePiece, StructurePieceBase,
-                StructurePiecesCollector, StructurePosition, WorldPortalExt,
+                StructurePiecesCollector, StructurePosition,
             },
+            template::BlockPlacer,
         },
     },
 };
@@ -91,14 +91,7 @@ impl StructureGenerator for OceanMonumentGenerator {
         &self,
         mut context: StructureGeneratorContext<'_>,
     ) -> Option<StructurePosition> {
-        let center_x = get_center_x(context.chunk_x);
-        let center_z = get_center_z(context.chunk_z);
-        let start_y = context
-            .height_sampler
-            .as_deref_mut()
-            .map_or(context.sea_level, |sampler| {
-                sampler.estimate_ocean_floor_height(center_x, center_z)
-            });
+        let start_pos = context.on_top_of_chunk_center(HeightMap::OceanFloorWg);
         let direction = BlockDirection::get_random_horizontal_direction(&mut context.random);
         let building = MonumentBuilding::new(
             &mut context.random,
@@ -111,7 +104,7 @@ impl StructureGenerator for OceanMonumentGenerator {
         collector.add_piece(Box::new(building));
 
         Some(StructurePosition {
-            start_pos: BlockPos::new(center_x, start_y, center_z),
+            start_pos,
             collector: Arc::new(Mutex::new(collector)),
         })
     }
@@ -223,15 +216,14 @@ impl StructurePieceBase for MonumentBuilding {
         self
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
-        self.place_building(chunk, random, chunk_box);
+        self.place_building(level, random, chunk_box);
     }
 }
 
@@ -285,7 +277,7 @@ impl MonumentPiece {
     #[expect(clippy::too_many_arguments)]
     fn fill(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         x0: i32,
         y0: i32,
@@ -296,25 +288,25 @@ impl MonumentPiece {
         block: &BlockState,
     ) {
         self.piece
-            .fill(chunk, chunk_box, x0, y0, z0, x1, y1, z1, block);
+            .fill(level, chunk_box, x0, y0, z0, x1, y1, z1, block);
     }
 
     fn block(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         x: i32,
         y: i32,
         z: i32,
         block: &BlockState,
     ) {
-        self.piece.add_block(chunk, block, x, y, z, chunk_box);
+        self.piece.add_block(level, block, x, y, z, chunk_box);
     }
 
     #[expect(clippy::too_many_arguments)]
     fn water(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         sea_level: i32,
         x0: i32,
@@ -327,7 +319,7 @@ impl MonumentPiece {
         for y in y0..=y1 {
             for x in x0..=x1 {
                 for z in z0..=z1 {
-                    let state = self.piece.get_block_at(chunk, x, y, z, chunk_box);
+                    let state = self.piece.get_block_at(level, x, y, z, chunk_box);
                     let block_id = state.id.to_block_id();
                     if [
                         Block::ICE.id,
@@ -344,7 +336,7 @@ impl MonumentPiece {
                     } else {
                         WATER
                     };
-                    self.block(chunk, chunk_box, x, y, z, state);
+                    self.block(level, chunk_box, x, y, z, state);
                 }
             }
         }
@@ -352,21 +344,21 @@ impl MonumentPiece {
 
     fn default_floor(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         x: i32,
         z: i32,
         down_opening: bool,
     ) {
         if !down_opening {
-            self.fill(chunk, chunk_box, x, 0, z, x + 7, 0, z + 7, BASE_GRAY);
+            self.fill(level, chunk_box, x, 0, z, x + 7, 0, z + 7, BASE_GRAY);
             return;
         }
-        self.fill(chunk, chunk_box, x, 0, z, x + 2, 0, z + 7, BASE_GRAY);
-        self.fill(chunk, chunk_box, x + 5, 0, z, x + 7, 0, z + 7, BASE_GRAY);
-        self.fill(chunk, chunk_box, x + 3, 0, z, x + 4, 0, z + 2, BASE_GRAY);
+        self.fill(level, chunk_box, x, 0, z, x + 2, 0, z + 7, BASE_GRAY);
+        self.fill(level, chunk_box, x + 5, 0, z, x + 7, 0, z + 7, BASE_GRAY);
+        self.fill(level, chunk_box, x + 3, 0, z, x + 4, 0, z + 2, BASE_GRAY);
         self.fill(
-            chunk,
+            level,
             chunk_box,
             x + 3,
             0,
@@ -377,7 +369,7 @@ impl MonumentPiece {
             BASE_GRAY,
         );
         self.fill(
-            chunk,
+            level,
             chunk_box,
             x + 3,
             0,
@@ -388,7 +380,7 @@ impl MonumentPiece {
             BASE_LIGHT,
         );
         self.fill(
-            chunk,
+            level,
             chunk_box,
             x + 3,
             0,
@@ -399,7 +391,7 @@ impl MonumentPiece {
             BASE_LIGHT,
         );
         self.fill(
-            chunk,
+            level,
             chunk_box,
             x + 2,
             0,
@@ -410,7 +402,7 @@ impl MonumentPiece {
             BASE_LIGHT,
         );
         self.fill(
-            chunk,
+            level,
             chunk_box,
             x + 5,
             0,
@@ -425,7 +417,7 @@ impl MonumentPiece {
     #[expect(clippy::too_many_arguments)]
     fn fill_on_water(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         x0: i32,
         y0: i32,
@@ -440,12 +432,12 @@ impl MonumentPiece {
                 for z in z0..=z1 {
                     if self
                         .piece
-                        .get_block_at(chunk, x, y, z, chunk_box)
+                        .get_block_at(level, x, y, z, chunk_box)
                         .id
                         .to_block_id()
                         == Block::WATER.id
                     {
-                        self.block(chunk, chunk_box, x, y, z, block);
+                        self.block(level, chunk_box, x, y, z, block);
                     }
                 }
             }
@@ -463,12 +455,19 @@ impl MonumentPiece {
         )
     }
 
-    fn spawn_elder(&self, chunk: &mut ProtoChunk, chunk_box: &BlockBox, x: i32, y: i32, z: i32) {
+    fn spawn_elder(
+        &self,
+        level: &mut dyn BlockPlacer,
+        chunk_box: &BlockBox,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) {
         let pos = self.piece.offset_pos(x, y, z);
         if !chunk_box.contains_pos(&pos) {
             return;
         }
-        chunk.add_structure_entity(elder_guardian_nbt(pos));
+        level.add_entity(elder_guardian_nbt(pos), true);
     }
 }
 
@@ -516,10 +515,14 @@ mod tests {
 
     use crate::{
         ProtoChunk,
+        chunk_system::generation::tests::BlockRegistry,
         generation::{
             get_world_gen,
             positions::chunk_pos::{start_block_x, start_block_z},
-            structure::structures::{HeightSampler, StructureGenerator, StructureGeneratorContext},
+            structure::{
+                structures::{HeightSampler, StructureGenerator, StructureGeneratorContext},
+                template::RegionPlacer,
+            },
         },
     };
 
@@ -556,7 +559,7 @@ mod tests {
             .get_structure_position(context)
             .unwrap();
 
-        assert_eq!(position.start_pos.0.y, 37);
+        assert_eq!(position.start_pos.0.y, 36);
     }
 
     #[test]
@@ -629,7 +632,11 @@ mod tests {
                         start_block_z(chunk_z) + 15,
                     );
                     let mut placement_random = RandomGenerator::Legacy(LegacyRand::from_seed(1));
-                    building.place_building(&mut chunk, &mut placement_random, &chunk_box);
+                    let mut level = RegionPlacer {
+                        chunk: &mut chunk,
+                        block_registry: &BlockRegistry,
+                    };
+                    building.place_building(&mut level, &mut placement_random, &chunk_box);
 
                     for x in 0..16 {
                         for y in 0..chunk.height() as i32 {

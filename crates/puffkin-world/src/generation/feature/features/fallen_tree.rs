@@ -1,17 +1,26 @@
-use puffkin_data::{Block, BlockDirection, BlockState};
+use puffkin_data::{BlockDirection, Property};
 use puffkin_util::{
     math::{int_provider::IntProvider, position::BlockPos},
     random::{RandomGenerator, RandomImpl},
 };
 
 use super::{
-    JavaBlockPosHashSet,
-    tree::{TreeFeature, decorator::TreeDecorator},
+    java_hash_set::JavaBlockPosHashSet,
+    tree::{
+        TreeFeature,
+        decorator::{DecoratorContext, TreeDecorator},
+        try_with_property,
+    },
 };
 use crate::{
     generation::{block_state_provider::BlockStateProvider, proto_chunk::GenerationCache},
     world::WorldPortalExt,
 };
+
+const FALLEN_LOG_MAX_FALL_HEIGHT_TO_GROUND: i32 = 5;
+const FALLEN_LOG_MAX_GROUND_GAP: i32 = 2;
+const FALLEN_LOG_MAX_SPACE_FROM_STUMP: i32 = 2;
+const STUMP_HEIGHT_PLUS_EMPTY_SPACE: i32 = 2;
 
 pub struct FallenTreeFeature {
     pub trunk_provider: BlockStateProvider,
@@ -21,181 +30,79 @@ pub struct FallenTreeFeature {
 }
 
 impl FallenTreeFeature {
-    #[allow(clippy::too_many_arguments)]
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
-        _height: u16,
-        _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
         pos: BlockPos,
     ) -> bool {
-        self.place_stump(chunk, block_registry, random, pos);
-        let direction =
-            BlockDirection::from_cardinal_direction(BlockDirection::random_horizontal(random));
-        let log_length = self.log_length.get(random) - 2;
-        let mut log_start_pos =
-            pos.offset(direction.to_offset() * (2 + random.next_bounded_i32(2)));
-        Self::set_ground_height_for_fallen_log_start_pos(chunk, &mut log_start_pos);
-        if Self::can_place_entire_fallen_log(chunk, log_length, log_start_pos, direction) {
-            self.place_fallen_log(
-                chunk,
-                block_registry,
-                random,
-                log_length,
-                log_start_pos,
-                direction,
-            );
-        }
-        true
-    }
-
-    fn set_ground_height_for_fallen_log_start_pos<T: GenerationCache>(
-        chunk: &T,
-        log_start_pos: &mut BlockPos,
-    ) {
-        *log_start_pos = log_start_pos.up();
-        for _ in 0..6 {
-            if Self::may_place_on(chunk, *log_start_pos) {
-                return;
-            }
-            *log_start_pos = log_start_pos.down();
-        }
-    }
-
-    fn place_stump<T: GenerationCache>(
-        &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        stump_pos: BlockPos,
-    ) {
-        let stump = self.place_log_block(chunk, block_registry, random, stump_pos, None);
+        let stump = self.trunk_provider.get(random, pos, chunk, block_registry);
+        chunk.set_block_state(&pos.0, stump);
         Self::decorate_logs(
             chunk,
             block_registry,
             random,
-            &[stump],
+            &[pos],
             &self.stump_decorators,
         );
+
+        let direction =
+            BlockDirection::from_cardinal_direction(BlockDirection::random_horizontal(random));
+        let log_length = self.log_length.get(random) - STUMP_HEIGHT_PLUS_EMPTY_SPACE;
+        let space_from_stump = STUMP_HEIGHT_PLUS_EMPTY_SPACE
+            + random.next_bounded_i32(FALLEN_LOG_MAX_SPACE_FROM_STUMP);
+        let start = pos.offset_dir(direction.to_offset(), space_from_stump);
+        let start = Self::fall_to_ground(chunk, start);
+        let log: Vec<_> = (0..log_length)
+            .map(|i| start.offset_dir(direction.to_offset(), i))
+            .collect();
+        if Self::can_place_entire_fallen_log(chunk, &log) {
+            let mut logs = JavaBlockPosHashSet::new();
+            for pos in log {
+                let state = self.trunk_provider.get(random, pos, chunk, block_registry);
+                let state = try_with_property(state, Property::Axis(direction.to_axis()));
+                chunk.set_block_state(&pos.0, state);
+                logs.insert(pos);
+            }
+            let logs = logs.into_vec();
+            Self::decorate_logs(chunk, block_registry, random, &logs, &self.log_decorators);
+        }
+        true
     }
 
-    fn can_place_entire_fallen_log<T: GenerationCache>(
-        chunk: &T,
-        log_length: i32,
-        mut log_start_pos: BlockPos,
-        direction: BlockDirection,
-    ) -> bool {
-        let mut gap_in_ground = 0;
-        let offset = direction.to_offset();
+    /// Vanilla `setGroundHeightForFallenLogStartPos`.
+    fn fall_to_ground<T: GenerationCache>(chunk: &T, pos: BlockPos) -> BlockPos {
+        (0..=FALLEN_LOG_MAX_FALL_HEIGHT_TO_GROUND)
+            .map(|fallen| pos.up_height(1 - fallen))
+            .find(|pos| {
+                TreeFeature::valid_tree_pos(chunk, *pos) && Self::is_over_solid_ground(chunk, *pos)
+            })
+            .unwrap_or_else(|| pos.down_height(FALLEN_LOG_MAX_FALL_HEIGHT_TO_GROUND))
+    }
 
-        for _ in 0..log_length {
-            let state = GenerationCache::get_block_state(chunk, &log_start_pos.0);
-            if !TreeFeature::can_replace(state.to_state(), state.to_block_id()) {
+    fn can_place_entire_fallen_log<T: GenerationCache>(chunk: &T, log: &[BlockPos]) -> bool {
+        let mut gap_in_ground = 0;
+        for &pos in log {
+            if !TreeFeature::valid_tree_pos(chunk, pos) {
                 return false;
             }
-
-            if Self::is_over_solid_ground(chunk, log_start_pos) {
+            if Self::is_over_solid_ground(chunk, pos) {
                 gap_in_ground = 0;
             } else {
                 gap_in_ground += 1;
-                if gap_in_ground > 2 {
+                if gap_in_ground > FALLEN_LOG_MAX_GROUND_GAP {
                     return false;
                 }
             }
-
-            log_start_pos = log_start_pos.offset(offset);
         }
-
         true
     }
 
-    fn place_fallen_log<T: GenerationCache>(
-        &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        log_length: i32,
-        mut log_start_pos: BlockPos,
-        direction: BlockDirection,
-    ) {
-        let mut fallen_log = JavaBlockPosHashSet::new();
-        let offset = direction.to_offset();
-
-        for _ in 0..log_length {
-            let placed = self.place_log_block(
-                chunk,
-                block_registry,
-                random,
-                log_start_pos,
-                Some(direction),
-            );
-            fallen_log.insert(placed);
-            log_start_pos = log_start_pos.offset(offset);
-        }
-
-        let fallen_log = fallen_log.into_vec();
-        Self::decorate_logs(
-            chunk,
-            block_registry,
-            random,
-            &fallen_log,
-            &self.log_decorators,
-        );
-    }
-
-    fn may_place_on<T: GenerationCache>(chunk: &T, block_pos: BlockPos) -> bool {
-        let state = GenerationCache::get_block_state(chunk, &block_pos.0);
-        TreeFeature::can_replace(state.to_state(), state.to_block_id())
-            && Self::is_over_solid_ground(chunk, block_pos)
-    }
-
-    fn is_over_solid_ground<T: GenerationCache>(chunk: &T, block_pos: BlockPos) -> bool {
-        let below = block_pos.down();
-        GenerationCache::get_block_state(chunk, &below.0)
+    fn is_over_solid_ground<T: GenerationCache>(chunk: &T, pos: BlockPos) -> bool {
+        GenerationCache::get_block_state(chunk, &pos.down().0)
             .to_state()
             .is_side_solid(BlockDirection::Up)
-    }
-
-    fn place_log_block<T: GenerationCache>(
-        &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        block_pos: BlockPos,
-        direction: Option<BlockDirection>,
-    ) -> BlockPos {
-        let mut state = self
-            .trunk_provider
-            .get(random, block_pos, chunk, block_registry);
-        if let Some(dir) = direction {
-            let block = Block::from_state_id(state.id);
-            let axis = match dir {
-                BlockDirection::East | BlockDirection::West => {
-                    puffkin_data::block_properties::Axis::X
-                }
-                BlockDirection::North | BlockDirection::South => {
-                    puffkin_data::block_properties::Axis::Z
-                }
-                _ => puffkin_data::block_properties::Axis::Y,
-            };
-            if let Some(props) = block.properties(state.id) {
-                let mut prop_list = props.to_props();
-                if let Some(target) = prop_list.iter_mut().find_map(|p| match p {
-                    puffkin_data::Property::Axis(a) => Some(a),
-                    _ => None,
-                }) {
-                    *target = axis;
-                    let new_props_obj = block.from_properties(prop_list.as_slice());
-                    let new_state_id = new_props_obj.to_state_id(block);
-                    state = BlockState::from_id(new_state_id);
-                }
-            }
-        }
-        chunk.set_block_state(&block_pos.0, state);
-        block_pos
     }
 
     fn decorate_logs<T: GenerationCache>(
@@ -205,16 +112,9 @@ impl FallenTreeFeature {
         logs: &[BlockPos],
         decorators: &[TreeDecorator],
     ) {
+        let mut context = DecoratorContext::new(chunk, block_registry, random, logs, &[], &[]);
         for decorator in decorators {
-            decorator.generate(
-                chunk,
-                block_registry,
-                random,
-                &[],
-                logs,
-                &[],
-                &mut Vec::new(),
-            );
+            decorator.place(&mut context);
         }
     }
 }

@@ -8,18 +8,25 @@ use puffkin_util::random::RandomSource;
 use std::any::Any;
 use std::array::from_fn;
 use std::sync::Arc;
-use std::sync::RwLock;
+use std::sync::{RwLock, Weak};
+
+use super::pending_loot::PendingLoot;
+use crate::world::World;
+use crate::world::loot::ContainerLoot;
 
 pub struct DropperBlockEntity {
     pub position: BlockPos,
     pub items: RwLock<[ItemStack; Self::INVENTORY_SIZE]>,
     pub changes: BlockEntityChanges,
     pub metadata: super::ContainerMetadata,
+    loot: PendingLoot,
 }
 
 impl BlockEntity for DropperBlockEntity {
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        self.write_inventory_nbt(nbt, true);
+        if !self.loot.write_nbt(nbt) {
+            self.write_inventory_nbt(nbt, true);
+        }
         self.metadata.write_nbt(nbt);
     }
 
@@ -32,21 +39,25 @@ impl BlockEntity for DropperBlockEntity {
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
             changes: BlockEntityChanges::new(),
             metadata: super::ContainerMetadata::from_nbt(nbt),
+            loot: PendingLoot::from_nbt(nbt),
         };
 
-        puffkin_inventory::sync_read_items_from_nbt(
-            nbt,
-            dropper
-                .items
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        if !dropper.has_loot_table() {
+            puffkin_inventory::sync_read_items_from_nbt(
+                nbt,
+                dropper
+                    .items
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+        }
 
         dropper
     }
 
     fn apply_item_components(&self, stack: &ItemStack) {
         self.metadata.apply_item_components(stack);
+        self.loot.apply_item_components(stack);
         let mut items = self
             .items
             .write()
@@ -60,6 +71,7 @@ impl BlockEntity for DropperBlockEntity {
 
     fn collect_pick_item_components(&self, stack: &mut ItemStack) {
         self.metadata.collect_item_components(stack);
+        self.loot.collect_item_components(stack);
         let items = self
             .items
             .read()
@@ -73,6 +85,24 @@ impl BlockEntity for DropperBlockEntity {
 
     fn get_custom_name(&self) -> Option<puffkin_util::text::TextComponent> {
         self.metadata.get_custom_name()
+    }
+
+    fn set_world(&self, world: Weak<World>) {
+        self.loot.set_world(world);
+    }
+
+    fn loot_table_key(&self) -> Option<String> {
+        self.loot.key()
+    }
+
+    fn has_loot_table(&self) -> bool {
+        self.loot.is_pending()
+    }
+
+    fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {
+        if self.loot.unpack_into(&self.items, generate) {
+            self.mark_dirty();
+        }
     }
 
     fn resource_location(&self) -> &'static str {
@@ -93,7 +123,9 @@ impl BlockEntity for DropperBlockEntity {
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         let mut nbt = NbtCompound::new();
-        if let Ok(items) = self.items.try_read() {
+        if !self.has_loot_table()
+            && let Ok(items) = self.items.try_read()
+        {
             sync_write_items_to_nbt(items.as_slice(), &mut nbt);
         }
         Some(nbt)
@@ -134,10 +166,12 @@ impl DropperBlockEntity {
             items: RwLock::new(from_fn(|_| ItemStack::EMPTY.clone())),
             changes: BlockEntityChanges::new(),
             metadata: super::ContainerMetadata::default(),
+            loot: PendingLoot::default(),
         }
     }
 
     pub fn get_random_slot(&self, random: &RandomSource) -> Option<(usize, ItemStack)> {
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -163,6 +197,7 @@ impl Inventory for DropperBlockEntity {
     }
 
     fn is_empty(&self) -> bool {
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -171,6 +206,7 @@ impl Inventory for DropperBlockEntity {
     }
 
     fn get_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -179,6 +215,7 @@ impl Inventory for DropperBlockEntity {
     }
 
     fn remove_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -189,6 +226,7 @@ impl Inventory for DropperBlockEntity {
     }
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -203,6 +241,7 @@ impl Inventory for DropperBlockEntity {
     }
 
     fn set_stack(&self, slot: usize, stack: ItemStack) {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -212,6 +251,7 @@ impl Inventory for DropperBlockEntity {
     }
 
     fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
+        self.loot.unpack_on_access(self);
         puffkin_inventory::update_locked_stack(&self.items, slot, update)
     }
 

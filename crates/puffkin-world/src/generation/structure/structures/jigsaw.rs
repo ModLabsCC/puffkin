@@ -1,17 +1,24 @@
 use super::jigsaw_placement::{
     DimensionPadding, JigsawPlacement, LiquidSettings, MaxDistance, PoolAliasLookup,
 };
+use crate::generation::feature::{
+    configured_features::CONFIGURED_FEATURES, placed_features::PLACED_FEATURES,
+};
+use crate::generation::proto_chunk::GenerationCache;
 use crate::generation::structure::structures::{
     StructureGenerator, StructureGeneratorContext, StructurePieceBase, StructurePosition,
 };
 use crate::generation::structure::template::{
-    BlockMirror, BlockPlacer, BlockRotation, PaletteEntry, StructureProcessor, StructureTemplate,
+    BlockMirror, BlockPlacer, BlockRotation, PaletteEntry, StructurePlaceSettings,
+    StructureProcessor, StructureTemplate, get_template, load_processor_list,
 };
+use crate::world::WorldPortalExt;
+use puffkin_data::placed_feature::PlacedFeature;
 use puffkin_util::HeightMap;
 use puffkin_util::math::block_box::BlockBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::random::{RandomDeriverImpl, RandomImpl};
+use puffkin_util::random::{RandomDeriverImpl, RandomGenerator, RandomImpl};
 use serde::Deserialize;
 use std::sync::{Arc, OnceLock};
 
@@ -494,7 +501,7 @@ impl PoolElementKind {
             }),
             Self::Feature(_) => vec![JigsawBlock {
                 pos: offset,
-                name: "minecraft:bottom".to_string(),
+                name: String::new(),
                 target: "minecraft:empty".to_string(),
                 pool: "minecraft:empty".to_string(),
                 final_state: "minecraft:air".to_string(),
@@ -509,35 +516,31 @@ impl PoolElementKind {
     }
 }
 
+impl PoolFeature {
+    pub fn place<T: GenerationCache>(
+        self,
+        chunk: &mut T,
+        block_registry: &dyn WorldPortalExt,
+        random: &mut RandomGenerator,
+        pos: BlockPos,
+    ) -> bool {
+        let center = chunk.get_center_chunk();
+        let min_y = center.generation_bottom_y();
+        let height = center.generation_height();
+        match self {
+            Self::Placed(name) => PLACED_FEATURES.get(&name).is_some_and(|feature| {
+                feature.generate(chunk, block_registry, min_y, height, name, random, pos)
+            }),
+            Self::Configured(name) => CONFIGURED_FEATURES.get(&name).is_some_and(|feature| {
+                // Only biome filters read the name, which vanilla rejects in inline features.
+                let name = PlacedFeature::Oak;
+                feature.generate(chunk, block_registry, min_y, height, name, random, pos)
+            }),
+        }
+    }
+}
+
 impl PoolElement {
-    /// The template's processor list followed by the projection's processors, like
-    /// `SinglePoolElement.getSettings`.
-    fn template_processors(&self, processor_list: &ProcessorListRef) -> Arc<[StructureProcessor]> {
-        let processors = match processor_list {
-            ProcessorListRef::Named(name) => {
-                crate::generation::structure::template::processor::load_processor_list(name)
-            }
-            ProcessorListRef::Empty => Arc::from([]),
-        };
-        let projection_processors = self.projection.processors();
-        if projection_processors.is_empty() {
-            return processors;
-        }
-        processors
-            .iter()
-            .chain(projection_processors)
-            .cloned()
-            .collect()
-    }
-
-    #[must_use]
-    pub const fn feature(&self) -> Option<PoolFeature> {
-        match self.kind {
-            PoolElementKind::Feature(feature) => Some(feature),
-            _ => None,
-        }
-    }
-
     #[must_use]
     pub fn get_ground_level_delta(&self) -> i32 {
         self.kind.get_ground_level_delta()
@@ -760,6 +763,7 @@ impl JigsawJointType {
 #[derive(Clone)]
 pub struct JigsawBlock {
     pub pos: BlockPos,
+    /// Empty for features, which attach to every jigsaw.
     pub name: String,
     pub target: String,
     pub pool: String,
@@ -785,6 +789,7 @@ impl JigsawBlock {
         }
 
         let nbt = block.nbt.as_ref()?;
+        let id = |key| nbt.get_string(key).unwrap_or("minecraft:empty").to_string();
 
         // Resolve facing and up from orientation property
         let orientation = palette
@@ -813,9 +818,9 @@ impl JigsawBlock {
 
         Some(Self {
             pos: BlockPos(block.pos),
-            name: nbt.get_string("name").unwrap_or_default().to_string(),
-            target: nbt.get_string("target").unwrap_or_default().to_string(),
-            pool: nbt.get_string("pool").unwrap_or_default().to_string(),
+            name: id("name"),
+            target: id("target"),
+            pool: id("pool"),
             final_state: nbt
                 .get_string("final_state")
                 .unwrap_or_default()
@@ -826,15 +831,6 @@ impl JigsawBlock {
             selection_priority: nbt.get_int("selection_priority").unwrap_or(0),
             placement_priority: nbt.get_int("placement_priority").unwrap_or(0),
         })
-    }
-
-    #[must_use]
-    pub fn can_attach(
-        source: &Self,
-        target_facing: puffkin_util::BlockDirection,
-        target_name: &str,
-    ) -> bool {
-        source.facing.opposite() == target_facing && source.target == target_name
     }
 }
 
@@ -902,133 +898,112 @@ impl StructurePieceBase for PoolElementStructurePiece {
         &mut self.piece
     }
 
-    fn place(
+    fn translate(&mut self, x: i32, y: i32, z: i32) {
+        self.piece.translate(x, y, z);
+        self.pos = self.pos.add(x, y, z);
+    }
+
+    fn post_process(
         &mut self,
-        chunk: &mut crate::ProtoChunk,
-        block_registry: &dyn crate::world::WorldPortalExt,
-        random: &mut puffkin_util::random::RandomGenerator,
-        _seed: i64,
-        chunk_box: &puffkin_util::math::block_box::BlockBox,
+        level: &mut dyn BlockPlacer,
+        random: &mut RandomGenerator,
+        chunk_box: &BlockBox,
+        reference_pos: Vector3<i32>,
     ) {
-        let origin =
-            puffkin_util::math::vector3::Vector3::new(self.pos.0.x, self.pos.0.y, self.pos.0.z);
-
-        self.element
-            .for_each_template(|_name, processor_list, legacy, template| {
-                let corner = self.rotation.rotate_offset(
-                    template.size.x.saturating_sub(1),
-                    template.size.z.saturating_sub(1),
-                );
-                let placement_origin = puffkin_util::math::vector3::Vector3::new(
-                    origin.x + corner.0.min(0),
-                    origin.y,
-                    origin.z + corner.1.min(0),
-                );
-                let processors = self.element.template_processors(processor_list);
-                crate::generation::structure::template::place_template(
-                    chunk,
-                    &template,
-                    placement_origin,
-                    (0, 0),
-                    self.rotation,
-                    legacy,
-                    self.liquid_settings == LiquidSettings::ApplyWaterlog,
-                    processors.as_ref(),
-                    Some(chunk_box),
-                );
-                crate::generation::structure::template::place_template_entities(
-                    chunk,
-                    &template,
-                    placement_origin,
-                    self.rotation,
-                    Some(chunk_box),
-                    true,
-                );
-            });
-
-        match self.element.feature() {
-            Some(PoolFeature::Placed(feature)) => {
-                if let Some(placed_feature) =
-                    crate::generation::feature::placed_features::PLACED_FEATURES.get(&feature)
-                {
-                    placed_feature.generate_in_proto_chunk(
-                        chunk,
-                        block_registry,
-                        feature,
-                        random,
-                        self.pos,
-                    );
-                }
-            }
-            Some(PoolFeature::Configured(feature)) => {
-                if let Some(feature) =
-                    crate::generation::feature::configured_features::CONFIGURED_FEATURES
-                        .get(&feature)
-                {
-                    let min_y = chunk.generation_bottom_y();
-                    let height = chunk.generation_height();
-                    feature.generate(
-                        chunk,
-                        block_registry,
-                        min_y,
-                        height,
-                        // Only biome filters read the name, which vanilla rejects in inline features.
-                        puffkin_data::placed_feature::PlacedFeature::Oak,
-                        random,
-                        self.pos,
-                    );
-                }
-            }
-            None => {}
-        }
+        self.place_in_world(level, random, Some(*chunk_box), reference_pos, false);
     }
 }
 
-pub fn place_pool_element_templates(
-    piece: &PoolElementStructurePiece,
-    placer: &mut impl BlockPlacer,
-    chunk_box: Option<&BlockBox>,
-    keep_jigsaws: bool,
-) {
-    let origin = Vector3::new(piece.pos.0.x, piece.pos.0.y, piece.pos.0.z);
-
-    piece
-        .element
-        .for_each_template(|_name, processor_list, legacy, template| {
-            let corner = piece.rotation.rotate_offset(
-                template.size.x.saturating_sub(1),
-                template.size.z.saturating_sub(1),
-            );
-            let placement_origin = Vector3::new(
-                origin.x + corner.0.min(0),
-                origin.y,
-                origin.z + corner.1.min(0),
-            );
-            let processors = piece.element.template_processors(processor_list);
-            crate::generation::structure::template::place_template_with_options(
-                placer,
-                &template,
-                placement_origin,
-                (0, 0),
-                piece.rotation,
-                legacy,
-                piece.liquid_settings == LiquidSettings::ApplyWaterlog,
-                processors.as_ref(),
-                chunk_box,
-                keep_jigsaws,
-            );
-            crate::generation::structure::template::place_template_entities(
-                placer,
-                &template,
-                placement_origin,
-                piece.rotation,
-                chunk_box,
-                true,
-            );
-        });
-}
-
 impl PoolElementStructurePiece {
+    /// Vanilla `PoolElementStructurePiece.place`.
+    pub fn place_in_world(
+        &self,
+        level: &mut dyn BlockPlacer,
+        random: &mut RandomGenerator,
+        chunk_box: Option<BlockBox>,
+        reference_pos: Vector3<i32>,
+        keep_jigsaws: bool,
+    ) {
+        self.place_element(
+            &self.element.kind,
+            level,
+            random,
+            chunk_box,
+            reference_pos,
+            keep_jigsaws,
+        );
+    }
+
+    /// Vanilla `StructurePoolElement.place`.
+    fn place_element(
+        &self,
+        element: &PoolElementKind,
+        level: &mut dyn BlockPlacer,
+        random: &mut RandomGenerator,
+        chunk_box: Option<BlockBox>,
+        reference_pos: Vector3<i32>,
+        keep_jigsaws: bool,
+    ) -> bool {
+        match element {
+            PoolElementKind::Empty => true,
+            PoolElementKind::Single {
+                template,
+                resolved_template,
+                processors,
+                legacy,
+            } => {
+                let Some(template) = resolved_template.clone().or_else(|| get_template(template))
+                else {
+                    return false;
+                };
+                let settings = self
+                    .place_settings(processors, *legacy, keep_jigsaws)
+                    .set_bounding_box(chunk_box);
+                template.place_in_world(level, self.pos.0, reference_pos, &settings, random)
+            }
+            PoolElementKind::List(elements) => elements.iter().all(|element| {
+                self.place_element(
+                    element,
+                    level,
+                    random,
+                    chunk_box,
+                    reference_pos,
+                    keep_jigsaws,
+                )
+            }),
+            PoolElementKind::Feature(feature) => level.place_feature(*feature, random, self.pos),
+        }
+    }
+
+    /// Vanilla `SinglePoolElement.getSettings`.
+    fn place_settings(
+        &self,
+        processors: &ProcessorListRef,
+        legacy: bool,
+        keep_jigsaws: bool,
+    ) -> StructurePlaceSettings {
+        let mut settings = StructurePlaceSettings::new()
+            .set_rotation(self.rotation)
+            .set_known_shape(true)
+            .set_finalize_entities(true)
+            .set_apply_waterlogging(self.liquid_settings == LiquidSettings::ApplyWaterlog);
+        let list = &mut settings.processors;
+        if !legacy {
+            list.push(StructureProcessor::ignore_structure_blocks());
+        }
+        if !keep_jigsaws {
+            list.push(StructureProcessor::JigsawReplacement);
+        }
+        if let ProcessorListRef::Named(name) = processors {
+            list.extend_from_slice(&load_processor_list(name));
+        }
+        list.extend_from_slice(self.element.projection.processors());
+        if legacy {
+            list.push(StructureProcessor::ignore_structure_blocks_and_air());
+        }
+        settings
+    }
+
     pub fn add_junction(&mut self, junction: JigsawJunction) {
         self.junctions.push(junction);
     }

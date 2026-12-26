@@ -23,6 +23,7 @@ pub enum BlockPredicate {
     AnyOf(AnyOfBlockPredicate),
     AllOf(AllOfBlockPredicate),
     Not(NotBlockPredicate),
+    VolumeMatch(VolumeMatchBlockPredicate),
     Unobstructed(UnobstructedBlockPredicate),
     AlwaysTrue,
 }
@@ -48,6 +49,7 @@ impl BlockPredicate {
             Self::AnyOf(predicate) => predicate.test(block_registry, chunk, pos),
             Self::AllOf(predicate) => predicate.test(block_registry, chunk, pos),
             Self::Not(predicate) => predicate.test(block_registry, chunk, pos),
+            Self::VolumeMatch(predicate) => predicate.test(block_registry, chunk, pos),
             Self::Unobstructed(predicate) => predicate.test(chunk, pos),
             Self::AlwaysTrue => true,
         }
@@ -73,6 +75,7 @@ impl BlockPredicate {
             Self::AnyOf(predicate) => predicate.test_world(block_registry, world, pos),
             Self::AllOf(predicate) => predicate.test_world(block_registry, world, pos),
             Self::Not(predicate) => predicate.test_world(block_registry, world, pos),
+            Self::VolumeMatch(predicate) => predicate.test_world(block_registry, world, pos),
             Self::Unobstructed(predicate) => predicate.test_world(world, pos),
             Self::AlwaysTrue => true,
         }
@@ -320,6 +323,35 @@ impl AllOfBlockPredicate {
             }
         }
         true
+    }
+}
+
+/// Matches if every block between two offsets does.
+pub struct VolumeMatchBlockPredicate {
+    pub min: Vector3<i32>,
+    pub max: Vector3<i32>,
+    pub predicate: Box<BlockPredicate>,
+}
+
+impl VolumeMatchBlockPredicate {
+    pub fn test<T: GenerationCache>(
+        &self,
+        block_registry: &dyn WorldPortalExt,
+        chunk: &T,
+        pos: &BlockPos,
+    ) -> bool {
+        BlockPos::iterate(pos.offset(self.min), pos.offset(self.max))
+            .all(|pos| self.predicate.test(block_registry, chunk, &pos))
+    }
+
+    pub fn test_world(
+        &self,
+        block_registry: Option<&dyn WorldPortalExt>,
+        world: &dyn BlockAccessor,
+        pos: &BlockPos,
+    ) -> bool {
+        BlockPos::iterate(pos.offset(self.min), pos.offset(self.max))
+            .all(|pos| self.predicate.test_world(world, block_registry, &pos))
     }
 }
 

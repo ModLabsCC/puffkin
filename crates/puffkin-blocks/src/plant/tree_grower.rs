@@ -8,7 +8,10 @@ use puffkin_util::{
     random::{RandomGenerator, RandomImpl},
 };
 use puffkin_world::{
-    generation::feature::configured_features::{CONFIGURED_FEATURES, ConfiguredFeature},
+    generation::feature::{
+        configured_features::{CONFIGURED_FEATURES, ConfiguredFeature},
+        features::tree::TreeFeature,
+    },
     world::BlockFlags,
 };
 
@@ -218,7 +221,7 @@ impl TreeGrower {
         if !tree.generate(&**portal, &mut cache, random, pos) {
             return false;
         }
-        cache.apply();
+        cache.apply_with(TreeFeature::BLOCK_UPDATE_FLAGS);
         true
     }
 

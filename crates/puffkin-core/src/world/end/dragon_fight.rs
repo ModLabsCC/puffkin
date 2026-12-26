@@ -1392,7 +1392,7 @@ impl DragonFight {
 
         let mut cache = WorldGenerationCache::new(world.clone(), &top);
         EndSpikeFeature::gen_spike(spike, &mut cache);
-        cache.apply_while(current);
+        cache.apply_while(BlockFlags::NOTIFY_ALL, current);
     }
 
     fn clear_spike_beams(world: &Arc<World>, spikes: &[EndSpike]) {

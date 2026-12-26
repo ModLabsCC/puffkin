@@ -6,28 +6,22 @@
     reason = "a developer tool reports to its caller"
 )]
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs::File;
 use std::io::{BufReader, Read};
 
 use flate2::read::GzDecoder;
-use puffkin_blocks::registry::default_registry;
-use puffkin_config::lighting::LightingEngineConfig;
-use puffkin_core::block::registry::BlockRegistry;
-use puffkin_data::dimension::Dimension;
-use puffkin_data::{Block, BlockState, BlockStateId, Mirror, Rotation, biome::Biome};
-use puffkin_util::math::position::BlockPos;
+use generated_area::{BlockHash, GeneratedArea};
+use puffkin_core::block::entities::block_entity_from_nbt;
+use puffkin_data::BlockStateId;
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::world_seed::Seed;
 use puffkin_world::ProtoChunk;
-use puffkin_world::chunk_system::{Cache, Chunk, StagedChunkEnum};
-use puffkin_world::generation::generator::WorldGenerator;
-use puffkin_world::generation::get_world_gen_with_settings;
-use puffkin_world::generation::proto_chunk::GenerationCache;
-use puffkin_world::world::{BlockAccessor, WorldPortalExt};
-use puffkin_world::world_info::FlatLevelGeneratorPreset;
 use serde_json::{Value, json};
+
+#[path = "../tests/server/world/generated_area.rs"]
+mod generated_area;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -41,38 +35,6 @@ const HEIGHTMAPS: [&str; 4] = [
     "MOTION_BLOCKING",
     "MOTION_BLOCKING_NO_LEAVES",
 ];
-
-struct Blocks(std::sync::Arc<BlockRegistry>);
-
-impl WorldPortalExt for Blocks {
-    fn can_place_at(
-        &self,
-        block: &Block,
-        state: &BlockState,
-        accessor: &dyn BlockAccessor,
-        pos: &BlockPos,
-    ) -> bool {
-        self.0
-            .can_place_at(None, None, accessor, None, block, state, pos, None, None)
-    }
-
-    fn mirror(&self, block: &Block, state: BlockStateId, mirror: Mirror) -> &'static BlockState {
-        self.0.mirror(block, state, mirror)
-    }
-
-    fn rotate(&self, block: &Block, state: BlockStateId, turn: Rotation) -> &'static BlockState {
-        self.0.rotate(block, state, turn)
-    }
-
-    fn spawn_mobs_for_chunk_generation(
-        &self,
-        _cache: &mut dyn GenerationCache,
-        _biome: &'static Biome,
-        _chunk_x: i32,
-        _chunk_z: i32,
-    ) {
-    }
-}
 
 struct Reader(BufReader<GzDecoder<File>>);
 
@@ -107,94 +69,6 @@ impl Reader {
     }
 }
 
-/// Our side of an area, generated in the order the sweep uses: the features of every chunk of
-/// the area and one ring around it, z in the outer loop.
-struct Area {
-    generator: Box<WorldGenerator>,
-    blocks: Blocks,
-    chunks: HashMap<(i32, i32), Chunk>,
-}
-
-impl Area {
-    fn new(kind: &str, seed: i64) -> Result<Self> {
-        let (dimension, settings) = match kind {
-            "overworld" | "flat" => (Dimension::OVERWORLD, None),
-            "nether" => (Dimension::THE_NETHER, None),
-            "end" => (Dimension::THE_END, None),
-            "amplified" => (Dimension::OVERWORLD, Some("minecraft:amplified")),
-            "large_biomes" => (Dimension::OVERWORLD, Some("minecraft:large_biomes")),
-            _ => return Err(format!("unknown kind {kind}").into()),
-        };
-        let flat = FlatLevelGeneratorPreset::from_name("classic_flat")
-            .ok_or("no classic flat preset")?
-            .settings;
-        let generator = get_world_gen_with_settings(
-            Seed(seed as u64),
-            dimension,
-            kind == "flat",
-            flat.to_flat_layers(),
-            flat.biome,
-            settings,
-        );
-        Ok(Self {
-            generator,
-            blocks: Blocks(default_registry()),
-            chunks: HashMap::new(),
-        })
-    }
-
-    /// Runs one stage of a chunk with the `radius` around it, which has to be there.
-    fn advance(&mut self, x: i32, z: i32, radius: i32, stage: StagedChunkEnum) {
-        let mut cache = Cache::new(x - radius, z - radius, radius * 2 + 1);
-        for chunk_x in x - radius..=x + radius {
-            for chunk_z in z - radius..=z + radius {
-                let chunk = self.chunks.remove(&(chunk_x, chunk_z)).unwrap_or_else(|| {
-                    Chunk::Proto(Box::new(ProtoChunk::new(chunk_x, chunk_z, &self.generator)))
-                });
-                cache.chunks.push(chunk);
-            }
-        }
-        cache.advance(
-            stage,
-            &self.generator,
-            &self.blocks,
-            &LightingEngineConfig::Default,
-        );
-        for chunk in cache.chunks {
-            let Chunk::Proto(proto) = &chunk else {
-                continue;
-            };
-            self.chunks.insert((proto.x, proto.z), chunk);
-        }
-    }
-
-    fn proto(&self, x: i32, z: i32) -> Result<&ProtoChunk> {
-        match self.chunks.get(&(x, z)) {
-            Some(Chunk::Proto(chunk)) => Ok(chunk),
-            _ => Err(format!("chunk {x} {z} was not generated").into()),
-        }
-    }
-
-    fn generate(&mut self, x0: i32, z0: i32, size: i32) {
-        for (stage, ring) in [
-            (StagedChunkEnum::Biomes, 3),
-            (StagedChunkEnum::StructureStart, 3),
-            (StagedChunkEnum::StructureReferences, 3),
-            (StagedChunkEnum::Noise, 2),
-            (StagedChunkEnum::Surface, 2),
-            (StagedChunkEnum::Carvers, 2),
-            (StagedChunkEnum::Features, 1),
-        ] {
-            let radius = stage.get_direct_radius();
-            for z in z0 - ring..z0 + size + ring {
-                for x in x0 - ring..x0 + size + ring {
-                    self.advance(x, z, radius, stage);
-                }
-            }
-        }
-    }
-}
-
 /// How often each vanilla block has another one of ours in its place.
 #[derive(Default)]
 struct Swaps(BTreeMap<(String, String), usize>);
@@ -224,47 +98,152 @@ fn block_name(id: u16) -> String {
     )
 }
 
-/// The block entities that only vanilla has, and those that only we have.
-fn block_entities(details: &Value, ours: &ProtoChunk) -> (Vec<String>, Vec<String>) {
-    let generated: Vec<(String, &str)> = ours
+/// The value as vanilla's `NbtOps` turns it into JSON.
+fn json_of(tag: &NbtTag) -> Value {
+    match tag {
+        NbtTag::End => Value::Null,
+        NbtTag::Byte(value) => json!(value),
+        NbtTag::Short(value) => json!(value),
+        NbtTag::Int(value) => json!(value),
+        NbtTag::Long(value) => json!(value),
+        NbtTag::Float(value) => json!(value),
+        NbtTag::Double(value) => json!(value),
+        NbtTag::ByteArray(values) => json!(values),
+        NbtTag::String(value) => json!(value),
+        NbtTag::List(values) => values.iter().map(json_of).collect(),
+        NbtTag::Compound(values) => compound_json(values),
+        NbtTag::IntArray(values) => json!(values),
+        NbtTag::LongArray(values) => json!(values),
+    }
+}
+
+fn compound_json(nbt: &NbtCompound) -> Value {
+    nbt.child_tags
+        .iter()
+        .map(|(key, tag)| (key.to_string(), json_of(tag)))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+#[derive(Default)]
+struct BlockEntities {
+    missing: Vec<String>,
+    extra: Vec<String>,
+    /// Position and type, then the path, vanilla's value and ours of each difference.
+    data: Vec<Value>,
+}
+
+/// What Puffkin saves once the chunk has been loaded, which is also what vanilla recorded.
+fn saved_json(generated: &NbtCompound) -> Value {
+    let mut saved = NbtCompound::new();
+    if let Some(loaded) = block_entity_from_nbt(generated) {
+        loaded.write_internal(&mut saved);
+    }
+    compound_json(&saved)
+}
+
+/// Collects the values that differ. A side can leave a value out if it is empty or the default.
+fn find_differences(
+    path: &str,
+    vanilla: &Value,
+    ours: &Value,
+    default: &Value,
+    found: &mut Vec<Value>,
+) {
+    // `{"text": "a"}` is the same text component as `"a"`.
+    fn plain(value: &Value) -> &Value {
+        match value.as_object() {
+            Some(text) if text.len() == 1 => text.get("text").unwrap_or(value),
+            _ => value,
+        }
+    }
+    let (vanilla, ours) = (plain(vanilla), plain(ours));
+    let optional = |value: &Value| {
+        value == default
+            || match value {
+                Value::Array(values) => values.is_empty(),
+                Value::Object(values) => values.is_empty(),
+                value => value.as_f64() == Some(0.0),
+            }
+    };
+    match (vanilla, ours) {
+        (Value::Object(a), Value::Object(b)) => {
+            let keys: BTreeSet<_> = a.keys().chain(b.keys()).collect();
+            for key in keys {
+                let path = format!("{path}.{key}");
+                find_differences(&path, &vanilla[key], &ours[key], &default[key], found);
+            }
+        }
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+            for (index, (vanilla, ours)) in a.iter().zip(b).enumerate() {
+                let path = format!("{path}[{index}]");
+                find_differences(&path, vanilla, ours, &Value::Null, found);
+            }
+        }
+        (Value::Null, ours) if optional(ours) => {}
+        (vanilla, Value::Null) if optional(vanilla) => {}
+        _ if vanilla == ours => {}
+        _ => found.push(json!([path, vanilla, ours])),
+    }
+}
+
+/// The block entities that only one side has, and what differs in the others.
+fn block_entities(details: &Value, ours: &ProtoChunk) -> BlockEntities {
+    let mut generated: BTreeMap<_, _> = ours
         .pending_block_entities
         .iter()
         .map(|nbt| {
-            let at = |key| nbt.get_int(key).unwrap_or_default();
-            let position = format!("{},{},{}", at("x"), at("y"), at("z"));
-            (position, nbt.get_string("id").unwrap_or_default())
+            let at = |key| i64::from(nbt.get_int(key).unwrap_or_default());
+            ((at("x"), at("y"), at("z")), nbt)
         })
         .collect();
-    let vanilla: Vec<String> = details["block_entities"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|e| {
-            let position = format!("{},{},{}", e[0], e[1], e[2]);
-            let mut id = e[3].as_str().unwrap_or_default();
-            // Vanilla's placeholder for a block entity that nothing has asked for yet.
-            if id == "DUMMY"
-                && let Some((_, ours)) = generated.iter().find(|(at, _)| *at == position)
-            {
-                id = ours;
-            }
-            format!("{position} {id}")
-        })
-        .collect();
-    let generated: Vec<String> = generated
-        .into_iter()
-        .map(|(position, id)| format!("{position} {id}"))
-        .collect();
-    let without = |a: &[String], b: &[String]| -> Vec<String> {
-        a.iter().filter(|e| !b.contains(e)).cloned().collect()
-    };
-    (without(&vanilla, &generated), without(&generated, &vanilla))
+    let mut result = BlockEntities::default();
+    let name = |(x, y, z), id: &str| format!("{x},{y},{z} {id}");
+    for entry in details["block_entities"].as_array().into_iter().flatten() {
+        let at = |index: usize| entry[index].as_i64().unwrap_or_default();
+        let position = (at(0), at(1), at(2));
+        let id = entry[3].as_str().unwrap_or_default();
+        let Some(ours) = generated.remove(&position) else {
+            result.missing.push(name(position, id));
+            continue;
+        };
+        let our_id = ours.get_string("id").unwrap_or_default();
+        // Vanilla's placeholder for a block entity that nothing has asked for yet.
+        if id == "DUMMY" {
+            continue;
+        }
+        if id != our_id {
+            result.missing.push(name(position, id));
+            result.extra.push(name(position, our_id));
+            continue;
+        }
+        let mut fresh = NbtCompound::new();
+        fresh.put_string("id", id.to_owned());
+        for (key, value) in [("x", position.0), ("y", position.1), ("z", position.2)] {
+            fresh.put_int(key, value as i32);
+        }
+        let mut differences = Vec::new();
+        find_differences(
+            id,
+            &entry[4],
+            &saved_json(ours),
+            &saved_json(&fresh),
+            &mut differences,
+        );
+        if !differences.is_empty() {
+            result.data.push(json!([name(position, id), differences]));
+        }
+    }
+    for (position, nbt) in generated {
+        let id = nbt.get_string("id").unwrap_or_default();
+        result.extra.push(name(position, id));
+    }
+    result
 }
 
-/// Reads one chunk of the recording and compares ours with it.
 fn compare(
     reader: &mut Reader,
-    area: &Area,
+    area: &GeneratedArea,
     min_y: i32,
     height: i32,
     biomes: &mut Vec<String>,
@@ -277,8 +256,10 @@ fn compare(
         Vector3::new(x as i32, min_y + y as i32, z as i32)
     };
     let (mut blocks, mut first, mut swaps) = (0, Value::Null, Swaps::default());
+    let mut hash = BlockHash::new();
     for index in 0..sections * SECTION {
         let vanilla = reader.short()?;
+        hash.add(vanilla);
         let at = position(index);
         let state = ours.get_block_state(&at).as_u16();
         if state != vanilla {
@@ -343,19 +324,21 @@ fn compare(
         .map(|(name, _)| name.as_str())
         .collect();
     structures.sort_unstable();
-    let (missing, extra) = block_entities(&details, ours);
+    let entities = block_entities(&details, ours);
     Ok(json!({
         "x": x,
         "z": z,
         "structures": structures,
+        "vanilla_hash": hash.0,
         "blocks": blocks,
         "first": first,
         "swaps": swaps.json(),
         "biomes": biome_count,
         "biome_swaps": biome_swaps.json(),
         "heights": heights,
-        "block_entities_missing": missing,
-        "block_entities_extra": extra,
+        "block_entities_missing": entities.missing,
+        "block_entities_extra": entities.extra,
+        "block_entity_data": entities.data,
     }))
 }
 
@@ -368,7 +351,7 @@ fn run(recording: &str, out: &str) -> Result<()> {
     let seed = reader.long()?;
     let (min_y, height) = (reader.int()?, reader.int()?);
     let (x0, z0, size) = (reader.int()?, reader.int()?, reader.int()?);
-    let mut area = Area::new(&kind, seed)?;
+    let mut area = GeneratedArea::new(&kind, seed)?;
     area.generate(x0, z0, size);
     let mut biomes = Vec::new();
     let mut chunks = Vec::new();

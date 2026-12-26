@@ -17,7 +17,7 @@ use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 use crate::plant::PlantBlockBase;
 use puffkin_core::{
-    block::{CanPlaceAtArgs, OnEntityCollisionArgs},
+    block::{CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnEntityCollisionArgs},
     world::World,
 };
 
@@ -67,14 +67,20 @@ trait CropBlockBase: PlantBlockBase {
 
     fn get_state_for_neighbor_update(
         &self,
-        world: &World,
-        pos: &BlockPos,
-        state_id: BlockStateId,
+        args: &GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !has_sufficient_light(world, pos) {
+        // Chunks that are generated have no light yet, which vanilla reads as full sky light.
+        if let Some(world) = args.world
+            && !has_sufficient_light(world, args.position)
+        {
             return Block::AIR.default_state.id;
         }
-        <Self as PlantBlockBase>::get_state_for_neighbor_update(self, world, pos, state_id)
+        <Self as PlantBlockBase>::get_state_for_neighbor_update(
+            self,
+            args.level,
+            args.position,
+            args.state_id,
+        )
     }
 
     fn on_entity_collision(&self, args: &OnEntityCollisionArgs<'_>) {

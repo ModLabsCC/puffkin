@@ -72,9 +72,9 @@ impl BlockBehaviour for BigDripleafStemBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if (args.direction == BlockDirection::Down || args.direction == BlockDirection::Up)
-            && !Self::can_survive(args.world, args.position)
+            && !Self::can_survive(args.level, args.position)
         {
-            args.world
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
         args.state_id

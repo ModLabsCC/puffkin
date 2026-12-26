@@ -1,61 +1,39 @@
-use puffkin_util::math::position::BlockPos;
-use puffkin_util::math::square_f32;
-use puffkin_util::random::RandomGenerator;
+use puffkin_util::{math::square_f32, random::RandomGenerator};
 
-use super::{FoliagePlacer, LeaveValidator};
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
+use super::{FoliageShape, GrowingTree};
+use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
-pub struct LargeOakFoliagePlacer {
+pub struct FancyFoliagePlacer {
     pub height: i32,
 }
 
-impl LargeOakFoliagePlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+impl FancyFoliagePlacer {
+    pub fn create_foliage<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        node: &TreeNode,
+        tree: &mut GrowingTree<'_, T>,
+        attachment: &FoliageAttachment,
         foliage_height: i32,
-        radius: i32,
+        leaf_radius: i32,
         offset: i32,
-        foliage_provider: &BlockStateProvider,
-    ) -> Vec<BlockPos> {
-        let mut foliage_positions = Vec::new();
+    ) {
         for y in (offset - foliage_height..=offset).rev() {
-            let radius = radius + i32::from(!(y == offset || y == offset - foliage_height));
-            FoliagePlacer::generate_square(
-                &mut foliage_positions,
-                self,
-                chunk,
-                random,
-                node.center,
-                radius,
-                y,
-                node.giant_trunk,
-                foliage_provider,
-            );
+            let is_outer_row = y == offset || y == offset - foliage_height;
+            let radius = leaf_radius + i32::from(!is_outer_row);
+            tree.place_leaves_row(self, attachment.pos, radius, y, attachment.double_trunk);
         }
-        foliage_positions
-    }
-
-    #[must_use]
-    pub const fn get_random_height(&self) -> i32 {
-        self.height
     }
 }
 
-impl LeaveValidator for LargeOakFoliagePlacer {
-    fn is_invalid_for_leaves(
+impl FoliageShape for FancyFoliagePlacer {
+    fn should_skip_location(
         &self,
-        _random: &mut puffkin_util::random::RandomGenerator,
+        _random: &mut RandomGenerator,
         dx: i32,
         _y: i32,
         dz: i32,
         radius: i32,
-        _giant_trunk: bool,
+        _double_trunk: bool,
     ) -> bool {
         square_f32(dx as f32 + 0.5) + square_f32(dz as f32 + 0.5) > (radius * radius) as f32
     }

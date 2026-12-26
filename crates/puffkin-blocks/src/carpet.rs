@@ -1,6 +1,6 @@
 use puffkin_core::block::{
     BlockBehaviour, BonemealArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, OnPlaceArgs,
-    PlayerPlacedArgs, is_exception_for_connection,
+    PlayerPlacedArgs,
 };
 use puffkin_data::block_properties::{
     EastWall, HorizontalFacing, NorthWall, PaleMossCarpetLikeProperties, SouthWall, WestWall,
@@ -23,7 +23,7 @@ impl BlockBehaviour for CarpetBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !can_place_at(args.world, args.position) {
+        if !can_place_at(args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id
@@ -42,7 +42,7 @@ impl BlockBehaviour for MossCarpetBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !can_place_at(args.world, args.position) {
+        if !can_place_at(args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id
@@ -82,13 +82,10 @@ impl PaleMossCarpetBlock {
         pos: &BlockPos,
         direction: BlockDirection,
     ) -> bool {
-        if direction == BlockDirection::Up {
-            return false;
-        }
-        let neighbor_pos = pos.offset(direction.to_offset());
-        let (neighbor_block, neighbor_state) = block_accessor.get_block_and_state(&neighbor_pos);
-        neighbor_state.is_side_solid(direction.opposite())
-            && !is_exception_for_connection(neighbor_block)
+        direction != BlockDirection::Up
+            && block_accessor
+                .get_block_state(&pos.offset(direction.to_offset()))
+                .can_attach_to(direction)
     }
 
     const fn get_side(props: PaleMossCarpetLikeProperties, dir: HorizontalFacing) -> u8 {
@@ -271,11 +268,11 @@ impl BlockBehaviour for PaleMossCarpetBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !Self::can_survive(args.state_id, args.world, args.position) {
+        if !Self::can_survive(args.state_id, args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         let props = PaleMossCarpetLikeProperties::from_state_id(args.state_id);
-        let updated = Self::get_updated_state(props, args.world, args.position, false);
+        let updated = Self::get_updated_state(props, args.level, args.position, false);
         if Self::has_faces(updated) {
             updated.to_state_id(args.block)
         } else {

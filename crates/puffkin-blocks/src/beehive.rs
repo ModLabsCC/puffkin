@@ -232,10 +232,11 @@ impl BlockBehaviour for BeehiveBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if Block::from_state_id(args.neighbor_state_id) == &Block::FIRE
-            && let Some(entity) = args.world.get_block_entity(args.position)
+            && let Some(world) = args.world
+            && let Some(entity) = world.get_block_entity(args.position)
             && let Some(hive) = entity.as_any().downcast_ref::<BeehiveBlockEntity>()
         {
-            hive.empty_all_living_from_hive(args.world, args.state_id, None);
+            hive.empty_all_living_from_hive(world, args.state_id, None);
         }
         args.state_id
     }

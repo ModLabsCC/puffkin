@@ -1,4 +1,4 @@
-use super::JavaBlockPosHashSet;
+use super::java_hash_set::JavaBlockPosHashSet;
 
 use puffkin_util::{
     math::position::BlockPos,
@@ -42,7 +42,7 @@ impl WaterloggedVegetationPatchFeature {
 
         // Waterlogged vegetation should occupy the water block itself rather
         // than sitting above it. We pass the water surface position directly.
-        for &surface_pos in &water_surface {
+        for &surface_pos in water_surface.iter() {
             if self.base.vegetation_chance > 0.0 && random.next_f32() < self.base.vegetation_chance
             {
                 self.place_vegetation(
@@ -87,7 +87,7 @@ impl WaterloggedVegetationPatchFeature {
             .filter(|&pos| !is_exposed(chunk, pos))
             .collect();
 
-        for pos in &water_surface {
+        for pos in water_surface.iter() {
             chunk.set_block_state(&pos.0, puffkin_data::Block::WATER.default_state);
         }
 

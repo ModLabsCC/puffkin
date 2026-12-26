@@ -2,6 +2,8 @@ mod bulk_edit;
 mod end;
 mod entities;
 mod explosion;
+mod generated_area;
+mod generation;
 mod late_peaceful_tests;
 mod loot;
 mod map;

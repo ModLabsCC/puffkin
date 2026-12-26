@@ -1,8 +1,7 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use puffkin_core::block::common::chests::unpack_loot_table;
-use puffkin_core::block::entities::can_unlock;
+use puffkin_core::block::common::chests::{unpack_loot_table, unpack_loot_table_for_menu};
 use puffkin_core::block::{BlockBehaviour, NormalUseArgs, registry::BlockActionResult};
 use puffkin_core::block::{GetComparatorOutputArgs, GetScreenHandlerFactoryArgs, OnPlaceArgs};
 
@@ -17,7 +16,6 @@ use puffkin_inventory::screen_handler::{
     InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler,
 };
 use puffkin_macros::puffkin_block;
-use puffkin_util::GameMode;
 use puffkin_util::text::TextComponent;
 
 struct BarrelScreenFactory {
@@ -91,13 +89,8 @@ impl BlockBehaviour for BarrelBlock {
         args: GetScreenHandlerFactoryArgs<'_>,
     ) -> Option<Box<dyn ScreenHandlerFactory>> {
         let block_entity = args.world.get_block_entity(args.position)?;
-        let unlocked = block_entity
-            .get_lock()
-            .is_none_or(|lock| can_unlock(&lock, args.player.inventory.held_item()));
-        if args.player.gamemode.load() != GameMode::Spectator && unlocked {
-            unpack_loot_table(args.world, block_entity.as_ref(), Some(args.player));
-        }
-        let loot_pending = block_entity.has_loot_table();
+        let loot_pending =
+            unpack_loot_table_for_menu(args.world, block_entity.as_ref(), args.player);
         let inventory = block_entity.get_inventory()?;
         Some(Box::new(BarrelScreenFactory {
             inventory,

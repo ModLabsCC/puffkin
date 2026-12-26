@@ -1,18 +1,21 @@
-use puffkin_data::{BlockDirection, BlockState, Mirror, Rotation, fluid::Fluid};
+use puffkin_data::Rotation;
 use puffkin_util::{
-    math::{position::BlockPos, vector3::Vector3},
+    math::position::BlockPos,
     random::{RandomGenerator, RandomImpl},
 };
 
-use super::set_block_with_entity;
 use crate::generation::{
     proto_chunk::GenerationCache,
-    structure::template::{BlockStateResolver, StructureTemplate, get_template},
+    structure::template::{
+        RegionPlacer, StructurePlaceSettings, StructureProcessor, StructureTemplate, get_template,
+    },
 };
+use crate::world::WorldPortalExt;
 
 /// Places one of several structure templates centred on the origin.
 pub struct TemplateFeature {
     pub templates: Vec<TemplateEntry>,
+    pub processors: Vec<StructureProcessor>,
 }
 
 pub struct TemplateEntry {
@@ -24,6 +27,7 @@ impl TemplateFeature {
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
+        block_registry: &dyn WorldPortalExt,
         random: &mut RandomGenerator,
         origin: BlockPos,
     ) -> bool {
@@ -34,10 +38,29 @@ impl TemplateFeature {
         let Some(template) = get_template(entry.id) else {
             return false;
         };
-        // `StructurePlaceSettings.getRandomPalette` draws even for a single palette.
-        random.next_bounded_i32(template.palettes().len() as i32);
-        place_in_world(chunk, &template, rotation, origin);
-        true
+        self.place_centred(chunk, block_registry, random, &template, rotation, origin)
+    }
+
+    fn place_centred<T: GenerationCache>(
+        &self,
+        chunk: &mut T,
+        block_registry: &dyn WorldPortalExt,
+        random: &mut RandomGenerator,
+        template: &StructureTemplate,
+        rotation: Rotation,
+        origin: BlockPos,
+    ) -> bool {
+        let (x, z) = rotation.rotate_offset(-(template.size.x / 2), -(template.size.z / 2));
+        let pos = origin.add(x, 0, z).0;
+        let mut settings = StructurePlaceSettings::new()
+            .set_rotation(rotation)
+            .set_shares_random(true);
+        settings.processors.clone_from(&self.processors);
+        let mut region = RegionPlacer {
+            chunk,
+            block_registry,
+        };
+        template.place_in_world(&mut region, pos, pos, &settings, random)
     }
 
     fn random_entry(&self, random: &mut RandomGenerator) -> Option<&TemplateEntry> {
@@ -47,99 +70,6 @@ impl TemplateFeature {
             selection -= entry.weight;
             selection < 0
         })
-    }
-}
-
-/// `StructureTemplate.placeInWorld` for templates without entities and block entity data.
-fn place_in_world<T: GenerationCache>(
-    chunk: &mut T,
-    template: &StructureTemplate,
-    rotation: Rotation,
-    origin: BlockPos,
-) {
-    let size = template.size;
-    let world_pos = |pos: Vector3<i32>| {
-        let (x, z) = rotation.rotate_offset(pos.x - size.x / 2, pos.z - size.z / 2);
-        origin.add(x, pos.y, z)
-    };
-
-    let mut dry = Vec::new();
-    let mut locked_fluids = Vec::new();
-    for block in &template.blocks {
-        let Some(state) = BlockStateResolver::resolve(
-            &template.palette[block.state as usize],
-            rotation,
-            Mirror::None,
-        ) else {
-            continue;
-        };
-        let pos = world_pos(block.pos);
-        let had_water_source = is_water_source(chunk, pos);
-        if state.is_liquid() {
-            locked_fluids.push(pos);
-        } else if let Some(waterlogged) = state.set_waterlogged(true) {
-            if had_water_source {
-                set_block_with_entity(chunk, pos, waterlogged);
-                continue;
-            }
-            dry.push((pos, waterlogged));
-        }
-        set_block_with_entity(chunk, pos, state);
-    }
-    fill_from_neighbors(chunk, dry, &locked_fluids);
-
-    // The shape updates at the end make every fluid in and around the template flow.
-    for block in &template.blocks {
-        let pos = world_pos(block.pos);
-        schedule_fluid_tick(chunk, pos);
-        for direction in BlockDirection::all() {
-            let neighbor = block.pos + direction.to_offset();
-            let inside = (0..size.x).contains(&neighbor.x)
-                && (0..size.y).contains(&neighbor.y)
-                && (0..size.z).contains(&neighbor.z);
-            if !inside {
-                schedule_fluid_tick(chunk, world_pos(neighbor));
-            }
-        }
-    }
-}
-
-/// Water around the template flows into its blocks that can hold some.
-fn fill_from_neighbors<T: GenerationCache>(
-    chunk: &mut T,
-    mut dry: Vec<(BlockPos, &'static BlockState)>,
-    locked_fluids: &[BlockPos],
-) {
-    let mut filled = true;
-    while filled {
-        filled = false;
-        dry.retain(|(pos, waterlogged)| {
-            let has_source = BlockDirection::all().into_iter().any(|direction| {
-                let neighbor = pos.offset(direction.to_offset());
-                direction != BlockDirection::Down
-                    && is_water_source(chunk, neighbor)
-                    && !locked_fluids.contains(&neighbor)
-            });
-            if has_source {
-                chunk.set_block_state(&pos.0, waterlogged);
-                filled = true;
-            }
-            !has_source
-        });
-    }
-}
-
-fn is_water_source<T: GenerationCache>(chunk: &T, pos: BlockPos) -> bool {
-    let (fluid, state) = chunk.get_fluid_and_fluid_state(&pos.0);
-    fluid.id == Fluid::WATER.id && state.is_source
-}
-
-fn schedule_fluid_tick<T: GenerationCache>(chunk: &mut T, pos: BlockPos) {
-    let (fluid, _) = chunk.get_fluid_and_fluid_state(&pos.0);
-    if fluid.id != Fluid::EMPTY.id
-        && let Some(target) = chunk.get_chunk_mut(pos.0.x >> 4, pos.0.z >> 4)
-    {
-        target.schedule_fluid_tick(pos.0.x, pos.0.y, pos.0.z, fluid);
     }
 }
 
@@ -192,7 +122,19 @@ mod tests {
             (Rotation::CounterClockwise90, 0, 1),
         ] {
             let mut chunk = filled_chunk(&generator, &Block::TUFF);
-            place_in_world(&mut chunk, &template, rotation, ORIGIN);
+            let feature = TemplateFeature {
+                templates: Vec::new(),
+                processors: Vec::new(),
+            };
+            let mut random = RandomGenerator::Xoroshiro(Xoroshiro::from_seed(0));
+            assert!(feature.place_centred(
+                &mut chunk,
+                &BlockRegistry,
+                &mut random,
+                &template,
+                rotation,
+                ORIGIN,
+            ));
             let block = |y| chunk.get_block_state(&ORIGIN.add(x, y, z).0).to_block_id();
             assert_eq!(block(5), Block::MAGMA_BLOCK.id);
             assert_eq!(block(6), Block::POTENT_SULFUR.id);

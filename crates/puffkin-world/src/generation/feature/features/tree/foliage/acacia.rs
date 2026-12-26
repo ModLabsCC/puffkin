@@ -1,80 +1,43 @@
-use puffkin_util::{math::position::BlockPos, random::RandomGenerator};
+use puffkin_util::random::RandomGenerator;
 
-use super::{FoliagePlacer, LeaveValidator};
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
+use super::{FoliageShape, GrowingTree};
+use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
 pub struct AcaciaFoliagePlacer;
 
 impl AcaciaFoliagePlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+    pub fn create_foliage<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        node: &TreeNode,
+        tree: &mut GrowingTree<'_, T>,
+        attachment: &FoliageAttachment,
         foliage_height: i32,
-        radius: i32,
-        _offset: i32,
-        foliage_provider: &BlockStateProvider,
-    ) -> Vec<BlockPos> {
-        let mut foliage_positions = Vec::new();
-        FoliagePlacer::generate_square(
-            &mut foliage_positions,
-            self,
-            chunk,
-            random,
-            node.center,
-            radius + node.foliage_radius,
-            -1,
-            node.giant_trunk,
-            foliage_provider,
-        );
-        FoliagePlacer::generate_square(
-            &mut foliage_positions,
-            self,
-            chunk,
-            random,
-            node.center,
-            radius - 1,
-            -foliage_height,
-            node.giant_trunk,
-            foliage_provider,
-        );
-        FoliagePlacer::generate_square(
-            &mut foliage_positions,
-            self,
-            chunk,
-            random,
-            node.center,
-            radius + node.foliage_radius - 1,
-            0,
-            node.giant_trunk,
-            foliage_provider,
-        );
-        foliage_positions
-    }
-
-    #[must_use]
-    pub const fn get_random_height() -> i32 {
-        0
+        leaf_radius: i32,
+        offset: i32,
+    ) {
+        let double_trunk = attachment.double_trunk;
+        let pos = attachment.pos.up_height(offset);
+        let radius = leaf_radius + attachment.radius_offset;
+        tree.place_leaves_row(self, pos, radius, -1 - foliage_height, double_trunk);
+        tree.place_leaves_row(self, pos, leaf_radius - 1, -foliage_height, double_trunk);
+        tree.place_leaves_row(self, pos, radius - 1, 0, double_trunk);
     }
 }
 
-impl LeaveValidator for AcaciaFoliagePlacer {
-    fn is_invalid_for_leaves(
+impl FoliageShape for AcaciaFoliagePlacer {
+    fn should_skip_location(
         &self,
-        _random: &mut puffkin_util::random::RandomGenerator,
+        _random: &mut RandomGenerator,
         dx: i32,
         y: i32,
         dz: i32,
         radius: i32,
-        _giant_trunk: bool,
+        _double_trunk: bool,
     ) -> bool {
         if y == 0 {
-            return (dx > 1 || dz > 1) && dx != 0 && dz != 0;
+            (dx > 1 || dz > 1) && dx != 0 && dz != 0
+        } else {
+            dx == radius && dz == radius && radius > 0
         }
-        dx == radius && dz == radius && radius > 0
     }
 }

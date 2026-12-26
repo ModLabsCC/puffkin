@@ -7,6 +7,7 @@ use crate::data_component_impl::{
 use crate::effect::StatusEffect;
 use crate::item::Item;
 use crate::item_stack::ItemStack;
+use crate::potion::Potion;
 use crate::sound::Sound;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
@@ -625,11 +626,12 @@ pub struct PotionContentsImpl {
 impl PotionContentsImpl {
     pub fn read_data(tag: &NbtTag) -> Option<Self> {
         let compound = tag.extract_compound()?;
+        // Puffkin used to save the number of the potion.
         let potion_id = if let Some(id) = compound.get_int("potion") {
             Some(id)
         } else if let Some(name) = compound.get_string("potion") {
             let name = name.strip_prefix("minecraft:").unwrap_or(name);
-            crate::potion::Potion::from_name(name).map(|p| p.id as i32)
+            Potion::from_name(name).map(|p| p.id as i32)
         } else {
             None
         };
@@ -677,8 +679,11 @@ impl PotionContentsImpl {
 impl DataComponentImpl for PotionContentsImpl {
     fn write_data(&self) -> NbtTag {
         let mut compound = NbtCompound::new();
-        if let Some(potion_id) = self.potion_id {
-            compound.put_int("potion", potion_id);
+        if let Some(potion) = self
+            .potion_id
+            .and_then(|id| Potion::from_id(u8::try_from(id).ok()?))
+        {
+            compound.put_string("potion", format!("minecraft:{}", potion.name));
         }
         if let Some(color) = self.custom_color {
             compound.put_int("custom_color", color);
@@ -753,8 +758,23 @@ impl Hash for PotionDurationScaleImpl {
 
 #[cfg(test)]
 mod tests {
-    use super::{DataComponentImpl, PotionDurationScaleImpl};
+    use super::{DataComponentImpl, PotionContentsImpl, PotionDurationScaleImpl};
     use crate::item::Item;
+    use crate::potion::Potion;
+    use puffkin_nbt::compound::NbtCompound;
+
+    #[test]
+    fn potions_are_saved_by_name_and_old_numbers_still_load() {
+        let weakness = i32::from(Potion::WEAKNESS.id);
+        let mut old = NbtCompound::new();
+        old.put_int("potion", weakness);
+        let contents = PotionContentsImpl::read_data(&old.into()).expect("old potion");
+        assert_eq!(contents.potion_id, Some(weakness));
+
+        let mut named = NbtCompound::new();
+        named.put_string("potion", "minecraft:weakness".to_owned());
+        assert_eq!(contents.write_data(), named.into());
+    }
 
     #[test]
     fn potion_duration_scale_round_trips_as_a_float() {

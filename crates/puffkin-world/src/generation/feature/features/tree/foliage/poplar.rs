@@ -1,11 +1,11 @@
+use puffkin_data::{Property, block_properties::Axis};
 use puffkin_util::{
     math::{int_provider::IntProvider, position::BlockPos},
     random::{RandomGenerator, RandomImpl},
 };
 
-use super::FoliagePlacer;
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
+use super::{FoliageShape, GrowingTree};
+use crate::generation::feature::features::tree::{FoliageAttachment, try_with_property};
 use crate::generation::proto_chunk::GenerationCache;
 
 pub struct PoplarFoliagePlacer {
@@ -13,178 +13,128 @@ pub struct PoplarFoliagePlacer {
     pub side_hole_chance: f32,
 }
 
+/// The rows of one tree. They are rhombuses whose small corners all point the same way.
+struct PoplarRows {
+    side_hole_chance: f32,
+    foliage_height: i32,
+    flip_rhombus_shape: bool,
+}
+
 impl PoplarFoliagePlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+    pub fn create_foliage<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        node: &TreeNode,
+        tree: &mut GrowingTree<'_, T>,
+        attachment: &FoliageAttachment,
         foliage_height: i32,
         leaf_radius: i32,
         offset: i32,
-        foliage_provider: &BlockStateProvider,
-    ) -> Vec<BlockPos> {
-        let mut foliage_positions = Vec::new();
-        let pos = node.center.up_height(offset);
-        let current_radius = leaf_radius + node.foliage_radius - 1;
-        let flipped = random.next_bool();
+    ) {
+        let double_trunk = attachment.double_trunk;
+        let pos = attachment.pos.up_height(offset);
+        let radius = leaf_radius + attachment.radius_offset - 1;
+        let rows = PoplarRows {
+            side_hole_chance: self.side_hole_chance,
+            foliage_height,
+            flip_rhombus_shape: tree.random.next_bool(),
+        };
 
-        self.generate_rhombus(
-            &mut foliage_positions,
-            chunk,
-            random,
-            pos,
-            current_radius - 2,
-            foliage_height - 1,
-            node.giant_trunk,
-            foliage_provider,
-            foliage_height,
-            flipped,
-        );
-        self.generate_rhombus(
-            &mut foliage_positions,
-            chunk,
-            random,
-            pos,
-            current_radius - 1,
-            foliage_height - 2,
-            node.giant_trunk,
-            foliage_provider,
-            foliage_height,
-            flipped,
-        );
-        self.generate_rhombus(
-            &mut foliage_positions,
-            chunk,
-            random,
-            pos,
-            current_radius - 1,
-            foliage_height - 3,
-            node.giant_trunk,
-            foliage_provider,
-            foliage_height,
-            flipped,
-        );
+        tree.place_leaves_row(&rows, pos, radius - 2, foliage_height - 1, double_trunk);
+        tree.place_leaves_row(&rows, pos, radius - 1, foliage_height - 2, double_trunk);
+        tree.place_leaves_row(&rows, pos, radius - 1, foliage_height - 3, double_trunk);
         for y in (1..=foliage_height - 4).rev() {
-            self.generate_rhombus(
-                &mut foliage_positions,
-                chunk,
-                random,
-                pos,
-                current_radius,
-                y,
-                node.giant_trunk,
-                foliage_provider,
-                foliage_height,
-                flipped,
-            );
+            tree.place_leaves_row(&rows, pos, radius, y, double_trunk);
         }
-        self.generate_rhombus(
-            &mut foliage_positions,
-            chunk,
-            random,
-            pos,
-            current_radius - 1,
-            0,
-            node.giant_trunk,
-            foliage_provider,
-            foliage_height,
-            flipped,
-        );
-        self.generate_rhombus(
-            &mut foliage_positions,
-            chunk,
-            random,
-            pos,
-            (current_radius - 2).clamp(1, 2),
-            -1,
-            node.giant_trunk,
-            foliage_provider,
-            foliage_height,
-            flipped,
-        );
-        foliage_positions
+        rows.replace_leaves_with_log(tree, pos, radius, foliage_height - 4, double_trunk);
+        tree.place_leaves_row(&rows, pos, radius - 1, 0, double_trunk);
+        tree.place_leaves_row(&rows, pos, (radius - 2).clamp(1, 2), -1, double_trunk);
     }
+}
 
-    pub fn get_random_height(&self, random: &mut RandomGenerator) -> i32 {
-        self.height.get(random)
-    }
-
-    // Not `FoliagePlacer::generate_square`, which folds away the sign of the offsets
-    #[expect(clippy::too_many_arguments)]
-    fn generate_rhombus<T: GenerationCache>(
+impl PoplarRows {
+    fn replace_leaves_with_log<T: GenerationCache>(
         &self,
-        foliage_positions: &mut Vec<BlockPos>,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        center_pos: BlockPos,
+        tree: &mut GrowingTree<'_, T>,
+        origin: BlockPos,
         radius: i32,
         y: i32,
-        giant_trunk: bool,
-        foliage_provider: &BlockStateProvider,
-        foliage_height: i32,
-        flipped: bool,
+        double_trunk: bool,
     ) {
-        let i = i32::from(giant_trunk);
-
-        for x in -radius..=(radius + i) {
-            for z in -radius..=(radius + i) {
-                if self.is_invalid_for_leaves(random, x, y, z, radius, foliage_height, flipped) {
-                    continue;
-                }
-                let pos = BlockPos(center_pos.0.add_raw(x, y, z));
-                if FoliagePlacer::place_foliage_block(chunk, random, pos, foliage_provider) {
-                    foliage_positions.push(pos);
+        let last = radius + i32::from(double_trunk);
+        for dx in -radius..=last {
+            for dz in -radius..=last {
+                let is_branch =
+                    dz == 0 && radius - dx.abs() >= 4 || dx == 0 && radius - dz.abs() >= 4;
+                if self.is_within_rhombus_shape(dx, y, dz, radius, 2) && is_branch {
+                    let axis = if dz == 0 { Axis::X } else { Axis::Z };
+                    Self::try_place_log(tree, origin.add(dx, y, dz), axis);
                 }
             }
         }
     }
 
-    #[expect(clippy::too_many_arguments)]
-    fn is_invalid_for_leaves(
+    fn try_place_log<T: GenerationCache>(tree: &mut GrowingTree<'_, T>, pos: BlockPos, axis: Axis) {
+        let leaves = tree.state(&tree.feature.foliage_provider, pos);
+        if GenerationCache::get_block_state(tree.level, &pos.0) == leaves.id {
+            let log = tree.state(&tree.feature.trunk_provider, pos);
+            tree.set_foliage(pos, try_with_property(log, Property::Axis(axis)));
+        }
+    }
+
+    const fn is_partial_rhombus_shape(&self, y: i32) -> bool {
+        self.foliage_height - 1 == y || self.foliage_height - 2 == y
+    }
+
+    const fn is_within_rhombus_shape(
+        &self,
+        dx: i32,
+        y: i32,
+        dz: i32,
+        radius: i32,
+        additional_side_removal: i32,
+    ) -> bool {
+        let is_small_corner = if self.flip_rhombus_shape {
+            dx > 0 && dz > 0 || dz < 0 && dx < 0
+        } else {
+            dx > 0 && dz < 0 || dz > 0 && dx < 0
+        };
+        let corner_blocks_to_cut = if is_small_corner {
+            radius - 1
+        } else if self.is_partial_rhombus_shape(y) {
+            radius + 1
+        } else {
+            radius
+        };
+        dx.abs() + dz.abs() <= radius * 2 - (corner_blocks_to_cut + additional_side_removal)
+    }
+}
+
+impl FoliageShape for PoplarRows {
+    fn should_skip_location_signed(
         &self,
         random: &mut RandomGenerator,
         dx: i32,
         y: i32,
         dz: i32,
-        current_radius: i32,
-        foliage_height: i32,
-        flipped: bool,
+        radius: i32,
+        double_trunk: bool,
     ) -> bool {
-        // The top two rows are pulled in
-        let partial = foliage_height - 1 == y || foliage_height - 2 == y;
-        let abs_dx = dx.abs();
-        let abs_dz = dz.abs();
-        if partial && (abs_dx == current_radius || abs_dz == current_radius) {
-            return true;
-        }
-
-        let corner = Self::corner_blocks_to_cut(dx, dz, current_radius, partial, flipped);
-        let side_hole = i32::from(random.next_f32() <= self.side_hole_chance);
-        abs_dx + abs_dz > current_radius * 2 - (corner + side_hole)
+        self.should_skip_location(random, dx, y, dz, radius, double_trunk)
     }
 
-    // Two opposite corners are cut back further, giving the canopy its lopsided outline
-    const fn corner_blocks_to_cut(
+    fn should_skip_location(
+        &self,
+        random: &mut RandomGenerator,
         dx: i32,
+        y: i32,
         dz: i32,
-        current_radius: i32,
-        partial: bool,
-        flipped: bool,
-    ) -> i32 {
-        let small_corner = if flipped {
-            dx > 0 && dz > 0 || dz < 0 && dx < 0
-        } else {
-            dx > 0 && dz < 0 || dz > 0 && dx < 0
-        };
-
-        if small_corner {
-            current_radius - 1
-        } else if partial {
-            current_radius + 1
-        } else {
-            current_radius
+        radius: i32,
+        _double_trunk: bool,
+    ) -> bool {
+        let is_edge = dx.abs() == radius || dz.abs() == radius;
+        if self.is_partial_rhombus_shape(y) && is_edge {
+            return true;
         }
+        let additional_side_removal = i32::from(random.next_f32() <= self.side_hole_chance);
+        !self.is_within_rhombus_shape(dx, y, dz, radius, additional_side_removal)
     }
 }

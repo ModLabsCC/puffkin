@@ -9,6 +9,7 @@ pub mod block_box;
 pub mod block_traversal;
 pub mod boundingbox;
 pub mod bounds;
+pub mod chunk_order;
 pub mod euler_angle;
 pub mod experience;
 pub mod float_provider;

@@ -2,7 +2,6 @@
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use puffkin_config::lighting::LightingEngineConfig;
-use puffkin_data::BlockStateId;
 use puffkin_data::dimension::Dimension;
 use puffkin_util::world_seed::Seed;
 use puffkin_world::ProtoChunk;
@@ -25,24 +24,6 @@ impl WorldPortalExt for BlockRegistry {
         _block_pos: &puffkin_util::math::position::BlockPos,
     ) -> bool {
         true
-    }
-
-    fn mirror(
-        &self,
-        block: &puffkin_data::Block,
-        state_id: BlockStateId,
-        mirror: puffkin_data::Mirror,
-    ) -> &'static puffkin_data::BlockState {
-        block.mirror(state_id, mirror)
-    }
-
-    fn rotate(
-        &self,
-        block: &puffkin_data::Block,
-        state_id: BlockStateId,
-        rotation: puffkin_data::Rotation,
-    ) -> &'static puffkin_data::BlockState {
-        block.rotate(state_id, rotation)
     }
 
     fn spawn_mobs_for_chunk_generation(

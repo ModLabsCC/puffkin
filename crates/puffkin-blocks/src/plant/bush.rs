@@ -25,7 +25,7 @@ impl BlockBehaviour for BushBlock {
     ) -> BlockStateId {
         <Self as PlantBlockBase>::get_state_for_neighbor_update(
             self,
-            args.world,
+            args.level,
             args.position,
             args.state_id,
         )

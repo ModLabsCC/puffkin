@@ -32,17 +32,17 @@ impl BlockBehaviour for CoralPlantBlock {
     fn on_state_placed(&self, args: PlacedArgs<'_>) {
         let props = CoralPlantLikeProperties::from_state_id(args.state_id);
         if !props.waterlogged
-            && !scan_for_water(args.world, args.position)
+            && !scan_for_water(args.world.as_ref(), args.position)
             && !is_dead_coral(args.block)
         {
-            try_schedule_die_tick(args.block, args.world, args.position);
+            try_schedule_die_tick(args.block, args.world.as_ref(), args.position);
         }
     }
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
         let current_state = args.world.get_block_state(args.position);
         let mut props = CoralPlantLikeProperties::from_state_id(current_state.id);
         if !props.waterlogged
-            && !scan_for_water(args.world, args.position)
+            && !scan_for_water(args.world.as_ref(), args.position)
             && !is_dead_coral(args.block)
         {
             props.waterlogged = false;
@@ -62,7 +62,7 @@ impl BlockBehaviour for CoralPlantBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if args.direction == BlockDirection::Down {
-            let support_block = args.world.get_block_state(&args.position.down());
+            let support_block = args.level.get_block_state(&args.position.down());
             if !support_block.is_side_solid(BlockDirection::Up) {
                 return BlockStateId::AIR;
             }
@@ -70,9 +70,9 @@ impl BlockBehaviour for CoralPlantBlock {
         let props = CoralPlantLikeProperties::from_state_id(args.state_id);
         if !is_dead_coral(args.block)
             && !props.waterlogged
-            && !scan_for_water(args.world, args.position)
+            && !scan_for_water(args.level, args.position)
         {
-            try_schedule_die_tick(args.block, args.world, args.position);
+            try_schedule_die_tick(args.block, args.level, args.position);
         }
         args.state_id
     }

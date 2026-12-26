@@ -5,25 +5,21 @@ use puffkin_data::{
         WhiteWoolStairsLikeProperties,
     },
 };
-use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
-        },
+use crate::generation::proto_chunk::spawner_nbt;
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
     },
+    template::BlockPlacer,
 };
-
-use crate::world::WorldPortalExt;
 
 pub struct PortalRoomPiece {
     pub piece: StrongholdPiece,
@@ -75,13 +71,12 @@ impl StructurePieceBase for PortalRoomPiece {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let randomizer = StoneBrickRandomizer;
         let box_limit = *chunk_box;
@@ -97,14 +92,14 @@ impl StructurePieceBase for PortalRoomPiece {
             7,
             15,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
         );
 
         // 2. Entrance
-        p.generate_entrance(chunk, &box_limit, EntranceType::Grates, 4, 1, 0);
+        p.generate_entrance(level, &box_limit, EntranceType::Grates, 4, 1, 0);
 
         // 3. Upper Walkways
         inner.fill_outline_random(
@@ -115,7 +110,7 @@ impl StructurePieceBase for PortalRoomPiece {
             6,
             14,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -128,7 +123,7 @@ impl StructurePieceBase for PortalRoomPiece {
             6,
             14,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -141,7 +136,7 @@ impl StructurePieceBase for PortalRoomPiece {
             6,
             2,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -154,7 +149,7 @@ impl StructurePieceBase for PortalRoomPiece {
             6,
             14,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -170,7 +165,7 @@ impl StructurePieceBase for PortalRoomPiece {
             1,
             4,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -183,7 +178,7 @@ impl StructurePieceBase for PortalRoomPiece {
             1,
             4,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -191,8 +186,8 @@ impl StructurePieceBase for PortalRoomPiece {
 
         // Side Lava
         let lava = Block::LAVA.default_state;
-        inner.fill_with_outline(chunk, &box_limit, false, 1, 1, 1, 1, 1, 3, lava, lava);
-        inner.fill_with_outline(chunk, &box_limit, false, 9, 1, 1, 9, 1, 3, lava, lava);
+        inner.fill_with_outline(level, &box_limit, false, 1, 1, 1, 1, 1, 3, lava, lava);
+        inner.fill_with_outline(level, &box_limit, false, 9, 1, 1, 9, 1, 3, lava, lava);
 
         // Center Stone Brick platform
         inner.fill_outline_random(
@@ -203,13 +198,13 @@ impl StructurePieceBase for PortalRoomPiece {
             1,
             12,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
         );
         // Center Lava
-        inner.fill_with_outline(chunk, &box_limit, false, 4, 1, 9, 6, 1, 11, lava, lava);
+        inner.fill_with_outline(level, &box_limit, false, 4, 1, 9, 6, 1, 11, lava, lava);
 
         // 5. Iron Bars
         let mut props = OakFenceLikeProperties::default(&Block::IRON_BARS);
@@ -228,13 +223,13 @@ impl StructurePieceBase for PortalRoomPiece {
 
         // Bars along Z axis (North/South) at X=0 and X=10
         for j in (3..14).step_by(2) {
-            inner.fill_with_outline(chunk, &box_limit, false, 0, 3, j, 0, 4, j, bar_ns, bar_ns);
-            inner.fill_with_outline(chunk, &box_limit, false, 10, 3, j, 10, 4, j, bar_ns, bar_ns);
+            inner.fill_with_outline(level, &box_limit, false, 0, 3, j, 0, 4, j, bar_ns, bar_ns);
+            inner.fill_with_outline(level, &box_limit, false, 10, 3, j, 10, 4, j, bar_ns, bar_ns);
         }
 
         // Bars along X axis (West/East) at Z=15
         for j in (2..9).step_by(2) {
-            inner.fill_with_outline(chunk, &box_limit, false, j, 3, 15, j, 4, 15, bar_we, bar_we);
+            inner.fill_with_outline(level, &box_limit, false, j, 3, 15, j, 4, 15, bar_we, bar_we);
         }
 
         // 6. Stairs Platform (Stone Brick backing)
@@ -246,7 +241,7 @@ impl StructurePieceBase for PortalRoomPiece {
             1,
             7,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -259,7 +254,7 @@ impl StructurePieceBase for PortalRoomPiece {
             2,
             7,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -272,7 +267,7 @@ impl StructurePieceBase for PortalRoomPiece {
             3,
             7,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -284,9 +279,9 @@ impl StructurePieceBase for PortalRoomPiece {
         let stairs_n = BlockState::from_id(props.to_state_id(&Block::STONE_BRICK_STAIRS));
 
         for k in 4..=6 {
-            inner.add_block(chunk, stairs_n, k, 1, 4, &box_limit);
-            inner.add_block(chunk, stairs_n, k, 2, 5, &box_limit);
-            inner.add_block(chunk, stairs_n, k, 3, 6, &box_limit);
+            inner.add_block(level, stairs_n, k, 1, 4, &box_limit);
+            inner.add_block(level, stairs_n, k, 2, 5, &box_limit);
+            inner.add_block(level, stairs_n, k, 3, 6, &box_limit);
         }
 
         // 7. End Portal Frames
@@ -312,29 +307,29 @@ impl StructurePieceBase for PortalRoomPiece {
         };
 
         // North Row
-        inner.add_block(chunk, with_eye(f_north, eyes[0]), 4, 3, 8, &box_limit);
-        inner.add_block(chunk, with_eye(f_north, eyes[1]), 5, 3, 8, &box_limit);
-        inner.add_block(chunk, with_eye(f_north, eyes[2]), 6, 3, 8, &box_limit);
+        inner.add_block(level, with_eye(f_north, eyes[0]), 4, 3, 8, &box_limit);
+        inner.add_block(level, with_eye(f_north, eyes[1]), 5, 3, 8, &box_limit);
+        inner.add_block(level, with_eye(f_north, eyes[2]), 6, 3, 8, &box_limit);
 
         // South Row
-        inner.add_block(chunk, with_eye(f_south, eyes[3]), 4, 3, 12, &box_limit);
-        inner.add_block(chunk, with_eye(f_south, eyes[4]), 5, 3, 12, &box_limit);
-        inner.add_block(chunk, with_eye(f_south, eyes[5]), 6, 3, 12, &box_limit);
+        inner.add_block(level, with_eye(f_south, eyes[3]), 4, 3, 12, &box_limit);
+        inner.add_block(level, with_eye(f_south, eyes[4]), 5, 3, 12, &box_limit);
+        inner.add_block(level, with_eye(f_south, eyes[5]), 6, 3, 12, &box_limit);
 
         // East Row
-        inner.add_block(chunk, with_eye(f_east, eyes[6]), 3, 3, 9, &box_limit);
-        inner.add_block(chunk, with_eye(f_east, eyes[7]), 3, 3, 10, &box_limit);
-        inner.add_block(chunk, with_eye(f_east, eyes[8]), 3, 3, 11, &box_limit);
+        inner.add_block(level, with_eye(f_east, eyes[6]), 3, 3, 9, &box_limit);
+        inner.add_block(level, with_eye(f_east, eyes[7]), 3, 3, 10, &box_limit);
+        inner.add_block(level, with_eye(f_east, eyes[8]), 3, 3, 11, &box_limit);
 
         // West Row
-        inner.add_block(chunk, with_eye(f_west, eyes[9]), 7, 3, 9, &box_limit);
-        inner.add_block(chunk, with_eye(f_west, eyes[10]), 7, 3, 10, &box_limit);
-        inner.add_block(chunk, with_eye(f_west, eyes[11]), 7, 3, 11, &box_limit);
+        inner.add_block(level, with_eye(f_west, eyes[9]), 7, 3, 9, &box_limit);
+        inner.add_block(level, with_eye(f_west, eyes[10]), 7, 3, 10, &box_limit);
+        inner.add_block(level, with_eye(f_west, eyes[11]), 7, 3, 11, &box_limit);
 
         // Fill Portal Liquid
         if all_eyes {
             let portal = Block::END_PORTAL.default_state;
-            inner.fill_with_outline(chunk, &box_limit, false, 4, 3, 9, 6, 3, 11, portal, portal);
+            inner.fill_with_outline(level, &box_limit, false, 4, 3, 9, 6, 3, 11, portal, portal);
         }
 
         // 8. Spawner (Silverfish)
@@ -343,20 +338,8 @@ impl StructurePieceBase for PortalRoomPiece {
             if box_limit.contains_pos(&pos) {
                 self.spawner_placed = true;
                 let spawner = Block::SPAWNER.default_state;
-                inner.add_block(chunk, spawner, 5, 3, 6, &box_limit);
-                let mut entity_nbt = NbtCompound::new();
-                entity_nbt.put_string("id", "minecraft:mob_spawner".to_string());
-                entity_nbt.put_int("x", pos.x);
-                entity_nbt.put_int("y", pos.y);
-                entity_nbt.put_int("z", pos.z);
-
-                let mut spawn_entry = NbtCompound::new();
-                let mut entity_nbt_inner = NbtCompound::new();
-                entity_nbt_inner.put_string("id", "minecraft:silverfish".to_string());
-                spawn_entry.put_compound("entity", entity_nbt_inner);
-                entity_nbt.put_compound("SpawnData", spawn_entry);
-
-                chunk.add_block_entity(entity_nbt);
+                inner.add_block(level, spawner, 5, 3, 6, &box_limit);
+                level.add_block_entity(spawner_nbt(&pos, "minecraft:silverfish"));
             }
         }
     }

@@ -23,17 +23,21 @@ enum Step {
 }
 
 /// A rule tree flattened into steps, without the branches of biomes that are not around the
-/// chunk. The full tree holds hundreds of rules, mostly for other biomes.
+/// chunk. The full tree holds hundreds of rules, mostly for other biomes. Without `biomes` it
+/// keeps them all.
 pub struct ChunkMaterialRules(Vec<Step>);
 
 impl ChunkMaterialRules {
-    pub(crate) fn new(rule: &'static MaterialRule, biomes: &SurfaceBiomeNeighborhood) -> Self {
+    pub(crate) fn new(
+        rule: &'static MaterialRule,
+        biomes: Option<&SurfaceBiomeNeighborhood>,
+    ) -> Self {
         let mut rules = Self(Vec::new());
         rules.push(rule, biomes);
         rules
     }
 
-    fn push(&mut self, rule: &'static MaterialRule, biomes: &SurfaceBiomeNeighborhood) {
+    fn push(&mut self, rule: &'static MaterialRule, biomes: Option<&SurfaceBiomeNeighborhood>) {
         match rule {
             MaterialRule::Sequence(sequence) => {
                 for rule in sequence.sequence {
@@ -41,12 +45,14 @@ impl ChunkMaterialRules {
                 }
             }
             MaterialRule::Condition(condition) => {
-                if let MaterialCondition::Biome(biome) = &condition.if_true {
+                if let MaterialCondition::Biome(biome) = &condition.if_true
+                    && let Some(biomes) = biomes
+                {
                     if !biome.biome_is.iter().any(|b| biomes.contains_biome(b.id)) {
                         return;
                     }
                     if biomes.single_biome().is_some() {
-                        self.push(condition.then_run, biomes);
+                        self.push(condition.then_run, Some(biomes));
                         return;
                     }
                 }

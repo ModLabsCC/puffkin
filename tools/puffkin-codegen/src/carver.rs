@@ -234,9 +234,7 @@ fn value_to_int_provider(v: &Value) -> TokenStream {
                 let inner = v["inner"].as_i64().unwrap_or(1) as i32;
                 quote! { IntProvider::Object(NormalIntProvider::VeryBiasedToBottom(VeryBiasedToBottomIntProvider::new(#min, #max, #inner))) }
             }
-            _ => {
-                quote! { IntProvider::Constant(0) }
-            }
+            other => panic!("unknown int provider: {other}"),
         }
     }
 }
@@ -270,9 +268,7 @@ pub(crate) fn value_to_float_provider(v: &Value) -> TokenStream {
                 let max = v["max"].as_f64().unwrap_or(0.0) as f32;
                 quote! { FloatProvider::Object(NormalFloatProvider::ClampedNormal(ClampedNormalFloatProvider::new(#mean, #deviation, #min, #max))) }
             }
-            _ => {
-                quote! { FloatProvider::Constant(0.0) }
-            }
+            other => panic!("unknown float provider: {other}"),
         }
     }
 }
@@ -307,15 +303,7 @@ fn value_to_height_provider(v: &Value) -> TokenStream {
                 })
             }
         }
-        _ => {
-            let zero = value_to_y_offset(&Value::Null);
-            quote! {
-                HeightProvider::Uniform(UniformHeightProvider {
-                    min_inclusive: #zero,
-                    max_inclusive: #zero,
-                })
-            }
-        }
+        other => panic!("unknown height provider: {other}"),
     }
 }
 

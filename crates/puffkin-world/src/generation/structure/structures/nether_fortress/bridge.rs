@@ -1,20 +1,17 @@
 use puffkin_data::{Block, block_properties::OakFenceLikeProperties};
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
-    world::WorldPortalExt,
+    template::BlockPlacer,
 };
 
 /// Straight exterior bridge segment (5 × 10 × 19).
@@ -58,13 +55,12 @@ impl StructurePieceBase for BridgePiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
@@ -72,19 +68,19 @@ impl StructurePieceBase for BridgePiece {
         let nb = Block::NETHER_BRICKS.default_state;
         let air = Block::AIR.default_state;
 
-        p.fill_with_outline(chunk, &bb, false, 0, 3, 0, 4, 4, 18, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 1, 5, 0, 3, 7, 18, air, air);
-        p.fill_with_outline(chunk, &bb, false, 0, 5, 0, 0, 5, 18, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 4, 5, 0, 4, 5, 18, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 4, 2, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 13, 4, 2, 18, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 0, 0, 4, 1, 3, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 0, 15, 4, 1, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 3, 0, 4, 4, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 1, 5, 0, 3, 7, 18, air, air);
+        p.fill_with_outline(level, &bb, false, 0, 5, 0, 0, 5, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 4, 5, 0, 4, 5, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 4, 2, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 13, 4, 2, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 0, 0, 4, 1, 3, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 0, 15, 4, 1, 18, nb, nb);
 
         for i in 0..=4i32 {
             for j in 0..=2i32 {
-                p.fill_downwards(chunk, nb, i, -1, j, &bb);
-                p.fill_downwards(chunk, nb, i, -1, 18 - j, &bb);
+                p.fill_downwards(level, nb, i, -1, j, &bb);
+                p.fill_downwards(level, nb, i, -1, 18 - j, &bb);
             }
         }
 
@@ -108,21 +104,21 @@ impl StructurePieceBase for BridgePiece {
         let fence_west =
             puffkin_data::BlockState::from_id(props.to_state_id(&Block::NETHER_BRICK_FENCE));
 
-        p.fill_with_outline(chunk, &bb, false, 0, 1, 1, 0, 4, 1, fence_east, fence_east);
-        p.fill_with_outline(chunk, &bb, false, 0, 3, 4, 0, 4, 4, fence_east, fence_east);
+        p.fill_with_outline(level, &bb, false, 0, 1, 1, 0, 4, 1, fence_east, fence_east);
+        p.fill_with_outline(level, &bb, false, 0, 3, 4, 0, 4, 4, fence_east, fence_east);
         p.fill_with_outline(
-            chunk, &bb, false, 0, 3, 14, 0, 4, 14, fence_east, fence_east,
+            level, &bb, false, 0, 3, 14, 0, 4, 14, fence_east, fence_east,
         );
         p.fill_with_outline(
-            chunk, &bb, false, 0, 1, 17, 0, 4, 17, fence_east, fence_east,
+            level, &bb, false, 0, 1, 17, 0, 4, 17, fence_east, fence_east,
         );
-        p.fill_with_outline(chunk, &bb, false, 4, 1, 1, 4, 4, 1, fence_west, fence_west);
-        p.fill_with_outline(chunk, &bb, false, 4, 3, 4, 4, 4, 4, fence_west, fence_west);
+        p.fill_with_outline(level, &bb, false, 4, 1, 1, 4, 4, 1, fence_west, fence_west);
+        p.fill_with_outline(level, &bb, false, 4, 3, 4, 4, 4, 4, fence_west, fence_west);
         p.fill_with_outline(
-            chunk, &bb, false, 4, 3, 14, 4, 4, 14, fence_west, fence_west,
+            level, &bb, false, 4, 3, 14, 4, 4, 14, fence_west, fence_west,
         );
         p.fill_with_outline(
-            chunk, &bb, false, 4, 1, 17, 4, 4, 17, fence_west, fence_west,
+            level, &bb, false, 4, 1, 17, 4, 4, 17, fence_west, fence_west,
         );
     }
 }

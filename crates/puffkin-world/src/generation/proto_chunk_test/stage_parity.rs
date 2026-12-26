@@ -289,24 +289,6 @@ impl crate::world::WorldPortalExt for TestBlockRegistry {
         true
     }
 
-    fn mirror(
-        &self,
-        block: &puffkin_data::Block,
-        state_id: puffkin_data::BlockStateId,
-        mirror: puffkin_data::Mirror,
-    ) -> &'static puffkin_data::BlockState {
-        block.mirror(state_id, mirror)
-    }
-
-    fn rotate(
-        &self,
-        block: &puffkin_data::Block,
-        state_id: puffkin_data::BlockStateId,
-        rotation: puffkin_data::Rotation,
-    ) -> &'static puffkin_data::BlockState {
-        block.rotate(state_id, rotation)
-    }
-
     fn spawn_mobs_for_chunk_generation(
         &self,
         _cache: &mut dyn crate::generation::proto_chunk::GenerationCache,
@@ -675,7 +657,7 @@ fn verify_stage_parity(seed: u64, stage_dumps: &[ChunkStageDump]) {
 
         // Stage 2: Surface
         let center_surface_biomes = surface_biomes(&world_gen, cx, cz);
-        center.step_to_surface(generator, &center_surface_biomes);
+        center.step_to_surface(generator, &center_surface_biomes, false);
         if let Some(expected) = chunk_dump.stages.get("minecraft:surface") {
             let (actual_hash, actual_sections) = compute_chunk_stage_hashes(center);
             assert_stage_hashes("surface", cx, cz, &actual_hash, &actual_sections, expected);
@@ -700,7 +682,7 @@ fn verify_stage_parity(seed: u64, stage_dumps: &[ChunkStageDump]) {
             }
             nchunk.step_to_noise(generator);
             let n_surface_biomes = surface_biomes(&world_gen, nx, nz);
-            nchunk.step_to_surface(generator, &n_surface_biomes);
+            nchunk.step_to_surface(generator, &n_surface_biomes, false);
             nchunk.step_to_carvers(generator);
         }
 
@@ -824,6 +806,7 @@ fn sculk_patch_ancient_city_spreads_into_neighboring_chunks() {
             },
             jigsaw_placement::LiquidSettings,
         },
+        template::RegionPlacer,
     };
     use puffkin_data::{
         Block, Mirror, Rotation, block_properties::SculkShriekerLikeProperties,
@@ -860,7 +843,14 @@ fn sculk_patch_ancient_city_spreads_into_neighboring_chunks() {
             projection: JigsawProjection::Rigid,
         }));
         let mut random = RandomGenerator::Legacy(LegacyRand::from_seed(2));
-        collector.generate_in_chunk(&mut grid, &TestBlockRegistry, &mut random, 42);
+        collector.place_in_chunk(
+            &mut RegionPlacer {
+                chunk: &mut grid,
+                block_registry: &TestBlockRegistry,
+            },
+            &mut random,
+            &BlockBox::new(0, -63, 0, 15, 319, 15),
+        );
         let at = |x, z| grid.get_block_state(&BlockPos::new(x, 0, origin_z + z).0);
         // Java 26.4 places both overlay children and a sensor from the spreader.
         assert_eq!(at(0, 0), Block::SCULK_CATALYST.default_state.id);

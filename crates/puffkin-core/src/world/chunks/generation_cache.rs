@@ -9,14 +9,15 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
     HeightMap,
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
+    random::RandomGenerator,
 };
 use puffkin_world::{
     ProtoChunk,
-    chunk::ChunkHeightmapType,
     generation::{
         blender::blending_data::BlendingData, height_limit::HeightLimitView,
         proto_chunk::GenerationCache,
     },
+    tick::TickPriority,
     world::{BlockAccessor, BlockFlags},
 };
 use rustc_hash::FxHashMap;
@@ -24,25 +25,35 @@ use rustc_hash::FxHashMap;
 use crate::block::entities::block_entity_from_nbt;
 use crate::world::World;
 
+/// Lets features and structures of the world generation build in a running world. Their changes
+/// are collected, and `apply` makes them.
 pub struct WorldGenerationCache {
     world: Arc<World>,
     center: ProtoChunk,
     pending: Vec<(BlockPos, BlockStateId)>,
     overlay: FxHashMap<BlockPos, BlockStateId>,
-    block_entities: Vec<NbtCompound>,
+    /// The highest changed y of each changed column.
+    changed_columns: FxHashMap<Vector2<i32>, i32>,
+    block_entities: FxHashMap<BlockPos, NbtCompound>,
+    block_ticks: Vec<(BlockPos, &'static Block, i32, TickPriority)>,
+    fluid_ticks: Vec<(BlockPos, &'static Fluid, i32)>,
 }
 
 impl WorldGenerationCache {
     #[must_use]
     pub fn new(world: Arc<World>, pos: &BlockPos) -> Self {
         let generator = world.level.world_gen.load();
-        let center = ProtoChunk::new(pos.0.x >> 4, pos.0.z >> 4, &generator);
+        let mut center = ProtoChunk::new(pos.0.x >> 4, pos.0.z >> 4, &generator);
+        center.level_random = RandomGenerator::Shared(world.random().clone());
         Self {
             world,
             center,
             pending: Vec::new(),
             overlay: FxHashMap::default(),
-            block_entities: Vec::new(),
+            changed_columns: FxHashMap::default(),
+            block_entities: FxHashMap::default(),
+            block_ticks: Vec::new(),
+            fluid_ticks: Vec::new(),
         }
     }
 
@@ -53,41 +64,41 @@ impl WorldGenerationCache {
             .unwrap_or_else(|| self.world.get_block_state_id(pos))
     }
 
-    fn heightmap(&self, heightmap: ChunkHeightmapType, x: i32, z: i32) -> i32 {
-        let min_y = self.world.dimension.min_y;
-        self.world
-            .level
-            .loaded_chunks
-            .get(&Vector2::new(x >> 4, z >> 4))
-            .map_or(min_y, |chunk| {
-                chunk
-                    .heightmap
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .get(heightmap, x & 15, z & 15, min_y)
-                    + 1
-            })
-    }
-
     pub fn apply(self) {
-        self.apply_while(|| true);
+        self.apply_with(BlockFlags::NOTIFY_ALL);
     }
 
-    pub(in crate::world) fn apply_while(self, current: impl Fn() -> bool) {
+    pub fn apply_with(self, flags: BlockFlags) {
+        self.apply_while(flags, || true);
+    }
+
+    pub(in crate::world) fn apply_while(mut self, flags: BlockFlags, current: impl Fn() -> bool) {
         for (pos, state_id) in self.pending {
             if !current() {
                 return;
             }
-            self.world
-                .set_block_state(&pos, state_id, BlockFlags::NOTIFY_ALL);
+            self.world.set_block_state(&pos, state_id, flags);
         }
-        for nbt in self.block_entities {
-            if !current() {
-                return;
-            }
-            if let Some(block_entity) = block_entity_from_nbt(&nbt) {
+        if !current() {
+            return;
+        }
+        for nbt in self.block_entities.values() {
+            if let Some(block_entity) = block_entity_from_nbt(nbt) {
                 self.world.add_block_entity(block_entity);
             }
+        }
+        for (pos, block, delay, priority) in self.block_ticks {
+            self.world.schedule_block_tick(block, pos, delay, priority);
+        }
+        for (pos, fluid, delay) in self.fluid_ticks {
+            self.world
+                .schedule_fluid_tick(fluid, pos, delay, TickPriority::Normal);
+        }
+        for nbt in self.center.take_pending_structure_entities() {
+            self.world.spawn_structure_entity(nbt, None, true);
+        }
+        for (nbt, finalize) in self.center.take_pending_template_entities() {
+            self.world.spawn_structure_entity(nbt, None, finalize);
         }
     }
 }
@@ -159,44 +170,73 @@ impl GenerationCache for WorldGenerationCache {
 
     fn set_block_state(&mut self, pos: &Vector3<i32>, block_state: &BlockState) {
         let position = BlockPos(*pos);
+        if self.read(&position).to_block_id() != block_state.id.to_block_id() {
+            self.block_entities.remove(&position);
+        }
         self.overlay.insert(position, block_state.id);
         self.pending.push((position, block_state.id));
+        self.changed_columns
+            .entry(Vector2::new(pos.x, pos.z))
+            .and_modify(|highest| *highest = pos.y.max(*highest))
+            .or_insert(pos.y);
     }
 
     fn add_block_entity(&mut self, pos: &Vector3<i32>, mut nbt: NbtCompound) {
         nbt.put_int("x", pos.x);
         nbt.put_int("y", pos.y);
         nbt.put_int("z", pos.z);
-        self.block_entities.push(nbt);
+        self.block_entities.insert(BlockPos(*pos), nbt);
+    }
+
+    fn schedule_block_tick(
+        &mut self,
+        pos: BlockPos,
+        block: &'static Block,
+        delay: i32,
+        priority: TickPriority,
+    ) {
+        self.block_ticks.push((pos, block, delay, priority));
+    }
+
+    fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: &'static Fluid, delay: i32) {
+        self.fluid_ticks.push((pos, fluid, delay));
+    }
+
+    fn is_block_tick_scheduled(&self, pos: BlockPos, block: &Block) -> bool {
+        self.world.is_block_tick_scheduled(&pos, block)
+            || (self.block_ticks.iter()).any(|tick| tick.0 == pos && tick.1 == block)
     }
 
     fn top_motion_blocking_block_height_exclusive(&self, x: i32, z: i32) -> i32 {
-        self.heightmap(ChunkHeightmapType::MotionBlocking, x, z)
+        self.get_top_y(&HeightMap::MotionBlocking, x, z)
     }
 
     fn top_motion_blocking_block_no_leaves_height_exclusive(&self, x: i32, z: i32) -> i32 {
-        self.heightmap(ChunkHeightmapType::MotionBlockingNoLeaves, x, z)
+        self.get_top_y(&HeightMap::MotionBlockingNoLeaves, x, z)
     }
 
     fn get_top_y(&self, heightmap: &HeightMap, x: i32, z: i32) -> i32 {
-        match heightmap {
-            HeightMap::WorldSurfaceWg
-            | HeightMap::WorldSurface
-            | HeightMap::OceanFloorWg
-            | HeightMap::OceanFloor => self.top_block_height_exclusive(x, z),
-            HeightMap::MotionBlocking => self.top_motion_blocking_block_height_exclusive(x, z),
-            HeightMap::MotionBlockingNoLeaves => {
-                self.top_motion_blocking_block_no_leaves_height_exclusive(x, z)
-            }
-        }
+        let min_y = self.world.dimension.min_y;
+        let before = self.world.get_height(*heightmap, x, z).unwrap_or(min_y);
+        let Some(highest) = self.changed_columns.get(&Vector2::new(x, z)) else {
+            return before;
+        };
+        let counts = |y: &i32| {
+            let state = self.read(&BlockPos::new(x, *y, z)).to_state();
+            ProtoChunk::counts_for_heightmap(*heightmap, state, state.id.to_block_id())
+        };
+        (min_y..before.max(highest + 1))
+            .rev()
+            .find(counts)
+            .map_or(min_y, |y| y + 1)
     }
 
     fn top_block_height_exclusive(&self, x: i32, z: i32) -> i32 {
-        self.heightmap(ChunkHeightmapType::WorldSurface, x, z)
+        self.get_top_y(&HeightMap::WorldSurface, x, z)
     }
 
     fn ocean_floor_height_exclusive(&self, x: i32, z: i32) -> i32 {
-        self.heightmap(ChunkHeightmapType::WorldSurface, x, z)
+        self.get_top_y(&HeightMap::OceanFloor, x, z)
     }
 
     fn is_air(&self, local_pos: &Vector3<i32>) -> bool {

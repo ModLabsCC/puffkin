@@ -1,8 +1,7 @@
+use super::Carver;
 use super::CarverOutput;
-use super::{Carver, overworld_carve_state, place_carved_block};
 use puffkin_data::carver::{CarverAdditionalConfig, CarverConfig, HeightProvider};
 use puffkin_util::math::vector2::Vector2;
-use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::{RandomGenerator, RandomImpl};
 use std::f32::consts::PI;
 
@@ -224,45 +223,6 @@ impl CaveCarver {
     fn should_skip(xd: f64, yd: f64, zd: f64, floor_level: f64) -> bool {
         yd <= floor_level || xd * xd + yd * yd + zd * zd >= 1.0
     }
-
-    pub fn carve_block(
-        run: &mut super::CarveRun,
-        _config: &CarverConfig,
-        x: i32,
-        y: i32,
-        z: i32,
-        has_grass: &mut bool,
-    ) -> bool {
-        let current_state = run.chunk.get_block_state(&Vector3::new(x, y, z));
-        if current_state == puffkin_data::Block::BEDROCK.default_state.id {
-            return false;
-        }
-        let block = puffkin_data::Block::from_state_id(current_state);
-
-        if block.id == puffkin_data::Block::GRASS_BLOCK.id
-            || block.id == puffkin_data::Block::MYCELIUM.id
-        {
-            *has_grass = true;
-        }
-
-        let Some((state, should_schedule_fluid_update)) = overworld_carve_state(run, x, y, z)
-        else {
-            return false;
-        };
-
-        let overworld = run.ctx.carver_aquifer.is_some();
-
-        place_carved_block(
-            run,
-            Vector3::new(x, y, z),
-            state,
-            should_schedule_fluid_update,
-            *has_grass,
-            overworld,
-        );
-
-        true
-    }
 }
 
 pub fn get_height(p: &HeightProvider, random: &mut RandomGenerator, min_y: i8, height: u16) -> i32 {
@@ -311,9 +271,6 @@ pub fn get_height(p: &HeightProvider, random: &mut RandomGenerator, min_y: i8, h
 mod tests {
     use super::*;
     use puffkin_data::carver::CAVE;
-    use puffkin_data::{Block, BlockStateId, dimension::Dimension};
-
-    type Run<'a, 'b> = super::super::CarveRun<'a, 'b>;
 
     #[test]
     fn cave_carve() {
@@ -336,91 +293,5 @@ mod tests {
         );
 
         assert!(!mask.is_empty());
-    }
-
-    #[test]
-    fn carves_at_world_y() {
-        super::super::with_carve_run(Dimension::OVERWORLD, |run| {
-            let expected = super::super::overworld_carve_state(run, 5, 20, 6)
-                .expect("test position should carve")
-                .0
-                .id;
-            assert_world_y(run, 5, 20, 6, expected);
-            assert_world_y(run, 7, -58, 8, Block::LAVA.default_state.id);
-        });
-    }
-
-    #[test]
-    fn uses_aquifer_state() {
-        super::super::with_carve_run(Dimension::OVERWORLD, |run| {
-            let (x, y, z, expected_state) =
-                find_aquifer_carve_state(run, |state, _| state.id != Block::AIR.default_state.id)
-                    .expect("expected non-air aquifer carve state in test chunk");
-            carve_at(run, x, y, z, Block::WATER.default_state, expected_state.id);
-            assert_ne!(expected_state.id, Block::AIR.default_state.id);
-
-            let (x, y, z, expected_state) =
-                find_aquifer_carve_state(run, |state, schedule| state.is_liquid() && schedule)
-                    .expect("expected scheduled aquifer fluid in test chunk");
-            let old_tick_count = run.chunk.fluid_ticks.len();
-
-            carve_at(run, x, y, z, Block::STONE.default_state, expected_state.id);
-            assert_eq!(run.chunk.fluid_ticks.len(), old_tick_count + 1);
-            let pos = run.chunk.fluid_ticks.last().unwrap().position.0;
-            assert_eq!((pos.x, pos.y, pos.z), (x, y, z));
-        });
-    }
-
-    fn assert_world_y(run: &mut Run, x: i32, y: i32, z: i32, expected: BlockStateId) {
-        let old_wrong_y = y - run.chunk.bottom_y() as i32;
-        let stone = Block::STONE.default_state;
-
-        run.chunk.set_block_state(x, y, z, stone);
-        run.chunk.set_block_state(x, old_wrong_y, z, stone);
-        carve_at(run, x, y, z, stone, expected);
-        assert_eq!(block_id(run, x, old_wrong_y, z), stone.id);
-    }
-
-    fn carve_at(
-        run: &mut Run,
-        x: i32,
-        y: i32,
-        z: i32,
-        initial_state: &'static puffkin_data::BlockState,
-        expected: BlockStateId,
-    ) {
-        let mut has_grass = false;
-
-        run.chunk.set_block_state(x, y, z, initial_state);
-        let carved = CaveCarver::carve_block(run, &CAVE, x, y, z, &mut has_grass);
-        assert!(carved);
-        assert_eq!(block_id(run, x, y, z), expected);
-    }
-
-    fn block_id(run: &Run, x: i32, y: i32, z: i32) -> BlockStateId {
-        run.chunk.get_block_state(&Vector3::new(x, y, z))
-    }
-
-    fn find_aquifer_carve_state(
-        run: &mut Run,
-        predicate: impl Fn(&'static puffkin_data::BlockState, bool) -> bool,
-    ) -> Option<(i32, i32, i32, &'static puffkin_data::BlockState)> {
-        for y in -64..=63 {
-            for x in 0..16 {
-                for z in 0..16 {
-                    let Some((state, should_schedule)) =
-                        super::super::overworld_carve_state(run, x, y, z)
-                    else {
-                        continue;
-                    };
-
-                    if predicate(state, should_schedule) {
-                        return Some((x, y, z, state));
-                    }
-                }
-            }
-        }
-
-        None
     }
 }

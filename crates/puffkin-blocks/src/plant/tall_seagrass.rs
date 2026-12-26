@@ -5,10 +5,7 @@ use puffkin_data::{
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::{
-    tick::TickPriority,
-    world::{BlockAccessor, BlockFlags},
-};
+use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 use crate::plant::{PlantBlockBase, seagrass::supports_seagrass};
 use puffkin_core::block::{
@@ -86,7 +83,7 @@ impl BlockBehaviour for TallSeaGrassBlock {
         if args.direction.to_axis() == Axis::Y
             && (props.half == DoubleBlockHalf::Lower) == (args.direction == BlockDirection::Up)
         {
-            let neighbor_block = args.world.get_block(args.neighbor_position);
+            let neighbor_block = args.level.get_block(args.neighbor_position);
             if neighbor_block != &Block::TALL_SEAGRASS
                 || TallSeagrassLikeProperties::from_state_id(args.neighbor_state_id).half
                     == props.half
@@ -97,20 +94,19 @@ impl BlockBehaviour for TallSeaGrassBlock {
 
         if props.half == DoubleBlockHalf::Lower
             && args.direction == BlockDirection::Down
-            && !Self::can_survive(args.world, args.position, args.state_id)
+            && !Self::can_survive(args.level, args.position, args.state_id)
         {
             return Block::AIR.default_state.id;
         }
 
-        if !Self::can_survive(args.world, args.position, args.state_id) {
+        if !Self::can_survive(args.level, args.position, args.state_id) {
             return Block::AIR.default_state.id;
         }
 
-        args.world.schedule_fluid_tick(
+        args.level.schedule_fluid_tick(
             &Fluid::WATER,
             *args.position,
-            puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-            TickPriority::Normal,
+            Fluid::WATER.flow.tick_delay.into(),
         );
         args.state_id
     }

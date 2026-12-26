@@ -66,31 +66,27 @@ impl BlockBehaviour for RedstoneWireBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if args.direction == BlockDirection::Down {
-            let (below_block, below_state) = args.world.get_block_and_state(args.neighbor_position);
-            if !can_survive_on(
-                args.world.as_ref(),
-                args.neighbor_position,
-                below_block,
-                below_state,
-            ) {
+            let (below_block, below_state) = args.level.get_block_and_state(args.neighbor_position);
+            if !can_survive_on(args.level, args.neighbor_position, below_block, below_state) {
                 return Block::AIR.default_state.id;
             }
             return args.state_id;
         }
+        // Generated wires already have their connections.
+        let Some(world) = args.world else {
+            return args.state_id;
+        };
 
         let wire = RedstoneWireProperties::from_state_id(args.state_id);
 
         if args.direction == BlockDirection::Up {
-            let new_wire = get_connection_state(args.world, wire, args.position);
+            let new_wire = get_connection_state(world, wire, args.position);
             return new_wire.to_state_id(args.block);
         }
 
-        let can_connect_up = !args
-            .world
-            .get_block_state(&args.position.up())
-            .is_solid_block();
+        let can_connect_up = !world.get_block_state(&args.position.up()).is_solid_block();
         let side_connection =
-            get_connecting_side(args.world, args.position, args.direction, can_connect_up);
+            get_connecting_side(world, args.position, args.direction, can_connect_up);
 
         let Some(horizontal) = args.direction.to_horizontal_facing() else {
             return args.state_id;
@@ -106,7 +102,7 @@ impl BlockBehaviour for RedstoneWireBlock {
         } else {
             let mut cross = make_cross(wire.power);
             set_side_connection(&mut cross, horizontal, side_connection);
-            let new_wire = get_connection_state(args.world, cross, args.position);
+            let new_wire = get_connection_state(world, cross, args.position);
             new_wire.to_state_id(args.block)
         }
     }

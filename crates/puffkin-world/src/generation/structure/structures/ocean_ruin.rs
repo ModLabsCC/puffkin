@@ -1,25 +1,26 @@
 use std::sync::Arc;
 
 use puffkin_data::{
-    Block, BlockState, Mirror, Rotation,
-    block_properties::{ChestLikeProperties, HorizontalFacing},
+    Block, BlockStateId, Mirror, Rotation, block_properties::ChestLikeProperties, fluid::Fluid,
+    tag::Taggable,
 };
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
     HeightMap,
-    math::{block_box::BlockBox, position::BlockPos, vector3::Vector3},
-    random::{RandomGenerator, RandomImpl, hash_block_pos, legacy_rand::LegacyRand},
+    math::{block_box::BlockBox, int_provider::IntProvider, vector3::Vector3},
+    random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructureGenerator, StructureGeneratorContext, StructurePiece, StructurePieceBase,
-            StructurePiecesCollector, StructurePosition, WorldPortalExt,
-        },
-        template::{BlockStateResolver, StructurePlaceSettings, StructureTemplate, get_template},
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructureGenerator, StructureGeneratorContext, StructurePiecesCollector, StructurePosition,
+    },
+    template::{
+        BlockPlacer, StructurePlaceSettings, StructureProcessor, StructureTemplate, TemplatePiece,
+        TemplateStructurePiece,
+        processor::{BlockEntityModifier, ProcessorRule, RuleTest},
+        set_block_entity_loot_table,
     },
 };
 
@@ -108,6 +109,7 @@ impl StructureGenerator for OceanRuinGenerator {
         let start_z = context.chunk_z << 4;
         let position = Vector3::new(start_x, 90, start_z);
 
+        let start_pos = context.on_top_of_chunk_center(HeightMap::OceanFloorWg);
         let rotation_idx = context.random.next_bounded_i32(4) as u8;
         let rotation = Rotation::from_index(rotation_idx);
 
@@ -119,11 +121,11 @@ impl StructureGenerator for OceanRuinGenerator {
             &mut context.random,
             self.is_warm,
             0.3,
-            0.7,
+            0.9,
         );
 
         Some(StructurePosition {
-            start_pos: BlockPos::new(start_x + 8, 64, start_z + 8),
+            start_pos,
             collector: Arc::new(collector.into()),
         })
     }
@@ -281,21 +283,24 @@ fn add_piece(
     is_large: bool,
     base_integrity: f32,
 ) {
+    let mut add = |template_name, integrity| {
+        if let Some(piece) = OceanRuinPiece::new(
+            template_name,
+            position,
+            rotation,
+            integrity,
+            is_warm,
+            is_large,
+        ) {
+            collector.add_piece(Box::new(piece));
+        }
+    };
     if is_warm {
         let pool = if is_large { BIG_WARM_RUINS } else { WARM_RUINS };
-        let template_idx = random.next_bounded_i32(pool.len() as i32) as usize;
-        let template_name = pool[template_idx];
-        if let Some(template) = get_template(template_name) {
-            collector.add_piece(Box::new(OceanRuinPiece::new(
-                template,
-                template_name.to_string(),
-                position,
-                rotation,
-                base_integrity,
-                is_warm,
-                is_large,
-            )));
-        }
+        add(
+            pool[random.next_bounded_i32(pool.len() as i32) as usize],
+            base_integrity,
+        );
     } else {
         let (bricks, cracked, mossy) = if is_large {
             (BIG_RUINS_BRICK, BIG_RUINS_CRACKED, BIG_RUINS_MOSSY)
@@ -303,93 +308,57 @@ fn add_piece(
             (RUINS_BRICK, RUINS_CRACKED, RUINS_MOSSY)
         };
         let idx = random.next_bounded_i32(bricks.len() as i32) as usize;
-        if let Some(template) = get_template(bricks[idx]) {
-            collector.add_piece(Box::new(OceanRuinPiece::new(
-                template,
-                bricks[idx].to_string(),
-                position,
-                rotation,
-                base_integrity,
-                is_warm,
-                is_large,
-            )));
-        }
-        if let Some(template) = get_template(cracked[idx]) {
-            collector.add_piece(Box::new(OceanRuinPiece::new(
-                template,
-                cracked[idx].to_string(),
-                position,
-                rotation,
-                0.7,
-                is_warm,
-                is_large,
-            )));
-        }
-        if let Some(template) = get_template(mossy[idx]) {
-            collector.add_piece(Box::new(OceanRuinPiece::new(
-                template,
-                mossy[idx].to_string(),
-                position,
-                rotation,
-                0.5,
-                is_warm,
-                is_large,
-            )));
-        }
+        add(bricks[idx], base_integrity);
+        add(cracked[idx], 0.7);
+        add(mossy[idx], 0.5);
     }
 }
 
 pub struct OceanRuinPiece {
-    pub piece: StructurePiece,
-    pub template: Arc<StructureTemplate>,
-    pub template_name: String,
-    pub template_position: Vector3<i32>,
-    pub rotation: Rotation,
-    pub integrity: f32,
-    pub is_warm: bool,
-    pub is_large: bool,
+    template: TemplatePiece,
+    is_large: bool,
 }
 
 impl OceanRuinPiece {
     #[must_use]
     pub fn new(
-        template: Arc<StructureTemplate>,
-        template_name: String,
+        template_name: &str,
         position: Vector3<i32>,
         rotation: Rotation,
         integrity: f32,
         is_warm: bool,
         is_large: bool,
-    ) -> Self {
-        let place_settings = StructurePlaceSettings::new()
+    ) -> Option<Self> {
+        let settings = StructurePlaceSettings::new()
             .set_rotation(rotation)
-            .set_mirror(Mirror::None);
-        let bounding_box = template.get_bounding_box(&place_settings, position);
-        Self {
-            piece: StructurePiece::new(StructurePieceType::OceanTemple, bounding_box, 0),
-            template,
+            .add_processor(StructureProcessor::BlockRot {
+                integrity,
+                rottable_blocks: None,
+            })
+            .add_processor(StructureProcessor::ignore_structure_blocks_and_air())
+            .add_processor(suspicious_block_processor(is_warm));
+        let template = TemplatePiece::new(
+            StructurePieceType::OceanTemple,
             template_name,
-            template_position: position,
-            rotation,
-            integrity,
-            is_warm,
-            is_large,
-        }
+            settings,
+            position,
+        )?;
+        Some(Self { template, is_large })
     }
 
-    fn calculate_height(pos: Vector3<i32>, corner: Vector3<i32>, chunk: &ProtoChunk) -> i32 {
-        let mut new_y = pos.y;
+    /// Vanilla `getHeight`: most of a ruin has to stand on the ground.
+    fn sink_to_floor(pos: Vector3<i32>, corner: Vector3<i32>, level: &dyn BlockPlacer) -> i32 {
+        let top_y = pos.y - 1;
         let mut min_y = 512;
-        let top_y = new_y - 1;
         let mut area = 0;
-        let min_x = pos.x.min(corner.x);
-        let max_x = pos.x.max(corner.x);
-        let min_z = pos.z.min(corner.z);
-        let max_z = pos.z.max(corner.z);
-
-        for x in min_x..=max_x {
-            for z in min_z..=max_z {
-                let floor_y = chunk.get_top_y(&HeightMap::OceanFloorWg, x, z) - 1;
+        for z in pos.z.min(corner.z)..=pos.z.max(corner.z) {
+            for x in pos.x.min(corner.x)..=pos.x.max(corner.x) {
+                let mut floor_y = top_y;
+                while floor_y > level.min_y() + 1
+                    && is_above_floor(level.get_block_state(&Vector3::new(x, floor_y, z)))
+                {
+                    floor_y -= 1;
+                }
                 min_y = min_y.min(floor_y);
                 if floor_y < top_y - 2 {
                     area += 1;
@@ -399,285 +368,128 @@ impl OceanRuinPiece {
 
         let width = (pos.x - corner.x).abs();
         if top_y - min_y > 2 && area > width - 2 {
-            new_y = min_y + 1;
+            min_y + 1
+        } else {
+            pos.y
         }
-
-        new_y
     }
 }
 
-impl StructurePieceBase for OceanRuinPiece {
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
+fn is_above_floor(state: BlockStateId) -> bool {
+    state.to_state().is_air()
+        || state
+            .to_block()
+            .has_tag(&puffkin_data::tag::Block::MINECRAFT_ICE)
+        || is_water(state)
+}
+
+fn is_water(state: BlockStateId) -> bool {
+    Fluid::fluid_state_of(state)
+        .0
+        .has_tag(&puffkin_data::tag::Fluid::MINECRAFT_WATER)
+}
+
+/// Vanilla `OceanRuinPieces.archyRuleProcessor`.
+fn suspicious_block_processor(is_warm: bool) -> StructureProcessor {
+    const LIMIT: i32 = 5;
+    let (candidate, replacement, loot_table) = if is_warm {
+        (
+            Block::SAND,
+            Block::SUSPICIOUS_SAND,
+            "minecraft:archaeology/ocean_ruin_warm",
+        )
+    } else {
+        (
+            Block::GRAVEL,
+            Block::SUSPICIOUS_GRAVEL,
+            "minecraft:archaeology/ocean_ruin_cold",
+        )
+    };
+    let mut rule = ProcessorRule::new(
+        RuleTest::BlockMatch(candidate.id),
+        replacement.default_state,
+    );
+    rule.block_entity_modifier = Some(BlockEntityModifier::AppendLoot {
+        loot_table: loot_table.to_string(),
+    });
+    StructureProcessor::Capped {
+        limit: IntProvider::Constant(LIMIT),
+        delegate: Box::new(StructureProcessor::Rule(vec![rule])),
+    }
+}
+
+impl TemplateStructurePiece for OceanRuinPiece {
+    fn template_piece(&self) -> &TemplatePiece {
+        &self.template
     }
 
-    fn get_structure_piece(&self) -> &StructurePiece {
-        &self.piece
+    fn template_piece_mut(&mut self) -> &mut TemplatePiece {
+        &mut self.template
     }
 
-    fn get_structure_piece_mut(&mut self) -> &mut StructurePiece {
-        &mut self.piece
-    }
-
-    fn translate(&mut self, x: i32, y: i32, z: i32) {
-        self.piece.translate(x, y, z);
-        self.template_position += Vector3::new(x, y, z);
-    }
-
-    #[allow(clippy::too_many_lines)]
-    fn place(
+    fn handle_data_marker(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        marker: &str,
+        pos: Vector3<i32>,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
-        chunk_box: &BlockBox,
     ) {
-        let height = chunk.get_top_y(
-            &HeightMap::OceanFloorWg,
-            self.template_position.x,
-            self.template_position.z,
-        );
-        let mut pos = Vector3::new(self.template_position.x, height, self.template_position.z);
-        let size = self.template.size;
-        let corner = StructureTemplate::transform_block_pos(
-            Vector3::new(size.x - 1, 0, size.z - 1),
-            Mirror::None,
-            self.rotation,
-            Vector3::new(0, 0, 0),
-        ) + pos;
-
-        pos.y = Self::calculate_height(pos, corner, chunk);
-        self.template_position = pos;
-        let place_settings = StructurePlaceSettings::new()
-            .set_rotation(self.rotation)
-            .set_mirror(Mirror::None);
-        self.piece.bounding_box = self
-            .template
-            .get_bounding_box(&place_settings, self.template_position);
-        let box_limit = self.piece.bounding_box;
-
-        let mut suspicious_count = 0;
-
-        for block in &self.template.blocks {
-            let palette_entry = &self.template.palette[block.state as usize];
-
-            if palette_entry.name == "minecraft:structure_void"
-                || palette_entry.name == "structure_void"
-            {
-                continue;
+        match marker {
+            "chest" => {
+                let mut chest = ChestLikeProperties::default(&Block::CHEST);
+                chest.waterlogged = is_water(level.get_block_state(&pos));
+                level.set_block_state(&pos, chest.to_state_id(&Block::CHEST).to_state());
+                let loot_table = if self.is_large {
+                    "minecraft:chests/underwater_ruin_big"
+                } else {
+                    "minecraft:chests/underwater_ruin_small"
+                };
+                set_block_entity_loot_table(level, random, pos, loot_table);
             }
-
-            let rel_pos = StructureTemplate::transform_block_pos(
-                block.pos,
-                Mirror::None,
-                self.rotation,
-                Vector3::new(0, 0, 0),
-            );
-            let world_pos = self.template_position + rel_pos;
-
-            if !box_limit.contains_pos(&world_pos) || !chunk_box.contains_pos(&world_pos) {
-                continue;
-            }
-
-            if palette_entry.name == "minecraft:structure_block" {
-                if let Some(nbt) = &block.nbt {
-                    let mode = nbt.get_string("mode").unwrap_or("");
-                    if mode == "DATA" {
-                        let metadata = nbt.get_string("metadata").unwrap_or("");
-                        if metadata == "chest" {
-                            let is_water =
-                                chunk.get_block_state(&world_pos).to_block_id() == Block::WATER.id;
-                            let mut props = ChestLikeProperties::default(&Block::CHEST);
-                            props.facing = HorizontalFacing::North;
-                            props.waterlogged = is_water;
-                            let chest_state = BlockState::from_id(props.to_state_id(&Block::CHEST));
-                            chunk.set_block_state(
-                                world_pos.x,
-                                world_pos.y,
-                                world_pos.z,
-                                chest_state,
-                            );
-
-                            let mut chest_nbt = NbtCompound::new();
-                            chest_nbt.put_string("id", "minecraft:chest".to_string());
-                            chest_nbt.put_int("x", world_pos.x);
-                            chest_nbt.put_int("y", world_pos.y);
-                            chest_nbt.put_int("z", world_pos.z);
-                            let loot_table = if self.is_large {
-                                "minecraft:chests/underwater_ruin_big"
-                            } else {
-                                "minecraft:chests/underwater_ruin_small"
-                            };
-                            chest_nbt.put_string("LootTable", loot_table.to_string());
-                            let mut rng = LegacyRand::from_seed(hash_block_pos(
-                                world_pos.x,
-                                world_pos.y,
-                                world_pos.z,
-                            )
-                                as u64);
-                            chest_nbt.put_long("LootTableSeed", rng.next_i64());
-                            chunk.add_block_entity(chest_nbt);
-                        } else if metadata == "drowned" {
-                            let mut entity_nbt = NbtCompound::new();
-                            entity_nbt.put_string("id", "minecraft:drowned".to_string());
-                            entity_nbt.put_list(
-                                "Pos",
-                                vec![
-                                    (f64::from(world_pos.x) + 0.5).into(),
-                                    f64::from(world_pos.y).into(),
-                                    (f64::from(world_pos.z) + 0.5).into(),
-                                ],
-                            );
-                            entity_nbt.put_bool("PersistenceRequired", true);
-                            chunk.add_structure_entity(entity_nbt);
-
-                            let replacement = if world_pos.y > chunk.get_sea_level() {
-                                Block::AIR.default_state
-                            } else {
-                                Block::WATER.default_state
-                            };
-                            chunk.set_block_state(
-                                world_pos.x,
-                                world_pos.y,
-                                world_pos.z,
-                                replacement,
-                            );
-                        }
-                    }
-                }
-                continue;
-            }
-
-            if self.integrity < 0.999 && random.next_f32() > self.integrity {
-                continue;
-            }
-
-            if palette_entry.name == "minecraft:air" || palette_entry.name == "air" {
-                continue;
-            }
-
-            if self.is_warm
-                && palette_entry.name == "minecraft:sand"
-                && suspicious_count < 5
-                && random.next_f32() < 0.45
-            {
-                suspicious_count += 1;
-                chunk.set_block_state(
-                    world_pos.x,
-                    world_pos.y,
-                    world_pos.z,
-                    Block::SUSPICIOUS_SAND.default_state,
+            "drowned" => {
+                let mut drowned = NbtCompound::new();
+                drowned.put_string("id", "minecraft:drowned".to_string());
+                let center = pos.to_f64() + Vector3::new(0.5, 0.0, 0.5);
+                drowned.put_list(
+                    "Pos",
+                    vec![center.x.into(), center.y.into(), center.z.into()],
                 );
-
-                let mut nbt = NbtCompound::new();
-                nbt.put_string("id", "minecraft:brushable_block".to_string());
-                nbt.put_int("x", world_pos.x);
-                nbt.put_int("y", world_pos.y);
-                nbt.put_int("z", world_pos.z);
-                nbt.put_string(
-                    "LootTable",
-                    "minecraft:archaeology/ocean_ruin_warm".to_string(),
-                );
-                let mut rng =
-                    LegacyRand::from_seed(
-                        hash_block_pos(world_pos.x, world_pos.y, world_pos.z) as u64
-                    );
-                nbt.put_long("LootTableSeed", rng.next_i64());
-                chunk.add_block_entity(nbt);
-                continue;
-            } else if !self.is_warm
-                && palette_entry.name == "minecraft:gravel"
-                && suspicious_count < 5
-                && random.next_f32() < 0.45
-            {
-                suspicious_count += 1;
-                chunk.set_block_state(
-                    world_pos.x,
-                    world_pos.y,
-                    world_pos.z,
-                    Block::SUSPICIOUS_GRAVEL.default_state,
-                );
-
-                let mut nbt = NbtCompound::new();
-                nbt.put_string("id", "minecraft:brushable_block".to_string());
-                nbt.put_int("x", world_pos.x);
-                nbt.put_int("y", world_pos.y);
-                nbt.put_int("z", world_pos.z);
-                nbt.put_string(
-                    "LootTable",
-                    "minecraft:archaeology/ocean_ruin_cold".to_string(),
-                );
-                let mut rng =
-                    LegacyRand::from_seed(
-                        hash_block_pos(world_pos.x, world_pos.y, world_pos.z) as u64
-                    );
-                nbt.put_long("LootTableSeed", rng.next_i64());
-                chunk.add_block_entity(nbt);
-                continue;
+                drowned.put_bool("PersistenceRequired", true);
+                level.add_entity(drowned, true);
+                let replacement = if pos.y > level.sea_level() {
+                    Block::AIR
+                } else {
+                    Block::WATER
+                };
+                level.set_block_state(&pos, replacement.default_state);
             }
-
-            let Some(mut state) =
-                BlockStateResolver::resolve(palette_entry, self.rotation, Mirror::None)
-            else {
-                continue;
-            };
-
-            if chunk.get_block_state(&world_pos).to_block_id() == Block::WATER.id {
-                let mut modified_entry = palette_entry.clone();
-                if let Some(waterlogged) =
-                    modified_entry.properties.iter_mut().find_map(|p| match p {
-                        puffkin_data::Property::Waterlogged(w) => Some(w),
-                        _ => None,
-                    })
-                {
-                    *waterlogged = true;
-                    if let Some(waterlogged_state) =
-                        BlockStateResolver::resolve(&modified_entry, self.rotation, Mirror::None)
-                    {
-                        state = waterlogged_state;
-                    }
-                }
-            }
-
-            chunk.set_block_state(world_pos.x, world_pos.y, world_pos.z, state);
-
-            let final_block = Block::from_id(state.id.to_block_id());
-            let block_entity_id =
-                crate::generation::structure::template::get_block_entity_id(final_block.name);
-            if block.nbt.is_some() || block_entity_id.is_some() {
-                let fallback_id = block_entity_id.unwrap_or(final_block.name);
-                let mut placed_nbt = NbtCompound::new();
-
-                placed_nbt.put_string("id", fallback_id.to_string());
-                placed_nbt.put_int("x", world_pos.x);
-                placed_nbt.put_int("y", world_pos.y);
-                placed_nbt.put_int("z", world_pos.z);
-
-                if let Some(template_nbt) = &block.nbt {
-                    for (key, value) in &template_nbt.child_tags {
-                        if key.as_ref() != "x"
-                            && key.as_ref() != "y"
-                            && key.as_ref() != "z"
-                            && key.as_ref() != "id"
-                        {
-                            placed_nbt.child_tags.insert(key.clone(), value.clone());
-                        }
-                    }
-                }
-
-                if placed_nbt.get_string("LootTable").is_some()
-                    && placed_nbt.get_long("LootTableSeed").is_none()
-                {
-                    let mut rng =
-                        LegacyRand::from_seed(
-                            hash_block_pos(world_pos.x, world_pos.y, world_pos.z) as u64,
-                        );
-                    placed_nbt.put_long("LootTableSeed", rng.next_i64());
-                }
-
-                chunk.add_block_entity(placed_nbt);
-            }
+            _ => {}
         }
+    }
+
+    fn post_process(
+        &mut self,
+        level: &mut dyn BlockPlacer,
+        random: &mut RandomGenerator,
+        chunk_box: &BlockBox,
+        reference_pos: Vector3<i32>,
+    ) {
+        let TemplatePiece {
+            template,
+            place_settings,
+            template_position,
+            ..
+        } = &mut self.template;
+        template_position.y = level.get_height(
+            HeightMap::OceanFloorWg,
+            template_position.x,
+            template_position.z,
+        );
+        let corner = StructureTemplate::calculate_relative_position(
+            place_settings,
+            Vector3::new(template.size.x - 1, 0, template.size.z - 1),
+        ) + *template_position;
+        template_position.y = Self::sink_to_floor(*template_position, corner, level);
+        self.place_template(level, random, chunk_box, reference_pos);
     }
 }

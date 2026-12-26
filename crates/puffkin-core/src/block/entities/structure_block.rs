@@ -4,19 +4,19 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use puffkin_data::block_properties::{StructureBlockLikeProperties, StructureblockMode};
-use puffkin_data::{Block, BlockDirection, BlockStateId, Mirror, Rotation};
+use puffkin_data::{Block, BlockStateId, Mirror, Rotation};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::nbt_compress::write_gzip_compound_tag_to_bytes;
 use puffkin_util::math::block_box::BlockBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
-use puffkin_util::math::vector3::{Axis, Vector3};
+use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::{RandomGenerator, RandomImpl, hash_block_pos, legacy_rand::LegacyRand};
+use puffkin_world::generation::block_shape::BlockShape;
 use puffkin_world::generation::structure::template::{
     BlockStateResolver, Palette, PaletteEntry, StructureBlockInfo, StructureTemplate, global_cache,
 };
 use puffkin_world::world::BlockFlags;
-use rustc_hash::FxHashSet;
 
 use crate::world::World;
 
@@ -519,19 +519,19 @@ pub fn place_structure_template_in_world(
 /// Vanilla `StructureTemplate.updateShapeAtEdge`: the blocks at the edge of a placed structure and
 /// their neighbours outside of it adapt to each other.
 fn update_shape_at_edge(world: &Arc<World>, placed: &[BlockPos], flags: BlockFlags) {
-    let (Some(min), Some(max)) = (
-        placed.iter().copied().reduce(BlockPos::min),
-        placed.iter().copied().reduce(BlockPos::max),
-    ) else {
+    let Some(mut shape) = BlockShape::around(placed.iter()) else {
         return;
     };
-    let filled: FxHashSet<BlockPos> = placed.iter().copied().collect();
-    let update_face = |pos: BlockPos, direction: BlockDirection| {
+    for pos in placed {
+        shape.fill(*pos);
+    }
+    shape.for_all_faces(|pos, direction| {
         let neighbor_pos = pos.offset(direction.to_offset());
         let state_id = world.get_block_state_id(&pos);
         let neighbor_state_id = world.get_block_state_id(&neighbor_pos);
         let new_state_id = world.block_registry.get_state_for_neighbor_update(
-            world,
+            world.as_ref(),
+            Some(world),
             Block::from_state_id(state_id),
             state_id,
             &pos,
@@ -543,7 +543,8 @@ fn update_shape_at_edge(world: &Arc<World>, placed: &[BlockPos], flags: BlockFla
             world.set_block_state(&pos, new_state_id, flags);
         }
         let new_neighbor_state_id = world.block_registry.get_state_for_neighbor_update(
-            world,
+            world.as_ref(),
+            Some(world),
             Block::from_state_id(neighbor_state_id),
             neighbor_state_id,
             &neighbor_pos,
@@ -554,51 +555,7 @@ fn update_shape_at_edge(world: &Arc<World>, placed: &[BlockPos], flags: BlockFla
         if new_neighbor_state_id != neighbor_state_id {
             world.set_block_state(&neighbor_pos, new_neighbor_state_id, flags);
         }
-    };
-
-    // The order of `DiscreteVoxelShape.forAllFaces`.
-    for (first, second, along, negative, positive) in [
-        (
-            Axis::X,
-            Axis::Y,
-            Axis::Z,
-            BlockDirection::North,
-            BlockDirection::South,
-        ),
-        (
-            Axis::Z,
-            Axis::X,
-            Axis::Y,
-            BlockDirection::Down,
-            BlockDirection::Up,
-        ),
-        (
-            Axis::Y,
-            Axis::Z,
-            Axis::X,
-            BlockDirection::West,
-            BlockDirection::East,
-        ),
-    ] {
-        for a in min.0.get_axis(first)..=max.0.get_axis(first) {
-            for b in min.0.get_axis(second)..=max.0.get_axis(second) {
-                let mut previous = None;
-                for c in min.0.get_axis(along)..=max.0.get_axis(along) + 1 {
-                    let mut pos = Vector3::default();
-                    pos.set_axis(first, a);
-                    pos.set_axis(second, b);
-                    pos.set_axis(along, c);
-                    let current = Some(BlockPos(pos)).filter(|pos| filled.contains(pos));
-                    match (previous, current) {
-                        (None, Some(pos)) => update_face(pos, negative),
-                        (Some(pos), None) => update_face(pos, positive),
-                        _ => {}
-                    }
-                    previous = current;
-                }
-            }
-        }
-    }
+    });
 }
 
 /// Computes `(offset, size)` from matching corner positions using vanilla `StructureBlockEntity.detectSize` rules.

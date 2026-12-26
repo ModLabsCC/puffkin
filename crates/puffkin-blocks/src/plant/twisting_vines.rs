@@ -105,15 +105,15 @@ impl BlockBehaviour for TwistingVinesBlock {
     ) -> BlockStateId {
         if args.block == &Block::TWISTING_VINES {
             if args.direction == BlockDirection::Down {
-                if <Self as PlantBlockBase>::can_place_at(self, args.world, args.position) {
-                    let above_block = args.world.get_block(&args.position.up());
+                if <Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
+                    let above_block = args.level.get_block(&args.position.up());
                     if above_block == &Block::TWISTING_VINES
                         || above_block == &Block::TWISTING_VINES_PLANT
                     {
                         return Block::TWISTING_VINES_PLANT.default_state.id;
                     }
                 } else {
-                    args.world.schedule_block_tick(
+                    args.level.schedule_block_tick(
                         args.block,
                         *args.position,
                         1,
@@ -122,7 +122,7 @@ impl BlockBehaviour for TwistingVinesBlock {
                 }
             }
             if args.direction == BlockDirection::Up {
-                let neighbor_block = args.world.get_block(args.neighbor_position);
+                let neighbor_block = args.level.get_block(args.neighbor_position);
                 if neighbor_block == &Block::TWISTING_VINES
                     || neighbor_block == &Block::TWISTING_VINES_PLANT
                 {
@@ -131,18 +131,18 @@ impl BlockBehaviour for TwistingVinesBlock {
             }
         } else {
             if args.direction == BlockDirection::Down
-                && !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position)
+                && !<Self as PlantBlockBase>::can_place_at(self, args.level, args.position)
             {
-                args.world
+                args.level
                     .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
             }
             if args.direction == BlockDirection::Up {
-                let neighbor_block = args.world.get_block(args.neighbor_position);
+                let neighbor_block = args.level.get_block(args.neighbor_position);
                 if neighbor_block != &Block::TWISTING_VINES
                     && neighbor_block != &Block::TWISTING_VINES_PLANT
                 {
                     let mut props = TwistingVinesProperties::default(&Block::TWISTING_VINES);
-                    props.age = args.world.random().next_bounded_i32(25) as u8;
+                    props.age = args.level.next_bounded_i32(25) as u8;
                     return props.to_state_id(&Block::TWISTING_VINES);
                 }
             }

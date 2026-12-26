@@ -19,7 +19,6 @@ use puffkin_core::{
         OnScheduledTickArgs, PlacedArgs,
     },
     entity::r#type::from_type,
-    world::World,
 };
 
 const MIN_TADPOLES_SPAWN: i32 = 2;
@@ -33,36 +32,21 @@ pub struct FrogspawnBlock;
 
 impl FrogspawnBlock {
     #[must_use]
-    pub fn may_place_on_world(world: &World, pos: &BlockPos) -> bool {
-        let below_pos = pos.down();
-        let (below_fluid, below_fluid_state) = world.get_fluid_and_fluid_state(&below_pos);
-        let below_block = world.get_block(&below_pos);
-        let above_fluid = world.get_fluid(pos);
+    pub fn may_place_on(world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
+        let below = world.get_block_state_id(&pos.down());
+        let (below_fluid, below_fluid_state) = Fluid::fluid_state_of(below);
         ((below_fluid.has_tag(&tag::Fluid::MINECRAFT_SUPPORTS_FROGSPAWN)
             && below_fluid_state.is_source)
-            || below_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_FROGSPAWN))
-            && *above_fluid == Fluid::EMPTY
-    }
-
-    #[must_use]
-    pub fn may_place_on_accessor(accessor: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let below_pos = pos.down();
-        let (below_block, below_state) = accessor.get_block_and_state(&below_pos);
-        let (here_block, _) = accessor.get_block_and_state(pos);
-        let is_water_source_below =
-            below_block == &Block::WATER && below_state.id == Block::WATER.default_state.id;
-        (is_water_source_below || below_block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_FROGSPAWN))
-            && here_block != &Block::WATER
-            && here_block != &Block::LAVA
+            || below
+                .to_block()
+                .has_tag(&tag::Block::MINECRAFT_SUPPORTS_FROGSPAWN))
+            && *Fluid::of_block_state(world.get_block_state_id(pos)) == Fluid::EMPTY
     }
 }
 
 impl BlockBehaviour for FrogspawnBlock {
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
-        args.world.map_or_else(
-            || Self::may_place_on_accessor(args.block_accessor, args.position),
-            |world| Self::may_place_on_world(world, args.position),
-        )
+        Self::may_place_on(args.block_accessor, args.position)
     }
 
     fn placed(&self, args: PlacedArgs<'_>) {
@@ -81,14 +65,14 @@ impl BlockBehaviour for FrogspawnBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !Self::may_place_on_world(args.world, args.position) {
+        if !Self::may_place_on(args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id
     }
 
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
-        if !Self::may_place_on_world(args.world, args.position) {
+        if !Self::may_place_on(args.world.as_ref(), args.position) {
             args.world
                 .break_block(args.position, None, BlockFlags::SKIP_DROPS);
             return;

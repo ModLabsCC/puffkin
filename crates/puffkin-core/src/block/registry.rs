@@ -19,7 +19,7 @@ use puffkin_inventory::screen_handler::ScreenHandlerFactory;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_world::world::{BlockAccessor, BlockFlags};
+use puffkin_world::world::{BlockAccessor, BlockFlags, ShapeUpdateLevel};
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
@@ -662,7 +662,8 @@ impl BlockRegistry {
     #[expect(clippy::too_many_arguments)]
     pub fn get_state_for_neighbor_update(
         &self,
-        world: &Arc<World>,
+        level: &dyn ShapeUpdateLevel,
+        world: Option<&Arc<World>>,
         block: &Block,
         state_id: BlockStateId,
         position: &BlockPos,
@@ -670,10 +671,11 @@ impl BlockRegistry {
         neighbor_location: &BlockPos,
         neighbor_state_id: BlockStateId,
     ) -> BlockStateId {
-        update_fluid_shape(world, position, state_id, neighbor_state_id);
+        update_fluid_shape(level, world, position, state_id, neighbor_state_id);
         let puffkin_block = self.get_puffkin_block(block.id);
         if let Some(puffkin_block) = puffkin_block {
             return puffkin_block.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
+                level,
                 world,
                 block,
                 state_id,

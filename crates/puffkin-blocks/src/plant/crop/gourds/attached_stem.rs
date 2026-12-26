@@ -66,7 +66,7 @@ impl BlockBehaviour for AttachedStemBlock {
             props.age = 7;
             return props.to_state_id(Self::get_stem(args.block));
         }
-        if !Self::can_survive(args.block, args.world, args.position) {
+        if !Self::can_survive(args.block, args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id

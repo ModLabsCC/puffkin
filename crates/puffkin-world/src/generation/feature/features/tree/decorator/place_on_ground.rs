@@ -1,12 +1,12 @@
-use super::TreeDecorator;
-use crate::generation::proto_chunk::GenerationCache;
-use crate::{generation::block_state_provider::BlockStateProvider, world::WorldPortalExt};
 use puffkin_data::Block;
 use puffkin_util::{
     HeightMap,
     math::{block_box::BlockBox, position::BlockPos},
-    random::{RandomGenerator, RandomImpl},
+    random::RandomImpl,
 };
+
+use super::DecoratorContext;
+use crate::generation::{block_state_provider::BlockStateProvider, proto_chunk::GenerationCache};
 
 pub struct PlaceOnGroundTreeDecorator {
     pub tries: i32,
@@ -16,72 +16,50 @@ pub struct PlaceOnGroundTreeDecorator {
 }
 
 impl PlaceOnGroundTreeDecorator {
-    pub fn generate<T: GenerationCache>(
-        &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        root_positions: &[BlockPos],
-        log_positions: &[BlockPos],
-        decorations: &mut Vec<BlockPos>,
-    ) {
-        let list = TreeDecorator::get_leaf_litter_positions(root_positions, log_positions);
-
-        let Some(pos) = list.first() else {
+    pub fn place<T: GenerationCache>(&self, context: &mut DecoratorContext<'_, T>) {
+        let positions = context.lowest_trunk_or_root();
+        let Some(origin) = positions.first().map(|pos| pos.0) else {
             return;
         };
 
-        let i = pos.0.y;
-        let mut j = pos.0.x;
-        let mut k = pos.0.x;
-        let mut l = pos.0.z;
-        let mut m = pos.0.z;
-
-        for block_pos_2 in list.iter() {
-            if block_pos_2.0.y != i {
-                continue;
-            }
-            j = j.min(block_pos_2.0.x);
-            k = k.max(block_pos_2.0.x);
-            l = l.min(block_pos_2.0.z);
-            m = m.max(block_pos_2.0.z);
+        let (mut min, mut max) = (origin, origin);
+        for pos in positions.iter().filter(|pos| pos.0.y == origin.y) {
+            min.x = min.x.min(pos.0.x);
+            max.x = max.x.max(pos.0.x);
+            min.z = min.z.min(pos.0.z);
+            max.z = max.z.max(pos.0.z);
         }
+        let area = BlockBox::new(min.x, min.y, min.z, max.x, max.y, max.z).expand(
+            self.radius,
+            self.height,
+            self.radius,
+        );
 
-        let block_box =
-            BlockBox::new(j, i, l, k, i, m).expand(self.radius, self.height, self.radius);
-
-        for _n in 0..self.tries {
+        for _ in 0..self.tries {
             let pos = BlockPos::new(
-                random.next_inbetween_i32(block_box.min.x, block_box.max.x),
-                random.next_inbetween_i32(block_box.min.y, block_box.max.y),
-                random.next_inbetween_i32(block_box.min.z, block_box.max.z),
+                context.random.next_inbetween_i32(area.min.x, area.max.x),
+                context.random.next_inbetween_i32(area.min.y, area.max.y),
+                context.random.next_inbetween_i32(area.min.z, area.max.z),
             );
-            self.generate_decoration(chunk, block_registry, pos, random, decorations);
+            self.attempt_to_place_block_above(context, pos);
         }
     }
 
-    fn generate_decoration<T: GenerationCache>(
+    fn attempt_to_place_block_above<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
+        context: &mut DecoratorContext<'_, T>,
         pos: BlockPos,
-        random: &mut RandomGenerator,
-        decorations: &mut Vec<BlockPos>,
     ) {
-        let above_pos = pos.up();
-        let above_state = GenerationCache::get_block_state(chunk, &above_pos.0);
-        let ground_state = GenerationCache::get_block_state(chunk, &pos.0);
-        if (above_state.to_state().is_air() || above_state.to_block_id() == Block::VINE)
-            && ground_state.to_state().is_solid_render()
-            && chunk.get_top_y(&HeightMap::MotionBlockingNoLeaves, pos.0.x, pos.0.z)
-                <= above_pos.0.y
+        let above = pos.up();
+        let ground = GenerationCache::get_block_state(context.level, &pos.0).to_state();
+        if (context.is_air(above) || context.block_id(above) == Block::VINE)
+            && ground.is_solid_render()
+            && context
+                .level
+                .get_top_y(&HeightMap::MotionBlockingNoLeaves, pos.0.x, pos.0.z)
+                <= above.0.y
         {
-            chunk.set_block_state(
-                &above_pos.0,
-                self.block_state_provider
-                    .get(random, above_pos, chunk, block_registry),
-            );
-            decorations.push(above_pos);
+            context.place_from(above, &self.block_state_provider);
         }
     }
 }

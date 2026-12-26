@@ -148,7 +148,16 @@ impl IcebergFeature {
         true
     }
 
-    #[expect(clippy::too_many_arguments, clippy::useless_let_if_seq)]
+    fn cut_out_offset(random: &mut RandomGenerator, width: i32) -> i32 {
+        let offset = random.next_bounded_i32((width / 2 - 2).max(1));
+        if random.next_bool() {
+            width / 2 + 1 - random.next_bounded_i32((width - width / 2 - 1).max(1))
+        } else {
+            offset
+        }
+    }
+
+    #[expect(clippy::too_many_arguments)]
     fn generate_cut_out<T: GenerationCache>(
         chunk: &mut T,
         random: &mut RandomGenerator,
@@ -163,22 +172,14 @@ impl IcebergFeature {
         let random_sign_x: i32 = if random.next_bool() { -1 } else { 1 };
         let random_sign_z: i32 = if random.next_bool() { -1 } else { 1 };
 
-        let mut x_off = if random.next_bool() {
-            width / 2 + 1 - random.next_bounded_i32((width - width / 2 - 1).max(1))
+        let x_off = Self::cut_out_offset(random, width);
+        let z_off = Self::cut_out_offset(random, width);
+        let (x_off, z_off) = if is_ellipse {
+            let offset = random.next_bounded_i32((shape_ellipse_a - 5).max(1));
+            (offset, offset)
         } else {
-            random.next_bounded_i32((width / 2 - 2).max(1))
+            (x_off, z_off)
         };
-
-        let mut z_off = if random.next_bool() {
-            width / 2 + 1 - random.next_bounded_i32((width - width / 2 - 1).max(1))
-        } else {
-            random.next_bounded_i32((width / 2 - 2).max(1))
-        };
-        if is_ellipse {
-            let v = random.next_bounded_i32((shape_ellipse_a - 5).max(1));
-            x_off = v;
-            z_off = v;
-        }
 
         let local_origin = Vector3::new(random_sign_x * x_off, 0, random_sign_z * z_off);
         let angle = if is_ellipse {
@@ -347,9 +348,13 @@ impl IcebergFeature {
         {
             let randomness = !is_ellipse || random.next_f64() > 0.05;
             let divisor = if is_ellipse { 3 } else { 2 };
-            let threshold =
-                random.next_bounded_i32((height / divisor).max(1)) as f64 + height as f64 * 0.6;
-            if snow_on_top && bid != Block::WATER.id && h_diff as f64 <= threshold && randomness {
+            if snow_on_top
+                && bid != Block::WATER.id
+                && h_diff as f64
+                    <= random.next_bounded_i32((height / divisor).max(1)) as f64
+                        + height as f64 * 0.6
+                && randomness
+            {
                 chunk.set_block_state(pos, Block::SNOW_BLOCK.default_state);
             } else {
                 chunk.set_block_state(pos, main_block);

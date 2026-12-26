@@ -1,12 +1,13 @@
+use crate::ProtoChunk;
 use crate::chunk::format::LightContainer;
 use crate::tick::scheduler::ChunkTickScheduler;
 use palette::{BiomePalette, BlockPalette, SectionBiomePalette, has_random_ticking_fluid};
-use puffkin_data::block_properties::{blocks_movement, has_random_ticks, is_air};
+use puffkin_data::block_properties::{has_random_ticks, is_air};
 use puffkin_data::chunk::ChunkStatus;
 use puffkin_data::fluid::Fluid;
-use puffkin_data::tag::Block::MINECRAFT_LEAVES;
 use puffkin_data::{Block, BlockState, BlockStateId};
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::HeightMap;
 use puffkin_util::math::position::BlockPos;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -380,15 +381,12 @@ impl ChunkHeightmapType {
 
     #[must_use]
     pub fn is_opaque(&self, block_state: &BlockState) -> bool {
-        let block = block_state.id.to_block_id();
-        match self {
-            Self::WorldSurface => !block_state.is_air(),
-            Self::MotionBlocking => blocks_movement(block_state, block) || block_state.is_liquid(),
-            Self::MotionBlockingNoLeaves => {
-                (blocks_movement(block_state, block) || block_state.is_liquid())
-                    && !block.has_tag(MINECRAFT_LEAVES)
-            }
-        }
+        let kind = match self {
+            Self::WorldSurface => HeightMap::WorldSurface,
+            Self::MotionBlocking => HeightMap::MotionBlocking,
+            Self::MotionBlockingNoLeaves => HeightMap::MotionBlockingNoLeaves,
+        };
+        ProtoChunk::counts_for_heightmap(kind, block_state, block_state.id.to_block_id())
     }
 }
 
@@ -1317,8 +1315,41 @@ pub enum ChunkSerializingError {
 #[cfg(test)]
 mod tests {
     use super::ChunkSections;
-    use crate::chunk::palette::BlockPalette;
-    use puffkin_data::{Block, block_properties::has_random_ticks};
+    use crate::{ProtoChunk, chunk::palette::BlockPalette};
+    use puffkin_data::{Block, BlockState, BlockStateId, block_properties::has_random_ticks};
+    use puffkin_util::HeightMap;
+
+    /// The predicates of vanilla's `Heightmap.Types`.
+    #[test]
+    fn heightmaps_count_the_blocks_of_their_tags() {
+        use puffkin_data::tag::{self, Taggable};
+
+        let height_map = |kind, state: &BlockState| {
+            ProtoChunk::counts_for_heightmap(kind, state, state.id.to_block_id())
+        };
+        for state in (0..)
+            .map_while(BlockStateId::new)
+            .map(BlockStateId::to_state)
+        {
+            let block = state.id.to_block();
+            let blocks_motion = block.has_tag(&tag::Block::MINECRAFT_BLOCKS_MOTION_IN_HEIGHTMAP);
+            let no_leaves =
+                block.has_tag(&tag::Block::MINECRAFT_BLOCKS_MOTION_IN_HEIGHTMAP_NO_LEAVES);
+            for (kind, expected) in [
+                (HeightMap::OceanFloor, blocks_motion),
+                (
+                    HeightMap::MotionBlocking,
+                    blocks_motion || state.is_liquid(),
+                ),
+                (
+                    HeightMap::MotionBlockingNoLeaves,
+                    no_leaves || state.is_liquid(),
+                ),
+            ] {
+                assert_eq!(height_map(kind, state), expected, "{kind:?} {}", block.name);
+            }
+        }
+    }
 
     #[test]
     fn random_tick_mask_covers_sections_past_32() {

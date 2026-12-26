@@ -22,7 +22,10 @@ use puffkin_data::{
     tag::{self, Taggable},
 };
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::{tick::TickPriority, world::BlockFlags};
+use puffkin_world::{
+    tick::TickPriority,
+    world::{BlockFlags, ShapeUpdateLevel},
+};
 use std::sync::Arc;
 
 /// Fires `BlockFormEvent` and places the listener's block if the fluid is unchanged.
@@ -90,7 +93,8 @@ pub fn place_source_water(world: &Arc<World>, pos: &BlockPos, state: &BlockState
 /// Schedules the fluid tick of a shape update: vanilla `LiquidBlock.updateShape` next to a source,
 /// and the `updateShape` of every waterlogged block.
 pub(crate) fn update_fluid_shape(
-    world: &World,
+    level: &dyn ShapeUpdateLevel,
+    world: Option<&Arc<World>>,
     pos: &BlockPos,
     state_id: BlockStateId,
     neighbor_state_id: BlockStateId,
@@ -103,8 +107,8 @@ pub(crate) fn update_fluid_shape(
         state_id.is_waterlogged() || state_id.to_block() == &Block::BUBBLE_COLUMN
     };
     if flows {
-        let delay = fluid.flow_in(world.dimension.fast_lava).tick_delay;
-        world.schedule_fluid_tick(fluid, *pos, delay, TickPriority::Normal);
+        let fast_lava = world.is_some_and(|world| world.dimension.fast_lava);
+        level.schedule_fluid_tick(fluid, *pos, i32::from(fluid.flow_in(fast_lava).tick_delay));
     }
 }
 

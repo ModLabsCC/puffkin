@@ -81,8 +81,8 @@ impl BlockBehaviour for CactusBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !can_place_at(args.world, args.position) {
-            args.world
+        if !can_place_at(args.level, args.position) {
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
 
@@ -110,5 +110,5 @@ fn can_place_at(world: &dyn BlockAccessor, block_pos: &BlockPos) -> bool {
     }
     let block = world.get_block(&block_pos.down());
     (block == &Block::CACTUS || block.has_tag(&tag::Block::MINECRAFT_SUPPORTS_CACTUS))
-        && !world.get_block_state(&block_pos.up()).is_liquid()
+        && !world.get_block_state(&block_pos.up()).is_liquid_block()
 }

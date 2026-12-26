@@ -202,7 +202,7 @@ def area_verdict(name, trace):
 
 def chunk_differs(chunk, aspect):
     if aspect == "block_entities":
-        return bool(chunk["block_entities_missing"] or chunk["block_entities_extra"])
+        return any(chunk[key] for key in ("block_entities_missing", "block_entities_extra", "block_entity_data"))
     return bool(chunk[aspect])
 
 

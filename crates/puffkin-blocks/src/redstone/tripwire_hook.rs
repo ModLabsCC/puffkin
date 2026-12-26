@@ -68,7 +68,7 @@ impl BlockBehaviour for TripwireHookBlock {
         let props = TripwireHookProperties::from_state_id(args.state_id);
         let facing = props.facing.to_block_direction();
         if args.direction == facing.opposite()
-            && !Self::can_survive(args.world, args.position, facing)
+            && !Self::can_survive(args.level, args.position, facing)
         {
             Block::AIR.default_state.id
         } else {

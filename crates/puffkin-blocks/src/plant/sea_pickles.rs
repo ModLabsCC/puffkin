@@ -108,7 +108,7 @@ impl BlockBehaviour for SeaPickleBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position) {
+        if !<Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id

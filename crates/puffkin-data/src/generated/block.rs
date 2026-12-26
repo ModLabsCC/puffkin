@@ -52899,7 +52899,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(89u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52909,7 +52909,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(90u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52919,7 +52919,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(91u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52929,7 +52929,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(92u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52939,7 +52939,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(93u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52949,7 +52949,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(94u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52959,7 +52959,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(95u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52969,7 +52969,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(96u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52979,7 +52979,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(97u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52989,7 +52989,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(98u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -52999,7 +52999,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(99u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -53009,7 +53009,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(100u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -53019,7 +53019,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(101u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -53029,7 +53029,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(102u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -53039,7 +53039,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(103u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -53049,7 +53049,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(104u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -53059,7 +53059,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(105u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53069,7 +53069,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(106u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53079,7 +53079,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(107u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53089,7 +53089,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(108u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53099,7 +53099,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(109u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53109,7 +53109,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(110u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53119,7 +53119,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(111u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53129,7 +53129,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(112u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53139,7 +53139,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(113u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53149,7 +53149,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(114u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53159,7 +53159,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(115u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53169,7 +53169,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(116u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53179,7 +53179,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(117u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53189,7 +53189,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(118u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53199,7 +53199,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(119u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -53209,7 +53209,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(120u16).unwrap(),
-            state_flags: 560,
+            state_flags: 33328,
             side_flags: 0,
             luminance: 15,
             collision_shapes: &[],
@@ -246849,7 +246849,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(19480u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],
@@ -246859,7 +246859,7 @@ mod mappings {
         },
         BlockState {
             id: BlockStateId::new(19481u16).unwrap(),
-            state_flags: 48,
+            state_flags: 32816,
             side_flags: 0,
             luminance: 0,
             collision_shapes: &[],

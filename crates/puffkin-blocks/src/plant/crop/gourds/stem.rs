@@ -97,7 +97,7 @@ impl BlockBehaviour for StemBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !Self::can_survive(args.block, args.world, args.position) {
+        if !Self::can_survive(args.block, args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id

@@ -104,15 +104,15 @@ impl BlockBehaviour for WeepingVinesBlock {
     ) -> BlockStateId {
         if args.block == &Block::WEEPING_VINES {
             if args.direction == BlockDirection::Up {
-                if <Self as PlantBlockBase>::can_place_at(self, args.world, args.position) {
-                    let below_block = args.world.get_block(&args.position.down());
+                if <Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
+                    let below_block = args.level.get_block(&args.position.down());
                     if below_block == &Block::WEEPING_VINES
                         || below_block == &Block::WEEPING_VINES_PLANT
                     {
                         return Block::WEEPING_VINES_PLANT.default_state.id;
                     }
                 } else {
-                    args.world.schedule_block_tick(
+                    args.level.schedule_block_tick(
                         args.block,
                         *args.position,
                         1,
@@ -121,7 +121,7 @@ impl BlockBehaviour for WeepingVinesBlock {
                 }
             }
             if args.direction == BlockDirection::Down {
-                let neighbor_block = args.world.get_block(args.neighbor_position);
+                let neighbor_block = args.level.get_block(args.neighbor_position);
                 if neighbor_block == &Block::WEEPING_VINES
                     || neighbor_block == &Block::WEEPING_VINES_PLANT
                 {
@@ -130,18 +130,18 @@ impl BlockBehaviour for WeepingVinesBlock {
             }
         } else {
             if args.direction == BlockDirection::Up
-                && !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position)
+                && !<Self as PlantBlockBase>::can_place_at(self, args.level, args.position)
             {
-                args.world
+                args.level
                     .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
             }
             if args.direction == BlockDirection::Down {
-                let neighbor_block = args.world.get_block(args.neighbor_position);
+                let neighbor_block = args.level.get_block(args.neighbor_position);
                 if neighbor_block != &Block::WEEPING_VINES
                     && neighbor_block != &Block::WEEPING_VINES_PLANT
                 {
                     let mut props = WeepingVinesProperties::default(&Block::WEEPING_VINES);
-                    props.age = args.world.random().next_bounded_i32(25) as u8;
+                    props.age = args.level.next_bounded_i32(25) as u8;
                     return props.to_state_id(&Block::WEEPING_VINES);
                 }
             }

@@ -1,14 +1,10 @@
-use puffkin_data::{BlockState, BlockStateId};
+use puffkin_data::BlockDirection;
 use puffkin_util::math::int_provider::{IntProvider, UniformIntProvider};
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::{RandomGenerator, RandomImpl};
+use puffkin_util::random::RandomImpl;
 
-use super::TrunkPlacer;
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
+use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
-use crate::world::WorldPortalExt;
-use puffkin_data::block_properties::{Axis, PaleOakWoodLikeProperties};
 
 pub struct CherryTrunkPlacer {
     pub count: IntProvider,
@@ -18,200 +14,109 @@ pub struct CherryTrunkPlacer {
 }
 
 impl CherryTrunkPlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+    pub fn place_trunk<T: GenerationCache>(
         &self,
-        block_registry: &dyn WorldPortalExt,
-        placer: &TrunkPlacer,
-        height: u32,
-        start_pos: BlockPos,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        below_trunk_provider: &BlockStateProvider,
-        trunk_state: &BlockState,
-    ) -> (Vec<TreeNode>, Vec<BlockPos>) {
-        let mut logs = Vec::new();
-        if TrunkPlacer::set_dirt(
-            block_registry,
-            chunk,
-            random,
-            &start_pos.down(),
-            below_trunk_provider,
-        ) {
-            logs.push(start_pos.down());
-        }
+        tree: &mut GrowingTree<'_, T>,
+        height: i32,
+        origin: BlockPos,
+    ) -> Vec<FoliageAttachment> {
+        tree.place_below_trunk_block(origin.down());
 
-        let first_branch_offset =
-            (height as i32 - 1 + self.start_offset_from_top.get(random)).max(0);
-        let second_branch_start_offset_from_top = UniformIntProvider::new(
+        let first_branch = (height - 1 + self.start_offset_from_top.get(tree.random)).max(0);
+        let second_start_offset = UniformIntProvider::new(
             self.start_offset_from_top.min_inclusive,
             self.start_offset_from_top.max_inclusive - 1,
         );
-        let mut second_branch_offset =
-            (height as i32 - 1 + second_branch_start_offset_from_top.get(random)).max(0);
-
-        if second_branch_offset >= first_branch_offset {
-            second_branch_offset += 1;
+        let mut second_branch = (height - 1 + second_start_offset.get(tree.random)).max(0);
+        if second_branch >= first_branch {
+            second_branch += 1;
         }
 
-        let branch_count = self.count.get(random);
+        let branch_count = self.count.get(tree.random);
         let has_middle_branch = branch_count == 3;
         let has_both_side_branches = branch_count >= 2;
-
         let trunk_height = if has_middle_branch {
             height
         } else if has_both_side_branches {
-            (first_branch_offset.max(second_branch_offset) + 1) as u32
+            first_branch.max(second_branch) + 1
         } else {
-            (first_branch_offset + 1) as u32
+            first_branch + 1
         };
 
         for y in 0..trunk_height {
-            let pos = start_pos.up_height(y as i32);
-            if TrunkPlacer::place(chunk, &pos, trunk_state) {
-                logs.push(pos);
-            }
+            tree.place_log(origin.up_height(y));
         }
 
-        let mut nodes = Vec::new();
+        let mut attachments = Vec::new();
         if has_middle_branch {
-            nodes.push(TreeNode {
-                center: start_pos.up_height(trunk_height as i32),
-                foliage_radius: 0,
-                giant_trunk: false,
-            });
+            attachments.push(FoliageAttachment::new(
+                origin.up_height(trunk_height),
+                0,
+                false,
+            ));
         }
 
-        let directions = [
-            BlockPos::new(0, 0, -1), // North
-            BlockPos::new(1, 0, 0),  // East
-            BlockPos::new(0, 0, 1),  // South
-            BlockPos::new(-1, 0, 0), // West
-        ];
-        let branch_direction = directions[random.next_bounded_i32(4) as usize];
-
-        let (node1, logs1) = self.generate_branch(
-            placer,
+        let direction =
+            BlockDirection::from_cardinal_direction(BlockDirection::random_horizontal(tree.random));
+        attachments.push(self.generate_branch(
+            tree,
             height,
-            start_pos,
-            chunk,
-            random,
-            trunk_state,
-            branch_direction,
-            first_branch_offset,
-            first_branch_offset < trunk_height as i32 - 1,
-        );
-        nodes.push(node1);
-        logs.extend(logs1);
-
+            origin,
+            direction,
+            first_branch,
+            first_branch < trunk_height - 1,
+        ));
         if has_both_side_branches {
-            let opposite_direction = BlockPos::new(-branch_direction.0.x, 0, -branch_direction.0.z);
-            let (node2, logs2) = self.generate_branch(
-                placer,
+            attachments.push(self.generate_branch(
+                tree,
                 height,
-                start_pos,
-                chunk,
-                random,
-                trunk_state,
-                opposite_direction,
-                second_branch_offset,
-                second_branch_offset < trunk_height as i32 - 1,
-            );
-            nodes.push(node2);
-            logs.extend(logs2);
+                origin,
+                direction.opposite(),
+                second_branch,
+                second_branch < trunk_height - 1,
+            ));
         }
-
-        (nodes, logs)
+        attachments
     }
 
-    #[expect(clippy::too_many_arguments)]
     fn generate_branch<T: GenerationCache>(
         &self,
-        _placer: &TrunkPlacer,
-        tree_height: u32,
+        tree: &mut GrowingTree<'_, T>,
+        height: i32,
         origin: BlockPos,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        trunk_state: &BlockState,
-        branch_direction: BlockPos,
+        direction: BlockDirection,
         offset_from_origin: i32,
         middle_continues_upwards: bool,
-    ) -> (TreeNode, Vec<BlockPos>) {
-        let mut logs = Vec::new();
-        let mut log_pos = origin.up_height(offset_from_origin);
-
-        let branch_end_pos_offset = tree_height as i32 - 1 + self.end_offset_from_top.get(random);
-        let extend_branch_away_from_trunk =
-            middle_continues_upwards || branch_end_pos_offset < offset_from_origin;
+    ) -> FoliageAttachment {
+        let mut pos = origin.up_height(offset_from_origin);
+        let end_offset = height - 1 + self.end_offset_from_top.get(tree.random);
+        let extend_away_from_trunk = middle_continues_upwards || end_offset < offset_from_origin;
         let distance_to_trunk =
-            self.horizontal_length.get(random) + i32::from(extend_branch_away_from_trunk);
+            self.horizontal_length.get(tree.random) + i32::from(extend_away_from_trunk);
+        let end = origin
+            .offset(direction.to_offset() * distance_to_trunk)
+            .up_height(end_offset);
 
-        let branch_end_pos = origin
-            .add(
-                branch_direction.0.x * distance_to_trunk,
-                0,
-                branch_direction.0.z * distance_to_trunk,
-            )
-            .up_height(branch_end_pos_offset);
-
-        let steps_horizontally = if extend_branch_away_from_trunk { 2 } else { 1 };
-
-        let axis = if branch_direction.0.x != 0 {
-            Axis::X
-        } else {
-            Axis::Z
-        };
-        let sideways_state = Self::get_sideways_state(trunk_state.id, axis).to_state();
-
-        for _ in 0..steps_horizontally {
-            log_pos = log_pos.add(branch_direction.0.x, 0, branch_direction.0.z);
-            if TrunkPlacer::place(chunk, &log_pos, sideways_state) {
-                logs.push(log_pos);
-            }
+        for _ in 0..if extend_away_from_trunk { 2 } else { 1 } {
+            pos = pos.offset(direction.to_offset());
+            tree.place_log_along(pos, direction.to_axis());
         }
 
-        let vertical_direction = if branch_end_pos.0.y > log_pos.0.y {
-            1
-        } else {
-            -1
-        };
-
+        let vertical = if end.0.y > pos.0.y { 1 } else { -1 };
         loop {
-            let distance = log_pos.manhattan_distance(branch_end_pos);
-
+            let distance = pos.manhattan_distance(end);
             if distance == 0 {
-                return (
-                    TreeNode {
-                        center: branch_end_pos.up(),
-                        foliage_radius: 0,
-                        giant_trunk: false,
-                    },
-                    logs,
-                );
+                return FoliageAttachment::new(end.up(), 0, false);
             }
 
-            let chance_to_grow_vertically =
-                (branch_end_pos.0.y - log_pos.0.y).abs() as f32 / distance as f32;
-            let grow_vertically = random.next_f32() < chance_to_grow_vertically;
-
-            if grow_vertically {
-                log_pos = log_pos.up_height(vertical_direction);
-                if TrunkPlacer::place(chunk, &log_pos, trunk_state) {
-                    logs.push(log_pos);
-                }
+            let chance_to_grow_vertically = (end.0.y - pos.0.y).abs() as f32 / distance as f32;
+            if tree.random.next_f32() < chance_to_grow_vertically {
+                pos = pos.up_height(vertical);
+                tree.place_log(pos);
             } else {
-                log_pos = log_pos.add(branch_direction.0.x, 0, branch_direction.0.z);
-                if TrunkPlacer::place(chunk, &log_pos, sideways_state) {
-                    logs.push(log_pos);
-                }
+                pos = pos.offset(direction.to_offset());
+                tree.place_log_along(pos, direction.to_axis());
             }
         }
-    }
-
-    fn get_sideways_state(id: BlockStateId, axis: Axis) -> BlockStateId {
-        let block = id.to_block();
-        let mut props = PaleOakWoodLikeProperties::from_state_id(id);
-        props.axis = axis;
-        props.to_state_id(block)
     }
 }

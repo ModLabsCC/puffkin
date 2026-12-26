@@ -3,18 +3,21 @@
 //! This module handles parsing vanilla Minecraft structure template files (`.nbt`)
 //! into a runtime representation with palettes, entities, block info, and transformations.
 
+use std::borrow::Cow;
 use std::io::Cursor;
 use std::sync::OnceLock;
 
 use puffkin_data::structure_template::StaticStructureTemplate;
-use puffkin_data::{Mirror, Rotation};
+use puffkin_data::{BlockState, BlockStateId, Mirror, Rotation};
 use puffkin_nbt::{
     compound::NbtCompound, nbt_compress::read_gzip_compound_tag_with_limit, tag::NbtTag,
 };
 use puffkin_util::math::{block_box::BlockBox, vector3::Vector3};
+use puffkin_util::random::{RandomGenerator, RandomImpl};
 use thiserror::Error;
 
-use super::processor::StructureProcessor;
+use super::BlockStateResolver;
+use super::processor::{StructureProcessor, random_at};
 use crate::generation::structure::structures::jigsaw::{JigsawBlock, JigsawJointType};
 
 /// Maximum list/array length accepted when reading an on-disk structure template.
@@ -49,7 +52,8 @@ pub struct StructurePlaceSettings {
     pub known_shape: bool,
     pub processors: Vec<StructureProcessor>,
     pub finalize_entities: bool,
-    pub palette_index: Option<usize>,
+    /// Vanilla `setRandom` with the source that the template is placed with.
+    pub shares_random: bool,
 }
 
 impl Default for StructurePlaceSettings {
@@ -60,11 +64,11 @@ impl Default for StructurePlaceSettings {
             rotation_pivot: Vector3::new(0, 0, 0),
             bounding_box: None,
             ignore_entities: false,
-            apply_waterlogging: false,
+            apply_waterlogging: true,
             known_shape: false,
             processors: Vec::new(),
             finalize_entities: false,
-            palette_index: None,
+            shares_random: false,
         }
     }
 }
@@ -130,68 +134,24 @@ impl StructurePlaceSettings {
     }
 
     #[must_use]
-    pub const fn get_mirror(&self) -> Mirror {
-        self.mirror
+    pub const fn set_shares_random(mut self, shares_random: bool) -> Self {
+        self.shares_random = shares_random;
+        self
     }
 
-    #[must_use]
-    pub const fn get_rotation(&self) -> Rotation {
-        self.rotation
-    }
-
-    #[must_use]
-    pub const fn get_rotation_pivot(&self) -> Vector3<i32> {
-        self.rotation_pivot
-    }
-
-    #[must_use]
-    pub const fn get_bounding_box(&self) -> Option<&BlockBox> {
-        self.bounding_box.as_ref()
-    }
-
-    #[must_use]
-    pub const fn is_ignore_entities(&self) -> bool {
-        self.ignore_entities
-    }
-
-    #[must_use]
-    pub const fn should_apply_waterlogging(&self) -> bool {
-        self.apply_waterlogging
-    }
-
-    #[must_use]
-    pub const fn get_known_shape(&self) -> bool {
-        self.known_shape
-    }
-
-    #[must_use]
-    pub fn get_processors(&self) -> &[StructureProcessor] {
-        &self.processors
-    }
-
-    #[must_use]
-    pub const fn should_finalize_entities(&self) -> bool {
-        self.finalize_entities
-    }
-
-    #[must_use]
-    pub fn get_random_palette<'a>(
+    /// The index of the palette vanilla's `getRandomPalette` picks for a template at `pos`.
+    pub(super) fn random_palette(
         &self,
-        palettes: &'a [Palette],
+        palettes: usize,
         pos: Vector3<i32>,
-    ) -> &'a Palette {
-        assert!(
-            !palettes.is_empty(),
-            "Cannot get palette from empty palette list"
-        );
-        if let Some(idx) = self.palette_index
-            && idx < palettes.len()
-        {
-            return &palettes[idx];
-        }
-        let index = ((pos.x.wrapping_add(pos.y).wrapping_add(pos.z)).unsigned_abs() as usize)
-            % palettes.len();
-        &palettes[index]
+        random: &mut RandomGenerator,
+    ) -> usize {
+        let index = if self.shares_random {
+            random.next_bounded_i32(palettes as i32)
+        } else {
+            random_at(pos).next_bounded_i32(palettes as i32)
+        };
+        index as usize
     }
 }
 
@@ -241,7 +201,7 @@ pub struct PaletteEntry {
     pub properties: Vec<puffkin_data::Property>,
 
     /// Pre-resolved unrotated/unmirrored block state ID, if known.
-    pub state_id: Option<puffkin_data::BlockStateId>,
+    pub state_id: Option<BlockStateId>,
 }
 
 impl PartialEq for PaletteEntry {
@@ -540,6 +500,18 @@ impl PaletteBlocks {
         source: &StaticStructureTemplate,
         index: usize,
     ) -> impl ExactSizeIterator<Item = StructureBlockInfo> {
+        let entries: Vec<_> = source.palettes[index]
+            .iter()
+            .map(PaletteEntry::from_static)
+            .collect();
+        Self::decode_indexed(source).map(move |block| {
+            StructureBlockInfo::new(block.pos, entries[block.state as usize].clone(), block.nbt)
+        })
+    }
+
+    fn decode_indexed(
+        source: &StaticStructureTemplate,
+    ) -> impl ExactSizeIterator<Item = TemplateBlock> {
         let mut block_entities_map =
             std::collections::HashMap::with_capacity(source.block_entities.len());
         for be in source.block_entities {
@@ -551,10 +523,6 @@ impl PaletteBlocks {
             block_entities_map.insert(be.pos, nbt);
         }
 
-        let entries: Vec<_> = source.palettes[index]
-            .iter()
-            .map(PaletteEntry::from_static)
-            .collect();
         source
             .packed_blocks
             .as_chunks::<4>()
@@ -562,12 +530,11 @@ impl PaletteBlocks {
             .iter()
             .map(move |&[x, y, z, state]| {
                 let pos = Vector3::new(i32::from(x), i32::from(y), i32::from(z));
-                let state = entries
-                    .get(state as usize)
-                    .cloned()
-                    .unwrap_or_else(|| PaletteEntry::new("minecraft:air".to_string()));
-                let nbt = block_entities_map.get(&[pos.x, pos.y, pos.z]).cloned();
-                StructureBlockInfo::new(pos, state, nbt)
+                TemplateBlock {
+                    pos,
+                    state: u32::from(state),
+                    nbt: block_entities_map.remove(&[pos.x, pos.y, pos.z]),
+                }
             })
     }
 }
@@ -887,9 +854,9 @@ impl StructureTemplate {
     ) -> Vector3<i32> {
         Self::transform_block_pos(
             pos,
-            settings.get_mirror(),
-            settings.get_rotation(),
-            settings.get_rotation_pivot(),
+            settings.mirror,
+            settings.rotation,
+            settings.rotation_pivot,
         )
     }
 
@@ -913,9 +880,9 @@ impl StructureTemplate {
     ) -> BlockBox {
         self.get_bounding_box_with_pivot(
             position,
-            settings.get_rotation(),
-            settings.get_rotation_pivot(),
-            settings.get_mirror(),
+            settings.rotation,
+            settings.rotation_pivot,
+            settings.mirror,
         )
     }
 
@@ -952,81 +919,25 @@ impl StructureTemplate {
         bb
     }
 
-    pub fn get_jigsaws(
-        &mut self,
-        position: Vector3<i32>,
-        rotation: Rotation,
-    ) -> Vec<JigsawBlockInfo> {
-        if self.palettes.is_empty() {
-            return Vec::new();
-        }
-
-        let settings = StructurePlaceSettings::new().set_rotation(rotation);
-        let jigsaws = {
-            let palette = settings.get_random_palette(&self.palettes, position);
-            let mut pal_clone = palette.clone();
-            pal_clone.jigsaws().to_vec()
-        };
-
-        let mut result = Vec::with_capacity(jigsaws.len());
-        for jigsaw in jigsaws {
-            let block_info = &jigsaw.info;
-            let rel_pos = Self::calculate_relative_position(&settings, block_info.pos) + position;
-            let rotated_info = StructureBlockInfo::new(
-                rel_pos,
-                block_info.state.rotate(settings.get_rotation()),
-                block_info.nbt.clone(),
-            );
-            result.push(jigsaw.with_info(rotated_info));
-        }
-
-        result
-    }
-
-    #[must_use]
-    pub fn filter_blocks(
-        &self,
+    /// Vanilla `StructureTemplate.filterBlocks`: where the blocks with that name are in the world,
+    /// and their NBT.
+    pub(super) fn filter_blocks<'a>(
+        &'a self,
         position: Vector3<i32>,
         settings: &StructurePlaceSettings,
-        block: &str,
-    ) -> Vec<StructureBlockInfo> {
-        self.filter_blocks_with_absolute(position, settings, block, true)
-    }
-
-    #[must_use]
-    pub fn filter_blocks_with_absolute(
-        &self,
-        position: Vector3<i32>,
-        settings: &StructurePlaceSettings,
-        block: &str,
-        absolute: bool,
-    ) -> Vec<StructureBlockInfo> {
-        if self.palettes.is_empty() {
-            return Vec::new();
-        }
-
-        let mut result = Vec::new();
-        let bounding_box = settings.get_bounding_box();
-        let palette = settings.get_random_palette(&self.palettes, position);
-
-        for block_info in palette.blocks() {
-            if block_info.state.name == block {
-                let block_pos = if absolute {
-                    Self::calculate_relative_position(settings, block_info.pos) + position
-                } else {
-                    block_info.pos
-                };
-                if bounding_box.is_none_or(|bb| bb.contains_pos(&block_pos)) {
-                    result.push(StructureBlockInfo::new(
-                        block_pos,
-                        block_info.state.rotate(settings.get_rotation()),
-                        block_info.nbt.clone(),
-                    ));
-                }
-            }
-        }
-
-        result
+        name: &str,
+    ) -> Vec<(Vector3<i32>, &'a NbtCompound)> {
+        self.blocks
+            .iter()
+            .filter(|block| self.palette[block.state as usize].name == name)
+            .filter_map(|block| {
+                let pos = Self::calculate_relative_position(settings, block.pos) + position;
+                settings
+                    .bounding_box
+                    .is_none_or(|bounds| bounds.contains_pos(&pos))
+                    .then_some((pos, block.nbt.as_ref()?))
+            })
+            .collect()
     }
 
     #[must_use]
@@ -1274,31 +1185,13 @@ impl StructureTemplate {
     ) {
         if info.nbt.is_some() {
             block_entities_list.push(info);
-        } else if Self::is_full_cube_block(&info.state.name) {
+        } else if BlockStateResolver::resolve_simple(&info.state)
+            .is_some_and(BlockState::is_full_cube)
+        {
             full_block_list.push(info);
         } else {
             other_blocks_list.push(info);
         }
-    }
-
-    fn is_full_cube_block(name: &str) -> bool {
-        let stripped = name.strip_prefix("minecraft:").unwrap_or(name);
-        !(stripped.contains("air")
-            || stripped.contains("stair")
-            || stripped.contains("slab")
-            || stripped.contains("fence")
-            || stripped.contains("wall")
-            || stripped.contains("door")
-            || stripped.contains("torch")
-            || stripped.contains("pane")
-            || stripped.contains("glass_pane")
-            || stripped.contains("lantern")
-            || stripped.contains("carpet")
-            || stripped.contains("chain")
-            || stripped.contains("iron_bars")
-            || stripped.contains("candle")
-            || stripped.contains("bell")
-            || stripped.contains("scaffolding"))
     }
 
     fn build_info_list(
@@ -1327,25 +1220,17 @@ impl StructureTemplate {
     }
 
     fn sync_legacy_fields(&mut self) {
-        if let Some(main_palette) = self.palettes.first() {
-            let mut simple_palette = SimplePalette::new();
-            let indexed = |b: StructureBlockInfo| TemplateBlock {
-                pos: b.pos,
-                state: simple_palette.id_for(b.state),
-                nbt: b.nbt,
-            };
-            let blocks = match &main_palette.blocks {
-                PaletteBlocks::Packed { source, index, .. } => {
-                    PaletteBlocks::decode(source, *index).map(indexed).collect()
-                }
-                PaletteBlocks::Owned(blocks) => blocks.iter().cloned().map(indexed).collect(),
-            };
-            self.palette = simple_palette.entries;
-            self.blocks = blocks;
-        } else {
-            self.palette.clear();
-            self.blocks.clear();
-        }
+        (self.palette, self.blocks) = match self.palettes.first().map(|palette| &palette.blocks) {
+            Some(PaletteBlocks::Packed { source, index, .. }) => (
+                source.palettes[*index]
+                    .iter()
+                    .map(PaletteEntry::from_static)
+                    .collect(),
+                PaletteBlocks::decode_indexed(source).collect(),
+            ),
+            Some(PaletteBlocks::Owned(blocks)) => Self::index_blocks(blocks),
+            None => (Vec::new(), Vec::new()),
+        };
 
         self.entities = self
             .entity_info_list
@@ -1356,6 +1241,51 @@ impl StructureTemplate {
                 nbt: e.nbt.clone(),
             })
             .collect();
+    }
+
+    fn index_blocks(blocks: &[StructureBlockInfo]) -> (Vec<PaletteEntry>, Vec<TemplateBlock>) {
+        let mut palette = SimplePalette::new();
+        let blocks = blocks
+            .iter()
+            .map(|block| TemplateBlock {
+                pos: block.pos,
+                state: palette.id_for(block.state.clone()),
+                nbt: block.nbt.clone(),
+            })
+            .collect();
+        (palette.entries, blocks)
+    }
+
+    /// The blocks of a palette in the order they are placed, and the states they refer to.
+    pub(super) fn palette_blocks(
+        &self,
+        index: usize,
+    ) -> (Cow<'_, [TemplateBlock]>, Vec<BlockStateId>) {
+        let resolve = |entries: &[PaletteEntry]| {
+            entries
+                .iter()
+                .map(|entry| {
+                    BlockStateResolver::resolve_simple(entry)
+                        .map_or(BlockStateId::AIR, |state| state.id)
+                })
+                .collect()
+        };
+        match &self.palettes[index].blocks {
+            PaletteBlocks::Packed { source, index, .. } => (
+                Cow::Borrowed(&self.blocks),
+                source.palettes[*index]
+                    .iter()
+                    .map(|entry| entry.state_id)
+                    .collect(),
+            ),
+            PaletteBlocks::Owned(_) if index == 0 => {
+                (Cow::Borrowed(&self.blocks), resolve(&self.palette))
+            }
+            PaletteBlocks::Owned(blocks) => {
+                let (palette, blocks) = Self::index_blocks(blocks);
+                (Cow::Owned(blocks), resolve(&palette))
+            }
+        }
     }
 
     /// Saves this structure template to an NBT compound matching vanilla 1:1.

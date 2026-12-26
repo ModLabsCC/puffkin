@@ -114,7 +114,7 @@ fn verify_chunk_surface(
     chunk.stage = StagedChunkEnum::StructureReferences;
     chunk.step_to_noise(generator);
     let surface_biomes = surface_biomes(&world_gen, chunk_x, chunk_z);
-    chunk.step_to_surface(generator, &surface_biomes);
+    chunk.step_to_surface(generator, &surface_biomes, false);
 
     let mismatches = count_dump_mismatches(&chunk, expected_data, test_name);
     assert_air_above_dumped_window(&chunk, expected_data, test_name);
@@ -192,7 +192,7 @@ fn verify_chunk_carvers(
     chunk.stage = StagedChunkEnum::StructureReferences;
     chunk.step_to_noise(generator);
     let surface_biomes = surface_biomes(&world_gen, chunk_x, chunk_z);
-    chunk.step_to_surface(generator, &surface_biomes);
+    chunk.step_to_surface(generator, &surface_biomes, false);
     chunk.step_to_carvers(generator);
 
     let mismatches = count_dump_mismatches(&chunk, expected_data, test_name);

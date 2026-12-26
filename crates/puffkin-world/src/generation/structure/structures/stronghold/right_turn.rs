@@ -1,22 +1,18 @@
 use puffkin_data::Block;
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
     },
+    template::BlockPlacer,
 };
-
-use crate::world::WorldPortalExt;
 
 pub struct RightTurnPiece {
     pub piece: StrongholdPiece,
@@ -65,13 +61,12 @@ impl StructurePieceBase for RightTurnPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let randomizer = StoneBrickRandomizer;
         let box_limit = *chunk_box;
@@ -87,24 +82,24 @@ impl StructurePieceBase for RightTurnPiece {
             4,
             4,
             &randomizer,
-            chunk,
+            level,
             true,
             random,
             &box_limit,
         );
 
         // 2. Entrance (Z=0)
-        p.generate_entrance(chunk, &box_limit, self.piece.entry_door, 1, 1, 0);
+        p.generate_entrance(level, &box_limit, self.piece.entry_door, 1, 1, 0);
 
         // 3. Exit logic based on Facing
-        let air = Block::AIR.default_state;
+        let air = Block::CAVE_AIR.default_state;
         let facing = inner.facing.unwrap_or(BlockDirection::North);
 
         if facing == BlockDirection::North || facing == BlockDirection::East {
             // Exit on X=4 wall
-            inner.fill_with_outline(chunk, &box_limit, false, 4, 1, 1, 4, 3, 3, air, air);
+            inner.fill_with_outline(level, &box_limit, false, 4, 1, 1, 4, 3, 3, air, air);
         } else {
-            inner.fill_with_outline(chunk, &box_limit, false, 0, 1, 1, 0, 3, 3, air, air);
+            inner.fill_with_outline(level, &box_limit, false, 0, 1, 1, 0, 3, 3, air, air);
         }
     }
 }

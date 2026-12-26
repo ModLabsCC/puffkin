@@ -224,7 +224,7 @@ impl BlockBehaviour for MushroomPlantBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !Self::can_survive(args.world, args.position) {
+        if !Self::can_survive(args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id

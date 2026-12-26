@@ -544,24 +544,24 @@ impl BlockBehaviour for SpeleothemBlock {
         let tip = props.tip_direction;
         if tip == VerticalDirection::Down
             && args
-                .world
+                .level
                 .is_block_tick_scheduled(args.position, args.block)
         {
             return args.state_id;
         }
 
         if args.direction == to_block_direction(opposite(tip))
-            && !is_valid_speleothem_placement(args.world, args.block, args.position, tip)
+            && !is_valid_speleothem_placement(args.level, args.block, args.position, tip)
         {
             let delay = if tip == VerticalDirection::Down { 2 } else { 1 };
-            args.world
+            args.level
                 .schedule_block_tick(args.block, *args.position, delay, TickPriority::Normal);
             return args.state_id;
         }
 
         let merge_opposing_tips = props.thickness == SpeleothemThickness::TipMerge;
         props.thickness = calculate_speleothem_thickness(
-            args.world,
+            args.level,
             args.block,
             args.position,
             tip,

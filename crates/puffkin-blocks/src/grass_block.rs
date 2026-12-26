@@ -185,5 +185,5 @@ fn biome_bonemeal_state(
     feature
         .to_place
         .get_for_bonemeal(&mut RandomGenerator::Shared(random.clone()), position)
-        .map(|state| (state, feature.schedule_tick.unwrap_or(false)))
+        .map(|state| (state, feature.schedule_tick))
 }

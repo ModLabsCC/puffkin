@@ -41,31 +41,21 @@ impl UnderwaterMagmaFeature {
         (floor_id != Block::WATER).then_some(y)
     }
 
-    /// Check if a block can host magma
-    fn is_valid_placement<T: GenerationCache>(chunk: &T, target: &BlockPos) -> bool {
-        // Reject water/air or unsupported blocks
-        let target_id = GenerationCache::get_block_state(chunk, &target.0).to_block_id();
-        if target_id == Block::WATER || target_id == Block::AIR {
+    /// Magma is only placed where no open face would show it.
+    fn is_valid_placement<T: GenerationCache>(chunk: &T, pos: BlockPos) -> bool {
+        let state = GenerationCache::get_block_state(chunk, &pos.0);
+        if state.to_block_id() == Block::WATER || state.to_state().is_air() {
             return false;
         }
-
-        // Below must be solid
-        let below = target.offset(BlockDirection::Down.to_offset());
-        let below_id = GenerationCache::get_block_state(chunk, &below.0).to_block_id();
-        if below_id == Block::WATER || below_id == Block::AIR {
-            return false;
-        }
-
-        // No open horizontal faces
-        for dir in &BlockDirection::horizontal() {
-            let neighbour = target.offset(dir.to_offset());
-            let n_id = GenerationCache::get_block_state(chunk, &neighbour.0).to_block_id();
-            if n_id == Block::WATER || n_id == Block::AIR {
-                return false;
-            }
-        }
-
-        true
+        // Everything but the top has to be hidden.
+        BlockDirection::all()
+            .into_iter()
+            .filter(|&direction| direction != BlockDirection::Up)
+            .all(|direction| {
+                GenerationCache::get_block_state(chunk, &pos.offset(direction.to_offset()).0)
+                    .to_state()
+                    .is_face_occluding(direction.opposite())
+            })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -99,7 +89,7 @@ impl UnderwaterMagmaFeature {
                     let target_pos =
                         BlockPos::new(floor_pos.0.x + dx, floor_pos.0.y + dy, floor_pos.0.z + dz);
 
-                    if !Self::is_valid_placement(chunk, &target_pos) {
+                    if !Self::is_valid_placement(chunk, target_pos) {
                         continue;
                     }
 

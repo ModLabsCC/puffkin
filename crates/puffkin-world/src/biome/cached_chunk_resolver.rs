@@ -6,6 +6,7 @@ use rustc_hash::FxBuildHasher;
 
 use crate::chunk::ChunkData;
 use crate::chunk::palette::SectionBiomePalette;
+use crate::chunk_system::generation_cache::SurfaceBiomeNeighborhood;
 use crate::generation::biome::corner_offset;
 use crate::level::SyncChunk;
 
@@ -119,6 +120,103 @@ impl CachedChunkBiomeResolver {
         }
     }
 
+    /// For a chunk that is still generating and has the noise biomes of all its neighbours.
+    pub(crate) fn from_neighborhood(
+        neighborhood: &SurfaceBiomeNeighborhood,
+        min_y: i32,
+        height: u16,
+        biome_zoom_seed: i64,
+    ) -> Self {
+        let min_quart_x = (neighborhood.center_x << 2) - MARGIN;
+        let min_quart_y = (min_y >> 2) - MARGIN;
+        let min_quart_z = (neighborhood.center_z << 2) - MARGIN;
+        let quarts = i32::from(height >> 2);
+        let y_size = (quarts + 2 * MARGIN) as usize;
+        let mut noise_biomes = Vec::with_capacity(SIZE * y_size * SIZE);
+        let mut fiddle = Vec::with_capacity(SIZE * y_size * SIZE);
+        for quart_x in min_quart_x..min_quart_x + SIZE as i32 {
+            for quart_z in min_quart_z..min_quart_z + SIZE as i32 {
+                for quart_y in min_quart_y..min_quart_y + y_size as i32 {
+                    let inside_y = quart_y.clamp(min_y >> 2, (min_y >> 2) + quarts - 1);
+                    noise_biomes.push(
+                        neighborhood
+                            .get_biome_id(quart_x, inside_y, quart_z)
+                            .unwrap_or_default(),
+                    );
+                    fiddle.push(corner_offset(biome_zoom_seed, quart_x, quart_y, quart_z));
+                }
+            }
+        }
+        Self {
+            block_biomes: None,
+            noise_biomes: noise_biomes.into_boxed_slice(),
+            fiddle: fiddle.into_boxed_slice(),
+            y_size,
+            min_quart_x,
+            min_quart_y,
+            min_quart_z,
+        }
+    }
+
+    /// Vanilla's `ChunkAccess.collectBiomesInPalette`: the biomes of all blocks. The palette of a
+    /// section always starts with the noise biome of its first corner.
+    pub(crate) fn collect_biomes_in_palettes(&self) -> Vec<u8> {
+        let quarts = self.y_size - 2 * MARGIN as usize;
+        let mut found = Vec::new();
+        let mut add = |biome| {
+            if !found.contains(&biome) {
+                found.push(biome);
+            }
+        };
+        for section_quart_y in (MARGIN as usize..=quarts).step_by(QUART_PER_SECTION) {
+            add(self.noise_biome(1, section_quart_y, 1));
+        }
+        let mut mixed_cells = Vec::new();
+        for quart_x in 0..CELLS {
+            for quart_z in 0..CELLS {
+                for quart_y in 0..=quarts {
+                    if let Some(biome) = self.uniform_cell(quart_x, quart_y, quart_z) {
+                        add(biome);
+                    } else {
+                        mixed_cells.push([quart_x, quart_y, quart_z]);
+                    }
+                }
+            }
+        }
+        // Only a biome that no cell has for itself needs a look at the blocks.
+        for cell in mixed_cells {
+            if self.cell_corners(cell).all(|biome| found.contains(&biome)) {
+                continue;
+            }
+            let [xs, ys, zs] = [
+                (cell[0], CELLS - 1),
+                (cell[1], quarts),
+                (cell[2], CELLS - 1),
+            ]
+            .map(|(quart, last)| {
+                // The first and the last cell of an axis reach out of the chunk.
+                let start = if quart == 0 { 2 } else { 0 };
+                let end = if quart == last { 2 } else { 4 };
+                (quart as i32 * 4 - 2 + start)..(quart as i32 * 4 - 2 + end)
+            });
+            for x in xs {
+                for z in zs.clone() {
+                    for y in ys.clone() {
+                        let biome = self.get_biome(
+                            ((self.min_quart_x + MARGIN) << 2) + x,
+                            ((self.min_quart_y + MARGIN) << 2) + y,
+                            ((self.min_quart_z + MARGIN) << 2) + z,
+                        );
+                        if !found.contains(&biome) {
+                            found.push(biome);
+                        }
+                    }
+                }
+            }
+        }
+        found
+    }
+
     #[must_use]
     pub fn fill_sections(&self) -> Box<[SectionBiomePalette]> {
         let sections = (self.y_size - 2 * MARGIN as usize) / QUART_PER_SECTION;
@@ -172,14 +270,19 @@ impl CachedChunkBiomeResolver {
 
     fn uniform_cell(&self, quart_x: usize, quart_y: usize, quart_z: usize) -> Option<u8> {
         let first = self.noise_biome(quart_x, quart_y, quart_z);
-        let uniform = (0..8).all(|corner| {
+        self.cell_corners([quart_x, quart_y, quart_z])
+            .all(|biome| biome == first)
+            .then_some(first)
+    }
+
+    fn cell_corners(&self, [quart_x, quart_y, quart_z]: [usize; 3]) -> impl Iterator<Item = u8> {
+        (0..8).map(move |corner| {
             self.noise_biome(
                 quart_x + ((corner >> 2) & 1),
                 quart_y + ((corner >> 1) & 1),
                 quart_z + (corner & 1),
-            ) == first
-        });
-        uniform.then_some(first)
+            )
+        })
     }
 
     fn get_biome(&self, x: i32, y: i32, z: i32) -> u8 {

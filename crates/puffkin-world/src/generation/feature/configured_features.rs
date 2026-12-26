@@ -14,10 +14,7 @@ use super::features::{
     blue_ice::BlueIceFeature,
     bonus_chest::BonusChestFeature,
     chorus_plant::ChorusPlantFeature,
-    coral::{
-        coral_claw::CoralClawFeature, coral_mushroom::CoralMushroomFeature,
-        coral_tree::CoralTreeFeature,
-    },
+    coral::{coral_claw::CoralClawFeature, coral_tree::CoralTreeFeature},
     crevasse::CrevasseFeature,
     delta_feature::DeltaFeatureFeature,
     desert_well::DesertWellFeature,
@@ -34,10 +31,8 @@ use super::features::{
     freeze_top_layer::FreezeTopLayerFeature,
     geode::GeodeFeature,
     glowstone_blob::GlowstoneBlobFeature,
-    huge_brown_mushroom::HugeBrownMushroomFeature,
     huge_fungus::HugeFungusFeature,
-    huge_red_mushroom::HugeRedMushroomFeature,
-    ice_spike::IceSpikeFeature,
+    huge_mushroom::HugeMushroomFeature,
     iceberg::IcebergFeature,
     kelp::KelpFeature,
     lake::LakeFeature,
@@ -64,6 +59,7 @@ use super::features::{
     speleothem::{
         cluster::SpeleothemClusterFeature, large::LargeSpeleothemFeature, single::SpeleothemFeature,
     },
+    spike::SpikeFeature,
     spring_feature::SpringFeatureFeature,
     stepped_column_cluster::SteppedColumnClusterFeature,
     template::TemplateFeature,
@@ -113,9 +109,8 @@ pub enum ConfiguredFeature {
     VoidStartPlatform(VoidStartPlatformFeature),
     DesertWell(DesertWellFeature),
     Fossil(FossilFeature),
-    HugeRedMushroom(HugeRedMushroomFeature),
-    HugeBrownMushroom(HugeBrownMushroomFeature),
-    IceSpike(IceSpikeFeature),
+    HugeMushroom(HugeMushroomFeature),
+    Spike(SpikeFeature),
     GlowstoneBlob(GlowstoneBlobFeature),
     FreezeTopLayer(FreezeTopLayerFeature),
     Vines(VinesFeature),
@@ -140,7 +135,6 @@ pub enum ConfiguredFeature {
     Seagrass(SeagrassFeature),
     Kelp(KelpFeature),
     CoralTree(CoralTreeFeature),
-    CoralMushroom(CoralMushroomFeature),
     Crevasse(Box<CrevasseFeature>),
     CoralClaw(CoralClawFeature),
     SeaPickle(SeaPickleFeature),
@@ -229,7 +223,7 @@ impl ConfiguredFeature {
             ),
             Self::Speleothem(feature) => feature.generate(chunk, random, pos),
             Self::Crevasse(feature) => feature.generate(chunk, block_registry, random, pos),
-            Self::CoralMushroom(_feature) => CoralMushroomFeature::generate(
+            Self::CoralTree(feature) => feature.generate(
                 chunk,
                 block_registry,
                 min_y,
@@ -238,7 +232,7 @@ impl ConfiguredFeature {
                 random,
                 pos,
             ),
-            Self::CoralTree(_feature) => CoralTreeFeature::generate(
+            Self::CoralClaw(feature) => feature.generate(
                 chunk,
                 block_registry,
                 min_y,
@@ -247,9 +241,6 @@ impl ConfiguredFeature {
                 random,
                 pos,
             ),
-            Self::CoralClaw(_feature) => {
-                CoralClawFeature::generate(chunk, block_registry, random, pos)
-            }
             Self::EndPlatform(_feature) => EndPlatformFeature::generate(
                 chunk,
                 block_registry,
@@ -285,7 +276,7 @@ impl ConfiguredFeature {
             Self::DesertWell(_feature) => {
                 DesertWellFeature::generate(chunk, min_y, height, feature_name, random, pos)
             }
-            Self::Fossil(feature) => feature.generate(chunk, min_y, height, random, pos),
+            Self::Fossil(feature) => feature.generate(chunk, block_registry, random, pos),
             Self::Bamboo(feature) => feature.generate(
                 chunk,
                 block_registry,
@@ -419,13 +410,11 @@ impl ConfiguredFeature {
                 pos,
             ),
             Self::BasaltPillar(_feature) => BasaltPillarFeature::generate(chunk, random, pos),
-            Self::ForestRock(feature) => feature.generate(chunk, random, pos),
+            Self::ForestRock(feature) => feature.generate(chunk, block_registry, random, pos),
             Self::FreezeTopLayer(_feature) => {
                 FreezeTopLayerFeature::generate(chunk, min_y, height, feature_name, random, pos)
             }
-            Self::IceSpike(_feature) => {
-                IceSpikeFeature::generate(chunk, min_y, height, feature_name, random, pos)
-            }
+            Self::Spike(feature) => feature.generate(chunk, block_registry, random, pos),
             Self::Iceberg(feature) => {
                 feature.generate(chunk, min_y, height, feature_name, random, pos)
             }
@@ -466,18 +455,8 @@ impl ConfiguredFeature {
             Self::FillLayer(feature) => {
                 feature.generate(chunk, min_y, height, feature_name, random, pos)
             }
-            Self::FallenTree(feature) => feature.generate(
-                chunk,
-                block_registry,
-                min_y,
-                height,
-                feature_name,
-                random,
-                pos,
-            ),
-            Self::HugeBrownMushroom(feature) => {
-                feature.generate(chunk, min_y, height, feature_name, random, pos)
-            }
+            Self::FallenTree(feature) => feature.generate(chunk, block_registry, random, pos),
+            Self::HugeMushroom(feature) => feature.generate(chunk, block_registry, random, pos),
             Self::HugeFungus(feature) => feature.generate(
                 chunk,
                 block_registry,
@@ -487,9 +466,6 @@ impl ConfiguredFeature {
                 random,
                 pos,
             ),
-            Self::HugeRedMushroom(feature) => {
-                feature.generate(chunk, min_y, height, feature_name, random, pos)
-            }
             Self::MultifaceGrowth(feature) => {
                 feature.generate(chunk, min_y, height, feature_name, random, pos)
             }
@@ -542,7 +518,7 @@ impl ConfiguredFeature {
             Self::SteppedColumnCluster(feature) => {
                 feature.generate(chunk, block_registry, random, pos)
             }
-            Self::Template(feature) => feature.generate(chunk, random, pos),
+            Self::Template(feature) => feature.generate(chunk, block_registry, random, pos),
             Self::NoOp => false,
         }
     }

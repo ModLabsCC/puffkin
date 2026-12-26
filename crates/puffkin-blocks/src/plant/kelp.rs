@@ -95,13 +95,13 @@ impl BlockBehaviour for KelpBlock {
     ) -> BlockStateId {
         if args.block == &Block::KELP {
             if args.direction == BlockDirection::Down {
-                if <Self as PlantBlockBase>::can_place_at(self, args.world, args.position) {
-                    let above_block = args.world.get_block(&args.position.up());
+                if <Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
+                    let above_block = args.level.get_block(&args.position.up());
                     if above_block == &Block::KELP || above_block == &Block::KELP_PLANT {
                         return Block::KELP_PLANT.default_state.id;
                     }
                 } else {
-                    args.world.schedule_block_tick(
+                    args.level.schedule_block_tick(
                         args.block,
                         *args.position,
                         1,
@@ -110,32 +110,31 @@ impl BlockBehaviour for KelpBlock {
                 }
             }
             if args.direction == BlockDirection::Up {
-                let neighbor_block = args.world.get_block(args.neighbor_position);
+                let neighbor_block = args.level.get_block(args.neighbor_position);
                 if neighbor_block == &Block::KELP || neighbor_block == &Block::KELP_PLANT {
                     return Block::KELP_PLANT.default_state.id;
                 }
             }
         } else {
             if args.direction == BlockDirection::Down
-                && !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position)
+                && !<Self as PlantBlockBase>::can_place_at(self, args.level, args.position)
             {
-                args.world
+                args.level
                     .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
             }
             if args.direction == BlockDirection::Up {
-                let neighbor_block = args.world.get_block(args.neighbor_position);
+                let neighbor_block = args.level.get_block(args.neighbor_position);
                 if neighbor_block != &Block::KELP && neighbor_block != &Block::KELP_PLANT {
                     let mut props = KelpProperties::default(&Block::KELP);
-                    props.age = args.world.random().next_bounded_i32(25) as u8;
+                    props.age = args.level.next_bounded_i32(25) as u8;
                     return props.to_state_id(&Block::KELP);
                 }
             }
         }
-        args.world.schedule_fluid_tick(
+        args.level.schedule_fluid_tick(
             &Fluid::WATER,
             *args.position,
-            puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-            TickPriority::Normal,
+            Fluid::WATER.flow.tick_delay.into(),
         );
         args.state_id
     }

@@ -11,7 +11,6 @@ use puffkin_data::{
     block_properties::VineLikeProperties,
     block_rotation::{Mirror, Rotation},
     game_rules::{GameRule, GameRuleValue},
-    tag::{self, Taggable},
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
@@ -19,19 +18,6 @@ use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 #[puffkin_block("minecraft:vine")]
 pub struct VineBlock;
-
-/// Checks if a neighboring block can support a vine attached to the face towards it.
-///
-/// In vanilla, this is `MultifaceBlock.canAttachTo`: face is full/solid or block is leaves.
-#[must_use]
-pub fn is_acceptable_neighbour(
-    block: &Block,
-    block_state: &BlockState,
-    direction_to_neighbour: BlockDirection,
-) -> bool {
-    block_state.is_side_solid(direction_to_neighbour.opposite())
-        || block.has_tag(&tag::Block::MINECRAFT_LEAVES)
-}
 
 /// Checks if a face of the vine at `pos` can be supported by adjacent blocks or hanging from above.
 #[must_use]
@@ -45,8 +31,7 @@ pub fn can_support_at_face(
     }
 
     let relative = pos.offset(direction.to_offset());
-    let (neighbour_block, neighbour_state) = world.get_block_and_state(&relative);
-    if is_acceptable_neighbour(neighbour_block, neighbour_state, direction) {
+    if world.get_block_state(&relative).can_attach_to(direction) {
         return true;
     }
 
@@ -72,8 +57,10 @@ pub fn get_updated_state(
 ) -> VineLikeProperties {
     let above_pos = pos.up();
     if props.up {
-        let (above_block, above_state) = world.get_block_and_state(&above_pos);
-        props.up = is_acceptable_neighbour(above_block, above_state, BlockDirection::Up);
+        // Vanilla looks at the upper face of the block above here.
+        props.up = world
+            .get_block_state(&above_pos)
+            .can_attach_to(BlockDirection::Down);
     }
 
     let mut above_props: Option<VineLikeProperties> = None;
@@ -327,7 +314,7 @@ impl BlockBehaviour for VineBlock {
 
         let updated_props = get_updated_state(
             VineLikeProperties::from_state_id(args.state_id),
-            args.world,
+            args.level,
             args.position,
         );
         if count_faces(&updated_props) == 0 {
@@ -374,8 +361,8 @@ impl BlockBehaviour for VineBlock {
         if test_direction.is_horizontal() && !has_face_property(&state_props, test_direction) {
             if can_spread(args.world, args.position) {
                 let test_pos = args.position.offset(test_direction.to_offset());
-                let (edge_block, edge_state) = args.world.get_block_and_state(&test_pos);
-                if edge_block.default_state.is_air() {
+                let edge_state = args.world.get_block_state(&test_pos);
+                if edge_state.is_air() {
                     let cw_direction = test_direction.rotate_clockwise();
                     let ccw_direction = test_direction.rotate_counter_clockwise();
                     let cw_has_connecting_face = has_face_property(&state_props, cw_direction);
@@ -383,14 +370,10 @@ impl BlockBehaviour for VineBlock {
                     let cw_test_pos = test_pos.offset(cw_direction.to_offset());
                     let ccw_test_pos = test_pos.offset(ccw_direction.to_offset());
 
-                    let (cw_test_block, cw_test_state) =
-                        args.world.get_block_and_state(&cw_test_pos);
-                    let (ccw_test_block, ccw_test_state) =
-                        args.world.get_block_and_state(&ccw_test_pos);
+                    let cw_test_state = args.world.get_block_state(&cw_test_pos);
+                    let ccw_test_state = args.world.get_block_state(&ccw_test_pos);
 
-                    if cw_has_connecting_face
-                        && is_acceptable_neighbour(cw_test_block, cw_test_state, cw_direction)
-                    {
+                    if cw_has_connecting_face && cw_test_state.can_attach_to(cw_direction) {
                         let mut new_props = VineLikeProperties::default(args.block);
                         set_face_property(&mut new_props, cw_direction, true);
                         args.world.set_block_state(
@@ -398,8 +381,7 @@ impl BlockBehaviour for VineBlock {
                             new_props.to_state_id(args.block),
                             BlockFlags::NOTIFY_ALL,
                         );
-                    } else if ccw_has_connecting_face
-                        && is_acceptable_neighbour(ccw_test_block, ccw_test_state, ccw_direction)
+                    } else if ccw_has_connecting_face && ccw_test_state.can_attach_to(ccw_direction)
                     {
                         let mut new_props = VineLikeProperties::default(args.block);
                         set_face_property(&mut new_props, ccw_direction, true);
@@ -410,16 +392,16 @@ impl BlockBehaviour for VineBlock {
                         );
                     } else {
                         let opposite = test_direction.opposite();
-                        let (cw_support_block, cw_support_state) = args
+                        let cw_support_state = args
                             .world
-                            .get_block_and_state(&args.position.offset(cw_direction.to_offset()));
-                        let (ccw_support_block, ccw_support_state) = args
+                            .get_block_state(&args.position.offset(cw_direction.to_offset()));
+                        let ccw_support_state = args
                             .world
-                            .get_block_and_state(&args.position.offset(ccw_direction.to_offset()));
+                            .get_block_state(&args.position.offset(ccw_direction.to_offset()));
 
                         if cw_has_connecting_face
-                            && cw_test_block.default_state.is_air()
-                            && is_acceptable_neighbour(cw_support_block, cw_support_state, opposite)
+                            && cw_test_state.is_air()
+                            && cw_support_state.can_attach_to(opposite)
                         {
                             let mut new_props = VineLikeProperties::default(args.block);
                             set_face_property(&mut new_props, opposite, true);
@@ -429,12 +411,8 @@ impl BlockBehaviour for VineBlock {
                                 BlockFlags::NOTIFY_ALL,
                             );
                         } else if ccw_has_connecting_face
-                            && ccw_test_block.default_state.is_air()
-                            && is_acceptable_neighbour(
-                                ccw_support_block,
-                                ccw_support_state,
-                                opposite,
-                            )
+                            && ccw_test_state.is_air()
+                            && ccw_support_state.can_attach_to(opposite)
                         {
                             let mut new_props = VineLikeProperties::default(args.block);
                             set_face_property(&mut new_props, opposite, true);
@@ -444,11 +422,10 @@ impl BlockBehaviour for VineBlock {
                                 BlockFlags::NOTIFY_ALL,
                             );
                         } else if f64::from(random.next_f32()) < 0.05
-                            && is_acceptable_neighbour(
-                                args.world.get_block(&test_pos.up()),
-                                args.world.get_block_state(&test_pos.up()),
-                                BlockDirection::Up,
-                            )
+                            && args
+                                .world
+                                .get_block_state(&test_pos.up())
+                                .can_attach_to(BlockDirection::Up)
                         {
                             let mut new_props = VineLikeProperties::default(args.block);
                             new_props.up = true;
@@ -459,7 +436,7 @@ impl BlockBehaviour for VineBlock {
                             );
                         }
                     }
-                } else if is_acceptable_neighbour(edge_block, edge_state, test_direction) {
+                } else if edge_state.can_attach_to(test_direction) {
                     let mut new_props = state_props;
                     set_face_property(&mut new_props, test_direction, true);
                     args.world.set_block_state(
@@ -497,10 +474,8 @@ impl BlockBehaviour for VineBlock {
                         BlockDirection::West,
                     ] {
                         let rel_pos = above_pos.offset(direction.to_offset());
-                        let (rel_block, rel_state) = args.world.get_block_and_state(&rel_pos);
-                        if random.next_bool()
-                            || !is_acceptable_neighbour(rel_block, rel_state, direction)
-                        {
+                        let rel_state = args.world.get_block_state(&rel_pos);
+                        if random.next_bool() || !rel_state.can_attach_to(direction) {
                             set_face_property(&mut above_props, direction, false);
                         }
                     }

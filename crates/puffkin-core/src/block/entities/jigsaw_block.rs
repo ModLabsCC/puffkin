@@ -8,15 +8,10 @@ use std::sync::{
 use puffkin_data::block_properties::{BlockProperties, JigsawLikeProperties, Orientation};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::generation::structure::structures::{
-    StructureGeneratorContext, StructurePosition, create_chunk_random,
-    jigsaw::{JigsawJointType, PoolElementStructurePiece},
-    jigsaw_placement::{
-        DimensionPadding, JigsawPlacement, LiquidSettings, MaxDistance, PoolAliasLookup,
-    },
-};
+use puffkin_world::generation::structure::structures::jigsaw::JigsawJointType;
 
 use crate::world::World;
+use crate::world::structure_placement::generate_jigsaw;
 
 use super::BlockEntity;
 
@@ -92,63 +87,7 @@ impl JigsawBlockEntity {
 
         let position = self.position.offset(front.to_offset());
 
-        let structure = {
-            let seed = world.level_info.load().world_gen_settings.seed;
-            let chunk_position = position.chunk_position();
-            let mut context = StructureGeneratorContext {
-                seed,
-                chunk_x: chunk_position.x,
-                chunk_z: chunk_position.y,
-                random: create_chunk_random(seed, chunk_position.x, chunk_position.y),
-                sea_level: 63,
-                min_y: world.dimension.min_y,
-                height: world.dimension.height as u16,
-                height_sampler: None,
-                structure_key: None,
-            };
-
-            JigsawPlacement::add_pieces(
-                &mut context,
-                &pool,
-                Some(&target),
-                levels,
-                position,
-                false,
-                false,
-                &MaxDistance::new(128),
-                DimensionPadding::ZERO,
-                LiquidSettings::ApplyWaterlog,
-                &PoolAliasLookup::default(),
-            )
-        };
-
-        if let Some(structure) = structure {
-            Self::place_structure(world, &structure, keep_jigsaws);
-        }
-    }
-
-    fn place_structure(world: &Arc<World>, structure: &StructurePosition, keep_jigsaws: bool) {
-        let mut pieces = std::mem::take(
-            &mut structure
-                .collector
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .pieces,
-        );
-        let mut placer = crate::world::block_placer::WorldBlockPlacer::new(world);
-        for piece in &mut pieces {
-            if let Some(pool_piece) = piece.as_any().downcast_ref::<PoolElementStructurePiece>() {
-                puffkin_world::generation::structure::structures::jigsaw::place_pool_element_templates(
-                    pool_piece,
-                    &mut placer,
-                    None,
-                    keep_jigsaws,
-                );
-            }
-        }
-        placer.finalize();
-        world.queue_block_updates(&placer.changed_positions);
-        world.flush_block_updates();
+        generate_jigsaw(world, &pool, &target, levels, position, keep_jigsaws);
     }
 }
 

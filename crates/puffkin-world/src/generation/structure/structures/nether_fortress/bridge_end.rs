@@ -1,20 +1,17 @@
 use puffkin_data::Block;
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
-    world::WorldPortalExt,
+    template::BlockPlacer,
 };
 
 /// Dead-end / terminator piece for the exterior bridge (5 × 10 × 8).
@@ -22,8 +19,8 @@ use crate::{
 /// can be placed.
 pub struct BridgeEndPiece {
     pub piece: NetherFortressPiece,
-    /// Seed used so the crumbling geometry is deterministic per world seed.
-    pub seed: u32,
+    /// Decides how the end crumbles, so that every chunk of it gets the same shape.
+    pub seed: i32,
 }
 
 impl BridgeEndPiece {
@@ -42,7 +39,7 @@ impl BridgeEndPiece {
             return None;
         }
 
-        let seed = random.next_i32() as u32;
+        let seed = random.next_i32();
         let mut piece = NetherFortressPiece::new(
             StructurePieceType::NetherFortressBridgeEnd,
             chain_length,
@@ -65,44 +62,42 @@ impl StructurePieceBase for BridgeEndPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
         let nb = Block::NETHER_BRICKS.default_state;
 
-        // Use a seeded local random so geometry is deterministic.
         let mut rng =
-            puffkin_util::random::legacy_rand::LegacyRand::from_seed((self.seed as i64) as u64);
+            puffkin_util::random::legacy_rand::LegacyRand::from_seed(i64::from(self.seed) as u64);
 
         for i in 0..=4i32 {
             for j in 3..=4i32 {
                 let k = rng.next_bounded_i32(8);
-                p.fill_with_outline(chunk, &bb, false, i, j, 0, i, j, k, nb, nb);
+                p.fill_with_outline(level, &bb, false, i, j, 0, i, j, k, nb, nb);
             }
         }
 
         let k0 = rng.next_bounded_i32(8);
-        p.fill_with_outline(chunk, &bb, false, 0, 5, 0, 0, 5, k0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 5, 0, 0, 5, k0, nb, nb);
 
         let k1 = rng.next_bounded_i32(8);
-        p.fill_with_outline(chunk, &bb, false, 4, 5, 0, 4, 5, k1, nb, nb);
+        p.fill_with_outline(level, &bb, false, 4, 5, 0, 4, 5, k1, nb, nb);
 
         for i in 0..=4i32 {
             let j = rng.next_bounded_i32(5);
-            p.fill_with_outline(chunk, &bb, false, i, 2, 0, i, 2, j, nb, nb);
+            p.fill_with_outline(level, &bb, false, i, 2, 0, i, 2, j, nb, nb);
         }
 
         for i in 0..=4i32 {
             for j in 0..=1i32 {
                 let k = rng.next_bounded_i32(3);
-                p.fill_with_outline(chunk, &bb, false, i, j, 0, i, j, k, nb, nb);
+                p.fill_with_outline(level, &bb, false, i, j, 0, i, j, k, nb, nb);
             }
         }
     }

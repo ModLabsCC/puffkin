@@ -88,8 +88,8 @@ impl BlockBehaviour for CaveVinesBlock {
     ) -> BlockStateId {
         if args.block == &Block::CAVE_VINES {
             if args.direction == BlockDirection::Up {
-                if Self::can_survive(args.world, args.position) {
-                    let below_block = args.world.get_block(&args.position.down());
+                if Self::can_survive(args.level, args.position) {
+                    let below_block = args.level.get_block(&args.position.down());
                     if below_block == &Block::CAVE_VINES || below_block == &Block::CAVE_VINES_PLANT
                     {
                         let head_props = CaveVinesLikeProperties::from_state_id(args.state_id);
@@ -99,7 +99,7 @@ impl BlockBehaviour for CaveVinesBlock {
                         return body_props.to_state_id(&Block::CAVE_VINES_PLANT);
                     }
                 } else {
-                    args.world.schedule_block_tick(
+                    args.level.schedule_block_tick(
                         args.block,
                         *args.position,
                         1,
@@ -108,7 +108,7 @@ impl BlockBehaviour for CaveVinesBlock {
                 }
             }
             if args.direction == BlockDirection::Down {
-                let neighbor_block = args.world.get_block(args.neighbor_position);
+                let neighbor_block = args.level.get_block(args.neighbor_position);
                 if neighbor_block == &Block::CAVE_VINES
                     || neighbor_block == &Block::CAVE_VINES_PLANT
                 {
@@ -120,19 +120,19 @@ impl BlockBehaviour for CaveVinesBlock {
                 }
             }
         } else {
-            if args.direction == BlockDirection::Up && !Self::can_survive(args.world, args.position)
+            if args.direction == BlockDirection::Up && !Self::can_survive(args.level, args.position)
             {
-                args.world
+                args.level
                     .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
             }
             if args.direction == BlockDirection::Down {
-                let neighbor_block = args.world.get_block(args.neighbor_position);
+                let neighbor_block = args.level.get_block(args.neighbor_position);
                 if neighbor_block != &Block::CAVE_VINES
                     && neighbor_block != &Block::CAVE_VINES_PLANT
                 {
                     let body_props = CaveVinesPlantLikeProperties::from_state_id(args.state_id);
                     let mut head_props = CaveVinesLikeProperties::default(&Block::CAVE_VINES);
-                    head_props.age = args.world.random().next_bounded_i32(25) as u8;
+                    head_props.age = args.level.next_bounded_i32(25) as u8;
                     head_props.berries = body_props.berries;
                     return head_props.to_state_id(&Block::CAVE_VINES);
                 }

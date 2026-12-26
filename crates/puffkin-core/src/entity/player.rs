@@ -2722,7 +2722,7 @@ impl Player {
         } else if respawn_point.force
             && [*pos, pos.up()].into_iter().all(|at| {
                 let state = world.get_block_state(&at);
-                (!state.is_solid() && !state.is_liquid())
+                (!state.is_solid() && !state.is_liquid_block())
                     || state
                         .id
                         .to_block()

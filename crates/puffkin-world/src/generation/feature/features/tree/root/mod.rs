@@ -1,7 +1,8 @@
 use mangrove::MangroveRootPlacer;
 use puffkin_util::{math::position::BlockPos, random::RandomGenerator};
 
-use crate::{generation::proto_chunk::GenerationCache, world::WorldPortalExt};
+use super::GrowingTree;
+use crate::generation::proto_chunk::GenerationCache;
 
 pub mod mangrove;
 
@@ -10,22 +11,20 @@ pub enum RootPlacer {
 }
 
 impl RootPlacer {
-    pub fn trunk_offset(&self, pos: BlockPos, random: &mut RandomGenerator) -> BlockPos {
+    pub fn trunk_origin(&self, origin: BlockPos, random: &mut RandomGenerator) -> BlockPos {
         match self {
-            Self::Mangrove(p) => p.trunk_offset(pos, random),
+            Self::Mangrove(placer) => origin.up_height(placer.trunk_offset_y.get(random)),
         }
     }
 
-    pub fn generate<T: GenerationCache>(
+    pub fn place_roots<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-        trunk_pos: BlockPos,
-    ) -> Option<Vec<BlockPos>> {
+        tree: &mut GrowingTree<'_, T>,
+        origin: BlockPos,
+        trunk_origin: BlockPos,
+    ) -> bool {
         match self {
-            Self::Mangrove(p) => p.generate(chunk, block_registry, random, pos, trunk_pos),
+            Self::Mangrove(placer) => placer.place_roots(tree, origin, trunk_origin),
         }
     }
 }

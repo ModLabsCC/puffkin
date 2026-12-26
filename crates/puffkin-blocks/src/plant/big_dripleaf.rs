@@ -170,13 +170,13 @@ impl BlockBehaviour for BigDripleafBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if args.direction == BlockDirection::Down
-            && !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position)
+            && !<Self as PlantBlockBase>::can_place_at(self, args.level, args.position)
         {
             return Block::AIR.default_state.id;
         }
         let props = BigDripleafLikeProperties::from_state_id(args.state_id);
         if args.direction == BlockDirection::Up
-            && args.world.get_block(args.neighbor_position) == &Block::BIG_DRIPLEAF
+            && args.level.get_block(args.neighbor_position) == &Block::BIG_DRIPLEAF
         {
             let mut stem_props = BigDripleafStemLikeProperties::default(&Block::BIG_DRIPLEAF_STEM);
             stem_props.facing = props.facing;

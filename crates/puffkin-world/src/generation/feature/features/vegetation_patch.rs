@@ -1,4 +1,4 @@
-use super::JavaBlockPosHashSet;
+use super::java_hash_set::JavaBlockPosHashSet;
 
 use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3, vertical_surface_type::VerticalSurfaceType},
@@ -207,7 +207,7 @@ impl VegetationPatchFeature {
     ) {
         let opposite_dir = self.surface_direction().opposite();
 
-        for &surface_pos in surface {
+        for &surface_pos in surface.iter() {
             if self.vegetation_chance > 0.0 && random.next_f32() < self.vegetation_chance {
                 let placement_pos = surface_pos.offset(opposite_dir.to_offset());
                 let _ = self.vegetation_feature.generate(

@@ -166,7 +166,7 @@ impl BlockBehaviour for CampfireBlock {
         let mut props = CampfireLikeProperties::from_state_id(args.state_id);
         if args.direction == BlockDirection::Down {
             props.signal_fire =
-                is_signal_fire_base_block(args.world.get_block(args.neighbor_position));
+                is_signal_fire_base_block(args.level.get_block(args.neighbor_position));
         }
 
         props.to_state_id(args.block)

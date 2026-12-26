@@ -6,12 +6,12 @@ use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, Mirror, Rotation, tag};
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::position::BlockPos;
+use puffkin_world::world::BlockAccessor;
 
 use crate::weathering_copper::change_over_time;
 use puffkin_core::block::{
     BlockBehaviour, GetStateForNeighborUpdateArgs, OnPlaceArgs, PathComputationType, RandomTickArgs,
 };
-use puffkin_core::world::World;
 
 type StairsProperties = puffkin_data::block_properties::WhiteWoolStairsLikeProperties;
 
@@ -51,7 +51,7 @@ impl BlockBehaviour for StairBlock {
 
         if args.direction.is_horizontal() {
             stair_props.shape = compute_stair_shape(
-                args.world,
+                args.level,
                 args.position,
                 stair_props.facing,
                 stair_props.half,
@@ -121,7 +121,7 @@ impl BlockBehaviour for StairBlock {
 }
 
 fn compute_stair_shape(
-    world: &World,
+    world: &dyn BlockAccessor,
     block_pos: &BlockPos,
     facing: HorizontalFacing,
     half: Half,
@@ -171,9 +171,12 @@ fn compute_stair_shape(
     StairsShape::Straight
 }
 
-fn get_stair_properties_if_exists(world: &World, block_pos: &BlockPos) -> Option<StairsProperties> {
-    let (block, block_state) = world.get_block_and_state_id(block_pos);
+fn get_stair_properties_if_exists(
+    world: &dyn BlockAccessor,
+    block_pos: &BlockPos,
+) -> Option<StairsProperties> {
+    let (block, block_state) = world.get_block_and_state(block_pos);
     block
         .has_tag(&tag::Block::MINECRAFT_STAIRS)
-        .then(|| StairsProperties::from_state_id(block_state))
+        .then(|| StairsProperties::from_state_id(block_state.id))
 }

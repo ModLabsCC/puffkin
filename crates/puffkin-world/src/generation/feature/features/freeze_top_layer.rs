@@ -5,8 +5,12 @@ use puffkin_data::block_properties::{
 };
 use puffkin_data::tag;
 use puffkin_data::{Block, BlockId, BlockState, BlockStateId};
+use puffkin_util::biome::Weather;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomGenerator;
+
+/// Block light at which snow and ice no longer form.
+const MELTING_LIGHT: u8 = 10;
 
 pub struct FreezeTopLayerFeature;
 
@@ -19,58 +23,27 @@ impl FreezeTopLayerFeature {
         _random: &mut RandomGenerator,
         pos: BlockPos,
     ) -> bool {
-        let origin_x = pos.0.x;
-        let origin_z = pos.0.z;
-
-        for dx in 0..16i32 {
-            for dz in 0..16i32 {
-                let x = origin_x + dx;
-                let z = origin_z + dz;
-
+        for x in pos.0.x..pos.0.x + 16 {
+            for z in pos.0.z..pos.0.z + 16 {
                 let y = chunk.top_motion_blocking_block_height_exclusive(x, z);
-                let below_y = y - 1;
+                let top_pos = BlockPos::new(x, y, z);
+                let below_pos = top_pos.down();
+                let weather = &chunk.get_biome_for_terrain_gen(x, y, z).weather;
 
-                let top_vec = BlockPos::new(x, y, z).0;
-                let below_vec = BlockPos::new(x, below_y, z).0;
-                let below = GenerationCache::get_block_state(chunk, &below_vec);
-                let below_block = below.to_block_id();
-
-                let biome = chunk.get_biome_for_terrain_gen(x, y, z);
-
-                // Freeze check
-                if biome.weather.base_temperature() <= 0.15 && below_block == BlockId::WATER {
-                    chunk.set_block_state(&below_vec, Block::ICE.default_state);
-                    continue;
+                if should_freeze(chunk, weather, &below_pos) {
+                    chunk.set_block_state(&below_pos.0, Block::ICE.default_state);
                 }
 
-                // Snow check
-                let top_temp =
-                    biome
-                        .weather
-                        .compute_temperature(x as f64, y, z as f64, chunk.get_sea_level());
+                if should_snow(chunk, weather, &top_pos) {
+                    chunk.set_block_state(&top_pos.0, Block::SNOW.default_state);
 
-                if biome.weather.has_precipitation() && top_temp < 0.15 {
-                    let top_raw = GenerationCache::get_block_state(chunk, &top_vec);
-                    // topPos must be air; belowPos must not be air (something to stand on)
-                    // with a full top face (unless overridden), in darkness (vanilla
-                    // only forms snow where block light is below 10).
-                    if top_raw.to_state().is_air()
-                        && !below.to_state().is_air()
-                        && !below_block.has_tag(tag::Block::MINECRAFT_CANNOT_SUPPORT_SNOW_LAYER)
-                        && (below_block.has_tag(tag::Block::MINECRAFT_SUPPORT_OVERRIDE_SNOW_LAYER)
-                            || is_top_face_full(below.to_state())
-                            || is_full_snow_layer(below))
-                        && block_light_at(chunk, x, y, z) < 10
-                    {
-                        chunk.set_block_state(&top_vec, Block::SNOW.default_state);
-
-                        // Update the `snowy` block-state property on the block below if it has one
-                        if GrassBlockLikeProperties::handles_block_id(below_block) {
-                            let block = below_block.to_block();
-                            let mut props = GrassBlockLikeProperties::from_state_id(below);
-                            props.snowy = true;
-                            chunk.set_block_state(&below_vec, props.to_state_id(block).to_state());
-                        }
+                    let below = GenerationCache::get_block_state(chunk, &below_pos.0);
+                    let below_block = below.to_block_id();
+                    if GrassBlockLikeProperties::handles_block_id(below_block) {
+                        let mut props = GrassBlockLikeProperties::from_state_id(below);
+                        props.snowy = true;
+                        let snowy = props.to_state_id(below_block.to_block());
+                        chunk.set_block_state(&below_pos.0, snowy.to_state());
                     }
                 }
             }
@@ -78,6 +51,36 @@ impl FreezeTopLayerFeature {
 
         true
     }
+}
+
+// Vanilla `Biome.shouldFreeze` without the check for neighbouring water.
+fn should_freeze<T: GenerationCache>(chunk: &T, weather: &Weather, pos: &BlockPos) -> bool {
+    !weather.warm_enough_to_rain(pos.0.x, pos.0.y, pos.0.z, chunk.get_sea_level())
+        && block_light_at(chunk, pos) < MELTING_LIGHT
+        && GenerationCache::get_block_state(chunk, &pos.0) == Block::WATER.default_state.id
+}
+
+// Vanilla `Biome.shouldSnow`.
+fn should_snow<T: GenerationCache>(chunk: &T, weather: &Weather, pos: &BlockPos) -> bool {
+    if !weather.has_precipitation()
+        || weather.warm_enough_to_rain(pos.0.x, pos.0.y, pos.0.z, chunk.get_sea_level())
+        || chunk.out_of_height(pos.0.y as i16)
+        || block_light_at(chunk, pos) >= MELTING_LIGHT
+    {
+        return false;
+    }
+    let state = GenerationCache::get_block_state(chunk, &pos.0);
+    (state.to_state().is_air() || state.to_block_id() == BlockId::SNOW)
+        && snow_can_survive_on(GenerationCache::get_block_state(chunk, &pos.down().0))
+}
+
+// Vanilla `SnowLayerBlock.canSurvive`.
+fn snow_can_survive_on(below: BlockStateId) -> bool {
+    let block = below.to_block_id();
+    !block.has_tag(tag::Block::MINECRAFT_CANNOT_SUPPORT_SNOW_LAYER)
+        && (block.has_tag(tag::Block::MINECRAFT_SUPPORT_OVERRIDE_SNOW_LAYER)
+            || is_top_face_full(below.to_state())
+            || is_full_snow_layer(below))
 }
 
 // `Block.isFaceFull` equivalent: the union of the collision shapes
@@ -125,7 +128,8 @@ fn is_full_snow_layer(state: BlockStateId) -> bool {
 
 /// Block light at a world position during generation. Sections without
 /// computed light read as 0, matching vanilla worldgen behavior.
-fn block_light_at<T: GenerationCache>(chunk: &T, x: i32, y: i32, z: i32) -> u8 {
+fn block_light_at<T: GenerationCache>(chunk: &T, pos: &BlockPos) -> u8 {
+    let (x, y, z) = (pos.0.x, pos.0.y, pos.0.z);
     let Some(proto) = chunk.get_chunk(x >> 4, z >> 4) else {
         return 0;
     };

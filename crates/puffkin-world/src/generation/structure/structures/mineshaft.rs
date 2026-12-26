@@ -1,11 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use puffkin_data::{
-    Block, BlockState,
+    Block, BlockId, BlockState,
     block_properties::{
         HorizontalFacing, OakFenceLikeProperties, RailLikeProperties, RailShape,
         WallTorchLikeProperties,
     },
+    tag::{self, Taggable},
 };
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
@@ -14,15 +15,14 @@ use puffkin_util::{
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructureGenerator, StructureGeneratorContext, StructurePiece, StructurePieceBase,
-            StructurePiecesCollector, StructurePosition, WorldPortalExt,
-        },
+use crate::generation::proto_chunk::spawner_nbt;
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructureGenerator, StructureGeneratorContext, StructurePiece, StructurePieceBase,
+        StructurePiecesCollector, StructurePosition,
     },
+    template::BlockPlacer,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +63,34 @@ impl MineshaftType {
             Self::Mesa => &Block::DARK_OAK_FENCE,
         }
     }
+
+    const fn kept_blocks(self) -> &'static [BlockId] {
+        match self {
+            Self::Normal => &[
+                BlockId::OAK_PLANKS,
+                BlockId::OAK_LOG,
+                BlockId::OAK_FENCE,
+                BlockId::IRON_CHAIN,
+            ],
+            Self::Mesa => &[
+                BlockId::DARK_OAK_PLANKS,
+                BlockId::DARK_OAK_LOG,
+                BlockId::DARK_OAK_FENCE,
+                BlockId::IRON_CHAIN,
+            ],
+        }
+    }
+
+    const fn new_piece(
+        self,
+        piece_type: StructurePieceType,
+        bounding_box: BlockBox,
+        gen_depth: u32,
+    ) -> StructurePiece {
+        let mut piece = StructurePiece::new(piece_type, bounding_box, gen_depth);
+        piece.kept_blocks = self.kept_blocks();
+        piece
+    }
 }
 
 pub struct MineshaftGenerator {
@@ -102,15 +130,11 @@ impl StructureGenerator for MineshaftGenerator {
         );
 
         let dy = if self.is_mesa {
-            let bbox = collector.get_bounding_box();
-            let center_x = i32::midpoint(bbox.min.x, bbox.max.x);
-            let center_z = i32::midpoint(bbox.min.z, bbox.max.z);
-            let center_y = i32::midpoint(bbox.min.y, bbox.max.y);
-
+            let center = collector.get_bounding_box().get_center();
             let surface_height = context
                 .height_sampler
                 .as_deref_mut()
-                .map_or(context.sea_level, |s| s.estimate_height(center_x, center_z));
+                .map_or(context.sea_level, |s| s.estimate_height(center.x, center.z));
 
             let target_y = if surface_height <= context.sea_level {
                 context.sea_level
@@ -119,7 +143,7 @@ impl StructureGenerator for MineshaftGenerator {
                 context.sea_level + context.random.next_bounded_i32(range)
             };
 
-            let dy = target_y - center_y;
+            let dy = target_y - center.y;
             collector.shift(dy);
             dy
         } else {
@@ -277,14 +301,11 @@ fn generate_and_add_piece(
 }
 
 const fn is_falling_block(block: &Block) -> bool {
-    use puffkin_data::BlockId;
     matches!(
         block.id,
         BlockId::SAND
             | BlockId::RED_SAND
             | BlockId::GRAVEL
-            | BlockId::SUSPICIOUS_SAND
-            | BlockId::SUSPICIOUS_GRAVEL
             | BlockId::ANVIL
             | BlockId::CHIPPED_ANVIL
             | BlockId::DAMAGED_ANVIL
@@ -308,7 +329,11 @@ const fn is_falling_block(block: &Block) -> bool {
     )
 }
 
-fn is_in_invalid_location(piece_bb: &BlockBox, chunk: &ProtoChunk, chunk_box: &BlockBox) -> bool {
+fn is_in_invalid_location(
+    piece_bb: &BlockBox,
+    level: &dyn BlockPlacer,
+    chunk_box: &BlockBox,
+) -> bool {
     let x0 = (piece_bb.min.x - 1).max(chunk_box.min.x);
     let y0 = (piece_bb.min.y - 1).max(chunk_box.min.y);
     let z0 = (piece_bb.min.z - 1).max(chunk_box.min.z);
@@ -316,31 +341,28 @@ fn is_in_invalid_location(piece_bb: &BlockBox, chunk: &ProtoChunk, chunk_box: &B
     let y1 = (piece_bb.max.y + 1).min(chunk_box.max.y);
     let z1 = (piece_bb.max.z + 1).min(chunk_box.max.z);
 
-    if x0 > x1 || y0 > y1 || z0 > z1 {
-        return false;
-    }
-
-    let mid_x = i32::midpoint(x0, x1);
-    let mid_y = i32::midpoint(y0, y1);
-    let mid_z = i32::midpoint(z0, z1);
-    if chunk
-        .get_biome(mid_x >> 2, mid_y >> 2, mid_z >> 2)
-        .registry_id
-        == "minecraft:deep_dark"
+    let center = Vector3::new(
+        i32::midpoint(x0, x1),
+        i32::midpoint(y0, y1),
+        i32::midpoint(z0, z1),
+    );
+    if level
+        .get_biome(&center)
+        .has_tag(&tag::WorldgenBiome::MINECRAFT_MINESHAFT_BLOCKING)
     {
         return true;
     }
 
     for x in x0..=x1 {
         for z in z0..=z1 {
-            if chunk
+            if level
                 .get_block_state(&Vector3::new(x, y0, z))
                 .to_state()
-                .is_liquid()
-                || chunk
+                .is_liquid_block()
+                || level
                     .get_block_state(&Vector3::new(x, y1, z))
                     .to_state()
-                    .is_liquid()
+                    .is_liquid_block()
             {
                 return true;
             }
@@ -348,14 +370,14 @@ fn is_in_invalid_location(piece_bb: &BlockBox, chunk: &ProtoChunk, chunk_box: &B
     }
     for x in x0..=x1 {
         for y in y0..=y1 {
-            if chunk
+            if level
                 .get_block_state(&Vector3::new(x, y, z0))
                 .to_state()
-                .is_liquid()
-                || chunk
+                .is_liquid_block()
+                || level
                     .get_block_state(&Vector3::new(x, y, z1))
                     .to_state()
-                    .is_liquid()
+                    .is_liquid_block()
             {
                 return true;
             }
@@ -363,14 +385,14 @@ fn is_in_invalid_location(piece_bb: &BlockBox, chunk: &ProtoChunk, chunk_box: &B
     }
     for z in z0..=z1 {
         for y in y0..=y1 {
-            if chunk
+            if level
                 .get_block_state(&Vector3::new(x0, y, z))
                 .to_state()
-                .is_liquid()
-                || chunk
+                .is_liquid_block()
+                || level
                     .get_block_state(&Vector3::new(x1, y, z))
                     .to_state()
-                    .is_liquid()
+                    .is_liquid_block()
             {
                 return true;
             }
@@ -400,7 +422,7 @@ impl MineShaftRoom {
         let max_z = north + 7 + random.next_bounded_i32(6);
         let bounding_box = BlockBox::new(west, 50, north, max_x, max_y, max_z);
         Self {
-            piece: StructurePiece::new(StructurePieceType::MineshaftRoom, bounding_box, gen_depth),
+            piece: shaft_type.new_piece(StructurePieceType::MineshaftRoom, bounding_box, gen_depth),
             shaft_type,
             child_entrance_boxes: Arc::new(Mutex::new(Vec::new())),
         }
@@ -594,15 +616,14 @@ impl StructurePieceBase for MineShaftRoom {
         }
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
-        if is_in_invalid_location(&self.piece.bounding_box, chunk, chunk_box) {
+        if is_in_invalid_location(&self.piece.bounding_box, level, chunk_box) {
             return;
         }
 
@@ -610,32 +631,37 @@ impl StructurePieceBase for MineShaftRoom {
         let bb = self.piece.bounding_box;
 
         let max_clear_y = (bb.min.y + 3).min(bb.max.y);
-        for y in (bb.min.y + 1)..=max_clear_y {
-            for x in bb.min.x..=bb.max.x {
-                for z in bb.min.z..=bb.max.z {
-                    if chunk_box.contains(x, y, z) {
-                        chunk.set_block_state(x, y, z, air);
-                    }
-                }
-            }
-        }
+        self.piece.fill(
+            level,
+            chunk_box,
+            bb.min.x,
+            bb.min.y + 1,
+            bb.min.z,
+            bb.max.x,
+            max_clear_y,
+            bb.max.z,
+            air,
+        );
 
         for entrance in &*self
             .child_entrance_boxes
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
         {
-            for y in (entrance.max.y - 2)..=entrance.max.y {
-                for x in entrance.min.x..=entrance.max.x {
-                    for z in entrance.min.z..=entrance.max.z {
-                        if chunk_box.contains(x, y, z) {
-                            chunk.set_block_state(x, y, z, air);
-                        }
-                    }
-                }
-            }
+            self.piece.fill(
+                level,
+                chunk_box,
+                entrance.min.x,
+                entrance.max.y - 2,
+                entrance.min.z,
+                entrance.max.x,
+                entrance.max.y,
+                entrance.max.z,
+                air,
+            );
         }
 
+        // Vanilla `generateUpperHalfSphere`.
         let diag_x = (bb.max.x - bb.min.x + 1) as f32;
         let diag_y = (bb.max.y - (bb.min.y + 4) + 1) as f32;
         let diag_z = (bb.max.z - bb.min.z + 1) as f32;
@@ -643,16 +669,14 @@ impl StructurePieceBase for MineShaftRoom {
         let cz = bb.min.z as f32 + diag_z / 2.0;
         let y0 = bb.min.y + 4;
 
-        if diag_y > 0.0 {
-            for y in y0..=bb.max.y {
-                let ny = (y - y0) as f32 / diag_y;
-                for x in bb.min.x..=bb.max.x {
-                    let nx = (x as f32 - cx) / (diag_x * 0.5);
-                    for z in bb.min.z..=bb.max.z {
-                        let nz = (z as f32 - cz) / (diag_z * 0.5);
-                        if nx * nx + ny * ny + nz * nz <= 1.05 && chunk_box.contains(x, y, z) {
-                            chunk.set_block_state(x, y, z, air);
-                        }
+        for y in y0..=bb.max.y {
+            let ny = (y - y0) as f32 / diag_y;
+            for x in bb.min.x..=bb.max.x {
+                let nx = (x as f32 - cx) / (diag_x * 0.5);
+                for z in bb.min.z..=bb.max.z {
+                    let nz = (z as f32 - cz) / (diag_z * 0.5);
+                    if nx * nx + ny * ny + nz * nz <= 1.05 {
+                        self.piece.add_block(level, air, x, y, z, chunk_box);
                     }
                 }
             }
@@ -687,7 +711,7 @@ impl MineShaftCorridor {
             (bounding_box.max.x - bounding_box.min.x + 1) / 5
         };
 
-        let mut piece = StructurePiece::new(
+        let mut piece = shaft_type.new_piece(
             StructurePieceType::MineshaftCorridor,
             bounding_box,
             gen_depth,
@@ -970,21 +994,9 @@ impl MineShaftCorridor {
         }
     }
 
-    const fn is_interior(
-        &self,
-        chunk: &ProtoChunk,
-        x: i32,
-        y: i32,
-        z: i32,
-        chunk_box: &BlockBox,
-    ) -> bool {
-        let pos = self.piece.offset_pos(x, y + 1, z);
-        chunk_box.contains_pos(&pos) && pos.y < chunk.ocean_floor_wg_height_exclusive(pos.x, pos.z)
-    }
-
     fn has_sturdy_neighbours(
         &self,
-        chunk: &ProtoChunk,
+        level: &dyn BlockPlacer,
         chunk_box: &BlockBox,
         x: i32,
         y: i32,
@@ -1003,7 +1015,7 @@ impl MineShaftCorridor {
         ] {
             let neighbor_pos = world_pos + dir.to_offset();
             if chunk_box.contains_pos(&neighbor_pos) {
-                let neighbor_state = chunk.get_block_state(&neighbor_pos);
+                let neighbor_state = level.get_block_state(&neighbor_pos);
                 if neighbor_state.to_state().is_side_solid(dir.opposite()) {
                     sturdy += 1;
                     if sturdy >= count {
@@ -1018,7 +1030,7 @@ impl MineShaftCorridor {
     #[expect(clippy::too_many_arguments)]
     fn maybe_place_cobweb(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         random: &mut RandomGenerator,
         prob: f32,
@@ -1026,40 +1038,36 @@ impl MineShaftCorridor {
         y: i32,
         z: i32,
     ) {
-        if self.is_interior(chunk, x, y, z, chunk_box)
+        if self.piece.is_interior(level, x, y, z, chunk_box)
             && random.next_f32() < prob
-            && self.has_sturdy_neighbours(chunk, chunk_box, x, y, z, 2)
+            && self.has_sturdy_neighbours(level, chunk_box, x, y, z, 2)
         {
             self.piece
-                .add_block(chunk, Block::COBWEB.default_state, x, y, z, chunk_box);
+                .add_block(level, Block::COBWEB.default_state, x, y, z, chunk_box);
         }
     }
 
     fn is_supporting_box(
         &self,
-        chunk: &ProtoChunk,
+        level: &dyn BlockPlacer,
         chunk_box: &BlockBox,
         x0: i32,
         x1: i32,
         y1: i32,
         z0: i32,
     ) -> bool {
-        for x in x0..=x1 {
-            let world_pos = self.piece.offset_pos(x, y1 + 1, z0);
-            if !chunk_box.contains_pos(&world_pos) {
-                return false;
-            }
-            if chunk.get_block_state(&world_pos).to_state().is_air() {
-                return false;
-            }
-        }
-        true
+        (x0..=x1).all(|x| {
+            !self
+                .piece
+                .get_block_at(level, x, y1 + 1, z0, chunk_box)
+                .is_air()
+        })
     }
 
     #[expect(clippy::too_many_arguments)]
     fn place_support(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         x0: i32,
         y0: i32,
@@ -1068,7 +1076,7 @@ impl MineShaftCorridor {
         x1: i32,
         random: &mut RandomGenerator,
     ) {
-        if !self.is_supporting_box(chunk, chunk_box, x0, x1, y1, z) {
+        if !self.is_supporting_box(level, chunk_box, x0, x1, y1, z) {
             return;
         }
 
@@ -1084,18 +1092,18 @@ impl MineShaftCorridor {
         let fence_e = BlockState::from_id(props_e.to_state_id(fence_block));
 
         self.piece
-            .fill(chunk, chunk_box, x0, y0, z, x0, y1 - 1, z, fence_w);
+            .fill(level, chunk_box, x0, y0, z, x0, y1 - 1, z, fence_w);
         self.piece
-            .fill(chunk, chunk_box, x1, y0, z, x1, y1 - 1, z, fence_e);
+            .fill(level, chunk_box, x1, y0, z, x1, y1 - 1, z, fence_e);
 
         if random.next_bounded_i32(4) == 0 {
             self.piece
-                .fill(chunk, chunk_box, x0, y1, z, x0, y1, z, planks);
+                .fill(level, chunk_box, x0, y1, z, x0, y1, z, planks);
             self.piece
-                .fill(chunk, chunk_box, x1, y1, z, x1, y1, z, planks);
+                .fill(level, chunk_box, x1, y1, z, x1, y1, z, planks);
         } else {
             self.piece
-                .fill(chunk, chunk_box, x0, y1, z, x1, y1, z, planks);
+                .fill(level, chunk_box, x0, y1, z, x1, y1, z, planks);
 
             let mut props_s = WallTorchLikeProperties::default(&Block::WALL_TORCH);
             props_s.facing = HorizontalFacing::South;
@@ -1105,21 +1113,33 @@ impl MineShaftCorridor {
             props_n.facing = HorizontalFacing::North;
             let torch_n = BlockState::from_id(props_n.to_state_id(&Block::WALL_TORCH));
 
-            if random.next_f32() < 0.05 {
-                self.piece
-                    .add_block(chunk, torch_s, x0 + 1, y1, z - 1, chunk_box);
-            }
-            if random.next_f32() < 0.05 {
-                self.piece
-                    .add_block(chunk, torch_n, x0 + 1, y1, z + 1, chunk_box);
-            }
+            self.piece.maybe_generate_block(
+                level,
+                chunk_box,
+                random,
+                0.05,
+                x0 + 1,
+                y1,
+                z - 1,
+                torch_s,
+            );
+            self.piece.maybe_generate_block(
+                level,
+                chunk_box,
+                random,
+                0.05,
+                x0 + 1,
+                y1,
+                z + 1,
+                torch_n,
+            );
         }
     }
 
     #[allow(clippy::too_many_arguments)]
     fn create_chest(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         random: &mut RandomGenerator,
         x: i32,
@@ -1129,9 +1149,9 @@ impl MineShaftCorridor {
     ) -> bool {
         let pos = self.piece.offset_pos(x, y, z);
         if chunk_box.contains_pos(&pos) {
-            let state = chunk.get_block_state(&pos);
+            let state = level.get_block_state(&pos);
             let below_pos = Vector3::new(pos.x, pos.y - 1, pos.z);
-            let below_state = chunk.get_block_state(&below_pos);
+            let below_state = level.get_block_state(&below_pos);
             if state.to_state().is_air() && !below_state.to_state().is_air() {
                 let shape = if random.next_bool() {
                     RailShape::NorthSouth
@@ -1141,7 +1161,7 @@ impl MineShaftCorridor {
                 let mut rail_props = RailLikeProperties::default(&Block::RAIL);
                 rail_props.shape = shape;
                 let rail_state = BlockState::from_id(rail_props.to_state_id(&Block::RAIL));
-                self.piece.add_block(chunk, rail_state, x, y, z, chunk_box);
+                self.piece.add_block(level, rail_state, x, y, z, chunk_box);
                 let seed = random.next_i64();
 
                 let mut nbt = NbtCompound::new();
@@ -1160,38 +1180,16 @@ impl MineShaftCorridor {
                 if seed != 0 {
                     nbt.put_long("LootTableSeed", seed);
                 }
-                chunk.add_structure_entity(nbt);
+                level.add_entity(nbt, false);
                 return true;
             }
         }
         false
     }
 
-    fn set_planks_block(
-        &self,
-        chunk: &mut ProtoChunk,
-        chunk_box: &BlockBox,
-        planks: &'static BlockState,
-        x: i32,
-        y: i32,
-        z: i32,
-    ) {
-        if !self.is_interior(chunk, x, y, z, chunk_box) {
-            return;
-        }
-        let pos = self.piece.offset_pos(x, y, z);
-        let existing_state = chunk.get_block_state(&pos);
-        if !existing_state
-            .to_state()
-            .is_side_solid(BlockDirection::Up.into())
-        {
-            chunk.set_block_state(pos.x, pos.y, pos.z, planks);
-        }
-    }
-
     fn place_double_lower_or_upper_support(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         chunk_box: &BlockBox,
         x: i32,
         y: i32,
@@ -1199,23 +1197,17 @@ impl MineShaftCorridor {
     ) {
         let wood = self.shaft_type.wood();
         let planks_id = self.shaft_type.planks().id.to_block_id();
-
-        let pos1 = self.piece.offset_pos(x, y, z);
-        if chunk_box.contains_pos(&pos1) && chunk.get_block_state(&pos1).to_block_id() == planks_id
-        {
-            self.fill_pillar_down_or_chain_up(chunk, wood, x, y, z, chunk_box);
-        }
-
-        let pos2 = self.piece.offset_pos(x + 2, y, z);
-        if chunk_box.contains_pos(&pos2) && chunk.get_block_state(&pos2).to_block_id() == planks_id
-        {
-            self.fill_pillar_down_or_chain_up(chunk, wood, x + 2, y, z, chunk_box);
+        for x in [x, x + 2] {
+            let state = self.piece.get_block_at(level, x, y, z, chunk_box);
+            if state.id.to_block_id() == planks_id {
+                self.fill_pillar_down_or_chain_up(level, wood, x, y, z, chunk_box);
+            }
         }
     }
 
     fn fill_pillar_down_or_chain_up(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         pillar_state: &'static BlockState,
         x: i32,
         y: i32,
@@ -1232,14 +1224,14 @@ impl MineShaftCorridor {
         let mut check_below = true;
         let mut check_above = true;
 
-        let min_y = chunk.bottom_y() as i32;
-        let max_y = chunk.bottom_y() as i32 + chunk.height() as i32 - 1;
+        let min_y = level.min_y();
+        let max_y = level.max_y();
 
         while check_below || check_above {
             if check_below {
                 let below_y = world_y - distance_from_world_y;
                 let below_pos = Vector3::new(world_pos.x, below_y, world_pos.z);
-                let below_state = chunk.get_block_state(&below_pos);
+                let below_state = level.get_block_state(&below_pos);
                 let empty_below = StructurePiece::is_replaceable_by_structures(
                     below_state.to_state(),
                     below_state.to_block(),
@@ -1251,7 +1243,10 @@ impl MineShaftCorridor {
                         .is_side_solid(BlockDirection::Up.into())
                 {
                     for py in (below_y + 1)..world_y {
-                        chunk.set_block_state(world_pos.x, py, world_pos.z, pillar_state);
+                        level.set_block_state(
+                            &Vector3::new(world_pos.x, py, world_pos.z),
+                            pillar_state,
+                        );
                     }
                     return;
                 }
@@ -1261,7 +1256,7 @@ impl MineShaftCorridor {
             if check_above {
                 let above_y = world_y + distance_from_world_y;
                 let above_pos = Vector3::new(world_pos.x, above_y, world_pos.z);
-                let above_state = chunk.get_block_state(&above_pos);
+                let above_state = level.get_block_state(&above_pos);
                 let empty_above = StructurePiece::is_replaceable_by_structures(
                     above_state.to_state(),
                     above_state.to_block(),
@@ -1273,17 +1268,13 @@ impl MineShaftCorridor {
                         .is_center_solid(BlockDirection::Down.into())
                     && !is_falling_block(above_state.to_block())
                 {
-                    chunk.set_block_state(
-                        world_pos.x,
-                        world_y + 1,
-                        world_pos.z,
+                    level.set_block_state(
+                        &Vector3::new(world_pos.x, world_y + 1, world_pos.z),
                         self.shaft_type.fence(),
                     );
                     for py in (world_y + 2)..above_y {
-                        chunk.set_block_state(
-                            world_pos.x,
-                            py,
-                            world_pos.z,
+                        level.set_block_state(
+                            &Vector3::new(world_pos.x, py, world_pos.z),
                             Block::IRON_CHAIN.default_state,
                         );
                     }
@@ -1311,15 +1302,14 @@ impl StructurePieceBase for MineShaftCorridor {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
-        if is_in_invalid_location(&self.piece.bounding_box, chunk, chunk_box) {
+        if is_in_invalid_location(&self.piece.bounding_box, level, chunk_box) {
             return;
         }
 
@@ -1328,13 +1318,13 @@ impl StructurePieceBase for MineShaftCorridor {
         let planks = self.shaft_type.planks();
 
         self.piece
-            .fill(chunk, chunk_box, 0, 0, 0, 2, 1, length, air);
+            .fill(level, chunk_box, 0, 0, 0, 2, 1, length, air);
 
         for y in 2..=2 {
             for x in 0..=2 {
                 for z in 0..=length {
                     if random.next_f32() <= 0.8 {
-                        self.piece.add_block(chunk, air, x, y, z, chunk_box);
+                        self.piece.add_block(level, air, x, y, z, chunk_box);
                     }
                 }
             }
@@ -1344,9 +1334,11 @@ impl StructurePieceBase for MineShaftCorridor {
             for y in 0..=1 {
                 for x in 0..=2 {
                     for z in 0..=length {
-                        if random.next_f32() <= 0.6 && self.is_interior(chunk, x, y, z, chunk_box) {
+                        if random.next_f32() <= 0.6
+                            && self.piece.is_interior(level, x, y, z, chunk_box)
+                        {
                             self.piece.add_block(
-                                chunk,
+                                level,
                                 Block::COBWEB.default_state,
                                 x,
                                 y,
@@ -1361,19 +1353,19 @@ impl StructurePieceBase for MineShaftCorridor {
 
         for section in 0..self.num_sections {
             let z = 2 + section * 5;
-            self.place_support(chunk, chunk_box, 0, 0, z, 2, 2, random);
-            self.maybe_place_cobweb(chunk, chunk_box, random, 0.1, 0, 2, z - 1);
-            self.maybe_place_cobweb(chunk, chunk_box, random, 0.1, 2, 2, z - 1);
-            self.maybe_place_cobweb(chunk, chunk_box, random, 0.1, 0, 2, z + 1);
-            self.maybe_place_cobweb(chunk, chunk_box, random, 0.1, 2, 2, z + 1);
-            self.maybe_place_cobweb(chunk, chunk_box, random, 0.05, 0, 2, z - 2);
-            self.maybe_place_cobweb(chunk, chunk_box, random, 0.05, 2, 2, z - 2);
-            self.maybe_place_cobweb(chunk, chunk_box, random, 0.05, 0, 2, z + 2);
-            self.maybe_place_cobweb(chunk, chunk_box, random, 0.05, 2, 2, z + 2);
+            self.place_support(level, chunk_box, 0, 0, z, 2, 2, random);
+            self.maybe_place_cobweb(level, chunk_box, random, 0.1, 0, 2, z - 1);
+            self.maybe_place_cobweb(level, chunk_box, random, 0.1, 2, 2, z - 1);
+            self.maybe_place_cobweb(level, chunk_box, random, 0.1, 0, 2, z + 1);
+            self.maybe_place_cobweb(level, chunk_box, random, 0.1, 2, 2, z + 1);
+            self.maybe_place_cobweb(level, chunk_box, random, 0.05, 0, 2, z - 2);
+            self.maybe_place_cobweb(level, chunk_box, random, 0.05, 2, 2, z - 2);
+            self.maybe_place_cobweb(level, chunk_box, random, 0.05, 0, 2, z + 2);
+            self.maybe_place_cobweb(level, chunk_box, random, 0.05, 2, 2, z + 2);
 
             if random.next_bounded_i32(100) == 0 {
                 self.create_chest(
-                    chunk,
+                    level,
                     chunk_box,
                     random,
                     2,
@@ -1384,7 +1376,7 @@ impl StructurePieceBase for MineShaftCorridor {
             }
             if random.next_bounded_i32(100) == 0 {
                 self.create_chest(
-                    chunk,
+                    level,
                     chunk_box,
                     random,
                     0,
@@ -1398,41 +1390,25 @@ impl StructurePieceBase for MineShaftCorridor {
                 let spawner_z = z - 1 + random.next_bounded_i32(3);
                 let spawner_pos = self.piece.offset_pos(1, 0, spawner_z);
                 if chunk_box.contains_pos(&spawner_pos)
-                    && self.is_interior(chunk, 1, 0, spawner_z, chunk_box)
+                    && self.piece.is_interior(level, 1, 0, spawner_z, chunk_box)
                 {
                     self.has_placed_spider = true;
-                    chunk.set_block_state(
-                        spawner_pos.x,
-                        spawner_pos.y,
-                        spawner_pos.z,
-                        Block::SPAWNER.default_state,
-                    );
-
-                    let mut nbt = NbtCompound::new();
-                    nbt.put_string("id", "minecraft:mob_spawner".to_string());
-                    nbt.put_int("x", spawner_pos.x);
-                    nbt.put_int("y", spawner_pos.y);
-                    nbt.put_int("z", spawner_pos.z);
-                    let mut spawn_data = NbtCompound::new();
-                    let mut entity = NbtCompound::new();
-                    entity.put_string("id", "minecraft:cave_spider".to_string());
-                    spawn_data.put_compound("entity", entity);
-                    nbt.put_compound("SpawnData", spawn_data);
-                    chunk.add_block_entity(nbt);
+                    level.set_block_state(&spawner_pos, Block::SPAWNER.default_state);
+                    level.add_block_entity(spawner_nbt(&spawner_pos, "minecraft:cave_spider"));
                 }
             }
         }
 
         for x in 0..=2 {
             for z2 in 0..=length {
-                self.set_planks_block(chunk, chunk_box, planks, x, -1, z2);
+                set_planks_block(&self.piece, level, chunk_box, planks, x, -1, z2);
             }
         }
 
-        self.place_double_lower_or_upper_support(chunk, chunk_box, 0, -1, 2);
+        self.place_double_lower_or_upper_support(level, chunk_box, 0, -1, 2);
         if self.num_sections > 1 {
             let last_support = length - 2;
-            self.place_double_lower_or_upper_support(chunk, chunk_box, 0, -1, last_support);
+            self.place_double_lower_or_upper_support(level, chunk_box, 0, -1, last_support);
         }
 
         if self.has_rails {
@@ -1440,24 +1416,36 @@ impl StructurePieceBase for MineShaftCorridor {
             rail_props.shape = RailShape::NorthSouth;
             let rail_state = BlockState::from_id(rail_props.to_state_id(&Block::RAIL));
             for z3 in 0..=length {
-                let floor_pos = self.piece.offset_pos(1, -1, z3);
-                let floor = if chunk_box.contains_pos(&floor_pos) {
-                    chunk.get_block_state(&floor_pos)
-                } else {
-                    Block::AIR.default_state.id
-                };
-                if !floor.to_state().is_air() && floor.to_state().is_full_cube() {
-                    let prob = if self.is_interior(chunk, 1, 0, z3, chunk_box) {
-                        0.7
-                    } else {
-                        0.9
-                    };
-                    if random.next_f32() < prob {
-                        self.piece.add_block(chunk, rail_state, 1, 0, z3, chunk_box);
-                    }
+                let floor = self.piece.get_block_at(level, 1, -1, z3, chunk_box);
+                if !floor.is_air() && floor.is_solid_render() {
+                    let is_interior = self.piece.is_interior(level, 1, 0, z3, chunk_box);
+                    let chance = if is_interior { 0.7 } else { 0.9 };
+                    self.piece.maybe_generate_block(
+                        level, chunk_box, random, chance, 1, 0, z3, rail_state,
+                    );
                 }
             }
         }
+    }
+}
+
+/// Vanilla `setPlanksBlock`.
+fn set_planks_block(
+    piece: &StructurePiece,
+    level: &mut dyn BlockPlacer,
+    chunk_box: &BlockBox,
+    planks: &'static BlockState,
+    x: i32,
+    y: i32,
+    z: i32,
+) {
+    if !piece.is_interior(level, x, y, z, chunk_box) {
+        return;
+    }
+    let pos = piece.offset_pos(x, y, z);
+    let state = level.get_block_state(&pos).to_state();
+    if !state.is_side_solid(BlockDirection::Up.into()) {
+        level.set_block_state(&pos, planks);
     }
 }
 
@@ -1477,12 +1465,11 @@ impl MineShaftCrossing {
         shaft_type: MineshaftType,
     ) -> Self {
         let is_two_floored = bounding_box.max.y - bounding_box.min.y + 1 > 3;
-        let mut piece = StructurePiece::new(
+        let piece = shaft_type.new_piece(
             StructurePieceType::MineshaftCrossing,
             bounding_box,
             gen_depth,
         );
-        piece.set_facing(direction);
         Self {
             piece,
             shaft_type,
@@ -1746,15 +1733,14 @@ impl StructurePieceBase for MineShaftCrossing {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
-        if is_in_invalid_location(&self.piece.bounding_box, chunk, chunk_box) {
+        if is_in_invalid_location(&self.piece.bounding_box, level, chunk_box) {
             return;
         }
 
@@ -1762,98 +1748,65 @@ impl StructurePieceBase for MineShaftCrossing {
         let planks = self.shaft_type.planks();
         let bb = self.piece.bounding_box;
 
+        let piece = &self.piece;
+        let clear = |level: &mut dyn BlockPlacer, y0: i32, y1: i32| {
+            piece.fill(
+                level,
+                chunk_box,
+                bb.min.x + 1,
+                y0,
+                bb.min.z,
+                bb.max.x - 1,
+                y1,
+                bb.max.z,
+                air,
+            );
+            piece.fill(
+                level,
+                chunk_box,
+                bb.min.x,
+                y0,
+                bb.min.z + 1,
+                bb.max.x,
+                y1,
+                bb.max.z - 1,
+                air,
+            );
+        };
+
         if self.is_two_floored {
-            for y in bb.min.y..=(bb.min.y + 2) {
-                for x in (bb.min.x + 1)..bb.max.x {
-                    for z in bb.min.z..=bb.max.z {
-                        if chunk_box.contains(x, y, z) {
-                            chunk.set_block_state(x, y, z, air);
-                        }
-                    }
-                }
-                for x in bb.min.x..=bb.max.x {
-                    for z in (bb.min.z + 1)..bb.max.z {
-                        if chunk_box.contains(x, y, z) {
-                            chunk.set_block_state(x, y, z, air);
-                        }
-                    }
-                }
-            }
-            for y in (bb.max.y - 2)..=bb.max.y {
-                for x in (bb.min.x + 1)..bb.max.x {
-                    for z in bb.min.z..=bb.max.z {
-                        if chunk_box.contains(x, y, z) {
-                            chunk.set_block_state(x, y, z, air);
-                        }
-                    }
-                }
-                for x in bb.min.x..=bb.max.x {
-                    for z in (bb.min.z + 1)..bb.max.z {
-                        if chunk_box.contains(x, y, z) {
-                            chunk.set_block_state(x, y, z, air);
-                        }
-                    }
-                }
-            }
-            let mid_y = bb.min.y + 3;
-            for x in (bb.min.x + 1)..bb.max.x {
-                for z in (bb.min.z + 1)..bb.max.z {
-                    if chunk_box.contains(x, mid_y, z) {
-                        chunk.set_block_state(x, mid_y, z, air);
-                    }
-                }
-            }
+            clear(level, bb.min.y, bb.min.y + 2);
+            clear(level, bb.max.y - 2, bb.max.y);
+            piece.fill(
+                level,
+                chunk_box,
+                bb.min.x + 1,
+                bb.min.y + 3,
+                bb.min.z + 1,
+                bb.max.x - 1,
+                bb.min.y + 3,
+                bb.max.z - 1,
+                air,
+            );
         } else {
-            for y in bb.min.y..=bb.max.y {
-                for x in (bb.min.x + 1)..bb.max.x {
-                    for z in bb.min.z..=bb.max.z {
-                        if chunk_box.contains(x, y, z) {
-                            chunk.set_block_state(x, y, z, air);
-                        }
-                    }
-                }
-                for x in bb.min.x..=bb.max.x {
-                    for z in (bb.min.z + 1)..bb.max.z {
-                        if chunk_box.contains(x, y, z) {
-                            chunk.set_block_state(x, y, z, air);
-                        }
-                    }
-                }
-            }
+            clear(level, bb.min.y, bb.max.y);
         }
 
-        for (cx, cz) in [
+        for (x, z) in [
             (bb.min.x + 1, bb.min.z + 1),
             (bb.min.x + 1, bb.max.z - 1),
             (bb.max.x - 1, bb.min.z + 1),
             (bb.max.x - 1, bb.max.z - 1),
         ] {
-            let above_pos = Vector3::new(cx, bb.max.y + 1, cz);
-            if chunk_box.contains_pos(&above_pos)
-                && !chunk.get_block_state(&above_pos).to_state().is_air()
-            {
-                for py in bb.min.y..=bb.max.y {
-                    if chunk_box.contains(cx, py, cz) {
-                        chunk.set_block_state(cx, py, cz, planks);
-                    }
-                }
+            let above = piece.get_block_at(level, x, bb.max.y + 1, z, chunk_box);
+            if !above.is_air() {
+                piece.fill(level, chunk_box, x, bb.min.y, z, x, bb.max.y, z, planks);
             }
         }
 
-        let floor_y = bb.min.y - 1;
         for x in bb.min.x..=bb.max.x {
             for z in bb.min.z..=bb.max.z {
-                let inside_pos = Vector3::new(x, bb.min.y, z);
-                if chunk_box.contains_pos(&inside_pos)
-                    && inside_pos.y
-                        < chunk.ocean_floor_wg_height_exclusive(inside_pos.x, inside_pos.z)
-                {
-                    let floor_pos = Vector3::new(x, floor_y, z);
-                    let state = chunk.get_block_state(&floor_pos);
-                    if !state.to_state().is_side_solid(BlockDirection::Up.into()) {
-                        chunk.set_block_state(x, floor_y, z, planks);
-                    }
-                }
+                set_planks_block(piece, level, chunk_box, planks, x, bb.min.y - 1, z);
             }
         }
     }
@@ -1873,7 +1826,7 @@ impl MineShaftStairs {
         shaft_type: MineshaftType,
     ) -> Self {
         let mut piece =
-            StructurePiece::new(StructurePieceType::MineshaftStairs, bounding_box, gen_depth);
+            shaft_type.new_piece(StructurePieceType::MineshaftStairs, bounding_box, gen_depth);
         piece.set_facing(Some(direction));
         Self { piece, shaft_type }
     }
@@ -1982,28 +1935,27 @@ impl StructurePieceBase for MineShaftStairs {
         &mut self.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
-        if is_in_invalid_location(&self.piece.bounding_box, chunk, chunk_box) {
+        if is_in_invalid_location(&self.piece.bounding_box, level, chunk_box) {
             return;
         }
 
         let air = Block::CAVE_AIR.default_state;
-        self.piece.fill(chunk, chunk_box, 0, 5, 0, 2, 7, 1, air);
-        self.piece.fill(chunk, chunk_box, 0, 0, 7, 2, 2, 8, air);
+        self.piece.fill(level, chunk_box, 0, 5, 0, 2, 7, 1, air);
+        self.piece.fill(level, chunk_box, 0, 0, 7, 2, 2, 8, air);
 
         for i in 0..5 {
             let y_min = 5 - i - i32::from(i < 4);
             let y_max = 7 - i;
             let z = 2 + i;
             self.piece
-                .fill(chunk, chunk_box, 0, y_min, z, 2, y_max, z, air);
+                .fill(level, chunk_box, 0, y_min, z, 2, y_max, z, air);
         }
     }
 }
@@ -2011,7 +1963,10 @@ impl StructurePieceBase for MineShaftStairs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ProtoChunk;
+    use crate::chunk_system::generation::tests::BlockRegistry;
     use crate::generation::get_world_gen;
+    use crate::generation::structure::template::RegionPlacer;
     use puffkin_data::dimension::Dimension;
     use puffkin_util::random::legacy_rand::LegacyRand;
     use puffkin_util::world_seed::Seed;
@@ -2044,7 +1999,10 @@ mod tests {
         );
 
         let created = corridor.create_chest(
-            &mut chunk,
+            &mut RegionPlacer {
+                chunk: &mut chunk,
+                block_registry: &BlockRegistry,
+            },
             &chunk_box,
             &mut random,
             2,
@@ -2054,9 +2012,10 @@ mod tests {
         );
 
         assert!(created);
-        let entities = chunk.take_pending_structure_entities();
-        assert_eq!(entities.len(), 1);
-        let entity = &entities[0];
+        let entities = chunk.take_pending_template_entities();
+        let [(entity, false)] = entities.as_slice() else {
+            panic!("expected one entity that isn't finalized: {entities:?}");
+        };
         assert_eq!(entity.get_string("id"), Some("minecraft:chest_minecart"));
         assert_eq!(
             entity.get_string("LootTable"),

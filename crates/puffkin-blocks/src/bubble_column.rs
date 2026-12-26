@@ -7,7 +7,7 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_data::{Block, BlockDirection, BlockId, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::tick::TickPriority;
-use puffkin_world::world::BlockFlags;
+use puffkin_world::world::{BlockFlags, ShapeUpdateLevel};
 
 use puffkin_core::block::{
     BlockBehaviour, BlockMetadata, GetStateForNeighborUpdateArgs, OnEntityCollisionArgs,
@@ -100,12 +100,12 @@ fn reconcile_action(
     }
 }
 
-fn try_schedule_bubble_column(world: &World, position: BlockPos, below: &Block) {
+fn try_schedule_bubble_column(world: &dyn ShapeUpdateLevel, position: BlockPos, below: &Block) {
     if kind_from_support(below).is_some() {
         world.schedule_block_tick(
             &Block::WATER,
             position,
-            CREATE_DELAY_TICKS,
+            CREATE_DELAY_TICKS.into(),
             TickPriority::Normal,
         );
     }
@@ -148,7 +148,7 @@ impl BlockBehaviour for BubbleColumnBlock {
     fn placed(&self, args: PlacedArgs<'_>) {
         if args.block == &Block::WATER && is_source_water_state(args.state_id) {
             let below = args.world.get_block(&args.position.down());
-            try_schedule_bubble_column(args.world, *args.position, below);
+            try_schedule_bubble_column(args.world.as_ref(), *args.position, below);
         }
     }
 
@@ -157,7 +157,7 @@ impl BlockBehaviour for BubbleColumnBlock {
             && is_source_water_state(args.world.get_block_state_id(args.position))
         {
             let below = args.world.get_block(&args.position.down());
-            try_schedule_bubble_column(args.world, *args.position, below);
+            try_schedule_bubble_column(args.world.as_ref(), *args.position, below);
         }
     }
 
@@ -170,18 +170,18 @@ impl BlockBehaviour for BubbleColumnBlock {
             && is_source_water_state(args.state_id)
         {
             let below = Block::from_state_id(args.neighbor_state_id);
-            try_schedule_bubble_column(args.world, *args.position, below);
+            try_schedule_bubble_column(args.level, *args.position, below);
         } else if args.block == &Block::BUBBLE_COLUMN {
-            let below = args.world.get_block_state_id(&args.position.down());
+            let below = args.level.get_block_state_id(&args.position.down());
             if args.direction == BlockDirection::Down
                 || (args.direction == BlockDirection::Up
                     && is_source_water_state(args.neighbor_state_id))
                 || kind_from_below(Block::from_state_id(below), below).is_none()
             {
-                args.world.schedule_block_tick(
+                args.level.schedule_block_tick(
                     args.block,
                     *args.position,
-                    UPDATE_DELAY_TICKS,
+                    UPDATE_DELAY_TICKS.into(),
                     TickPriority::Normal,
                 );
             }

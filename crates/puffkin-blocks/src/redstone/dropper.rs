@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use puffkin_core::block::common::chests::unpack_loot_table_for_menu;
 use puffkin_core::block::common::redstone::block_receives_redstone_power;
 use puffkin_core::block::registry::BlockActionResult;
 use puffkin_core::block::{
@@ -29,7 +30,10 @@ use puffkin_util::text::TextComponent;
 use puffkin_world::tick::TickPriority;
 use puffkin_world::world::BlockFlags;
 
-struct DropperScreenFactory(Arc<dyn Inventory>);
+struct DropperScreenFactory {
+    inventory: Arc<dyn Inventory>,
+    loot_pending: bool,
+}
 
 impl ScreenHandlerFactory for DropperScreenFactory {
     fn create_screen_handler(
@@ -38,7 +42,10 @@ impl ScreenHandlerFactory for DropperScreenFactory {
         player_inventory: &Arc<PlayerInventory>,
         player: &dyn InventoryPlayer,
     ) -> Option<SharedScreenHandler> {
-        let handler = create_generic_3x3(sync_id, player_inventory, self.0.clone(), player);
+        if self.loot_pending && player.is_spectator() {
+            return None;
+        }
+        let handler = create_generic_3x3(sync_id, player_inventory, self.inventory.clone(), player);
         let screen_handler_arc = Arc::new(Mutex::new(handler));
 
         Some(screen_handler_arc as SharedScreenHandler)
@@ -104,8 +111,13 @@ impl BlockBehaviour for DropperBlock {
         args: GetScreenHandlerFactoryArgs<'_>,
     ) -> Option<Box<dyn ScreenHandlerFactory>> {
         let block_entity = args.world.get_block_entity(args.position)?;
+        let loot_pending =
+            unpack_loot_table_for_menu(args.world, block_entity.as_ref(), args.player);
         let inventory = block_entity.get_inventory()?;
-        Some(Box::new(DropperScreenFactory(inventory)))
+        Some(Box::new(DropperScreenFactory {
+            inventory,
+            loot_pending,
+        }))
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {

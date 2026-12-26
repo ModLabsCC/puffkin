@@ -1,22 +1,18 @@
 use puffkin_data::Block;
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
     },
+    template::BlockPlacer,
 };
-
-use crate::world::WorldPortalExt;
 
 pub struct ChestCorridorPiece {
     pub piece: StrongholdPiece,
@@ -68,13 +64,12 @@ impl StructurePieceBase for ChestCorridorPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let randomizer = StoneBrickRandomizer;
         let box_limit = *chunk_box;
@@ -89,18 +84,18 @@ impl StructurePieceBase for ChestCorridorPiece {
             4,
             6,
             &randomizer,
-            chunk,
+            level,
             true,
             random,
             &box_limit,
         );
 
-        p.generate_entrance(chunk, &box_limit, self.piece.entry_door, 1, 1, 0);
-        p.generate_entrance(chunk, &box_limit, EntranceType::Opening, 1, 1, 6);
+        p.generate_entrance(level, &box_limit, self.piece.entry_door, 1, 1, 0);
+        p.generate_entrance(level, &box_limit, EntranceType::Opening, 1, 1, 6);
 
         let stone_bricks = Block::STONE_BRICKS.default_state;
         inner.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             3,
@@ -114,18 +109,18 @@ impl StructurePieceBase for ChestCorridorPiece {
         );
 
         let slab = Block::STONE_BRICK_SLAB.default_state;
-        inner.add_block(chunk, slab, 3, 1, 1, &box_limit);
-        inner.add_block(chunk, slab, 3, 1, 5, &box_limit);
-        inner.add_block(chunk, slab, 3, 2, 2, &box_limit);
-        inner.add_block(chunk, slab, 3, 2, 4, &box_limit);
+        inner.add_block(level, slab, 3, 1, 1, &box_limit);
+        inner.add_block(level, slab, 3, 1, 5, &box_limit);
+        inner.add_block(level, slab, 3, 2, 2, &box_limit);
+        inner.add_block(level, slab, 3, 2, 4, &box_limit);
 
         for i in 2..=4 {
-            inner.add_block(chunk, slab, 2, 1, i, &box_limit);
+            inner.add_block(level, slab, 2, 1, i, &box_limit);
         }
 
         if !self.chest_generated {
             self.chest_generated = inner.add_chest(
-                chunk,
+                level,
                 &box_limit,
                 random,
                 3,

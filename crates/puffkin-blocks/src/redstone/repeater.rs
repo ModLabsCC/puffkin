@@ -143,7 +143,7 @@ impl BlockBehaviour for RepeaterBlock {
         if args.direction == BlockDirection::Down
             && !RedstoneGateBlock::can_place_above(
                 self,
-                args.world,
+                args.level,
                 *args.neighbor_position,
                 BlockState::from_id(args.neighbor_state_id),
             )
@@ -151,8 +151,10 @@ impl BlockBehaviour for RepeaterBlock {
             return Block::AIR.default_state.id;
         }
         let mut props = RepeaterProperties::from_state_id(args.state_id);
-        if args.direction.to_axis() != props.facing.to_block_direction().to_axis() {
-            props.locked = self.is_locked(args.world, *args.position, args.state_id, args.block);
+        if let Some(world) = args.world
+            && args.direction.to_axis() != props.facing.to_block_direction().to_axis()
+        {
+            props.locked = self.is_locked(world, *args.position, args.state_id, args.block);
             return props.to_state_id(args.block);
         }
         args.state_id

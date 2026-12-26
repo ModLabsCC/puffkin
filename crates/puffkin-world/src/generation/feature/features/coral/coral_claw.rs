@@ -1,88 +1,84 @@
-use crate::{generation::proto_chunk::GenerationCache, world::WorldPortalExt};
-use puffkin_data::{BlockDirection, tag};
+use puffkin_data::BlockDirection;
 use puffkin_util::{
     math::position::BlockPos,
     random::{RandomGenerator, RandomImpl},
 };
 
-use super::CoralFeature;
+use crate::{
+    generation::{feature::placed_features::PlacedFeatureWrapper, proto_chunk::GenerationCache},
+    world::WorldPortalExt,
+};
 
-pub struct CoralClawFeature;
+pub struct CoralClawFeature {
+    pub feature: PlacedFeatureWrapper,
+}
 
 impl CoralClawFeature {
+    #[expect(clippy::too_many_arguments)]
     pub fn generate<T: GenerationCache>(
+        &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
+        min_y: i8,
+        height: u16,
+        feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
-        pos: BlockPos,
+        origin: BlockPos,
     ) -> bool {
-        let Some(block) =
-            CoralFeature::get_random_tag_entry(tag::Block::MINECRAFT_CORAL_BLOCKS, random)
-        else {
-            return false;
+        let mut place = |random: &mut RandomGenerator, pos| {
+            self.feature.generate(
+                chunk,
+                block_registry,
+                min_y,
+                height,
+                feature_name,
+                random,
+                pos,
+            )
         };
-        if !CoralFeature::generate_coral_piece(chunk, block_registry, random, block, pos) {
+        if !place(random, origin) {
             return false;
         }
-        let claw_dir =
+
+        let claw_direction =
             BlockDirection::from_cardinal_direction(BlockDirection::random_horizontal(random));
-        let n_branches = random.next_bounded_i32(2) + 2;
-        let mut possible_directions = [
-            claw_dir,
-            claw_dir.rotate_clockwise(),
-            claw_dir.rotate_counter_clockwise(),
+        let branches = random.next_bounded_i32(2) + 2;
+        let mut directions = [
+            claw_direction,
+            claw_direction.rotate_clockwise(),
+            claw_direction.rotate_counter_clockwise(),
         ];
-        for i in (1..possible_directions.len()).rev() {
-            let j = random.next_bounded_i32(i as i32 + 1) as usize;
-            possible_directions.swap(i, j);
-        }
+        random.shuffle(&mut directions);
 
-        for &branch_direction in possible_directions.iter().take(n_branches as usize) {
-            let mut mut_pos = pos;
+        for branch_direction in directions.into_iter().take(branches as usize) {
             let sideway_length = random.next_bounded_i32(2) + 1;
-            mut_pos = mut_pos.offset(branch_direction.to_offset());
-
-            let (segment_direction, inway_length) = if branch_direction == claw_dir {
-                (claw_dir, random.next_bounded_i32(3) + 2)
+            let mut pos = origin.offset(branch_direction.to_offset());
+            let (segment_direction, inway_length) = if branch_direction == claw_direction {
+                (claw_direction, random.next_bounded_i32(3) + 2)
             } else {
-                mut_pos = mut_pos.up();
-                let seg_dir = if random.next_bool() {
+                pos = pos.up();
+                let segment_direction = if random.next_bounded_i32(2) == 0 {
                     branch_direction
                 } else {
                     BlockDirection::Up
                 };
-                (seg_dir, random.next_bounded_i32(3) + 3)
+                (segment_direction, random.next_bounded_i32(3) + 3)
             };
 
             for _ in 0..sideway_length {
-                if !CoralFeature::generate_coral_piece(
-                    chunk,
-                    block_registry,
-                    random,
-                    block,
-                    mut_pos,
-                ) {
+                if !place(random, pos) {
                     break;
                 }
-                mut_pos = mut_pos.offset(segment_direction.to_offset());
+                pos = pos.offset(segment_direction.to_offset());
             }
-
-            mut_pos = mut_pos.offset(segment_direction.opposite().to_offset());
-            mut_pos = mut_pos.up();
-
+            pos = pos.offset(segment_direction.opposite().to_offset()).up();
             for _ in 0..inway_length {
-                mut_pos = mut_pos.offset(claw_dir.to_offset());
-                if !CoralFeature::generate_coral_piece(
-                    chunk,
-                    block_registry,
-                    random,
-                    block,
-                    mut_pos,
-                ) {
+                pos = pos.offset(claw_direction.to_offset());
+                if !place(random, pos) {
                     break;
                 }
                 if random.next_f32() < 0.25 {
-                    mut_pos = mut_pos.up();
+                    pos = pos.up();
                 }
             }
         }

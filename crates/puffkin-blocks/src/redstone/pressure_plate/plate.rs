@@ -69,7 +69,7 @@ impl BlockBehaviour for PressurePlateBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if args.direction == BlockDirection::Down
-            && !Self::can_pressure_plate_place_at(args.world, args.position)
+            && !Self::can_pressure_plate_place_at(args.level, args.position)
         {
             return Block::AIR.default_state.id;
         }

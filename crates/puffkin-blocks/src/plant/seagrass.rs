@@ -6,10 +6,7 @@ use puffkin_data::{
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::{
-    tick::TickPriority,
-    world::{BlockAccessor, BlockFlags},
-};
+use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 use crate::plant::PlantBlockBase;
 use puffkin_core::block::{
@@ -26,14 +23,13 @@ impl BlockBehaviour for SeaGrassBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position) {
+        if !<Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
             return Block::AIR.default_state.id;
         }
-        args.world.schedule_fluid_tick(
+        args.level.schedule_fluid_tick(
             &Fluid::WATER,
             *args.position,
-            puffkin_data::fluid::Fluid::WATER.flow.tick_delay,
-            TickPriority::Normal,
+            Fluid::WATER.flow.tick_delay.into(),
         );
         args.state_id
     }

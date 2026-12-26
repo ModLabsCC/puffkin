@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,11 @@ struct MinimalBlock {
 #[derive(Deserialize)]
 struct MinimalBlockState {
     id: u16,
+    state_flags: u16,
 }
+
+/// The state flag of blocks whose collision shape is a full cube.
+const IS_FULL_CUBE: u16 = 1 << 7;
 
 #[derive(Deserialize)]
 #[serde(tag = "type")]
@@ -105,6 +109,37 @@ fn resolve_state_id(
     }
 
     block.states[curr as usize].id
+}
+
+/// Sorts the blocks like vanilla's `StructureTemplate.buildInfoList`, since processors with one
+/// random source for the whole template depend on the order.
+fn sort_blocks(
+    template: &mut ParsedStructureTemplate,
+    block_map: &BTreeMap<String, MinimalBlock>,
+    prop_map: &BTreeMap<i32, MinimalProperty>,
+) {
+    let full_cubes: Vec<bool> = template
+        .palettes
+        .first()
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            let id = resolve_state_id(block_map, prop_map, &entry.name, &entry.properties);
+            let name = entry.name.strip_prefix("minecraft:").unwrap_or(&entry.name);
+            let states = &block_map[name].states;
+            states[usize::from(id - states[0].id)].state_flags & IS_FULL_CUBE != 0
+        })
+        .collect();
+    let with_nbt: HashSet<[i32; 3]> = template.block_entities.iter().map(|b| b.pos).collect();
+    let (blocks, _) = template.packed_blocks.as_chunks_mut::<4>();
+    blocks.sort_by_key(|&[x, y, z, state]| {
+        let group = if with_nbt.contains(&[x, y, z].map(i32::from)) {
+            2
+        } else {
+            u8::from(!full_cubes[usize::from(state)])
+        };
+        (group, y, x, z)
+    });
 }
 
 struct EmbeddedPack {
@@ -451,6 +486,10 @@ pub fn build() -> TokenStream {
         .into_iter()
         .map(|p| (p.hash_key, p))
         .collect();
+
+    for template in &mut parsed_templates {
+        sort_blocks(template, &block_map, &prop_map);
+    }
 
     let mut definitions = Vec::with_capacity(parsed_templates.len());
     let mut const_refs = Vec::with_capacity(parsed_templates.len());

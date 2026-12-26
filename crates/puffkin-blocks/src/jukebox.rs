@@ -78,7 +78,9 @@ impl BlockBehaviour for JukeboxBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        Self::with_updated_playlist_mode(args.state_id, args.world, args.position)
+        args.world.map_or(args.state_id, |world| {
+            Self::with_updated_playlist_mode(args.state_id, world, args.position)
+        })
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
