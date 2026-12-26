@@ -1,0 +1,147 @@
+# Optimized redstone and a redstone tick rate
+
+Status: directions decided on 2026-12-26, nothing is built in Puffkin yet. Work starts on 2026-12-27. Names, numbers and details marked as proposed can still change. Figures are from that day, on commit `e0858e920`.
+
+## Intent
+
+Redstone should cost far less than today, and servers should be able to run it faster than Minecraft does. Players who need the exact behaviour of vanilla keep it.
+
+## Decided
+
+1. There are two modes. **Vanilla** is the default and changes nothing. **Optimized** runs at the same speed as vanilla with a faster implementation.
+2. Puffcube uses optimized by default.
+3. A game rule changes the redstone tick rate. It only works in optimized mode.
+4. A start argument hides that game rule, so Puffcube can tie it to a plan.
+5. Pistons and hoppers speed up as well. That part can be switched off.
+
+## What an admin sees
+
+Proposed names:
+
+| Where | Setting | Default | Meaning |
+| --- | --- | --- | --- |
+| `puffkin.toml`, `[world.redstone]` | `mode = "vanilla"` or `"optimized"` | `"vanilla"` | Counts after a restart |
+| Game rule | `puffkin:redstone_tick_rate` | 20 | Redstone ticks per second, in the unit of `/tick rate`. 40 is twice as fast |
+| Game rule | `puffkin:fast_pistons_and_hoppers` | `true` | Whether pistons, hoppers, droppers, dispensers and crafters follow the rate |
+| Start argument | `--hide-redstone-tick-rate` | off | Both rules disappear and redstone runs at 20 |
+
+- In vanilla mode both rules are hidden too, as if the argument was given.
+- Hidden means everywhere: `/gamerule` with its suggestions, functions and command blocks, the management API and the Bukkit registry.
+- **A hidden rule has no effect, but its saved value stays.** Otherwise a server could set the rate, lose the plan and keep the speed. When the rule comes back, so does the value.
+- Rates below 20 are not part of the first version. The highest rate is set once there are measurements.
+
+## Where we stand
+
+256 torch clocks, no players, release build without LTO, average per game tick. The two circuits are the same in both servers.
+
+| | 15 dust and 1 repeater each | 20 repeaters and 4 dust each |
+| --- | --- | --- |
+| Puffkin | 19 to 24 ms, worst tick up to 203 ms | about 4 ms |
+| Puffkin with a prototype that solves dust networks at once | about 5 ms, worst tick 14 to 17 ms | about 3.3 ms |
+| [MCHPRS](https://github.com/MCHPR/MCHPRS), not compiled | 1.3 ms | 0.13 ms |
+| MCHPRS, compiled | 0.004 ms | 0.001 ms |
+
+MCHPRS supports far fewer blocks and no mobs, so this is not a contest between equals. What the numbers say about Puffkin:
+
+- **Dust.** Each dust block that changes causes 42 neighbour updates, and the power of a line settles block by block. That is about 73,000 neighbour updates and 580,000 block reads per tick in the first circuit.
+- **Light.** Flipping torches cost 2.5 to 3 ms per tick in both circuits. With `lighting = "dark"` the second one drops from about 3.8 to 1.4 ms. Why it is that much has not been looked into.
+- **Block reads.** Keeping the last chunks at hand saves about 15% on its own.
+- **Order.** Solving a network at once changes the order of updates. One of 366 GameTests fails because of it, every time: `redstone_parity_t_flip_flop_dropper_hopper`.
+
+## Design
+
+### Dust
+
+In optimized mode, a dust block whose power changes starts one pass over its whole network:
+
+1. Collect the connected dust, and which dust can power which.
+2. Read the power that comes from outside, then spread it from strong to weak. Every dust gets its final power once.
+3. Write the dust that changed.
+4. Update the blocks around it, each once, in an order that does not depend on coordinates.
+
+[Alternate Current](https://github.com/SpaceWalkerRS/alternate-current) (MIT) works like this and is the reference for the order of step 4. The entry point is `update_power_strength` in [redstone_wire.rs](../../../crates/puffkin-blocks/src/redstone/redstone_wire.rs). Vanilla mode keeps the code that is there.
+
+### Light and block reads
+
+Both improve every mode and must not change any result. Light changes of one tick are already collected, so extra redstone steps in the same tick should not multiply them.
+
+### A clock for redstone
+
+Scheduled ticks count from `tick_clock` in [level.rs](../../../crates/puffkin-world/src/level.rs). Optimized mode adds a second clock and a second queue in each chunk for redstone. A repeater then waits 2 redstone ticks, however long these are. Changing the rate needs no conversion of waiting ticks, and sand, leaves or bamboo keep the normal clock.
+
+One world tick:
+
+1. The normal tick runs as today and counts as one redstone tick. Due ticks of both queues are merged in vanilla's order. At rate 20 the dust is therefore the only difference to vanilla mode.
+2. At higher rates, extra steps follow at the end. Each one advances the redstone clock, runs the due redstone ticks, then the block events, then moving pistons and hoppers.
+
+A counter gives the total number of steps in a tick, and the normal tick is the first of them. Each tick adds the rate to it and takes out 20 for every step. At 20 there is never an extra step, at 30 there is one in every second tick, and at 40 one in every tick. `/tick rate`, `/tick freeze` and `/tick step` keep working, because the counter follows the game tick.
+
+What belongs to which clock:
+
+| Clock | Blocks |
+| --- | --- |
+| Redstone | Dust, repeaters, comparators, torches, observers, lamps, buttons, target blocks |
+| Redstone, unless `fast_pistons_and_hoppers` is off | Pistons, hoppers, droppers, dispensers, crafters |
+| Normal | Everything else. Pressure plates, tripwire and detector rails watch entities, and sculk sensors wait for vibrations |
+
+The group is a property of the block behaviour, not a list of names in the scheduler. `puffkin-world` does not know the behaviours, so `World` gives `Level` a table by block ID, which loading chunks need too.
+
+### Things that use the game time
+
+These have to use the redstone clock, or they go wrong at higher rates:
+
+- Torches burn out after too many flips in a time window, `redstone_torch.rs`.
+- A piston asks whether its moving block already ticked, `last_ticked` in `piston.rs`.
+- A hopper asks whether its neighbour already ticked, `ticked_game_time` in `hopper.rs`.
+
+### Pistons and hoppers
+
+- The client animates a moving piston for two of its own ticks. If the server finishes earlier, it should send only the finished blocks and no animation. How that looks, and what happens to a player standing in front of the piston, needs a real client. The movement of players is client authoritative, so this is the riskiest part.
+- Entities move 20 times a second. A fast piston can push the same entity several times in between.
+- Droppers and dispensers can create many more items per second. There has to be a limit for entities.
+- Sounds play at most once per block and game tick.
+- With `fast_pistons_and_hoppers` off, contraptions that mix logic and pistons get out of step. The documentation has to say so. Switching it moves the waiting ticks of these blocks to the other queue.
+
+### When the server cannot keep up
+
+The world tick is one thread, so twice the rate costs about twice as much. Extra steps only run while there is time left in the tick. Steps that do not fit are dropped, not saved for later. The first step always runs. Admins need to see the rate that was really reached.
+
+### Game rules that vanilla does not have
+
+- `assets/game_rules.json` comes from Mojang's jar and is checked against it. Puffkin's own rules need their own list in [game_rules.rs](../../../tools/puffkin-codegen/src/game_rules.rs).
+- `GameRule::all()` is in the order of vanilla's network IDs. Own rules must not get an ID, and must not be in `send_game_rule_values` or `SSetGameRule`.
+- `/gamerule`, the saved data and the management API put `minecraft:` in front of every rule today.
+- Whether a rule is hidden belongs in one place. `is_game_rule_enabled` already does this for feature flags.
+
+### Saved worlds and plugins
+
+- Waiting ticks of both queues go into the chunk's normal `block_ticks`. A world can change between the modes and still opens in vanilla.
+- `BlockPhysicsEvent` fires for each neighbour update, so plugins see fewer of them in optimized mode.
+
+## Puffcube
+
+- The agent writes `mode = "optimized"` for every server once its node has the agent of 2026-12-26 or newer. Puffkin ignores that setting until it knows it. **Merging the mode into Puffkin's `main` then switches these nodes over**, because Puffcube takes every passing build. Run its end-to-end test with the build of the pull request first.
+- The start argument has to come after the Puffkin build that knows it. Until then every server would show a warning about it in its console.
+- Plans are not built yet. Until they are, every server gets the argument.
+- With Plus, the panel needs a field for the rate. Its list of game rules only knows yes and no.
+
+## Order of work
+
+| Step | Result | Done when |
+| --- | --- | --- |
+| 1. Measure | Scenes with dust and repeaters in `puffkin-perf`, which has neither | Today's numbers can be repeated with one command |
+| 2. Light and block reads | Less cost in every mode | All GameTests and parity scenarios are unchanged |
+| 3. Optimized mode | The setting and the new dust | GameTests run in both modes, and every difference is listed with its reason |
+| 4. Redstone tick rate | Clock, game rule, start argument, time limit | A repeater is twice as fast at 40, torches do not burn out, and a hidden rule has no effect |
+| 5. Pistons and hoppers | They follow the rate, and the second game rule | Tried with a real client |
+| 6. Puffcube | Start argument, later the plan and a field in the panel | Its end-to-end test passes |
+
+Each step is its own pull request. Steps 1 to 3 already help without the rest.
+
+Compiled circuits like in MCHPRS are left out on purpose. They only work for closed areas of supported blocks and have to be thrown away on every change. They are worth a design of their own if steps 2 to 5 are not fast enough for the rates people want.
+
+## Open questions
+
+- What is the highest rate, and does Plus get a lower limit than a server of your own?
+- Can the owner of a Puffcube server switch back to vanilla mode? The agent rewrites the settings at every start, so this needs a switch in the panel.
+- Can the new dust be ordered so that the T flip-flop with a dropper and a hopper still works?
