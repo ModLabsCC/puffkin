@@ -286,7 +286,7 @@ pub fn tick<A: AbstractArrow + ?Sized>(arrow: &A, caller: &dyn EntityBase, serve
     }
     if physics && !flight.is_in_ground() {
         let mut velocity = entity.velocity.load();
-        velocity.y -= GRAVITY;
+        velocity.y -= caller.get_gravity();
         entity.velocity.store(velocity);
     }
 

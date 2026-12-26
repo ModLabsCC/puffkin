@@ -475,7 +475,7 @@ impl EntityBase for FallingEntity {
         false
     }
 
-    fn get_gravity(&self) -> f64 {
+    fn get_default_gravity(&self) -> f64 {
         0.04
     }
 

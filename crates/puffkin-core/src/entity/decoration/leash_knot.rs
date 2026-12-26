@@ -33,16 +33,16 @@ impl LeashKnotEntity {
         }
     }
 
+    fn position(pos: BlockPos) -> Vector3<f64> {
+        pos.0.to_f64().add_raw(0.5, Self::OFFSET_Y, 0.5)
+    }
+
     pub fn get_or_create(world: &Arc<World>, pos: BlockPos) -> Arc<dyn EntityBase> {
         Self::get_knot(world, pos).unwrap_or_else(|| Self::create_knot(world, pos))
     }
 
     pub fn get_knot(world: &Arc<World>, pos: BlockPos) -> Option<Arc<dyn EntityBase>> {
-        let center = Vector3::new(
-            f64::from(pos.0.x) + 0.5,
-            f64::from(pos.0.y) + Self::OFFSET_Y,
-            f64::from(pos.0.z) + 0.5,
-        );
+        let center = Self::position(pos);
 
         let search_dim = EntityDimensions {
             width: 2.0,
@@ -61,13 +61,7 @@ impl LeashKnotEntity {
     }
 
     pub fn create_knot(world: &Arc<World>, pos: BlockPos) -> Arc<dyn EntityBase> {
-        let raw_pos = Vector3::new(
-            f64::from(pos.0.x) + 0.5,
-            f64::from(pos.0.y) + Self::OFFSET_Y,
-            f64::from(pos.0.z) + 0.5,
-        );
-
-        let entity = Entity::new(world.clone(), raw_pos, &EntityType::LEASH_KNOT);
+        let entity = Entity::new(world.clone(), Self::position(pos), &EntityType::LEASH_KNOT);
         let knot: Arc<dyn EntityBase> = Arc::new(Self::new(entity));
         world.spawn_entity(knot.clone());
         knot
@@ -111,6 +105,12 @@ impl EntityBase for LeashKnotEntity {
 
     fn get_living_entity(&self) -> Option<&LivingEntity> {
         None
+    }
+
+    fn init_data_tracker(&self) {
+        // Vanilla `setPos`: wherever it spawns, it hangs in the middle of the block
+        let position = Self::position(self.entity.block_pos.load());
+        self.entity.set_pos(position);
     }
 
     fn notify_leashee_removed(&self) {

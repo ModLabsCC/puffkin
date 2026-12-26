@@ -208,7 +208,7 @@ impl ThrownItemEntity {
 
         let mut velocity = entity.velocity.load();
         if !entity.has_no_gravity() {
-            velocity.y -= self.get_gravity();
+            velocity.y -= self.gravity;
         }
         let inertia = if entity.touching_water.load(Ordering::Relaxed) {
             WATER_INERTIA
@@ -258,9 +258,6 @@ impl ThrownItemEntity {
     #[allow(dead_code, clippy::unused_self)]
     const fn get_living_entity(&self) -> Option<&LivingEntity> {
         None
-    }
-    const fn get_gravity(&self) -> f64 {
-        self.gravity
     }
 }
 

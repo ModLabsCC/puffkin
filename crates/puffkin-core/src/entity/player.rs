@@ -9941,8 +9941,8 @@ impl NBTStorage for EnderChestInventory {
 impl NBTStorageInit for EnderChestInventory {}
 
 impl EntityBase for Player {
-    fn get_gravity(&self) -> f64 {
-        self.living_entity.get_gravity()
+    fn get_default_gravity(&self) -> f64 {
+        self.living_entity.get_default_gravity()
     }
 
     fn is_ignoring_block_triggers(&self) -> bool {

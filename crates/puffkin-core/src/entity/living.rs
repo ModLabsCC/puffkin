@@ -90,6 +90,9 @@ pub(super) const EQUIPMENT_SLOTS: [EquipmentSlot; 8] = [
     EquipmentSlot::SADDLE,
 ];
 
+/// Knockback of a hit and of a sweep, `0.4F` in vanilla.
+pub(super) const DEFAULT_KNOCKBACK: f64 = 0.4f32 as f64;
+
 /// Drag of water, vanilla `Fluid.getDrag`.
 const WATER_DRAG: f32 = 0.8;
 
@@ -2241,12 +2244,7 @@ impl LivingEntity {
     }
 
     pub(crate) fn get_effective_gravity(&self, caller: &dyn EntityBase) -> f64 {
-        let final_gravity = if self.entity.has_no_gravity() {
-            0.0
-        } else {
-            caller.get_gravity()
-        };
-
+        let final_gravity = caller.get_gravity();
         if self.entity.velocity.load().y <= 0.0 && self.has_effect(&StatusEffect::SLOW_FALLING) {
             final_gravity.min(0.01)
         } else {
@@ -5239,7 +5237,7 @@ impl LivingEntity {
                     (pos.x - target_pos.x, pos.z - target_pos.z)
                 })
         };
-        self.knockback(caller, 0.4, dx, dz, source, cause, damage);
+        self.knockback(caller, DEFAULT_KNOCKBACK, dx, dz, source, cause, damage);
     }
 }
 
@@ -5260,7 +5258,7 @@ impl EntityBase for LivingEntity {
         dyn_self.damage(dyn_self, 4.0, DamageType::OUT_OF_WORLD);
     }
 
-    fn get_gravity(&self) -> f64 {
+    fn get_default_gravity(&self) -> f64 {
         self.get_attribute_value(&Attributes::GRAVITY)
     }
 

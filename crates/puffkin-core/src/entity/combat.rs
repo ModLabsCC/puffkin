@@ -8,7 +8,7 @@ use puffkin_data::entity::EntityType;
 
 use crate::entity::EntityBase;
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
-use crate::entity::living::LivingEntity;
+use crate::entity::living::{DEFAULT_KNOCKBACK, LivingEntity};
 use crate::entity::mob::Mob;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::Taggable;
@@ -306,7 +306,6 @@ pub fn spawn_sweep_particle(attacker_entity: &Entity, world: &World) {
     );
 }
 
-const SWEEP_KNOCKBACK: f64 = 0.4;
 const SWEEP_RANGE_SQUARED: f64 = 9.0;
 const SWEEP_INFLATION: (f64, f64, f64) = (1.0, 0.25, 1.0);
 
@@ -382,7 +381,7 @@ pub fn sweep_attack(
         let resistance = nearby_living.get_attribute_value(&Attributes::KNOCKBACK_RESISTANCE);
         let handled = nearby.get_mob().is_some_and(|mob| {
             mob.mob_knockback(
-                SWEEP_KNOCKBACK,
+                DEFAULT_KNOCKBACK,
                 knockback_x,
                 knockback_z,
                 Some(attacker_entity),
@@ -392,7 +391,7 @@ pub fn sweep_attack(
         });
         if !handled {
             nearby_entity.apply_knockback(
-                knockback_after_resistance(SWEEP_KNOCKBACK, resistance),
+                knockback_after_resistance(DEFAULT_KNOCKBACK, resistance),
                 knockback_x,
                 knockback_z,
                 Some(attacker_entity),

@@ -429,6 +429,10 @@ impl AbstractArrow for TridentEntity {
 }
 
 impl EntityBase for TridentEntity {
+    fn get_default_gravity(&self) -> f64 {
+        abstract_arrow::GRAVITY
+    }
+
     fn on_above_bubble_column(&self, drag_down: bool, pos: &BlockPos) {
         if !self.flight.is_in_ground() {
             let entity = self.get_entity();

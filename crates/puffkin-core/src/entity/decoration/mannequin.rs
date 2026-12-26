@@ -199,7 +199,7 @@ impl EntityBase for MannequinEntity {
         !self.get_immovable()
     }
 
-    fn get_gravity(&self) -> f64 {
+    fn get_default_gravity(&self) -> f64 {
         self.living_entity.get_attribute_value(&Attributes::GRAVITY)
     }
 

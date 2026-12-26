@@ -37,13 +37,7 @@ fn block_bounciness(entity: &dyn EntityBase, block: &Block) -> f64 {
 /// Vanilla `getEffectiveGravity`.
 fn effective_gravity(entity: &dyn EntityBase) -> f64 {
     entity.get_living_entity().map_or_else(
-        || {
-            if entity.get_entity().has_no_gravity() {
-                0.0
-            } else {
-                entity.get_gravity()
-            }
-        },
+        || entity.get_gravity(),
         |living| living.get_effective_gravity(entity),
     )
 }

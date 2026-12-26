@@ -264,7 +264,7 @@ pub fn property(base: &dyn EntityBase, prop: u32) -> Result<Value> {
         prop::GLIDING => boolean(entity.is_fall_flying()),
         prop::SWIMMING => boolean(entity.is_swimming()),
         prop::NO_PHYSICS => boolean(entity.no_physics.load(Relaxed)),
-        prop::DEFAULT_GRAVITY => float(base.get_gravity()),
+        prop::DEFAULT_GRAVITY => float(base.get_default_gravity()),
         prop::JUMPING => boolean(living(base)?.jumping.load(Relaxed)),
         prop::NO_ACTION_TICKS => int(living(base)?.no_action_time.load(Relaxed)),
         prop::KILLER => id(living(base)?.last_hurt_by_player.load()),
