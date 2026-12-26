@@ -27,7 +27,8 @@ In MiB while everybody plays. BlazeFolia is our own Java server. The measurement
 | :-- | --: | --: |
 | 5 players in a new world | 197 | 635 |
 | 24 players, all far apart | 785 | 1951 |
+| The same 24, exploring new land | 900 | 1966 |
 | 200 players in eight towns | 665 | 1085 |
 | After those 200 have left | 201 | 544 |
 
-Measured on 2026-12-22 with test players and a prototype, one short run each. While 24 players explore new land, Puffkin needs more of the processor than BlazeFolia: 3.3 cores instead of 1.7.
+Measured on 2026-12-22 on a Ryzen 9 9950X3D with Ubuntu under WSL2: six logical processors for each server, a view distance of 8 and no plugins. These are single short runs with test players and a prototype, so do not plan limits with them. While 24 players explore new land, Puffkin needs more of the processor than BlazeFolia: 3.3 cores instead of 1.7.
