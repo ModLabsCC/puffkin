@@ -294,7 +294,7 @@ impl GenerationCache for Cache {
             Chunk::Proto(data) => data.get_block_state(pos),
         }
     }
-    fn set_block_state(&mut self, pos: &Vector3<i32>, block_state: &BlockState) {
+    fn set_known_shape(&mut self, pos: &Vector3<i32>, block_state: &BlockState) {
         let dx = (pos.x >> 4) - self.x;
         let dz = (pos.z >> 4) - self.z;
         // debug_assert!(dx < self.size && dz < self.size);
@@ -804,9 +804,6 @@ impl Cache {
                 }
             }
             StagedChunkEnum::Spawn => {
-                // Neighboring Lighting requires Features two chunks out. Only now
-                // can no later decoration remove a support across the boundary.
-                crate::generation::feature::features::sculk::vein::VeinRules::postprocess(self);
                 if self.read_failed {
                     self.chunks[mid].get_proto_chunk_mut().stage = StagedChunkEnum::Spawn;
                 } else {

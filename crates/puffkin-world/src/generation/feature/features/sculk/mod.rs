@@ -60,8 +60,8 @@ pub trait SculkLevel {
     /// Sets the block state at `pos`. No-op if the position is unwritable.
     fn sculk_set(&mut self, pos: BlockPos, state: &'static BlockState);
 
-    /// Recheck a spread face once neighboring chunks have finished decoration.
-    fn sculk_mark_vein(&mut self, _pos: BlockPos) {}
+    /// See [`GenerationCache::mark_for_post_processing`].
+    fn sculk_mark_for_post_processing(&mut self, _pos: BlockPos) {}
 
     /// Whether the position is completely empty (air or void).
     fn sculk_is_air(&self, pos: BlockPos) -> bool;
@@ -152,10 +152,8 @@ impl<T: GenerationCache> SculkLevel for T {
         }
     }
 
-    fn sculk_mark_vein(&mut self, pos: BlockPos) {
-        if let Some(chunk) = self.get_chunk_mut(pos.0.x >> 4, pos.0.z >> 4) {
-            vein::VeinRules::mark_for_postprocessing(chunk, pos);
-        }
+    fn sculk_mark_for_post_processing(&mut self, pos: BlockPos) {
+        self.mark_for_post_processing(pos);
     }
 
     fn sculk_is_air(&self, pos: BlockPos) -> bool {

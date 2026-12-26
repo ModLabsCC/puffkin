@@ -31,7 +31,7 @@ use rayon::prelude::*;
 use tracing::{error, info, warn};
 
 /// The server's own names in saved chunks, entities, items and players.
-const IN_SAVES: [&[u8]; 9] = [
+const IN_SAVES: [&[u8]; 7] = [
     b"PumpkinBeaconRefunds",
     b"PumpkinBlockBiomes",
     b"PumpkinCustomData",
@@ -39,8 +39,6 @@ const IN_SAVES: [&[u8]; 9] = [
     b"PumpkinTerrainStage",
     b"pumpkin:enchantments",
     b"pumpkin:optimization",
-    b"pumpkin:sculk_vein_fluid_ticked",
-    b"pumpkin:sculk_vein_postprocessing",
 ];
 /// The plugin interface and the permissions of the server's own commands.
 const IN_PLUGINS: [&[u8]; 2] = [b"pumpkin:plugin", b"pumpkin:command."];

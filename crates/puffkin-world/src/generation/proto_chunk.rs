@@ -39,7 +39,9 @@ use crate::biome::BiomeSupplier;
 use crate::biome::cached_chunk_resolver::CachedChunkBiomeResolver;
 use crate::chunk::format::LightContainer;
 use crate::chunk::palette::{BlockPalette, SectionBiomePalette};
-use crate::chunk::{ChunkData, ChunkHeightmapType, ChunkHeightmaps, ChunkLight, ChunkSections};
+use crate::chunk::{
+    ChunkData, ChunkHeightmapType, ChunkHeightmaps, ChunkLight, ChunkSections, post_processing,
+};
 use crate::chunk_system::{StagedChunkEnum, generation_cache::SurfaceBiomeNeighborhood};
 use crate::generation::generator::StructureContext;
 use crate::generation::height_limit::HeightLimitView;
@@ -92,7 +94,16 @@ pub trait GenerationCache: HeightLimitView + BlockAccessor {
     fn get_fluid_and_fluid_state(&self, position: &Vector3<i32>) -> (&'static Fluid, FluidState);
     fn get_sky_light_level(&self, pos: &BlockPos) -> u8;
     fn get_block_light_level(&self, pos: &BlockPos) -> u8;
-    fn set_block_state(&mut self, pos: &Vector3<i32>, block_state: &BlockState);
+    /// Sets a block like vanilla does with `Block.UPDATE_KNOWN_SHAPE`, which marks nothing for
+    /// post-processing.
+    fn set_known_shape(&mut self, pos: &Vector3<i32>, block_state: &BlockState);
+    /// Vanilla `WorldGenRegion.setBlock`.
+    fn set_block_state(&mut self, pos: &Vector3<i32>, block_state: &BlockState) {
+        self.set_known_shape(pos, block_state);
+        if let Some(marked) = post_process_pos(block_state, BlockPos(*pos)) {
+            self.mark_for_post_processing(marked);
+        }
+    }
     fn add_block_entity(&mut self, pos: &Vector3<i32>, nbt: NbtCompound);
     fn top_motion_blocking_block_height_exclusive(&self, x: i32, z: i32) -> i32;
     fn top_motion_blocking_block_no_leaves_height_exclusive(&self, x: i32, z: i32) -> i32;
@@ -140,6 +151,27 @@ pub trait GenerationCache: HeightLimitView + BlockAccessor {
         }
     }
 
+    /// The position adapts to its surroundings once all the chunks around it are complete.
+    fn mark_for_post_processing(&mut self, pos: BlockPos) {
+        if let Some(chunk) = self.get_chunk_mut(pos.0.x >> 4, pos.0.z >> 4) {
+            chunk.mark_for_post_processing(pos);
+        }
+    }
+
+    /// Vanilla `Feature.markAboveForPostProcessing`.
+    fn mark_above_for_post_processing(&mut self, pos: BlockPos) {
+        for height in 1..=2 {
+            let above = pos.up_height(height);
+            if GenerationCache::get_block_state(self, &above.0)
+                .to_state()
+                .is_air()
+            {
+                return;
+            }
+            self.mark_for_post_processing(above);
+        }
+    }
+
     fn is_block_tick_scheduled(&self, pos: BlockPos, block: &Block) -> bool {
         self.get_chunk(pos.0.x >> 4, pos.0.z >> 4)
             .is_some_and(|chunk| {
@@ -150,6 +182,15 @@ pub trait GenerationCache: HeightLimitView + BlockAccessor {
 }
 
 const AIR_BLOCK: Block = Block::AIR;
+
+/// Vanilla `BlockState.getPostProcessPos`.
+fn post_process_pos(state: &BlockState, pos: BlockPos) -> Option<BlockPos> {
+    match state.id.to_block_id() {
+        BlockId::BROWN_MUSHROOM | BlockId::RED_MUSHROOM => Some(pos),
+        BlockId::SOUL_SAND | BlockId::MAGMA_BLOCK => Some(pos.up()),
+        _ => None,
+    }
+}
 
 #[derive(Clone)]
 pub struct StandardChunkFluidLevelSampler {
@@ -233,6 +274,8 @@ pub struct ProtoChunk {
     pending_template_entities: Vec<(NbtCompound, bool)>,
     pub block_ticks: Vec<ScheduledTick<&'static Block>>,
     pub fluid_ticks: Vec<ScheduledTick<&'static Fluid>>,
+    /// Vanilla `ChunkAccess.postProcessing`, in the order the positions were marked.
+    pub post_processing: Vec<BlockPos>,
     pub sky_light_height: u32,
     /// `PuffkinCustomData` carried through generation so a chunk that is loaded, demoted
     /// to a proto chunk and rebuilt does not silently lose it. Plugins own most of what
@@ -258,6 +301,7 @@ pub struct WorldgenPhaseSnapshot {
     block_entities: Vec<NbtCompound>,
     entity_count: usize,
     fluid_tick_count: usize,
+    post_processing_count: usize,
     vanilla_cache: Option<VanillaPhaseCache>,
 }
 
@@ -272,6 +316,7 @@ pub struct VanillaFeatureEdits {
     block_entities: Vec<NbtCompound>,
     entities: Vec<NbtCompound>,
     fluid_ticks: Vec<ScheduledTick<&'static Fluid>>,
+    post_processing: Vec<BlockPos>,
     stage: StagedChunkEnum,
 }
 
@@ -294,6 +339,7 @@ impl WorldgenPhaseSnapshot {
             block_entities: chunk.pending_block_entities.clone(),
             entity_count: chunk.pending_structure_entities.len(),
             fluid_tick_count: chunk.fluid_ticks.len(),
+            post_processing_count: chunk.post_processing.len(),
             vanilla_cache: None,
         }
     }
@@ -339,6 +385,7 @@ impl WorldgenPhaseSnapshot {
         VanillaFeatureCheckpoint {
             entities: chunk.pending_structure_entities.len(),
             fluid_ticks: chunk.fluid_ticks.len(),
+            post_processing: chunk.post_processing.len(),
         }
     }
 
@@ -371,6 +418,7 @@ impl WorldgenPhaseSnapshot {
         chunk.pending_block_entities = self.block_entities;
         chunk.pending_structure_entities.truncate(self.entity_count);
         chunk.fluid_ticks.truncate(self.fluid_tick_count);
+        chunk.post_processing.truncate(self.post_processing_count);
         if let Some(cache) = self.vanilla_cache {
             chunk.surface_height_cache = cache.surface_height_cache;
             chunk.aquifer_sampler = cache.aquifer_sampler;
@@ -389,6 +437,7 @@ impl WorldgenPhaseSnapshot {
             }
             chunk.pending_structure_entities.extend(vanilla.entities);
             chunk.fluid_ticks.extend(vanilla.fluid_ticks);
+            chunk.post_processing.extend(vanilla.post_processing);
             chunk.stage = vanilla.stage;
         }
     }
@@ -427,6 +476,7 @@ pub(crate) fn spawner_nbt(position: &Vector3<i32>, mob: &str) -> NbtCompound {
 pub struct VanillaFeatureCheckpoint {
     entities: usize,
     fluid_ticks: usize,
+    post_processing: usize,
 }
 
 impl VanillaFeatureCheckpoint {
@@ -455,6 +505,7 @@ impl VanillaFeatureCheckpoint {
                 .collect(),
             entities: chunk.pending_structure_entities[self.entities..].to_vec(),
             fluid_ticks: chunk.fluid_ticks[self.fluid_ticks..].to_vec(),
+            post_processing: chunk.post_processing[self.post_processing..].to_vec(),
             stage: chunk.stage,
         }
     }
@@ -603,6 +654,7 @@ impl ProtoChunk {
             pending_template_entities: Vec::new(),
             block_ticks: Vec::new(),
             fluid_ticks: Vec::new(),
+            post_processing: Vec::new(),
             sky_light_height: 0,
             custom_data: NbtCompound::new(),
             preserved_tags: NbtCompound::new(),
@@ -639,6 +691,13 @@ impl ProtoChunk {
                 entities.into_iter().map(NbtTag::Compound).collect(),
             );
         }
+        let min_y = i32::from(self.bottom_y);
+        post_processing::store(
+            &mut self.preserved_tags,
+            &self.post_processing,
+            min_y,
+            self.height,
+        );
     }
 
     #[must_use]
@@ -669,6 +728,8 @@ impl ProtoChunk {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
+        proto_chunk.post_processing =
+            post_processing::take(&mut proto_chunk.preserved_tags, chunk_data);
 
         // Chunks loaded from disk carry their block entities in the chunk data.
         // Keep them so the world can create the block entities when the chunk
@@ -734,11 +795,9 @@ impl ProtoChunk {
                 proto_chunk.preserved_tags.child_tags.remove("entities")
         {
             proto_chunk.pending_structure_entities = entities
-                .into_iter()
-                .filter_map(|tag| match tag {
-                    NbtTag::Compound(entity) => Some(entity),
-                    _ => None,
-                })
+                .iter()
+                .filter_map(NbtTag::extract_compound)
+                .cloned()
                 .collect();
         }
         // From the carvers on the heightmaps follow the blocks. Stored ones can be stale
@@ -978,6 +1037,13 @@ impl ProtoChunk {
             position: BlockPos::new(x, y, z),
             value: fluid,
         });
+    }
+
+    /// Vanilla `ProtoChunk.markPosForPostProcessing`.
+    pub fn mark_for_post_processing(&mut self, pos: BlockPos) {
+        if (0..i32::from(self.height())).contains(&(pos.0.y - i32::from(self.bottom_y()))) {
+            self.post_processing.push(pos);
+        }
     }
 
     fn update_height_map_column(
@@ -1716,15 +1782,8 @@ impl ProtoChunk {
                     let block_state = block_state.unwrap_or(generator.default_block);
                     if block_state.id != BlockStateId::AIR {
                         self.set_block_state(block_x, block_y, block_z, block_state);
-                        // Vanilla post-processes aquifer fluids that may flow.
                         if schedule_fluid_update && block_state.is_liquid() {
-                            super::carver::schedule_fluid_tick_for_state(
-                                self,
-                                block_x,
-                                block_y,
-                                block_z,
-                                block_state,
-                            );
+                            self.mark_for_post_processing(BlockPos::new(block_x, block_y, block_z));
                         }
                     }
                 }
@@ -2463,7 +2522,7 @@ impl GenerationCache for ProtoChunk {
     fn get_fluid_and_fluid_state(&self, pos: &Vector3<i32>) -> (&'static Fluid, FluidState) {
         Fluid::fluid_state_of(GenerationCache::get_block_state(self, pos))
     }
-    fn set_block_state(&mut self, pos: &Vector3<i32>, block_state: &BlockState) {
+    fn set_known_shape(&mut self, pos: &Vector3<i32>, block_state: &BlockState) {
         Self::set_block_state(self, pos.x, pos.y, pos.z, block_state);
     }
     fn add_block_entity(&mut self, _pos: &Vector3<i32>, nbt: NbtCompound) {

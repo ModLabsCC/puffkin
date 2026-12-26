@@ -7,9 +7,7 @@ use crate::biome::BiomeSupplier;
 use crate::generation::generator::VanillaGenerator;
 use crate::generation::noise::router::multi_noise_sampler::MultiNoiseSampler;
 use crate::generation::{biome_coords, section_coords};
-use puffkin_data::block_state::BlockState;
 use puffkin_data::carver::{CarverAdditionalConfig, CarverConfig};
-use puffkin_data::fluid::Fluid;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::random::{RandomGenerator, RandomImpl};
 
@@ -217,20 +215,6 @@ const fn new_carver_random(seed: u64, _non_vanilla_random: bool) -> RandomGenera
     RandomGenerator::Legacy(puffkin_util::random::legacy_rand::LegacyRand::from_seed(
         seed,
     ))
-}
-
-pub(crate) fn schedule_fluid_tick_for_state(
-    chunk: &mut ProtoChunk,
-    x: i32,
-    y: i32,
-    z: i32,
-    state: &'static BlockState,
-) {
-    if state.id == puffkin_data::Block::WATER.default_state.id {
-        chunk.schedule_fluid_tick(x, y, z, &Fluid::WATER);
-    } else if state.id == puffkin_data::Block::LAVA.default_state.id {
-        chunk.schedule_fluid_tick(x, y, z, &Fluid::LAVA);
-    }
 }
 
 #[cfg(test)]

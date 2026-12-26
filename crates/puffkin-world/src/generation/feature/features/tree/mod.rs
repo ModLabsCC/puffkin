@@ -67,17 +67,17 @@ impl<T: GenerationCache> GrowingTree<'_, T> {
 
     pub fn set_root(&mut self, pos: BlockPos, state: &'static BlockState) {
         self.roots.insert(pos);
-        self.level.set_block_state(&pos.0, state);
+        self.level.set_known_shape(&pos.0, state);
     }
 
     fn set_trunk(&mut self, pos: BlockPos, state: &'static BlockState) {
         self.trunks.insert(pos);
-        self.level.set_block_state(&pos.0, state);
+        self.level.set_known_shape(&pos.0, state);
     }
 
     fn set_foliage(&mut self, pos: BlockPos, state: &'static BlockState) {
         self.foliage.insert(pos);
-        self.level.set_block_state(&pos.0, state);
+        self.level.set_known_shape(&pos.0, state);
     }
 }
 
@@ -189,7 +189,7 @@ impl TreeFeature {
                     continue;
                 }
                 props.distance = new_distance as u8;
-                chunk.set_block_state(&neighbor_pos.0, &n_block.states[props.to_index() as usize]);
+                chunk.set_known_shape(&neighbor_pos.0, &n_block.states[props.to_index() as usize]);
                 shape.fill(neighbor_pos);
                 if new_distance + 1 < 7 {
                     next.push(neighbor_pos);

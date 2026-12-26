@@ -1,4 +1,4 @@
-use puffkin_data::{BlockDirection, Property};
+use puffkin_data::{BlockDirection, BlockState, Property};
 use puffkin_util::{
     math::{int_provider::IntProvider, position::BlockPos},
     random::{RandomGenerator, RandomImpl},
@@ -38,7 +38,7 @@ impl FallenTreeFeature {
         pos: BlockPos,
     ) -> bool {
         let stump = self.trunk_provider.get(random, pos, chunk, block_registry);
-        chunk.set_block_state(&pos.0, stump);
+        Self::place_log(chunk, pos, stump);
         Self::decorate_logs(
             chunk,
             block_registry,
@@ -62,13 +62,18 @@ impl FallenTreeFeature {
             for pos in log {
                 let state = self.trunk_provider.get(random, pos, chunk, block_registry);
                 let state = try_with_property(state, Property::Axis(direction.to_axis()));
-                chunk.set_block_state(&pos.0, state);
+                Self::place_log(chunk, pos, state);
                 logs.insert(pos);
             }
             let logs = logs.into_vec();
             Self::decorate_logs(chunk, block_registry, random, &logs, &self.log_decorators);
         }
         true
+    }
+
+    fn place_log<T: GenerationCache>(chunk: &mut T, pos: BlockPos, state: &BlockState) {
+        chunk.set_block_state(&pos.0, state);
+        chunk.mark_above_for_post_processing(pos);
     }
 
     /// Vanilla `setGroundHeightForFallenLogStartPos`.

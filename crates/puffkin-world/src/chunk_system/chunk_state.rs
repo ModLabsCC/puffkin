@@ -3,10 +3,10 @@ use crate::chunk::{
     palette::{BiomePalette, BlockPalette, SectionBiomePalette},
 };
 use crate::generation::{biome_coords, proto_chunk::block_entity_position};
-use crate::tick::{ScheduledTick, TickPriority, scheduler::ChunkTickScheduler};
+use crate::tick::scheduler::ChunkTickScheduler;
 use puffkin_config::lighting::LightingEngineConfig;
+use puffkin_data::BlockStateId;
 use puffkin_data::dimension::Dimension;
-use puffkin_data::{Block, BlockStateId};
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -289,61 +289,6 @@ impl Chunk {
         heightmaps
     }
 
-    /// Vanilla post-processes the block above generated magma and soul sand, which turns source
-    /// water there into a bubble column.
-    fn bubble_column_ticks(
-        sections: &ChunkSections,
-        chunk_x: i32,
-        chunk_z: i32,
-    ) -> Vec<ScheduledTick<&'static Block>> {
-        let is_base = |id: BlockStateId| {
-            id.to_block() == &Block::MAGMA_BLOCK || id.to_block() == &Block::SOUL_SAND
-        };
-        let is_source_water = |id: BlockStateId| id == Block::WATER.default_state.id;
-        let block_sections = sections
-            .block_sections
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut ticks = Vec::new();
-        for (index, section) in block_sections.iter().enumerate() {
-            let next = block_sections.get(index + 1);
-            // The Nether has many bases but no water.
-            if !section.contains_matching(is_base)
-                || !section.contains_matching(is_source_water)
-                    && !next.is_some_and(|next| next.contains_matching(is_source_water))
-            {
-                continue;
-            }
-            for y in 0..BlockPalette::SIZE {
-                let (above, above_y) = if y + 1 < BlockPalette::SIZE {
-                    (Some(section), y + 1)
-                } else {
-                    (next, 0)
-                };
-                let Some(above) = above else { continue };
-                for z in 0..BlockPalette::SIZE {
-                    for x in 0..BlockPalette::SIZE {
-                        if is_source_water(above.get(x, above_y, z))
-                            && is_base(section.get(x, y, z))
-                        {
-                            ticks.push(ScheduledTick {
-                                delay: 0,
-                                priority: TickPriority::Normal,
-                                position: BlockPos::new(
-                                    chunk_x * 16 + x as i32,
-                                    sections.min_y + (index * BlockPalette::SIZE + y) as i32 + 1,
-                                    chunk_z * 16 + z as i32,
-                                ),
-                                value: &Block::WATER,
-                            });
-                        }
-                    }
-                }
-            }
-        }
-        ticks
-    }
-
     /// Block entities from structure generation, by the position saved in them.
     fn block_entities_by_position(
         block_entities: Vec<NbtCompound>,
@@ -395,12 +340,6 @@ impl Chunk {
         let block_biome_sections = proto_chunk.block_biome_sections.take();
         let sections = Self::build_level_sections(&proto_chunk, dimension, block_biome_sections);
         let heightmaps = Self::build_level_heightmaps(&proto_chunk, dimension.min_y);
-        let mut block_ticks = std::mem::take(&mut proto_chunk.block_ticks);
-        block_ticks.extend(Self::bubble_column_ticks(
-            &sections,
-            proto_chunk.x,
-            proto_chunk.z,
-        ));
 
         // Move the light data instead of cloning it
         // By taking ownership of proto_chunk, we can move the light data directly
@@ -455,7 +394,7 @@ impl Chunk {
             x: proto_chunk.x,
             z: proto_chunk.z,
             dirty: AtomicBool::new(true),
-            block_ticks: ChunkTickScheduler::from_iter(block_ticks),
+            block_ticks: ChunkTickScheduler::from_iter(proto_chunk.block_ticks),
             fluid_ticks: ChunkTickScheduler::from_iter(proto_chunk.fluid_ticks),
             block_entity_snapshot_revision: AtomicU64::new(0),
             pending_block_entities: Mutex::new(pending_block_entities),
@@ -484,31 +423,7 @@ impl Chunk {
 
 #[cfg(test)]
 mod tests {
-    use super::{Chunk, StagedChunkEnum};
-    use crate::chunk::ChunkSections;
-    use puffkin_data::Block;
-
-    #[test]
-    fn source_water_above_magma_and_soul_sand_gets_a_tick() {
-        let sections = ChunkSections::new(2, -16);
-        let water = Block::WATER.default_state.id;
-        for (x, y, base, above) in [
-            (1, -10, &Block::MAGMA_BLOCK, water),
-            // Across the section border.
-            (2, -1, &Block::SOUL_SAND, water),
-            (3, -10, &Block::MAGMA_BLOCK, Block::AIR.default_state.id),
-            (4, -10, &Block::STONE, water),
-        ] {
-            sections.set_block_absolute_y(x, y, 5, base.default_state.id);
-            sections.set_block_absolute_y(x, y + 1, 5, above);
-        }
-
-        let positions: Vec<_> = Chunk::bubble_column_ticks(&sections, 3, -2)
-            .into_iter()
-            .map(|tick| (tick.position.0.x, tick.position.0.y, tick.position.0.z))
-            .collect();
-        assert_eq!(positions, [(49, -9, -27), (50, 0, -27)]);
-    }
+    use super::StagedChunkEnum;
 
     #[test]
     fn surface_reads_neighbor_biomes_without_owning_neighbors() {

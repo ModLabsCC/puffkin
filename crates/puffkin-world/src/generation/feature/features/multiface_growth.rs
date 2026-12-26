@@ -74,7 +74,7 @@ impl MultifaceGrowthFeature {
                     return false;
                 }
                 self.place_face(chunk, pos, direction);
-
+                chunk.mark_for_post_processing(pos);
                 if random.next_f32() < self.chance_of_spreading {
                     self.spread_from_face_toward_random_direction(chunk, pos, direction, random);
                 }
@@ -138,6 +138,7 @@ impl MultifaceGrowthFeature {
 
             for (target_pos, target_face) in candidates {
                 if self.can_spread_into(chunk, pos, target_pos, target_face) {
+                    chunk.mark_for_post_processing(target_pos);
                     self.place_face(chunk, target_pos, target_face);
                     return;
                 }
