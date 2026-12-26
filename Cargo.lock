@@ -3745,6 +3745,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-plugin-bindings"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "puffkin-native-wit",
+ "wasmtime",
+]
+
+[[package]]
 name = "puffkin-plugin-runtime"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
@@ -3861,6 +3869,7 @@ dependencies = [
  "puffkin-mobs",
  "puffkin-native-wit",
  "puffkin-nbt",
+ "puffkin-plugin-bindings",
  "puffkin-plugin-runtime",
  "puffkin-protocol",
  "puffkin-util",

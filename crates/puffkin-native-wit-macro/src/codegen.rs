@@ -1,6 +1,6 @@
 //! Host-side Rust code generator for native (`cdylib`) WIT worlds.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::mem;
 
@@ -28,7 +28,6 @@ pub struct ImportMode {
 
 #[derive(Default, Debug, Clone)]
 pub struct Opts {
-    pub store_data: String,
     pub default_import: ImportMode,
     pub imports: HashMap<String, ImportMode>,
 }
@@ -46,6 +45,7 @@ impl Opts {
             interface_names: IndexMap::default(),
             wasmtime_export_only: HashSet::default(),
             import_registrations: Vec::new(),
+            host_bounds: BTreeSet::new(),
             world_metadata_symbol: String::new(),
             world_wit_name: String::new(),
             sizes: SizeAlign::default(),
@@ -86,6 +86,8 @@ struct Generator {
     interface_names: IndexMap<InterfaceId, Vec<String>>,
     wasmtime_export_only: HashSet<InterfaceId>,
     import_registrations: Vec<ImportRegistration>,
+    /// `where` clauses the store data `T` has to meet for all imports.
+    host_bounds: BTreeSet<String>,
     world_metadata_symbol: String,
     world_wit_name: String,
     sizes: SizeAlign,
@@ -754,6 +756,14 @@ impl Generator {
         for f in fns {
             let helper_name = format!("__host_call_{}", f.symbol);
             let cb_name = format!("__import_cb_{}", f.symbol);
+            let bound = if self.uses_store_trait(iface_key_str, f) {
+                format!(
+                    "::puffkin_native_wit::wasmtime::component::HasSelf<T>: \
+                     super::{wasmtime_path}::{store_trait_name}<T>"
+                )
+            } else {
+                format!("T: super::{wasmtime_path}::{trait_name}")
+            };
             self.emit_import_helper(
                 &mut out,
                 resolve,
@@ -763,14 +773,26 @@ impl Generator {
                 iface_key_str,
                 f,
                 &helper_name,
+                &bound,
             );
-            self.emit_import_cabi_wrapper(&mut out, resolve, f, &helper_name, &cb_name, false);
+            self.emit_import_cabi_wrapper(
+                &mut out,
+                resolve,
+                f,
+                &helper_name,
+                &cb_name,
+                &bound,
+                false,
+            );
 
+            let uses_plugin_slot = !f.is_resource_method && !f.is_drop;
+            // The slot table fills in the parameters itself.
+            let generics = if uses_plugin_slot { "" } else { "::<T>" };
             regs.push(ImportRegistration {
-                callback: cb_name,
+                callback: format!("{cb_name}{generics}"),
                 module: f.module.clone(),
                 name: f.name.clone(),
-                uses_plugin_slot: !f.is_resource_method && !f.is_drop,
+                uses_plugin_slot,
             });
 
             if f.is_wit_async {
@@ -781,19 +803,25 @@ impl Generator {
                     f,
                     &helper_name,
                     &async_cb_name,
+                    &bound,
                     true,
                 );
                 regs.push(ImportRegistration {
-                    callback: async_cb_name,
+                    callback: format!("{async_cb_name}{generics}"),
                     module: f.module.clone(),
                     name: format!("[async-lower]{}", f.name),
-                    uses_plugin_slot: !f.is_resource_method && !f.is_drop,
+                    uses_plugin_slot,
                 });
             }
+            self.host_bounds.insert(bound);
         }
 
         self.src.push_str(&out);
         self.import_registrations.extend(regs);
+    }
+
+    fn uses_store_trait(&self, iface_key_str: &str, f: &ImportFn) -> bool {
+        self.opts.mode_for(iface_key_str, &f.config_name).with_store || f.is_wit_async
     }
 
     fn build_wt_args(resolve: &Resolve, f: &ImportFn) -> Vec<String> {
@@ -845,10 +873,10 @@ impl Generator {
         iface_key_str: &str,
         f: &ImportFn,
         helper_name: &str,
+        bound: &str,
     ) {
-        let store_data = &self.opts.store_data;
         let mode = self.opts.mode_for(iface_key_str, &f.config_name);
-        let use_with_store = mode.with_store || f.is_wit_async;
+        let use_with_store = self.uses_store_trait(iface_key_str, f);
         let is_async = mode.is_async || f.is_wit_async;
         let import_label = format!("{}#{}", f.module, f.name);
         let (native_params, native_ret) = native_helper_signature(resolve, f);
@@ -867,7 +895,7 @@ impl Generator {
         let _ = writeln!(
             out,
             "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, dead_code, unused_variables, unused_mut)]\n\
-             fn {helper_name}({native_params}){native_ret} {{\n\
+             fn {helper_name}<T: Send + 'static>({native_params}){native_ret} where {bound} {{\n\
              {trap_guard}"
         );
         let mut arg_names = Vec::with_capacity(wt_args.len());
@@ -882,8 +910,8 @@ impl Generator {
             all_args.extend(arg_names);
             let await_suffix = if is_async { ".await" } else { "" };
             let call = format!(
-                "<::puffkin_native_wit::wasmtime::component::HasSelf<{store_data}> \
-                 as super::{wasmtime_path}::{store_trait_name}<{store_data}>>::{}({}){await_suffix}",
+                "<::puffkin_native_wit::wasmtime::component::HasSelf<T> \
+                 as super::{wasmtime_path}::{store_trait_name}<T>>::{}({}){await_suffix}",
                 f.wasmtime_name,
                 all_args.join(", ")
             );
@@ -898,7 +926,7 @@ impl Generator {
                 format!("::core::result::Result::Ok({expr})")
             };
             format!(
-                "::puffkin_native_wit::with_concurrent_async::<{store_data}, _>(\
+                "::puffkin_native_wit::with_concurrent_async::<T, _>(\
                  \"{import_label}\", \
                  move |__accessor| ::std::boxed::Box::pin(async move {{ {body} }}))"
             )
@@ -906,7 +934,7 @@ impl Generator {
             let mut all_args = vec!["__state".to_string()];
             all_args.extend(arg_names);
             let call = format!(
-                "<{store_data} as super::{wasmtime_path}::{trait_name}>::{}({})",
+                "<T as super::{wasmtime_path}::{trait_name}>::{}({})",
                 f.wasmtime_name,
                 all_args.join(", ")
             );
@@ -916,7 +944,7 @@ impl Generator {
                 call
             };
             let raw = format!(
-                "::puffkin_native_wit::with_concurrent_sync::<{store_data}, _>(\
+                "::puffkin_native_wit::with_concurrent_sync::<T, _>(\
                  \"{import_label}\", move |__state| {call})"
             );
             if mode.trappable {
@@ -951,6 +979,10 @@ impl Generator {
         clippy::too_many_lines,
         reason = "Emits one import wrapper whose generated code is a single template"
     )]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Codegen helper forwards the names of one import and its target buffer"
+    )]
     fn emit_import_cabi_wrapper(
         &self,
         out: &mut String,
@@ -958,9 +990,9 @@ impl Generator {
         f: &ImportFn,
         helper_name: &str,
         cb_name: &str,
+        bound: &str,
         is_async_lower: bool,
     ) {
-        let store_data = &self.opts.store_data;
         let import_label = format!("{}#{}", f.module, f.name);
         if let Some(func) = f.source.as_ref() {
             let variant = if is_async_lower {
@@ -1008,23 +1040,38 @@ impl Generator {
                     helper_name.to_string(),
                 )
             };
+            // Converting between ABI and Rust values is most of the generated code. It takes the host
+            // call as a pointer, so it isn't generic and compiles without waiting for the host crate.
+            let (native_params, native_ret) = native_helper_signature(resolve, f);
+            let body_params = [
+                cabi_params.as_slice(),
+                &[format!("{helper_name}: fn({native_params}){native_ret}")],
+            ]
+            .concat()
+            .join(", ");
+            let _ = writeln!(
+                out,
+                "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code, unused_variables, unused_mut)]\n\
+                 unsafe fn {cb_name}__body({body_params}){cabi_ret} {{\n\
+                 unsafe {{ {body} }}\n\
+                 }}"
+            );
+            let body_args = [args.as_slice(), &[format!("{helper_name}::<T>")]]
+                .concat()
+                .join(", ");
             if f.is_resource_method {
-                let concurrent_guard = {
-                    let hint_expr = if sig.indirect_params {
-                        "unsafe { *(arg0 as *const i32) as u32 }"
-                    } else {
-                        "arg0 as u32"
-                    };
-                    format!(
-                        "let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import::<{store_data}>(::core::option::Option::Some({hint_expr}), \"{import_label}\");\n"
-                    )
+                let hint_expr = if sig.indirect_params {
+                    "unsafe { *(arg0 as *const i32) as u32 }"
+                } else {
+                    "arg0 as u32"
                 };
                 let _ = writeln!(
                     out,
-                    "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code, unused_variables, unused_mut)]\n\
-                     unsafe extern \"C\" fn {cb_name}({}){cabi_ret} {{\n\
+                    "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code)]\n\
+                     unsafe extern \"C\" fn {cb_name}<T: Send + 'static>({}){cabi_ret} where {bound} {{\n\
                      ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| {{\n\
-                     {concurrent_guard}{body}\n\
+                     let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import::<T>(::core::option::Option::Some({hint_expr}), \"{import_label}\");\n\
+                     unsafe {{ {cb_name}__body({body_args}) }}\n\
                      }})).unwrap_or_else(|e| ::puffkin_native_wit::ffi_panic_guard(e))\n\
                      }}",
                     cabi_params.join(", ")
@@ -1042,16 +1089,16 @@ impl Generator {
                 };
                 let _ = writeln!(
                     out,
-                    "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code, unused_variables, unused_mut)]\n\
-                     fn {cb_name}__inner({inner_params}){cabi_ret} {{\n\
+                    "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::undocumented_unsafe_blocks, dead_code)]\n\
+                     fn {cb_name}__inner<T: Send + 'static>({inner_params}){cabi_ret} where {bound} {{\n\
                      ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| {{\n\
-                     let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import_for_plugin::<{store_data}>(__plugin_id, \"{import_label}\");\n\
-                     unsafe {{ {body} }}\n\
+                     let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import_for_plugin::<T>(__plugin_id, \"{import_label}\");\n\
+                     unsafe {{ {cb_name}__body({body_args}) }}\n\
                      }})).unwrap_or_else(|e| ::puffkin_native_wit::ffi_panic_guard(e))\n\
                      }}\n\
-                     #[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code, unused_variables, unused_mut)]\n\
-                     unsafe extern \"C\" fn {cb_name}<const __PLUGIN_ID: u8>({}){cabi_ret} {{\n\
-                     {cb_name}__inner({forward_args})\n\
+                     #[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::undocumented_unsafe_blocks, dead_code)]\n\
+                     unsafe extern \"C\" fn {cb_name}<T: Send + 'static, const __PLUGIN_ID: u8>({}){cabi_ret} where {bound} {{\n\
+                     {cb_name}__inner::<T>({forward_args})\n\
                      }}",
                     cabi_params.join(", ")
                 );
@@ -1059,17 +1106,15 @@ impl Generator {
         } else {
             let borrow_check =
                 "if ::puffkin_native_wit::concurrent_handle_is_borrow(rep as u32) { return; }\n";
-            let concurrent_guard = {
-                format!(
-                    "let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import::<{store_data}>(::core::option::Option::Some(rep as u32), \"{import_label}\");\n"
-                )
-            };
+            let concurrent_guard = format!(
+                "let _concurrent_guard = ::puffkin_native_wit::enter_concurrent_import::<T>(::core::option::Option::Some(rep as u32), \"{import_label}\");\n"
+            );
             let _ = writeln!(
                 out,
                 "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, dead_code, unused_variables)]\n\
-                 unsafe extern \"C\" fn {cb_name}(rep: i32) {{\n\
+                 unsafe extern \"C\" fn {cb_name}<T: Send + 'static>(rep: i32) where {bound} {{\n\
                  ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| {{\n\
-                 {borrow_check}{concurrent_guard}{helper_name}(rep as u32);\n\
+                 {borrow_check}{concurrent_guard}{helper_name}::<T>(rep as u32);\n\
                  }})).unwrap_or_else(|e| ::puffkin_native_wit::ffi_panic_guard(e));\n\
                  }}"
             );
@@ -1077,7 +1122,6 @@ impl Generator {
     }
 
     fn generate_plugin_struct(&mut self, resolve: &Resolve, world_id: WorldId) {
-        let store_data = &self.opts.store_data;
         let world_name = to_rust_upper_camel_case(&resolve.worlds[world_id].name);
         let export_pointers: Vec<ExportPointer> = self
             .world_export_functions
@@ -1098,15 +1142,12 @@ impl Generator {
         let _ = writeln!(
             out,
             "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code, unused_variables, unused_mut)]\n\
-             pub struct {world_name} {{\n\
+             pub struct {world_name}<T: Send + 'static> {{\n\
              _lib: ::std::sync::Arc<::puffkin_native_wit::libloading::Library>,\n\
              __cabi_realloc: ::puffkin_native_wit::CabiRealloc,"
         );
 
-        let _ = writeln!(
-            out,
-            "__bridge: ::std::sync::Arc<::puffkin_native_wit::ConcurrentBridge<{store_data}>>,"
-        );
+        out.push_str("__bridge: ::std::sync::Arc<::puffkin_native_wit::ConcurrentBridge<T>>,\n");
 
         for p in &export_pointers {
             if p.async_info.is_some() {
@@ -1133,7 +1174,7 @@ impl Generator {
         let _ = writeln!(
             out,
             "#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::undocumented_unsafe_blocks, clippy::cast_ptr_alignment, clippy::ptr_as_ptr, dead_code, unused_variables, unused_mut)]\n\
-             impl {world_name} {{"
+             impl<T: Send + 'static> {world_name}<T> {{"
         );
         self.emit_plugin_new(&mut out, &export_pointers);
         let _ = writeln!(
@@ -1145,7 +1186,7 @@ impl Generator {
 
         let _ = writeln!(
             out,
-            "pub fn attach_concurrent_store(&self, runner: ::std::sync::Arc<dyn ::puffkin_native_wit::ConcurrentStoreRunner<{store_data}>>) {{\n\
+            "pub fn attach_concurrent_store(&self, runner: ::std::sync::Arc<dyn ::puffkin_native_wit::ConcurrentStoreRunner<T>>) {{\n\
                  self.__bridge.attach_runner(runner);\n\
                  }}"
         );
@@ -1160,9 +1201,10 @@ impl Generator {
     fn emit_plugin_new(&self, out: &mut String, export_pointers: &[ExportPointer]) {
         let world_marker = &self.world_metadata_symbol;
         let world_wit_name = &self.world_wit_name;
+        let host_bounds = self.host_bounds();
         let _ = writeln!(
             out,
-            "pub unsafe fn new(path: &::std::path::Path) -> ::puffkin_native_wit::wasmtime::Result<Self> {{\n\
+            "pub unsafe fn new(path: &::std::path::Path) -> ::puffkin_native_wit::wasmtime::Result<Self> where {host_bounds} {{\n\
              let raw_lib = unsafe {{ ::puffkin_native_wit::libloading::Library::new(path) }}\n\
              .map_err(|e| ::puffkin_native_wit::wasmtime::Error::msg(format!(\"failed to load native WIT library {{}}: {{e}}\", path.display())))?;\n\
              let world_meta_fn: ::puffkin_native_wit::WorldMetadataFn = unsafe {{\n\
@@ -1187,10 +1229,8 @@ impl Generator {
         );
         let mut fields = vec!["_lib: lib".to_string(), "__cabi_realloc".to_string()];
 
-        let store_data = &self.opts.store_data;
-        let _ = writeln!(
-            out,
-            "let __bridge = ::puffkin_native_wit::ConcurrentBridge::<{store_data}>::new(__cabi_realloc)?;"
+        out.push_str(
+            "let __bridge = ::puffkin_native_wit::ConcurrentBridge::<T>::new(__cabi_realloc)?;\n",
         );
         fields.push("__bridge".to_string());
 
@@ -1218,30 +1258,39 @@ impl Generator {
         out.push_str("}\n");
     }
 
+    fn host_bounds(&self) -> String {
+        self.host_bounds
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(",\n")
+    }
+
     fn emit_import_resolver(&self, out: &mut String) {
+        let host_bounds = self.host_bounds();
         let _ = writeln!(
             out,
-            "unsafe extern \"C\" fn __wit_import_resolver(\n\
+            "unsafe extern \"C\" fn __wit_import_resolver<T: Send + 'static>(\n\
              ctx: *mut (),\n\
              module_ptr: *const u8,\n\
              module_len: usize,\n\
              name_ptr: *const u8,\n\
              name_len: usize,\n\
-             ) -> *mut () {{\n\
+             ) -> *mut () where {host_bounds} {{\n\
              let module = if module_len == 0 {{ &[][..] }} else {{ unsafe {{ ::core::slice::from_raw_parts(module_ptr, module_len) }} }};\n\
              let name = if name_len == 0 {{ &[][..] }} else {{ unsafe {{ ::core::slice::from_raw_parts(name_ptr, name_len) }} }};"
         );
 
         let slots: String = (1..=64u8)
-            .map(|i| format!("$f::<{i}> as *mut ()"))
+            .map(|i| format!("$f::<T, {i}> as *mut ()"))
             .collect::<Vec<_>>()
             .join(", ");
         let _ = writeln!(
             out,
             "let __slot_idx = (ctx as usize).checked_sub(1);\n\
                  macro_rules! __slot_ptr {{ ($f:ident) => {{{{ \
-                 const TABLE: [*mut (); ::puffkin_native_wit::MAX_CONCURRENT_PLUGINS] = [{slots}]; \
-                 __slot_idx.and_then(|i| TABLE.get(i).copied()).unwrap_or(::core::ptr::null_mut()) \
+                 let table: &[*mut (); ::puffkin_native_wit::MAX_CONCURRENT_PLUGINS] = const {{ &[{slots}] }}; \
+                 __slot_idx.and_then(|i| table.get(i).copied()).unwrap_or(::core::ptr::null_mut()) \
                  }}}}; }}"
         );
 
@@ -1283,7 +1332,7 @@ impl Generator {
              *lib.get::<::puffkin_native_wit::SetImportResolverFn>(::puffkin_native_wit::SET_IMPORT_RESOLVER_SYMBOL)\n\
              .map_err(|e| ::puffkin_native_wit::wasmtime::Error::msg(format!(\n\
              \"plugin does not export native import resolver entrypoint: {{e}}\")))?;\n\
-             set_resolver(__wit_import_resolver, {resolver_ctx});\n\
+             set_resolver(__wit_import_resolver::<T>, {resolver_ctx});\n\
              }}"
         );
     }

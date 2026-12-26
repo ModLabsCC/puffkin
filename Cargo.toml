@@ -27,6 +27,7 @@ members = [
     "crates/puffkin-native-wit",
     "crates/puffkin-native-wit-macro",
     "crates/puffkin-plugin-api",
+    "crates/puffkin-plugin-bindings",
     "crates/puffkin-worldgen-api",
     "crates/puffkin-worldgen-math",
     "crates/puffkin-plugin-runtime",
@@ -165,6 +166,9 @@ codegen-units = 16
 [profile.release.package.puffkin-protocol]
 codegen-units = 16
 
+[profile.release.package.puffkin-plugin-bindings]
+codegen-units = 16
+
 [profile.release.package.puffkin-wasm-host]
 codegen-units = 16
 
@@ -292,6 +296,7 @@ puffkin-mobs = { path = "crates/puffkin-mobs", default-features = false }
 puffkin-nbt = { path = "crates/puffkin-nbt", default-features = false }
 puffkin-native-wit = { path = "crates/puffkin-native-wit", default-features = false }
 puffkin-native-wit-macro = { path = "crates/puffkin-native-wit-macro", default-features = false }
+puffkin-plugin-bindings = { path = "crates/puffkin-plugin-bindings", default-features = false }
 puffkin-plugin-runtime = { path = "crates/puffkin-plugin-runtime", default-features = false }
 puffkin-protocol = { path = "crates/puffkin-protocol", default-features = false }
 puffkin-profiler = { path = "crates/puffkin-profiler", default-features = false }

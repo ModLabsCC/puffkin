@@ -1,0 +1,17 @@
+[package]
+name = "puffkin-plugin-bindings"
+version.workspace = true
+description = "Host bindings generated from the plugin WIT."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+puffkin-native-wit.workspace = true
+wasmtime.workspace = true
+
+[lints]
+workspace = true

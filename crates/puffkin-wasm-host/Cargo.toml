@@ -13,6 +13,7 @@ doctest = false
 puffkin-core.workspace = true
 puffkin-mobs.workspace = true
 puffkin-native-wit.workspace = true
+puffkin-plugin-bindings.workspace = true
 puffkin-plugin-runtime.workspace = true
 tokio = { workspace = true, features = [
     "fs",

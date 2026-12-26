@@ -76,7 +76,7 @@ WIT_ROOT = Path("crates/puffkin-plugin-wit")
 # Crates that generate Rust bindings from the WIT files; their dependents follow from the closure.
 WIT_CONSUMER_PACKAGES = {
     "puffkin-plugin-api",
-    "puffkin-wasm-host",
+    "puffkin-plugin-bindings",
 }
 
 

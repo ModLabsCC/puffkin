@@ -15,7 +15,6 @@ macro_rules! define_bindings {
             puffkin_native_wit::bindgen!({
                 path: "../puffkin-plugin-wit/v0.2",
                 world: "plugin",
-                store_data: crate::state::PluginHostState,
                 imports: { $($imports)* },
             });
         }
