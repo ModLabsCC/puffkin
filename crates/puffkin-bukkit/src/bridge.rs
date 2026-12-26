@@ -7,7 +7,8 @@ use std::{
 
 use puffkin_config::plugins::BukkitConfig;
 use puffkin_core::plugin::{
-    Context, EventPriority, server::server_tick_start::ServerTickStartEvent,
+    Context, EventPriority, player::PlayerPermissionCheckEvent,
+    server::server_tick_start::ServerTickStartEvent,
 };
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_world::world_info::MAXIMUM_SUPPORTED_WORLD_DATA_VERSION;
@@ -127,6 +128,7 @@ impl Bridge {
         commands::register(&bridge);
         events::register(&bridge);
         packets::register(&bridge);
+        events::listen::<PlayerPermissionCheckEvent>(&bridge);
         bridge
             .context
             .register_event_blocking::<ServerTickStartEvent, _>(
