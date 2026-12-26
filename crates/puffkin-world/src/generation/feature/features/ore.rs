@@ -205,7 +205,7 @@ impl OreFeature {
                             &ore_pos,
                         )
                     {
-                        chunk.set_block_state(&ore_pos.0, target.state);
+                        chunk.set_known_shape(&ore_pos.0, target.state);
                         placed += 1;
                     }
                 }

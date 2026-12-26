@@ -279,6 +279,69 @@ fn preserved_tags_survive_chunk_data_resume() {
     );
 }
 
+#[test]
+fn marked_positions_wait_in_the_saved_chunk() {
+    use crate::chunk::ChunkData;
+    use crate::chunk_system::{ChunkPos, chunk_state::Chunk};
+    use crate::generation::proto_chunk::GenerationCache;
+    use puffkin_config::lighting::LightingEngineConfig;
+    use puffkin_data::Block;
+    use puffkin_nbt::tag::NbtTag;
+    use puffkin_util::math::position::BlockPos;
+
+    let world_gen = get_world_gen(
+        Seed(4242),
+        Dimension::OVERWORLD,
+        false,
+        Vec::new(),
+        String::new(),
+    );
+    let mut proto = ProtoChunk::new(3, -2, &world_gen);
+    let mushroom = BlockPos::new(50, 70, -17);
+    let soul_sand = BlockPos::new(49, 15, -30);
+    let magma = BlockPos::new(48, -60, -32);
+    let sand = BlockPos::new(63, -58, -20);
+    for (pos, block) in [
+        (mushroom, &Block::RED_MUSHROOM),
+        (soul_sand, &Block::SOUL_SAND),
+        (magma, &Block::MAGMA_BLOCK),
+        (magma.up(), &Block::WATER),
+        (sand, &Block::SAND),
+    ] {
+        GenerationCache::set_block_state(&mut proto, &pos.0, block.default_state);
+    }
+    // Like a mushroom at the log of a tree.
+    proto.set_known_shape(&sand.up().0, Block::BROWN_MUSHROOM.default_state);
+    proto.mark_above_for_post_processing(magma);
+    // The magma marked the water before, and the block above it is air.
+    let expected = [magma.up(), magma.up(), soul_sand.up(), mushroom];
+
+    for encode in [
+        ChunkData::internal_to_bytes,
+        ChunkData::internal_to_pump_bytes as fn(&ChunkData) -> _,
+    ] {
+        let mut chunk = Chunk::Proto(Box::new(proto));
+        chunk.upgrade_to_level_chunk(&Dimension::OVERWORLD, &LightingEngineConfig::Default);
+        let Chunk::Level(data) = chunk else {
+            unreachable!()
+        };
+        let saved = encode(&data).unwrap();
+        let loaded = ChunkData::internal_from_bytes(&saved, ChunkPos::new(3, -2)).unwrap();
+        let tags = loaded.preserved_tags.lock().unwrap().clone();
+        let sections = tags.get_list("PostProcessing").unwrap();
+        // The offsets in the section as vanilla packs them: x, y and z from the lowest bits.
+        assert_eq!(sections.len(), 24);
+        assert_eq!(sections[0], NbtTag::List(vec![NbtTag::Short(0x050); 2]));
+        assert_eq!(sections[8], NbtTag::List(vec![NbtTag::Short(0xF62)]));
+
+        proto = ProtoChunk::from_chunk_data(&loaded, &world_gen);
+        assert_eq!(proto.post_processing, expected);
+        assert!(loaded.needs_post_processing());
+        assert_eq!(loaded.take_post_processing(), expected);
+        assert!(!loaded.needs_post_processing());
+    }
+}
+
 // Regression test for transposed heightmaps during Noise-stage chunk resume.
 // Flat terrain cannot expose this bug, so use a sloped chunk.
 #[test]

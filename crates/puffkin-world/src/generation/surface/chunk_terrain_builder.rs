@@ -1,12 +1,14 @@
+use std::cmp::Reverse;
+
 use puffkin_data::{Block, chunk::Biome, tag};
-use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 
 use super::{MaterialRuleContext, VeinContext, estimate_surface_height, rule::ChunkMaterialRules};
 use crate::{
     chunk::CHUNK_AREA,
     chunk_system::generation_cache::SurfaceBiomeNeighborhood,
     generation::{
-        carver::{generate_carving_mask, mask::CarvingMask, schedule_fluid_tick_for_state},
+        carver::{generate_carving_mask, mask::CarvingMask},
         generator::VanillaGenerator,
         noise::{
             aquifer_sampler::CarverAquiferSampler,
@@ -207,8 +209,8 @@ impl ProtoChunk {
                     {
                         carved_top_block |= solid_above_depth == 1;
                         self.set_block_state(x, y, z, fluid);
-                        if schedule_fluid_update {
-                            schedule_fluid_tick_for_state(self, x, y, z, fluid);
+                        if schedule_fluid_update && fluid.is_liquid() {
+                            self.mark_for_post_processing(BlockPos(pos));
                         }
                         continue;
                     }
@@ -230,7 +232,9 @@ impl ProtoChunk {
 
                     if block.id != state.id {
                         self.set_block_state(x, y, z, block);
-                        schedule_fluid_tick_for_state(self, x, y, z, block);
+                        if block.is_liquid() {
+                            self.mark_for_post_processing(BlockPos(pos));
+                        }
                     }
                 }
 
@@ -253,6 +257,9 @@ impl ProtoChunk {
                 }
             }
         }
+        // Vanilla places the fluids of the noise in the same pass.
+        self.post_processing
+            .sort_unstable_by_key(|pos| (pos.0.x, pos.0.z, Reverse(pos.0.y)));
     }
 
     /// Vanilla's `NoiseColumn.getCeilingBelowIndex`.

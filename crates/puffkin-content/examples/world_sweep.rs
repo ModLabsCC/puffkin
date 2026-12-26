@@ -12,7 +12,7 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 
 use flate2::read::GzDecoder;
-use generated_area::{BlockHash, GeneratedArea};
+use generated_area::{ChunkHash, GeneratedArea, marks_and_ticks};
 use puffkin_core::block::entities::block_entity_from_nbt;
 use puffkin_data::BlockStateId;
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -256,10 +256,10 @@ fn compare(
         Vector3::new(x as i32, min_y + y as i32, z as i32)
     };
     let (mut blocks, mut first, mut swaps) = (0, Value::Null, Swaps::default());
-    let mut hash = BlockHash::new();
+    let mut hash = ChunkHash::new();
     for index in 0..sections * SECTION {
         let vanilla = reader.short()?;
-        hash.add(vanilla);
+        hash.add(&vanilla.to_be_bytes());
         let at = position(index);
         let state = ours.get_block_state(&at).as_u16();
         if state != vanilla {
@@ -308,12 +308,19 @@ fn compare(
             }
         }
     }
-    for _ in 0..sections {
-        reader.int()?;
-        reader.long()?;
-    }
-    for _ in 0..4 {
-        reader.long()?;
+    let (mut post_processing, mut scheduled_ticks) = (Vec::new(), Vec::new());
+    for (index, ours) in marks_and_ticks(ours).into_iter().enumerate() {
+        let (count, differences) = if index < sections {
+            (reader.int()?.into(), &mut post_processing)
+        } else {
+            (reader.long()?, &mut scheduled_ticks)
+        };
+        let vanilla = (count, reader.long()?);
+        hash.add(&vanilla.0.to_be_bytes());
+        hash.add(&vanilla.1.to_be_bytes());
+        if ours != vanilla {
+            differences.push(json!([index, vanilla, ours]));
+        }
     }
     let length = reader.int()?;
     let details: Value = serde_json::from_str(&reader.text(length as usize)?)?;
@@ -336,6 +343,8 @@ fn compare(
         "biomes": biome_count,
         "biome_swaps": biome_swaps.json(),
         "heights": heights,
+        "post_processing": post_processing,
+        "scheduled_ticks": scheduled_ticks,
         "block_entities_missing": entities.missing,
         "block_entities_extra": entities.extra,
         "block_entity_data": entities.data,

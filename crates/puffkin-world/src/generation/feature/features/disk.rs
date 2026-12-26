@@ -63,6 +63,7 @@ impl DiskFeature {
         column_z: i32,
     ) -> bool {
         let mut placed_any = false;
+        let mut placed_above = false;
 
         let mut y = top;
         while y > bottom {
@@ -72,7 +73,13 @@ impl DiskFeature {
                     self.state_provider
                         .get_with_context(block_registry, chunk, random, cur_pos);
                 chunk.set_block_state(&cur_pos.0, state);
+                if !placed_above {
+                    chunk.mark_above_for_post_processing(cur_pos);
+                }
                 placed_any = true;
+                placed_above = true;
+            } else {
+                placed_above = false;
             }
             y -= 1;
         }

@@ -168,7 +168,7 @@ impl GenerationCache for WorldGenerationCache {
         Fluid::fluid_state_of(self.read(&BlockPos(*position)))
     }
 
-    fn set_block_state(&mut self, pos: &Vector3<i32>, block_state: &BlockState) {
+    fn set_known_shape(&mut self, pos: &Vector3<i32>, block_state: &BlockState) {
         let position = BlockPos(*pos);
         if self.read(&position).to_block_id() != block_state.id.to_block_id() {
             self.block_entities.remove(&position);

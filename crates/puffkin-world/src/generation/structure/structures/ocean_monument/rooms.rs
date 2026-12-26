@@ -675,7 +675,6 @@ impl RoomPiece {
         }
     }
 
-    #[expect(clippy::too_many_lines)]
     fn place_double_yz(
         &self,
         level: &mut dyn BlockPlacer,
@@ -729,103 +728,35 @@ impl RoomPiece {
             let block = if y == 2 || y == 6 { LAMP } else { BASE_BLACK };
             p.fill(level, chunk_box, 3, y, 7, 4, y, 8, block);
         }
-        for (room, z, cross) in [(south_room, 0, 3), (north_room, 15, 11)] {
-            let longitudinal = if z == 0 {
-                BlockDirection::South
-            } else {
-                BlockDirection::North
-            };
-            if opening(room, longitudinal) {
-                p.water(level, chunk_box, sea_level, 3, 1, z, 4, 2, z);
-            }
-            if opening(room, BlockDirection::West) {
-                p.water(level, chunk_box, sea_level, 0, 1, cross, 0, 2, cross + 1);
-            }
-            if opening(room, BlockDirection::East) {
-                p.water(level, chunk_box, sea_level, 7, 1, cross, 7, 2, cross + 1);
+        for (half, direction, [x0, z0, x1, z1]) in DEEP_ROOM_OPENINGS {
+            if opening([south_room, north_room][half], direction) {
+                p.water(level, chunk_box, sea_level, x0, 1, z0, x1, 2, z1);
             }
         }
-        for (room, z, cross) in [(south_up_room, 0, 3), (north_up_room, 15, 11)] {
-            let longitudinal = if z == 0 {
-                BlockDirection::South
-            } else {
-                BlockDirection::North
+        for (half, direction, [x0, z0, x1, z1]) in DEEP_ROOM_OPENINGS {
+            if !opening([south_up_room, north_up_room][half], direction) {
+                continue;
+            }
+            p.water(level, chunk_box, sea_level, x0, 5, z0, x1, 6, z1);
+            let (balcony, wall) = match direction {
+                BlockDirection::West => (1, 1),
+                BlockDirection::East => (5, 6),
+                _ => continue,
             };
-            if opening(room, longitudinal) {
-                p.water(level, chunk_box, sea_level, 3, 5, z, 4, 6, z);
-            }
-            if opening(room, BlockDirection::West) {
-                p.water(level, chunk_box, sea_level, 0, 5, cross, 0, 6, cross + 1);
-                p.fill(
-                    level,
-                    chunk_box,
-                    1,
-                    4,
-                    cross - 1,
-                    2,
-                    4,
-                    cross + 2,
-                    BASE_LIGHT,
-                );
-                p.fill(
-                    level,
-                    chunk_box,
-                    1,
-                    1,
-                    cross - 1,
-                    1,
-                    3,
-                    cross - 1,
-                    BASE_LIGHT,
-                );
-                p.fill(
-                    level,
-                    chunk_box,
-                    1,
-                    1,
-                    cross + 2,
-                    1,
-                    3,
-                    cross + 2,
-                    BASE_LIGHT,
-                );
-            }
-            if opening(room, BlockDirection::East) {
-                p.water(level, chunk_box, sea_level, 7, 5, cross, 7, 6, cross + 1);
-                p.fill(
-                    level,
-                    chunk_box,
-                    5,
-                    4,
-                    cross - 1,
-                    6,
-                    4,
-                    cross + 2,
-                    BASE_LIGHT,
-                );
-                p.fill(
-                    level,
-                    chunk_box,
-                    6,
-                    1,
-                    cross - 1,
-                    6,
-                    3,
-                    cross - 1,
-                    BASE_LIGHT,
-                );
-                p.fill(
-                    level,
-                    chunk_box,
-                    6,
-                    1,
-                    cross + 2,
-                    6,
-                    3,
-                    cross + 2,
-                    BASE_LIGHT,
-                );
-            }
+            let (z0, z1) = (z0 - 1, z1 + 1);
+            p.fill(
+                level,
+                chunk_box,
+                balcony,
+                4,
+                z0,
+                balcony + 1,
+                4,
+                z1,
+                BASE_LIGHT,
+            );
+            p.fill(level, chunk_box, wall, 1, z0, wall, 3, z0, BASE_LIGHT);
+            p.fill(level, chunk_box, wall, 1, z1, wall, 3, z1, BASE_LIGHT);
         }
     }
 
@@ -884,20 +815,9 @@ impl RoomPiece {
             p.block(level, chunk_box, x, 2, z, LAMP);
             p.block(level, chunk_box, x, 3, z, BASE_LIGHT);
         }
-        for (room, z, cross) in [(south_room, 0, 3), (north_room, 15, 11)] {
-            let longitudinal = if z == 0 {
-                BlockDirection::South
-            } else {
-                BlockDirection::North
-            };
-            if opening(room, longitudinal) {
-                p.water(level, chunk_box, sea_level, 3, 1, z, 4, 2, z);
-            }
-            if opening(room, BlockDirection::West) {
-                p.water(level, chunk_box, sea_level, 0, 1, cross, 0, 2, cross + 1);
-            }
-            if opening(room, BlockDirection::East) {
-                p.water(level, chunk_box, sea_level, 7, 1, cross, 7, 2, cross + 1);
+        for (half, direction, [x0, z0, x1, z1]) in DEEP_ROOM_OPENINGS {
+            if opening([south_room, north_room][half], direction) {
+                p.water(level, chunk_box, sea_level, x0, 1, z0, x1, 2, z1);
             }
         }
     }
@@ -1222,6 +1142,17 @@ impl RoomPiece {
         p.spawn_elder(level, chunk_box, 6, 1, 6);
     }
 }
+
+/// The openings of a room that is two rooms deep, in vanilla's order: the half of the room, the
+/// direction and the corners of the opening along x and z.
+const DEEP_ROOM_OPENINGS: [(usize, BlockDirection, [i32; 4]); 6] = [
+    (0, BlockDirection::South, [3, 0, 4, 0]),
+    (0, BlockDirection::East, [7, 3, 7, 4]),
+    (0, BlockDirection::West, [0, 3, 0, 4]),
+    (1, BlockDirection::North, [3, 15, 4, 15]),
+    (1, BlockDirection::West, [0, 11, 0, 12]),
+    (1, BlockDirection::East, [7, 11, 7, 12]),
+];
 
 const fn opening(room: &RoomDefinition, direction: BlockDirection) -> bool {
     room.openings[direction as usize]

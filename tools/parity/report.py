@@ -22,6 +22,7 @@ VERIFIED, OFF, RANDOM, UNSUPPORTED, UNTESTED = range(len(STATES))
 # A strict match covers everything we compare, the other one only what players notice at once.
 LEVELS = ("everything", "gameplay")
 SUSPECTS = 8
+CHUNK_ASPECTS = ("blocks", "biomes", "heights", "block_entities", "post_processing", "scheduled_ticks")
 
 # The categories, their order and the code left out follow `xtask/src/coverage.rs` of Soulshale
 # (Apache-2.0), so that both reports can be read side by side.
@@ -188,7 +189,7 @@ def area_verdict(name, trace):
     out = {"name": name, "ticks": 0, "differences": []}
     if "error" in area:
         return {**out, "error": area["error"], "states": [OFF] * len(LEVELS)}
-    for aspect in ("blocks", "biomes", "heights", "block_entities"):
+    for aspect in CHUNK_ASPECTS:
         wrong = [c for c in area["chunks"] if chunk_differs(c, aspect)]
         if wrong:
             text = f"{len(wrong)} of {len(area['chunks'])} chunks differ"
@@ -454,7 +455,7 @@ def world_generation(areas, traces):
         for chunk in area["chunks"]:
             entry["chunks"] += 1
             entry["wrong_blocks"] += chunk["blocks"]
-            for aspect in ("blocks", "biomes", "heights", "block_entities"):
+            for aspect in CHUNK_ASPECTS:
                 entry[aspect] += not chunk_differs(chunk, aspect)
             for vanilla_block, ours, count in chunk["swaps"]:
                 swaps[kind][vanilla_block, ours] += count

@@ -94,7 +94,7 @@ impl<'a, T: GenerationCache> DecoratorContext<'a, T> {
 
     fn set_block(&mut self, pos: BlockPos, state: &'static BlockState) {
         self.decorations.push(pos);
-        self.level.set_block_state(&pos.0, state);
+        self.level.set_known_shape(&pos.0, state);
     }
 
     fn place_from(&mut self, pos: BlockPos, provider: &BlockStateProvider) {

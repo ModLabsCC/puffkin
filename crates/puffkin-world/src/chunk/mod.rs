@@ -20,6 +20,7 @@ use thiserror::Error;
 pub mod format;
 pub mod io;
 pub mod palette;
+pub(crate) mod post_processing;
 
 // TODO
 pub const CHUNK_WIDTH: usize = BlockPalette::SIZE;
@@ -182,9 +183,9 @@ pub struct ChunkData {
     pub custom_data: std::sync::Mutex<NbtCompound>,
     pub sky_light_height_cache: std::sync::atomic::AtomicU32,
     /// Root tags this server does not model, kept verbatim so a save does not
-    /// strip them. A vanilla chunk carries `structures`, `PostProcessing`,
-    /// `carving_mask` and others; writing the chunk back without them loses
-    /// map data that nothing here can regenerate.
+    /// strip them. A vanilla chunk carries `structures`, `carving_mask` and
+    /// others; writing the chunk back without them loses map data that nothing
+    /// here can regenerate.
     pub preserved_tags: std::sync::Mutex<NbtCompound>,
     pub structure_spawn_bounds: StructureSpawnCache,
     /// Set on the placeholder of a stored chunk that could not be read. It must never be

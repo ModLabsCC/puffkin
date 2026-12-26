@@ -517,7 +517,6 @@ pub struct World {
     /// Moving blocks, for their tick order and collisions.
     pub moving_blocks: redstone::moving_blocks::MovingBlocks,
     pending_block_entity_migrations: crossbeam::queue::SegQueue<Vector2<i32>>,
-    pub wet_vein_retries: crossbeam::queue::SegQueue<ChunkPos>,
     /// Persistent custom data for the world (matching Bukkit's `PersistentDataHolder`)
     pub custom_data: std::sync::Mutex<NbtCompound>,
     /// Persistent custom data for block entities at specific positions
@@ -761,7 +760,6 @@ impl World {
             changed_block_entities: Arc::default(),
             moving_blocks: redstone::moving_blocks::MovingBlocks::default(),
             pending_block_entity_migrations: crossbeam::queue::SegQueue::new(),
-            wet_vein_retries: crossbeam::queue::SegQueue::new(),
             custom_data: std::sync::Mutex::new(custom_data),
             custom_block_entity_data: DashMap::default(),
             encoded_chunk_cache: DashMap::new(),
@@ -770,276 +768,62 @@ impl World {
         }
     }
 
-    pub fn finish_sculk_veins(self: &Arc<Self>, loaded: &FxHashSet<ChunkPos>) {
-        if loaded.is_empty() && self.wet_vein_retries.is_empty() {
+    /// Vanilla `LevelChunk.postProcessGeneration` for each generated chunk whose neighbours are
+    /// complete now, also outside simulation distance.
+    pub fn post_process_chunks(self: &Arc<Self>, loaded: &[ChunkPos]) {
+        if loaded.is_empty() {
             return;
         }
-        let Some(water) = self.block_registry.get_puffkin_fluid(Fluid::WATER.id) else {
-            return;
+        let around = |center: ChunkPos| {
+            (center.x - 1..=center.x + 1)
+                .flat_map(move |x| (center.y - 1..=center.y + 1).map(move |z| ChunkPos::new(x, z)))
         };
-        let mut owners = FxHashSet::default();
-        // Drain before processing, so a competing writer costs at most one retry per tick.
-        while let Some(owner) = self.wet_vein_retries.pop() {
-            owners.insert(owner);
-        }
-        for pos in loaded {
-            for x in pos.x - 1..=pos.x + 1 {
-                for z in pos.y - 1..=pos.y + 1 {
-                    owners.insert(ChunkPos::new(x, z));
+        // The fluids flow into the chunks around, so those must not unload.
+        let _unloads = self.level.hold_unloads();
+        for pos in loaded.iter().copied().flat_map(around) {
+            let Some(chunk) = self.level.read_chunk_sync(&pos, Arc::clone) else {
+                continue;
+            };
+            if chunk.needs_post_processing()
+                && around(pos).all(|pos| self.level.is_chunk_loaded(&pos))
+            {
+                for marked in chunk.take_post_processing() {
+                    self.post_process(marked);
                 }
             }
         }
-        for owner in owners {
-            if let Some(chunk) = self.level.read_chunk_sync(&owner, Arc::clone) {
-                self.finish_chunk_veins(&chunk, |pos| {
-                    water.on_scheduled_tick(self, &Fluid::WATER, &pos);
+    }
+
+    fn post_process(self: &Arc<Self>, pos: BlockPos) {
+        let (block, state_id) = self.get_block_and_state_id(&pos);
+        let fluid = Fluid::of_block_state(state_id);
+        if let Some(handler) = self.block_registry.get_puffkin_fluid(fluid.id) {
+            handler.on_scheduled_tick(self, fluid, &pos);
+        }
+        if block == &Block::WATER || block == &Block::LAVA {
+            if let Some(handler) = self.block_registry.get_puffkin_block(block.id) {
+                handler.on_scheduled_tick(OnScheduledTickArgs {
+                    world: self,
+                    block,
+                    state_id,
+                    position: &pos,
                 });
             }
-        }
-    }
-
-    pub fn finish_chunk_veins(
-        self: &Arc<Self>,
-        chunk: &Arc<ChunkData>,
-        tick_water: impl Fn(BlockPos),
-    ) {
-        use puffkin_world::generation::feature::features::sculk::vein::VeinRules;
-
-        // Skip the common case without a reservation. The tick and /forceload
-        // can both consume load notices, so only copy the queue under reservation.
-        let data = || {
-            chunk
-                .custom_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-        };
-        if !data().child_tags.contains_key(VeinRules::PENDING_VEINS) {
             return;
         }
-        let Some(_owner) = self.level.reserve_vein_owner(chunk) else {
-            // Another flow may be using this owner as its outlet.
-            self.wet_vein_retries.push(ChunkPos::new(chunk.x, chunk.z));
-            return;
-        };
-        let (mut pending, mut ticked) = {
-            let data = data();
-            let Some(pending) = data.get_long_array(VeinRules::PENDING_VEINS) else {
-                return;
-            };
-            (
-                pending.to_vec(),
-                data.get_long_array(Self::TICKED_VEINS)
-                    .unwrap_or_default()
-                    .as_chunks::<2>()
-                    .0
-                    .to_vec(),
-            )
-        };
-        let previous_ticks = ticked.len();
-        let mut completed = 0;
-        for &packed in &pending {
-            let pos = BlockPos::from_i64(packed);
-            if pos.chunk_position() == ChunkPos::new(chunk.x, chunk.z)
-                && self.is_in_build_limit(pos)
-                && !self.finish_wet_vein(chunk, pos, &mut ticked, &tick_water)
-            {
-                // Later fluid ticks can change the faces this entry still needs to check.
-                break;
-            }
-            ticked.retain(|&[mark, _]| mark != packed);
-            completed += 1;
-        }
-        if completed != 0 || previous_ticks != ticked.len() {
-            pending.drain(..completed);
-            let mut data = data();
-            for (key, positions) in [
-                (VeinRules::PENDING_VEINS, pending),
-                (Self::TICKED_VEINS, ticked.into_flattened()),
-            ] {
-                if positions.is_empty() {
-                    data.child_tags.remove(key);
-                } else {
-                    data.put(key, NbtTag::LongArray(positions));
-                }
-            }
-            chunk.mark_dirty(true);
+        let updated = self.update_from_neighbor_shapes(state_id, &pos);
+        if updated != state_id {
+            // Vanilla doesn't tell anyone, because it sends the chunk only after this.
+            self.set_block_state(
+                &pos,
+                updated,
+                BlockFlags::NOTIFY_LISTENERS
+                    | BlockFlags::UPDATE_KNOWN_SHAPE
+                    | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK,
+            );
         }
     }
 
-    // Pairs of position and original face mask when a nested break left water.
-    // Zero means no residual water to remove. Never persist registry ordinals.
-    const TICKED_VEINS: &str = "puffkin:sculk_vein_fluid_ticked";
-
-    fn tick_vein_water(
-        self: &Arc<Self>,
-        pos: BlockPos,
-        initial: BlockStateId,
-        region: &[(ChunkPos, Arc<ChunkData>)],
-        ticked: &mut Vec<[i64; 2]>,
-        tick_water: &impl Fn(BlockPos),
-    ) -> Option<i64> {
-        use puffkin_world::generation::feature::features::sculk::vein::VeinRules;
-        if let Some(&[_, faces]) = ticked.iter().find(|mark| mark[0] == pos.as_long()) {
-            return Some(faces);
-        }
-        // An outlet can be in a different chunk. Keep the loaded fluid search
-        // area published until the callback has written its chosen outlets.
-        let mut neighbors = Vec::new();
-        for (key, chunk) in region {
-            if *key != pos.chunk_position() {
-                neighbors.push(self.level.reserve_vein_owner(chunk)?);
-            }
-        }
-        tick_water(pos);
-        let current = self.get_block_state_id_if_loaded(&pos);
-        if current == Some(initial) {
-            // Java ticks liquid blocks after their fluid. For sculk growth,
-            // the neighbor shape pass schedules water without changing the block.
-            if initial == Block::WATER.default_state.id {
-                if let Some(handler) = self.block_registry.get_puffkin_block(Block::WATER.id) {
-                    handler.on_scheduled_tick(OnScheduledTickArgs {
-                        world: self,
-                        block: &Block::WATER,
-                        state_id: initial,
-                        position: &pos,
-                    });
-                }
-            } else if initial.to_block_id() != Block::SCULK_VEIN.id {
-                self.update_from_neighbor_shapes(initial, &pos);
-            }
-        }
-        drop(neighbors);
-        let faces = if initial.to_block_id() == Block::SCULK_VEIN.id
-            && current == Some(Block::WATER.default_state.id)
-        {
-            BlockDirection::all()
-                .into_iter()
-                .filter(|&face| VeinRules::has_face(initial, face))
-                .fold(0i64, |mask, face| mask | (1 << face.to_index()))
-        } else {
-            0
-        };
-        ticked.push([pos.as_long(), faces]);
-        Some(faces)
-    }
-
-    fn loaded_vein_region(
-        &self,
-        owner: &Arc<ChunkData>,
-        pos: BlockPos,
-    ) -> Option<Vec<(ChunkPos, Arc<ChunkData>)>> {
-        // The fluid search reaches slope_find_distance + 1. Include the
-        // neighbors of its outlets for nested shape updates.
-        let reach = i32::from(
-            Fluid::WATER
-                .flow_in(self.dimension.fast_lava)
-                .slope_find_distance,
-        ) + 2;
-        let mut region = Vec::with_capacity(4);
-        for x in (pos.0.x - reach) >> 4..=(pos.0.x + reach) >> 4 {
-            for z in (pos.0.z - reach) >> 4..=(pos.0.z + reach) >> 4 {
-                let key = ChunkPos::new(x, z);
-                let chunk = self.level.read_chunk_sync(&key, Arc::clone)?;
-                if key == pos.chunk_position() && !Arc::ptr_eq(&chunk, owner) {
-                    return None;
-                }
-                region.push((key, chunk));
-            }
-        }
-        Some(region)
-    }
-
-    fn finish_wet_vein(
-        self: &Arc<Self>,
-        owner: &Arc<ChunkData>,
-        pos: BlockPos,
-        ticked: &mut Vec<[i64; 2]>,
-        tick_water: &impl Fn(BlockPos),
-    ) -> bool {
-        use puffkin_world::generation::feature::features::sculk::vein::VeinRules;
-
-        let Some(initial) = self.get_block_state_id_if_loaded(&pos) else {
-            return false;
-        };
-        let source = Block::WATER.default_state.id;
-        let wet = |state: BlockStateId| {
-            state.to_block_id() == Block::SCULK_VEIN.id && state.is_waterlogged()
-        };
-        if !VeinRules::needs_water_tick(initial) {
-            return true;
-        }
-        let Some(region) = self.loaded_vein_region(owner, pos) else {
-            return false;
-        };
-        let still_loaded = || {
-            region.iter().all(|(key, chunk)| {
-                self.level
-                    .read_chunk_sync(key, |current| Arc::ptr_eq(chunk, current))
-                    == Some(true)
-            })
-        };
-        let Some(residual) = self.tick_vein_water(pos, initial, &region, ticked, tick_water) else {
-            self.wet_vein_retries.push(pos.chunk_position());
-            return false;
-        };
-        if !still_loaded() {
-            return false;
-        }
-        let Some(current) = self.get_block_state_id_if_loaded(&pos) else {
-            return false;
-        };
-        // Nested flow can already have removed a subset of the original
-        // faces. Never restore one, or replace a new block placed by a callback.
-        let supported = |face: BlockDirection| {
-            let support = pos.offset(face.to_offset());
-            self.get_block_state_id_if_loaded(&support)
-                .is_some_and(|id| id.to_state().can_attach_to(face))
-        };
-        let updated = if current == source && residual != 0 {
-            if BlockDirection::all()
-                .into_iter()
-                .any(|face| residual & (1 << face.to_index()) != 0 && supported(face))
-            {
-                return still_loaded();
-            }
-            BlockStateId::AIR
-        } else if wet(current)
-            && wet(initial)
-            && BlockDirection::all().into_iter().all(|face| {
-                !VeinRules::has_face(current, face) || VeinRules::has_face(initial, face)
-            })
-        {
-            VeinRules::supported_state(current, supported)
-        } else {
-            return true;
-        };
-        if !still_loaded() {
-            return false;
-        }
-        // This chunk may already be visible outside simulation distance.
-        if updated != current
-            && self
-                .set_block_state_if(
-                    &pos,
-                    updated,
-                    BlockFlags::NOTIFY_LISTENERS | BlockFlags::UPDATE_KNOWN_SHAPE,
-                    |observed| observed == current,
-                )
-                .is_none()
-        {
-            self.wet_vein_retries.push(pos.chunk_position());
-            return false;
-        }
-        if !still_loaded() {
-            return false;
-        }
-        if updated != BlockStateId::AIR && self.get_block_state_id_if_loaded(&pos) == Some(updated)
-        {
-            let flow = Fluid::WATER.flow_in(self.dimension.fast_lava);
-            self.schedule_fluid_tick(&Fluid::WATER, pos, flow.tick_delay, TickPriority::Normal);
-        }
-        true
-    }
     /// Keeps a chunk loaded and ticking until [`Self::release_chunk`], without waiting for it.
     /// It starts to tick with the next world tick.
     pub fn hold_chunk(&self, chunk: Vector2<i32>) {
@@ -1137,7 +921,7 @@ impl World {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut newly_active = Vec::new();
         let mut migrations = Vec::new();
-        let mut loaded_for_poi = FxHashSet::default();
+        let mut loaded = Vec::new();
         let mut current_players = FxHashSet::default();
 
         let spectators_generate_chunks =
@@ -1181,11 +965,13 @@ impl World {
                 newly_active.push(pos);
             }
         }
+        let mut seen = FxHashSet::default();
         for pos in newly_active {
-            if loaded_for_poi.insert(pos)
-                && active_chunks.contains(&pos)
-                && self.level.is_chunk_loaded(&pos)
-            {
+            if !seen.insert(pos) {
+                continue;
+            }
+            loaded.push(pos);
+            if active_chunks.contains(&pos) && self.level.is_chunk_loaded(&pos) {
                 migrations.push(pos);
             }
         }
@@ -1207,7 +993,7 @@ impl World {
                 .filter(|player| spectators_generate_chunks || !player.is_spectator())
                 .map(|player| player.get_entity().chunk_pos.load()),
         );
-        for &pos in &loaded_for_poi {
+        for &pos in &loaded {
             self.index_test_instance_pois(pos);
             self.restore_moving_blocks(pos);
         }
@@ -1229,9 +1015,8 @@ impl World {
             self.migrate_pending_block_entities(pos);
         }
 
-        // A newly loaded neighbor can unblock a pending fluid tick even outside
-        // simulation distance. No tracker or chunk guard may span fluid callbacks.
-        self.finish_sculk_veins(&loaded_for_poi);
+        // No tracker or chunk guard may span fluid callbacks.
+        self.post_process_chunks(&loaded);
         for pos in forced_chunks {
             if !self.level.is_chunk_loaded(&pos)
                 || self

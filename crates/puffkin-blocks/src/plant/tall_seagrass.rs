@@ -1,7 +1,6 @@
 use puffkin_data::{
     Block, BlockDirection, BlockId, BlockStateId,
     block_properties::{Axis, DoubleBlockHalf, TallSeagrassLikeProperties, WaterLikeProperties},
-    fluid::Fluid,
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
@@ -103,11 +102,6 @@ impl BlockBehaviour for TallSeaGrassBlock {
             return Block::AIR.default_state.id;
         }
 
-        args.level.schedule_fluid_tick(
-            &Fluid::WATER,
-            *args.position,
-            Fluid::WATER.flow.tick_delay.into(),
-        );
         args.state_id
     }
 

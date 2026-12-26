@@ -44,6 +44,23 @@ pub mod shipwreck;
 pub mod stronghold;
 pub mod swamp_hut;
 
+/// Vanilla `StructurePiece.SHAPE_CHECK_BLOCKS`: they connect to the blocks around them once
+/// those are complete.
+const SHAPE_CHECK_BLOCKS: [BlockId; 12] = [
+    BlockId::NETHER_BRICK_FENCE,
+    BlockId::TORCH,
+    BlockId::WALL_TORCH,
+    BlockId::OAK_FENCE,
+    BlockId::SPRUCE_FENCE,
+    BlockId::DARK_OAK_FENCE,
+    BlockId::PALE_OAK_FENCE,
+    BlockId::ACACIA_FENCE,
+    BlockId::BIRCH_FENCE,
+    BlockId::JUNGLE_FENCE,
+    BlockId::LADDER,
+    BlockId::IRON_BARS,
+];
+
 pub trait BlockRandomizer {
     fn get_block(&self, rng: &mut RandomGenerator, is_border: bool) -> &BlockState;
 }
@@ -422,6 +439,9 @@ impl StructurePiece {
         let fluid = Fluid::of_block_state(block.id);
         if fluid.id != Fluid::EMPTY.id {
             level.schedule_fluid_tick(BlockPos(block_pos), fluid, 0);
+        }
+        if SHAPE_CHECK_BLOCKS.contains(&block.id.to_block_id()) {
+            level.mark_for_post_processing(BlockPos(block_pos));
         }
     }
 

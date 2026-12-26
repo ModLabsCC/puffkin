@@ -30,6 +30,9 @@ use crate::world::WorldPortalExt;
 pub trait BlockPlacer {
     fn get_block_state(&self, pos: &Vector3<i32>) -> BlockStateId;
     fn set_block_state(&mut self, pos: &Vector3<i32>, state: &BlockState);
+    /// See [`GenerationCache::set_known_shape`].
+    fn set_known_shape(&mut self, pos: &Vector3<i32>, state: &BlockState);
+    fn mark_for_post_processing(&mut self, pos: BlockPos);
     /// Replaces the block entity at the position in the NBT.
     fn add_block_entity(&mut self, nbt: NbtCompound);
     /// With `finalize` a mob gets the equipment and variant of a naturally spawned one.
@@ -67,6 +70,14 @@ impl<T: GenerationCache> BlockPlacer for RegionPlacer<'_, T> {
 
     fn set_block_state(&mut self, pos: &Vector3<i32>, state: &BlockState) {
         self.chunk.set_block_state(pos, state);
+    }
+
+    fn set_known_shape(&mut self, pos: &Vector3<i32>, state: &BlockState) {
+        self.chunk.set_known_shape(pos, state);
+    }
+
+    fn mark_for_post_processing(&mut self, pos: BlockPos) {
+        self.chunk.mark_for_post_processing(pos);
     }
 
     fn add_block_entity(&mut self, nbt: NbtCompound) {
@@ -139,7 +150,7 @@ impl<T: GenerationCache> BlockPlacer for RegionPlacer<'_, T> {
             let new_state =
                 update_from_neighbour_shapes(self.chunk, self.block_registry, state, *pos);
             if new_state != state {
-                self.chunk.set_block_state(&pos.0, new_state.to_state());
+                self.chunk.set_known_shape(&pos.0, new_state.to_state());
             }
         }
     }
@@ -187,7 +198,11 @@ impl StructureTemplate {
                         .id,
                 )
             });
-            level.set_block_state(&pos, state);
+            if settings.known_shape {
+                level.set_known_shape(&pos, state);
+            } else {
+                level.set_block_state(&pos, state);
+            }
             placed.push(BlockPos(pos));
             place_block_entity(level, pos, state.id.to_block(), nbt, random);
 

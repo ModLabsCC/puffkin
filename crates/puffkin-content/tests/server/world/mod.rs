@@ -12,19 +12,20 @@ mod scoreboard;
 mod spawner;
 mod tnt_bench;
 
-use crate::test_support::{set_test_ticket, wait_for_entities, wait_until};
+use crate::test_support::{wait_for_entities, wait_until};
 use puffkin_core::block::common::daylight_detector;
 use puffkin_core::plugin::server::packet::PacketSentEvent;
 use puffkin_core::plugin::{BoxFuture, EventRwHandler};
 use puffkin_core::server::Server;
+use puffkin_core::world::World;
 use puffkin_data::Block;
 use puffkin_data::packet::clientbound::play::SOUND;
 use puffkin_data::sound::Sound;
-use puffkin_nbt::compound::NbtCompound;
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::ser::NetworkReadExt;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
-use puffkin_world::chunk::io::Dirtiable;
+use puffkin_world::chunk::{ChunkData, io::Dirtiable};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -148,69 +149,38 @@ async fn wind_burst_block_toggles_draw_from_the_world_random()
     Ok(())
 }
 
-#[tokio::test]
-async fn generated_wet_vein_retries_an_owner_reserved_as_a_neighbor()
--> Result<(), Box<dyn std::error::Error>> {
-    use puffkin_data::block_properties::WaterLikeProperties;
-    use puffkin_nbt::tag::NbtTag;
-    use puffkin_world::{chunk::ChunkData, generation::feature::features::sculk::vein::VeinRules};
-    use rustc_hash::FxHashSet;
-
-    let folder = tempfile::tempdir()?;
-    let world = crate::test_support::world(&folder);
-    let source = Block::WATER.default_state.id;
-    let first = BlockPos::new(8, 64, 0);
-    let second = BlockPos::new(8, 64, -16);
-    let owner = ChunkData::empty_sync(0, 0);
-    let north = ChunkData::empty_sync(0, -1);
-    let outlet = ChunkData::empty_sync(0, -2);
-    for (chunk, pos) in [(&owner, first), (&north, second)] {
-        world
-            .level
-            .loaded_chunks
-            .insert(pos.chunk_position(), chunk.clone());
-        chunk.set_block_absolute_y(8, 64, 0, source);
-        chunk.custom_data.lock().unwrap().put(
-            VeinRules::PENDING_VEINS,
-            NbtTag::LongArray(vec![pos.as_long()]),
-        );
+/// Marks positions of a chunk the way vanilla saves them.
+fn mark_for_post_processing(chunk: &ChunkData, marked: &[BlockPos]) {
+    let mut sections = vec![Vec::new(); chunk.section.count];
+    for pos in marked {
+        let packed = pos.0.x & 15 | (pos.0.y & 15) << 4 | (pos.0.z & 15) << 8;
+        sections[((pos.0.y - chunk.section.min_y) / 16) as usize]
+            .push(NbtTag::Short(packed as i16));
     }
-    let loaded = Vector2::new(0, -2);
-    world.finish_chunk_veins(&owner, |_| {
-        // The last neighbor arrives while the first flow has north reserved.
-        world.level.loaded_chunks.insert(loaded, outlet.clone());
-        world.finish_sculk_veins(&FxHashSet::from_iter([loaded]));
-        assert_eq!(
-            world.get_block_state_id(&second.down()),
-            Block::AIR.default_state.id
-        );
-    });
-    world.finish_sculk_veins(&FxHashSet::default());
-    let falling = WaterLikeProperties { level: 8 }.to_state_id(&Block::WATER);
-    assert_eq!(world.get_block_state_id(&second.down()), falling);
-    assert!(
-        north
-            .custom_data
-            .lock()
-            .unwrap()
-            .get_long_array(VeinRules::PENDING_VEINS)
-            .is_none()
+    chunk.preserved_tags.lock().unwrap().put_list(
+        "PostProcessing",
+        sections.into_iter().map(NbtTag::List).collect(),
     );
-    assert!(world.wet_vein_retries.is_empty());
-    world.level.shutdown().await;
-    Ok(())
+}
+
+/// Puts empty chunks around the one at the origin.
+fn load_chunks_around_origin(world: &World) {
+    for x in -1..=1 {
+        for z in -1..=1 {
+            if (x, z) != (0, 0) {
+                let chunk = ChunkData::empty_sync(x, z);
+                world.level.loaded_chunks.insert(Vector2::new(x, z), chunk);
+            }
+        }
+    }
 }
 
 #[tokio::test]
-async fn generated_wet_vein_rechecks_discharged_water_after_reload()
--> Result<(), Box<dyn std::error::Error>> {
+async fn marked_growths_and_water_adapt_after_a_reload() -> Result<(), Box<dyn std::error::Error>> {
     use puffkin_data::block_properties::{
         BubbleColumnLikeProperties, SculkSensorLikeProperties, SculkShriekerLikeProperties,
         WaterLikeProperties,
     };
-    use puffkin_nbt::tag::NbtTag;
-    use puffkin_world::{chunk::ChunkData, generation::feature::features::sculk::vein::VeinRules};
-    use rustc_hash::FxHashSet;
 
     let folder = tempfile::tempdir()?;
     let world = crate::test_support::world(&folder);
@@ -250,17 +220,14 @@ async fn generated_wet_vein_rechecks_discharged_water_after_reload()
             chunk.set_block_absolute_y(9, y, 8, stone);
             chunk.set_block_absolute_y(8, y + 1, 8, stone);
         }
-        marks.push(BlockPos::new(8, y, 8).as_long());
+        marks.push(BlockPos::new(8, y, 8));
     }
-    chunk
-        .custom_data
-        .lock()
-        .unwrap()
-        .put(VeinRules::PENDING_VEINS, NbtTag::LongArray(marks));
+    mark_for_post_processing(&chunk, &marks);
+    load_chunks_around_origin(&world);
     let saved = chunk.internal_to_pump_bytes()?;
     let resumed = Arc::new(ChunkData::internal_from_bytes(&saved, owner)?);
     world.level.loaded_chunks.insert(owner, resumed.clone());
-    world.finish_sculk_veins(&FxHashSet::from_iter([owner]));
+    world.post_process_chunks(&[owner]);
     for (y, _, _, expected, outlet) in cases {
         let pos = BlockPos::new(8, y, 8);
         assert_eq!(world.get_block_state_id(&pos), expected);
@@ -269,106 +236,7 @@ async fn generated_wet_vein_rechecks_discharged_water_after_reload()
             assert!(world.is_fluid_tick_scheduled(&pos, &puffkin_data::fluid::Fluid::WATER));
         }
     }
-    world.finish_chunk_veins(&resumed, |_| panic!("already processed after loading"));
-    world.level.shutdown().await;
-    Ok(())
-}
-
-#[tokio::test]
-async fn generated_wet_vein_resumes_after_neighbor_unload_without_ticking_twice()
--> Result<(), Box<dyn std::error::Error>> {
-    use puffkin_data::block_properties::GlowLichenLikeProperties;
-    use puffkin_nbt::tag::NbtTag;
-    use puffkin_world::{chunk::ChunkData, generation::feature::features::sculk::vein::VeinRules};
-    let folder = tempfile::tempdir()?;
-    let world = crate::test_support::world(&folder);
-    let pos = BlockPos::new(8, 64, 0);
-    let owner = pos.chunk_position();
-    let neighbor = pos.north().chunk_position();
-    let north = ChunkData::empty_sync(0, -1);
-    north.set_block_absolute_y(8, 64, 15, Block::STONE.default_state.id);
-    for (encode, retain, discharged) in [
-        ChunkData::internal_to_bytes,
-        ChunkData::internal_to_pump_bytes as fn(&ChunkData) -> _,
-    ]
-    .into_iter()
-    .flat_map(|encode| {
-        [
-            (encode, true, false),
-            (encode, false, false),
-            (encode, false, true),
-        ]
-    }) {
-        world.level.loaded_chunks.insert(neighbor, north.clone());
-        let chunk = ChunkData::empty_sync(0, 0);
-        let mut wet = GlowLichenLikeProperties::default(&Block::SCULK_VEIN);
-        wet.north = retain;
-        wet.down = true;
-        wet.waterlogged = true;
-        let initial = if discharged {
-            Block::WATER.default_state.id
-        } else {
-            wet.to_state_id(&Block::SCULK_VEIN)
-        };
-        chunk.set_block_absolute_y(8, 64, 0, initial);
-        chunk.custom_data.lock().unwrap().put(
-            VeinRules::PENDING_VEINS,
-            NbtTag::LongArray(vec![pos.as_long()]),
-        );
-        world.level.loaded_chunks.insert(owner, chunk.clone());
-        world.finish_chunk_veins(&chunk, |target| {
-            let water = &puffkin_data::fluid::Fluid::WATER;
-            world
-                .block_registry
-                .get_puffkin_fluid(water.id)
-                .unwrap()
-                .on_scheduled_tick(&world, water, &target);
-            world.level.loaded_chunks.remove(&neighbor);
-        });
-        wet.down = false;
-        let supported = if retain {
-            wet.to_state_id(&Block::SCULK_VEIN)
-        } else {
-            Block::WATER.default_state.id
-        };
-        assert_eq!(world.get_block_state_id(&pos), supported);
-        assert_eq!(world.get_block(&pos.down()), &Block::WATER);
-        let saved = encode(&chunk)?;
-        world.level.loaded_chunks.remove(&owner);
-        world.level.loaded_chunks.insert(neighbor, north.clone());
-        let resumed = Arc::new(ChunkData::internal_from_bytes(&saved, owner)?);
-        world.level.loaded_chunks.insert(owner, resumed.clone());
-        world.finish_chunk_veins(&resumed, |_| {
-            panic!("flow already completed before unloading")
-        });
-        assert_eq!(
-            world.get_block_state_id(&pos),
-            if retain || discharged {
-                supported
-            } else {
-                Block::AIR.default_state.id
-            }
-        );
-        assert!(
-            resumed
-                .custom_data
-                .lock()
-                .unwrap()
-                .get_long_array(VeinRules::PENDING_VEINS)
-                .is_none()
-        );
-        if !retain {
-            continue;
-        }
-        resumed.custom_data.lock().unwrap().put(
-            VeinRules::PENDING_VEINS,
-            NbtTag::LongArray(vec![pos.as_long()]),
-        );
-        world.finish_chunk_veins(&resumed, |_| {
-            resumed.set_block_absolute_y(8, 64, 0, Block::STONE.default_state.id);
-        });
-        assert_eq!(world.get_block(&pos), &Block::STONE);
-    }
+    assert!(!resumed.needs_post_processing());
     world.level.shutdown().await;
     Ok(())
 }
@@ -377,9 +245,6 @@ async fn generated_wet_vein_resumes_after_neighbor_unload_without_ticking_twice(
 async fn generated_wet_vein_handles_partial_face_removal_and_discharge()
 -> Result<(), Box<dyn std::error::Error>> {
     use puffkin_data::block_properties::{GlowLichenLikeProperties, WaterLikeProperties};
-    use puffkin_nbt::tag::NbtTag;
-    use puffkin_world::{chunk::ChunkData, generation::feature::features::sculk::vein::VeinRules};
-    use rustc_hash::FxHashSet;
 
     let folder = tempfile::tempdir()?;
     let world = crate::test_support::world(&folder);
@@ -387,6 +252,7 @@ async fn generated_wet_vein_handles_partial_face_removal_and_discharge()
     let pos = BlockPos::new(8, 64, 8);
     let owner = pos.chunk_position();
     world.level.loaded_chunks.insert(owner, chunk.clone());
+    load_chunks_around_origin(&world);
     let mut wet = GlowLichenLikeProperties::default(&Block::SCULK_VEIN);
     wet.waterlogged = true;
     wet.north = true;
@@ -397,11 +263,8 @@ async fn generated_wet_vein_handles_partial_face_removal_and_discharge()
     for (initial, expected) in [(wet.to_state_id(&Block::SCULK_VEIN), air), (source, source)] {
         chunk.set_block_absolute_y(8, 64, 8, initial);
         chunk.set_block_absolute_y(8, 63, 8, air);
-        chunk.custom_data.lock().unwrap().put(
-            VeinRules::PENDING_VEINS,
-            NbtTag::LongArray(vec![pos.as_long()]),
-        );
-        world.finish_sculk_veins(&FxHashSet::from_iter([owner]));
+        mark_for_post_processing(&chunk, &[pos]);
+        world.post_process_chunks(&[owner]);
         assert_eq!(world.get_block_state_id(&pos.down()), falling);
         assert_eq!(world.get_block_state_id(&pos), expected);
     }
@@ -409,115 +272,18 @@ async fn generated_wet_vein_handles_partial_face_removal_and_discharge()
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn generated_wet_vein_defers_only_its_owner_unload() -> Result<(), Box<dyn std::error::Error>>
-{
-    use puffkin_data::block_properties::{GlowLichenLikeProperties, WaterLikeProperties};
-    use puffkin_nbt::tag::NbtTag;
-    use puffkin_world::generation::feature::features::sculk::vein::VeinRules;
-    use std::{sync::atomic::Ordering, time::Duration};
-
-    let folder = tempfile::tempdir()?;
-    let pos = BlockPos::new(3960, 160, 2472);
-    let owner = pos.chunk_position();
-    let other = Vector2::new(owner.x + 1, owner.y);
-    let server = crate::test_support::server(&folder).await?;
-    let world = server
-        .worlds
-        .load()
-        .first()
-        .cloned()
-        .ok_or("missing overworld")?;
-    set_test_ticket(&world, owner, true);
-    set_test_ticket(&world, other, true);
-    let chunk = world.level.get_or_fetch_chunk(owner, Arc::clone).await;
-    world.level.get_or_fetch_chunk(other, |_| ()).await;
-    let mut wet = GlowLichenLikeProperties::default(&Block::SCULK_VEIN);
-    wet.down = true;
-    wet.waterlogged = true;
-    chunk.set_block_absolute_y(8, 160, 8, wet.to_state_id(&Block::SCULK_VEIN));
-    chunk.set_block_absolute_y(8, 159, 8, Block::AIR.default_state.id);
-    chunk.custom_data.lock().unwrap().put(
-        VeinRules::PENDING_VEINS,
-        NbtTag::LongArray(vec![pos.as_long()]),
-    );
-    chunk.mark_dirty(true);
-
-    // Pause after the fluid changes the world, before the final shape write.
-    let (flowed, mut barrier) = tokio::sync::mpsc::unbounded_channel();
-    let (resume, paused) = std::sync::mpsc::channel();
-    let worker = world.clone();
-    let flow = tokio::task::spawn_blocking(move || {
-        worker.finish_chunk_veins(&chunk, |target| {
-            let water = &puffkin_data::fluid::Fluid::WATER;
-            worker
-                .block_registry
-                .get_puffkin_fluid(water.id)
-                .unwrap()
-                .on_scheduled_tick(&worker, water, &target);
-            flowed.send(()).unwrap();
-            paused.recv_timeout(Duration::from_secs(10)).unwrap();
-        });
-    });
-    tokio::time::timeout(crate::test_support::HANG_TIMEOUT, barrier.recv())
-        .await?
-        .ok_or("missing water update")?;
-    set_test_ticket(&world, owner, false);
-    set_test_ticket(&world, other, false);
-    world.level.should_unload.store(true, Ordering::Relaxed);
-    world.level.level_channel.notify();
-    wait_until(Duration::from_secs(5), || {
-        !world.level.is_chunk_loaded(&other)
-    })
-    .await?;
-    assert!(world.level.is_chunk_loaded(&owner));
-    resume.send(())?;
-    flow.await?;
-    wait_until(Duration::from_secs(5), || {
-        !world.level.is_chunk_loaded(&owner)
-    })
-    .await?;
-    server.shutdown().await;
-
-    let reopened = crate::test_support::server(&folder).await?;
-    let next = reopened
-        .worlds
-        .load()
-        .first()
-        .cloned()
-        .ok_or("missing reopened overworld")?;
-    set_test_ticket(&next, owner, true);
-    let resumed = next.level.get_or_fetch_chunk(owner, Arc::clone).await;
-    assert!(
-        resumed
-            .custom_data
-            .lock()
-            .unwrap()
-            .get_long_array(VeinRules::PENDING_VEINS)
-            .is_none()
-    );
-    assert_eq!(next.get_block_state_id(&pos), Block::AIR.default_state.id);
-    assert_eq!(
-        next.get_block_state_id(&pos.down()),
-        WaterLikeProperties { level: 8 }.to_state_id(&Block::WATER)
-    );
-    reopened.shutdown().await;
-    Ok(())
-}
-
 #[tokio::test]
 async fn generated_wet_vein_ticks_before_shape_update_after_neighbor_load()
 -> Result<(), Box<dyn std::error::Error>> {
     use puffkin_data::block_properties::{GlowLichenLikeProperties, WaterLikeProperties};
-    use puffkin_nbt::tag::NbtTag;
-    use puffkin_world::{chunk::ChunkData, generation::feature::features::sculk::vein::VeinRules};
-    use rustc_hash::FxHashSet;
 
     let folder = tempfile::tempdir()?;
     let world = crate::test_support::world(&folder);
     let pos = BlockPos::new(8, 64, 0);
     let owner = pos.chunk_position();
     let neighbor = pos.north().chunk_position();
+    load_chunks_around_origin(&world);
+    world.level.loaded_chunks.remove(&neighbor);
     for hole in [true, false] {
         for retain in [true, false] {
             let chunk = ChunkData::empty_sync(0, 0);
@@ -535,12 +301,9 @@ async fn generated_wet_vein_ticks_before_shape_update_after_neighbor_load()
                 chunk.set_block_absolute_y(8, 63, 0, stone);
                 chunk.set_block_absolute_y(9, 63, 0, stone);
             }
-            chunk.custom_data.lock().unwrap().put(
-                VeinRules::PENDING_VEINS,
-                NbtTag::LongArray(vec![pos.as_long()]),
-            );
+            mark_for_post_processing(&chunk, &[pos]);
             world.level.loaded_chunks.insert(owner, chunk.clone());
-            world.finish_sculk_veins(&FxHashSet::from_iter([owner]));
+            world.post_process_chunks(&[owner]);
             assert_eq!(world.get_block_state_id(&pos), initial);
             assert_eq!(world.get_block_state_id(&pos.east()), air);
 
@@ -588,16 +351,9 @@ async fn generated_wet_vein_ticks_before_shape_update_after_neighbor_load()
             );
             world.level.light_engine.drain_queued(&world.level);
             assert_eq!(world.get_block_light_level(&outlet), Some(0));
-            assert!(
-                resumed
-                    .custom_data
-                    .lock()
-                    .unwrap()
-                    .get_long_array(VeinRules::PENDING_VEINS)
-                    .is_none()
-            );
+            assert!(!resumed.needs_post_processing());
             resumed.set_block_absolute_y(8, 64, 0, initial);
-            world.finish_sculk_veins(&FxHashSet::from_iter([owner]));
+            world.post_process_chunks(&[owner]);
             assert_eq!(world.get_block_state_id(&pos), initial);
             world.forced_chunks.lock().unwrap().remove(&neighbor);
             world.update_active_chunks();
@@ -606,6 +362,78 @@ async fn generated_wet_vein_ticks_before_shape_update_after_neighbor_load()
         }
     }
     world.level.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn marked_blocks_connect_to_the_chunks_around() -> Result<(), Box<dyn std::error::Error>> {
+    use puffkin_data::block_properties::OakFenceLikeProperties;
+    use puffkin_world::world::BlockFlags;
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::test_support::world(&folder);
+    let owner = Vector2::new(0, 0);
+    let chunk = ChunkData::empty_sync(0, 0);
+    let stone = Block::STONE.default_state.id;
+    let fence = BlockPos::new(15, 40, 8);
+    let torch = BlockPos::new(4, 40, 8);
+    let unmarked = BlockPos::new(6, 40, 8);
+    let lava = BlockPos::new(8, 41, 15);
+    for (pos, block) in [
+        (fence, &Block::OAK_FENCE),
+        (torch, &Block::TORCH),
+        (unmarked, &Block::TORCH),
+        (lava, &Block::LAVA),
+        (lava.down(), &Block::STONE),
+    ] {
+        let state = block.default_state.id;
+        chunk.set_block_absolute_y(pos.0.x as usize, pos.0.y, pos.0.z as usize, state);
+    }
+    mark_for_post_processing(&chunk, &[fence, torch, lava]);
+    world.level.loaded_chunks.insert(owner, chunk.clone());
+    load_chunks_around_origin(&world);
+    let corner = Vector2::new(1, 1);
+    let (_, last) = world.level.loaded_chunks.remove(&corner).unwrap();
+    world.set_block_state(&fence.east(), stone, BlockFlags::UPDATE_KNOWN_SHAPE);
+
+    world.post_process_chunks(&[owner]);
+    assert!(chunk.needs_post_processing(), "a neighbor is missing");
+    assert_eq!(world.get_block(&torch), &Block::TORCH);
+
+    world.level.loaded_chunks.insert(corner, last);
+    world.post_process_chunks(&[corner]);
+    assert!(!chunk.needs_post_processing());
+    let connected = OakFenceLikeProperties::from_state_id(world.get_block_state_id(&fence));
+    assert!(connected.east && !connected.west);
+    assert_eq!(world.get_block(&torch), &Block::AIR);
+    assert_eq!(world.get_block(&unmarked), &Block::TORCH);
+    assert_eq!(world.get_block(&lava.south()), &Block::LAVA);
+    world.level.shutdown().await;
+    Ok(())
+}
+
+/// Vanilla also finishes chunks after `/tick freeze`.
+#[tokio::test]
+async fn marked_blocks_connect_while_the_game_is_frozen() -> Result<(), Box<dyn std::error::Error>>
+{
+    let folder = tempfile::tempdir()?;
+    let server = crate::test_support::server(&folder).await?;
+    let world = server.worlds.load()[0].clone();
+    let owner = Vector2::new(0, 0);
+    let chunk = ChunkData::empty_sync(0, 0);
+    let torch = BlockPos::new(4, 40, 8);
+    chunk.set_block_absolute_y(4, 40, 8, Block::TORCH.default_state.id);
+    mark_for_post_processing(&chunk, &[torch]);
+    world.level.loaded_chunks.insert(owner, chunk);
+    load_chunks_around_origin(&world);
+    world.forced_chunks.lock().unwrap().insert(owner);
+    server.tick_rate_manager.set_frozen(&server, true);
+    server.tick_rate_manager.tick();
+
+    server.tick();
+    assert_eq!(world.get_block(&torch), &Block::AIR);
+    server.stop();
+    server.shutdown().await;
     Ok(())
 }
 

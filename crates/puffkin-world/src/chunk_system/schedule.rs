@@ -9,7 +9,7 @@ use super::{
     LevelChannel,
 };
 use crate::chunk::io::Dirtiable;
-use crate::level::{Level, LoadedChunkChange, SyncChunk};
+use crate::level::{Level, LoadedChunkChange, SyncChunk, UnloadGate};
 use dashmap::DashMap;
 use puffkin_config::lighting::LightingEngineConfig;
 use puffkin_util::math::vector2::Vector2;
@@ -1036,10 +1036,10 @@ impl GenerationSchedule {
                 continue;
             }
 
-            // Keep the reservation check and unpublication atomic without
+            // Keep the check and unpublication atomic without
             // changing the order of task cleanup and the unload notification.
-            let finishing = holder.public.then(|| level.unload_gate());
-            if finishing.as_ref().is_some_and(|gate| gate.defers(pos)) {
+            let gate = holder.public.then(|| level.unload_gate());
+            if gate.as_ref().is_some_and(UnloadGate::defers) {
                 self.chunk_map.insert(pos, holder);
                 self.unload_chunks.insert(pos);
                 continue;
@@ -1071,7 +1071,7 @@ impl GenerationSchedule {
                 self.unpublish_chunk(pos);
                 holder.public = false;
             }
-            drop(finishing);
+            drop(gate);
 
             let read_failed = holder.read_failed;
             if let Some(chunk) = holder.chunk {

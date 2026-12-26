@@ -267,24 +267,22 @@ pub fn bench_create_and_populate_noise_with_surface(random_config: &GlobalRandom
 }
 
 #[cfg(test)]
-mod fluid_tick_tests {
+mod post_processing_tests {
     use super::create_and_populate_noise;
-    use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+    use puffkin_util::math::position::BlockPos;
 
     #[test]
-    fn noise_aquifer_fluids_get_initial_fluid_ticks() {
+    fn noise_aquifer_fluids_are_marked() {
         let chunk = create_and_populate_noise(1_798_865_136_851_136_945, -116, 57);
 
         // Vanilla marks this position only with the exact `FLOWING_UPDATE_SIMILARITY`.
         assert!(
             chunk
-                .fluid_ticks
-                .iter()
-                .any(|tick| tick.position == BlockPos::new(-1847, 51, 925))
+                .post_processing
+                .contains(&BlockPos::new(-1847, 51, 925))
         );
-        for tick in &chunk.fluid_ticks {
-            let pos = tick.position.0;
-            let state = chunk.get_block_state(&Vector3::new(pos.x, pos.y, pos.z));
+        for pos in &chunk.post_processing {
+            let state = chunk.get_block_state(&pos.0);
             assert!(puffkin_data::BlockState::from_id(state).is_liquid());
         }
     }
