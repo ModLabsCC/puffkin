@@ -141,9 +141,7 @@ impl BatEntity {
         );
         entity.velocity.store(new_velocity);
 
-        let yaw = (puffkin_util::math::atan2(new_velocity.z, new_velocity.x) * 180.0
-            / f64::from(std::f32::consts::PI)) as f32
-            - 90.0;
+        let yaw = puffkin_util::math::yaw_towards(new_velocity.x, new_velocity.z);
         let old_yaw = entity.yaw.load();
         let yaw_diff = puffkin_util::math::wrap_degrees(yaw - old_yaw);
 

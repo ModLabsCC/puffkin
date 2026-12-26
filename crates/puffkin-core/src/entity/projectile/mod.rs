@@ -13,7 +13,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::java::client::play::CEntityVelocity;
 use puffkin_util::GameMode;
 use puffkin_util::math::boundingbox::BoundingBox;
-use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::math::{atan2_degrees, cos, lerp, position::BlockPos, sin, vector3::Vector3};
 use puffkin_util::random::RandomSource;
 use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 use std::{sync::Arc, sync::atomic::Ordering};
@@ -75,6 +75,33 @@ fn shooter_movement(shooter: &Entity) -> Vector3<f64> {
     movement
 }
 
+/// The direction in which vanilla `Projectile.shootFromRotation` shoots.
+fn direction_to_shoot(pitch: f32, yaw: f32, y_offset: f32) -> Vector3<f64> {
+    let yaw = yaw.to_radians();
+    let x_cos = cos(pitch.to_radians());
+    Vector3::new(
+        f64::from(-sin(yaw) * x_cos),
+        f64::from(-sin((pitch + y_offset).to_radians())),
+        f64::from(cos(yaw) * x_cos),
+    )
+}
+
+/// Vanilla `Projectile.shoot`.
+fn shoot(entity: &Entity, direction: Vector3<f64>, power: f64, uncertainty: f64) {
+    let movement = movement_to_shoot(&entity.random, direction, power, uncertainty);
+    entity.velocity.store(movement);
+    let (yaw, pitch) = rotation_along(movement);
+    entity.set_rotation(yaw, pitch);
+}
+
+/// The yaw and pitch of a projectile that flies along `movement`.
+fn rotation_along(movement: Vector3<f64>) -> (f32, f32) {
+    (
+        atan2_degrees(movement.x, movement.z) as f32,
+        atan2_degrees(movement.y, movement.horizontal_length()) as f32,
+    )
+}
+
 /// Vanilla `Projectile.getMovementToShoot`.
 fn movement_to_shoot(
     random: &RandomSource,
@@ -128,18 +155,9 @@ impl ThrownItemEntity {
         speed: f32,
         divergence: f32,
     ) {
-        let yaw_rad = yaw.to_radians();
-        let pitch_rad = pitch.to_radians();
-        let roll_rad = (pitch + roll).to_radians();
-
-        let x = -yaw_rad.sin() * pitch_rad.cos();
-        let y = -roll_rad.sin();
-        let z = yaw_rad.cos() * pitch_rad.cos();
-
-        self.set_velocity(
-            f64::from(x),
-            f64::from(y),
-            f64::from(z),
+        shoot(
+            &self.entity,
+            direction_to_shoot(pitch, yaw, roll),
             f64::from(speed),
             f64::from(divergence),
         );
@@ -150,19 +168,7 @@ impl ThrownItemEntity {
     }
 
     pub fn set_velocity(&self, x: f64, y: f64, z: f64, power: f64, uncertainty: f64) {
-        let velocity = movement_to_shoot(
-            &self.entity.random,
-            Vector3::new(x, y, z),
-            power,
-            uncertainty,
-        );
-
-        self.entity.velocity.store(velocity);
-        let len = velocity.horizontal_length();
-        self.entity.set_rotation(
-            velocity.x.atan2(velocity.z) as f32 * 57.295_776,
-            velocity.y.atan2(len) as f32 * 57.295_776,
-        );
+        shoot(&self.entity, Vector3::new(x, y, z), power, uncertainty);
     }
 }
 
@@ -202,7 +208,7 @@ impl ThrownItemEntity {
 
         let mut velocity = entity.velocity.load();
         if !entity.has_no_gravity() {
-            velocity.y -= self.get_gravity();
+            velocity.y -= self.gravity;
         }
         let inertia = if entity.touching_water.load(Ordering::Relaxed) {
             WATER_INERTIA
@@ -252,9 +258,6 @@ impl ThrownItemEntity {
     #[allow(dead_code, clippy::unused_self)]
     const fn get_living_entity(&self) -> Option<&LivingEntity> {
         None
-    }
-    const fn get_gravity(&self) -> f64 {
-        self.gravity
     }
 }
 
@@ -422,8 +425,8 @@ impl HurtingProjectile {
     /// Removed this far above the world's top.
     const MAX_HEIGHT_ABOVE_WORLD: i32 = 30;
     /// Inertia of fireballs and wither skulls that aren't dangerous.
-    pub const INERTIA: f64 = 0.95;
-    pub const LIQUID_INERTIA: f64 = 0.8;
+    pub const INERTIA: f64 = 0.95f32 as f64;
+    pub const LIQUID_INERTIA: f64 = 0.8f32 as f64;
 
     #[must_use]
     pub const fn new(projectile: ThrownItemEntity, acceleration_power: f64) -> Self {
@@ -553,13 +556,13 @@ pub fn rotate_towards_movement(entity: &Entity, speed: f32) {
     if velocity.length_squared() == 0.0 {
         return;
     }
-    let yaw = velocity.z.atan2(velocity.x).to_degrees() as f32 + 90.0;
-    let pitch = velocity.horizontal_length().atan2(velocity.y).to_degrees() as f32 - 90.0;
+    let yaw = atan2_degrees(velocity.z, velocity.x) as f32 + 90.0;
+    let pitch = atan2_degrees(velocity.horizontal_length(), velocity.y) as f32 - 90.0;
     let previous_yaw = wrap_towards(entity.yaw.load(), yaw);
     let previous_pitch = wrap_towards(entity.pitch.load(), pitch);
     entity.set_rotation(
-        speed.mul_add(yaw - previous_yaw, previous_yaw),
-        speed.mul_add(pitch - previous_pitch, previous_pitch),
+        lerp(speed, previous_yaw, yaw),
+        lerp(speed, previous_pitch, pitch),
     );
 }
 
@@ -776,13 +779,10 @@ fn nearest_entity_hit(
 /// trident.
 pub fn update_rotation(entity: &Entity, reversed: bool) {
     let velocity = entity.velocity.load();
-    let pitch = velocity.y.atan2(velocity.horizontal_length()).to_degrees() as f32;
-    let yaw = if reversed {
-        (-velocity.x).atan2(-velocity.z)
-    } else {
-        velocity.x.atan2(velocity.z)
+    let (mut yaw, pitch) = rotation_along(velocity);
+    if reversed {
+        yaw = atan2_degrees(-velocity.x, -velocity.z) as f32;
     }
-    .to_degrees() as f32;
     entity.set_rotation(
         lerp_rotation(entity.yaw.load(), yaw),
         lerp_rotation(entity.pitch.load(), pitch),
@@ -791,7 +791,7 @@ pub fn update_rotation(entity: &Entity, reversed: bool) {
 
 fn lerp_rotation(previous: f32, rotation: f32) -> f32 {
     let previous = wrap_towards(previous, rotation);
-    0.2f32.mul_add(rotation - previous, previous)
+    lerp(0.2, previous, rotation)
 }
 
 pub enum ProjectileHit {

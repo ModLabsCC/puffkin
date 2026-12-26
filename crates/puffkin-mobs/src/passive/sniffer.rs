@@ -206,8 +206,7 @@ impl SnifferEntity {
     pub fn get_head_position(&self) -> Vector3<f64> {
         let entity = self.get_entity();
         let pos = entity.pos.load();
-        let forward =
-            Vector3::rotation_vector(f64::from(entity.pitch.load()), f64::from(entity.yaw.load()));
+        let forward = Vector3::direction_from_rotation(entity.pitch.load(), entity.yaw.load());
         pos + forward * 2.25
     }
 

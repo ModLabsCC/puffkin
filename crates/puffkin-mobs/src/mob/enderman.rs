@@ -378,13 +378,7 @@ impl EndermanEntity {
         let player_pos = player_entity.pos.load();
         let player_eye_y = player_entity.get_eye_y();
 
-        let rotation = player_entity.rotation();
-        let look = Vector3::new(
-            f64::from(rotation.x),
-            f64::from(rotation.y),
-            f64::from(rotation.z),
-        )
-        .normalize();
+        let look = player_entity.rotation().normalize();
         let dir = Vector3::new(
             pos.x - player_pos.x,
             gaze_y - player_eye_y,

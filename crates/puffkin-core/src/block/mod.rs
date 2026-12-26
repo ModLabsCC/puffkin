@@ -734,12 +734,12 @@ pub fn drop_rolled_loot(
         let mut random = RandomGenerator::Shared(world.random().clone());
         let amount = experience.experience.get(&mut random);
         if !has_silk_touch {
-            pop_experience(world, pos, pos.to_f64(), amount);
+            pop_experience(world, pos, amount);
         }
     }
 }
 
-fn pop_experience(world: &Arc<World>, pos: &BlockPos, origin: Vector3<f64>, amount: i32) {
+fn pop_experience(world: &Arc<World>, pos: &BlockPos, amount: i32) {
     if amount <= 0 {
         return;
     }
@@ -749,7 +749,7 @@ fn pop_experience(world: &Arc<World>, pos: &BlockPos, origin: Vector3<f64>, amou
         event = server.plugin_manager.fire_blocking(&server, event);
     }
     if event.exp > 0 {
-        ExperienceOrbEntity::spawn(world, origin, event.exp as u32);
+        ExperienceOrbEntity::spawn(world, pos.to_centered_f64(), event.exp as u32);
     }
 }
 

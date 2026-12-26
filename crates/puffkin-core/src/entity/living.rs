@@ -74,6 +74,7 @@ use puffkin_protocol::{
 };
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{EPSILON, atan2_degrees, cos, sin};
 use puffkin_util::text::TextComponent;
 use std::sync::RwLock;
 
@@ -88,6 +89,12 @@ pub(super) const EQUIPMENT_SLOTS: [EquipmentSlot; 8] = [
     EquipmentSlot::BODY,
     EquipmentSlot::SADDLE,
 ];
+
+/// Knockback of a hit and of a sweep, `0.4F` in vanilla.
+pub(super) const DEFAULT_KNOCKBACK: f64 = 0.4f32 as f64;
+
+/// Drag of water, vanilla `Fluid.getDrag`.
+const WATER_DRAG: f32 = 0.8;
 
 #[derive(Clone, Copy)]
 struct LastHurtByMob {
@@ -294,7 +301,7 @@ pub struct EffectSource<'a> {
 }
 
 impl LivingEntity {
-    pub const DEFAULT_OFF_GROUND_SPEED: f64 = 0.02;
+    pub const DEFAULT_OFF_GROUND_SPEED: f32 = 0.02;
     pub const FRICTION_SPEED_THRESHOLD: f64 = 0.6;
 
     pub fn is_dead_or_dying(&self) -> bool {
@@ -530,7 +537,7 @@ impl LivingEntity {
         } else if entity.entity_type == &EntityType::SKELETON_HORSE {
             0.96
         } else {
-            0.8
+            WATER_DRAG
         };
         let mut max_health: f32 = 20.0; // Overridden by attribute base below
         Self {
@@ -1525,7 +1532,7 @@ impl LivingEntity {
         self.get_attribute_value(&Attributes::MAX_HEALTH) as f32
     }
 
-    /// Sets the maximum health for this entity
+    /// Sets the maximum health for this entity. Higher health drops to it at the end of the tick.
     pub fn set_max_health(&self, max_health: f32) {
         // Update base attribute
         self.set_attribute_base(&Attributes::MAX_HEALTH, max_health as f64);
@@ -1535,11 +1542,21 @@ impl LivingEntity {
             self,
             vec![Attributes::MAX_HEALTH],
         );
+    }
 
-        // Clamp current health to new max if needed and send metadata update
-        let current_health = self.health.load();
-        if current_health > max_health {
-            self.set_health(max_health);
+    /// Vanilla `onAttributeUpdated` for the limits of health and absorption.
+    fn limit_health_and_absorption(&self, updated: &[u8]) {
+        if updated.contains(&Attributes::MAX_HEALTH.id) {
+            let max_health = self.get_max_health();
+            if self.health.load() > max_health {
+                self.set_health(max_health);
+            }
+        }
+        if updated.contains(&Attributes::MAX_ABSORPTION.id) {
+            let max_absorption = self.get_max_absorption();
+            if self.absorption.load() > max_absorption {
+                self.set_absorption(max_absorption);
+            }
         }
     }
 
@@ -1627,6 +1644,7 @@ impl LivingEntity {
             let world = self.entity.world.load();
             world.waypoints.track(self.entity.entity_id);
         }
+        self.limit_health_and_absorption(&updated);
         if let Some(mob) = caller.get_mob() {
             for attribute in updated {
                 mob.get_mob_entity().on_attribute_updated(attribute);
@@ -2021,26 +2039,9 @@ impl LivingEntity {
                     touched_attrs.push(m.attribute.clone());
                 }
             }
-            let touches_max_health = touched_attrs
-                .iter()
-                .any(|a| a.id == puffkin_data::attributes::Attributes::MAX_HEALTH.id);
-            let touches_max_absorption = touched_attrs
-                .iter()
-                .any(|a| a.id == puffkin_data::attributes::Attributes::MAX_ABSORPTION.id);
+            let updated: Vec<u8> = touched_attrs.iter().map(|attribute| attribute.id).collect();
             crate::entity::attributes::send_attribute_updates_for_living(self, touched_attrs);
-
-            if touches_max_health {
-                let max_health = self.get_max_health();
-                if self.health.load() > max_health {
-                    self.set_health(max_health);
-                }
-            }
-            if touches_max_absorption {
-                let max_absorption = self.get_max_absorption();
-                if self.absorption.load() > max_absorption {
-                    self.set_absorption(max_absorption);
-                }
-            }
+            self.limit_health_and_absorption(&updated);
         }
 
         self.send_effect_update(effect, added);
@@ -2243,12 +2244,7 @@ impl LivingEntity {
     }
 
     pub(crate) fn get_effective_gravity(&self, caller: &dyn EntityBase) -> f64 {
-        let final_gravity = if self.entity.has_no_gravity() {
-            0.0
-        } else {
-            caller.get_gravity()
-        };
-
+        let final_gravity = caller.get_gravity();
         if self.entity.velocity.load().y <= 0.0 && self.has_effect(&StatusEffect::SLOW_FALLING) {
             final_gravity.min(0.01)
         } else {
@@ -2339,9 +2335,9 @@ impl LivingEntity {
 
         let mut movement_input = self.movement_input.load();
 
-        movement_input.x *= 0.98;
+        movement_input.x = f64::from(movement_input.x as f32 * 0.98);
 
-        movement_input.z *= 0.98;
+        movement_input.z = f64::from(movement_input.z as f32 * 0.98);
 
         self.movement_input.store(movement_input);
 
@@ -2372,7 +2368,7 @@ impl LivingEntity {
                 if let Some(mob) = caller.get_mob() {
                     mob.jump_in_liquid(&mut velo, in_lava && !in_water);
                 } else {
-                    velo.y += 0.04;
+                    velo.y += f64::from(0.04f32);
                 }
 
                 self.entity.velocity.store(velo);
@@ -2534,12 +2530,13 @@ impl LivingEntity {
         mut movement: Vector3<f64>,
     ) -> Vector3<f64> {
         let pitch = self.entity.pitch.load();
-        let look = Vector3::rotation_vector(f64::from(pitch), f64::from(self.entity.yaw.load()));
-        let lean_angle = f64::from(pitch.to_radians());
+        let look = Vector3::rotation_vector(pitch, self.entity.yaw.load());
+        let lean_angle = pitch.to_radians();
         let look_length = look.horizontal_length();
         let move_length = movement.horizontal_length();
-        let lift_force = lean_angle.cos().powi(2);
-        movement.y += self.get_effective_gravity(player) * lift_force.mul_add(0.75, -1.0);
+        // Vanilla uses `Math.cos` here and not its table.
+        let lift_force = f64::from(lean_angle).cos().powi(2);
+        movement.y += self.get_effective_gravity(player) * (-1.0 + lift_force * 0.75);
         if look_length <= 0.0 {
             return movement;
         }
@@ -2550,7 +2547,7 @@ impl LivingEntity {
             movement.z += look.z * convert / look_length;
         }
         if lean_angle < 0.0 {
-            let convert = move_length * -lean_angle.sin() * 0.04;
+            let convert = move_length * f64::from(-sin(lean_angle)) * 0.04;
             movement.x -= look.x * convert / look_length;
             movement.y += convert * 3.2;
             movement.z -= look.z * convert / look_length;
@@ -2561,29 +2558,38 @@ impl LivingEntity {
     }
 
     #[must_use]
-    pub fn compute_modified_friction(friction: f32, modifier: f32) -> f64 {
-        f64::from((1.0 - (1.0 - friction) * modifier).clamp(0.0, 1.0))
+    pub fn compute_modified_friction(friction: f32, modifier: f32) -> f32 {
+        (1.0 - (1.0 - friction) * modifier).clamp(0.0, 1.0)
     }
 
     /// Vanilla `LivingEntity.getAirDrag`.
     pub(crate) fn get_air_drag(&self, caller: &dyn EntityBase) -> f64 {
-        Self::compute_modified_friction(
+        f64::from(Self::compute_modified_friction(
             if caller.is_flutterer() { 0.91 } else { 0.98 },
             self.get_attribute_value(&Attributes::AIR_DRAG_MODIFIER) as f32,
-        )
+        ))
     }
 
     /// `getFrictionInfluencedSpeed`.
     #[must_use]
-    pub fn friction_influenced_speed(speed: f64, block_friction: f64) -> f64 {
-        if block_friction > Self::FRICTION_SPEED_THRESHOLD {
-            speed * 0.216_000_02 / block_friction.powi(3)
+    pub fn friction_influenced_speed(speed: f32, block_friction: f32) -> f32 {
+        if f64::from(block_friction) > Self::FRICTION_SPEED_THRESHOLD {
+            speed * (0.216_000_02 / (block_friction * block_friction * block_friction))
         } else {
             speed
         }
     }
 
-    fn get_block_friction(&self) -> f64 {
+    /// Vanilla `getSpeed`. Only mobs change it apart from the attribute.
+    fn movement_speed(&self, caller: &dyn EntityBase) -> f32 {
+        if caller.get_mob().is_some() {
+            self.get_speed()
+        } else {
+            self.get_attribute_value(&Attributes::MOVEMENT_SPEED) as f32
+        }
+    }
+
+    fn get_block_friction(&self) -> f32 {
         if self.entity.on_ground.load(Relaxed) {
             Self::compute_modified_friction(
                 self.entity
@@ -2601,11 +2607,7 @@ impl LivingEntity {
     pub fn travel_in_air(&self, caller: &dyn EntityBase) -> f64 {
         // applyMovementInput
 
-        let effective_speed = if caller.get_mob().is_some() {
-            f64::from(self.get_speed())
-        } else {
-            self.get_attribute_value(&Attributes::MOVEMENT_SPEED)
-        };
+        let effective_speed = self.movement_speed(caller);
 
         let air_drag_modifier = self.get_attribute_value(&Attributes::AIR_DRAG_MODIFIER) as f32;
         let air_drag = Self::compute_modified_friction(0.91, air_drag_modifier);
@@ -2618,7 +2620,7 @@ impl LivingEntity {
                 super::player::Player::get_off_ground_speed,
             )
         };
-        let friction = block_friction * air_drag;
+        let friction = f64::from(block_friction * air_drag);
 
         self.entity
             .update_velocity_from_input(self.movement_input.load(), speed);
@@ -2644,7 +2646,7 @@ impl LivingEntity {
         let levitation = self.get_effect(&StatusEffect::LEVITATION);
 
         if let Some(lev) = levitation {
-            velo.y += 0.05f64.mul_add(f64::from(lev.amplifier + 1), -velo.y) * 0.2;
+            velo.y += (0.05 * (f64::from(lev.amplifier) + 1.0) - velo.y) * 0.2;
         } else {
             velo.y -= self.get_effective_gravity(caller);
 
@@ -2657,11 +2659,11 @@ impl LivingEntity {
             velo.x *= friction;
             velo.z *= friction;
             velo.y *= caller.get_y_velocity_drag().unwrap_or_else(|| {
-                if caller.is_flutterer() {
+                f64::from(if caller.is_flutterer() {
                     air_drag
                 } else {
                     Self::compute_modified_friction(0.98, air_drag_modifier)
-                }
+                })
             });
         }
 
@@ -2676,11 +2678,11 @@ impl LivingEntity {
     /// Flies with `air_speed` out of fluids, slowing down in water and lava.
     pub fn travel_flying_with_speed(&self, caller: &dyn EntityBase, air_speed: f32) {
         let (speed, drag) = if self.entity.is_in_water() {
-            (f64::from(0.02f32), f64::from(0.8f32))
+            (0.02, f64::from(WATER_DRAG))
         } else if self.entity.touching_lava.load(Relaxed) {
-            (f64::from(0.02f32), 0.5)
+            (0.02, 0.5)
         } else {
-            (f64::from(air_speed), f64::from(0.91f32))
+            (air_speed, f64::from(0.91f32))
         };
         self.entity
             .update_velocity_from_input(self.movement_input.load(), speed);
@@ -2694,22 +2696,18 @@ impl LivingEntity {
     pub fn travel_in_water(&self, caller: &dyn EntityBase, gravity: f64, falling: bool) -> f64 {
         let old_y = self.entity.pos.load().y;
         let movement_input = self.movement_input.load();
-        let effective_speed = if caller.get_mob().is_some() {
-            f64::from(self.get_speed())
-        } else {
-            self.get_attribute_value(&Attributes::MOVEMENT_SPEED)
-        };
+        let effective_speed = self.movement_speed(caller);
         let mut friction = if self.entity.sprinting.load(Relaxed) {
             0.9
         } else {
-            f64::from(self.water_movement_speed_multiplier)
+            self.water_movement_speed_multiplier
         };
 
-        let mut speed = 0.02;
+        let mut speed = 0.02f32;
 
         // Apply water movement efficiency attribute
         let mut water_movement_efficiency =
-            self.get_attribute_value(&Attributes::WATER_MOVEMENT_EFFICIENCY);
+            self.get_attribute_value(&Attributes::WATER_MOVEMENT_EFFICIENCY) as f32;
 
         if water_movement_efficiency > 0.0 {
             if !self.entity.on_ground.load(SeqCst) {
@@ -2723,6 +2721,7 @@ impl LivingEntity {
         if self.has_effect(&StatusEffect::DOLPHINS_GRACE) {
             friction = 0.96;
         }
+        let friction = f64::from(friction);
 
         self.entity
             .update_velocity_from_input(movement_input, speed);
@@ -2734,7 +2733,7 @@ impl LivingEntity {
             velo.y = 0.2;
         }
 
-        velo = velo.multiply(friction, 0.8, friction);
+        velo = velo.multiply(friction, f64::from(WATER_DRAG), friction);
 
         self.apply_fluid_moving_speed(&mut velo.y, gravity, falling);
         self.entity.velocity.store(velo);
@@ -2768,7 +2767,8 @@ impl LivingEntity {
         if self.entity.lava_height.load() <= self.get_swim_height() {
             velo.x *= 0.5;
             velo.z *= 0.5;
-            velo.y *= 0.8;
+            // Also `0.8F`, but not the drag of water.
+            velo.y *= f64::from(0.8f32);
 
             self.apply_fluid_moving_speed(&mut velo.y, gravity, falling);
         } else {
@@ -2883,9 +2883,9 @@ impl LivingEntity {
 
             let mut velo = self.entity.velocity.load();
 
-            let pos = 0.15;
+            let pos = f64::from(0.15f32);
 
-            let neg = -0.15;
+            let neg = -pos;
 
             if velo.x < neg {
                 velo.x = neg;
@@ -2952,21 +2952,21 @@ impl LivingEntity {
     }
 
     pub fn jump_from_ground(&self, multiplier: f32) {
-        let jump = self.get_jump_velocity(f64::from(multiplier));
+        let jump = self.get_jump_velocity(multiplier);
 
-        if jump <= 1.0e-5 {
+        if jump <= EPSILON {
             return;
         }
 
         let mut velo = self.entity.velocity.load();
 
-        velo.y = jump.max(velo.y);
+        velo.y = f64::from(jump).max(velo.y);
 
         if self.entity.sprinting.load(Relaxed) {
-            let yaw = f64::from(self.entity.yaw.load()).to_radians();
+            let yaw = self.entity.yaw.load().to_radians();
 
-            velo.x -= yaw.sin() * 0.2;
-            velo.z += yaw.cos() * 0.2;
+            velo.x -= f64::from(sin(yaw)) * 0.2;
+            velo.z += f64::from(cos(yaw)) * 0.2;
         }
 
         self.entity.velocity.store(velo);
@@ -2974,10 +2974,12 @@ impl LivingEntity {
         self.entity.velocity_dirty.store(true, SeqCst);
     }
 
-    pub(crate) fn get_jump_velocity(&self, mut strength: f64) -> f64 {
-        strength *= self.get_attribute_value(&Attributes::JUMP_STRENGTH);
-        strength *= f64::from(self.entity.get_jump_velocity_multiplier());
-        strength + f64::from(self.get_jump_boost_power())
+    /// Vanilla `getJumpPower`.
+    pub(crate) fn get_jump_velocity(&self, multiplier: f32) -> f32 {
+        self.get_attribute_value(&Attributes::JUMP_STRENGTH) as f32
+            * multiplier
+            * self.entity.get_jump_velocity_multiplier()
+            + self.get_jump_boost_power()
     }
 
     #[must_use]
@@ -3881,17 +3883,11 @@ impl LivingEntity {
 
         let player_pos = self.entity.pos.load();
         let source_pos = position.or_else(|| source.map(|src| src.get_entity().pos.load()));
-        let angle_rad = source_pos.map_or(std::f64::consts::PI, |pos| {
-            let look_vec = Vector3::rotation_vector(0.0, f64::from(self.entity.head_yaw.load()));
+        let angle_rad = source_pos.map_or(f64::from(std::f32::consts::PI), |pos| {
+            let look_vec = Vector3::rotation_vector(0.0, self.entity.head_yaw.load());
             let mut to_source = pos - player_pos;
             to_source.y = 0.0;
-            let len_sq = to_source.length_squared();
-            if len_sq > 1.0e-12 {
-                let dir = to_source * (1.0 / len_sq.sqrt());
-                dir.dot(&look_vec).clamp(-1.0, 1.0).acos()
-            } else {
-                0.0
-            }
+            to_source.normalize().dot(&look_vec).acos()
         });
 
         let on_blocked = || {
@@ -4993,7 +4989,8 @@ impl LivingEntity {
             let hurt_yaw = source.map_or(0.0, |source| {
                 let src = source.get_entity().pos.load();
                 let tgt = self.entity.pos.load();
-                (src.z - tgt.z).atan2(src.x - tgt.x).to_degrees() as f32 - self.entity.yaw.load()
+                (atan2_degrees(src.z - tgt.z, src.x - tgt.x) - f64::from(self.entity.yaw.load()))
+                    as f32
             });
             let hurt_event = SActorEvent {
                 target_runtime_id: VarULong(entity_id as u64),
@@ -5240,7 +5237,7 @@ impl LivingEntity {
                     (pos.x - target_pos.x, pos.z - target_pos.z)
                 })
         };
-        self.knockback(caller, 0.4, dx, dz, source, cause, damage);
+        self.knockback(caller, DEFAULT_KNOCKBACK, dx, dz, source, cause, damage);
     }
 }
 
@@ -5261,7 +5258,7 @@ impl EntityBase for LivingEntity {
         dyn_self.damage(dyn_self, 4.0, DamageType::OUT_OF_WORLD);
     }
 
-    fn get_gravity(&self) -> f64 {
+    fn get_default_gravity(&self) -> f64 {
         self.get_attribute_value(&Attributes::GRAVITY)
     }
 
@@ -6855,6 +6852,23 @@ mod ai_step_tests {
     }
 
     #[tokio::test]
+    async fn health_drops_to_a_lower_maximum_when_attributes_refresh() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let mob = probe(world.clone(), Arc::new(AtomicUsize::new(0)));
+        let living = &mob.mob.living_entity;
+        living.set_health(10.0);
+        living.set_max_health(4.0);
+        let before = living.health.load();
+        living.refresh_dirty_attributes(&mob);
+        let after = living.health.load();
+        world.level.shutdown().await;
+        assert_eq!(before, 10.0);
+        assert_eq!(after, 4.0);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn ai_step_preserves_controller_motion_after_input_preparation() -> TestResult {
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
@@ -6877,7 +6891,7 @@ mod ai_step_tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         assert_eq!(observed.velocity.x, 0.0);
         assert_eq!(observed.input.y, 0.25);
-        assert!((observed.input.z - 0.49).abs() < f64::EPSILON);
+        assert_eq!(observed.input.z, 0.490_000_009_536_743_16);
         assert!((living.entity.pos.load().x - 0.002).abs() < f64::EPSILON);
         assert_eq!(living.movement_input.load().z, 0.5);
         Ok(())

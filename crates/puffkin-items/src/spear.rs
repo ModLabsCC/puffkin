@@ -359,7 +359,7 @@ impl SpearItem {
         let yaw = user
             .get_player()
             .map_or_else(|| entity.head_yaw.load(), |player| player.rotation().0);
-        Vector3::rotation_vector(f64::from(entity.pitch.load()), f64::from(yaw))
+        Vector3::rotation_vector(entity.pitch.load(), yaw)
     }
 
     /// A mob's stab: no attack charge, food or stats.

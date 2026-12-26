@@ -172,7 +172,7 @@ pub(super) fn tick_abstract_nautilus(
 pub(super) fn travel_in_water_abstract_nautilus(mob: &dyn Mob, caller: &dyn EntityBase) {
     let living = &mob.get_mob_entity().living_entity;
     let entity = &living.entity;
-    entity.update_velocity_from_input(living.movement_input.load(), f64::from(living.get_speed()));
+    entity.update_velocity_from_input(living.movement_input.load(), living.get_speed());
     living.make_move(caller);
     entity
         .velocity

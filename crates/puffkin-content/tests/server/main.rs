@@ -5,6 +5,7 @@
 #![allow(unused_labels, deprecated)]
 
 mod block;
+mod command;
 mod data;
 mod entity;
 mod item;

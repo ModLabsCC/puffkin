@@ -1,7 +1,7 @@
 use crate::entity::ai::control::{Control, LookControlTrait};
 use crate::entity::mob::{Mob, MobEntity};
-use puffkin_util::math::clamp_angle;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{EPSILON, clamp_angle, length_2d, pitch_towards, yaw_towards};
 
 // Please keep the atomic values out of here!!!
 #[derive(Default)]
@@ -83,11 +83,11 @@ impl LookControl {
         let d = position.x - mob_position.x;
         let e = position.y - mob.living_entity.entity.get_eye_y();
         let f = position.z - mob_position.z;
-        let g = d.hypot(f);
-        if e.abs() <= 1.0E-5 && g.abs() <= 1.0E-5 {
+        let g = length_2d(d, f);
+        if e.abs() <= f64::from(EPSILON) && g <= f64::from(EPSILON) {
             None
         } else {
-            Some(-(e.atan2(g) as f32).to_degrees())
+            Some(pitch_towards(e, g))
         }
     }
 
@@ -96,10 +96,10 @@ impl LookControl {
         let mob_position = mob.living_entity.entity.pos.load();
         let d = position.x - mob_position.x;
         let e = position.z - mob_position.z;
-        if e.abs() <= 1.0E-5 && d.abs() <= 1.0E-5 {
+        if e.abs() <= f64::from(EPSILON) && d.abs() <= f64::from(EPSILON) {
             None
         } else {
-            Some((e.atan2(d) as f32).to_degrees() - 90.0)
+            Some(yaw_towards(d, e))
         }
     }
 }

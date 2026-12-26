@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 
 use puffkin_data::damage::DamageType;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{cos, sin};
 
 use crate::{
     entity::{
@@ -34,12 +35,11 @@ impl LlamaSpitEntity {
     #[must_use]
     pub fn new_shot(entity: Entity, shooter: &Entity) -> Self {
         let owner_pos = shooter.pos.load();
-        let body_yaw_rad = f64::from(shooter.body_yaw.load()).to_radians();
-        let bb_width = f64::from(shooter.entity_dimension.load().width);
-        let offset = f64::midpoint(bb_width, 1.0);
-        let x = owner_pos.x - offset * body_yaw_rad.sin();
-        let y = owner_pos.y + shooter.get_eye_height() - 0.1;
-        let z = owner_pos.z + offset * body_yaw_rad.cos();
+        let body_yaw = shooter.body_yaw.load().to_radians();
+        let offset = f64::from(shooter.entity_dimension.load().width + 1.0) * 0.5;
+        let x = owner_pos.x - offset * f64::from(sin(body_yaw));
+        let y = shooter.get_eye_y() - f64::from(0.1f32);
+        let z = owner_pos.z + offset * f64::from(cos(body_yaw));
         entity.set_pos(Vector3::new(x, y, z));
 
         let thrown = ThrownItemEntity {

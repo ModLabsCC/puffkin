@@ -57,10 +57,9 @@ impl Goal for BreathAirGoal {
     fn tick(&mut self, mob: &dyn Mob) {
         Self::find_air_position(mob);
         let living = &mob.get_mob_entity().living_entity;
-        living.entity.update_velocity_from_input(
-            living.movement_input.load(),
-            f64::from(Self::MOVEMENT_SPEED),
-        );
+        living
+            .entity
+            .update_velocity_from_input(living.movement_input.load(), Self::MOVEMENT_SPEED);
         living
             .entity
             .move_entity(mob, living.entity.velocity.load());

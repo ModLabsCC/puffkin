@@ -331,10 +331,7 @@ impl Mob for GuardianEntity {
     fn travel_in_water(&self, caller: &dyn EntityBase, _gravity: f64, _falling: bool) {
         let living = &self.mob_entity.living_entity;
         let entity = &living.entity;
-        entity.update_velocity_from_input(
-            living.movement_input.load(),
-            f64::from(WATER_ACCELERATION),
-        );
+        entity.update_velocity_from_input(living.movement_input.load(), WATER_ACCELERATION);
         living.make_move(caller);
         let mut velocity = entity.velocity.load() * WATER_FRICTION;
         if !self.state.moving.load(Relaxed) && self.mob_entity.get_target().is_none() {

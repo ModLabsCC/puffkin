@@ -50,7 +50,7 @@ impl Behavior for RandomLookAround {
         let pitch = (random.next_f32() * self.pitch_range + self.min_pitch).clamp(-90.0, 90.0);
         let yaw =
             wrap_degrees(entity.yaw.load() + 2.0 * random.next_f32() * self.max_yaw - self.max_yaw);
-        let direction = Vector3::rotation_vector(f64::from(pitch), f64::from(yaw));
+        let direction = Vector3::direction_from_rotation(pitch, yaw);
         tick.state.set(
             types::LOOK_TARGET,
             Arc::new(BlockPosTracker::from_vec(entity.get_eye_pos() + direction))

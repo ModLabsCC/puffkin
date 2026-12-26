@@ -500,10 +500,7 @@ impl Mob for AxolotlEntity {
     fn travel_in_water(&self, caller: &dyn EntityBase, _gravity: f64, _falling: bool) {
         let living = &self.mob_entity.living_entity;
         let entity = &living.entity;
-        entity.update_velocity_from_input(
-            living.movement_input.load(),
-            f64::from(living.get_speed()),
-        );
+        entity.update_velocity_from_input(living.movement_input.load(), living.get_speed());
         living.make_move(caller);
         entity.velocity.store(entity.velocity.load() * WATER_DRAG);
     }

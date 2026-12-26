@@ -3,7 +3,9 @@ use crate::entity::ai::pathfinder::node::PathType;
 use crate::entity::mob::Mob;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::tag::{self, Taggable};
-use puffkin_util::math::{position::BlockPos, vector3::Vector3, wrap_degrees};
+use puffkin_util::math::{
+    cos, length_2d_f32, position::BlockPos, sin, vector3::Vector3, wrap_degrees, yaw_towards,
+};
 use std::sync::atomic::Ordering;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -49,10 +51,11 @@ impl MoveControlTrait for MoveControl {
         if self.operation == Operation::Strafe {
             let speed = self.speed_modifier as f32
                 * living_entity.get_attribute_value(&Attributes::MOVEMENT_SPEED) as f32;
-            let scale = speed / self.strafe_forwards.hypot(self.strafe_right).max(1.0);
+            let scale = speed / length_2d_f32(self.strafe_forwards, self.strafe_right).max(1.0);
             let forwards = self.strafe_forwards * scale;
             let right = self.strafe_right * scale;
-            let (sin, cos) = entity.yaw.load().to_radians().sin_cos();
+            let yaw = entity.yaw.load().to_radians();
+            let (sin, cos) = (sin(yaw), cos(yaw));
             let pos = entity.pos.load();
             let next = BlockPos::floored_v(Vector3::new(
                 pos.x + f64::from(forwards * cos - right * sin),
@@ -92,7 +95,7 @@ impl MoveControlTrait for MoveControl {
                 return;
             }
 
-            let y_rot_d = (zd.atan2(xd).to_degrees() as f32) - 90.0;
+            let y_rot_d = yaw_towards(xd, zd);
             entity
                 .yaw
                 .store(Self::rotlerp(entity.yaw.load(), y_rot_d, Self::MAX_TURN));
@@ -101,7 +104,8 @@ impl MoveControlTrait for MoveControl {
             let speed = self.speed_modifier * movement_speed;
             mob_entity.set_speed(speed as f32);
 
-            let step_height = living_entity.get_attribute_value(&Attributes::STEP_HEIGHT);
+            let step_height =
+                f64::from(living_entity.get_attribute_value(&Attributes::STEP_HEIGHT) as f32);
             let block_pos = entity.block_pos.load();
             let world = entity.world.load();
             let (block, state) = world.get_block_and_state(&block_pos);

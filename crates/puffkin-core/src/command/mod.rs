@@ -370,7 +370,7 @@ impl CommandSender {
                 player.world(),
                 Some(player.clone()),
                 player.position(),
-                player.rotation().into(),
+                player.get_entity().rotation_degrees(),
                 player.get_display_name().get_text(),
                 player.get_display_name(),
                 server.clone(),

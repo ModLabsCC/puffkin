@@ -99,10 +99,7 @@ pub trait AbstractFish: WaterAnimal + crate::entity::bucketable::Bucketable {
         let mob = self.get_mob_entity();
         let living = &mob.living_entity;
         let entity = &living.entity;
-        entity.update_velocity_from_input(
-            living.movement_input.load(),
-            f64::from(WATER_ACCELERATION),
-        );
+        entity.update_velocity_from_input(living.movement_input.load(), WATER_ACCELERATION);
         living.make_move(caller);
         let mut velocity = entity.velocity.load() * WATER_FRICTION;
         if mob.get_target().is_none() {

@@ -31,7 +31,7 @@ impl JavaClient {
             player.eye_position(),
             player
                 .eye_position()
-                .add(&(Vector3::rotation_vector(f64::from(pitch), f64::from(yaw)) * 4.5)),
+                .add(&(Vector3::rotation_vector(pitch, yaw) * 4.5)),
             puffkin_world::clip::ClipBlock::Outline,
             puffkin_world::clip::ClipFluid::None,
         ));

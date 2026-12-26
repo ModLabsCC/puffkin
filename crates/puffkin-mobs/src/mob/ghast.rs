@@ -8,6 +8,7 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_data::tracked_data;
 use puffkin_data::world::WorldEvent;
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::math::atan2_degrees_f32;
 use puffkin_util::math::vector3::Vector3;
 
 use crate::ai::control::ghast_move_control::GhastMoveControl;
@@ -103,10 +104,7 @@ impl GhastEntity {
         let entity = self.get_entity();
         let world = entity.world.load_full();
         let pos = entity.pos.load();
-        let view = Vector3::rotation_vector(
-            f64::from(entity.pitch.load()),
-            f64::from(entity.head_yaw.load()),
-        );
+        let view = Vector3::rotation_vector(entity.pitch.load(), entity.head_yaw.load());
         let spawn_pos = Vector3::new(
             pos.x + view.x * FIREBALL_SPAWN_DISTANCE,
             entity.get_y(0.5) + 0.5,
@@ -274,24 +272,29 @@ impl Goal for GhastLookGoal {
     }
 
     fn tick(&mut self, mob: &dyn Mob) {
-        let entity = mob.get_entity();
-        let direction = if let Some(target) = mob.get_mob_entity().get_target() {
-            let delta = target.get_entity().pos.load() - entity.pos.load();
-            if delta.length_squared() >= MAX_TARGET_DISTANCE_SQUARED {
-                return;
-            }
-            delta
-        } else {
-            entity.velocity.load()
-        };
-        let yaw = -(direction.x.atan2(direction.z) as f32).to_degrees();
-        entity.yaw.store(yaw);
-        entity.body_yaw.store(yaw);
+        face_movement_direction(mob);
     }
 
     fn controls(&self) -> Controls {
         self.goal_control
     }
+}
+
+/// Vanilla `Ghast.faceMovementDirection`.
+pub fn face_movement_direction(mob: &dyn Mob) {
+    let entity = mob.get_entity();
+    let direction = if let Some(target) = mob.get_mob_entity().get_target() {
+        let delta = target.get_entity().pos.load() - entity.pos.load();
+        if delta.length_squared() >= MAX_TARGET_DISTANCE_SQUARED {
+            return;
+        }
+        delta
+    } else {
+        entity.velocity.load()
+    };
+    let yaw = -atan2_degrees_f32(direction.x, direction.z);
+    entity.yaw.store(yaw);
+    entity.body_yaw.store(yaw);
 }
 
 pub struct GhastShootFireballGoal {

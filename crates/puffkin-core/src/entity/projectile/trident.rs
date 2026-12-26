@@ -48,7 +48,7 @@ pub struct TridentEntity {
 
 impl TridentEntity {
     const BASE_DAMAGE: f64 = 8.0;
-    const WATER_INERTIA: f64 = 0.99;
+    const WATER_INERTIA: f64 = 0.99f32 as f64;
     /// Ticks in the ground after which the trident counts as having dealt its damage.
     const DEALT_DAMAGE_GROUND_TICKS: u32 = 4;
     const FLAG_CRIT: u8 = 0x01;
@@ -106,7 +106,7 @@ impl TridentEntity {
         pickup: ArrowPickup,
     ) -> Self {
         let mut owner_pos = shooter.pos.load();
-        owner_pos.y += f64::from(shooter.entity_dimension.load().eye_height) - 0.1;
+        owner_pos.y = shooter.get_eye_y() - f64::from(0.1f32);
         entity.set_pos(owner_pos);
         entity.data.store(shooter.entity_id, Ordering::Relaxed);
 
@@ -189,38 +189,19 @@ impl TridentEntity {
         speed: f32,
         divergence: f32,
     ) {
-        let yaw_rad = yaw.to_radians();
-        let pitch_rad = pitch.to_radians();
-        let roll_rad = (pitch + roll).to_radians();
-
-        let x = -yaw_rad.sin() * pitch_rad.cos();
-        let y = -roll_rad.sin();
-        let z = yaw_rad.cos() * pitch_rad.cos();
-
+        let direction = super::direction_to_shoot(pitch, yaw, roll);
         self.set_velocity(
-            f64::from(x),
-            f64::from(y),
-            f64::from(z),
+            direction.x,
+            direction.y,
+            direction.z,
             f64::from(speed),
             f64::from(divergence),
         );
     }
 
     pub fn set_velocity(&self, x: f64, y: f64, z: f64, power: f64, uncertainty: f64) {
-        let velocity = super::movement_to_shoot(
-            &self.entity.random,
-            Vector3::new(x, y, z),
-            power,
-            uncertainty,
-        );
-
-        self.entity.velocity.store(velocity);
+        super::shoot(&self.entity, Vector3::new(x, y, z), power, uncertainty);
         self.flight.life.store(0, Ordering::Relaxed);
-        let len = velocity.horizontal_length();
-        self.entity.set_rotation(
-            velocity.x.atan2(velocity.z).to_degrees() as f32,
-            velocity.y.atan2(len).to_degrees() as f32,
-        );
     }
 
     fn get_flags(&self) -> u8 {
@@ -309,14 +290,9 @@ impl TridentEntity {
         let towards = eye - position;
         let loyalty = f64::from(loyalty);
         entity.set_pos(position.add_raw(0.0, towards.y * 0.015 * loyalty, 0.0));
-        let dir = if towards.length_squared() > 1.0e-12 {
-            towards.normalize()
-        } else {
-            Vector3::default()
-        };
         entity
             .velocity
-            .store(entity.velocity.load() * 0.95 + dir * (0.05 * loyalty));
+            .store(entity.velocity.load() * 0.95 + towards.normalize() * (0.05 * loyalty));
         if self.return_ticks.fetch_add(1, Ordering::Relaxed) == 0 {
             self.play_entity_sound(Sound::ItemTridentReturn, 10.0, 1.0);
         }
@@ -453,6 +429,10 @@ impl AbstractArrow for TridentEntity {
 }
 
 impl EntityBase for TridentEntity {
+    fn get_default_gravity(&self) -> f64 {
+        abstract_arrow::GRAVITY
+    }
+
     fn on_above_bubble_column(&self, drag_down: bool, pos: &BlockPos) {
         if !self.flight.is_in_ground() {
             let entity = self.get_entity();

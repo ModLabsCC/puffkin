@@ -15,6 +15,7 @@ use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::tracked_data;
 use puffkin_protocol::bedrock::server::ActorEventID;
+use puffkin_util::math::length_2d;
 
 use crate::ai::goal::{pathfind_to_raid::PathfindToRaidGoal, ranged_attack::RangedAttackGoal};
 use puffkin_core::entity::ai::target_match::TargetMatch;
@@ -201,7 +202,7 @@ impl WitchEntity {
         let xd = target_pos.x + target_vel.x - witch_pos.x;
         let yd = target_pos.y + target_entity.get_eye_height() - 1.1 - witch_pos.y;
         let zd = target_pos.z + target_vel.z - witch_pos.z;
-        let dist = xd.hypot(zd);
+        let dist = length_2d(xd, zd);
 
         let mut potion = &Potion::HARMING;
 

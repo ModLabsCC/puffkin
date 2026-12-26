@@ -1,6 +1,6 @@
 use super::{EnderDragonEntity, EnderDragonPhase, Phase};
 use puffkin_core::entity::{EntityBase, ai::target_predicate::TargetPredicate};
-use puffkin_util::math::{atan2, wrap_degrees_f64};
+use puffkin_util::math::{atan2_degrees, length_2d, wrap_degrees_f64};
 use std::sync::{PoisonError, atomic::Ordering};
 
 const SITTING_SCANNING_IDLE_TICKS: i32 = 100;
@@ -32,11 +32,9 @@ impl Phase {
                 let x = target.x - head.x;
                 let z = target.z - head.z;
                 let yaw = entity.yaw.load();
-                let delta = wrap_degrees_f64(
-                    180.0 - atan2(x, z) * 180.0 / f64::from(std::f32::consts::PI) - f64::from(yaw),
-                )
-                .clamp(-100.0, 100.0);
-                let speed = x.hypot(z) as f32 + 1.0;
+                let delta = wrap_degrees_f64(180.0 - atan2_degrees(x, z) - f64::from(yaw))
+                    .clamp(-100.0, 100.0);
+                let speed = length_2d(x, z) as f32 + 1.0;
                 let mut accel = dragon
                     .yaw_rot_accel
                     .lock()

@@ -77,7 +77,7 @@ pub fn entity_push(this: &Motion, other: &Motion) -> Option<Vector3<f64>> {
     let mut dx = other.pos.x - this.pos.x;
     let mut dz = other.pos.z - this.pos.z;
     let distance = dx.abs().max(dz.abs());
-    if distance < 0.01 {
+    if distance < f64::from(0.01f32) {
         return None;
     }
     let distance = distance.sqrt();

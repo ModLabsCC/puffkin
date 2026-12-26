@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use puffkin_data::tracked_data::TrackedData;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
+use puffkin_util::math::sin;
 use puffkin_util::random::RandomSource;
 
 use crate::entity::Entity;
@@ -93,7 +94,7 @@ impl ItemBasedSteering {
         if self.boosting.load(Ordering::Relaxed) {
             let current = self.boost_time.load(Ordering::Relaxed) as f32;
             let total = self.boost_time_total.load(Ordering::Relaxed).max(1) as f32;
-            1.0 + 1.15 * (current / total * std::f32::consts::PI).sin()
+            1.0 + 1.15 * sin(current / total * std::f32::consts::PI)
         } else {
             1.0
         }

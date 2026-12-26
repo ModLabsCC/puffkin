@@ -5,9 +5,7 @@ use std::sync::{
 
 use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
-use puffkin_util::{
-    PermissionLvl, math::vector2::Vector2, text::TextComponent, version::JavaMinecraftVersion,
-};
+use puffkin_util::{PermissionLvl, text::TextComponent, version::JavaMinecraftVersion};
 
 use crate::{
     block::entities::command_block::CommandBlockEntity,
@@ -187,7 +185,7 @@ impl CommandBlockMinecart {
                     world.clone(),
                     dyn_entity,
                     entity.pos.load(),
-                    Vector2::new(entity.yaw.load(), entity.pitch.load()),
+                    entity.rotation_degrees(),
                     name.clone().get_text(),
                     name,
                     server.clone(),

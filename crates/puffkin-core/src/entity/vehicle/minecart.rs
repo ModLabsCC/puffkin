@@ -482,7 +482,7 @@ impl EntityBase for AbstractMinecart {
     }
 
     /// Vanilla `AbstractMinecart.getDefaultGravity`.
-    fn get_gravity(&self) -> f64 {
+    fn get_default_gravity(&self) -> f64 {
         if self.vehicle.entity.is_in_water() {
             IN_WATER_GRAVITY
         } else {

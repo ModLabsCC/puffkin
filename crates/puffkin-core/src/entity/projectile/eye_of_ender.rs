@@ -12,6 +12,7 @@ use puffkin_data::world::WorldEvent;
 use puffkin_protocol::{
     codec::item_stack_seralizer::ItemStackSerializer, java::client::play::Metadata,
 };
+use puffkin_util::math::lerp;
 use puffkin_util::math::vector3::Vector3;
 use std::sync::Mutex;
 use std::sync::{
@@ -57,7 +58,7 @@ impl EyeOfEnder {
     pub fn signal_to(&self, target: Vector3<f64>) {
         let pos = self.entity.pos.load();
         let delta = target.sub(&pos);
-        let horizontal_dist = delta.x.hypot(delta.z);
+        let horizontal_dist = delta.horizontal_length();
 
         let clamped_target = if horizontal_dist > TOO_FAR_DISTANCE {
             Vector3::new(
@@ -88,9 +89,9 @@ impl EyeOfEnder {
         target: Vector3<f64>,
     ) -> Vector3<f64> {
         let horizontal_delta = Vector3::new(target.x - position.x, 0.0, target.z - position.z);
-        let horizontal_len = horizontal_delta.x.hypot(horizontal_delta.z);
+        let horizontal_len = horizontal_delta.length();
 
-        let old_h_speed = old_velo.x.hypot(old_velo.z);
+        let old_h_speed = old_velo.horizontal_length();
         let mut wanted_speed = lerp(0.0025, old_h_speed, horizontal_len);
         let mut move_y = old_velo.y;
 
@@ -112,12 +113,6 @@ impl EyeOfEnder {
             horizontal_delta.z * scale,
         )
     }
-}
-
-/// Linear interpolation helper (`start + t * (end - start)`).
-#[inline]
-fn lerp(t: f64, start: f64, end: f64) -> f64 {
-    start + t * (end - start)
 }
 
 impl EntityBase for EyeOfEnder {

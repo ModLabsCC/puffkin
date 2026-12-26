@@ -879,7 +879,7 @@ impl Mob for SulfurCubeEntity {
 
         let entity = self.get_entity();
         let tick_count = entity.tick_count.load(Ordering::Relaxed);
-        let vibe = 0.2 * (tick_count as f32 * 0.4).sin();
+        let vibe = 0.2 * math::sin(tick_count as f32 * 0.4);
         let fluid_height = if entity.is_in_water() {
             entity.water_height.load()
         } else {
@@ -889,7 +889,7 @@ impl Mob for SulfurCubeEntity {
             fluid_height - self.mob_entity.living_entity.get_swim_height() + f64::from(vibe);
         if immersion > 0.0 {
             let mut velocity = entity.velocity.load();
-            velocity.y += immersion.min(1.0) * 0.04;
+            velocity.y += immersion.min(1.0) * f64::from(0.04f32);
             entity.velocity.store(velocity);
         }
     }
@@ -1048,7 +1048,7 @@ impl Mob for SulfurCubeEntity {
         let bounding_box = entity.bounding_box.load();
         let center = (bounding_box.min + bounding_box.max) * 0.5;
         let eye = source.get_eye_pos();
-        let look = Vector3::from_yaw_pitch(source.yaw.load(), source.pitch.load()).normalize();
+        let look = source.rotation().normalize();
 
         let (xd, zd) = apply_horizontal_hit_angle_scale(
             HORIZONTAL_HIT_ANGLE_SCALE,

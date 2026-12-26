@@ -1003,8 +1003,8 @@ impl LookControlTrait for ShulkerLookControl {
             BlockDirection::East => (-delta.z, -delta.y),
         };
         if right.abs() > 1.0E-5 || forward.abs() > 1.0E-5 {
-            let yaw = (puffkin_util::math::atan2(f64::from(-right), f64::from(forward)) * 180.0
-                / f64::from(std::f32::consts::PI)) as f32;
+            let yaw =
+                puffkin_util::math::atan2_degrees(f64::from(-right), f64::from(forward)) as f32;
             entity.head_yaw.store(self.change_angle(
                 entity.head_yaw.load(),
                 yaw,
@@ -1496,16 +1496,42 @@ mod tests {
 
     #[tokio::test]
     async fn look_control_turns_in_each_attachment_plane() -> TestResult {
+        // What vanilla's `Mth.atan2` gives for 90 degrees
+        const RIGHT_ANGLE: f32 = 89.999_99;
         let folder = tempfile::tempdir()?;
         let world = world(&folder);
         let shulker = spawn(&world);
         for (face, delta, expected_yaw) in [
-            (BlockDirection::Down, Vector3::new(1.0, 0.0, 0.0), -90.0),
-            (BlockDirection::Up, Vector3::new(1.0, 0.0, 0.0), -90.0),
-            (BlockDirection::North, Vector3::new(1.0, 0.0, 0.0), -90.0),
-            (BlockDirection::South, Vector3::new(1.0, 0.0, 0.0), 90.0),
-            (BlockDirection::West, Vector3::new(0.0, 0.0, 1.0), 90.0),
-            (BlockDirection::East, Vector3::new(0.0, 0.0, 1.0), -90.0),
+            (
+                BlockDirection::Down,
+                Vector3::new(1.0, 0.0, 0.0),
+                -RIGHT_ANGLE,
+            ),
+            (
+                BlockDirection::Up,
+                Vector3::new(1.0, 0.0, 0.0),
+                -RIGHT_ANGLE,
+            ),
+            (
+                BlockDirection::North,
+                Vector3::new(1.0, 0.0, 0.0),
+                -RIGHT_ANGLE,
+            ),
+            (
+                BlockDirection::South,
+                Vector3::new(1.0, 0.0, 0.0),
+                RIGHT_ANGLE,
+            ),
+            (
+                BlockDirection::West,
+                Vector3::new(0.0, 0.0, 1.0),
+                RIGHT_ANGLE,
+            ),
+            (
+                BlockDirection::East,
+                Vector3::new(0.0, 0.0, 1.0),
+                -RIGHT_ANGLE,
+            ),
         ] {
             shulker.set_attach_face(face);
             shulker.get_entity().head_yaw.store(0.0);

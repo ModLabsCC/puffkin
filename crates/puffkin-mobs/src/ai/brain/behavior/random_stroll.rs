@@ -142,8 +142,7 @@ fn get_target_fly_pos(
     brain: Option<&BrainState>,
 ) -> Option<Vector3<f64>> {
     let entity = mob.get_entity();
-    let wander_direction =
-        Vector3::rotation_vector(f64::from(entity.pitch.load()), f64::from(entity.yaw.load()));
+    let wander_direction = entity.rotation();
     air_and_water_random_pos::get_pos_with_brain(
         mob,
         max_horizontal_distance,

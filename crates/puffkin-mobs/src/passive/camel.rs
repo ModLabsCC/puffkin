@@ -17,7 +17,7 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::boundingbox::{BoundingBox, EntityDimensions};
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::math::wrap_degrees;
+use puffkin_util::math::{lerp, wrap_degrees};
 
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -36,6 +36,7 @@ use puffkin_core::entity::{
         animal::Animal,
     },
     player::Player,
+    y_rot,
 };
 use puffkin_data::entity::EntityPose;
 use puffkin_util::math::vector3::Vector3;
@@ -285,7 +286,7 @@ impl CamelEntity {
                 ),
                 (false, false) => (bottom_point - flex_point, 0.0),
             };
-            offset += f64::from(part.mul_add(to - from, from));
+            offset += f64::from(lerp(part, from, to));
         }
         if sitting && !in_transition {
             offset += f64::from(bottom_point);
@@ -563,13 +564,8 @@ impl Mob for CamelEntity {
                 offset += ANIMAL_SEAT_SHIFT;
             }
         }
-        let yaw = entity.yaw.load().to_radians();
-        let forward = f64::from(offset * scale);
-        Some(Vector3::new(
-            -forward * f64::from(yaw.sin()),
-            seat_height,
-            forward * f64::from(yaw.cos()),
-        ))
+        let forward = Vector3::new(0.0, seat_height, f64::from(offset * scale));
+        Some(y_rot(forward, -entity.yaw.load().to_radians()))
     }
 
     fn get_max_head_rotation(&self) -> f32 {

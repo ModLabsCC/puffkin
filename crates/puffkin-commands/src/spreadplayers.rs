@@ -3,6 +3,7 @@ use puffkin_data::block_properties::is_air;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_data::{Block, BlockState, BlockStateId, translation};
 use puffkin_util::PermissionLvl;
+use puffkin_util::math::length_2d;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
@@ -64,7 +65,7 @@ impl Pile {
     fn distance(&self, other: &Self) -> f64 {
         let dx = self.x - other.x;
         let dz = self.z - other.z;
-        dx.hypot(dz)
+        length_2d(dx, dz)
     }
 
     fn randomize(&mut self, area: &SpreadArea) {
@@ -184,7 +185,7 @@ fn push_apart(piles: &mut [Pile], spread_distance: f64, area: &SpreadArea) -> (b
         if collisions > 0 {
             push.x /= f64::from(collisions);
             push.z /= f64::from(collisions);
-            let length = push.x.hypot(push.z);
+            let length = length_2d(push.x, push.z);
             if length > 0.0 {
                 piles[i].x -= push.x / length;
                 piles[i].z -= push.z / length;

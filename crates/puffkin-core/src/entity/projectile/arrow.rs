@@ -78,7 +78,7 @@ pub struct ArrowEntity {
 
 impl ArrowEntity {
     pub const ARROW_BASE_DAMAGE: f64 = 2.0;
-    const WATER_INERTIA: f64 = 0.6;
+    const WATER_INERTIA: f64 = 0.6f32 as f64;
     /// Seconds a flame arrow burns.
     const FLAME_SECONDS: f32 = 100.0;
     /// Seconds a burning arrow sets its target on fire.
@@ -150,7 +150,7 @@ impl ArrowEntity {
         pickup: ArrowPickup,
     ) -> Self {
         let mut owner_pos = shooter.pos.load();
-        owner_pos.y = owner_pos.y + f64::from(shooter.entity_dimension.load().eye_height) - 0.1;
+        owner_pos.y = shooter.get_eye_y() - f64::from(0.1f32);
         entity.set_pos(owner_pos);
         let launch_event =
             crate::plugin::api::events::entity::projectile_launch::ProjectileLaunchEvent::new(
@@ -347,18 +347,11 @@ impl ArrowEntity {
         speed: f32,
         divergence: f32,
     ) {
-        let yaw_rad = yaw.to_radians();
-        let pitch_rad = pitch.to_radians();
-        let roll_rad = (pitch + roll).to_radians();
-
-        let x = -yaw_rad.sin() * pitch_rad.cos();
-        let y = -roll_rad.sin();
-        let z = yaw_rad.cos() * pitch_rad.cos();
-
+        let direction = super::direction_to_shoot(pitch, yaw, roll);
         self.set_velocity(
-            f64::from(x),
-            f64::from(y),
-            f64::from(z),
+            direction.x,
+            direction.y,
+            direction.z,
             f64::from(speed),
             f64::from(divergence),
         );
@@ -369,19 +362,7 @@ impl ArrowEntity {
     }
 
     pub fn set_velocity(&self, x: f64, y: f64, z: f64, power: f64, uncertainty: f64) {
-        let velocity = super::movement_to_shoot(
-            &self.entity.random,
-            Vector3::new(x, y, z),
-            power,
-            uncertainty,
-        );
-
-        self.entity.velocity.store(velocity);
-        let len = velocity.horizontal_length();
-        self.entity.set_rotation(
-            velocity.x.atan2(velocity.z) as f32 * 57.295_776,
-            velocity.y.atan2(len) as f32 * 57.295_776,
-        );
+        super::shoot(&self.entity, Vector3::new(x, y, z), power, uncertainty);
         self.flight.life.store(0, Ordering::Relaxed);
     }
 
@@ -481,6 +462,10 @@ impl ArrowEntity {
 }
 
 impl EntityBase for ArrowEntity {
+    fn get_default_gravity(&self) -> f64 {
+        abstract_arrow::GRAVITY
+    }
+
     fn on_above_bubble_column(&self, drag_down: bool, pos: &BlockPos) {
         if !self.flight.is_in_ground() {
             let entity = self.get_entity();

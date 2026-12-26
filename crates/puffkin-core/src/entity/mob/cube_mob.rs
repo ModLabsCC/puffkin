@@ -356,7 +356,7 @@ pub fn jump_from_ground(cube: &dyn CubeMob) {
     let living = &cube.get_mob_entity().living_entity;
     let entity = &living.entity;
     let mut velocity = entity.velocity.load();
-    velocity.y = f64::from(living.get_jump_velocity(1.0) as f32 + cube.size_jump_boost_power());
+    velocity.y = f64::from(living.get_jump_velocity(1.0) + cube.size_jump_boost_power());
     entity.velocity.store(velocity);
     entity.velocity_dirty.store(true, Ordering::SeqCst);
 }
@@ -400,8 +400,13 @@ pub struct CubeMobMoveControl {
 }
 
 impl CubeMobMoveControl {
+    /// Vanilla converts the yaw to degrees a second time for the first direction.
     #[must_use]
-    pub const fn new(cube: Weak<dyn CubeMob>) -> Self {
+    pub fn new(cube: Weak<dyn CubeMob>) -> Self {
+        if let Some(cube) = cube.upgrade() {
+            let yaw = 180.0 * cube.get_entity().yaw.load() / std::f32::consts::PI;
+            cube.cube_data().target_yaw.store(yaw);
+        }
         Self { cube }
     }
 }

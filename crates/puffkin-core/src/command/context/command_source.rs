@@ -14,7 +14,6 @@ use puffkin_data::translation;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::wrap_degrees;
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::color::{Color, NamedColor};
 use std::sync::Arc;
@@ -53,6 +52,7 @@ pub struct CommandSource {
     pub world: Option<Arc<World>>,
     pub entity: Option<Arc<dyn EntityBase>>,
     pub position: Vector3<f64>,
+    /// The pitch and then the yaw, as in vanilla.
     pub rotation: Vector2<f32>,
     pub name: String,
     pub display_name: TextComponent,
@@ -297,14 +297,8 @@ impl CommandSource {
     #[must_use]
     pub fn with_looking_at_pos(self, pos: Vector3<f64>) -> Self {
         let source_pos = self.entity_anchor.position_at_source(&self);
-        let delta = pos.sub(&source_pos);
-        let horizontal_len = delta.horizontal_length();
-        let pitch = -delta.y.atan2(horizontal_len).to_degrees();
-        let yaw = delta.z.atan2(delta.x).to_degrees() - 90.0;
-        self.with_rotation(Vector2::new(
-            wrap_degrees(pitch as f32),
-            wrap_degrees(yaw as f32),
-        ))
+        let (yaw, pitch) = (pos - source_pos).look_rotation();
+        self.with_rotation(Vector2::new(pitch, yaw))
     }
 
     /// Gets the entity as a result:

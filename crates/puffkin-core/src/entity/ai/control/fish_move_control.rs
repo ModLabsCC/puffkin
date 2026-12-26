@@ -1,5 +1,6 @@
 use puffkin_data::attributes::Attributes;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::yaw_towards;
 
 use super::{
     Control, MoveControlTrait,
@@ -50,7 +51,7 @@ impl MoveControlTrait for FishMoveControl {
             if xd != 0.0 || zd != 0.0 {
                 let yaw = MoveControl::rotlerp(
                     entity.yaw.load(),
-                    zd.atan2(xd).to_degrees() as f32 - 90.0,
+                    yaw_towards(xd, zd),
                     MoveControl::MAX_TURN,
                 );
                 entity.yaw.store(yaw);

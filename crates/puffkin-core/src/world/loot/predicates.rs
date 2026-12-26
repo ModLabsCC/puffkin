@@ -12,6 +12,7 @@ use puffkin_data::{
 };
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::loot_table::LootNumberProvider;
+use puffkin_util::math::length_2d;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::RandomImpl;
@@ -65,7 +66,7 @@ fn entity_matches(
                 let dx = pos.x - origin.x;
                 let dy = pos.y - origin.y;
                 let dz = pos.z - origin.z;
-                let horiz = dx.hypot(dz);
+                let horiz = length_2d(dx, dz);
                 let abs = (dx * dx + dy * dy + dz * dz).sqrt();
                 expected.as_object().is_some_and(|bounds| {
                     bounds
@@ -82,7 +83,7 @@ fn entity_matches(
             }
             "movement" => {
                 let vel = entity.known_movement() * 20.0;
-                let horiz = vel.x.hypot(vel.z);
+                let horiz = vel.horizontal_length();
                 let vert = vel.y.abs();
                 let fall = entity.get_entity().fall_distance.load();
                 expected.as_object().is_some_and(|bounds| {

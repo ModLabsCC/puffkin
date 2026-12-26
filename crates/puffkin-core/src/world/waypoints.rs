@@ -11,6 +11,7 @@ use puffkin_protocol::java::client::play::{
     CWaypoint, TrackedWaypoint, WaypointIcon, WaypointOperation, WaypointTarget,
 };
 use puffkin_util::identifier::Identifier;
+use puffkin_util::math::atan2;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
@@ -193,7 +194,7 @@ impl Marker {
     fn angle_from(&self, receiver: &Self) -> f32 {
         let x = receiver.pos.x - self.pos.x;
         let z = receiver.pos.z - self.pos.z;
-        x.atan2(-z) as f32
+        atan2(x, -z) as f32
     }
 
     /// Vanilla `LivingEntity.makeWaypointConnectionWith`.

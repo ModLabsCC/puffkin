@@ -175,13 +175,7 @@ pub trait ItemBehaviour: Send + Sync {
         pitch: f32,
     ) -> (Vector3<f64>, Vector3<f64>) {
         let start_pos = player.eye_position();
-        let (yaw_rad, pitch_rad) = (f64::from(yaw.to_radians()), f64::from(pitch.to_radians()));
-        let block_interaction_range = player.block_interaction_range();
-        let direction = Vector3::new(
-            -yaw_rad.sin() * pitch_rad.cos() * block_interaction_range,
-            -pitch_rad.sin() * block_interaction_range,
-            pitch_rad.cos() * yaw_rad.cos() * block_interaction_range,
-        );
+        let direction = Vector3::rotation_vector(pitch, yaw) * player.block_interaction_range();
 
         let end_pos = start_pos.add(&direction);
         (start_pos, end_pos)

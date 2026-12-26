@@ -297,6 +297,8 @@ fn tick_passengers(vehicle: &dyn EntityBase, ticking: &FxHashSet<i32>, server: &
             continue;
         }
         if passenger.get_player().is_some() {
+            // The rest of its tick runs with its packets
+            rider.velocity.store(Vector3::default());
             crate::entity::ride_tick(passenger.as_ref());
         } else {
             let active = ticking.contains(&rider.entity_id);

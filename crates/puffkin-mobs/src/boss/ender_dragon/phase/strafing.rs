@@ -2,7 +2,7 @@ use super::{EnderDragonEntity, EnderDragonPhase, Phase};
 use std::sync::{Arc, PoisonError, atomic::Ordering};
 
 use puffkin_data::{entity::EntityType, world::WorldEvent};
-use puffkin_util::math::{position::BlockPos, vector3::Vector3};
+use puffkin_util::math::{length_2d, position::BlockPos, vector3::Vector3};
 
 use puffkin_core::entity::{
     Entity, EntityBase, ai::pathfinder::path::Path, player::Player,
@@ -16,7 +16,7 @@ impl EnderDragonEntity {
         let pos = self.get_entity().pos.load();
         let dx = target.x - pos.x;
         let dz = target.z - pos.z;
-        let distance = dx.hypot(dz);
+        let distance = length_2d(dx, dz);
         target.y += (f64::from(0.4f32) + distance / 80.0 - 1.0).min(10.0);
         target
     }

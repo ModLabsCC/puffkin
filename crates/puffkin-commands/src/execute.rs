@@ -32,9 +32,7 @@ use puffkin_core::command::argument_types::coordinates::swizzle::SwizzleArgument
 use puffkin_core::command::argument_types::coordinates::vec3::Vec3ArgumentType;
 use puffkin_core::command::argument_types::core::double::DoubleArgumentType;
 use puffkin_core::command::argument_types::entity::EntityArgumentType;
-use puffkin_core::command::argument_types::entity_anchor::{
-    EntityAnchorArgumentType, EntityAnchorExt,
-};
+use puffkin_core::command::argument_types::entity_anchor::EntityAnchorArgumentType;
 use puffkin_core::command::argument_types::heightmap::HeightmapArgumentType;
 use puffkin_core::command::argument_types::identifier::IdentifierArgumentType;
 use puffkin_core::command::argument_types::item_predicate::ItemPredicateArgumentType;
@@ -87,7 +85,6 @@ use puffkin_nbt::tag::NbtTag;
 use puffkin_util::PermissionLvl;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
-use puffkin_util::math::vector2::Vector2;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::hover::HoverEvent;
@@ -141,7 +138,7 @@ fn execute_at_modifier(
         let entity = target.get_entity();
         let mut source = context.source.as_ref().clone();
         source.position = entity.pos.load();
-        source.rotation = Vector2::new(entity.yaw.load(), entity.pitch.load());
+        source.rotation = entity.rotation_degrees();
         source.world = Some(entity.world.load().clone());
         sources.push(Arc::new(source));
     }
@@ -226,7 +223,7 @@ fn execute_rotated_as_modifier(
     for target in targets {
         let entity = target.get_entity();
         let mut source = context.source.as_ref().clone();
-        source.rotation = Vector2::new(entity.yaw.load(), entity.pitch.load());
+        source.rotation = entity.rotation_degrees();
         sources.push(Arc::new(source));
     }
     Ok(sources)
@@ -282,18 +279,8 @@ fn execute_facing_modifier(
     context: &CommandContext,
 ) -> puffkin_core::command::node::RedirectModifierResult {
     let pos = Vec3ArgumentType::get_vector3(context, "pos")?;
-    let mut source = context.source.as_ref().clone();
-
-    let dx = pos.x - source.position.x;
-    let dy = pos.y - source.position.y;
-    let dz = pos.z - source.position.z;
-
-    let xz_dist = dx.hypot(dz);
-    let yaw = (dz.atan2(dx).to_degrees() as f32) - 90.0;
-    let pitch = -(dy.atan2(xz_dist).to_degrees() as f32);
-
-    source.rotation = Vector2::new(yaw, pitch);
-    Ok(vec![Arc::new(source)])
+    let source = context.source.as_ref().clone();
+    Ok(vec![Arc::new(source.with_looking_at_pos(pos))])
 }
 
 fn execute_facing_entity_modifier(
@@ -304,19 +291,8 @@ fn execute_facing_entity_modifier(
     let mut sources = Vec::new();
 
     for target in targets {
-        let target_pos = anchor.position_at_entity(target.get_entity());
-        let mut source = context.source.as_ref().clone();
-
-        let dx = target_pos.x - source.position.x;
-        let dy = target_pos.y - source.position.y;
-        let dz = target_pos.z - source.position.z;
-
-        let xz_dist = dx.hypot(dz);
-        let yaw = (dz.atan2(dx).to_degrees() as f32) - 90.0;
-        let pitch = -(dy.atan2(xz_dist).to_degrees() as f32);
-
-        source.rotation = Vector2::new(yaw, pitch);
-        sources.push(Arc::new(source));
+        let source = context.source.as_ref().clone();
+        sources.push(Arc::new(source.with_looking_at_entity(&target, anchor)));
     }
     Ok(sources)
 }
@@ -2177,6 +2153,7 @@ mod tests {
     use puffkin_core::command::CommandSource;
     use puffkin_protocol::java::client::play::RenderType;
     use puffkin_protocol::{BClientPacket, ClientPacket};
+    use puffkin_util::math::vector2::Vector2;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct CountingTarget(AtomicUsize);

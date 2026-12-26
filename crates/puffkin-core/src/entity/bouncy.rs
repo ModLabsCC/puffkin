@@ -37,13 +37,7 @@ fn block_bounciness(entity: &dyn EntityBase, block: &Block) -> f64 {
 /// Vanilla `getEffectiveGravity`.
 fn effective_gravity(entity: &dyn EntityBase) -> f64 {
     entity.get_living_entity().map_or_else(
-        || {
-            if entity.get_entity().has_no_gravity() {
-                0.0
-            } else {
-                entity.get_gravity()
-            }
-        },
+        || entity.get_gravity(),
         |living| living.get_effective_gravity(entity),
     )
 }
@@ -105,7 +99,7 @@ pub fn restitute_movement_after_collisions(
             let portion_with_movement = movement.y / current.y;
             (
                 portion_with_movement * gravity,
-                (air_drag(entity) - 1.0).mul_add(portion_with_movement, 1.0),
+                1.0 + portion_with_movement * (air_drag(entity) - 1.0),
             )
         } else {
             (0.0, 1.0)

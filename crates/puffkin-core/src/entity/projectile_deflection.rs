@@ -56,7 +56,7 @@ impl ProjectileDeflection {
                 let Some(entity) = entity else {
                     return;
                 };
-                let look = entity.get_entity().rotation().to_f64();
+                let look = entity.get_entity().rotation();
                 projectile_entity.velocity.store(Vector3::new(
                     look.x * power.x,
                     look.y * power.y,

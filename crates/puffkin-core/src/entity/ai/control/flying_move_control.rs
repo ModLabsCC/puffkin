@@ -3,6 +3,7 @@ use crate::entity::ai::control::{Control, MoveControlTrait};
 use crate::entity::mob::Mob;
 use puffkin_data::attributes::Attributes;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{EPSILON, length_2d, pitch_towards, yaw_towards};
 use std::sync::atomic::Ordering;
 
 pub struct FlyingMoveControl {
@@ -56,7 +57,7 @@ impl MoveControlTrait for FlyingMoveControl {
                 return;
             }
 
-            let y_rot_d = (zd.atan2(xd).to_degrees() as f32) - 90.0;
+            let y_rot_d = yaw_towards(xd, zd);
             entity.yaw.store(MoveControl::rotlerp(
                 entity.yaw.load(),
                 y_rot_d,
@@ -72,9 +73,9 @@ impl MoveControlTrait for FlyingMoveControl {
             };
 
             mob_entity.set_speed(speed);
-            let sd = xd.hypot(zd);
-            if yd.abs() > 1.0E-5 || sd > 1.0E-5 {
-                let x_rot_d = -((yd.atan2(sd).to_degrees()) as f32);
+            let sd = length_2d(xd, zd);
+            if yd.abs() > f64::from(EPSILON) || sd > f64::from(EPSILON) {
+                let x_rot_d = pitch_towards(yd, sd);
                 entity.pitch.store(MoveControl::rotlerp(
                     entity.pitch.load(),
                     x_rot_d,

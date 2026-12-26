@@ -5,6 +5,7 @@ use uuid::Uuid;
 use puffkin_data::damage::DamageType;
 use puffkin_data::entity::EntityType;
 use puffkin_data::sound::{Sound, SoundCategory};
+use puffkin_util::math::quaternion;
 use puffkin_util::math::vector3::Vector3;
 
 use crate::entity::effect::MobEffect;
@@ -42,27 +43,19 @@ impl MobEffect for InfestedMobEffect {
                 f64::midpoint(bbox.min.z, bbox.max.z),
             );
 
-            let rot = living.entity.rotation();
-            let vx = rot.x * 0.3;
-            let vy = rot.y * 0.45;
-            let vz = rot.z * 0.3;
+            let look = living.entity.rotation().to_f32_lossy() * 0.3;
+            let look = Vector3::new(look.x, look.y * 1.5, look.z);
 
             for _ in 0..count {
                 let random_angle = random.next_inbetween_f32(-FRAC_PI_2, FRAC_PI_2);
-                let cos_a = random_angle.cos();
-                let sin_a = random_angle.sin();
-                let rx = vx * cos_a + vz * sin_a;
-                let rz = -vx * sin_a + vz * cos_a;
 
                 let silver = from_type(&EntityType::SILVERFISH, center, &world, Uuid::new_v4());
                 let silver_entity = silver.get_entity();
                 silver_entity.set_pos(center);
                 silver_entity.yaw.store(world.random().next_f32() * 360.0);
-                silver_entity.velocity.store(Vector3::new(
-                    f64::from(rx),
-                    f64::from(vy),
-                    f64::from(rz),
-                ));
+                silver_entity
+                    .velocity
+                    .store(quaternion::rotate_y(look, random_angle).to_f64());
 
                 world.spawn_entity(silver);
             }

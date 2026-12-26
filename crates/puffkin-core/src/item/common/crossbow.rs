@@ -12,6 +12,7 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{length_2d, quaternion};
 use puffkin_util::random::RandomSource;
 use puffkin_util::{GameMode, Hand};
 use std::sync::Arc;
@@ -430,8 +431,8 @@ pub fn create_mob_crossbow_projectile(
     let target_pos = target.pos.load();
     let dx = target_pos.x - mob_pos.x;
     let dz = target_pos.z - mob_pos.z;
-    let horizontal_distance = dx.hypot(dz);
-    let target_y = target_pos.y + f64::from(target.entity_dimension.load().height) / 3.0;
+    let lift = length_2d(dx, dz) * f64::from(0.2f32);
+    let target_y = target.get_y(0.333_333_333_333_333_3);
 
     if projectile.item.id == Item::FIREWORK_ROCKET.id {
         let spawn_y = shooter.get_eye_y() - f64::from(0.15f32);
@@ -446,8 +447,8 @@ pub fn create_mob_crossbow_projectile(
                 shooter,
                 projectile.copy_with_count(1),
             );
-        let dy = target_y - spawn_y + horizontal_distance * 0.2;
-        let shot = shot_vector_with_angle(Vector3::new(dx, dy, dz), angle);
+        let dy = target_y - spawn_y + lift;
+        let shot = projectile_shot_vector(shooter, Vector3::new(dx, dy, dz), angle);
         rocket
             .entity
             .set_velocity(shot.x, shot.y, shot.z, f64::from(power), uncertainty);
@@ -467,39 +468,28 @@ pub fn create_mob_crossbow_projectile(
                 .pickup
                 .store(crate::entity::projectile::arrow::ArrowPickup::Disallowed);
         }
-        let dy = target_y - arrow.entity.pos.load().y + horizontal_distance * 0.2;
-        let shot = shot_vector_with_angle(Vector3::new(dx, dy, dz), angle);
+        let dy = target_y - arrow.entity.pos.load().y + lift;
+        let shot = projectile_shot_vector(shooter, Vector3::new(dx, dy, dz), angle);
         arrow.set_velocity(shot.x, shot.y, shot.z, f64::from(power), uncertainty);
         Arc::new(arrow)
     }
 }
 
-#[must_use]
-pub fn shot_vector_with_angle(original: Vector3<f64>, angle_degrees: f32) -> Vector3<f64> {
-    let view = original.normalize();
-    if angle_degrees == 0.0 {
-        return view;
+/// Vanilla `getProjectileShotVector`.
+fn projectile_shot_vector(
+    body: &crate::entity::Entity,
+    original: Vector3<f64>,
+    angle: f32,
+) -> Vector3<f64> {
+    let view = quaternion::normalize(original.to_f32_lossy());
+    let mut right = view.cross(&Vector3::new(0.0, 1.0, 0.0));
+    if f64::from(right.length_squared()) <= 1.0e-7 {
+        let up = Vector3::rotation_vector(body.pitch.load() - 90.0, body.head_yaw.load());
+        right = view.cross(&up.to_f32_lossy());
     }
-    let mut perp = view.cross(&Vector3::new(0.0, 1.0, 0.0));
-    if perp.length_squared() <= 1.0e-7 {
-        perp = view.cross(&Vector3::new(1.0, 0.0, 0.0));
-    }
-    perp = perp.normalize();
-    let rot_axis = rotate_around_axis(view, perp, std::f64::consts::FRAC_PI_2);
-    rotate_around_axis(view, rot_axis, f64::from(angle_degrees).to_radians())
-}
-
-#[must_use]
-pub fn rotate_around_axis(v: Vector3<f64>, axis: Vector3<f64>, radians: f64) -> Vector3<f64> {
-    let axis = axis.normalize();
-    let (sin, cos) = radians.sin_cos();
-    let dot = axis.dot(&v);
-    let cross = axis.cross(&v);
-    Vector3::new(
-        v.x * cos + cross.x * sin + axis.x * dot * (1.0 - cos),
-        v.y * cos + cross.y * sin + axis.y * dot * (1.0 - cos),
-        v.z * cos + cross.z * sin + axis.z * dot * (1.0 - cos),
-    )
+    // The axis is shorter than one for a target above or below, so vanilla spreads less there.
+    let axis = quaternion::rotate_axis(view, std::f32::consts::FRAC_PI_2, right);
+    quaternion::rotate_axis(view, angle.to_radians(), axis).to_f64()
 }
 
 #[must_use]

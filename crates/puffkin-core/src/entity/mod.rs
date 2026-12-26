@@ -59,12 +59,13 @@ use puffkin_protocol::{
 };
 use puffkin_util::math::vector3::Axis;
 use puffkin_util::math::{
+    EPSILON,
     boundingbox::{BoundingBox, EntityDimensions},
-    get_section_cord, pack_degrees,
+    cos, get_section_cord, pack_degrees,
     position::BlockPos,
+    sin,
     vector2::Vector2,
     vector3::Vector3,
-    wrap_degrees,
 };
 use puffkin_util::random::RandomSource;
 use puffkin_util::text::TextComponent;
@@ -173,8 +174,10 @@ const MAX_VERTICAL_POSITION: f64 = 2.0E7;
 
 /// Fluid current speeds of `updateFluidHeightAndDoFluidPushing`.
 const WATER_PUSH_SPEED: f64 = 0.014;
+/// Slower currents push with this much.
+const MIN_CURRENT_IMPULSE: f64 = 0.004_500_000_000_000_000_5;
 const FAST_LAVA_PUSH_SPEED: f64 = 0.007;
-const LAVA_PUSH_SPEED: f64 = 0.002_333_333;
+const LAVA_PUSH_SPEED: f64 = 0.007 / 3.0;
 
 /// Speed range of `moveTowardsClosestSpace`.
 const PUSH_OUT_MIN_SPEED: f32 = 0.1;
@@ -484,8 +487,7 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     }
 
     fn get_looking_vector(&self) -> Vector3<f64> {
-        let entity = self.get_entity();
-        Vector3::from_yaw_pitch(entity.yaw.load(), entity.pitch.load())
+        self.get_entity().rotation()
     }
 
     fn get_component(
@@ -590,8 +592,18 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         self.get_entity().velocity.store(Vector3::default());
     }
 
-    fn get_gravity(&self) -> f64 {
+    /// Vanilla `getDefaultGravity`, which ignores `NoGravity`.
+    fn get_default_gravity(&self) -> f64 {
         0.0
+    }
+
+    /// Vanilla `getGravity`. Override [`Self::get_default_gravity`] instead.
+    fn get_gravity(&self) -> f64 {
+        if self.get_entity().has_no_gravity() {
+            0.0
+        } else {
+            self.get_default_gravity()
+        }
     }
 
     /// Vanilla `getAirDrag` for non-living entities; living entities use
@@ -1881,15 +1893,14 @@ pub fn position_riders(vehicle: &dyn EntityBase) {
     }
 }
 
-/// The end of a ridden entity's own tick: it stays on its seat and builds no fall.
+/// The end of a ridden entity's own tick: it stays on its seat and builds no fall. It keeps the
+/// motion of the tick, as in vanilla.
 pub fn ride_tick(entity: &dyn EntityBase) {
     let Some(vehicle) = entity.get_entity().get_vehicle() else {
         return;
     };
-    let base = entity.get_entity();
-    base.velocity.store(Vector3::default());
     if entity.get_living_entity().is_some() {
-        base.fall_distance.store(0.0);
+        entity.get_entity().fall_distance.store(0.0);
     }
     position_rider(vehicle.as_ref(), entity);
     if let Some(mob) = entity.get_mob() {
@@ -2956,25 +2967,18 @@ impl Entity {
     }
 
     /// Returns entity rotation as vector
-    pub fn rotation(&self) -> Vector3<f32> {
-        let pitch_rad = self.pitch.load().to_radians();
-        let yaw_rad = -self.yaw.load().to_radians();
+    pub fn rotation(&self) -> Vector3<f64> {
+        Vector3::rotation_vector(self.pitch.load(), self.yaw.load())
+    }
 
-        let cos_yaw = yaw_rad.cos();
-        let sin_yaw = yaw_rad.sin();
-        let cos_pitch = pitch_rad.cos();
-        let sin_pitch = pitch_rad.sin();
-
-        Vector3::new(sin_yaw * cos_pitch, -sin_pitch, cos_yaw * cos_pitch)
+    /// Vanilla `getRotationVector`: the pitch and then the yaw.
+    pub fn rotation_degrees(&self) -> Vector2<f32> {
+        Vector2::new(self.pitch.load(), self.yaw.load())
     }
 
     /// Changes this entity's pitch and yaw to look at target
     pub fn look_at(&self, target: Vector3<f64>) {
-        let position = self.pos.load();
-        let delta = target.sub(&position);
-        let root = delta.x.hypot(delta.z);
-        let pitch = wrap_degrees((-delta.y.atan2(root) as f32).to_degrees());
-        let yaw = wrap_degrees((delta.z.atan2(delta.x) as f32).to_degrees() - 90.0);
+        let (yaw, pitch) = (target - self.pos.load()).look_rotation();
         self.pitch.store(pitch);
         self.yaw.store(yaw);
     }
@@ -3449,7 +3453,7 @@ impl Entity {
         let var8 = Vector3::new(x, 0.0, z).normalize() * strength;
 
         let velocity = self.velocity.load();
-        let target = Vector3::new(
+        let mut target = Vector3::new(
             velocity.x / 2.0 - var8.x,
             if self.on_ground.load(Relaxed) {
                 (velocity.y / 2.0 + strength).min(0.4)
@@ -3458,12 +3462,17 @@ impl Entity {
             },
             velocity.z / 2.0 - var8.z,
         );
-        let Some(knockback) = self.fire_knockback_events(strength, target - velocity, attacker)
+        let vanilla_knockback = target - velocity;
+        let Some(knockback) = self.fire_knockback_events(strength, vanilla_knockback, attacker)
         else {
             return;
         };
+        // Adding the difference back would round
+        if knockback != vanilla_knockback {
+            target = velocity + knockback;
+        }
         self.velocity_dirty.store(true, Ordering::SeqCst);
-        self.velocity.store(velocity + knockback);
+        self.velocity.store(target);
     }
 
     /// Fires `EntityKnockbackEvent`, then `EntityKnockbackByEntityEvent` with an attacker
@@ -3622,12 +3631,6 @@ impl Entity {
             }
         }
 
-        let lava_speed = lava_push_speed(world.dimension.fast_lava);
-
-        self.push_by_fluid(WATER_PUSH_SPEED, fluid_push[0], fluid_n[0]);
-
-        self.push_by_fluid(lava_speed, fluid_push[1], fluid_n[1]);
-
         let water_height = fluid_height[0];
 
         let in_water = in_fluid[0];
@@ -3651,30 +3654,42 @@ impl Entity {
 
         self.touching_lava.store(in_lava, Ordering::SeqCst);
 
+        if is_pushed {
+            let lava_speed = lava_push_speed(world.dimension.fast_lava);
+            self.apply_currents(
+                self.current_impulse(WATER_PUSH_SPEED, fluid_push[0], fluid_n[0])
+                    + self.current_impulse(lava_speed, fluid_push[1], fluid_n[1]),
+            );
+        }
+
         in_water || in_lava
     }
 
-    fn push_by_fluid(&self, speed: f64, mut push: Vector3<f64>, n: usize) {
-        if push.length_squared() != 0.0 {
-            if n > 0 {
-                push = push * (1.0 / (n as f64));
-            }
-
-            if self.entity_type != &EntityType::PLAYER {
-                push = push.normalize();
-            }
-
-            push = push * speed;
-
-            let velo = self.velocity.load();
-
-            if velo.x.abs() < 0.003 && velo.z.abs() < 0.003 && velo.length_squared() < 0.000_020_25
-            {
-                push = push.normalize() * 0.0045;
-            }
-
-            self.velocity.store(velo + push);
+    /// Vanilla `CurrentAccumulator.getImpulse`.
+    fn current_impulse(&self, speed: f64, current: Vector3<f64>, count: usize) -> Vector3<f64> {
+        if count == 0 || current.length_squared() < f64::from(EPSILON) {
+            return Vector3::default();
         }
+        let direction = if self.entity_type == &EntityType::PLAYER {
+            current * (1.0 / count as f64)
+        } else {
+            current.normalize()
+        };
+        direction * speed
+    }
+
+    /// Vanilla `EntityFluidInteraction.applyCurrentsTo`: a weak current still moves an entity
+    /// that stands still.
+    fn apply_currents(&self, mut impulse: Vector3<f64>) {
+        let velocity = self.velocity.load();
+        let length = impulse.length();
+        if (velocity + impulse).horizontal_length_squared() < 9.0e-6
+            && length > f64::from(EPSILON)
+            && length < MIN_CURRENT_IMPULSE
+        {
+            impulse = impulse.normalize() * MIN_CURRENT_IMPULSE;
+        }
+        self.velocity.store(velocity + impulse);
     }
 
     /// Vanilla `getOnPos(float)`: the supporting block, moved down to `offset` below the feet
@@ -3725,7 +3740,7 @@ impl Entity {
 
     // Entity.updateVelocity in yarn
 
-    pub fn update_velocity_from_input(&self, movement_input: Vector3<f64>, speed: f64) {
+    pub fn update_velocity_from_input(&self, movement_input: Vector3<f64>, speed: f32) {
         let final_input = self.movement_input_to_velocity(movement_input, speed);
 
         self.velocity.store(self.velocity.load() + final_input);
@@ -3733,8 +3748,9 @@ impl Entity {
 
     // Entity.movementInputToVelocity in yarn
 
-    fn movement_input_to_velocity(&self, movement_input: Vector3<f64>, speed: f64) -> Vector3<f64> {
-        let yaw = f64::from(self.yaw.load()).to_radians();
+    fn movement_input_to_velocity(&self, movement_input: Vector3<f64>, speed: f32) -> Vector3<f64> {
+        let speed = f64::from(speed);
+        let yaw = self.yaw.load().to_radians();
 
         let dist = movement_input.length_squared();
 
@@ -3748,14 +3764,14 @@ impl Entity {
             movement_input * speed
         };
 
-        let sin = yaw.sin();
+        let sin = f64::from(sin(yaw));
 
-        let cos = yaw.cos();
+        let cos = f64::from(cos(yaw));
 
         Vector3::new(
-            input.x.mul_add(cos, -(input.z * sin)),
+            input.x * cos - input.z * sin,
             input.y,
-            input.z.mul_add(cos, input.x * sin),
+            input.z * cos + input.x * sin,
         )
     }
 
@@ -3853,14 +3869,18 @@ impl Entity {
 
         let final_move = self.adjust_movement_for_collisions(motion, caller);
 
-        self.record_movement(final_move, motion);
-        if !is_player {
-            self.move_pos(final_move);
+        // A collision that leaves next to nothing of the motion keeps the entity where it is.
+        let final_length = final_move.length_squared();
+        if final_length > 1.0e-7 || motion.length_squared() - final_length < 1.0e-7 {
+            self.record_movement(final_move, motion);
+            if !is_player {
+                self.move_pos(final_move);
+            }
         }
 
-        // Vanilla `Mth.equal`: sideways cuts under 1e-5 are not a collision.
-        let x_collision = (motion.x - final_move.x).abs() >= 1.0e-5;
-        let z_collision = (motion.z - final_move.z).abs() >= 1.0e-5;
+        // Vanilla `Mth.equal`: tiny sideways cuts are not a collision.
+        let x_collision = (motion.x - final_move.x).abs() >= f64::from(EPSILON);
+        let z_collision = (motion.z - final_move.z).abs() >= f64::from(EPSILON);
         let moved_vertically = motion.y.abs() > 0.0;
         let vertical_collision = motion.y != final_move.y;
 
@@ -4074,7 +4094,7 @@ impl Entity {
             .min(1.0);
         self.crystal_sound_intensity.store(intensity);
         let pitch = 0.5 + intensity * self.random.next_f32() * 1.2;
-        let volume = intensity.mul_add(1.2, 0.1);
+        let volume = 0.1 + intensity * 1.2;
         caller.play_entity_sound(Sound::BlockAmethystBlockChime, volume, pitch);
         self.last_crystal_sound_play_tick
             .store(tick_count, Ordering::Relaxed);
@@ -4904,7 +4924,7 @@ impl Entity {
 
     #[must_use]
     pub fn get_y(&self, height_fraction: f64) -> f64 {
-        f64::from(self.entity_dimension.load().height).mul_add(height_fraction, self.pos.load().y)
+        self.pos.load().y + f64::from(self.entity_dimension.load().height) * height_fraction
     }
 
     #[must_use]
@@ -4939,30 +4959,9 @@ impl Entity {
         Self::rotation_segment(self.yaw.load() + 180.0)
     }
 
+    /// Vanilla `BlockPlaceContext.getNearestLookingDirection`.
     pub fn get_facing(&self) -> Facing {
-        let pitch = self.pitch.load().to_radians();
-        let yaw = -self.yaw.load().to_radians();
-
-        let (sin_p, cos_p) = pitch.sin_cos();
-        let (sin_y, cos_y) = yaw.sin_cos();
-
-        let x = sin_y * cos_p;
-        let y = -sin_p;
-        let z = cos_y * cos_p;
-
-        let ax = x.abs();
-        let ay = y.abs();
-        let az = z.abs();
-
-        if ax > ay && ax > az {
-            if x > 0.0 { Facing::East } else { Facing::West }
-        } else if ay > ax && ay > az {
-            if y > 0.0 { Facing::Up } else { Facing::Down }
-        } else if z > 0.0 {
-            Facing::South
-        } else {
-            Facing::North
-        }
+        self.get_entity_facing_order()[0]
     }
 
     pub fn get_entity_facing_order(&self) -> [Facing; 6] {
@@ -8183,14 +8182,72 @@ mod dimension_tests {
 }
 
 #[cfg(test)]
-mod velocity_sync_tests {
+mod velocity_tests {
+    use puffkin_data::Block;
     use puffkin_data::entity::EntityType;
+    use puffkin_util::math::position::BlockPos;
+    use puffkin_util::math::vector2::Vector2;
     use puffkin_util::math::vector3::Vector3;
+    use puffkin_world::chunk::ChunkData;
 
-    use super::Entity;
+    use super::{Entity, LAVA_PUSH_SPEED, WATER_PUSH_SPEED};
     use crate::test_support::world;
+    use crate::world::BlockFlags;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// Vanilla `Entity.move` skips a tiny step when a collision stopped most of the motion.
+    #[tokio::test]
+    async fn a_falling_entity_stops_just_above_the_floor() -> TestResult {
+        const HEIGHT: f64 = 64.0002;
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        world.set_block_state(
+            &BlockPos::new(0, 63, 0),
+            Block::STONE.default_state.id,
+            BlockFlags::SKIP_BLOCK_ADDED_CALLBACK | BlockFlags::UPDATE_KNOWN_SHAPE,
+        );
+        let tnt = Entity::new(
+            world.clone(),
+            Vector3::new(0.5, HEIGHT, 0.5),
+            &EntityType::TNT,
+        );
+        tnt.move_entity(&tnt, Vector3::new(0.0, -0.04, 0.0));
+        let blocked = tnt.pos.load().y;
+        tnt.move_entity(&tnt, Vector3::new(0.0, -0.0001, 0.0));
+        let free = tnt.pos.load().y;
+        world.level.shutdown().await;
+        assert_eq!(blocked, HEIGHT);
+        assert_eq!(free, HEIGHT - 0.0001);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn only_weak_currents_are_raised_to_the_minimum() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let item = Entity::new(world.clone(), Vector3::default(), &EntityType::ITEM);
+        let flow = Vector3::new(0.5, 0.0, 0.0);
+
+        let push = |velocity: f64, scale: f64| {
+            item.velocity.store(Vector3::new(velocity, 0.0, 0.0));
+            item.apply_currents(item.current_impulse(scale, flow, 1));
+            item.velocity.load().x
+        };
+        let water = push(0.0, WATER_PUSH_SPEED);
+        let lava = push(0.0, LAVA_PUSH_SPEED);
+        let moving = push(0.1, LAVA_PUSH_SPEED);
+        world.level.shutdown().await;
+
+        assert_eq!(water, 0.014);
+        assert_eq!(lava, 0.004_500_000_000_000_000_5);
+        assert_eq!(moving, 0.1 + 0.002_333_333_333_333_333_5);
+        Ok(())
+    }
 
     #[tokio::test]
     async fn player_motion_cutoff_and_send_filter_match_vanilla() -> TestResult {

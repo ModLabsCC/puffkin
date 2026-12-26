@@ -249,7 +249,8 @@ async fn end_portal_return_uses_a_safe_bed_exit_and_faces_the_bed() -> TestResul
             .await
             .ok_or("missing return destination")?;
     assert_eq!(exit.position, Vector3::new(9.5, 64.0, 8.5));
-    assert_eq!(exit.yaw, Some(90.0));
+    // Vanilla's rounding of a quarter turn
+    assert_eq!(exit.yaw, Some(89.999_99));
     assert!(!exit.missing_respawn_block);
     Ok(())
 }
@@ -280,7 +281,7 @@ async fn end_portal_return_preserves_anchor_charge_until_death() -> TestResult<(
             .await
             .ok_or("missing anchor exit")?;
         assert_eq!(exit.position, Vector3::new(8.5, 64.0, 7.5));
-        assert_eq!(exit.yaw, 0.0);
+        assert_eq!(exit.yaw, -4.941_56e-6);
         let state = Anchor::from_state_id(world.get_block_state_id(&anchor));
         assert_eq!(state.charges, u8::from(!consume));
     }

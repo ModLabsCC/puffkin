@@ -15,7 +15,7 @@ use puffkin_data::sound::Sound;
 use puffkin_data::{Block, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::{rot_lerp, signum};
+use puffkin_util::math::{RAD_TO_DEG, length_2d, rot_lerp, signum};
 use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockFlags;
 
@@ -647,10 +647,9 @@ impl PounceGoal {
             1.0
         };
         let biased_y = movement.y * upwards_bias;
-        let len = direction.hypot(biased_y);
+        let len = length_2d(direction, biased_y);
         if len > f64::from(1.0e-5f32) {
-            let rotation = signum(-biased_y) * (direction / len).acos() * f64::from(180.0f32)
-                / f64::from(std::f32::consts::PI);
+            let rotation = signum(-biased_y) * (direction / len).acos() * f64::from(RAD_TO_DEG);
             entity.set_pitch(rotation as f32);
         }
     }

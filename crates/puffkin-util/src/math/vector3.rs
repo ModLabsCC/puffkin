@@ -3,7 +3,7 @@ use std::ops::{Add, AddAssign, Div, Mul, Sub};
 
 use super::position::BlockPos;
 use super::vector2::Vector2;
-use crate::math::vector_codec_impl;
+use crate::math::{EPSILON, cos, pitch_towards, sin, vector_codec_impl, wrap_degrees, yaw_towards};
 use num_traits::{Float, Num};
 use puffkin_codecs::codec::list::validate_fixed_size;
 use puffkin_codecs::{DataResult, Decode, DynamicOps, Encode, FlatTryFrom};
@@ -112,17 +112,51 @@ impl<T> Vector3<T> {
 }
 
 impl Vector3<f64> {
+    /// Vanilla `Entity.calculateViewVector`: the direction of a pitch and yaw in degrees.
     #[must_use]
-    pub fn from_yaw_pitch(yaw: f32, pitch: f32) -> Self {
-        let yaw_rad = f64::from(yaw).to_radians();
-        let pitch_rad = f64::from(pitch).to_radians();
+    pub fn rotation_vector(pitch: f32, yaw: f32) -> Self {
+        let x_rot = pitch.to_radians();
+        let y_rot = -yaw.to_radians();
+        let x_cos = cos(x_rot);
+        Self::new(
+            f64::from(sin(y_rot) * x_cos),
+            f64::from(-sin(x_rot)),
+            f64::from(cos(y_rot) * x_cos),
+        )
+    }
 
-        let cos_pitch = pitch_rad.cos();
-        let sin_pitch = pitch_rad.sin();
-        let cos_yaw = yaw_rad.cos();
-        let sin_yaw = yaw_rad.sin();
+    /// Vanilla `Vec3.directionFromRotation`, also behind `Entity.getForward`. Rounds differently
+    /// from [`Self::rotation_vector`].
+    #[must_use]
+    pub fn direction_from_rotation(pitch: f32, yaw: f32) -> Self {
+        let x_rot = -pitch.to_radians();
+        let y_rot = -yaw.to_radians() - std::f32::consts::PI;
+        let x_cos = -cos(x_rot);
+        Self::new(
+            f64::from(sin(y_rot) * x_cos),
+            f64::from(sin(x_rot)),
+            f64::from(cos(y_rot) * x_cos),
+        )
+    }
 
-        Self::new(-cos_pitch * sin_yaw, -sin_pitch, cos_pitch * cos_yaw)
+    /// The yaw and pitch that look along this vector, as in vanilla's `Entity.lookAt`.
+    #[must_use]
+    pub fn look_rotation(&self) -> (f32, f32) {
+        (
+            wrap_degrees(yaw_towards(self.x, self.z)),
+            wrap_degrees(pitch_towards(self.y, self.horizontal_length())),
+        )
+    }
+
+    /// Vanilla `Vec3.normalize`: vectors shorter than `Mth.EPSILON` become zero.
+    #[must_use]
+    pub fn normalize(&self) -> Self {
+        let length = self.length();
+        if length.is_finite() && length >= f64::from(EPSILON) {
+            *self / length
+        } else {
+            Self::default()
+        }
     }
 
     /// Whether no component is NaN or infinite.
@@ -438,54 +472,6 @@ impl<T: Math + Copy + Float> Vector3<T> {
     #[inline]
     pub fn horizontal_length(&self) -> T {
         self.horizontal_length_squared().sqrt()
-    }
-
-    /// Returns a normalized version of this vector, or the zero vector when
-    /// normalization is not possible.
-    ///
-    /// The resulting vector will have the same direction but a length of 1.
-    ///
-    /// # Returns
-    /// A new unit vector pointing in the same direction.
-    #[inline]
-    #[must_use]
-    pub fn normalize(&self) -> Self {
-        let length_recip = self.length().recip();
-
-        if length_recip.is_finite() && length_recip > T::zero() {
-            Self {
-                x: self.x * length_recip,
-                y: self.y * length_recip,
-                z: self.z * length_recip,
-            }
-        } else {
-            Self {
-                x: T::zero(),
-                y: T::zero(),
-                z: T::zero(),
-            }
-        }
-    }
-
-    /// Creates a direction vector from pitch and yaw angles.
-    ///
-    /// # Arguments
-    /// - `pitch` – The pitch angle in degrees (up/down).
-    /// - `yaw` – The yaw angle in degrees (left/right).
-    ///
-    /// # Returns
-    /// A unit vector representing the direction.
-    #[inline]
-    pub fn rotation_vector(pitch: T, yaw: T) -> Self {
-        let h = pitch.to_radians();
-        let i = (-yaw).to_radians();
-
-        let l = h.cos();
-        Self {
-            x: i.sin() * l,
-            y: -h.sin(),
-            z: i.cos() * l,
-        }
     }
 }
 

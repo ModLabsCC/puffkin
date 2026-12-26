@@ -12,7 +12,7 @@ use puffkin_data::{
     tag::{self, Taggable},
 };
 use puffkin_protocol::bedrock::server::ActorEventID;
-use puffkin_util::math::{position::BlockPos, vector3::Vector3, wrap_degrees};
+use puffkin_util::math::{RAD_TO_DEG, position::BlockPos, vector3::Vector3, wrap_degrees};
 use puffkin_world::generation::generator::structure_finder::find_nearest_structure_start_in_sets;
 
 use super::DolphinEntity;
@@ -478,8 +478,7 @@ impl Goal for DolphinJumpGoal {
             entity.set_pitch(pitch + 0.2 * wrap_degrees(-pitch));
         } else if movement.length() > f64::from(1.0E-5f32) {
             entity.set_pitch(
-                ((-movement.y).atan2(movement.horizontal_length()) * f64::from(180.0f32)
-                    / f64::from(std::f32::consts::PI)) as f32,
+                ((-movement.y).atan2(movement.horizontal_length()) * f64::from(RAD_TO_DEG)) as f32,
             );
         }
     }
@@ -734,7 +733,7 @@ impl Goal for FollowPlayerRiddenEntityGoal {
         };
         living
             .entity
-            .update_velocity_from_input(living.movement_input.load(), f64::from(speed));
+            .update_velocity_from_input(living.movement_input.load(), speed);
         living
             .entity
             .move_entity(mob, living.entity.velocity.load());

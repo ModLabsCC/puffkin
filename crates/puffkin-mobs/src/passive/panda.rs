@@ -69,13 +69,6 @@ const PANDA_FLEES: &[Flee] = &[
         .matching(not_spectator),
 ];
 
-/// Vanilla `Mob.rotlerp`: moves `from` towards `to` by at most `max` degrees and leaves the
-/// result signed. `MoveControl::rotlerp` wraps into 0 to 360 instead, which would turn a pitch
-/// of -45 into 315 and `set_pitch` would clamp that to +90.
-fn rotlerp(from: f32, to: f32, max: f32) -> f32 {
-    from + puffkin_util::math::wrap_degrees(to - from).clamp(-max, max)
-}
-
 pub const FLAG_SNEEZE: u8 = 2;
 pub const FLAG_ROLL: u8 = 4;
 pub const FLAG_SIT: u8 = 8;
@@ -361,28 +354,6 @@ impl PandaEntity {
 
     pub fn set_sitting(&self, val: bool) {
         self.set_flag(FLAG_SIT, val);
-    }
-
-    /// Vanilla `Mob.lookAt(entity, yMax, xMax)`: unlike the look control it turns the body at once.
-    fn turn_towards(&self, target: &Arc<dyn EntityBase>, max_yaw: f32, max_pitch: f32) {
-        let entity = self.get_entity();
-        let pos = entity.pos.load();
-        let target_entity = target.get_entity();
-        let target_pos = target_entity.pos.load();
-        let xd = target_pos.x - pos.x;
-        let zd = target_pos.z - pos.z;
-        let yd = if target.get_living_entity().is_some() {
-            target_entity.get_eye_y() - entity.get_eye_y()
-        } else {
-            let bounding_box = target_entity.bounding_box.load();
-            f64::midpoint(bounding_box.min.y, bounding_box.max.y) - entity.get_eye_y()
-        };
-        let y_rot_d = (zd.atan2(xd).to_degrees() as f32) - 90.0;
-        let x_rot_d = -(yd.atan2(xd.hypot(zd)).to_degrees() as f32);
-        entity.set_pitch(rotlerp(entity.pitch.load(), x_rot_d, max_pitch));
-        entity
-            .yaw
-            .store(rotlerp(entity.yaw.load(), y_rot_d, max_yaw));
     }
 
     #[must_use]
@@ -801,7 +772,11 @@ impl Mob for PandaEntity {
         let unhappy_counter = self.get_unhappy_counter();
         if unhappy_counter > 0 {
             if let Some(target) = &target {
-                self.turn_towards(target, UNHAPPY_LOOK_ANGLE, UNHAPPY_LOOK_ANGLE);
+                self.mob_entity.look_at_entity(
+                    target.as_ref(),
+                    UNHAPPY_LOOK_ANGLE,
+                    UNHAPPY_LOOK_ANGLE,
+                );
             }
             if UNHAPPY_SOUND_TICKS.contains(&unhappy_counter) {
                 self.play_entity_sound(Sound::EntityPandaCantBreed, 1.0, 1.0);

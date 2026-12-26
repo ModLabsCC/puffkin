@@ -4,6 +4,7 @@ use std::sync::{
 };
 
 use crossbeam::atomic::AtomicCell;
+use puffkin_core::entity::living::LivingEntity;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::EquipmentSlot;
@@ -200,15 +201,16 @@ impl Mob for DolphinEntity {
             * living
                 .get_attribute_value(&Attributes::MOVEMENT_SPEED)
                 .abs()) as f32;
-        let control_speed = f64::from((speed * OUTSIDE_WATER_SPEED_MODIFIER).abs())
-            .max(f64::from(living.get_speed().abs()));
-        let travel_acceleration =
-            puffkin_core::entity::living::LivingEntity::friction_influenced_speed(
-                control_speed,
-                puffkin_core::entity::living::LivingEntity::FRICTION_SPEED_THRESHOLD.next_up(),
-            )
-            .max(control_speed)
-            .max(puffkin_core::entity::living::LivingEntity::DEFAULT_OFF_GROUND_SPEED);
+        let control_speed = (speed * OUTSIDE_WATER_SPEED_MODIFIER)
+            .abs()
+            .max(living.get_speed().abs());
+        // The lowest friction that still changes the speed.
+        let least_friction = LivingEntity::FRICTION_SPEED_THRESHOLD as f32;
+        let travel_acceleration = f64::from(
+            LivingEntity::friction_influenced_speed(control_speed, least_friction)
+                .max(control_speed)
+                .max(LivingEntity::DEFAULT_OFF_GROUND_SPEED),
+        );
         let max_velocity = velocity
             + goals::JUMP_HORIZONTAL_SPEED.hypot(goals::JUMP_VERTICAL_SPEED)
             + f64::from(BreathAirGoal::MOVEMENT_SPEED)
@@ -378,10 +380,7 @@ impl Mob for DolphinEntity {
     fn travel_in_water(&self, caller: &dyn EntityBase, _gravity: f64, _falling: bool) {
         let living = &self.mob_entity.living_entity;
         let entity = &living.entity;
-        entity.update_velocity_from_input(
-            living.movement_input.load(),
-            f64::from(living.get_speed()),
-        );
+        entity.update_velocity_from_input(living.movement_input.load(), living.get_speed());
         living.make_move(caller);
         let mut velocity = entity.velocity.load() * 0.9;
         if self.mob_entity.get_target().is_none() {

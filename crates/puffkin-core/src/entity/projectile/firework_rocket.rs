@@ -210,7 +210,7 @@ impl FireworkRocketEntity {
         let mut offset = Vector3::default();
         if shooter_entity.is_fall_flying() {
             if !self.is_boost_cancelled(world) {
-                let look = shooter_entity.rotation().to_f64();
+                let look = shooter_entity.rotation();
                 // Boost from the client motion, the server doesn't simulate player flight
                 let movement = shooter_entity.known_movement();
                 let boosted = movement + (look * 0.1 + (look * 1.5 - movement) * 0.5);

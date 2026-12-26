@@ -371,11 +371,7 @@ impl BoatEntity {
     /// Vanilla `floatBoat`: gravity, friction and buoyancy for the current status.
     fn float_boat(&self) {
         let entity = &self.vehicle.entity;
-        let gravity = if entity.has_no_gravity() {
-            0.0
-        } else {
-            self.get_gravity()
-        };
+        let gravity = self.get_gravity();
         let status = self.status.load();
         if self.old_status.load() == Some(BoatStatus::InAir)
             && status != Some(BoatStatus::InAir)
@@ -439,7 +435,7 @@ impl BoatEntity {
             velocity.z * inv_friction,
         );
         if buoyancy > 0.0 {
-            velocity.y = buoyancy.mul_add(self.get_gravity() / 0.65, velocity.y) * 0.75;
+            velocity.y = (velocity.y + buoyancy * (self.get_default_gravity() / 0.65)) * 0.75;
         }
         entity.velocity.store(velocity);
     }
@@ -470,7 +466,7 @@ impl EntityBase for BoatEntity {
         }
     }
 
-    fn get_gravity(&self) -> f64 {
+    fn get_default_gravity(&self) -> f64 {
         super::DEFAULT_GRAVITY
     }
 

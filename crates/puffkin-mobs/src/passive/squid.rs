@@ -9,7 +9,7 @@ use puffkin_data::{
     tag::{self, Taggable},
 };
 use puffkin_protocol::bedrock::server::ActorEventID;
-use puffkin_util::math::{cos, sin, vector3::Vector3};
+use puffkin_util::math::{atan2_degrees_f32, cos, sin, vector3::Vector3};
 
 use super::ageable_water_creature::AgeableWaterCreature;
 use puffkin_core::entity::{
@@ -120,15 +120,13 @@ pub trait Squid: AgeableWaterCreature {
             }
             let movement = entity.velocity.load();
             let body_yaw = entity.body_yaw.load();
-            let yaw =
-                body_yaw + (-(movement.x.atan2(movement.z) as f32).to_degrees() - body_yaw) * 0.1;
+            let yaw = body_yaw + (-atan2_degrees_f32(movement.x, movement.z) - body_yaw) * 0.1;
             entity.body_yaw.store(yaw);
             entity.yaw.store(yaw);
             let x_body_rot = data.x_body_rot.load();
             data.x_body_rot.store(
                 x_body_rot
-                    + (-(movement.x.hypot(movement.z).atan2(movement.y) as f32).to_degrees()
-                        - x_body_rot)
+                    + (-atan2_degrees_f32(movement.horizontal_length(), movement.y) - x_body_rot)
                         * 0.1,
             );
         } else {
@@ -144,7 +142,9 @@ pub trait Squid: AgeableWaterCreature {
                 living.get_attribute_value(&puffkin_data::attributes::Attributes::AIR_DRAG_MODIFIER)
                     as f32,
             );
-            entity.velocity.store(Vector3::new(0.0, yd * drag, 0.0));
+            entity
+                .velocity
+                .store(Vector3::new(0.0, yd * f64::from(drag), 0.0));
             let x_body_rot = data.x_body_rot.load();
             data.x_body_rot
                 .store(x_body_rot + (-90.0 - x_body_rot) * 0.02);

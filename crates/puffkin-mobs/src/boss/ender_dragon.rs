@@ -25,7 +25,8 @@ use puffkin_data::{
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::{
-    atan2, boundingbox::BoundingBox, cos, position::BlockPos, sin, vector3::Vector3, wrap_degrees,
+    atan2_degrees_f32, boundingbox::BoundingBox, cos, position::BlockPos, sin, vector3::Vector3,
+    wrap_degrees,
 };
 use puffkin_world::world::BlockFlags;
 use std::sync::{
@@ -140,8 +141,8 @@ impl EnderDragonEntity {
             Vector3::new(f64::from(sin(angle)), velocity.y, -f64::from(cos(angle))).normalize();
         let dot = ((dir.dot(&delta.normalize()) as f32 + 0.5) / 1.5).max(0.0);
         if delta.x.abs() > f64::from(1e-5f32) || delta.z.abs() > f64::from(1e-5f32) {
-            let diff = wrap_degrees(180.0 - (atan2(delta.x, delta.z) as f32).to_degrees() - yaw)
-                .clamp(-50.0, 50.0);
+            let diff =
+                wrap_degrees(180.0 - atan2_degrees_f32(delta.x, delta.z) - yaw).clamp(-50.0, 50.0);
             let mut accel = self
                 .yaw_rot_accel
                 .lock()

@@ -5,6 +5,7 @@ use puffkin_core::entity::ai::goal::{Controls, Goal};
 use puffkin_core::entity::ai::pathfinder::NavigatorGoal;
 use puffkin_core::entity::living::LivingEntity;
 use puffkin_core::entity::mob::{Mob, RangedAttackMob};
+use puffkin_util::math::lerp;
 
 #[derive(Clone, Copy)]
 pub enum AttackInterval {
@@ -214,7 +215,7 @@ impl Goal for RangedAttackGoal {
             let ratio = target_dist_sq.sqrt() / f64::from(self.attack_radius);
             let min = f64::from(self.attack_interval_min.get(mob));
             let max = f64::from(self.attack_interval_max.get(mob));
-            self.attack_time = ratio.mul_add(max - min, min).floor() as i32;
+            self.attack_time = lerp(ratio, min, max).floor() as i32;
         }
     }
 }

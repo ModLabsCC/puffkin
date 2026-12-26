@@ -21,7 +21,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::{
     Difficulty,
-    math::{position::BlockPos, vector3::Vector3},
+    math::{atan2_degrees_f32, cos, position::BlockPos, sin, vector3::Vector3},
     text::TextComponent,
 };
 use puffkin_world::world::BlockFlags;
@@ -204,16 +204,15 @@ impl WitherEntity {
     fn head_position(&self, head: usize) -> Vector3<f64> {
         let entity = self.get_entity();
         let pos = entity.pos.load();
-        let scale = f64::from(entity.scale.load());
+        let scale = entity.scale.load();
         if head == 0 {
-            return Vector3::new(pos.x, pos.y + 3.0 * scale, pos.z);
+            return pos.add_raw(0.0, f64::from(3.0 * scale), 0.0);
         }
         let angle = (entity.body_yaw.load() + 180.0 * (head - 1) as f32).to_radians();
-        let (sin, cos) = angle.sin_cos();
-        Vector3::new(
-            pos.x + f64::from(cos) * 1.3 * scale,
-            pos.y + 2.2 * scale,
-            pos.z + f64::from(sin) * 1.3 * scale,
+        pos.add_raw(
+            f64::from(cos(angle)) * 1.3 * f64::from(scale),
+            f64::from(2.2 * scale),
+            f64::from(sin(angle)) * 1.3 * f64::from(scale),
         )
     }
 
@@ -354,7 +353,7 @@ impl WitherEntity {
             let pos = entity.pos.load();
             if pos.y < target_pos.y || (!self.is_powered() && pos.y < target_pos.y + 5.0) {
                 movement.y = movement.y.max(0.0);
-                movement.y += 0.3 - movement.y * 0.6;
+                movement.y += 0.3 - movement.y * f64::from(0.6f32);
             }
             let delta = Vector3::new(target_pos.x - pos.x, 0.0, target_pos.z - pos.z);
             if delta.horizontal_length_squared() > 9.0 {
@@ -365,7 +364,7 @@ impl WitherEntity {
         }
         entity.velocity.store(movement);
         if movement.horizontal_length_squared() > 0.05 {
-            let yaw = (movement.z.atan2(movement.x).to_degrees() as f32) - 90.0;
+            let yaw = atan2_degrees_f32(movement.z, movement.x) - 90.0;
             entity.set_rotation(yaw, entity.pitch.load());
         }
     }

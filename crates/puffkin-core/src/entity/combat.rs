@@ -8,7 +8,7 @@ use puffkin_data::entity::EntityType;
 
 use crate::entity::EntityBase;
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
-use crate::entity::living::LivingEntity;
+use crate::entity::living::{DEFAULT_KNOCKBACK, LivingEntity};
 use crate::entity::mob::Mob;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::Taggable;
@@ -20,6 +20,7 @@ use puffkin_data::{
 };
 use puffkin_protocol::java::client::play::CEntityVelocity;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{cos, sin};
 use uuid::Uuid;
 
 use crate::{
@@ -213,8 +214,8 @@ pub fn handle_knockback(attacker: &Entity, victim: &dyn EntityBase, strength: f6
     // Resistance is checked in `apply_knockback`, so full resistance still fires the events
     if strength > 0.0 {
         let yaw = attacker.yaw.load();
-        let x = f64::from((yaw.to_radians()).sin());
-        let z = f64::from(-(yaw.to_radians()).cos());
+        let x = f64::from(sin(yaw.to_radians()));
+        let z = f64::from(-cos(yaw.to_radians()));
         let handled = victim.get_mob().is_some_and(|mob| {
             mob.mob_knockback(strength * 0.5, x, z, Some(attacker), damage, false)
         });
@@ -247,8 +248,8 @@ pub fn cause_extra_knockback(
         living.get_attribute_value(&Attributes::KNOCKBACK_RESISTANCE)
     });
     let yaw = attacker.yaw.load();
-    let x = f64::from(yaw.to_radians().sin());
-    let z = f64::from(-yaw.to_radians().cos());
+    let x = f64::from(sin(yaw.to_radians()));
+    let z = f64::from(-cos(yaw.to_radians()));
     let handled = victim
         .get_mob()
         .is_some_and(|mob| mob.mob_knockback(strength, x, z, Some(attacker), damage, false));
@@ -292,11 +293,9 @@ pub fn sync_hit_player_velocity(victim: &dyn EntityBase, old_movement: Vector3<f
 pub fn spawn_sweep_particle(attacker_entity: &Entity, world: &World) {
     let pos = attacker_entity.pos.load();
     let yaw = attacker_entity.yaw.load();
-    let d = -f64::from((yaw.to_radians()).sin());
-    let e = f64::from((yaw.to_radians()).cos());
-
-    let scale = 0.5;
-    let body_y = f64::from(attacker_entity.height()).mul_add(scale, pos.y);
+    let d = -f64::from(sin(yaw.to_radians()));
+    let e = f64::from(cos(yaw.to_radians()));
+    let body_y = attacker_entity.get_y(0.5);
 
     world.spawn_particle(
         Vector3::new(pos.x + d, body_y, pos.z + e),
@@ -307,7 +306,6 @@ pub fn spawn_sweep_particle(attacker_entity: &Entity, world: &World) {
     );
 }
 
-const SWEEP_KNOCKBACK: f64 = 0.4;
 const SWEEP_RANGE_SQUARED: f64 = 9.0;
 const SWEEP_INFLATION: (f64, f64, f64) = (1.0, 0.25, 1.0);
 
@@ -383,7 +381,7 @@ pub fn sweep_attack(
         let resistance = nearby_living.get_attribute_value(&Attributes::KNOCKBACK_RESISTANCE);
         let handled = nearby.get_mob().is_some_and(|mob| {
             mob.mob_knockback(
-                SWEEP_KNOCKBACK,
+                DEFAULT_KNOCKBACK,
                 knockback_x,
                 knockback_z,
                 Some(attacker_entity),
@@ -393,7 +391,7 @@ pub fn sweep_attack(
         });
         if !handled {
             nearby_entity.apply_knockback(
-                knockback_after_resistance(SWEEP_KNOCKBACK, resistance),
+                knockback_after_resistance(DEFAULT_KNOCKBACK, resistance),
                 knockback_x,
                 knockback_z,
                 Some(attacker_entity),

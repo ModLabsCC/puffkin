@@ -294,7 +294,7 @@ impl EntityBase for ShulkerBulletEntity {
             .store(nbt.get_numeric_double("TZD").unwrap_or(0.0));
     }
 
-    fn get_gravity(&self) -> f64 {
+    fn get_default_gravity(&self) -> f64 {
         GRAVITY
     }
 
@@ -446,8 +446,8 @@ impl EntityBase for ShulkerBulletEntity {
             vel.x += (tdx - vel.x) * 0.2;
             vel.y += (tdy - vel.y) * 0.2;
             vel.z += (tdz - vel.z) * 0.2;
-        } else if !entity.has_no_gravity.load(Ordering::Relaxed) {
-            vel.y -= GRAVITY;
+        } else {
+            vel.y -= self.get_gravity();
         }
         entity.velocity.store(vel);
 
