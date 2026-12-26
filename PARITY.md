@@ -2,7 +2,7 @@
 
 Where Puffkin matches Minecraft Java 26.4.1 and where it doesn't, how that is measured and what comes next. As of 2026-12-26.
 
-**48% of vanilla's gameplay code is known to match:** it ran in a scenario in which Puffkin did the same as vanilla in every tick. For 11% every scenario that runs it shows a difference, and 41% has no scenario yet or none we can run. For 100% parity the first number has to reach 100.
+**57% of vanilla's gameplay code is known to match:** it ran in a scenario in which Puffkin did the same as vanilla in every tick. For 7% every scenario that runs it shows a difference, and 36% has no scenario yet or none we can run. For 100% parity the first number has to reach 100.
 
 ## How it is measured
 
@@ -18,45 +18,43 @@ The numbers here use Soulshale's commit `7afe047eb17fe6fc0657e24a7785d0de122b76e
 
 | What has to match | Matches | Differs | Random | Not runnable |
 | :-- | --: | --: | --: | --: |
-| Gameplay: blocks, block entities, light, items, health, inventories and which entities exist | 618 | 313 | 3 | 9 |
-| Everything, also position, motion, head turns, targets and scheduled ticks | 335 | 594 | 5 | 9 |
+| Gameplay: blocks, block entities, light, items, health, inventories and which entities exist | 672 | 260 | 2 | 9 |
+| Everything, also position, motion, head turns, targets and scheduled ticks | 485 | 446 | 3 | 9 |
 
 "Differs" means that the difference is the same in all three runs. "Random" means that each run differs in another way.
 
-These runs are from before pull request 31. Since then three more match, on both levels: `block_saplings`, `block_bonemeal_features` and `block_place_rules`.
-
-In 49 scenarios the first wrong position is a player who was recorded without a client. Vanilla moves such a player by itself, and our server leaves the movement to the client on purpose. In 13 of them nothing else differs.
+These runs are from pull request 42. In 81 scenarios the first wrong position is a player who was recorded without a client. Vanilla moves such a player by itself, and our server leaves the movement to the client on purpose. In 13 of them nothing else differs.
 
 ## Vanilla's code by category
 
-This is the gameplay level. The report also has the strict one. The numbers are from before pull request 25, so they don't include the new areas and fixes of [world generation](#world-generation).
+This is the gameplay level. The report also has the strict one.
 
 | Category | Matches | Differs | Random | Not runnable | No scenario |
 | :-- | --: | --: | --: | --: | --: |
-| **All** | **48%** | **10%** | **0%** | **1%** | **40%** |
-| Loot | 25% | 17% | 0% | 0% | 59% |
-| World generation | 30% | 12% | 0% | 3% | 55% |
-| Data packs & registries | 31% | 7% | 0% | 0% | 61% |
-| Blocks | 35% | 12% | 0% | 0% | 53% |
-| Items | 36% | 12% | 0% | 0% | 51% |
-| Inventory & crafting | 39% | 25% | 0% | 0% | 36% |
-| Advancements & statistics | 40% | 9% | 0% | 0% | 51% |
-| Block entities | 45% | 19% | 4% | 0% | 32% |
-| Effects, enchantments & potions | 46% | 13% | 0% | 1% | 40% |
+| **All** | **57%** | **7%** | **0%** | **1%** | **35%** |
+| Loot | 25% | 16% | 0% | 0% | 59% |
+| Data packs & registries | 32% | 6% | 0% | 0% | 61% |
+| Items | 38% | 10% | 0% | 0% | 51% |
+| Inventory & crafting | 40% | 25% | 0% | 0% | 36% |
+| Advancements & statistics | 41% | 8% | 0% | 0% | 51% |
+| Blocks | 41% | 8% | 0% | 0% | 51% |
+| Effects, enchantments & potions | 47% | 12% | 0% | 1% | 40% |
 | Villager trading | 49% | 24% | 0% | 0% | 27% |
-| Redstone | 51% | 12% | 0% | 3% | 35% |
-| Commands | 52% | 12% | 0% | 0% | 35% |
-| Projectiles | 56% | 16% | 0% | 0% | 28% |
-| Mobs | 56% | 11% | 0% | 1% | 32% |
+| Block entities | 51% | 16% | 0% | 0% | 32% |
+| Commands | 54% | 10% | 0% | 0% | 35% |
 | Chunks, lighting & level loading | 57% | 3% | 0% | 3% | 36% |
 | Player | 58% | 4% | 0% | 0% | 38% |
-| World & level | 61% | 6% | 0% | 0% | 33% |
-| Vehicles | 69% | 6% | 0% | 0% | 25% |
-| Combat | 69% | 7% | 0% | 0% | 23% |
-| Entities | 70% | 7% | 0% | 0% | 22% |
-| Fluids | 70% | 5% | 0% | 0% | 25% |
-| Entity AI | 70% | 3% | 0% | 1% | 25% |
-| Scoreboard, teams & boss bars | 78% | 2% | 0% | 0% | 20% |
+| Mobs | 59% | 9% | 0% | 1% | 32% |
+| Redstone | 60% | 5% | 0% | 1% | 34% |
+| Projectiles | 61% | 12% | 0% | 0% | 28% |
+| World & level | 61% | 5% | 0% | 0% | 33% |
+| World generation | 68% | 1% | 0% | 3% | 29% |
+| Combat | 70% | 6% | 0% | 0% | 23% |
+| Fluids | 71% | 4% | 0% | 0% | 25% |
+| Entities | 71% | 7% | 0% | 0% | 22% |
+| Entity AI | 71% | 3% | 0% | 1% | 25% |
+| Vehicles | 73% | 3% | 0% | 0% | 25% |
+| Scoreboard, teams & boss bars | 79% | 1% | 0% | 0% | 20% |
 
 ## Fix these first
 
@@ -68,7 +66,6 @@ Each cause breaks several scenarios. The scenario numbers are the ones we can cl
 | Edge of loaded chunks | 10 | Vanilla loads two more rings around a chunk that ticks. We don't, so sand, water and redstone stop at the edge. |
 | Vibrations | 9 | Sculk sensors miss game events, like eating, drinking, splashes, chest minecarts and vehicles. |
 | Enchantments from data packs | 9 | We only know vanilla's own, so an item with another one cannot exist. |
-| Health of horses | 8 | The health of a new horse, donkey or llama is limited to its rolled maximum at once, vanilla does it in the next tick. |
 | Exit portals in the Nether | 7 | Whoever goes through ends up without the portal that vanilla builds there. |
 | Dimensions from data packs | 6 | We only load the three of vanilla. |
 | Sculk catalyst | 3 | It doesn't spread sculk. |
@@ -77,21 +74,21 @@ These Puffkin files are named most often as the likely place of a difference. La
 
 | Puffkin file | Named by scenarios |
 | :-- | --: |
-| `puffkin-core/src/entity/mod.rs` | 97 |
-| `puffkin-core/src/entity/mob/mod.rs` | 89 |
-| `puffkin-core/src/entity/living.rs` | 69 |
-| `puffkin-core/src/world/mod.rs` | 64 |
-| `puffkin-core/src/entity/player.rs` | 63 |
-| `puffkin-core/src/entity/ai/pathfinder/mod.rs` | 53 |
-| `puffkin-core/src/block/mod.rs` | 32 |
-| `puffkin-core/src/entity/passive/abstract_horse.rs` | 25 |
-| `puffkin-mobs/src/passive/pig.rs` | 25 |
-| `puffkin-core/src/world/explosion.rs` | 22 |
-| `puffkin-core/src/enchantment/helper.rs` | 21 |
-| `puffkin-mobs/src/mob/zombie/mod.rs` | 20 |
-| `puffkin-world/src/poi/mod.rs` | 20 |
+| `puffkin-core/src/entity/mod.rs` | 89 |
+| `puffkin-core/src/entity/player.rs` | 70 |
+| `puffkin-core/src/entity/mob/mod.rs` | 65 |
+| `puffkin-core/src/entity/living.rs` | 64 |
+| `puffkin-core/src/world/mod.rs` | 44 |
+| `puffkin-core/src/entity/ai/pathfinder/mod.rs` | 35 |
 | `puffkin-core/src/data/datapack/dynamic_registry_loader.rs` | 19 |
-| `puffkin-core/src/entity/experience_orb.rs` | 19 |
+| `puffkin-core/src/entity/combat.rs` | 18 |
+| `puffkin-core/src/world/portal/nether.rs` | 18 |
+| `puffkin-mobs/src/mob/zombie/mod.rs` | 17 |
+| `puffkin-world/src/poi/mod.rs` | 17 |
+| `puffkin-core/src/enchantment/helper.rs` | 16 |
+| `puffkin-command/src/argument_types/nbt_path.rs` | 14 |
+| `puffkin-core/src/entity/breath.rs` | 14 |
+| `puffkin-core/src/entity/passive/abstract_horse.rs` | 14 |
 
 ## World generation
 
@@ -173,11 +170,13 @@ The report has the first difference of every scenario. These are sorted by topic
 - **Lightning:** the `LIGHTNING_STRIKE` game event is missing, and the advancement triggers fire at the wrong time.
 - **Spawn protection** for breaking and placing blocks.
 - **Damage and explosions:** falling anvils, the tick in which creepers and TNT minecarts explode, the death effects Weaving and Oozing, `Infested` when a mob is hurt.
-- **Breaking blocks:** the `block_drops` game rule for a delayed break, attributes on an instant break, infested stone, turtle eggs, and experience that appears at the bottom of the block and not in its centre.
+- **Breaking blocks:** the `block_drops` game rule for a delayed break, attributes on an instant break, infested stone, and turtle eggs.
 - **Containers:** vanilla schedules a recheck every 5 ticks while a barrel, chest or ender chest is open.
 - **Players:** pushes and water currents, riptide movement, the position in bed, a bed at the world border.
 - **Items:** buckets at the world border, boats, a resting trident, projectiles hit by projectiles, `loot_set_components`.
 - **Experience orbs** never merge.
+- **New mobs** from blocks, spawners, buckets and eggs turn their head with the body. In vanilla only the body turns, and the head keeps its random direction.
+- **Pushing** counts twice between a mob in a ticking chunk and one just outside.
 - **Portals** move an entity in another tick than vanilla in some scenarios.
 - **Vehicles and leashes:** minecart pushes, dismounting a horse, leashes on fences.
 - **Blocks:** scaffolding and leaves distances, drops of double plants, furnace experience per recipe, comparators next to a container with unopened loot, a wire that loses its support.
@@ -187,7 +186,7 @@ The report has the first difference of every scenario. These are sorted by topic
 
 ## What is not measured yet
 
-- 40% of the gameplay code, because no scenario runs it.
+- 35% of the gameplay code, because no scenario runs it.
 - Scenarios on a saved world. Our runner cannot start 9 of them.
 - What a command answers, advancements and statistics, scoreboards, who sleeps, packets, AI goals and paths, and a player's velocity.
 
@@ -210,6 +209,7 @@ The report has the first difference of every scenario. These are sorted by topic
 | 32 | The last step of a chunk: fences connect, plants without support disappear and fluids start to flow |
 | 33 | Superflat worlds and worlds with a single biome |
 | 39 | The entities of new chunks, and the colors of cushions in structures |
+| 42 | Movement, directions and forces are calculated and rounded like in vanilla, health drops to a lower maximum in the same tick, `/execute` turns the right way |
 
 Pull request 19 follows vanilla's tick order: `ServerPlayer.tick` runs with the entities, then the block entities tick, entity changes are sent, and `ServerPlayer.doTick` comes last. Vanilla also moves its own copy of a player each tick and puts it back afterwards. That move decides whether the player stands on the ground, which mining speed, critical hits and magma blocks depend on.
 
