@@ -206,7 +206,9 @@ impl Bridge {
         if self.game.recipes_changed.swap(false, Ordering::Relaxed) {
             self.game.server.send_recipes();
         }
-        if self.host.take_commands_rebuild() || self.host.late_commands_pending() {
+        // Taking the late commands clears their mark. `register` finds them in the full list.
+        let late = self.host.late_command_trees().is_some();
+        if self.host.take_commands_rebuild() || late {
             commands::register(self);
         }
         events::register(self);
