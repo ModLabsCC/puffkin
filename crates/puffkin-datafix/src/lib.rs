@@ -7,14 +7,62 @@ use std::borrow::Cow;
 
 use puffkin_nbt::compound::NbtCompound;
 
+pub mod client;
 pub mod file_fixes;
 mod fixes;
+pub mod text;
 
 /// Lowest Minecraft world data version supported by this fixer chain (Minecraft 1.21.11).
 pub const MINIMUM_FIXABLE_DATA_VERSION: i32 = 4671;
 
 /// Current Minecraft world data version targeted by this server.
 pub const CURRENT_DATA_VERSION: i32 = puffkin_data::game_version::WORLD_VERSION;
+
+/// Banner patterns with their short names from before 1.20.5.
+/// Mirrors vanilla `BannerPatternFormatFix.PATTERN_ID_MAP`.
+pub const BANNER_PATTERNS: [(&str, &str); 41] = [
+    ("base", "b"),
+    ("square_bottom_left", "bl"),
+    ("square_bottom_right", "br"),
+    ("square_top_left", "tl"),
+    ("square_top_right", "tr"),
+    ("stripe_bottom", "bs"),
+    ("stripe_top", "ts"),
+    ("stripe_left", "ls"),
+    ("stripe_right", "rs"),
+    ("stripe_center", "cs"),
+    ("stripe_middle", "ms"),
+    ("stripe_downright", "drs"),
+    ("stripe_downleft", "dls"),
+    ("small_stripes", "ss"),
+    ("cross", "cr"),
+    ("straight_cross", "sc"),
+    ("triangle_bottom", "bt"),
+    ("triangle_top", "tt"),
+    ("triangles_bottom", "bts"),
+    ("triangles_top", "tts"),
+    ("diagonal_left", "ld"),
+    ("diagonal_up_right", "rd"),
+    ("diagonal_up_left", "lud"),
+    ("diagonal_right", "rud"),
+    ("circle", "mc"),
+    ("rhombus", "mr"),
+    ("half_vertical", "vh"),
+    ("half_horizontal", "hh"),
+    ("half_vertical_right", "vhr"),
+    ("half_horizontal_bottom", "hhb"),
+    ("border", "bo"),
+    ("curly_border", "cbo"),
+    ("gradient", "gra"),
+    ("gradient_up", "gru"),
+    ("bricks", "bri"),
+    ("globe", "glb"),
+    ("creeper", "cre"),
+    ("skull", "sku"),
+    ("flower", "flo"),
+    ("mojang", "moj"),
+    ("piglin", "pig"),
+];
 
 /// Schema categories matching vanilla `net.minecraft.util.datafix.DataFixTypes`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +71,7 @@ pub enum DataFixType {
     Chunk,
     EntityChunk,
     Player,
+    Entity,
     BlockEntity,
     ItemStack,
     DataComponents,

@@ -2,13 +2,35 @@
 
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 
-use crate::{DataFixType, FixContext, ensure_namespaced, fixes::util::visit_data_components};
+use crate::{
+    DataFixType, FixContext, ensure_namespaced,
+    fixes::util::{compound_mut, rename_component, visit_data_components},
+};
 
 const OLD_COMPONENT: &str = "minecraft:swing_animation";
 const NEW_COMPONENTS: [&str; 2] = ["minecraft:attack_animation", "minecraft:interact_animation"];
 
 pub fn apply(fix_type: DataFixType, nbt: &mut NbtCompound, _ctx: &FixContext<'_>) {
     visit_data_components(fix_type, nbt, &mut fix_components);
+}
+
+pub fn revert(fix_type: DataFixType, nbt: &mut NbtCompound, _ctx: &FixContext<'_>) {
+    let [attack, interact] = NEW_COMPONENTS;
+    visit_data_components(fix_type, nbt, &mut |components| {
+        rename_component(components, attack, OLD_COMPONENT);
+        components.child_tags.remove(interact);
+        components.child_tags.remove(&*format!("!{interact}"));
+        if let Some(tooltip) = compound_mut(components, "minecraft:tooltip_display")
+            && let Some(NbtTag::List(hidden)) = tooltip.child_tags.get_mut("hidden_components")
+        {
+            hidden.retain(|id| id.extract_string() != Some(interact));
+            for id in hidden {
+                if id.extract_string() == Some(attack) {
+                    *id = NbtTag::String(OLD_COMPONENT.into());
+                }
+            }
+        }
+    });
 }
 
 fn fix_components(components: &mut NbtCompound) {
