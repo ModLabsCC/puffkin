@@ -17,6 +17,7 @@ OriginalFilename = "puffkin.exe"
 LegalCopyright = "Copyright © 2026 Aleksander Medvedev"
 
 [dependencies]
+puffkin-auth.workspace = true
 puffkin-axiom.workspace = true
 puffkin-bukkit.workspace = true
 puffkin-content.workspace = true
@@ -38,6 +39,7 @@ clap.workspace = true
 colored.workspace = true
 zip.workspace = true
 rustls.workspace = true
+sentry.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tracing.workspace = true
 console-subscriber = { workspace = true, optional = true }

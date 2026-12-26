@@ -31,6 +31,8 @@ pub mod recipe;
 
 /// Resource pack configuration options.
 pub mod resource_pack;
+/// Crash report configuration options.
+pub mod sentry;
 
 pub use axiom::AxiomConfig;
 pub use chat::{AntiSpamConfig, ChatConfig};
@@ -46,6 +48,7 @@ pub use networking::packet_limiter::PacketLimiterConfig;
 pub use plugins::{PluginOverride, PluginsConfig};
 pub use profiler::ProfilerConfig;
 pub use pvp::PVPConfig;
+pub use sentry::SentryConfig;
 pub use server_links::ServerLinksConfig;
 
 /// Update checker configuration options.
@@ -271,6 +274,9 @@ pub struct AdvancedConfiguration {
     /// World editing with the Axiom mod.
     #[toml(default = Self::default().axiom)]
     pub axiom: AxiomConfig,
+    /// Crash reports sent to Sentry.
+    #[toml(default = Self::default().sentry)]
+    pub sentry: SentryConfig,
 }
 
 /// Basic configuration for core server settings.

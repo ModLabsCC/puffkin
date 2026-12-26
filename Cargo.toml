@@ -369,6 +369,13 @@ reqwest = { version = "0.13.5", default-features = false, features = [
     "rustls-no-provider",
     "json",
 ] }
+# No TLS feature, because the server passes in its own HTTP client.
+sentry = { version = "0.49.6", default-features = false, features = [
+    "backtrace",
+    "contexts",
+    "panic",
+    "reqwest",
+] }
 notify = { version = "9.0.0", default-features = false, features = [
     "macos_fsevent",
 ] }
