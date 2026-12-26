@@ -12,11 +12,10 @@ use puffkin_core::entity::{
     mob::{
         Mob, MobEntity,
         equipment::RegionalDifficulty,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     projectile::arrow::ArrowEntity,
 };
-use puffkin_core::world::World;
 
 pub struct StraySkeletonEntity {
     entity: Arc<SkeletonEntityBase>,
@@ -41,11 +40,11 @@ impl Mob for StraySkeletonEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        super::finalize_skeleton_spawn(self, world, group_data)
+        super::finalize_skeleton_spawn(self, level, group_data)
     }
 
     fn can_use_non_melee_weapon(&self, stack: &ItemStack) -> bool {

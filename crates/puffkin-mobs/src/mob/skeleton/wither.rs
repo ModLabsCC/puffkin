@@ -17,11 +17,10 @@ use puffkin_core::entity::{
     mob::{
         Mob, MobEntity,
         equipment::RegionalDifficulty,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     projectile::arrow::ArrowEntity,
 };
-use puffkin_core::world::World;
 
 const WITHER_SKELETON_HUNTS: &[Hunt] = &[Hunt::new(3, TargetMatch::PIGLIN_LIKE, true)];
 const LAVA_MALUS: f32 = 8.0;
@@ -83,11 +82,11 @@ impl Mob for WitherSkeletonEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let group_data = super::finalize_skeleton_spawn(self, world, group_data);
+        let group_data = super::finalize_skeleton_spawn(self, level, group_data);
         self.entity
             .mob_entity
             .living_entity

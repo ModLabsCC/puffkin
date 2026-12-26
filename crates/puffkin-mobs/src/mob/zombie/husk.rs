@@ -14,11 +14,10 @@ use puffkin_core::entity::{
     Entity, EntityBase,
     mob::{
         Mob, MobEntity,
-        spawn::{EntitySpawnReason, SpawnGroupData, finalize_spawn},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel, finalize_spawn},
     },
     r#type::from_type,
 };
-use puffkin_core::world::World;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::entity::EntityType;
 use puffkin_data::item::Item;
@@ -45,16 +44,16 @@ impl Mob for HuskEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let group_data = self
             .entity
-            .finalize_zombie_spawn(self, world, reason, group_data);
-        let random = world.random();
+            .finalize_zombie_spawn(self, level, reason, group_data);
+        let random = level.random();
         let difficulty_modifier =
-            RegionalDifficulty::at(world, self.get_entity().pos.load()).special_multiplier;
+            RegionalDifficulty::at(level.world(), self.get_entity().pos.load()).special_multiplier;
         if reason != EntitySpawnReason::Conversion {
             self.get_mob_entity().set_can_pick_up_loot(
                 random.next_f32() < MobEntity::MAX_PICKUP_LOOT_CHANCE * difficulty_modifier,
@@ -65,7 +64,7 @@ impl Mob for HuskEntity {
         let block_pos = entity.block_pos.load();
         if group_data.is_some()
             && reason == EntitySpawnReason::Natural
-            && world.is_space_empty(EntityType::CAMEL_HUSK.get_spawn_aabb(
+            && level.is_space_empty(EntityType::CAMEL_HUSK.get_spawn_aabb(
                 f64::from(block_pos.0.x) + 0.5,
                 f64::from(block_pos.0.y),
                 f64::from(block_pos.0.z) + 0.5,
@@ -76,11 +75,11 @@ impl Mob for HuskEntity {
                 &EquipmentSlot::MAIN_HAND,
                 ItemStack::new(1, &Item::IRON_SPEAR),
             );
-            let camel_husk = from_type(&EntityType::CAMEL_HUSK, pos, world, Uuid::new_v4());
-            finalize_spawn(&camel_husk, world, reason, None);
-            let parched = from_type(&EntityType::PARCHED, pos, world, Uuid::new_v4());
+            let camel_husk = from_type(&EntityType::CAMEL_HUSK, pos, level.world(), Uuid::new_v4());
+            finalize_spawn(&camel_husk, level, reason, None);
+            let parched = from_type(&EntityType::PARCHED, pos, level.world(), Uuid::new_v4());
             parched.get_entity().set_rotation(entity.yaw.load(), 0.0);
-            finalize_spawn(&parched, world, reason, None);
+            finalize_spawn(&parched, level, reason, None);
             if let Some(camel_mob) = camel_husk.get_mob() {
                 camel_mob.get_mob_entity().add_pending_rider(parched);
             }

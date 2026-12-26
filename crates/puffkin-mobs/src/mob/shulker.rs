@@ -6,9 +6,9 @@ use crossbeam::atomic::AtomicCell;
 use puffkin_core::entity::ai::control::{Control, LookControlTrait};
 use puffkin_core::entity::attributes::{Modifier, ModifierOperation};
 use puffkin_core::entity::custom_sound::CustomSound;
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
-use puffkin_core::world::{World, game_event::GameEventContext};
+use puffkin_core::world::game_event::GameEventContext;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::block_properties::Axis;
 use puffkin_data::damage::DamageType;
@@ -654,7 +654,7 @@ impl Mob for ShulkerEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
@@ -662,7 +662,7 @@ impl Mob for ShulkerEntity {
         entity.set_rotation(0.0, entity.pitch.load());
         entity.head_yaw.store(0.0);
         entity.body_yaw.store(0.0);
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn mob_init_data_tracker(&self) {
@@ -1019,7 +1019,7 @@ mod tests {
     use super::*;
     use crate::passive::cow::CowEntity;
     use crate::test_support::world;
-    use puffkin_core::world::BlockFlags;
+    use puffkin_core::world::{BlockFlags, World};
     use puffkin_util::math::vector2::Vector2;
     use puffkin_world::chunk::ChunkData;
 

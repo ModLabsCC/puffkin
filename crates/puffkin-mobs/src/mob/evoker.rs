@@ -26,7 +26,7 @@ use puffkin_core::entity::ai::brain::BrainState;
 use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::ai::target_predicate::TargetPredicate;
 use puffkin_core::entity::living::LivingEntity;
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::{
     Entity, EntityBase,
     ai::goal::{
@@ -43,7 +43,6 @@ use puffkin_core::entity::{
     },
     projectile::evoker_fangs::EvokerFangsEntity,
 };
-use puffkin_core::world::World;
 use puffkin_core::world::game_event::GameEventContext;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,13 +198,13 @@ impl Mob for EvokerEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.set_can_join_raid(true);
-        self.finalize_patrol_spawn(reason);
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_patrol_spawn(level, reason);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn get_ambient_sound(&self) -> Option<Sound> {

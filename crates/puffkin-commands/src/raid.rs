@@ -255,7 +255,7 @@ impl CommandExecutor for SpawnLeaderExecutor {
             raider.set_patrol_leader(true);
         }
         // Gives the patrol leader its banner.
-        finalize_spawn(&raider_entity, &world, EntitySpawnReason::Command, None);
+        finalize_spawn(&raider_entity, &*world, EntitySpawnReason::Command, None);
         world.spawn_entity(raider_entity);
         context
             .source

@@ -136,6 +136,7 @@ pub trait AgeableMob: Mob {
 
     fn finalize_ageable_spawn(
         &self,
+        level: &dyn crate::entity::mob::spawn::SpawnRuleLevel,
         group_data: Option<crate::entity::mob::spawn::SpawnGroupData>,
     ) -> Option<crate::entity::mob::spawn::SpawnGroupData> {
         use crate::entity::mob::spawn::SpawnGroupData;
@@ -152,13 +153,10 @@ pub trait AgeableMob: Mob {
                 self.default_baby_spawn_chance(),
             ),
         };
-        if should_spawn_baby
-            && group_size > 0
-            && self.get_entity().world.load().random().next_f32() <= baby_spawn_chance
-        {
+        if should_spawn_baby && group_size > 0 && level.random().next_f32() <= baby_spawn_chance {
             self.set_baby(true);
         }
-        self.get_mob_entity().finalize_spawn_base();
+        self.get_mob_entity().finalize_spawn_base(level);
         Some(SpawnGroupData::Ageable {
             group_size: group_size + 1,
             should_spawn_baby,

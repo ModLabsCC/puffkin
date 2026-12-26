@@ -1,3 +1,4 @@
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use puffkin_data::tag::Taggable;
 use std::sync::{Arc, Weak};
 
@@ -34,7 +35,6 @@ use puffkin_core::entity::{
     },
     projectile::arrow::ArrowEntity,
 };
-use puffkin_core::world::World;
 
 pub mod bogged;
 pub mod parched;
@@ -144,13 +144,14 @@ impl SkeletonEntityBase {
 /// Vanilla `AbstractSkeleton.finalizeSpawn`.
 pub fn finalize_skeleton_spawn<M: Mob + ?Sized>(
     mob: &M,
-    world: &Arc<World>,
+    level: &dyn SpawnRuleLevel,
     group_data: Option<SpawnGroupData>,
 ) -> Option<SpawnGroupData> {
-    let group_data = mob.default_finalize_spawn(world, group_data);
-    let random = world.random();
+    let group_data = mob.finalize_spawn_super(level, group_data);
+    let random = level.random();
     let mob_entity = mob.get_mob_entity();
-    let difficulty = RegionalDifficulty::at(world, mob_entity.living_entity.entity.pos.load());
+    let difficulty =
+        RegionalDifficulty::at(level.world(), mob_entity.living_entity.entity.pos.load());
     mob.populate_default_equipment_slots(random, &difficulty);
     mob.populate_default_equipment_enchantments(random, &difficulty);
     mob_entity.set_can_pick_up_loot(

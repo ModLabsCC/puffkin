@@ -3070,7 +3070,7 @@ pub trait Mob: EntityBase + Send + Sync {
 
     fn get_walk_target_value(&self, pos: &BlockPos) -> f32 {
         let world = self.get_entity().world.load();
-        self.get_walk_target_value_in(pos, world.as_ref())
+        self.get_walk_target_value_in(pos, &*world)
     }
 
     fn get_walk_target_value_in(&self, pos: &BlockPos, level: &dyn SpawnRuleLevel) -> f32 {
@@ -3197,38 +3197,27 @@ pub trait Mob: EntityBase + Send + Sync {
     }
 
     /// Vanilla `Mob.finalizeSpawn`, run before the mob enters the world on spawns that
-    /// vanilla finalizes. Overrides call `finalize_spawn_base` first. Riders queued with
-    /// `add_pending_rider` are added by the world together with the mob.
+    /// vanilla finalizes. Riders queued with `add_pending_rider` are added by the world together
+    /// with the mob.
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: crate::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<spawn::SpawnGroupData>,
     ) -> Option<spawn::SpawnGroupData> {
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_spawn_super(level, group_data)
     }
-
-    /// The part of `finalize_spawn` that reads the biome, for spawns made while the chunk is
-    /// still being generated and `World::get_biome` cannot see it.
-    fn finalize_spawn_in_biome(&self, _biome: &'static puffkin_data::chunk::Biome) {}
 
     /// The `finalize_spawn` of mobs without their own, for overrides that extend it.
-    fn default_finalize_spawn(
-        &self,
-        _world: &Arc<World>,
-        group_data: Option<spawn::SpawnGroupData>,
-    ) -> Option<spawn::SpawnGroupData> {
-        self.finalize_spawn_super(group_data)
-    }
-
     fn finalize_spawn_super(
         &self,
+        level: &dyn SpawnRuleLevel,
         group_data: Option<spawn::SpawnGroupData>,
     ) -> Option<spawn::SpawnGroupData> {
         if let Some(ageable) = self.as_ageable() {
-            return ageable.finalize_ageable_spawn(group_data);
+            return ageable.finalize_ageable_spawn(level, group_data);
         }
-        self.get_mob_entity().finalize_spawn_base();
+        self.get_mob_entity().finalize_spawn_base(level);
         group_data
     }
 

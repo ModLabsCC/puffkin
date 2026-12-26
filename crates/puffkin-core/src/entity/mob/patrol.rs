@@ -12,7 +12,7 @@ use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_t
 use crate::entity::ai::goal::{Controls, Goal};
 use crate::entity::mob::Mob;
 use crate::entity::mob::raider::{Raider, create_ominous_banner};
-use crate::entity::mob::spawn::EntitySpawnReason;
+use crate::entity::mob::spawn::{EntitySpawnReason, SpawnRuleLevel};
 use crate::entity::{EntityBase, y_rot};
 use crate::world::World;
 
@@ -90,11 +90,11 @@ pub trait PatrollingMonster: Mob {
         self.set_patrol_target(target);
     }
 
-    fn finalize_patrol_spawn(&self, reason: EntitySpawnReason) {
+    fn finalize_patrol_spawn(&self, level: &dyn SpawnRuleLevel, reason: EntitySpawnReason) {
         if !matches!(
             reason,
             EntitySpawnReason::Patrol | EntitySpawnReason::Event | EntitySpawnReason::Structure
-        ) && self.get_entity().world.load().random().next_f32() < 0.06
+        ) && level.random().next_f32() < 0.06
             && self.can_be_leader()
         {
             self.get_patrol_data()

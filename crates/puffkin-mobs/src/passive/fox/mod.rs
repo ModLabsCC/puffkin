@@ -44,7 +44,7 @@ use puffkin_core::entity::item::ItemEntity;
 use puffkin_core::entity::living::LivingEntity;
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
 use puffkin_core::entity::mob::neutral::find_by_uuid;
-use puffkin_core::entity::mob::spawn::SpawnGroupData;
+use puffkin_core::entity::mob::spawn::{SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::passive::tamable::is_untamed;
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -57,7 +57,6 @@ use puffkin_core::entity::{
     passive::animal::Animal,
     player::Player,
 };
-use puffkin_core::world::World;
 
 const FOX_FLEES: &[Flee] = &[
     Flee::new(4, TargetMatch::Type(&EntityType::PLAYER), 16.0, 1.6, 1.4)
@@ -732,14 +731,14 @@ impl Mob for FoxEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let (variant, size) = if let Some(SpawnGroupData::Fox { variant, size }) = group_data {
             (variant, size)
         } else {
-            let biome = world.get_biome(&self.get_entity().block_pos.load());
+            let biome = level.get_biome(&self.get_entity().block_pos.load());
             (
                 if is_snow_fox_biome(biome) {
                     FoxVariant::Snow
@@ -754,22 +753,13 @@ impl Mob for FoxEntity {
             self.set_age(BABY_START_AGE);
         }
         self.set_target_goals();
-        let difficulty = RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world.random(), &difficulty);
-        self.mob_entity.finalize_spawn_base();
+        let difficulty = RegionalDifficulty::at(level.world(), self.get_entity().pos.load());
+        self.populate_default_equipment_slots(level.random(), &difficulty);
+        self.mob_entity.finalize_spawn_base(level);
         Some(SpawnGroupData::Fox {
             variant,
             size: size + 1,
         })
-    }
-
-    fn finalize_spawn_in_biome(&self, biome: &'static Biome) {
-        self.set_variant(if is_snow_fox_biome(biome) {
-            FoxVariant::Snow
-        } else {
-            FoxVariant::Red
-        });
-        self.set_target_goals();
     }
 
     fn before_mob_ai_step(&self) {
@@ -974,6 +964,7 @@ mod tests {
     use puffkin_core::entity::ai::goal::Goal;
     use puffkin_core::entity::ai::goal::GoalReach;
     use puffkin_core::entity::ai::goal::goal_selector::GoalSelector;
+    use puffkin_core::world::World;
     use puffkin_data::Block;
     use puffkin_util::math::boundingbox::BoundingBox;
     use puffkin_util::math::position::BlockPos;

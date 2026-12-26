@@ -442,25 +442,31 @@ impl Mob for StriderEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         if self.is_baby() {
-            return self.finalize_spawn_super(group_data);
+            return self.finalize_spawn_super(level, group_data);
         }
 
-        let random = world.random();
+        let random = level.random();
         let entity = self.get_entity();
         let pos = entity.pos.load();
 
-        let group_data = if random.next_bounded_i32(30) == 0 && world.is_spawning_monsters() {
-            let zp = from_type(&EntityType::ZOMBIFIED_PIGLIN, pos, world, Uuid::new_v4());
+        let group_data = if random.next_bounded_i32(30) == 0 && level.world().is_spawning_monsters()
+        {
+            let zp = from_type(
+                &EntityType::ZOMBIFIED_PIGLIN,
+                pos,
+                level.world(),
+                Uuid::new_v4(),
+            );
             zp.get_entity().set_rotation(entity.yaw.load(), 0.0);
             let is_baby = random.next_f32() < zombie::BABY_CHANCE;
             finalize_spawn(
                 &zp,
-                world,
+                level,
                 EntitySpawnReason::Jockey,
                 Some(SpawnGroupData::Zombie {
                     is_baby,
@@ -484,12 +490,12 @@ impl Mob for StriderEntity {
                 baby_spawn_chance: 0.0,
             })
         } else if random.next_bounded_i32(10) == 0 {
-            let baby = from_type(&EntityType::STRIDER, pos, world, Uuid::new_v4());
+            let baby = from_type(&EntityType::STRIDER, pos, level.world(), Uuid::new_v4());
             baby.get_entity().set_rotation(entity.yaw.load(), 0.0);
             if let Some(ageable) = baby.get_mob().and_then(Mob::as_ageable) {
                 ageable.set_baby(true);
             }
-            finalize_spawn(&baby, world, EntitySpawnReason::Jockey, None);
+            finalize_spawn(&baby, level, EntitySpawnReason::Jockey, None);
             self.mob_entity.add_pending_rider(baby);
             Some(SpawnGroupData::Ageable {
                 group_size: 0,
@@ -504,7 +510,7 @@ impl Mob for StriderEntity {
             })
         };
 
-        self.finalize_spawn_super(group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn mob_write_nbt(&self, nbt: &mut NbtCompound) {
@@ -799,7 +805,7 @@ mod tests {
         assert!(
             puffkin_core::entity::mob::spawn_rules::check_strider_spawn_rules(
                 &EntityType::STRIDER,
-                world.as_ref(),
+                &world,
                 &lava_pos,
                 EntitySpawnReason::Natural,
             )
@@ -808,7 +814,7 @@ mod tests {
         assert!(
             puffkin_core::entity::mob::spawn_rules::check_strider_spawn_rules(
                 &EntityType::STRIDER,
-                world.as_ref(),
+                &world,
                 &solid_pos,
                 EntitySpawnReason::Natural,
             )
@@ -822,7 +828,7 @@ mod tests {
         assert!(
             !puffkin_core::entity::mob::spawn_rules::check_strider_spawn_rules(
                 &EntityType::STRIDER,
-                world.as_ref(),
+                &world,
                 &lava_pos,
                 EntitySpawnReason::Natural,
             )

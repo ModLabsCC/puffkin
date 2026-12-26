@@ -161,6 +161,7 @@ fn structure_references_are_rebuilt_when_resuming_generation() {
 #[test]
 fn pump_resume_preserves_worker_progress_and_queued_entities() {
     use crate::chunk::ChunkData;
+    use crate::generation::proto_chunk::GenerationCache;
     use puffkin_config::lighting::LightingEngineConfig;
     use puffkin_nbt::compound::NbtCompound;
     use puffkin_util::math::vector2::Vector2;
@@ -173,9 +174,13 @@ fn pump_resume_preserves_worker_progress_and_queued_entities() {
     ] {
         let mut proto = ProtoChunk::new(2, -1, &generator);
         proto.stage = stage;
-        let mut entity = NbtCompound::new();
-        entity.put_string("id", "minecraft:sheep".into());
-        proto.add_structure_entity(entity.clone());
+        let mut requested = NbtCompound::new();
+        requested.put_string("id", "minecraft:sheep".into());
+        proto.add_initial_entity(requested.clone());
+        let mut entity = requested.clone();
+        entity.put_uuid("UUID", uuid::Uuid::from_u128(1));
+        entity.put_list("Pos", vec![32.5.into(), 64.0.into(), (-0.5).into()]);
+        GenerationCache::add_entity(&mut proto, entity.clone());
         let mut chunk = Chunk::Proto(Box::new(proto));
         chunk.upgrade_to_level_chunk(&Dimension::OVERWORLD, &LightingEngineConfig::Default);
         let Chunk::Level(data) = chunk else {
@@ -185,7 +190,8 @@ fn pump_resume_preserves_worker_progress_and_queued_entities() {
         let loaded = ChunkData::internal_from_pump_bytes(&bytes, Vector2::new(2, -1)).unwrap();
         let mut resumed = ProtoChunk::from_chunk_data(&loaded, &generator);
         assert_eq!(resumed.stage, stage);
-        assert_eq!(resumed.take_pending_structure_entities(), [entity]);
+        assert_eq!(resumed.entities, [entity]);
+        assert_eq!(resumed.take_initial_entities(), [requested]);
         assert!(!resumed.preserved_tags.child_tags.contains_key("entities"));
     }
 }

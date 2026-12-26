@@ -38,7 +38,6 @@ use puffkin_core::entity::{
     passive::animal::Animal,
     player::Player,
 };
-use puffkin_core::world::World;
 
 use controls::{AxolotlLookControl, AxolotlMoveControl};
 use puffkin_core::entity::passive::water_animal;
@@ -451,19 +450,19 @@ impl Mob for AxolotlEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         if reason == EntitySpawnReason::Bucket {
             return group_data;
         }
-        let (variant, is_baby, group) = join_spawn_group(group_data.as_ref(), world.random());
+        let (variant, is_baby, group) = join_spawn_group(group_data.as_ref(), level.random());
         self.set_variant(variant);
         if is_baby {
             AgeableMob::set_age(self, BABY_START_AGE);
         }
-        self.mob_entity.finalize_spawn_base();
+        self.mob_entity.finalize_spawn_base(level);
         Some(group)
     }
 
@@ -627,6 +626,7 @@ mod tests {
 
     use super::*;
     use crate::test_support::world;
+    use puffkin_core::world::World;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

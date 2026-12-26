@@ -1,3 +1,4 @@
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{
     Arc, Weak,
     atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering},
@@ -34,7 +35,6 @@ use puffkin_core::entity::{
     passive::animal::Animal,
     player::Player,
 };
-use puffkin_core::world::World;
 
 const MIN_EGG_LAY_TIME: i32 = 6000;
 const CHICKEN_JOCKEY_EXPERIENCE_REWARD: u32 = 10;
@@ -248,17 +248,17 @@ impl Mob for ChickenEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let biome = world.get_biome(&self.get_entity().block_pos.load());
+        let biome = level.get_biome(&self.get_entity().block_pos.load());
         // Vanilla `VariantUtils.selectVariantToSpawn` also draws when only one variant matches.
-        world.random().skip(1);
+        level.random().skip(1);
         self.set_variant(ChickenVariant::select_for_biome(biome.registry_id));
         let sound_variants = ChickenSoundVariant::ALL;
-        self.set_sound_variant(sound_variants[world.random().next_index(sound_variants.len())]);
-        self.finalize_spawn_super(group_data)
+        self.set_sound_variant(sound_variants[level.random().next_index(sound_variants.len())]);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn has_audited_tick(&self) -> bool {

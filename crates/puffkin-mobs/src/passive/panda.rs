@@ -44,13 +44,12 @@ use puffkin_core::entity::{
     item::ItemEntity,
     mob::{
         Mob, MobEntity,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     passive::animal::Animal,
     player::Player,
 };
 use puffkin_core::plugin::api::events::entity::entity_drop_item::EntityDropItemEvent;
-use puffkin_core::world::World;
 use roll::PandaRollGoal;
 use sneeze::PandaSneezeGoal;
 
@@ -736,14 +735,14 @@ impl Mob for PandaEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        self.set_main_gene(get_random_gene(world.random()));
-        self.set_hidden_gene(get_random_gene(world.random()));
+        self.set_main_gene(get_random_gene(level.random()));
+        self.set_hidden_gene(get_random_gene(level.random()));
         self.set_attributes();
-        self.finalize_spawn_super(group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn get_mob_entity(&self) -> &MobEntity {
@@ -933,6 +932,7 @@ mod tests {
     use super::*;
     use crate::test_support::world;
     use puffkin_core::entity::ai::goal::{Goal, goal_selector::GoalSelector};
+    use puffkin_core::world::World;
     use puffkin_data::Block;
     use puffkin_data::item::Item;
     use puffkin_world::world::BlockFlags;

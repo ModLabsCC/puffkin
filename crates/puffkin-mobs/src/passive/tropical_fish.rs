@@ -1,3 +1,4 @@
+use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicI32, Ordering::Relaxed},
@@ -176,15 +177,15 @@ impl Mob for TropicalFishEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<puffkin_core::world::World>,
+        level: &dyn SpawnRuleLevel,
         _reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let mut group_data = self.finalize_school_spawn(group_data);
+        let mut group_data = self.finalize_school_spawn(level, group_data);
         let variant = if let Some(SpawnGroupData::TropicalFish { variant, .. }) = group_data {
             variant
         } else {
-            let random = world.random();
+            let random = level.random();
             if f64::from(random.next_f32()) < COMMON_VARIANT_CHANCE {
                 let (pattern, base_color, pattern_color) = TROPICAL_FISH_COMMON_VARIANTS
                     [random.next_index(TROPICAL_FISH_COMMON_VARIANTS.len())];

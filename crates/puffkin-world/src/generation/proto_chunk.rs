@@ -18,7 +18,7 @@ use puffkin_util::{
         block_box::BlockBox, chunk_order::vanilla_order, position::BlockPos, vector2::Vector2,
         vector3::Vector3,
     },
-    random::{RandomGenerator, worldgen_random::WorldgenRandom},
+    random::{RandomGenerator, RandomSource, worldgen_random::WorldgenRandom},
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -102,6 +102,27 @@ pub trait GenerationCache: HeightLimitView + BlockAccessor {
         }
     }
     fn add_block_entity(&mut self, pos: &Vector3<i32>, nbt: NbtCompound);
+    /// Vanilla `WorldGenRegion.addFreshEntity`, with an entity the way it is saved.
+    fn add_entity(&mut self, entity: NbtCompound) {
+        if let Some(pos) = entity_position(&entity)
+            && let Some(chunk) = self.get_chunk_mut(pos.0.x >> 4, pos.0.z >> 4)
+        {
+            chunk.entities.push(entity);
+        }
+    }
+    /// Adds an entity of a structure, see [`WorldPortalExt::create_structure_entity`].
+    fn add_structure_entity(
+        &mut self,
+        block_registry: &dyn WorldPortalExt,
+        nbt: NbtCompound,
+        finalize: bool,
+    ) where
+        Self: Sized,
+    {
+        if let Some(entity) = block_registry.create_structure_entity(self, nbt, finalize) {
+            self.add_entity(entity);
+        }
+    }
     fn top_motion_blocking_block_height_exclusive(&self, x: i32, z: i32) -> i32;
     fn top_motion_blocking_block_no_leaves_height_exclusive(&self, x: i32, z: i32) -> i32;
     fn get_top_y(&self, heightmap: &HeightMap, x: i32, z: i32) -> i32;
@@ -125,8 +146,8 @@ pub trait GenerationCache: HeightLimitView + BlockAccessor {
     }
 
     /// Vanilla `WorldGenLevel.getRandom`, which is not the random source of a feature.
-    fn level_random(&mut self) -> &mut RandomGenerator {
-        &mut self.get_center_chunk_mut().level_random
+    fn level_random(&self) -> &RandomSource {
+        &self.get_center_chunk().level_random
     }
 
     /// The ticks of a generated chunk don't wait for the `delay`.
@@ -267,8 +288,10 @@ pub struct ProtoChunk {
     pub light: ChunkLight,
     pub blending_data: Option<crate::generation::blender::blending_data::BlendingData>,
     pub pending_block_entities: Vec<NbtCompound>,
-    pending_structure_entities: Vec<NbtCompound>,
-    pending_template_entities: Vec<(NbtCompound, bool)>,
+    /// Vanilla `ProtoChunk.entities`. They join the world once the chunk is complete.
+    pub entities: Vec<NbtCompound>,
+    /// Entities that a plugin's generator asked for. They are created after the animals.
+    initial_entities: Vec<NbtCompound>,
     pub block_ticks: Vec<ScheduledTick<&'static Block>>,
     pub fluid_ticks: Vec<ScheduledTick<&'static Fluid>>,
     /// Vanilla `ChunkAccess.postProcessing`, in the order the positions were marked.
@@ -285,8 +308,10 @@ pub struct ProtoChunk {
         Option<Box<crate::generation::noise::aquifer_sampler::WorldAquiferSampler>>,
     /// Whether the surface stage already did the work of the carvers stage.
     carved: bool,
-    /// Vanilla `WorldGenRegion.random` while this chunk is decorated.
-    pub level_random: RandomGenerator,
+    /// Vanilla `WorldGenRegion.random` of the current stage.
+    pub level_random: Arc<RandomSource>,
+    /// The structure whose pieces are being placed. They stay locked meanwhile.
+    pub placing_structure: Option<StructureKeys>,
     /// The features that the generator adds to those of every biome.
     pub(crate) added_features: &'static [PlacedFeature],
 }
@@ -299,6 +324,7 @@ pub struct WorldgenPhaseSnapshot {
     stage: StagedChunkEnum,
     block_entities: Vec<NbtCompound>,
     entity_count: usize,
+    initial_entity_count: usize,
     fluid_tick_count: usize,
     post_processing_count: usize,
     vanilla_cache: Option<VanillaPhaseCache>,
@@ -336,7 +362,8 @@ impl WorldgenPhaseSnapshot {
             ],
             stage: chunk.stage,
             block_entities: chunk.pending_block_entities.clone(),
-            entity_count: chunk.pending_structure_entities.len(),
+            entity_count: chunk.entities.len(),
+            initial_entity_count: chunk.initial_entities.len(),
             fluid_tick_count: chunk.fluid_ticks.len(),
             post_processing_count: chunk.post_processing.len(),
             vanilla_cache: None,
@@ -382,7 +409,7 @@ impl WorldgenPhaseSnapshot {
     pub fn begin_vanilla_features(&self, chunk: &mut ProtoChunk) -> VanillaFeatureCheckpoint {
         chunk.feature_writes = Some(FxHashSet::default());
         VanillaFeatureCheckpoint {
-            entities: chunk.pending_structure_entities.len(),
+            entities: chunk.entities.len(),
             fluid_ticks: chunk.fluid_ticks.len(),
             post_processing: chunk.post_processing.len(),
         }
@@ -415,7 +442,8 @@ impl WorldgenPhaseSnapshot {
         ] = self.heightmaps;
         chunk.stage = self.stage;
         chunk.pending_block_entities = self.block_entities;
-        chunk.pending_structure_entities.truncate(self.entity_count);
+        chunk.entities.truncate(self.entity_count);
+        chunk.initial_entities.truncate(self.initial_entity_count);
         chunk.fluid_ticks.truncate(self.fluid_tick_count);
         chunk.post_processing.truncate(self.post_processing_count);
         if let Some(cache) = self.vanilla_cache {
@@ -434,7 +462,7 @@ impl WorldgenPhaseSnapshot {
             for block_entity in vanilla.block_entities {
                 chunk.add_block_entity(block_entity);
             }
-            chunk.pending_structure_entities.extend(vanilla.entities);
+            chunk.entities.extend(vanilla.entities);
             chunk.fluid_ticks.extend(vanilla.fluid_ticks);
             chunk.post_processing.extend(vanilla.post_processing);
             chunk.stage = vanilla.stage;
@@ -502,7 +530,7 @@ impl VanillaFeatureCheckpoint {
                     ((x, y, z), state)
                 })
                 .collect(),
-            entities: chunk.pending_structure_entities[self.entities..].to_vec(),
+            entities: chunk.entities[self.entities..].to_vec(),
             fluid_ticks: chunk.fluid_ticks[self.fluid_ticks..].to_vec(),
             post_processing: chunk.post_processing[self.post_processing..].to_vec(),
             stage: chunk.stage,
@@ -619,8 +647,8 @@ impl ProtoChunk {
             },
             blending_data: None,
             pending_block_entities: Vec::new(),
-            pending_structure_entities: Vec::new(),
-            pending_template_entities: Vec::new(),
+            entities: Vec::new(),
+            initial_entities: Vec::new(),
             block_ticks: Vec::new(),
             fluid_ticks: Vec::new(),
             post_processing: Vec::new(),
@@ -630,7 +658,8 @@ impl ProtoChunk {
             surface_height_cache: FxHashMap::default(),
             aquifer_sampler: None,
             carved: false,
-            level_random: RandomGenerator::Legacy(LegacyRand::from_seed(0)),
+            level_random: Arc::new(RandomSource::from_seed(0)),
+            placing_structure: None,
             added_features: match generator {
                 WorldGenerator::Flat(flat_gen) => flat_gen.added_features,
                 _ => &[],
@@ -657,7 +686,8 @@ impl ProtoChunk {
                     .collect(),
             );
         }
-        let entities = self.take_pending_structure_entities();
+        let mut entities = std::mem::take(&mut self.entities);
+        entities.append(&mut self.initial_entities);
         if !entities.is_empty() {
             self.preserved_tags.put_list(
                 "entities",
@@ -763,15 +793,16 @@ impl ProtoChunk {
                     .collect();
             }
         }
-        if saved_stage < StagedChunkEnum::Spawn
+        if saved_stage < StagedChunkEnum::Full
             && let Some(NbtTag::List(entities)) =
                 proto_chunk.preserved_tags.child_tags.remove("entities")
         {
-            proto_chunk.pending_structure_entities = entities
+            // Only an entity that exists has a UUID.
+            (proto_chunk.entities, proto_chunk.initial_entities) = entities
                 .iter()
                 .filter_map(NbtTag::extract_compound)
                 .cloned()
-                .collect();
+                .partition(|entity| entity.get_uuid("UUID").is_some());
         }
         // From the carvers on the heightmaps follow the blocks. Stored ones can be stale
         // (older builds wrote them transposed), and the light pass reads them as column tops.
@@ -973,20 +1004,14 @@ impl ProtoChunk {
         std::mem::take(&mut self.pending_block_entities)
     }
 
-    pub fn add_structure_entity(&mut self, nbt: NbtCompound) {
-        self.pending_structure_entities.push(nbt);
+    /// Adds an entity of a plugin's generator from its data. It is created with the animals.
+    pub fn add_initial_entity(&mut self, mut nbt: NbtCompound) {
+        nbt.child_tags.remove("UUID");
+        self.initial_entities.push(nbt);
     }
 
-    pub fn add_template_entity(&mut self, nbt: NbtCompound, finalize: bool) {
-        self.pending_template_entities.push((nbt, finalize));
-    }
-
-    pub fn take_pending_structure_entities(&mut self) -> Vec<NbtCompound> {
-        std::mem::take(&mut self.pending_structure_entities)
-    }
-
-    pub fn take_pending_template_entities(&mut self) -> Vec<(NbtCompound, bool)> {
-        std::mem::take(&mut self.pending_template_entities)
+    pub fn take_initial_entities(&mut self) -> Vec<NbtCompound> {
+        std::mem::take(&mut self.initial_entities)
     }
 
     pub fn schedule_block_tick(
@@ -1764,7 +1789,7 @@ impl ProtoChunk {
         }
     }
 
-    /// Without `original_mobs` only those that come with structures spawn.
+    /// Without `original_mobs` only those of a plugin's generator spawn.
     pub fn spawn_mobs<T: GenerationCache>(
         cache: &mut T,
         block_registry: &dyn WorldPortalExt,
@@ -1785,24 +1810,14 @@ impl ProtoChunk {
         let z = chunk.z;
 
         if original_mobs {
-            block_registry.spawn_mobs_for_chunk_generation(cache, biome, x, z);
+            let animals = block_registry.spawn_mobs_for_chunk_generation(cache, biome, x, z);
+            for animal in animals {
+                cache.add_entity(animal);
+            }
         }
-
-        let center = cache.get_center_chunk_mut();
-        let piece_entities = center
-            .take_pending_structure_entities()
-            .into_iter()
-            .map(|nbt| (nbt, true));
-        let template_entities = center.take_pending_template_entities().into_iter();
-        let entities = piece_entities
-            .chain(template_entities)
-            .map(|(nbt, finalize)| {
-                let entity_biome = structure_entity_position(&nbt)
-                    .map_or(biome, |(x, y, z)| center.get_terrain_gen_biome(x, y, z));
-                (nbt, entity_biome, finalize)
-            })
-            .collect();
-        block_registry.spawn_structure_entities(entities);
+        for nbt in cache.get_center_chunk_mut().take_initial_entities() {
+            cache.add_structure_entity(block_registry, nbt, true);
+        }
 
         cache.get_center_chunk_mut().stage = StagedChunkEnum::Spawn;
     }
@@ -1926,7 +1941,6 @@ impl ProtoChunk {
             }
         }
 
-        cache.get_center_chunk_mut().level_random = random_config.region_random(center_x, center_z);
         let mut random = RandomGenerator::Worldgen(WorldgenRandom::from_seed(population_seed));
         for step in 0..11 {
             Self::generate_structure_step(
@@ -2053,12 +2067,14 @@ impl ProtoChunk {
             }
 
             random.set_feature_seed(population_seed, index as u64, step as u64);
+            cache.get_center_chunk_mut().placing_structure = Some(structure_key);
             for collector_arc in tasks {
                 let mut collector = collector_arc
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 collector.generate_in_chunk(cache, block_registry, random);
             }
+            cache.get_center_chunk_mut().placing_structure = None;
         }
     }
 
@@ -2481,12 +2497,13 @@ impl GenerationCache for ProtoChunk {
     }
 }
 
-fn structure_entity_position(nbt: &NbtCompound) -> Option<(i32, i32, i32)> {
+/// The position in the data of an entity.
+fn entity_position(nbt: &NbtCompound) -> Option<BlockPos> {
     let pos = nbt.get_list("Pos")?;
-    let coordinate = |index: usize| {
-        pos.get(index)?
-            .extract_double()
-            .map(|value| value.floor() as i32)
-    };
-    Some((coordinate(0)?, coordinate(1)?, coordinate(2)?))
+    let coordinate = |index: usize| Some(pos.get(index)?.extract_double()?.floor() as i32);
+    Some(BlockPos::new(
+        coordinate(0)?,
+        coordinate(1)?,
+        coordinate(2)?,
+    ))
 }

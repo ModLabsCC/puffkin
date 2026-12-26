@@ -9,6 +9,7 @@ use puffkin_config::lighting::LightingEngineConfig;
 use puffkin_core::block::registry::BlockRegistry;
 use puffkin_data::dimension::Dimension;
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, biome::Biome};
+use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::world_seed::Seed;
 use puffkin_world::ProtoChunk;
@@ -57,17 +58,18 @@ impl WorldPortalExt for Blocks {
 
     fn spawn_mobs_for_chunk_generation(
         &self,
-        _cache: &mut dyn GenerationCache,
+        _cache: &dyn GenerationCache,
         _biome: &'static Biome,
         _chunk_x: i32,
         _chunk_z: i32,
-    ) {
+    ) -> Vec<NbtCompound> {
+        Vec::new()
     }
 }
 
 /// The dimension and the settings of the worlds that vanilla records. `flat_<preset>` is a
 /// superflat world and `biome_<biome>` one with a single biome.
-fn world_of(kind: &str) -> Result<(Dimension, Option<Generator>), Box<dyn Error>> {
+pub fn world_of(kind: &str) -> Result<(Dimension, Option<Generator>), Box<dyn Error>> {
     let generator = |generator_type: &str, settings: &str, biome_source| Generator {
         settings: Some(GeneratorSettings::Reference(settings.into())),
         biome_source,
@@ -102,7 +104,7 @@ fn world_of(kind: &str) -> Result<(Dimension, Option<Generator>), Box<dyn Error>
 /// the area and one ring around it, z in the outer loop.
 pub struct GeneratedArea {
     generator: Arc<WorldGenerator>,
-    blocks: Blocks,
+    portal: Box<dyn WorldPortalExt>,
     chunks: HashMap<(i32, i32), Chunk>,
 }
 
@@ -111,11 +113,18 @@ impl GeneratedArea {
         let (dimension, settings) = world_of(kind)?;
         let generator =
             Level::configured_generator(Seed(seed as u64), dimension, settings.as_ref());
-        Ok(Self {
+        Ok(Self::with_portal(
             generator,
-            blocks: Blocks(default_registry()),
+            Box::new(Blocks(default_registry())),
+        ))
+    }
+
+    pub fn with_portal(generator: Arc<WorldGenerator>, portal: Box<dyn WorldPortalExt>) -> Self {
+        Self {
+            generator,
+            portal,
             chunks: HashMap::new(),
-        })
+        }
     }
 
     /// Runs one stage of a chunk with the `radius` around it, which has to be there.
@@ -132,7 +141,7 @@ impl GeneratedArea {
         cache.advance(
             stage,
             &self.generator,
-            &self.blocks,
+            self.portal.as_ref(),
             &LightingEngineConfig::Default,
         );
         for chunk in cache.chunks {
@@ -160,11 +169,16 @@ impl GeneratedArea {
             (StagedChunkEnum::Carvers, 2),
             (StagedChunkEnum::Features, 1),
         ] {
-            let radius = stage.get_direct_radius();
-            for z in z0 - ring..z0 + size + ring {
-                for x in x0 - ring..x0 + size + ring {
-                    self.advance(x, z, radius, stage);
-                }
+            self.advance_all(x0, z0, size, ring, stage);
+        }
+    }
+
+    /// Runs one stage of all chunks in the area and `ring` chunks around it.
+    pub fn advance_all(&mut self, x0: i32, z0: i32, size: i32, ring: i32, stage: StagedChunkEnum) {
+        let radius = stage.get_direct_radius();
+        for z in z0 - ring..z0 + size + ring {
+            for x in x0 - ring..x0 + size + ring {
+                self.advance(x, z, radius, stage);
             }
         }
     }

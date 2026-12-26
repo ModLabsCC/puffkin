@@ -988,7 +988,7 @@ impl TrialSpawner {
 
         if entity
             .get_mob()
-            .is_some_and(|mob| !mob.check_spawn_obstruction(world.as_ref()))
+            .is_some_and(|mob| !mob.check_spawn_obstruction(world))
         {
             return None;
         }
@@ -1048,7 +1048,7 @@ impl TrialSpawner {
     }
 
     fn can_spawn_at(
-        world: &World,
+        world: &Arc<World>,
         spawner_pos: BlockPos,
         spawn_pos: Vector3<f64>,
         spawn_block_pos: BlockPos,

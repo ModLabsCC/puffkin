@@ -118,7 +118,7 @@ pub fn try_spawn_mob(
         {
             continue;
         }
-        if !mob.check_spawn_obstruction(world.as_ref()) {
+        if !mob.check_spawn_obstruction(world) {
             continue;
         }
         if !world.spawn_entity(spawned.clone()) {

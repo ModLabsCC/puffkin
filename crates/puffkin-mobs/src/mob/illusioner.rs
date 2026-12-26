@@ -40,10 +40,9 @@ use puffkin_core::entity::{
             self, ObtainRaidLeaderBannerGoal, Raider, RaiderCelebrationGoal, RaiderData,
             RaiderMoveThroughVillageGoal,
         },
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
 };
-use puffkin_core::world::World;
 
 #[cfg(test)]
 mod tests;
@@ -141,15 +140,15 @@ impl Mob for IllusionerEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.mob_entity
             .set_item_slot(&EquipmentSlot::MAIN_HAND, ItemStack::new(1, &Item::BOW));
         self.set_can_join_raid(true);
-        self.finalize_patrol_spawn(reason);
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_patrol_spawn(level, reason);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn get_ambient_sound(&self) -> Option<Sound> {

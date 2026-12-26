@@ -273,13 +273,13 @@ impl Mob for DrownedEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let group_data = self
             .entity
-            .finalize_zombie_spawn(self, world, reason, group_data);
+            .finalize_zombie_spawn(self, level, reason, group_data);
         let mob_entity = self.get_mob_entity();
         let (offhand_empty, main_hand_trident) = {
             let equipment = mob_entity
@@ -292,7 +292,7 @@ impl Mob for DrownedEntity {
                 equipment.get(&EquipmentSlot::MAIN_HAND).item == &Item::TRIDENT,
             )
         };
-        if offhand_empty && world.random().next_f32() < NAUTILUS_SHELL_CHANCE {
+        if offhand_empty && level.random().next_f32() < NAUTILUS_SHELL_CHANCE {
             mob_entity.set_item_slot_and_drop_when_killed(
                 &EquipmentSlot::OFF_HAND,
                 ItemStack::new(1, &Item::NAUTILUS_SHELL),
@@ -301,16 +301,16 @@ impl Mob for DrownedEntity {
         let entity = self.get_entity();
         if (reason == EntitySpawnReason::Natural || reason == EntitySpawnReason::Structure)
             && main_hand_trident
-            && world.random().next_f32() < ZOMBIE_NAUTILUS_JOCKEY_CHANCE
+            && level.random().next_f32() < ZOMBIE_NAUTILUS_JOCKEY_CHANCE
             && !self.entity.is_baby()
-            && !world
+            && !level
                 .get_biome(&entity.block_pos.load())
                 .has_tag(&tag::WorldgenBiome::MINECRAFT_MORE_FREQUENT_DROWNED_SPAWNS)
         {
             let zombie_nautilus = puffkin_core::entity::r#type::from_type(
                 &EntityType::ZOMBIE_NAUTILUS,
                 entity.pos.load(),
-                world,
+                level.world(),
                 uuid::Uuid::new_v4(),
             );
             if reason == EntitySpawnReason::Structure
@@ -323,7 +323,7 @@ impl Mob for DrownedEntity {
             zombie_nautilus
                 .get_entity()
                 .set_rotation(entity.yaw.load(), 0.0);
-            puffkin_core::entity::mob::spawn::finalize_spawn(&zombie_nautilus, world, reason, None);
+            puffkin_core::entity::mob::spawn::finalize_spawn(&zombie_nautilus, level, reason, None);
             mob_entity.set_pending_vehicle(zombie_nautilus);
         }
         group_data

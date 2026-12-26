@@ -33,7 +33,7 @@ use puffkin_core::entity::{
         Mob, MobEntity, MobMetadata,
         crossbow_attack_mob::CrossbowAttackMob,
         equipment::{self as mob_equipment, RegionalDifficulty},
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
 };
 use puffkin_core::world::World;
@@ -437,11 +437,11 @@ impl Mob for PiglinEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let random = world.random();
+        let random = level.random();
         if reason != EntitySpawnReason::Structure {
             if random.next_f32() < BABY_CONVERT_PROBABILITY {
                 self.set_baby(true);
@@ -452,10 +452,10 @@ impl Mob for PiglinEntity {
         }
         self.mob_entity
             .with_brain(self, |brain| PiglinAi::init_memories(brain, random));
-        let difficulty = RegionalDifficulty::at(world, self.get_entity().pos.load());
+        let difficulty = RegionalDifficulty::at(level.world(), self.get_entity().pos.load());
         self.populate_default_equipment_slots(random, &difficulty);
         self.populate_default_equipment_enchantments(random, &difficulty);
-        self.finalize_spawn_super(group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn populate_default_equipment_slots(

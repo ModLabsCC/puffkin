@@ -5,16 +5,19 @@ use std::sync::Arc;
 use puffkin_data::Block;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::effect::StatusEffect;
+use puffkin_data::entity::EntityType;
 use puffkin_data::entity_variant::{AxolotlVariant, FoxVariant, HorseVariant, RabbitVariant};
 use puffkin_util::random::RandomSource;
 
 use crate::entity::EntityBase;
 use crate::entity::attributes::{Modifier, ModifierOperation};
-use crate::entity::mob::MobEntity;
+use crate::entity::mob::{Mob, MobEntity};
 use crate::world::World;
 use crate::world::brightness::light_level_curve;
 use puffkin_data::chunk::Biome;
 use puffkin_data::fluid::Fluid;
+use puffkin_data::tag::Tag;
+use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_world::world::BlockAccessor;
@@ -22,12 +25,10 @@ use puffkin_world::world::BlockAccessor;
 pub const RANDOM_SPAWN_BONUS_ID: &str = "minecraft:random_spawn_bonus";
 
 pub trait SpawnRuleLevel: BlockAccessor {
-    fn world(&self) -> &World;
+    fn world(&self) -> &Arc<World>;
 
     /// Vanilla `LevelAccessor.getRandom`.
-    fn random(&self) -> &RandomSource {
-        self.world().random()
-    }
+    fn random(&self) -> &RandomSource;
 
     fn get_sky_light_level(&self, pos: &BlockPos) -> u8;
 
@@ -36,6 +37,16 @@ pub trait SpawnRuleLevel: BlockAccessor {
     fn get_sky_darken(&self) -> u8;
 
     fn get_biome(&self, pos: &BlockPos) -> &'static Biome;
+
+    /// The entities in `area` that already live in the level.
+    fn get_entities_of_type(
+        &self,
+        area: &BoundingBox,
+        entity_type: &'static EntityType,
+    ) -> Vec<Arc<dyn EntityBase>>;
+
+    /// Whether `pos` lies in a piece of a generated structure from the `structures` tag.
+    fn has_structure_piece_at(&self, pos: BlockPos, structures: &Tag) -> bool;
 
     fn get_fluid(&self, pos: &BlockPos) -> &'static Fluid {
         Fluid::of_block_state(self.get_block_state_id(pos))
@@ -114,41 +125,57 @@ pub trait SpawnRuleLevel: BlockAccessor {
     }
 }
 
-impl SpawnRuleLevel for World {
-    fn world(&self) -> &World {
+impl SpawnRuleLevel for Arc<World> {
+    fn world(&self) -> &Self {
         self
     }
 
+    fn random(&self) -> &RandomSource {
+        World::random(self)
+    }
+
     fn get_sky_light_level(&self, pos: &BlockPos) -> u8 {
-        Self::get_sky_light_level(self, pos)
+        World::get_sky_light_level(self, pos)
     }
 
     fn get_block_light_level(&self, pos: &BlockPos) -> u8 {
-        Self::get_block_light_level(self, pos).unwrap_or(0)
+        World::get_block_light_level(self, pos).unwrap_or(0)
     }
 
     fn get_sky_darken(&self) -> u8 {
-        Self::get_sky_darken(self) as u8
+        World::get_sky_darken(self) as u8
     }
 
     fn get_biome(&self, pos: &BlockPos) -> &'static Biome {
-        Self::get_biome(self, pos)
+        World::get_biome(self, pos)
+    }
+
+    fn get_entities_of_type(
+        &self,
+        area: &BoundingBox,
+        entity_type: &'static EntityType,
+    ) -> Vec<Arc<dyn EntityBase>> {
+        self.get_entities_of_type_at_box(area, |other| other == entity_type)
+    }
+
+    fn has_structure_piece_at(&self, pos: BlockPos, structures: &Tag) -> bool {
+        World::has_structure_piece_at(self, pos, structures)
     }
 
     fn get_pathfinding_cost_from_light_levels(&self, pos: &BlockPos) -> f32 {
-        Self::get_pathfinding_cost_from_light_levels(self, pos)
+        World::get_pathfinding_cost_from_light_levels(self, pos)
     }
 
     fn contains_any_liquid(&self, bounding_box: BoundingBox) -> bool {
-        Self::contains_any_liquid(self, bounding_box)
+        World::contains_any_liquid(self, bounding_box)
     }
 
     fn is_space_empty(&self, bounding_box: BoundingBox) -> bool {
-        Self::is_space_empty(self, bounding_box)
+        World::is_space_empty(self, bounding_box)
     }
 
     fn can_see_sky(&self, pos: &BlockPos) -> bool {
-        Self::can_see_sky(self, pos)
+        World::can_see_sky(self, pos)
     }
 }
 
@@ -198,15 +225,14 @@ pub enum SpawnGroupData {
 
 impl MobEntity {
     /// Vanilla `Mob.finalizeSpawn`: random follow range bonus and left-handedness.
-    pub fn finalize_spawn_base(&self) {
-        let world = self.living_entity.entity.world.load();
+    pub fn finalize_spawn_base(&self, level: &dyn SpawnRuleLevel) {
         let left_handed = {
             let mut attributes = self
                 .living_entity
                 .attributes
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let random = world.random();
+            let random = level.random();
             if let Some(follow_range) = attributes.get_mut(&Attributes::FOLLOW_RANGE.id)
                 && !follow_range
                     .modifiers
@@ -261,8 +287,7 @@ impl MobEntity {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EntitySpawnReason {
     Natural,
-    /// The biome at the spawn position is only available in the generation region.
-    ChunkGeneration(&'static Biome),
+    ChunkGeneration,
     Spawner,
     Structure,
     Breeding,
@@ -297,14 +322,43 @@ impl EntitySpawnReason {
 /// Finalizes `entity` if it is a mob, and returns the group data for the next mob of the group.
 pub fn finalize_spawn(
     entity: &Arc<dyn EntityBase>,
-    world: &Arc<World>,
+    level: &dyn SpawnRuleLevel,
     reason: EntitySpawnReason,
     group_data: Option<SpawnGroupData>,
 ) -> Option<SpawnGroupData> {
     match entity.get_mob() {
-        Some(mob) => mob.finalize_spawn(world, reason, group_data),
+        Some(mob) => mob.finalize_spawn(level, reason, group_data),
         None => group_data,
     }
+}
+
+/// Mounts the riders and the vehicle that a mob queued while it was finalized, and saves them all.
+pub(crate) fn save_with_riders(entity: &Arc<dyn EntityBase>) -> NbtCompound {
+    let mut root = entity.clone();
+    if let Some(mob) = entity.get_mob().map(Mob::get_mob_entity) {
+        if let Some(vehicle) = mob.take_pending_vehicle() {
+            // This mob mounts before the vehicle's other riders.
+            mount(&vehicle, entity.clone());
+            if let Some(vehicle_mob) = vehicle.get_mob().map(Mob::get_mob_entity) {
+                for rider in vehicle_mob.take_pending_riders() {
+                    mount(&vehicle, rider);
+                }
+            }
+            root = vehicle;
+        }
+        for rider in mob.take_pending_riders() {
+            mount(entity, rider);
+        }
+    }
+    let mut nbt = NbtCompound::new();
+    root.write_nbt(&mut nbt);
+    nbt
+}
+
+fn mount(vehicle: &Arc<dyn EntityBase>, rider: Arc<dyn EntityBase>) {
+    vehicle
+        .get_entity()
+        .add_passenger_silently(vehicle.clone(), rider);
 }
 
 impl MobEntity {

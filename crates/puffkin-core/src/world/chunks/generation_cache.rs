@@ -9,7 +9,6 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
     HeightMap,
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
-    random::RandomGenerator,
 };
 use puffkin_world::{
     ProtoChunk,
@@ -18,7 +17,7 @@ use puffkin_world::{
         proto_chunk::GenerationCache,
     },
     tick::TickPriority,
-    world::{BlockAccessor, BlockFlags},
+    world::{BlockAccessor, BlockFlags, WorldPortalExt},
 };
 use rustc_hash::FxHashMap;
 
@@ -37,6 +36,8 @@ pub struct WorldGenerationCache {
     block_entities: FxHashMap<BlockPos, NbtCompound>,
     block_ticks: Vec<(BlockPos, &'static Block, i32, TickPriority)>,
     fluid_ticks: Vec<(BlockPos, &'static Fluid, i32)>,
+    /// The entities of structures and whether each is finalized.
+    structure_entities: Vec<(NbtCompound, bool)>,
 }
 
 impl WorldGenerationCache {
@@ -44,7 +45,7 @@ impl WorldGenerationCache {
     pub fn new(world: Arc<World>, pos: &BlockPos) -> Self {
         let generator = world.level.world_gen.load();
         let mut center = ProtoChunk::new(pos.0.x >> 4, pos.0.z >> 4, &generator);
-        center.level_random = RandomGenerator::Shared(world.random().clone());
+        center.level_random = world.random().clone();
         Self {
             world,
             center,
@@ -54,6 +55,7 @@ impl WorldGenerationCache {
             block_entities: FxHashMap::default(),
             block_ticks: Vec::new(),
             fluid_ticks: Vec::new(),
+            structure_entities: Vec::new(),
         }
     }
 
@@ -72,7 +74,7 @@ impl WorldGenerationCache {
         self.apply_while(flags, || true);
     }
 
-    pub(in crate::world) fn apply_while(mut self, flags: BlockFlags, current: impl Fn() -> bool) {
+    pub(in crate::world) fn apply_while(self, flags: BlockFlags, current: impl Fn() -> bool) {
         for (pos, state_id) in self.pending {
             if !current() {
                 return;
@@ -94,11 +96,8 @@ impl WorldGenerationCache {
             self.world
                 .schedule_fluid_tick(fluid, pos, delay, TickPriority::Normal);
         }
-        for nbt in self.center.take_pending_structure_entities() {
-            self.world.spawn_structure_entity(nbt, None, true);
-        }
-        for (nbt, finalize) in self.center.take_pending_template_entities() {
-            self.world.spawn_structure_entity(nbt, None, finalize);
+        for (nbt, finalize) in self.structure_entities {
+            self.world.spawn_structure_entity(nbt, finalize);
         }
     }
 }
@@ -186,6 +185,15 @@ impl GenerationCache for WorldGenerationCache {
         nbt.put_int("y", pos.y);
         nbt.put_int("z", pos.z);
         self.block_entities.insert(BlockPos(*pos), nbt);
+    }
+
+    fn add_structure_entity(
+        &mut self,
+        _block_registry: &dyn WorldPortalExt,
+        nbt: NbtCompound,
+        finalize: bool,
+    ) {
+        self.structure_entities.push((nbt, finalize));
     }
 
     fn schedule_block_tick(

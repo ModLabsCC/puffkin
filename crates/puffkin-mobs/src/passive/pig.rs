@@ -4,7 +4,6 @@ use std::sync::{
 };
 
 use puffkin_data::BlockState;
-use puffkin_data::chunk::Biome;
 use puffkin_data::data_component::DataComponent;
 use puffkin_data::data_component_impl::{
     DataComponentImpl, EquipmentSlot, PigSoundVariantImpl, PigVariantImpl,
@@ -35,12 +34,11 @@ use puffkin_core::entity::{
         Mob, MobEntity,
         conversion::{ConversionParams, convert_to},
         equipment::{RegionalDifficulty, equip_on_target},
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     passive::animal::Animal,
     player::Player,
 };
-use puffkin_core::world::World;
 use puffkin_util::Difficulty;
 
 /// Represents a Pig, a common passive mob that provides porkchops.
@@ -212,21 +210,18 @@ impl Mob for PigEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        self.finalize_spawn_in_biome(world.get_biome(&self.get_entity().block_pos.load()));
-        let random = world.random();
+        let biome = level.get_biome(&self.get_entity().block_pos.load());
+        self.set_variant(PigVariant::select_for_biome(biome.registry_id));
+        let random = level.random();
         // Vanilla draws the variant from a list with one element.
         random.skip(1);
         let sound_variants = PigSoundVariant::ALL;
         self.set_sound_variant(sound_variants[random.next_index(sound_variants.len())]);
-        self.finalize_spawn_super(group_data)
-    }
-
-    fn finalize_spawn_in_biome(&self, biome: &'static Biome) {
-        self.set_variant(PigVariant::select_for_biome(biome.registry_id));
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn mob_ai_step(&self) {

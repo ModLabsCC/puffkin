@@ -26,7 +26,7 @@ use generator::{VanillaGenerator, WorldGenerator, flat::FlatGenerator};
 use puffkin_data::dimension::Dimension;
 use puffkin_util::{
     random::{
-        RandomDeriver, RandomDeriverImpl, RandomGenerator, RandomImpl,
+        RandomDeriver, RandomDeriverImpl, RandomImpl, RandomSource,
         legacy_rand::LegacyRand,
         xoroshiro128::{Xoroshiro, XoroshiroSplitter},
     },
@@ -113,12 +113,13 @@ impl GlobalRandomConfig {
 
     /// Vanilla `WorldGenRegion.random` of the region around a chunk.
     #[must_use]
-    pub fn region_random(&self, chunk_x: i32, chunk_z: i32) -> RandomGenerator {
-        self.region_random_deriver.split_pos(
-            section_coords::section_to_block(chunk_x),
-            0,
-            section_coords::section_to_block(chunk_z),
-        )
+    pub fn region_random(&self, chunk_x: i32, chunk_z: i32) -> RandomSource {
+        let x = section_coords::section_to_block(chunk_x);
+        let z = section_coords::section_to_block(chunk_z);
+        match &self.region_random_deriver {
+            RandomDeriver::Xoroshiro(deriver) => deriver.split_pos(x, 0, z).into(),
+            RandomDeriver::Legacy(deriver) => deriver.split_pos(x, 0, z).into(),
+        }
     }
 }
 

@@ -39,7 +39,6 @@ use puffkin_core::entity::{
         },
     },
 };
-use puffkin_core::world::World;
 use puffkin_core::world::raid::Raid;
 
 const PILLAGER_FLEES: &[Flee] = &[raider::flee_creaking(1, 1.0, 1.2)];
@@ -194,16 +193,17 @@ impl Mob for PillagerEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let difficulty = equipment::RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world.random(), &difficulty);
-        self.populate_default_equipment_enchantments(world.random(), &difficulty);
+        let difficulty =
+            equipment::RegionalDifficulty::at(level.world(), self.get_entity().pos.load());
+        self.populate_default_equipment_slots(level.random(), &difficulty);
+        self.populate_default_equipment_enchantments(level.random(), &difficulty);
         self.set_can_join_raid(true);
-        self.finalize_patrol_spawn(reason);
-        self.default_finalize_spawn(world, group_data)
+        self.finalize_patrol_spawn(level, reason);
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn populate_default_equipment_slots(

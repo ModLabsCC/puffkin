@@ -3,6 +3,7 @@ mod end;
 mod entities;
 mod explosion;
 mod generated_area;
+mod generated_entities;
 mod generation;
 mod late_peaceful_tests;
 mod loot;

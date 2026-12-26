@@ -17,7 +17,7 @@ use puffkin_core::entity::attributes::{Modifier, ModifierOperation};
 use puffkin_core::entity::mob::conversion::{ConversionParams, ConversionTracker, convert_to};
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
 use puffkin_core::entity::mob::spawn::{
-    EntitySpawnReason, RANDOM_SPAWN_BONUS_ID, SpawnGroupData, finalize_spawn,
+    EntitySpawnReason, RANDOM_SPAWN_BONUS_ID, SpawnGroupData, SpawnRuleLevel, finalize_spawn,
 };
 use puffkin_core::entity::mob::{Mob, MobEntity, MobMetadata};
 use puffkin_core::entity::r#type::{check_spawn_rules, from_type};
@@ -262,13 +262,13 @@ impl ZombieEntityBase {
     pub fn finalize_zombie_spawn(
         &self,
         mob: &dyn Mob,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let random = world.random();
-        let group_data = mob.finalize_spawn_super(group_data);
-        let difficulty = self.difficulty_here(world);
+        let random = level.random();
+        let group_data = mob.finalize_spawn_super(level, group_data);
+        let difficulty = self.difficulty_here(level.world());
         let difficulty_modifier = difficulty.special_multiplier;
         if reason != EntitySpawnReason::Conversion {
             self.mob_entity.set_can_pick_up_loot(
@@ -290,7 +290,7 @@ impl ZombieEntityBase {
             if is_baby {
                 self.set_baby(true);
                 if can_spawn_jockey {
-                    self.roll_chicken_jockey(world);
+                    self.roll_chicken_jockey(level);
                 }
             }
             self.set_can_break_doors(
@@ -309,16 +309,14 @@ impl ZombieEntityBase {
         group_data
     }
 
-    fn roll_chicken_jockey(&self, world: &Arc<World>) {
-        let random = world.random();
+    fn roll_chicken_jockey(&self, level: &dyn SpawnRuleLevel) {
+        let random = level.random();
         let entity = &self.mob_entity.living_entity.entity;
         let ride_nearby_chicken = random.next_f32() < CHICKEN_JOCKEY_CHANCE;
         if ride_nearby_chicken {
             let area = entity.bounding_box.load().expand(5.0, 3.0, 5.0);
-            let chicken = world
-                .get_entities_of_type_at_box(&area, |entity_type| {
-                    entity_type == &EntityType::CHICKEN
-                })
+            let chicken = level
+                .get_entities_of_type(&area, &EntityType::CHICKEN)
                 .into_iter()
                 .find(|chicken| {
                     let chicken = chicken.get_entity();
@@ -332,11 +330,11 @@ impl ZombieEntityBase {
             let chicken = from_type(
                 &EntityType::CHICKEN,
                 entity.pos.load(),
-                world,
+                level.world(),
                 Uuid::new_v4(),
             );
             chicken.get_entity().set_rotation(entity.yaw.load(), 0.0);
-            finalize_spawn(&chicken, world, EntitySpawnReason::Jockey, None);
+            finalize_spawn(&chicken, level, EntitySpawnReason::Jockey, None);
             set_chicken_jockey(chicken.as_ref());
             self.mob_entity.set_pending_vehicle(chicken);
         }
@@ -509,7 +507,7 @@ impl ZombieEntityBase {
             if !is_spawn_position_ok(&world, &spawn_pos, entity_type)
                 || !check_spawn_rules(
                     entity_type,
-                    world.as_ref(),
+                    &world,
                     &spawn_pos,
                     world.is_thundering(),
                     EntitySpawnReason::Reinforcement,

@@ -29,13 +29,12 @@ use puffkin_core::entity::{
     item::ItemEntity,
     mob::{
         Mob, MobEntity,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     passive::animal::{self, Animal},
     player::Player,
 };
 use puffkin_core::item::common::bucket::fill_bucket_stack;
-use puffkin_core::world::World;
 
 mod ai;
 
@@ -331,11 +330,11 @@ impl Mob for GoatEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        let random = world.random();
+        let random = level.random();
         self.mob_entity
             .with_brain(self, |brain| ai::init_memories(brain, random));
         self.set_screaming(random.next_f64() < GOAT_SCREAMING_CHANCE);
@@ -347,7 +346,7 @@ impl Mob for GoatEntity {
                 self.set_has_right_horn(false);
             }
         }
-        self.finalize_spawn_super(group_data)
+        self.finalize_spawn_super(level, group_data)
     }
 
     fn as_ageable(&self) -> Option<&dyn AgeableMob> {

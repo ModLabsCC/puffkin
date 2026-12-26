@@ -31,7 +31,6 @@ use puffkin_core::entity::{
 };
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
 use puffkin_core::plugin::api::events::entity::pig_zombie_anger::PigZombieAngerEvent;
-use puffkin_core::world::World;
 
 const SPEED_MODIFIER_ATTACKING_ID: &str = "minecraft:attacking";
 const SPEED_MODIFIER_ATTACKING: f64 = 0.05;
@@ -200,12 +199,12 @@ impl Mob for ZombifiedPiglinEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.entity
-            .finalize_zombie_spawn(self, world, reason, group_data)
+            .finalize_zombie_spawn(self, level, reason, group_data)
     }
 
     fn do_hurt_target(&self, target: &dyn EntityBase) -> bool {

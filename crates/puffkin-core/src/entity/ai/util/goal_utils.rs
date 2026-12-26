@@ -104,5 +104,5 @@ pub fn nearby_same_type(mob: &dyn Mob) -> Vec<std::sync::Arc<dyn crate::entity::
 #[must_use]
 pub fn walk_target_value(mob: &dyn Mob, pos: &BlockPos, brain: Option<&BrainState>) -> f64 {
     let world = mob.get_entity().world.load();
-    f64::from(mob.get_walk_target_value_with_brain(pos, world.as_ref(), brain))
+    f64::from(mob.get_walk_target_value_with_brain(pos, &*world, brain))
 }

@@ -5,6 +5,7 @@ use puffkin_data::material_rule::MaterialRule;
 use puffkin_data::noise_router::BaseNoiseRouters;
 use puffkin_data::noise_settings::NoiseSettings;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 
 use super::noise::router::proto_noise_router::ProtoNoiseRouters;
 use crate::generation::feature_order::Decoration;
@@ -710,6 +711,21 @@ impl WorldGenerator {
             Self::Custom(custom_gen) => custom_gen.seed(),
             Self::Hybrid(hybrid) => hybrid.seed(),
         }
+    }
+
+    /// See [`GlobalRandomConfig::region_random`].
+    #[must_use]
+    pub fn region_random(&self, chunk_x: i32, chunk_z: i32) -> RandomSource {
+        let random_config = match self {
+            Self::Noise(noise_gen) => Some(&noise_gen.random_config),
+            Self::Flat(flat_gen) => Some(&flat_gen.random_config),
+            Self::Hybrid(hybrid) => hybrid.vanilla.as_deref().map(|v| &v.random_config),
+            Self::Custom(_) => None,
+        };
+        random_config.map_or_else(
+            || GlobalRandomConfig::new(self.seed(), false).region_random(chunk_x, chunk_z),
+            |random_config| random_config.region_random(chunk_x, chunk_z),
+        )
     }
 
     /// The heights that this generator fills, within those of the world.

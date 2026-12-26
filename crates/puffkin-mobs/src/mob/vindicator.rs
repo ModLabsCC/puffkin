@@ -25,7 +25,7 @@ use puffkin_core::entity::ai::goal::active_target::ActiveTargetGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal, to_goal_ticks};
 use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::living::LivingEntity;
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::{
     Entity, EntityBase,
     ai::goal::{look_at_entity::LookAtEntityGoal, swim::SwimGoal, wander_around::WanderAroundGoal},
@@ -365,20 +365,21 @@ impl Mob for VindicatorEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         self.set_can_join_raid(true);
-        self.finalize_patrol_spawn(reason);
-        let group_data = self.default_finalize_spawn(world, group_data);
+        self.finalize_patrol_spawn(level, reason);
+        let group_data = self.finalize_spawn_super(level, group_data);
         self.mob_entity
             .steered()
             .navigator()
             .set_can_open_doors(true);
-        let difficulty = equipment::RegionalDifficulty::at(world, self.get_entity().pos.load());
-        self.populate_default_equipment_slots(world.random(), &difficulty);
-        self.populate_default_equipment_enchantments(world.random(), &difficulty);
+        let difficulty =
+            equipment::RegionalDifficulty::at(level.world(), self.get_entity().pos.load());
+        self.populate_default_equipment_slots(level.random(), &difficulty);
+        self.populate_default_equipment_enchantments(level.random(), &difficulty);
         group_data
     }
 

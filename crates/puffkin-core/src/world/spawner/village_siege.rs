@@ -167,7 +167,7 @@ fn find_random_spawn_pos(world: &Arc<World>, pos: BlockPos) -> Option<Vector3<f6
         if world.is_village(&offset)
             && MobEntity::check_monster_spawn_rules(
                 &EntityType::ZOMBIE,
-                world.as_ref(),
+                world,
                 &offset,
                 world.is_thundering(),
                 EntitySpawnReason::Event,

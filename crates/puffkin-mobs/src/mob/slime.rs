@@ -11,10 +11,9 @@ use puffkin_core::entity::{
     mob::{
         Mob, MobEntity,
         cube_mob::{self, CubeMob, CubeMobData},
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
 };
-use puffkin_core::world::World;
 
 const PASSENGER_SINK_PER_SIZE: f64 = 0.015_625;
 
@@ -140,11 +139,11 @@ impl Mob for SlimeEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        cube_mob::finalize_hostile_cube_spawn(self, world, group_data)
+        cube_mob::finalize_hostile_cube_spawn(self, level, group_data)
     }
 
     fn mob_receives_player_touch(&self) -> bool {

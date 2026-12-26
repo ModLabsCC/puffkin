@@ -6,8 +6,7 @@ use std::sync::{
 use crossbeam::atomic::AtomicCell;
 use puffkin_core::entity::ai::pathfinder::node::PathType;
 use puffkin_core::entity::crackiness::Crackiness;
-use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData};
-use puffkin_core::world::World;
+use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_data::BlockState;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component::DataComponent;
@@ -378,29 +377,22 @@ impl NeutralMob for WolfEntity {
 impl Mob for WolfEntity {
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
-        reason: EntitySpawnReason,
+        level: &dyn SpawnRuleLevel,
+        _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         let variant = if let Some(SpawnGroupData::WolfPack(variant)) = group_data {
             variant
         } else {
-            let biome = match reason {
-                EntitySpawnReason::ChunkGeneration(biome) => biome,
-                _ => world.get_biome(&self.get_entity().block_pos.load()),
-            };
+            let biome = level.get_biome(&self.get_entity().block_pos.load());
             // Vanilla draws the variant from a list with one element.
-            world.random().skip(1);
+            level.random().skip(1);
             WolfVariant::select_for_biome(biome.registry_id)
         };
         self.set_variant(variant);
-        self.set_sound_variant(Self::random_sound_variant(world.random()));
-        self.mob_entity.finalize_spawn_base();
+        self.set_sound_variant(Self::random_sound_variant(level.random()));
+        self.mob_entity.finalize_spawn_base(level);
         Some(SpawnGroupData::WolfPack(variant))
-    }
-
-    fn finalize_spawn_in_biome(&self, biome: &'static puffkin_data::chunk::Biome) {
-        self.set_variant(WolfVariant::select_for_biome(biome.registry_id));
     }
 
     fn get_max_look_pitch_change(&self) -> f32 {

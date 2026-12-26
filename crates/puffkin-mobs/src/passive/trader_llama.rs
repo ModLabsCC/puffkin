@@ -23,13 +23,12 @@ use puffkin_core::entity::ai::goal::{Controls, Goal};
 use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::ai::target_predicate::TargetPredicate;
 use puffkin_core::entity::custom_sound::CustomSound;
-use puffkin_core::entity::mob::spawn::SpawnGroupData;
+use puffkin_core::entity::mob::spawn::{SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::mob::{Mob, MobEntity};
 use puffkin_core::entity::passive::abstract_horse::AbstractHorse;
 use puffkin_core::entity::passive::animal::Animal;
 use puffkin_core::entity::player::Player;
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
-use puffkin_core::world::World;
 
 const TRADER_LLAMA_HUNTS: &[Hunt] = &[
     Hunt::new(2, TargetMatch::ZOMBIE_LIKE, true).matching(|_hunter, target, _world| {
@@ -293,14 +292,14 @@ impl Mob for TraderLlamaEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         reason: puffkin_core::entity::mob::spawn::EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
         if reason == puffkin_core::entity::mob::spawn::EntitySpawnReason::Event {
             self.llama.set_age(0);
         }
-        self.llama.finalize_spawn(world, reason, group_data)
+        self.llama.finalize_spawn(level, reason, group_data)
     }
 
     fn mob_get_component(&self, component: DataComponent) -> Option<Box<dyn DataComponentImpl>> {

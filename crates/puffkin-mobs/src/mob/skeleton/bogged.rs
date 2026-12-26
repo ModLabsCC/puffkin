@@ -21,13 +21,12 @@ use puffkin_core::entity::{
     mob::{
         Mob, MobEntity,
         equipment::RegionalDifficulty,
-        spawn::{EntitySpawnReason, SpawnGroupData},
+        spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
     player::Player,
     projectile::arrow::ArrowEntity,
     shearable::{Shearable, shear_by_player, shearing_loot},
 };
-use puffkin_core::world::World;
 
 const BOGGED_SHEAR_LOOT_TABLE: &str = "minecraft:shearing/bogged";
 
@@ -105,11 +104,11 @@ impl Mob for BoggedSkeletonEntity {
 
     fn finalize_spawn(
         &self,
-        world: &Arc<World>,
+        level: &dyn SpawnRuleLevel,
         _reason: EntitySpawnReason,
         group_data: Option<SpawnGroupData>,
     ) -> Option<SpawnGroupData> {
-        super::finalize_skeleton_spawn(self, world, group_data)
+        super::finalize_skeleton_spawn(self, level, group_data)
     }
 
     fn can_use_non_melee_weapon(&self, stack: &ItemStack) -> bool {

@@ -10,6 +10,7 @@ use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::random::RandomSource;
 
 use crate::ai::goal::skeleton_trap::SkeletonTrapGoal;
 use puffkin_core::entity::{
@@ -91,9 +92,7 @@ puffkin_core::impl_abstract_horse!(
             }
         }
 
-        fn randomize_attributes(&self) {
-            let world = self.get_entity().world.load();
-            let random = world.random();
+        fn randomize_attributes(&self, random: &RandomSource) {
             self.mob_entity.living_entity.set_attribute_base(
                 &Attributes::JUMP_STRENGTH,
                 generate_jump_strength(|| random.next_f64()),

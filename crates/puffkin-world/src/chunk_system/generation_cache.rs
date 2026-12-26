@@ -15,7 +15,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::HeightMap;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use std::sync::atomic::Ordering;
+use std::sync::{Arc, atomic::Ordering};
 use tracing::debug;
 
 pub struct Cache {
@@ -652,6 +652,11 @@ impl Cache {
             Chunk::Proto(chunk) if chunk.stage >= stage => return true,
             Chunk::Proto(_) => {}
         }
+        if matches!(stage, StagedChunkEnum::Features | StagedChunkEnum::Spawn) {
+            // Vanilla makes a new `WorldGenRegion` for each stage.
+            let chunk = self.chunks[mid].get_proto_chunk_mut();
+            chunk.level_random = Arc::new(generator.region_random(chunk.x, chunk.z));
+        }
         match stage {
             StagedChunkEnum::Empty => panic!("empty stage"),
             StagedChunkEnum::StructureStart => match generator {
@@ -829,6 +834,10 @@ impl Cache {
                 let chunk = self.chunks[mid].get_proto_chunk_mut();
                 debug_assert_eq!(chunk.stage, StagedChunkEnum::Spawn);
                 chunk.stage = StagedChunkEnum::Full;
+                let entities = std::mem::take(&mut chunk.entities);
+                if !entities.is_empty() && !self.read_failed {
+                    block_registry.add_generated_entities(entities);
+                }
                 self.chunks[mid].upgrade_to_level_chunk(generator.dimension(), lighting_config);
                 if self.read_failed
                     && let Chunk::Level(chunk) = &self.chunks[mid]
