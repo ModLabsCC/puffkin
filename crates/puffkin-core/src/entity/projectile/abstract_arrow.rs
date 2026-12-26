@@ -22,8 +22,8 @@ use crate::server::Server;
 
 /// How long an arrow lies in the ground before it despawns.
 pub const DESPAWN_TIME: u32 = 1200;
-const AIR_INERTIA: f64 = 0.99;
-const GRAVITY: f64 = 0.05;
+const AIR_INERTIA: f64 = 0.99f32 as f64;
+pub(super) const GRAVITY: f64 = 0.05;
 /// Ticks a stuck arrow shakes after landing, it can't be picked up meanwhile.
 pub const SHAKE_TICKS: u8 = 7;
 /// Half the size of the box that has to be free of blocks before a stuck arrow falls.

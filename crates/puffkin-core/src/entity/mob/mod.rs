@@ -51,7 +51,7 @@ use puffkin_util::Hand;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::wrap_degrees;
+use puffkin_util::math::{length_2d, pitch_towards, wrap_degrees, yaw_towards};
 use puffkin_util::random::RandomSource;
 use puffkin_util::version::JavaMinecraftVersion;
 use std::sync::atomic::Ordering::Relaxed;
@@ -615,24 +615,6 @@ impl MobEntity {
 
     pub fn set_persistence_required(&self) {
         self.persistence_required.store(true, Relaxed);
-    }
-
-    pub fn look_at(&self, target: &Entity, max_yaw: f32, max_pitch: f32) {
-        let entity = &self.living_entity.entity;
-        let pos = entity.pos.load();
-        let target_pos = target.pos.load();
-        let dx = target_pos.x - pos.x;
-        let dz = target_pos.z - pos.z;
-        let dy = target.get_eye_y() - entity.get_eye_y();
-        let yaw = (dz.atan2(dx).to_degrees() as f32) - 90.0;
-        let pitch = -(dy.atan2(dx.hypot(dz)).to_degrees() as f32);
-        let rotlerp = |from: f32, to: f32, max: f32| {
-            from + puffkin_util::math::wrap_degrees(to - from).clamp(-max, max)
-        };
-        entity
-            .pitch
-            .store(rotlerp(entity.pitch.load(), pitch, max_pitch));
-        entity.yaw.store(rotlerp(entity.yaw.load(), yaw, max_yaw));
     }
 
     pub fn set_drop_chance(&self, slot: &EquipmentSlot, chance: f32) {
@@ -1385,7 +1367,8 @@ impl MobEntity {
         attack_bounding_box(&self.living_entity.entity, attack_range)
     }
 
-    /// Turns the body toward the target's eyes, at most `y_max` and `x_max` degrees per call.
+    /// Vanilla `lookAt`: turns the body toward the target's eyes, at most `y_max` and `x_max`
+    /// degrees per call.
     pub fn look_at_entity(&self, target: &dyn EntityBase, y_max: f32, x_max: f32) {
         let entity = &self.living_entity.entity;
         let pos = entity.pos.load();
@@ -1399,9 +1382,9 @@ impl MobEntity {
             let bounding_box = target_entity.bounding_box.load();
             f64::midpoint(bounding_box.min.y, bounding_box.max.y) - entity.get_eye_y()
         };
-        let sd = xd.hypot(zd);
-        let y_rot = (zd.atan2(xd).to_degrees() as f32) - 90.0;
-        let x_rot = -(yd.atan2(sd).to_degrees() as f32);
+        let sd = length_2d(xd, zd);
+        let y_rot = yaw_towards(xd, zd);
+        let x_rot = pitch_towards(yd, sd);
         let rotlerp =
             |from: f32, to: f32, max: f32| from + wrap_degrees(to - from).clamp(-max, max);
         entity
@@ -1846,13 +1829,15 @@ impl MobEntity {
         };
 
         // `Mob.setSpeed` also sets the forward input to the speed.
-        let speed = living.get_attribute_value(&Attributes::MOVEMENT_SPEED) * goals.speed.max(1.0);
+        let speed =
+            (living.get_attribute_value(&Attributes::MOVEMENT_SPEED) * goals.speed.max(1.0)) as f32;
         let block_friction = LivingEntity::compute_modified_friction(
             *LEAST_SLIPPERINESS,
             living.get_attribute_value(&Attributes::FRICTION_MODIFIER) as f32,
         );
-        let acceleration =
-            LivingEntity::friction_influenced_speed(speed, block_friction) * speed.min(1.0);
+        let acceleration = f64::from(
+            LivingEntity::friction_influenced_speed(speed, block_friction) * speed.min(1.0),
+        );
         let world = entity.world.load();
         let fluid_push = super::max_fluid_push_speed(world.dimension.fast_lava);
         let velocity = entity.velocity.load();
@@ -1863,7 +1848,7 @@ impl MobEntity {
             + spawns
             + super::COLLISION_QUERY_MARGIN;
         let vertical = velocity.y.abs()
-            + living.get_jump_velocity(1.0)
+            + f64::from(living.get_jump_velocity(1.0))
             + living.get_attribute_value(&Attributes::GRAVITY)
             + SURFACE_UPWARD_ACCELERATION
             + fluid_push

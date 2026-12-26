@@ -15,6 +15,7 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{length_2d, lerp, yaw_towards};
 use puffkin_util::random::RandomSource;
 
 use crate::ai::goal::move_to_target_pos::{MoveToTargetPos, MoveToTargetPosGoal};
@@ -56,7 +57,7 @@ const TRIDENT_WEIGHT: i32 = 10;
 const WEAPON_WEIGHTS: i32 = 16;
 const TRIDENT_POWER: f64 = 1.6;
 const TRIDENT_USE_DURATION: i32 = 72_000;
-const SWIM_SPEED: f64 = 0.01;
+const SWIM_SPEED: f32 = 0.01;
 const SWIM_DRAG: f64 = 0.9;
 
 /// Players only make good targets at night or in water.
@@ -213,7 +214,7 @@ impl RangedAttackMob for DrownedEntity {
         let dy = (target_pos.y + f64::from(target_entity.entity_dimension.load().height) / 3.0)
             - trident.get_entity().pos.load().y;
         let dz = target_pos.z - entity.pos.load().z;
-        let horizontal_distance = dx.hypot(dz);
+        let horizontal_distance = length_2d(dx, dz);
         let difficulty = world.level_info.load().difficulty as i32;
         trident.set_velocity(
             dx,
@@ -455,14 +456,14 @@ impl MoveControlTrait for DrownedMoveControl {
                 return;
             }
             yd /= dd;
-            let y_rot_d = (zd.atan2(xd).to_degrees() as f32) - 90.0;
+            let y_rot_d = yaw_towards(xd, zd);
             let yaw = MoveControl::rotlerp(entity.yaw.load(), y_rot_d, MoveControl::MAX_TURN);
             entity.yaw.store(yaw);
             entity.body_yaw.store(yaw);
             let target_speed = (self.inner.speed_modifier
                 * living.get_attribute_value(&Attributes::MOVEMENT_SPEED))
                 as f32;
-            let new_speed = (target_speed - living.get_speed()).mul_add(0.125, living.get_speed());
+            let new_speed = lerp(0.125, living.get_speed(), target_speed);
             mob_entity.set_speed(new_speed);
             let new_speed = f64::from(new_speed);
             entity.velocity.store(entity.velocity.load().add_raw(

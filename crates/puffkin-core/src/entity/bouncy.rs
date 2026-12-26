@@ -105,7 +105,7 @@ pub fn restitute_movement_after_collisions(
             let portion_with_movement = movement.y / current.y;
             (
                 portion_with_movement * gravity,
-                (air_drag(entity) - 1.0).mul_add(portion_with_movement, 1.0),
+                1.0 + portion_with_movement * (air_drag(entity) - 1.0),
             )
         } else {
             (0.0, 1.0)

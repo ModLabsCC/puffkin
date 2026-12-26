@@ -1,0 +1,161 @@
+//! The functions of JOML's `Quaternionf` and `Vector3f` that vanilla's server uses, with the same
+//! rounding.
+
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+use super::vector3::Vector3;
+
+/// JOML's `Math.sin` and `Math.cosFromSin`.
+#[must_use]
+pub fn sin_cos(angle: f32) -> (f32, f32) {
+    let sin = f64::from(angle).sin() as f32;
+    let cos = (1.0 - sin * sin).sqrt();
+    let turned = angle + FRAC_PI_2;
+    let mut turned = turned - (turned / TAU).trunc() * TAU;
+    if turned < 0.0 {
+        turned += TAU;
+    }
+    (sin, if turned >= PI { -cos } else { cos })
+}
+
+/// JOML's `Vector3f.normalize`.
+#[must_use]
+pub fn normalize(vector: Vector3<f32>) -> Vector3<f32> {
+    let Vector3 { x, y, z } = vector;
+    vector * (1.0 / (x * x + (y * y + z * z)).sqrt())
+}
+
+/// JOML's `Vector3f.rotateY`.
+#[must_use]
+pub fn rotate_y(vector: Vector3<f32>, angle: f32) -> Vector3<f32> {
+    let (sin, cos) = sin_cos(angle);
+    Vector3::new(
+        vector.x * cos + vector.z * sin,
+        vector.y,
+        -vector.x * sin + vector.z * cos,
+    )
+}
+
+/// JOML's `Vector3f.rotateAxis`. It expects a unit axis, but vanilla also passes shorter ones.
+#[must_use]
+pub fn rotate_axis(vector: Vector3<f32>, angle: f32, axis: Vector3<f32>) -> Vector3<f32> {
+    let (sin, w) = sin_cos(angle * 0.5);
+    let q = axis * sin;
+    let (w2, x2, y2, z2) = (w * w, q.x * q.x, q.y * q.y, q.z * q.z);
+    let (xy, xz, yz) = (q.x * q.y, q.x * q.z, q.y * q.z);
+    let (xw, yw, zw) = (q.x * w, q.y * w, q.z * w);
+    let Vector3 { x, y, z } = vector;
+    Vector3::new(
+        (w2 + x2 - z2 - y2) * x + (-zw + xy - zw + xy) * y + (yw + xz + xz + yw) * z,
+        (xy + zw + zw + xy) * x + (y2 - z2 + w2 - x2) * y + (yz + yz - xw - xw) * z,
+        (xz - yw + xz - yw) * x + (yz + yz + xw + xw) * y + (z2 - y2 - x2 + w2) * z,
+    )
+}
+
+/// JOML's `Quaternionf`.
+#[derive(Clone, Copy, Debug)]
+pub struct Quaternion {
+    x: f32,
+    y: f32,
+    z: f32,
+    w: f32,
+}
+
+impl Quaternion {
+    /// `setAngleAxis` with an angle of at most half a turn.
+    #[must_use]
+    pub fn from_angle_axis(angle: f32, axis: Vector3<f64>) -> Self {
+        let sin = (f64::from(angle) * 0.5).sin();
+        Self {
+            x: (axis.x * sin) as f32,
+            y: (axis.y * sin) as f32,
+            z: (axis.z * sin) as f32,
+            w: (1.0 - sin * sin).sqrt() as f32,
+        }
+    }
+
+    /// Vanilla `Entity.calculateViewQuaternion`: turns the positive z axis to a pitch and yaw in
+    /// degrees.
+    #[must_use]
+    pub fn from_rotation(pitch: f32, yaw: f32) -> Self {
+        let (y_sin, y_cos) = sin_cos(-yaw.to_radians() * 0.5);
+        let (x_sin, x_cos) = sin_cos(pitch.to_radians() * 0.5);
+        Self {
+            x: y_cos * x_sin,
+            y: y_sin * x_cos,
+            z: -(y_sin * x_sin),
+            w: y_cos * x_cos,
+        }
+    }
+
+    fn matrix(&self) -> [Vector3<f32>; 3] {
+        let Self { x, y, z, w } = *self;
+        let (xx, yy, zz, ww) = (x * x, y * y, z * z, w * w);
+        let (xy, xz, yz) = (x * y, x * z, y * z);
+        let (xw, yw, zw) = (x * w, y * w, z * w);
+        let k = 1.0 / (xx + yy + zz + ww);
+        [
+            Vector3::new(
+                (xx - yy - zz + ww) * k,
+                2.0 * (xy - zw) * k,
+                2.0 * (xz + yw) * k,
+            ),
+            Vector3::new(
+                2.0 * (xy + zw) * k,
+                (yy - xx - zz + ww) * k,
+                2.0 * (yz - xw) * k,
+            ),
+            Vector3::new(
+                2.0 * (xz - yw) * k,
+                2.0 * (yz + xw) * k,
+                (zz - xx - yy + ww) * k,
+            ),
+        ]
+    }
+
+    /// `transform` with doubles.
+    #[must_use]
+    pub fn transform(&self, vector: Vector3<f64>) -> Vector3<f64> {
+        let [x, y, z] = self.matrix().map(|row| {
+            let row = row.to_f64();
+            row.x * vector.x + (row.y * vector.y + row.z * vector.z)
+        });
+        Vector3::new(x, y, z)
+    }
+
+    /// `transform` with floats.
+    #[must_use]
+    pub fn transform_f32(&self, vector: Vector3<f32>) -> Vector3<f32> {
+        let [x, y, z] = self
+            .matrix()
+            .map(|row| row.x * vector.x + (row.y * vector.y + row.z * vector.z));
+        Vector3::new(x, y, z)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The expected values are the output of JOML 1.10.9.
+    #[test]
+    fn matches_joml() {
+        let looked = Quaternion::from_rotation(20.0, 30.0).transform(Vector3::new(0.3, -0.7, 1.1));
+        assert_eq!(
+            looked,
+            Vector3::new(
+                -0.137_316_250_801_086_5,
+                -1.034_007_042_646_408,
+                0.837_838_792_800_903_5
+            )
+        );
+
+        let view = normalize(Vector3::new(1.0, 2.0, 3.0));
+        let right = view.cross(&Vector3::new(0.0, 1.0, 0.0));
+        let axis = rotate_axis(view, FRAC_PI_2, right);
+        assert_eq!(
+            rotate_axis(view, 10.0f32.to_radians(), axis),
+            Vector3::new(0.402_740_6, 0.529_195_13, 0.744_127_7)
+        );
+    }
+}

@@ -21,6 +21,7 @@ use puffkin_protocol::bedrock::server::actor_event::ActorEventID;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::yaw_towards;
 use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
 
@@ -284,7 +285,7 @@ impl RabbitEntity {
         let pos = entity.pos.load();
         entity
             .yaw
-            .store((face_z - pos.z).atan2(face_x - pos.x).to_degrees() as f32 - 90.0);
+            .store(yaw_towards(face_x - pos.x, face_z - pos.z));
     }
 
     fn next_path_entity_pos(&self) -> Option<Vector3<f64>> {
@@ -485,8 +486,7 @@ impl Mob for RabbitEntity {
             } else {
                 ADULT_JUMP_HEIGHT
             };
-            entity
-                .update_velocity_from_input(Vector3::new(0.0, jump_height, 1.0), f64::from(0.1f32));
+            entity.update_velocity_from_input(Vector3::new(0.0, jump_height, 1.0), 0.1);
         }
 
         entity

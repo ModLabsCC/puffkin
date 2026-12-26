@@ -11,6 +11,7 @@ use puffkin_data::tag::{Block as BlockTag, Taggable};
 use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{cos, sin};
 use puffkin_world::world::BlockFlags;
 use std::sync::Arc;
 
@@ -165,8 +166,8 @@ pub fn is_bunk_bed(world: &World, pos: &BlockPos) -> bool {
 #[must_use]
 pub fn is_facing_angle(direction: BlockDirection, yaw: f32) -> bool {
     let radians = yaw.to_radians();
-    let dx = -radians.sin();
-    let dz = radians.cos();
+    let dx = -sin(radians);
+    let dz = cos(radians);
     let offset = direction.to_offset();
     offset.x as f32 * dx + offset.z as f32 * dz > 0.0
 }
@@ -221,4 +222,17 @@ pub fn destroy_after_use(world: &Arc<World>, bed_pos: BlockPos) {
         bed_pos,
     );
     world.set_block_state(&bed_pos, BlockStateId::AIR, BlockFlags::NOTIFY_ALL);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The cosine of 90 degrees is zero in vanilla's table, an exact one is just below it.
+    #[test]
+    fn a_quarter_turn_faces_only_west() {
+        assert!(is_facing_angle(BlockDirection::West, 90.0));
+        assert!(!is_facing_angle(BlockDirection::South, 90.0));
+        assert!(!is_facing_angle(BlockDirection::North, 90.0));
+    }
 }

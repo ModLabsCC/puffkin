@@ -20,6 +20,7 @@ use puffkin_data::{Block, BlockState};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{lerp, yaw_towards};
 use puffkin_world::world::BlockFlags;
 
 use crate::ai::goal::move_to_target_pos::{MoveToTargetPos, MoveToTargetPosGoal};
@@ -65,7 +66,7 @@ const GO_TO_WATER_RECALCULATE_TICKS: i32 = 160;
 const TRAVEL_XZ_DIST: i32 = 512;
 const TRAVEL_Y_DIST: i32 = 4;
 const TRAVEL_LOADED_RADIUS: i32 = 34;
-const SWIM_SPEED: f64 = 0.1;
+const SWIM_SPEED: f32 = 0.1;
 const SWIM_DRAG: f64 = 0.9;
 const SINK_SPEED: f64 = 0.005;
 const SINK_HOME_DISTANCE: f64 = 20.0;
@@ -499,14 +500,14 @@ impl MoveControlTrait for TurtleMoveControl {
             return;
         }
         let yd = yd / dd;
-        let y_rot_d = (zd.atan2(xd).to_degrees() as f32) - 90.0;
+        let y_rot_d = yaw_towards(xd, zd);
         let yaw = MoveControl::rotlerp(entity.yaw.load(), y_rot_d, MoveControl::MAX_TURN);
         entity.yaw.store(yaw);
         entity.body_yaw.store(yaw);
         let target_speed = (self.inner.speed_modifier
             * living.get_attribute_value(&Attributes::MOVEMENT_SPEED))
             as f32;
-        let speed = (target_speed - living.get_speed()).mul_add(0.125, living.get_speed());
+        let speed = lerp(0.125, living.get_speed(), target_speed);
         mob_entity.set_speed(speed);
         entity.velocity.store(entity.velocity.load().add_raw(
             0.0,

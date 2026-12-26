@@ -16,6 +16,7 @@ pub mod float_provider;
 pub mod int_provider;
 pub mod pool;
 pub mod position;
+pub mod quaternion;
 pub mod vector2;
 pub mod vector3;
 pub mod vertical_surface_type;
@@ -52,6 +53,12 @@ pub fn cos(value: f32) -> f32 {
     let value = if value >= 0.0 { value } else { -value };
     SIN[((value * SIN_SCALE + COS_OFFSET + 0.5) as i64 & SIN_MASK) as usize]
 }
+
+/// Vanilla `Mth.RAD_TO_DEG`. The factor of [`f32::to_degrees`] is slightly larger.
+pub const RAD_TO_DEG: f32 = 180.0 / std::f32::consts::PI;
+
+/// Vanilla `Mth.EPSILON`.
+pub const EPSILON: f32 = 1.0e-5;
 
 /// Returns the sign of a number while preserving signed zero, like Java's `Math.signum`.
 #[must_use]
@@ -117,6 +124,30 @@ pub fn atan2(mut y: f64, mut x: f64) -> f64 {
         result = -result;
     }
     result
+}
+
+/// Vanilla's `Mth.atan2(y, x) * Mth.RAD_TO_DEG`, which some decompilers show as a division.
+#[must_use]
+pub fn atan2_degrees(y: f64, x: f64) -> f64 {
+    atan2(y, x) * f64::from(RAD_TO_DEG)
+}
+
+/// Vanilla's `(float)Mth.atan2(y, x) * Mth.RAD_TO_DEG`. Rounds earlier than [`atan2_degrees`].
+#[must_use]
+pub fn atan2_degrees_f32(y: f64, x: f64) -> f32 {
+    atan2(y, x) as f32 * RAD_TO_DEG
+}
+
+/// The yaw that looks along a horizontal offset, not wrapped.
+#[must_use]
+pub fn yaw_towards(x: f64, z: f64) -> f32 {
+    atan2_degrees(z, x) as f32 - 90.0
+}
+
+/// The pitch that looks along an offset with the given height and horizontal length.
+#[must_use]
+pub fn pitch_towards(y: f64, horizontal_length: f64) -> f32 {
+    -(atan2_degrees(y, horizontal_length) as f32)
 }
 
 #[must_use]
@@ -220,7 +251,7 @@ pub fn approach_degrees(current: f32, target: f32, increment: f32) -> f32 {
 
 #[must_use]
 pub const fn squared_magnitude(a: f64, b: f64, c: f64) -> f64 {
-    c.mul_add(c, a.mul_add(a, b * b))
+    a * a + b * b + c * c
 }
 
 #[inline]
@@ -260,12 +291,12 @@ pub fn length_squared_2d_f32(x: f32, y: f32) -> f32 {
 
 #[must_use]
 pub fn length_2d(x: f64, y: f64) -> f64 {
-    x.hypot(y)
+    length_squared_2d(x, y).sqrt()
 }
 
 #[must_use]
 pub fn length_2d_f32(x: f32, y: f32) -> f32 {
-    x.hypot(y)
+    length_squared_2d_f32(x, y).sqrt()
 }
 
 #[must_use]
@@ -617,4 +648,36 @@ fn java_hash() {
     for (string, _, value) in values {
         assert_eq!(java_array_hash(string.as_bytes()), value);
     }
+}
+
+/// The expected values are the output of vanilla's `Mth` and `Vec3`.
+#[test]
+fn directions_round_like_vanilla() {
+    use vector3::Vector3;
+
+    for (x, z, yaw) in [
+        (0.0, 1.0, -7.629_394_5e-6),
+        (1.0, 0.0, -90.0),
+        (-1.0, 0.0, 89.999_985),
+        (0.0, -1.0, -180.0),
+        (1.0, 1.0, -45.000_004),
+        (-0.3, 2.7, 6.340_126),
+    ] {
+        assert_eq!(yaw_towards(x, z), yaw, "{x} {z}");
+    }
+
+    let direction = Vector3::new(0.3, -0.7, 1.1);
+    assert_eq!(direction.look_rotation(), (-15.255_089, 31.547_472));
+    assert_eq!(
+        direction.normalize(),
+        Vector3::new(
+            0.224_230_527_825_580_76,
+            -0.523_204_564_926_355_1,
+            0.822_178_602_027_129_6
+        )
+    );
+    assert_eq!(
+        Vector3::new(9.0e-6, 0.0, 0.0).normalize(),
+        Vector3::default()
+    );
 }

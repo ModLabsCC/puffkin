@@ -485,8 +485,7 @@ impl FoxEntity {
         let entity = self.get_entity();
         let world = entity.world.load_full();
         let pos = entity.pos.load();
-        let look =
-            Vector3::rotation_vector(f64::from(entity.pitch.load()), f64::from(entity.yaw.load()));
+        let look = entity.rotation();
         let spawn_pos = Vector3::new(pos.x + look.x, pos.y + 1.0, pos.z + look.z);
         let item = Entity::new(world.clone(), spawn_pos, &EntityType::ITEM);
         if !world.fire_item_spawn_event(&item, &stack) {

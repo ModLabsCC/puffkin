@@ -1274,9 +1274,7 @@ impl Player {
             .get_entity_by_id(entity_id)
             .ok_or("Entity not found")?;
         let entity = self.get_entity();
-        let delta = target.get_eye_pos() - entity.get_eye_pos();
-        let yaw = (delta.z.atan2(delta.x) - std::f64::consts::FRAC_PI_2).to_degrees() as f32;
-        let pitch = -delta.y.atan2(delta.x.hypot(delta.z)).to_degrees() as f32;
+        let (yaw, pitch) = (target.get_eye_pos() - entity.get_eye_pos()).look_rotation();
         self.apply_and_broadcast_look(ClientMove {
             position: None,
             yaw: Some(yaw),
@@ -2816,14 +2814,15 @@ impl Player {
         world.update_sleeping_player_list();
     }
 
-    pub fn get_off_ground_speed(&self) -> f64 {
+    pub fn get_off_ground_speed(&self) -> f32 {
         let sprinting = self.get_entity().is_sprinting();
 
         if !self.get_entity().has_vehicle() {
-            let fly_speed =
-                self.abilities.try_lock().ok().and_then(|abilities| {
-                    abilities.flying.then_some(f64::from(abilities.fly_speed))
-                });
+            let fly_speed = self
+                .abilities
+                .try_lock()
+                .ok()
+                .and_then(|abilities| abilities.flying.then_some(abilities.fly_speed));
 
             if let Some(flying) = fly_speed {
                 return if sprinting { flying * 2.0 } else { flying };
@@ -3418,7 +3417,7 @@ impl Player {
         let on_the_right = (self.config.load().main_hand == Hand::Right) != only_in_off_hand;
         let angle = if on_the_right { ARM_ANGLE } else { -ARM_ANGLE };
         let yaw = self.get_entity().yaw.load() + angle;
-        Vector3::rotation_vector(0.0, f64::from(yaw)) * ARM_LENGTH
+        Vector3::rotation_vector(0.0, yaw) * ARM_LENGTH
     }
 
     /// Vanilla `hurtMarked` send: `PlayerVelocityEvent`, then watchers and the own client.
@@ -3652,9 +3651,6 @@ impl Player {
     }
 
     fn get_maximum_flying_ticks(entity: &dyn EntityBase) -> i32 {
-        if entity.get_entity().has_no_gravity() {
-            return i32::MAX;
-        }
         let gravity = entity.get_gravity();
         if gravity < f64::from(1.0e-5f32) {
             return i32::MAX;
@@ -4427,7 +4423,7 @@ impl Player {
         let living = &self.living_entity;
         let entity = &living.entity;
         if self.is_swimming() && !entity.has_vehicle() {
-            let look_y = -f64::from(entity.pitch.load().to_radians().sin());
+            let look_y = entity.rotation().y;
             let multiplier = if look_y < -0.2 { 0.085 } else { 0.06 };
             let head = entity.pos.load().add_raw(0.0, 1.0 - 0.1, 0.0);
             if look_y <= 0.0
@@ -4486,7 +4482,7 @@ impl Player {
 
     /// Vanilla `handleFallFlyingCollisions`: the speed lost into a wall is taken as damage
     pub(crate) fn handle_fall_flying_collision(&self, last_speed: f64, new_speed: f64) {
-        let damage = (last_speed - new_speed).mul_add(10.0, -3.0) as f32;
+        let damage = ((last_speed - new_speed) * 10.0 - 3.0) as f32;
         if damage > 0.0 {
             self.play_entity_sound(
                 LivingEntity::get_fall_damage_sound(self, damage as i32),
@@ -5757,18 +5753,8 @@ impl Player {
         world: &Arc<World>,
         max_distance: f64,
     ) -> Option<puffkin_util::math::position::BlockPos> {
-        let (yaw, pitch) = (
-            self.living_entity.entity.yaw.load(),
-            self.living_entity.entity.pitch.load(),
-        );
         let eye_pos = self.living_entity.entity.get_eye_pos();
-        let yaw_rad = f64::from(yaw + 90.0).to_radians();
-        let pitch_rad = f64::from(-pitch).to_radians();
-        let dir = puffkin_util::math::vector3::Vector3::new(
-            pitch_rad.cos() * yaw_rad.cos(),
-            pitch_rad.sin(),
-            pitch_rad.cos() * yaw_rad.sin(),
-        );
+        let dir = self.living_entity.entity.rotation();
         let end_pos = eye_pos + dir * max_distance;
         let hit = world.clip(&puffkin_world::clip::ClipContext::new(
             eye_pos,
@@ -5788,18 +5774,8 @@ impl Player {
         world: &Arc<World>,
         max_distance: f64,
     ) -> Option<Arc<dyn EntityBase>> {
-        let (yaw, pitch) = (
-            self.living_entity.entity.yaw.load(),
-            self.living_entity.entity.pitch.load(),
-        );
         let eye_pos = self.living_entity.entity.get_eye_pos();
-        let yaw_rad = f64::from(yaw + 90.0).to_radians();
-        let pitch_rad = f64::from(-pitch).to_radians();
-        let dir = puffkin_util::math::vector3::Vector3::new(
-            pitch_rad.cos() * yaw_rad.cos(),
-            pitch_rad.sin(),
-            pitch_rad.cos() * yaw_rad.sin(),
-        );
+        let dir = self.living_entity.entity.rotation();
         let ray = dir * max_distance;
         let end_pos = eye_pos + ray;
         let search_box = puffkin_util::math::boundingbox::BoundingBox::new(
@@ -7914,7 +7890,11 @@ impl Player {
     /// Vanilla `LivingEntity.createItemStackToDrop`.
     fn create_dropped_item(&self, item_stack: ItemStack, randomly: bool) -> ItemEntity {
         let item_pos = self.living_entity.entity.pos.load()
-            + Vector3::new(0.0, self.living_entity.entity.get_eye_height() - 0.3, 0.0);
+            + Vector3::new(
+                0.0,
+                self.living_entity.entity.get_eye_height() - f64::from(0.3f32),
+                0.0,
+            );
         let entity = Entity::new(self.world(), item_pos, &EntityType::ITEM);
         let random = &self.living_entity.entity.random;
         if randomly {
@@ -7928,19 +7908,20 @@ impl Player {
             return ItemEntity::new_with_velocity(entity, item_stack, velocity, 40);
         }
 
-        let pitch = f64::from(self.living_entity.entity.pitch.load()).to_radians();
-        let yaw = f64::from(self.living_entity.entity.yaw.load()).to_radians();
-        let pitch_sin = pitch.sin();
-        let pitch_cos = pitch.cos();
-        let yaw_sin = yaw.sin();
-        let yaw_cos = yaw.cos();
+        let pitch = self.living_entity.entity.pitch.load().to_radians();
+        let yaw = self.living_entity.entity.yaw.load().to_radians();
+        let pitch_sin = sin(pitch);
+        let pitch_cos = cos(pitch);
+        let yaw_sin = sin(yaw);
+        let yaw_cos = cos(yaw);
+        // Vanilla uses `Math.cos` and `Math.sin` for this one and not its table.
         let horizontal_offset = f64::from(random.next_f32() * TAU);
         let l = f64::from(0.02 * random.next_f32());
 
         let velocity = Vector3::new(
-            -yaw_sin * pitch_cos * 0.3 + horizontal_offset.cos() * l,
-            -pitch_sin * 0.3 + 0.1 + f64::from((random.next_f32() - random.next_f32()) * 0.1),
-            yaw_cos * pitch_cos * 0.3 + horizontal_offset.sin() * l,
+            f64::from(-yaw_sin * pitch_cos * 0.3) + horizontal_offset.cos() * l,
+            f64::from(-pitch_sin * 0.3 + 0.1 + (random.next_f32() - random.next_f32()) * 0.1),
+            f64::from(yaw_cos * pitch_cos * 0.3) + horizontal_offset.sin() * l,
         );
 
         // TODO: Merge stacks together

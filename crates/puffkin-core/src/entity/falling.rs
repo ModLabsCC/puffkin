@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// Vanilla `Entity.getAirDrag`.
-const AIR_DRAG: f64 = 0.98;
+const AIR_DRAG: f64 = 0.98f32 as f64;
 /// Vanilla `FallingBlockEntity.tick`: drop after this many ticks while outside the build height.
 const TIME_OUT_OF_WORLD: i32 = 100;
 /// Vanilla `FallingBlockEntity.tick`: drop after this many ticks while still falling.

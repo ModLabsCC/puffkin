@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use puffkin_data::attributes::Attributes;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::yaw_towards;
 
 use crate::mob::guardian::GuardianState;
 use puffkin_core::entity::ai::control::{
@@ -54,7 +55,7 @@ impl MoveControlTrait for GuardianMoveControl {
         let direction = delta.normalize();
         let yaw = MoveControl::rotlerp(
             entity.yaw.load(),
-            delta.z.atan2(delta.x).to_degrees() as f32 - 90.0,
+            yaw_towards(delta.x, delta.z),
             MoveControl::MAX_TURN,
         );
         entity.yaw.store(yaw);

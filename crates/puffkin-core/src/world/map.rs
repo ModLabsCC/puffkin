@@ -13,7 +13,7 @@ use puffkin_data::{
 };
 use puffkin_protocol::{codec::var_int::VarInt, java::client::play::MapIcon};
 use puffkin_util::Hand;
-use puffkin_util::math::{position::BlockPos, vector2::Vector2};
+use puffkin_util::math::{position::BlockPos, sin, vector2::Vector2};
 use puffkin_util::text::TextComponent;
 use puffkin_world::{
     generation::generator::structure_finder::{
@@ -320,7 +320,7 @@ impl MapData {
                 if watery[z * 128 + x] {
                     color = MapColor::COLOR_ORANGE;
                     if water_neighbors > 7 && z % 2 == 0 {
-                        let stripe = ((x as i32 + ((z as f32).sin() * 7.0) as i32) / 8) % 5;
+                        let stripe = ((x as i32 + (sin(z as f32) * 7.0) as i32) / 8) % 5;
                         brightness = match stripe {
                             0 | 4 => MAP_BRIGHTNESS_LOW,
                             1 | 3 => MAP_BRIGHTNESS_NORMAL,

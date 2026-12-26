@@ -13,6 +13,7 @@ use puffkin_data::tag;
 use puffkin_data::world::WorldEvent;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::Difficulty;
+use puffkin_util::math::length_2d;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 
@@ -196,7 +197,7 @@ impl RangedAttackMob for FrostbiteEntity {
         let xd = target_pos.x - mob_pos.x;
         let yd = (target_pos.y + target_height / 3.0) - projectile.get_entity().pos.load().y;
         let zd = target_pos.z - mob_pos.z;
-        let distance_to_target = xd.hypot(zd);
+        let distance_to_target = length_2d(xd, zd);
         let trajectory_correction = projectile.thrown.gravity * 4.0;
         projectile.thrown.set_velocity(
             xd,

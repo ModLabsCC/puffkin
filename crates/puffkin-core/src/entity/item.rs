@@ -19,6 +19,7 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::codec::var_long::VarLong;
 use puffkin_protocol::codec::var_ulong::VarULong;
 use puffkin_protocol::java::client::play::{CSetEntityMetadata, Metadata};
+use puffkin_util::math::EPSILON;
 use puffkin_util::math::atomic_f32::AtomicF32;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
@@ -35,6 +36,11 @@ use std::sync::{
 use super::{Entity, EntityBase, Teleported, living::LivingEntity, player::Player};
 use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
 use crate::world::entity_islands::{self, AuditedReach};
+
+/// Vanilla `Entity.getAirDrag`.
+const AIR_DRAG: f32 = 0.98;
+/// The depth from which water and lava carry an item.
+const MIN_FLUID_HEIGHT: f64 = 0.1f32 as f64;
 
 pub struct ItemEntity {
     entity: Entity,
@@ -485,23 +491,34 @@ impl ItemEntity {
     fn apply_fluid_drag_or_gravity(&self, mut velo: Vector3<f64>) -> Vector3<f64> {
         let entity = &self.entity;
 
-        if entity.touching_water.load(Ordering::SeqCst) && entity.water_height.load() > 0.1 {
-            velo.x *= 0.99;
-            velo.z *= 0.99;
-            if velo.y < 0.06 {
-                velo.y += 5.0e-4;
-            }
-        } else if entity.touching_lava.load(Ordering::SeqCst) && entity.lava_height.load() > 0.1 {
-            velo.x *= 0.95;
-            velo.z *= 0.95;
-            if velo.y < 0.06 {
-                velo.y += 5.0e-4;
-            }
+        if entity.touching_water.load(Ordering::SeqCst)
+            && entity.water_height.load() > MIN_FLUID_HEIGHT
+        {
+            velo = Self::fluid_movement(velo, 0.99);
+        } else if entity.touching_lava.load(Ordering::SeqCst)
+            && entity.lava_height.load() > MIN_FLUID_HEIGHT
+        {
+            velo = Self::fluid_movement(velo, 0.95);
         } else {
             velo.y -= <Self as EntityBase>::get_gravity(self);
         }
 
         velo
+    }
+
+    /// Vanilla `setFluidMovement`.
+    fn fluid_movement(movement: Vector3<f64>, multiplier: f32) -> Vector3<f64> {
+        let multiplier = f64::from(multiplier);
+        let rise = if movement.y < f64::from(0.06f32) {
+            5.0e-4f32
+        } else {
+            0.0
+        };
+        Vector3::new(
+            movement.x * multiplier,
+            movement.y + f64::from(rise),
+            movement.z * multiplier,
+        )
     }
 
     fn update_no_physics_and_push_out(&self) {
@@ -530,7 +547,7 @@ impl ItemEntity {
         let entity = &self.entity;
 
         !entity.on_ground.load(Ordering::SeqCst)
-            || move_velo.horizontal_length_squared() > 1.0e-5
+            || move_velo.horizontal_length_squared() > f64::from(EPSILON)
             || entity
                 .tick_count
                 .load(Ordering::Relaxed)
@@ -546,17 +563,17 @@ impl ItemEntity {
         entity.apply_effects_from_blocks(caller);
 
         // air drag
-        let air_drag = 0.98;
-        let mut friction = air_drag;
+        let mut friction = AIR_DRAG;
         let on_ground = entity.on_ground.load(Ordering::SeqCst);
 
         let mut velo = entity.velocity.load();
         if on_ground {
             let block_affecting_velo = entity.get_block_with_y_offset(0.999_999).1;
-            friction *= f64::from(block_affecting_velo.slipperiness);
+            friction *= block_affecting_velo.slipperiness;
         }
 
-        velo = velo.multiply(friction, air_drag, friction);
+        let friction = f64::from(friction);
+        velo = velo.multiply(friction, f64::from(AIR_DRAG), friction);
 
         // a landing item bounces back up with half its speed
         if on_ground && velo.y < 0.0 {

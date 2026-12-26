@@ -27,7 +27,7 @@ use puffkin_protocol::IdOr;
 use puffkin_protocol::java::client::dialog::DialogNBT;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::{atan2, degrees_difference_abs, position::BlockPos};
+use puffkin_util::math::{degrees_difference_abs, position::BlockPos, yaw_towards};
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::click::{ClickEvent, ClickPayload};
 use puffkin_util::text::color::NamedColor;
@@ -588,8 +588,10 @@ fn facing_front(state: BlockStateId, block: &Block, relative: Vector3<f64>) -> b
         Vector3::new(0.5, 0.5, 0.5)
     };
     let delta = relative - center;
-    let yaw = (atan2(delta.z, delta.x) * 180.0 / f64::from(std::f32::consts::PI)) as f32 - 90.0;
-    degrees_difference_abs(f32::from(segment) * (360.0 / 16.0), yaw) <= 90.0
+    degrees_difference_abs(
+        f32::from(segment) * (360.0 / 16.0),
+        yaw_towards(delta.x, delta.z),
+    ) <= 90.0
 }
 
 #[cfg(test)]

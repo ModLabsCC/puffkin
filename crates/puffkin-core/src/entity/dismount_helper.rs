@@ -6,7 +6,7 @@ use puffkin_util::Hand;
 use puffkin_util::math::boundingbox::{BoundingBox, EntityDimensions};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::{cos, sin};
+use puffkin_util::math::{atan2_degrees, cos, sin, wrap_degrees_f64};
 
 use crate::entity::{Entity, EntityBase};
 use crate::world::World;
@@ -14,7 +14,7 @@ use crate::world::natural_spawner::is_block_dangerous;
 
 pub(crate) fn look_at_yaw(position: Vector3<f64>, block: &BlockPos) -> f32 {
     let direction = (block.to_f64() - position).normalize();
-    puffkin_util::math::wrap_degrees(direction.z.atan2(direction.x).to_degrees() as f32 - 90.0)
+    wrap_degrees_f64(atan2_degrees(direction.z, direction.x) - 90.0) as f32
 }
 
 pub fn find_safe_dismount_location(

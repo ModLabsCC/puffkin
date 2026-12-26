@@ -12,6 +12,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::math::atan2_degrees_f32;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::RandomSource;
@@ -322,10 +323,10 @@ impl MoveControlTrait for VexMoveControl {
             entity.velocity.store(vel);
 
             let yaw = mob_entity.get_target().map_or_else(
-                || -((vel.x).atan2(vel.z) as f32).to_degrees(),
+                || -atan2_degrees_f32(vel.x, vel.z),
                 |target| {
                     let target_pos = target.get_entity().pos.load();
-                    -((target_pos.x - pos.x).atan2(target_pos.z - pos.z) as f32).to_degrees()
+                    -atan2_degrees_f32(target_pos.x - pos.x, target_pos.z - pos.z)
                 },
             );
             entity.yaw.store(yaw);

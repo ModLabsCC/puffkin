@@ -59,12 +59,13 @@ use puffkin_protocol::{
 };
 use puffkin_util::math::vector3::Axis;
 use puffkin_util::math::{
+    EPSILON,
     boundingbox::{BoundingBox, EntityDimensions},
-    get_section_cord, pack_degrees,
+    cos, get_section_cord, pack_degrees,
     position::BlockPos,
+    sin,
     vector2::Vector2,
     vector3::Vector3,
-    wrap_degrees,
 };
 use puffkin_util::random::RandomSource;
 use puffkin_util::text::TextComponent;
@@ -484,8 +485,7 @@ pub trait EntityBase: Send + Sync + std::any::Any {
     }
 
     fn get_looking_vector(&self) -> Vector3<f64> {
-        let entity = self.get_entity();
-        Vector3::from_yaw_pitch(entity.yaw.load(), entity.pitch.load())
+        self.get_entity().rotation()
     }
 
     fn get_component(
@@ -2956,25 +2956,18 @@ impl Entity {
     }
 
     /// Returns entity rotation as vector
-    pub fn rotation(&self) -> Vector3<f32> {
-        let pitch_rad = self.pitch.load().to_radians();
-        let yaw_rad = -self.yaw.load().to_radians();
+    pub fn rotation(&self) -> Vector3<f64> {
+        Vector3::rotation_vector(self.pitch.load(), self.yaw.load())
+    }
 
-        let cos_yaw = yaw_rad.cos();
-        let sin_yaw = yaw_rad.sin();
-        let cos_pitch = pitch_rad.cos();
-        let sin_pitch = pitch_rad.sin();
-
-        Vector3::new(sin_yaw * cos_pitch, -sin_pitch, cos_yaw * cos_pitch)
+    /// Vanilla `getRotationVector`: the pitch and then the yaw.
+    pub fn rotation_degrees(&self) -> Vector2<f32> {
+        Vector2::new(self.pitch.load(), self.yaw.load())
     }
 
     /// Changes this entity's pitch and yaw to look at target
     pub fn look_at(&self, target: Vector3<f64>) {
-        let position = self.pos.load();
-        let delta = target.sub(&position);
-        let root = delta.x.hypot(delta.z);
-        let pitch = wrap_degrees((-delta.y.atan2(root) as f32).to_degrees());
-        let yaw = wrap_degrees((delta.z.atan2(delta.x) as f32).to_degrees() - 90.0);
+        let (yaw, pitch) = (target - self.pos.load()).look_rotation();
         self.pitch.store(pitch);
         self.yaw.store(yaw);
     }
@@ -3725,7 +3718,7 @@ impl Entity {
 
     // Entity.updateVelocity in yarn
 
-    pub fn update_velocity_from_input(&self, movement_input: Vector3<f64>, speed: f64) {
+    pub fn update_velocity_from_input(&self, movement_input: Vector3<f64>, speed: f32) {
         let final_input = self.movement_input_to_velocity(movement_input, speed);
 
         self.velocity.store(self.velocity.load() + final_input);
@@ -3733,8 +3726,9 @@ impl Entity {
 
     // Entity.movementInputToVelocity in yarn
 
-    fn movement_input_to_velocity(&self, movement_input: Vector3<f64>, speed: f64) -> Vector3<f64> {
-        let yaw = f64::from(self.yaw.load()).to_radians();
+    fn movement_input_to_velocity(&self, movement_input: Vector3<f64>, speed: f32) -> Vector3<f64> {
+        let speed = f64::from(speed);
+        let yaw = self.yaw.load().to_radians();
 
         let dist = movement_input.length_squared();
 
@@ -3748,14 +3742,14 @@ impl Entity {
             movement_input * speed
         };
 
-        let sin = yaw.sin();
+        let sin = f64::from(sin(yaw));
 
-        let cos = yaw.cos();
+        let cos = f64::from(cos(yaw));
 
         Vector3::new(
-            input.x.mul_add(cos, -(input.z * sin)),
+            input.x * cos - input.z * sin,
             input.y,
-            input.z.mul_add(cos, input.x * sin),
+            input.z * cos + input.x * sin,
         )
     }
 
@@ -3858,9 +3852,9 @@ impl Entity {
             self.move_pos(final_move);
         }
 
-        // Vanilla `Mth.equal`: sideways cuts under 1e-5 are not a collision.
-        let x_collision = (motion.x - final_move.x).abs() >= 1.0e-5;
-        let z_collision = (motion.z - final_move.z).abs() >= 1.0e-5;
+        // Vanilla `Mth.equal`: tiny sideways cuts are not a collision.
+        let x_collision = (motion.x - final_move.x).abs() >= f64::from(EPSILON);
+        let z_collision = (motion.z - final_move.z).abs() >= f64::from(EPSILON);
         let moved_vertically = motion.y.abs() > 0.0;
         let vertical_collision = motion.y != final_move.y;
 
@@ -4074,7 +4068,7 @@ impl Entity {
             .min(1.0);
         self.crystal_sound_intensity.store(intensity);
         let pitch = 0.5 + intensity * self.random.next_f32() * 1.2;
-        let volume = intensity.mul_add(1.2, 0.1);
+        let volume = 0.1 + intensity * 1.2;
         caller.play_entity_sound(Sound::BlockAmethystBlockChime, volume, pitch);
         self.last_crystal_sound_play_tick
             .store(tick_count, Ordering::Relaxed);
@@ -4904,7 +4898,7 @@ impl Entity {
 
     #[must_use]
     pub fn get_y(&self, height_fraction: f64) -> f64 {
-        f64::from(self.entity_dimension.load().height).mul_add(height_fraction, self.pos.load().y)
+        self.pos.load().y + f64::from(self.entity_dimension.load().height) * height_fraction
     }
 
     #[must_use]
@@ -4939,30 +4933,9 @@ impl Entity {
         Self::rotation_segment(self.yaw.load() + 180.0)
     }
 
+    /// Vanilla `BlockPlaceContext.getNearestLookingDirection`.
     pub fn get_facing(&self) -> Facing {
-        let pitch = self.pitch.load().to_radians();
-        let yaw = -self.yaw.load().to_radians();
-
-        let (sin_p, cos_p) = pitch.sin_cos();
-        let (sin_y, cos_y) = yaw.sin_cos();
-
-        let x = sin_y * cos_p;
-        let y = -sin_p;
-        let z = cos_y * cos_p;
-
-        let ax = x.abs();
-        let ay = y.abs();
-        let az = z.abs();
-
-        if ax > ay && ax > az {
-            if x > 0.0 { Facing::East } else { Facing::West }
-        } else if ay > ax && ay > az {
-            if y > 0.0 { Facing::Up } else { Facing::Down }
-        } else if z > 0.0 {
-            Facing::South
-        } else {
-            Facing::North
-        }
+        self.get_entity_facing_order()[0]
     }
 
     pub fn get_entity_facing_order(&self) -> [Facing; 6] {

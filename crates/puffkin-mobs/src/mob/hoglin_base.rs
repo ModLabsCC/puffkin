@@ -47,9 +47,6 @@ pub fn should_spawn_as_baby(level: &dyn SpawnRuleLevel) -> bool {
     level.random().next_f32() < PROBABILITY_OF_SPAWNING_AS_BABY
 }
 
-// Vanilla `Vec3.normalize()` treats lengths below `1.0e-5F` as zero.
-const MIN_NORMALIZE_LENGTH: f64 = 1.0e-5f32 as f64;
-
 /// Vanilla `HoglinBase.hurtAndThrowTarget`.
 pub fn hurt_and_throw_target(body: &dyn Mob, target: &dyn EntityBase) -> bool {
     let body_living = &body.get_mob_entity().living_entity;
@@ -116,12 +113,7 @@ pub fn throw_target(body: &dyn Mob, target: &dyn EntityBase) {
         (angle, horizontal, vertical)
     };
 
-    let dist = xd.hypot(zd);
-    let horizontal_dir = if dist < MIN_NORMALIZE_LENGTH {
-        Vector3::default()
-    } else {
-        Vector3::new(xd / dist, 0.0, zd / dist)
-    };
+    let horizontal_dir = Vector3::new(xd, 0.0, zd).normalize();
     let horizontal_push_vector = y_rot(horizontal_dir * horizontal_scale, horizontal_push_angle);
 
     target_entity.push_by(Vector3::new(

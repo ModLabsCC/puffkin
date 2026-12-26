@@ -178,9 +178,6 @@ impl AbstractMinecart {
     /// Vanilla `Entity.applyGravity`.
     pub(super) fn apply_gravity(&self) {
         let entity = &self.vehicle.entity;
-        if entity.has_no_gravity() {
-            return;
-        }
         let mut velocity = entity.velocity.load();
         velocity.y -= self.get_gravity();
         entity.velocity.store(velocity);

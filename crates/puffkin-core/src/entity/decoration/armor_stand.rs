@@ -162,6 +162,10 @@ impl ArmorStandEntity {
         (self.armor_stand_flags.load(Ordering::Relaxed) & ArmorStandFlags::Marker as u8) != 0
     }
 
+    fn has_physics(&self) -> bool {
+        !self.is_marker() && !self.get_entity().has_no_gravity()
+    }
+
     fn set_bit_field(&self, bit_field: ArmorStandFlags, set: bool) {
         let current = self.armor_stand_flags.load(Ordering::Relaxed);
         let new_value = if set {
@@ -480,6 +484,10 @@ impl EntityBase for ArmorStandEntity {
 
     fn can_hit(&self) -> bool {
         !self.get_entity().is_removed() && !self.is_marker()
+    }
+
+    fn is_effective_ai(&self) -> bool {
+        self.has_physics()
     }
 
     fn can_be_seen_by_anyone(&self) -> bool {

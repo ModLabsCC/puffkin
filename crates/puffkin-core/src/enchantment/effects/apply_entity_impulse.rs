@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use puffkin_data::enchantment::LevelBasedValue;
+use puffkin_util::math::quaternion::Quaternion;
 use puffkin_util::math::vector3::Vector3;
 
 use super::EnchantmentEntityEffectExt;
@@ -30,31 +31,6 @@ impl ApplyEntityImpulse {
         }
     }
 
-    /// Computes local coordinate rotation based on entity yaw, pitch, and local offset.
-    #[must_use]
-    pub fn compute_local_direction(yaw: f32, pitch: f32, local: Vector3<f64>) -> Vector3<f64> {
-        let y_rot_rad = (yaw + 90.0).to_radians();
-        let x_rot_rad = (-pitch).to_radians();
-        let x_rot_90_rad = (-pitch + 90.0).to_radians();
-
-        let f = f64::from(y_rot_rad.cos());
-        let f1 = f64::from(y_rot_rad.sin());
-        let f2 = f64::from(x_rot_rad.cos());
-        let f3 = f64::from(x_rot_rad.sin());
-        let f4 = f64::from(x_rot_90_rad.cos());
-        let f5 = f64::from(x_rot_90_rad.sin());
-
-        let v1 = Vector3::new(f * f2, f3, f1 * f2);
-        let v2 = Vector3::new(f * f4, f5, f1 * f4);
-        let v3 = v1.cross(&v2) * -1.0;
-
-        let dx = v3.x * local.x + v2.x * local.y + v1.x * local.z;
-        let dy = v3.y * local.x + v2.y * local.y + v1.y * local.z;
-        let dz = v3.z * local.x + v2.z * local.y + v1.z * local.z;
-
-        Vector3::new(dx, dy, dz)
-    }
-
     pub fn apply(
         &self,
         world: &Arc<World>,
@@ -66,9 +42,8 @@ impl ApplyEntityImpulse {
             return;
         };
 
-        let yaw = entity.yaw.load();
-        let pitch = entity.pitch.load();
-        let local_dir = Self::compute_local_direction(yaw, pitch, self.direction);
+        let look = Quaternion::from_rotation(entity.pitch.load(), entity.yaw.load());
+        let local_dir = look.transform(self.direction);
 
         let scale = self.coordinate_scale;
         let mag = f64::from(self.magnitude.calculate(enchantment_level));

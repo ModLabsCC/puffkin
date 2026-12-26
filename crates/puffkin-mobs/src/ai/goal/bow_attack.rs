@@ -5,6 +5,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_data::tag::{self, Taggable};
 use puffkin_inventory::entity_equipment::EntityEquipment;
+use puffkin_util::math::length_2d;
 use puffkin_util::{Difficulty, Hand};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -218,14 +219,14 @@ impl BowAttackGoal {
         let dy = (target_pos.y + f64::from(target_entity.entity_dimension.load().height) / 3.0)
             - arrow.entity.pos.load().y;
         let dz = target_pos.z - mob_pos.z;
-        let horizontal_distance = dx.hypot(dz);
+        let horizontal_distance = length_2d(dx, dz);
 
         // Vanilla scales the spread with the world difficulty: 14 - difficulty * 4.
         let divergence = f64::from(14 - difficulty * 4);
 
         arrow.set_velocity(
             dx,
-            horizontal_distance.mul_add(0.2, dy),
+            dy + horizontal_distance * f64::from(0.2f32),
             dz,
             Self::ARROW_SPEED,
             divergence,
@@ -356,10 +357,10 @@ impl Goal for BowAttackGoal {
             {
                 vehicle
                     .get_mob_entity()
-                    .look_at(target.get_entity(), 30.0, 30.0);
+                    .look_at_entity(target.as_ref(), 30.0, 30.0);
             }
             mob.get_mob_entity()
-                .look_at(target.get_entity(), 30.0, 30.0);
+                .look_at_entity(target.as_ref(), 30.0, 30.0);
         } else {
             mob.get_mob_entity()
                 .look_control

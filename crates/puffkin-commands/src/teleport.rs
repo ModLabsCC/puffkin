@@ -30,21 +30,6 @@ const ERROR_INVALID_POSITION: CommandErrorType<0> = CommandErrorType::new(
     translation::java::COMMANDS_TELEPORT_INVALIDPOSITION,
 );
 
-fn yaw_pitch_facing_position(
-    looking_from: &Vector3<f64>,
-    looking_towards: &Vector3<f64>,
-) -> (f32, f32) {
-    let direction_vector = (looking_towards.sub(looking_from)).normalize();
-
-    let yaw_radians = -direction_vector.x.atan2(direction_vector.z);
-    let pitch_radians = (-direction_vector.y).asin();
-
-    let yaw_degrees = yaw_radians.to_degrees();
-    let pitch_degrees = pitch_radians.to_degrees();
-
-    (yaw_degrees as f32, pitch_degrees as f32)
-}
-
 fn success_key_and_arg(
     targets: &[Arc<dyn EntityBase>],
     single_key: &'static str,
@@ -279,7 +264,7 @@ impl CommandExecutor for EntitiesToPosFacingPosExecutor {
                 EntityAnchor::Eyes => target.get_entity().get_eye_height(),
             };
             let looking_from = Vector3::new(pos.x, pos.y + eye_offset, pos.z);
-            let (yaw, pitch) = yaw_pitch_facing_position(&looking_from, &facing_pos);
+            let (yaw, pitch) = (facing_pos - looking_from).look_rotation();
             target.teleport_with_cause(
                 pos,
                 Some(yaw),
@@ -341,7 +326,7 @@ impl CommandExecutor for EntitiesToPosFacingEntityExecutor {
                 EntityAnchor::Eyes => target.get_entity().get_eye_height(),
             };
             let looking_from = Vector3::new(pos.x, pos.y + eye_offset, pos.z);
-            let (yaw, pitch) = yaw_pitch_facing_position(&looking_from, &facing_pos);
+            let (yaw, pitch) = (facing_pos - looking_from).look_rotation();
             target.teleport_with_cause(
                 pos,
                 Some(yaw),

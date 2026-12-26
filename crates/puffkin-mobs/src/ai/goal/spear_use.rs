@@ -156,7 +156,7 @@ impl Goal for SpearUseGoal {
             .and_then(|vehicle| vehicle.get_mob())
             .map_or(1.0, |vehicle| f64::from(vehicle.charge_speed_modifier()));
         let mount_distance = if entity.has_vehicle() { 2.0 } else { 0.0 };
-        mob_entity.look_at(target.get_entity(), 30.0, 30.0);
+        mob_entity.look_at_entity(target.as_ref(), 30.0, 30.0);
         mob_entity
             .look_control
             .lock()

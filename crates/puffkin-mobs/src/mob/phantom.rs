@@ -13,7 +13,10 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::boundingbox::EntityDimensions;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::{approach, approach_degrees, degrees_difference_abs, wrap_degrees};
+use puffkin_util::math::{
+    EPSILON, approach, approach_degrees, atan2_degrees_f32, cos, degrees_difference_abs, length_2d,
+    pitch_towards, sin, wrap_degrees,
+};
 use puffkin_world::chunk::ChunkHeightmapType;
 
 use crate::passive::cat::CatEntity;
@@ -108,7 +111,7 @@ impl PhantomEntity {
         }
         let entity = self.get_entity();
         entity.set_synced_data(puffkin_data::tracked_data::phantom::ID_SIZE, size);
-        let scale = SIZE_SCALE.mul_add(size as f32, 1.0);
+        let scale = 1.0 + SIZE_SCALE * size as f32;
         let base = Entity::type_dimensions(entity.entity_type);
         entity.set_default_dimensions(EntityDimensions {
             width: base.width * scale,
@@ -263,19 +266,18 @@ impl MoveControlTrait for PhantomMoveControl {
         let mut tdx = target.x - pos.x;
         let tdy = target.y - pos.y;
         let mut tdz = target.z - pos.z;
-        let mut sd = tdx.hypot(tdz);
-        if sd.abs() <= f64::from(1.0E-5f32) {
+        let mut sd = length_2d(tdx, tdz);
+        if sd.abs() <= f64::from(EPSILON) {
             return;
         }
         let y_relative_scale = 1.0 - (tdy * f64::from(0.7f32)).abs() / sd;
         tdx *= y_relative_scale;
         tdz *= y_relative_scale;
-        sd = tdx.hypot(tdz);
+        sd = length_2d(tdx, tdz);
         let sd2 = (tdx * tdx + tdz * tdz + tdy * tdy).sqrt();
         let prev = entity.yaw.load();
-        let angle = tdz.atan2(tdx) as f32;
         let a = wrap_degrees(prev + 90.0);
-        let b = wrap_degrees(angle.to_degrees());
+        let b = wrap_degrees(atan2_degrees_f32(tdz, tdx));
         let yaw = approach_degrees(a, b, Self::MAX_TURN) - 90.0;
         entity.yaw.store(yaw);
         entity.body_yaw.store(yaw);
@@ -289,13 +291,12 @@ impl MoveControlTrait for PhantomMoveControl {
             approach(self.speed, Self::TURN_SPEED, 0.025)
         };
 
-        let x_rot = -((-tdy).atan2(sd) as f32).to_degrees();
+        let x_rot = pitch_towards(-tdy, sd);
         entity.pitch.store(x_rot);
         let move_angle = (yaw + 90.0).to_radians();
-        let speed = f64::from(self.speed);
-        let txd = speed * f64::from(move_angle.cos()) * (tdx / sd2).abs();
-        let tzd = speed * f64::from(move_angle.sin()) * (tdz / sd2).abs();
-        let tyd = speed * f64::from(x_rot.to_radians().sin()) * (tdy / sd2).abs();
+        let txd = f64::from(self.speed * cos(move_angle)) * (tdx / sd2).abs();
+        let tzd = f64::from(self.speed * sin(move_angle)) * (tdz / sd2).abs();
+        let tyd = f64::from(self.speed * sin(x_rot.to_radians())) * (tdy / sd2).abs();
         let movement = entity.velocity.load();
         entity
             .velocity
@@ -489,9 +490,9 @@ impl PhantomCircleAroundAnchorGoal {
         });
         self.angle += self.clockwise * 15.0f32.to_radians();
         phantom.move_target_point.store(Vector3::new(
-            f64::from(anchor.0.x) + f64::from(self.distance * self.angle.cos()),
+            f64::from(anchor.0.x) + f64::from(self.distance * cos(self.angle)),
             f64::from(anchor.0.y) + f64::from(-4.0 + self.height),
-            f64::from(anchor.0.z) + f64::from(self.distance * self.angle.sin()),
+            f64::from(anchor.0.z) + f64::from(self.distance * sin(self.angle)),
         ));
     }
 }

@@ -128,10 +128,7 @@ impl Behavior for AnimalPanic {
             .or_else(|| {
                 if let Some(fly_height) = self.fly_height {
                     let entity = tick.mob.get_entity();
-                    let look = puffkin_util::math::vector3::Vector3::rotation_vector(
-                        f64::from(entity.pitch.load()),
-                        f64::from(entity.yaw.load()),
-                    );
+                    let look = entity.rotation();
                     air_and_water_random_pos::get_pos_with_brain(
                         tick.mob,
                         Self::PANIC_DISTANCE_HORIZONTAL,

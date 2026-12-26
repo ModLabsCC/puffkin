@@ -33,7 +33,7 @@ use puffkin_util::Hand;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::{atan2, cos, signum, sin};
+use puffkin_util::math::{atan2_degrees, cos, signum, sin};
 use puffkin_util::random::legacy_rand::LegacyRand;
 use puffkin_util::random::{RandomImpl, RandomSource};
 use puffkin_world::clip::ClipBlock;
@@ -105,9 +105,8 @@ impl FishingBobberEntity {
         entity.set_pos(owner_pos.add_raw(origin.x, owner_entity.get_eye_height(), origin.z));
         entity.velocity.store(velocity);
         entity.set_rotation(
-            (atan2(velocity.x, velocity.z) * 180.0 / f64::from(std::f32::consts::PI)) as f32,
-            (atan2(velocity.y, velocity.horizontal_length()) * 180.0
-                / f64::from(std::f32::consts::PI)) as f32,
+            atan2_degrees(velocity.x, velocity.z) as f32,
+            atan2_degrees(velocity.y, velocity.horizontal_length()) as f32,
         );
         entity.update_last_pos();
         // Vanilla `FishingHook.getAddEntityPacket` sends the owner id as spawn data.

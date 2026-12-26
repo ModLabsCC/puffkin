@@ -8,6 +8,7 @@ use puffkin_data::{
     tag::{self, RegistryKey, Taggable, get_tag_ids, get_tag_values},
 };
 use puffkin_util::math::boundingbox::BoundingBox;
+use puffkin_util::math::length_2d;
 use puffkin_util::math::vector3::Vector3;
 use rustc_hash::FxHashSet;
 use serde_json::Value;
@@ -973,7 +974,7 @@ impl EntityPredicate {
         let pos = base.pos.load();
         let (dx, dy, dz) = (pos.x - origin.x, pos.y - origin.y, pos.z - origin.z);
         if let Some(bounds) = &self.distance_horizontal
-            && !bounds.matches(dx.hypot(dz))
+            && !bounds.matches(length_2d(dx, dz))
         {
             return false;
         }
@@ -1371,12 +1372,7 @@ fn looking_at(player: &Player) -> Option<Arc<dyn EntityBase>> {
     const LOOK_RANGE: f64 = 100.0;
     let entity = player.get_entity();
     let eye = entity.get_eye_pos();
-    let view = entity.rotation();
-    let end = Vector3::new(
-        f64::from(view.x).mul_add(LOOK_RANGE, eye.x),
-        f64::from(view.y).mul_add(LOOK_RANGE, eye.y),
-        f64::from(view.z).mul_add(LOOK_RANGE, eye.z),
-    );
+    let end = eye + entity.rotation() * LOOK_RANGE;
     let search = BoundingBox::new(
         Vector3::new(eye.x.min(end.x), eye.y.min(end.y), eye.z.min(end.z)),
         Vector3::new(eye.x.max(end.x), eye.y.max(end.y), eye.z.max(end.z)),

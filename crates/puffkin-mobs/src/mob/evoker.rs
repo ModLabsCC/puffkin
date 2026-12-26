@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 use std::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use std::sync::{Arc, Weak};
 
@@ -15,6 +15,7 @@ use puffkin_data::tracked_data;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{RAD_TO_DEG, atan2, cos, sin};
 use uuid::Uuid;
 
 use crate::ai::goal::pathfind_to_raid::PathfindToRaidGoal;
@@ -444,7 +445,7 @@ impl EvokerAttackSpellGoal {
             let fangs = Arc::new(EvokerFangsEntity::new(
                 entity,
                 warmup_delay,
-                angle_rad.to_degrees(),
+                angle_rad * RAD_TO_DEG,
                 Some(evoker_ent),
             ));
             if world.spawn_entity(fangs) {
@@ -514,16 +515,16 @@ impl Goal for EvokerAttackSpellGoal {
         let min_y = evoker_pos.y.min(target_pos.y);
         let max_y = evoker_pos.y.max(target_pos.y) + 1.0;
         let angle_towards_target =
-            (target_pos.z - evoker_pos.z).atan2(target_pos.x - evoker_pos.x) as f32;
+            atan2(target_pos.z - evoker_pos.z, target_pos.x - evoker_pos.x) as f32;
         let dist_sq = evoker_pos.squared_distance_to_vec(&target_pos);
 
         if dist_sq < 9.0 {
             for i in 0..5 {
-                let angle = angle_towards_target + (i as f32) * std::f32::consts::PI * 0.4;
+                let angle = angle_towards_target + (i as f32) * PI * 0.4;
                 Self::create_spell_entity(
                     &evoker,
-                    evoker_pos.x + f64::from(angle.cos()) * 1.5,
-                    evoker_pos.z + f64::from(angle.sin()) * 1.5,
+                    evoker_pos.x + f64::from(cos(angle)) * 1.5,
+                    evoker_pos.z + f64::from(sin(angle)) * 1.5,
                     min_y,
                     max_y,
                     angle,
@@ -532,11 +533,11 @@ impl Goal for EvokerAttackSpellGoal {
             }
 
             for i in 0..8 {
-                let angle = angle_towards_target + (i as f32) * TAU / 8.0 + TAU / 5.0;
+                let angle = angle_towards_target + (i as f32) * PI * 2.0 / 8.0 + TAU / 5.0;
                 Self::create_spell_entity(
                     &evoker,
-                    evoker_pos.x + f64::from(angle.cos()) * 2.5,
-                    evoker_pos.z + f64::from(angle.sin()) * 2.5,
+                    evoker_pos.x + f64::from(cos(angle)) * 2.5,
+                    evoker_pos.z + f64::from(sin(angle)) * 2.5,
                     min_y,
                     max_y,
                     angle,
@@ -548,8 +549,8 @@ impl Goal for EvokerAttackSpellGoal {
                 let reach = 1.25 * f64::from(i + 1);
                 Self::create_spell_entity(
                     &evoker,
-                    evoker_pos.x + f64::from(angle_towards_target.cos()) * reach,
-                    evoker_pos.z + f64::from(angle_towards_target.sin()) * reach,
+                    evoker_pos.x + f64::from(cos(angle_towards_target)) * reach,
+                    evoker_pos.z + f64::from(sin(angle_towards_target)) * reach,
                     min_y,
                     max_y,
                     angle_towards_target,

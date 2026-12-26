@@ -17,6 +17,7 @@ use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_data::statistic::StatisticCategory;
 use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{cos, sin};
 use puffkin_util::{GameMode, Hand};
 
 pub struct TridentItem;
@@ -119,9 +120,9 @@ impl TridentItem {
         let (yaw, pitch) = player.rotation();
         let y_rot = yaw.to_radians();
         let x_rot = pitch.to_radians();
-        let mut xd = -y_rot.sin() * x_rot.cos();
-        let mut yd = -x_rot.sin();
-        let mut zd = y_rot.cos() * x_rot.cos();
+        let mut xd = -sin(y_rot) * cos(x_rot);
+        let mut yd = -sin(x_rot);
+        let mut zd = cos(y_rot) * cos(x_rot);
         let dist = (xd * xd + yd * yd + zd * zd).sqrt();
         if dist > 0.0 {
             let scale = riptide_strength / dist;

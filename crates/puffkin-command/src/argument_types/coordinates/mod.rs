@@ -5,6 +5,7 @@ use crate::string_reader::StringReader;
 use puffkin_data::translation;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::{Axis, Vector3};
+use puffkin_util::math::{cos, sin};
 
 pub mod angle;
 pub mod block_pos;
@@ -339,18 +340,18 @@ fn convert_local_coordinates(
     let pitch = rotation.x;
     let yaw = rotation.y;
 
-    let y = (yaw + 90.0).to_radians() as f64;
-    let y_cos = y.cos();
-    let y_sin = y.sin();
-    let x = (-pitch).to_radians() as f64;
-    let x_cos = x.cos();
-    let x_sin = x.sin();
-    let x_up = (-pitch + 90.0).to_radians() as f64;
-    let x_up_cos = x_up.cos();
-    let x_up_sin = x_up.sin();
+    let y = (yaw + 90.0).to_radians();
+    let y_cos = cos(y);
+    let y_sin = sin(y);
+    let x = (-pitch).to_radians();
+    let x_cos = cos(x);
+    let x_sin = sin(x);
+    let x_up = (-pitch + 90.0).to_radians();
+    let x_up_cos = cos(x_up);
+    let x_up_sin = sin(x_up);
 
-    let forward_vector = Vector3::new(y_cos * x_cos, x_sin, y_sin * x_cos);
-    let up_vector = Vector3::new(y_cos * x_up_cos, x_up_sin, y_sin * x_up_cos);
+    let forward_vector = Vector3::new(y_cos * x_cos, x_sin, y_sin * x_cos).to_f64();
+    let up_vector = Vector3::new(y_cos * x_up_cos, x_up_sin, y_sin * x_up_cos).to_f64();
     let left_vector = forward_vector.cross(&up_vector) * -1.0;
 
     Vector3::new(

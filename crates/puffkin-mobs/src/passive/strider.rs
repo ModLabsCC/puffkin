@@ -278,7 +278,7 @@ impl StriderEntity {
                 let velo = entity.velocity.load();
                 entity.velocity.store(Vector3::new(
                     velo.x * 0.5,
-                    velo.y.mul_add(0.5, 0.05),
+                    velo.y * 0.5 + 0.05,
                     velo.z * 0.5,
                 ));
             } else {

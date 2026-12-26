@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use puffkin_data::Block;
 use puffkin_data::block_properties::{PoweredRailLikeProperties, RailShape};
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::{atan2, wrap_degrees};
+use puffkin_util::math::{atan2, length_2d, wrap_degrees};
 
 use super::behavior::{RIDEABLE_THRESHOLD, Rail, can_be_picked_up, exits};
 use super::{AbstractMinecart, MinecartType, RAIL_HEIGHT, is_minecart};
@@ -150,7 +150,7 @@ impl AbstractMinecart {
         let (exit0, exit1) = exits(rail.shape);
         let mut xd = f64::from(exit1.x - exit0.x);
         let mut zd = f64::from(exit1.z - exit0.z);
-        let length = xd.hypot(zd);
+        let length = length_2d(xd, zd);
         if velocity.x * xd + velocity.z * zd < 0.0 {
             xd = -xd;
             zd = -zd;

@@ -19,6 +19,7 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{cos, sin};
 
 use crate::ai::{
     behavior::feline::{self, TEMPT_SPEED},
@@ -738,9 +739,9 @@ impl CatRelaxOnOwnerGoal {
         let body_yaw = entity.body_yaw.load().to_radians();
         drop_from_gift_loot_table(cat, CAT_MORNING_GIFT_LOOT_TABLE, |item_stack| {
             let drop_pos = Vector3::new(
-                f64::from(cat_pos.0.x) - f64::from(body_yaw.sin()),
+                f64::from(cat_pos.0.x) - f64::from(sin(body_yaw)),
                 f64::from(cat_pos.0.y),
-                f64::from(cat_pos.0.z) + f64::from(body_yaw.cos()),
+                f64::from(cat_pos.0.z) + f64::from(cos(body_yaw)),
             );
             let item_entity = ItemEntity::new(
                 Entity::new(world.clone(), drop_pos, &EntityType::ITEM),
@@ -859,7 +860,7 @@ impl Goal for CatRelaxOnOwnerGoal {
                 cat.set_lying(true);
                 cat.set_relax_state_one(false);
             } else {
-                cat.mob_entity.look_at(owner_entity, 45.0, 45.0);
+                cat.mob_entity.look_at_entity(owner.as_ref(), 45.0, 45.0);
                 cat.set_relax_state_one(true);
             }
         } else {

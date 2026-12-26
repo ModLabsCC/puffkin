@@ -13,6 +13,7 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
 use puffkin_data::statistic::StatisticCategory;
+use puffkin_util::math::quaternion::Quaternion;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::{GameMode, Hand};
 
@@ -180,12 +181,9 @@ impl CrossbowItem {
         let mut direction = 1.0f32;
         let mut expected_weapon = weapon.clone();
 
-        let (yaw, pitch) = (
-            f64::from(shooter.yaw.load()),
-            f64::from(shooter.pitch.load()),
-        );
-        let view = Vector3::<f64>::rotation_vector(pitch, yaw);
-        let up = Vector3::<f64>::rotation_vector(pitch - 90.0, yaw);
+        let (yaw, pitch) = (shooter.yaw.load(), shooter.pitch.load());
+        let view = Vector3::rotation_vector(pitch, yaw);
+        let up = Vector3::rotation_vector(pitch - 90.0, yaw);
 
         for (i, projectile) in projectiles.iter().enumerate() {
             if projectile.is_empty() {
@@ -193,7 +191,9 @@ impl CrossbowItem {
             }
             let angle = angle_offset + direction * (i.div_ceil(2) as f32) * angle_step;
             direction = -direction;
-            let shot = crossbow::rotate_around_axis(view, up, f64::from(angle).to_radians());
+            let shot = Quaternion::from_angle_axis(angle.to_radians(), up)
+                .transform_f32(view.to_f32_lossy())
+                .to_f64();
 
             let spawned: Arc<dyn EntityBase> = if projectile.item.id == Item::FIREWORK_ROCKET.id {
                 let pos = shooter.pos.load();

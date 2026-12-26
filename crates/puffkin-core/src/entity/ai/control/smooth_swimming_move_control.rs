@@ -3,7 +3,7 @@ use crate::entity::ai::control::{Control, MoveControlTrait};
 use crate::entity::mob::Mob;
 use puffkin_data::attributes::Attributes;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_util::math::wrap_degrees;
+use puffkin_util::math::{EPSILON, cos, length_2d, pitch_towards, sin, wrap_degrees, yaw_towards};
 use std::sync::atomic::Ordering;
 
 pub struct SmoothSwimmingMoveControl {
@@ -84,7 +84,7 @@ impl MoveControlTrait for SmoothSwimmingMoveControl {
                 return;
             }
 
-            let y_rot_d = (zd.atan2(xd).to_degrees() as f32) - 90.0;
+            let y_rot_d = yaw_towards(xd, zd);
             let current_yaw = entity.yaw.load();
             let new_yaw = MoveControl::rotlerp(current_yaw, y_rot_d, self.max_turn_y as f32);
             entity.yaw.store(new_yaw);
@@ -96,10 +96,9 @@ impl MoveControlTrait for SmoothSwimmingMoveControl {
 
             if entity.touching_water.load(Ordering::Relaxed) {
                 mob_entity.set_speed(speed * self.in_water_speed_modifier);
-                let sqrt = xd.hypot(zd);
-                if yd.abs() > 1.0E-5 || sqrt > 1.0E-5 {
-                    let mut x_rot_d = -((yd.atan2(sqrt).to_degrees()) as f32);
-                    x_rot_d = wrap_degrees(x_rot_d)
+                let sqrt = length_2d(xd, zd);
+                if yd.abs() > f64::from(EPSILON) || sqrt > f64::from(EPSILON) {
+                    let x_rot_d = wrap_degrees(pitch_towards(yd, sqrt))
                         .clamp(-(self.max_turn_x as f32), self.max_turn_x as f32);
                     entity
                         .pitch
@@ -107,12 +106,10 @@ impl MoveControlTrait for SmoothSwimmingMoveControl {
                 }
 
                 let pitch_rad = entity.pitch.load().to_radians();
-                let cos = pitch_rad.cos();
-                let sin = pitch_rad.sin();
                 living_entity.movement_input.store(Vector3::new(
                     living_entity.movement_input.load().x,
-                    f64::from(-sin * speed),
-                    f64::from(cos * speed),
+                    f64::from(-sin(pitch_rad) * speed),
+                    f64::from(cos(pitch_rad) * speed),
                 ));
             } else {
                 let left_to_turn = wrap_degrees(entity.yaw.load() - y_rot_d).abs();

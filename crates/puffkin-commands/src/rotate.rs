@@ -4,7 +4,6 @@ use std::sync::Arc;
 use puffkin_data::translation;
 use puffkin_protocol::java::client::play::CPlayerRotation;
 use puffkin_util::PermissionLvl;
-use puffkin_util::math::vector3::Vector3;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use puffkin_util::text::TextComponent;
 
@@ -22,21 +21,6 @@ use puffkin_core::entity::EntityBase;
 
 const DESCRIPTION: &str = "Changes the rotation of an entity.";
 const PERMISSION: &str = "minecraft:command.rotate";
-
-fn yaw_pitch_facing_position(
-    looking_from: &Vector3<f64>,
-    looking_towards: &Vector3<f64>,
-) -> (f32, f32) {
-    let direction_vector = looking_towards.sub(looking_from).normalize();
-
-    let yaw_radians = -direction_vector.x.atan2(direction_vector.z);
-    let pitch_radians = (-direction_vector.y).asin();
-
-    let yaw_degrees = yaw_radians.to_degrees();
-    let pitch_degrees = pitch_radians.to_degrees();
-
-    (yaw_degrees as f32, pitch_degrees as f32)
-}
 
 /// Vanilla `Entity.forceSetRotation`: turns the entity without moving it. Only a
 /// player's client needs the new rotation sent; the tracker syncs other entities.
@@ -104,7 +88,7 @@ impl CommandExecutor for RotateFacingLocationExecutor {
             .entity_anchor
             .position_at_entity(target.get_entity());
 
-        let (yaw, pitch) = yaw_pitch_facing_position(&looking_from, &facing_pos);
+        let (yaw, pitch) = (facing_pos - looking_from).look_rotation();
 
         rotate_entity(&target, yaw, pitch);
         send_success_message(context, target.as_ref());
@@ -134,7 +118,7 @@ impl CommandExecutor for RotateFacingEntityExecutor {
 
         let looking_towards = anchor.position_at_entity(facing_entity.get_entity());
 
-        let (yaw, pitch) = yaw_pitch_facing_position(&looking_from, &looking_towards);
+        let (yaw, pitch) = (looking_towards - looking_from).look_rotation();
 
         rotate_entity(&target, yaw, pitch);
         send_success_message(context, target.as_ref());

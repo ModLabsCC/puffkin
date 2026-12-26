@@ -20,6 +20,7 @@ use puffkin_protocol::bedrock::client::set_actor_data::{
     MetadataValue, SyncedActorDataList, entity_data_key,
 };
 use puffkin_protocol::codec::var_int::VarInt;
+use puffkin_util::math::length_2d;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 
@@ -258,7 +259,7 @@ impl LlamaEntity {
         let dy = target_pos.y + f64::from(target_entity.height()) * 0.333_333_333_333_333_3
             - spit.get_entity().pos.load().y;
         let dz = target_pos.z - pos.z;
-        let yo = dx.hypot(dz) * f64::from(0.2f32);
+        let yo = length_2d(dx, dz) * f64::from(0.2f32);
         spit.thrown.set_velocity(dx, dy + yo, dz, 1.5, 10.0);
         world.spawn_entity(Arc::new(spit));
 

@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicI32, Ordering},
 };
 
-use puffkin_util::math::{cos, position::BlockPos, sin, vector3::Vector3};
+use puffkin_util::math::{RAD_TO_DEG, cos, position::BlockPos, sin, vector3::Vector3};
 use puffkin_world::chunk::ChunkHeightmapType;
 
 use super::{
@@ -271,7 +271,7 @@ impl EnderDragonEntity {
         let yaw = entity.yaw.load().to_radians();
         let dir = Vector3::new(f64::from(sin(yaw)), 0.0, -f64::from(cos(yaw))).normalize();
         let dot = dir.dot(&aim) as f32;
-        (f64::from(dot).acos() * 180.0 / f64::from(std::f32::consts::PI)) as f32 + 0.5
+        (f64::from(dot).acos() * f64::from(RAD_TO_DEG)) as f32 + 0.5
     }
 
     fn head_look_vector(&self) -> Vector3<f64> {

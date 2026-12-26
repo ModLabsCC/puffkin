@@ -1,8 +1,10 @@
+use crate::mob::ghast::face_movement_direction;
 use crate::passive::happy_ghast::HappyGhastEntity;
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::ai::control::{Control, LookControlTrait};
 use puffkin_core::entity::mob::Mob;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::math::{atan2_degrees_f32, wrap_degrees_90};
 
 pub struct HappyGhastLookControl {
     pub look_at_cooldown: i32,
@@ -26,17 +28,6 @@ impl HappyGhastLookControl {
 }
 
 impl Control for HappyGhastLookControl {}
-
-fn wrap_degrees_90(angle: f32) -> f32 {
-    let mut normalized = angle % 90.0;
-    if normalized >= 45.0 {
-        normalized -= 90.0;
-    }
-    if normalized < -45.0 {
-        normalized += 90.0;
-    }
-    normalized
-}
 
 impl LookControlTrait for HappyGhastLookControl {
     fn wanted_position(&self) -> Option<Vector3<f64>> {
@@ -66,7 +57,7 @@ impl LookControlTrait for HappyGhastLookControl {
                 let pos = mob.get_entity().pos.load();
                 let dx = wanted.x - pos.x;
                 let dz = wanted.z - pos.z;
-                let yaw = (-f64::atan2(dx, dz).to_degrees()) as f32;
+                let yaw = -atan2_degrees_f32(dx, dz);
                 let entity = mob.get_entity();
                 entity.yaw.store(yaw);
                 entity.body_yaw.store(yaw);
@@ -75,11 +66,7 @@ impl LookControlTrait for HappyGhastLookControl {
             }
         }
 
-        let entity = mob.get_entity();
-        let vel = entity.velocity.load();
-        let yaw = (-f64::atan2(vel.x, vel.z).to_degrees()) as f32;
-        entity.yaw.store(yaw);
-        entity.body_yaw.store(yaw);
+        face_movement_direction(mob);
     }
 
     fn look_at_with_range(&mut self, x: f64, y: f64, z: f64, _max_yaw: f32, _max_pitch: f32) {
