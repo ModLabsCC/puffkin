@@ -315,6 +315,7 @@ fn remove_component_two_candidates(sdp: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::loopback_peer;
 
     #[tokio::test]
     async fn closed_sessions_are_released() -> Result<(), Box<dyn std::error::Error>> {
@@ -326,15 +327,7 @@ mod tests {
                 address,
                 gathering_notify: Arc::new(tokio::sync::Notify::new()),
             });
-            let peer: Arc<dyn PeerConnection> = Arc::new(
-                Box::pin(
-                    PeerConnectionBuilder::new()
-                        .with_handler(handler.clone())
-                        .with_udp_addrs(vec!["127.0.0.1:0"])
-                        .build(),
-                )
-                .await?,
-            );
+            let peer = loopback_peer(handler.clone()).await?;
             let (incoming, _receiver) = mpsc::channel(1);
             let session = Arc::new(NetherNetSession::new(peer.clone(), None, address, incoming));
             handler.set_session(session.clone()).await;

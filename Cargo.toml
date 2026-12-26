@@ -403,6 +403,8 @@ axum = { version = "0.8.9", default-features = false, features = [
 subtle = { version = "2.6", default-features = false }
 percent-encoding = { version = "2.3", default-features = false, features = ["alloc"] }
 webrtc = { version = "0.21.3" }
+# Only for settings that webrtc does not re-export. Keep in sync with it.
+rtc = { version = "0.21.3" }
 async-trait = "0.1"
 wit-bindgen = { version = "0.64.1", default-features = false, features = [
     "macros",
