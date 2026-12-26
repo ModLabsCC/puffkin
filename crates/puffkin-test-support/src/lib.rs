@@ -4,7 +4,10 @@
 
 #![allow(clippy::expect_used)]
 
-use std::sync::{Arc, Weak};
+use std::{
+    net::{Ipv4Addr, SocketAddr},
+    sync::{Arc, Weak},
+};
 
 use arc_swap::ArcSwap;
 use puffkin_config::{AdvancedConfiguration, BasicConfiguration, world::LevelConfig};
@@ -12,6 +15,10 @@ use puffkin_data::dimension::Dimension;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::world_seed::Seed;
 use puffkin_world::{level::Level, world_info::LevelData};
+use rtc::ice::mdns::MulticastDnsMode;
+use webrtc::peer_connection::{
+    PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, SettingEngineBuilder,
+};
 
 use puffkin_core::{content::Content, data::VanillaData, server::Server, world::World};
 
@@ -164,6 +171,27 @@ pub async fn wait_for_java_packets(
     .await?
 }
 
+/// Builds a peer that only listens on loopback.
+///
+/// By default a peer also listens for mDNS on every interface, and Windows Firewall then asks the
+/// user about each newly built test binary.
+pub async fn loopback_peer(
+    handler: Arc<dyn PeerConnectionEventHandler>,
+) -> Result<Arc<dyn PeerConnection>, webrtc::error::Error> {
+    let setting_engine = SettingEngineBuilder::new()
+        .with_multicast_dns_mode(MulticastDnsMode::Disabled)
+        .build();
+    let peer = Box::pin(
+        PeerConnectionBuilder::new()
+            .with_setting_engine(setting_engine)
+            .with_handler(handler)
+            .with_udp_addrs(vec![SocketAddr::from((Ipv4Addr::LOCALHOST, 0))])
+            .build(),
+    )
+    .await?;
+    Ok(Arc::new(peer))
+}
+
 pub async fn bedrock_client(
     server: &Arc<Server>,
 ) -> Result<Arc<puffkin_core::net::bedrock::BedrockClient>, Box<dyn std::error::Error>> {
@@ -171,28 +199,16 @@ pub async fn bedrock_client(
         PacketRateLimiter,
         bedrock::{BedrockClient, nethernet::NetherNetSession},
     };
-    use webrtc::peer_connection::{PeerConnectionBuilder, PeerConnectionEventHandler};
 
     struct TestPeerHandler;
 
     #[async_trait::async_trait]
     impl PeerConnectionEventHandler for TestPeerHandler {}
 
-    let address = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0));
-    let peer = Box::pin(
-        PeerConnectionBuilder::new()
-            .with_udp_addrs(vec![address])
-            .with_handler(Arc::new(TestPeerHandler))
-            .build(),
-    )
-    .await?;
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let peer = loopback_peer(Arc::new(TestPeerHandler)).await?;
     let (incoming, _) = tokio::sync::mpsc::channel(1);
-    let session = Arc::new(NetherNetSession::new(
-        Arc::new(peer),
-        None,
-        address,
-        incoming,
-    ));
+    let session = Arc::new(NetherNetSession::new(peer, None, address, incoming));
     Ok(Arc::new(BedrockClient::new(
         1,
         session,
