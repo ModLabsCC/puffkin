@@ -50,7 +50,6 @@ fn bindgen_impl(input: TokenStream2) -> Result<TokenStream2> {
         })?;
 
     let opts = Opts {
-        store_data: config.store_data,
         default_import: config.default_import,
         imports: config.imports,
     };
@@ -78,7 +77,6 @@ fn bindgen_impl(input: TokenStream2) -> Result<TokenStream2> {
 struct BindgenConfig {
     path: String,
     world: String,
-    store_data: String,
     default_import: ImportMode,
     imports: HashMap<String, ImportMode>,
 }
@@ -90,7 +88,6 @@ impl Parse for BindgenConfig {
 
         let mut path = None::<String>;
         let mut world = None::<String>;
-        let mut store_data = None::<String>;
         let mut default_import = ImportMode::default();
         let mut imports = HashMap::new();
 
@@ -104,10 +101,6 @@ impl Parse for BindgenConfig {
                 }
                 "world" => {
                     world = Some(content.parse::<LitStr>()?.value());
-                }
-                "store_data" => {
-                    let ty: syn::Path = content.parse()?;
-                    store_data = Some(quote_path(&ty));
                 }
                 "imports" => {
                     let inner;
@@ -154,9 +147,6 @@ impl Parse for BindgenConfig {
             world: world.ok_or_else(|| {
                 syn::Error::new(proc_macro2::Span::call_site(), "missing `world` field")
             })?,
-            store_data: store_data.ok_or_else(|| {
-                syn::Error::new(proc_macro2::Span::call_site(), "missing `store_data` field")
-            })?,
             default_import,
             imports,
         })
@@ -189,18 +179,4 @@ fn parse_import_mode(input: ParseStream<'_>) -> Result<ImportMode> {
         }
     }
     Ok(mode)
-}
-
-fn quote_path(path: &syn::Path) -> String {
-    let mut out = String::new();
-    if path.leading_colon.is_some() {
-        out.push_str("::");
-    }
-    for (i, seg) in path.segments.iter().enumerate() {
-        if i > 0 {
-            out.push_str("::");
-        }
-        let _ = write!(out, "{}", seg.ident);
-    }
-    out
 }

@@ -23,8 +23,9 @@ use puffkin_core::{
     server::Server,
 };
 
-use crate::bindings::PluginPre;
-pub use crate::bindings::puffkin;
+use puffkin_plugin_bindings as bindings;
+use puffkin_plugin_bindings::PluginPre;
+pub use puffkin_plugin_bindings::puffkin;
 
 use tokio::runtime::Handle;
 use wasmtime::component::{Accessor, HasSelf, InstancePre, Linker, Resource};
@@ -32,7 +33,6 @@ use wasmtime::{Engine, Store};
 
 pub mod advancement;
 pub mod args;
-mod bindings;
 pub mod block_entity;
 pub mod boss_bar;
 pub mod commands;
@@ -286,7 +286,7 @@ impl PluginLoader for WasmPluginLoader {
 /// A plugin instance backed either by a Wasmtime component or a native (`cdylib`) WIT library.
 pub enum Plugin {
     Wasm(Box<bindings::Plugin>),
-    Native(Arc<bindings::native::Plugin>),
+    Native(Arc<bindings::native::Plugin<PluginHostState>>),
 }
 
 impl Plugin {

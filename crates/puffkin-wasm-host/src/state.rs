@@ -223,8 +223,8 @@ impl PluginHostState {
     }
 }
 
-/// This trait could also be replaced with a bunch of `with: {}` definitions in the-
-/// bindgen! macro. That would however enforce that said macro stays in this crate.
+/// The value behind each resource. `with: {}` definitions in `bindgen!` can't name these types,
+/// because the macro runs in `puffkin-plugin-bindings`, which doesn't depend on the server.
 pub trait FromResource: Sized + 'static
 where
     Resource<Self>: Send + Sync + 'static,
