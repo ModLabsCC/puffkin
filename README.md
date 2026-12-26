@@ -21,7 +21,7 @@ cd "$HOME/puffkin-test"
 ./puffkin --init-settings
 ```
 
-Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. The server sends no telemetry and does not look for updates. New configs turn server links off. Java-only servers skip Bedrock key discovery.
+Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. The server reports [crashes](#crash-reports) to its developers. It sends no other telemetry and does not look for updates. New configs turn server links off. Java-only servers skip Bedrock key discovery.
 
 ## Hosting behavior
 
@@ -29,6 +29,14 @@ Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled f
 - Once generation goes idle, the scheduler uses its existing wakeups to discard cached buffers on their owning threads. This works even with players still connected.
 - After the last player leaves, the Linux glibc dedicated server asks the allocator to return unused pages after three and fifteen empty samples, about one second apart. Rejoins reset the sequence. World saving, simulation and plugin timers keep running.
 - See [measurements and limitations](benchmarks/README.md) before choosing a hosting quota. Keep issue reports and changes inside ModLabsCC.
+
+## Crash reports
+
+When the server panics, it sends a report to ModLabsCC's Sentry at `mike.flwc.cc`. It still writes the full report to `crash-reports/`. Nothing is sent while the server runs normally.
+
+- A report has the panic message, the stack trace, where in the code it happened, the version and commit, the operating system, the processor architecture and the host name. Sentry also sees the IP address of the server. Logs, chat, worlds, settings and player data are not included, but a panic message can quote the value that caused it.
+- To turn reports off, set `enabled = false` under `[sentry]` in `puffkin.toml` and restart the server.
+- If Sentry cannot be reached, a crashed server stops a few seconds later than it would otherwise.
 
 ## Restarts without disconnects
 

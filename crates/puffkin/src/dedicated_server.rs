@@ -28,6 +28,9 @@ pub async fn run(options: DedicatedServerOptions) {
 
     crate::former_names::rename_settings(&exec_dir);
     let config = PuffkinConfig::load(&exec_dir);
+    if config.advanced.sentry.enabled {
+        crate::error_reporting::enable();
+    }
 
     if options.init_settings {
         exit(0);
@@ -230,6 +233,7 @@ pub async fn run(options: DedicatedServerOptions) {
             .to_pretty_console()
     );
 
+    crate::error_reporting::flush();
     exit(SERVER_EXIT_CODE.load(Ordering::Acquire));
 }
 

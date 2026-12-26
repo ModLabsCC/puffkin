@@ -37,6 +37,7 @@ use tracing::warn;
 
 mod banner;
 mod dedicated_server;
+mod error_reporting;
 mod former_names;
 mod game_test_server;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -207,12 +208,17 @@ fn handle_panic(panic_info: &PanicHookInfo<'_>) {
             );
         }
 
+        error_reporting::report_panic(panic_info);
+        error_reporting::flush();
         exit(1);
     }
 
     if try_set_crash_report(crash_report).is_some() {
         // It's the first panic; let's stop the server.
         stop_server();
+        error_reporting::report_panic(panic_info);
+        // Startup exits as soon as one of its tasks has panicked.
+        error_reporting::flush();
     } else {
         // It's a subsequent panic; let's just alert about it.
         tracing::error!(
@@ -227,6 +233,7 @@ fn handle_panic(panic_info: &PanicHookInfo<'_>) {
                 .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
                 .unwrap_or("<unknown>")
         );
+        error_reporting::report_panic(panic_info);
     }
 }
 
