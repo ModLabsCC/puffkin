@@ -5,6 +5,7 @@ use wasmtime::{Cache, CacheConfig, Engine, component::Component, component::Link
 use wasmtime_wasi::{FsPerms, WasiCtxBuilder, sockets::SocketAddrUse};
 
 use crate::{
+    LinkFn,
     concurrent_store::{self, LegacySyncReentry},
     plugin::{PluginInitError, WasmPlugin, scan_component_names},
     scheduler::TaskScheduler,
@@ -90,6 +91,7 @@ pub struct PluginRuntime {
 impl PluginRuntime {
     pub fn new<P: AsRef<Path>>(
         path: P,
+        links: &[LinkFn],
         legacy_sync_reentry: LegacySyncReentry,
         task_scheduler: Arc<TaskScheduler>,
         store_spawner: Arc<dyn RuntimeSpawner>,
@@ -101,7 +103,7 @@ impl PluginRuntime {
 
         let engine = new_engine(&path)?;
 
-        let linker = setup_linker(&engine).map_err(PluginInitError::LinkerSetupFailed)?;
+        let linker = setup_linker(&engine, links).map_err(PluginInitError::LinkerSetupFailed)?;
 
         Ok(Self {
             engine,
@@ -344,11 +346,14 @@ fn new_engine(cache_dir: &Path) -> Result<Engine, PluginInitError> {
     Engine::new(&config).map_err(PluginInitError::EngineCreationFailed)
 }
 
-fn setup_linker(engine: &Engine) -> wasmtime::Result<Linker<PluginHostState>> {
+fn setup_linker(engine: &Engine, links: &[LinkFn]) -> wasmtime::Result<Linker<PluginHostState>> {
     let mut linker = Linker::<PluginHostState>::new(engine);
     wasmtime_wasi::p3::add_to_linker(&mut linker)?;
     wasmtime_wasi_http::p3::add_to_linker(&mut linker)?;
-    crate::add_to_linker(&mut linker)?;
+    crate::link(&mut linker)?;
+    for link in links {
+        link(&mut linker)?;
+    }
     Ok(linker)
 }
 
