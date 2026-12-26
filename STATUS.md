@@ -13,7 +13,7 @@
 | Games | Minecraft Bedrock | Works | Built in. |
 | Mods | [Axiom](https://axiom.moulberry.com) | Works | Built in. |
 | Mods | [Simple Voice Chat 2.6](https://modrinth.com/plugin/simple-voice-chat) | Works | Built in. |
-| Mods | Fabric, Forge and NeoForge mods on the server | No | Mods that only the player needs are fine. |
+| Mods | Fabric, Forge and NeoForge mods on the server | No | Mods that only the player needs are fine. We will build in support for more mods. |
 | Plugins | Puffkin plugins (.wasm) | Works | They only get what you allow them. |
 | Plugins | Bukkit, Spigot and Paper plugins (.jar) | Partly | Parts of the API are missing. Some need Java 25. |
 | Plugins | Folia plugins | No | They need a Java server. |
