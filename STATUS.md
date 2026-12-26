@@ -11,9 +11,9 @@
 | Games | Minecraft Java 26.4.1 | Works | The version Puffkin runs. |
 | Games | Minecraft Java 1.21.11 to 26.3 | Works | Join with an older version, no plugin needed. Tried with the real 1.21.11, 26.1.2 and 26.3. |
 | Games | Minecraft Java 1.7.2 to 1.21.10 | Partly | Only bots have tried these. Some things look different or are missing, for example maps in 1.7. |
-| Games | Minecraft Bedrock | Untested | Built in, but still in progress. No real Bedrock game has tried it. |
+| Games | Minecraft Bedrock | Works | Built in, no plugin needed. Tried with the real game. |
 | Mods | [Axiom](https://axiom.moulberry.com) | Works | Built in, without a plugin. Tried with Axiom 6.2.1. |
-| Mods | [Simple Voice Chat 2.6](https://modrinth.com/plugin/simple-voice-chat) | Untested | Built in, without a plugin. Version 2.7 does not work yet. |
+| Mods | [Simple Voice Chat 2.6](https://modrinth.com/plugin/simple-voice-chat) | Works | Built in, without a plugin. Tried with the real mod. Version 2.7 does not work yet. |
 | Mods | Fabric, Forge and NeoForge mods on the server | No | Mods that only the player needs are fine. |
 | Plugins | Puffkin plugins (.wasm) | Works | Made for Puffkin. They only get what you allow them. |
 | Plugins | Bukkit, Spigot and Paper plugins (.jar) | Partly | Simple ones run without Java, the others need Java 25. Parts of the API are missing, so try each plugin first. |
