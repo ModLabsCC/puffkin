@@ -1529,7 +1529,7 @@ impl LivingEntity {
         self.get_attribute_value(&Attributes::MAX_HEALTH) as f32
     }
 
-    /// Sets the maximum health for this entity
+    /// Sets the maximum health for this entity. Higher health drops to it at the end of the tick.
     pub fn set_max_health(&self, max_health: f32) {
         // Update base attribute
         self.set_attribute_base(&Attributes::MAX_HEALTH, max_health as f64);
@@ -1539,11 +1539,21 @@ impl LivingEntity {
             self,
             vec![Attributes::MAX_HEALTH],
         );
+    }
 
-        // Clamp current health to new max if needed and send metadata update
-        let current_health = self.health.load();
-        if current_health > max_health {
-            self.set_health(max_health);
+    /// Vanilla `onAttributeUpdated` for the limits of health and absorption.
+    fn limit_health_and_absorption(&self, updated: &[u8]) {
+        if updated.contains(&Attributes::MAX_HEALTH.id) {
+            let max_health = self.get_max_health();
+            if self.health.load() > max_health {
+                self.set_health(max_health);
+            }
+        }
+        if updated.contains(&Attributes::MAX_ABSORPTION.id) {
+            let max_absorption = self.get_max_absorption();
+            if self.absorption.load() > max_absorption {
+                self.set_absorption(max_absorption);
+            }
         }
     }
 
@@ -1631,6 +1641,7 @@ impl LivingEntity {
             let world = self.entity.world.load();
             world.waypoints.track(self.entity.entity_id);
         }
+        self.limit_health_and_absorption(&updated);
         if let Some(mob) = caller.get_mob() {
             for attribute in updated {
                 mob.get_mob_entity().on_attribute_updated(attribute);
@@ -2025,26 +2036,9 @@ impl LivingEntity {
                     touched_attrs.push(m.attribute.clone());
                 }
             }
-            let touches_max_health = touched_attrs
-                .iter()
-                .any(|a| a.id == puffkin_data::attributes::Attributes::MAX_HEALTH.id);
-            let touches_max_absorption = touched_attrs
-                .iter()
-                .any(|a| a.id == puffkin_data::attributes::Attributes::MAX_ABSORPTION.id);
+            let updated: Vec<u8> = touched_attrs.iter().map(|attribute| attribute.id).collect();
             crate::entity::attributes::send_attribute_updates_for_living(self, touched_attrs);
-
-            if touches_max_health {
-                let max_health = self.get_max_health();
-                if self.health.load() > max_health {
-                    self.set_health(max_health);
-                }
-            }
-            if touches_max_absorption {
-                let max_absorption = self.get_max_absorption();
-                if self.absorption.load() > max_absorption {
-                    self.set_absorption(max_absorption);
-                }
-            }
+            self.limit_health_and_absorption(&updated);
         }
 
         self.send_effect_update(effect, added);
@@ -6856,6 +6850,23 @@ mod ai_step_tests {
         world.level.shutdown().await;
         assert!(!initial);
         assert!(updated);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn health_drops_to_a_lower_maximum_when_attributes_refresh() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let mob = probe(world.clone(), Arc::new(AtomicUsize::new(0)));
+        let living = &mob.mob.living_entity;
+        living.set_health(10.0);
+        living.set_max_health(4.0);
+        let before = living.health.load();
+        living.refresh_dirty_attributes(&mob);
+        let after = living.health.load();
+        world.level.shutdown().await;
+        assert_eq!(before, 10.0);
+        assert_eq!(after, 4.0);
         Ok(())
     }
 
