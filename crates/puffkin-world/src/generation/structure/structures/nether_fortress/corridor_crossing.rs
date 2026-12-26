@@ -1,15 +1,17 @@
 use puffkin_data::Block;
-use puffkin_util::{BlockDirection, math::block_box::BlockBox, random::RandomGenerator};
+use puffkin_util::{
+    BlockDirection,
+    math::{block_box::BlockBox, vector3::Vector3},
+    random::RandomGenerator,
+};
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector, WorldPortalExt,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
+    template::BlockPlacer,
 };
 
 /// 4-way interior corridor crossing (5 × 7 × 5).
@@ -54,34 +56,33 @@ impl StructurePieceBase for CorridorCrossingPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
         let nb = Block::NETHER_BRICKS.default_state;
         let air = Block::AIR.default_state;
 
-        p.fill_with_outline(chunk, &bb, false, 0, 0, 0, 4, 1, 4, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 4, 5, 4, air, air);
+        p.fill_with_outline(level, &bb, false, 0, 0, 0, 4, 1, 4, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 4, 5, 4, air, air);
 
         // Four corner pillars
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 0, 5, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 4, 2, 0, 4, 5, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 4, 0, 5, 4, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 4, 2, 4, 4, 5, 4, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 0, 5, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 4, 2, 0, 4, 5, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 4, 0, 5, 4, nb, nb);
+        p.fill_with_outline(level, &bb, false, 4, 2, 4, 4, 5, 4, nb, nb);
 
         // Ceiling
-        p.fill_with_outline(chunk, &bb, false, 0, 6, 0, 4, 6, 4, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 6, 0, 4, 6, 4, nb, nb);
 
         for i in 0..=4i32 {
             for j in 0..=4i32 {
-                p.fill_downwards(chunk, nb, i, -1, j, &bb);
+                p.fill_downwards(level, nb, i, -1, j, &bb);
             }
         }
     }

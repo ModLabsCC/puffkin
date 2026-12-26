@@ -54,20 +54,15 @@ pub enum AquiferSampler {
     Aquifer(WorldAquiferSampler),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CarverAquiferResult {
-    pub state: Option<&'static BlockState>,
-    pub should_schedule_fluid_update: bool,
-}
-
+/// The aquifer of a chunk, for the blocks that carvers remove.
 pub struct CarverAquiferSampler<'a> {
-    aquifer: WorldAquiferSampler,
+    aquifer: AquiferSampler,
     base_router: &'a ProtoNoiseRouter,
     router: Option<ChunkNoiseRouter<'a>>,
-    height_estimator: Option<SurfaceHeightEstimateSampler<'a>>,
 }
 
 impl<'a> CarverAquiferSampler<'a> {
+    /// `existing` is the aquifer that already filled the terrain of this chunk.
     #[must_use]
     pub fn new(
         chunk_x: i32,
@@ -75,14 +70,9 @@ impl<'a> CarverAquiferSampler<'a> {
         base_router: &'a ProtoNoiseRouters,
         random_config: &GlobalRandomConfig,
         settings: &NoiseSettings,
+        existing: Option<Box<WorldAquiferSampler>>,
     ) -> Self {
         let shape = &settings.shape;
-        let surface_config =
-            super::router::surface_height_sampler::SurfaceHeightSamplerBuilderOptions::new(
-                shape.min_y as i32,
-                shape.max_y() as i32,
-                shape.vertical_cell_block_count() as usize,
-            );
         let fluid_level = StandardChunkFluidLevelSampler::new(
             FluidLevel::new(
                 settings.sea_level,
@@ -90,101 +80,39 @@ impl<'a> CarverAquiferSampler<'a> {
             ),
             FluidLevel::new(-54, &Block::LAVA),
         );
-
-        Self {
-            aquifer: WorldAquiferSampler::new(
+        let aquifer = if !settings.aquifers_enabled {
+            AquiferSampler::SeaLevel(SeaLevelAquiferSampler::new(fluid_level))
+        } else if let Some(existing) = existing {
+            AquiferSampler::Aquifer(*existing)
+        } else {
+            AquiferSampler::Aquifer(WorldAquiferSampler::new(
                 chunk_x,
                 chunk_z,
                 &random_config.aquifer_random_deriver,
                 shape.min_y,
                 shape.height,
                 fluid_level,
-            ),
-            base_router: &base_router.noise,
-            router: None,
-            height_estimator: Some(SurfaceHeightEstimateSampler::generate(
-                &base_router.surface_estimator,
-                &surface_config,
-            )),
-        }
-    }
-
-    #[must_use]
-    pub fn new_for_carving(
-        chunk_x: i32,
-        chunk_z: i32,
-        base_router: &'a ProtoNoiseRouters,
-        random_config: &GlobalRandomConfig,
-        settings: &NoiseSettings,
-        existing_aquifer: Option<Box<WorldAquiferSampler>>,
-    ) -> Self {
-        let shape = &settings.shape;
-        let aquifer = existing_aquifer.map_or_else(
-            || {
-                let fluid_level = StandardChunkFluidLevelSampler::new(
-                    FluidLevel::new(
-                        settings.sea_level,
-                        Block::from_state_id(settings.default_fluid.id),
-                    ),
-                    FluidLevel::new(-54, &Block::LAVA),
-                );
-                WorldAquiferSampler::new(
-                    chunk_x,
-                    chunk_z,
-                    &random_config.aquifer_random_deriver,
-                    shape.min_y,
-                    shape.height,
-                    fluid_level,
-                )
-            },
-            |boxed| *boxed,
-        );
+            ))
+        };
 
         Self {
             aquifer,
             base_router: &base_router.noise,
             router: None,
-            height_estimator: None,
         }
     }
 
-    pub fn compute(&mut self, pos: &Vector3<i32>, density: f32) -> CarverAquiferResult {
-        let Some(height_estimator) = self.height_estimator.as_mut() else {
-            return CarverAquiferResult {
-                state: None,
-                should_schedule_fluid_update: false,
-            };
-        };
-        let router = self
-            .router
-            .get_or_insert_with(|| ChunkNoiseRouter::generate_aquifer(self.base_router));
-        let (state, should_schedule_fluid_update) =
-            self.aquifer
-                .apply_internal(router, pos, height_estimator, density);
-
-        CarverAquiferResult {
-            state,
-            should_schedule_fluid_update,
-        }
-    }
-
-    pub fn compute_with_estimator(
+    /// What fills a carved block, and whether its fluid has to be updated. `None` leaves the
+    /// block solid.
+    pub fn compute(
         &mut self,
         pos: &Vector3<i32>,
-        density: f32,
-        height_estimator: &mut SurfaceHeightEstimateSampler<'a>,
-    ) -> CarverAquiferResult {
+        height_estimator: &mut SurfaceHeightEstimateSampler,
+    ) -> (Option<&'static BlockState>, bool) {
         let router = self
             .router
             .get_or_insert_with(|| ChunkNoiseRouter::generate_aquifer(self.base_router));
-        let (state, should_schedule_fluid_update) =
-            self.aquifer
-                .apply_internal(router, pos, height_estimator, density);
-
-        CarverAquiferResult {
-            state,
-            should_schedule_fluid_update,
-        }
+        self.aquifer.apply(router, pos, 0.0, height_estimator)
     }
 }
 
@@ -236,7 +164,7 @@ pub struct WorldAquiferSampler {
 }
 
 impl WorldAquiferSampler {
-    const FLOWING_UPDATE_SIMILARITY: f32 = Self::max_distance(10 * 10, 12 * 12);
+    const FLOWING_UPDATE_SIMILARITY: f64 = Self::max_distance(10 * 10, 12 * 12);
 
     const CHUNK_POS_OFFSETS: [(i8, i8); 13] = [
         (0, 0),
@@ -379,34 +307,35 @@ impl WorldAquiferSampler {
 
         let p = &self.packed_positions;
 
+        // Vanilla's order backwards: of two equally distant ones it takes the later one.
         Some([
             p[i11 + 2],
             p[i10 + 2],
-            p[i01 + 2],
-            p[i00 + 2],
             p[i11 + 1],
             p[i10 + 1],
-            p[i01 + 1],
-            p[i00 + 1],
             p[i11],
             p[i10],
+            p[i01 + 2],
+            p[i00 + 2],
+            p[i01 + 1],
+            p[i00 + 1],
             p[i01],
             p[i00],
         ])
     }
 
     #[inline]
-    const fn max_distance(i: i32, a: i32) -> f32 {
-        1.0 - ((a - i).abs() as f32) / 25.0
+    const fn max_distance(i: i32, a: i32) -> f64 {
+        1.0 - ((a - i).abs() as f64) / 25.0
     }
 
     fn calculate_density(
-        barrier_sample: &mut Option<f32>,
+        barrier_sample: &mut Option<f64>,
         pos: &Vector3<i32>,
         router: &mut ChunkNoiseRouter,
         level_1: &FluidLevel,
         level_2: &FluidLevel,
-    ) -> f32 {
+    ) -> f64 {
         let y = pos.y;
         let block_state1 = level_1.get_block(y);
         let block_state2 = level_2.get_block(y);
@@ -418,9 +347,9 @@ impl WorldAquiferSampler {
             if level_diff == 0 {
                 0.0
             } else {
-                let avg_level = 0.5 * (level_1.max_y + level_2.max_y) as f32;
-                let scaled_level = y as f32 + 0.5 - avg_level;
-                let halved_diff = level_diff as f32 / 2.0;
+                let avg_level = 0.5 * f64::from(level_1.max_y + level_2.max_y);
+                let scaled_level = f64::from(y) + 0.5 - avg_level;
+                let halved_diff = f64::from(level_diff) / 2.0;
 
                 let o = halved_diff - scaled_level.abs();
                 let q = if scaled_level > 0.0 {
@@ -431,7 +360,7 @@ impl WorldAquiferSampler {
                 };
 
                 let r = if (-2.0..=2.0).contains(&q) {
-                    *barrier_sample.get_or_insert_with(|| router.barrier_noise(pos))
+                    *barrier_sample.get_or_insert_with(|| f64::from(router.barrier_noise(pos)))
                 } else {
                     0.0
                 };
@@ -555,12 +484,12 @@ impl WorldAquiferSampler {
         } else {
             let top_y = surface_height_estimate + 8 - block_y;
             let f = if map_y {
-                clamped_map(top_y as f32, 0.0, 64.0, 1.0, 0.0)
+                clamped_map(f64::from(top_y), 0.0, 64.0, 1.0, 0.0)
             } else {
                 0.0
             };
 
-            let g = router.fluid_level_floodedness_noise(&pos).clamp(-1.0, 1.0);
+            let g = f64::from(router.fluid_level_floodedness_noise(&pos)).clamp(-1.0, 1.0);
             let h = puffkin_util::math::map(f, 1.0, 0.0, -0.3, 0.8);
             let k = puffkin_util::math::map(f, 1.0, 0.0, -0.8, 0.4);
 
@@ -596,7 +525,7 @@ impl WorldAquiferSampler {
         let local_y = y * 40 + 20;
 
         let sample = router.fluid_level_spread_noise(&Vector3::new(x, y, z)) * 10.0;
-        let to_nearest_multiple_of_three = (sample / 3.0).floor() as i32 * 3;
+        let to_nearest_multiple_of_three = (f64::from(sample) / 3.0).floor() as i32 * 3;
         let local_height = to_nearest_multiple_of_three + local_y;
 
         surface_height_estimate.min(local_height)
@@ -617,7 +546,7 @@ impl WorldAquiferSampler {
 
             let sample = router.lava_noise(&Vector3::new(x, y, z));
 
-            if sample.abs() > 0.3 {
+            if f64::from(sample).abs() > 0.3 {
                 return &LAVA_BLOCK;
             }
         }
@@ -636,6 +565,7 @@ impl WorldAquiferSampler {
         if density > 0.0 {
             return (None, false);
         }
+        let density = f64::from(density);
 
         let sample_x = pos.x;
         let sample_y = pos.y;
@@ -691,7 +621,6 @@ impl WorldAquiferSampler {
             }};
         }
 
-        // Same insertion order as the original array literal; sort behaviour is preserved.
         for packed in random_positions {
             process!(packed);
         }
@@ -980,55 +909,35 @@ mod random_positions_and_hypot {
         (aquifer, noise.router, height_estimator)
     }
 
-    fn create_carver_aquifer() -> CarverAquiferSampler<'static> {
+    /// An aquifer that is carved into has to match the one that filled the terrain.
+    #[test]
+    fn carver_aquifer_continues_the_aquifer_of_the_terrain() {
         let settings = NoiseSettings::from_dimension(&Dimension::OVERWORLD);
-        CarverAquiferSampler::new(7, 4, &PROTO_ROUTER, &RANDOM_CONFIG, settings)
-    }
-
-    #[test]
-    fn carver_aquifer_returns_stable_output() {
-        let pos = Vector3::new(112, 0, 64);
-        let mut first = create_carver_aquifer();
-        let mut second = create_carver_aquifer();
-
-        assert_eq!(first.compute(&pos, -1.0), second.compute(&pos, -1.0));
-    }
-
-    #[test]
-    fn carver_aquifer_handles_chunk_edges() {
-        let mut aquifer = create_carver_aquifer();
-        let positions = [
-            Vector3::new(112, -64, 64),
-            Vector3::new(127, -64, 79),
-            Vector3::new(112, 319, 79),
-            Vector3::new(127, 319, 64),
-        ];
-
-        for pos in positions {
-            let _ = aquifer.compute(&pos, -1.0);
-        }
-    }
-
-    #[test]
-    fn carver_aquifer_reports_fluid_schedule_signal() {
-        let mut aquifer = create_carver_aquifer();
-        let mut found_schedule = false;
-
-        'positions: for y in -64..=63 {
+        let (terrain, _, mut heights) = create_aquifer(&PROTO_ROUTER);
+        let mut carved = CarverAquiferSampler::new(
+            7,
+            4,
+            &PROTO_ROUTER,
+            &RANDOM_CONFIG,
+            settings,
+            Some(Box::new(terrain)),
+        );
+        let mut fresh =
+            CarverAquiferSampler::new(7, 4, &PROTO_ROUTER, &RANDOM_CONFIG, settings, None);
+        let (mut solid, mut fluid, mut scheduled) = (0, 0, 0);
+        for y in (-64..=63).step_by(3) {
             for x in 112..=127 {
                 for z in 64..=79 {
-                    if aquifer
-                        .compute(&Vector3::new(x, y, z), -1.0)
-                        .should_schedule_fluid_update
-                    {
-                        found_schedule = true;
-                        break 'positions;
-                    }
+                    let pos = Vector3::new(x, y, z);
+                    let result = carved.compute(&pos, &mut heights);
+                    assert_eq!(result, fresh.compute(&pos, &mut heights));
+                    solid += i32::from(result.0.is_none());
+                    fluid += i32::from(result.0.is_some_and(puffkin_data::BlockState::is_liquid));
+                    scheduled += i32::from(result.1);
                 }
             }
         }
-
-        assert!(found_schedule);
+        assert!(solid > 0 && fluid > 0 && scheduled > 0);
     }
 
     #[test]
@@ -1884,7 +1793,7 @@ mod random_positions_and_hypot {
                 &level2,
             );
             assert!(
-                (calculated - result as f32).abs() < 1e-4,
+                (calculated - result).abs() < 1e-4,
                 "Failed at pos={pos:?}: got {calculated}, expected {result}"
             );
         }

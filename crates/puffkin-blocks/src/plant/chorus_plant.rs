@@ -32,15 +32,15 @@ impl BlockBehaviour for ChorusPlantBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !can_survive(args.world, args.position) {
+        if !can_survive(args.level, args.position) {
             // Schedule delayed destruction so the whole plant cascades down.
-            args.world
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
             return args.state_id;
         }
 
         // Update the single face connection for the direction that changed.
-        let neighbor_block = args.world.get_block(args.neighbor_position);
+        let neighbor_block = args.level.get_block(args.neighbor_position);
         let connect = neighbor_block == &Block::CHORUS_PLANT
             || neighbor_block == &Block::CHORUS_FLOWER
             || (args.direction == BlockDirection::Down

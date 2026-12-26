@@ -3,9 +3,8 @@ use puffkin_util::{
     random::RandomGenerator,
 };
 
-use super::{FoliagePlacer, LeaveValidator};
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
+use super::{FoliageShape, GrowingTree, is_outside_round_row};
+use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
 pub struct MegaPineFoliagePlacer {
@@ -13,63 +12,44 @@ pub struct MegaPineFoliagePlacer {
 }
 
 impl MegaPineFoliagePlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+    pub fn create_foliage<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        node: &TreeNode,
+        tree: &mut GrowingTree<'_, T>,
+        attachment: &FoliageAttachment,
         foliage_height: i32,
-        radius: i32,
+        leaf_radius: i32,
         offset: i32,
-        foliage_provider: &BlockStateProvider,
-    ) -> Vec<BlockPos> {
-        let mut foliage_positions = Vec::new();
-        let pos = node.center;
-        let mut current_radius = 0;
-        for y in (pos.0.y - foliage_height + offset)..=(pos.0.y + offset) {
-            let delta = pos.0.y - y;
-            let computed_radius = radius
-                + node.foliage_radius
-                + ((delta as f32 / foliage_height as f32) * 3.5).floor() as i32;
-            let r = if delta > 0 && computed_radius == current_radius && (y & 1) == 0 {
-                computed_radius + 1
-            } else {
-                computed_radius
-            };
-            FoliagePlacer::generate_square(
-                &mut foliage_positions,
+    ) {
+        let origin = attachment.pos.0;
+        let mut previous_radius = 0;
+        for y in origin.y - foliage_height + offset..=origin.y + offset {
+            let below = origin.y - y;
+            let smooth_radius = leaf_radius
+                + attachment.radius_offset
+                + (below as f32 / foliage_height as f32 * 3.5).floor() as i32;
+            let is_jagged = below > 0 && smooth_radius == previous_radius && y & 1 == 0;
+            tree.place_leaves_row(
                 self,
-                chunk,
-                random,
-                BlockPos::new(pos.0.x, y, pos.0.z),
-                r,
+                BlockPos::new(origin.x, y, origin.z),
+                smooth_radius + i32::from(is_jagged),
                 0,
-                node.giant_trunk,
-                foliage_provider,
+                attachment.double_trunk,
             );
-            current_radius = computed_radius;
+            previous_radius = smooth_radius;
         }
-        foliage_positions
-    }
-    pub fn get_random_height(&self, random: &mut RandomGenerator) -> i32 {
-        self.crown_height.get(random)
     }
 }
 
-impl LeaveValidator for MegaPineFoliagePlacer {
-    fn is_invalid_for_leaves(
+impl FoliageShape for MegaPineFoliagePlacer {
+    fn should_skip_location(
         &self,
-        _random: &mut puffkin_util::random::RandomGenerator,
+        _random: &mut RandomGenerator,
         dx: i32,
         _y: i32,
         dz: i32,
         radius: i32,
-        _giant_trunk: bool,
+        _double_trunk: bool,
     ) -> bool {
-        if dx + dz >= 7 {
-            return true;
-        }
-        dx * dx + dz * dz > radius * radius
+        is_outside_round_row(dx, dz, radius)
     }
 }

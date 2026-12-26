@@ -130,7 +130,7 @@ impl BlockBehaviour for TorchBlock {
             let props = WallTorchProps::from_state_id(args.state_id);
             if props.facing.to_block_direction().opposite() == args.direction
                 && !can_place_at(
-                    args.world,
+                    args.level,
                     args.position,
                     props.facing.to_block_direction().opposite(),
                 )
@@ -138,7 +138,7 @@ impl BlockBehaviour for TorchBlock {
                 return BlockStateId::AIR;
             }
         } else if args.direction == BlockDirection::Down
-            && !can_support_center(args.world, &args.position.down(), BlockDirection::Up)
+            && !can_support_center(args.level, &args.position.down(), BlockDirection::Up)
         {
             return BlockStateId::AIR;
         }

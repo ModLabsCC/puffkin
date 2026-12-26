@@ -1,17 +1,11 @@
-use puffkin_data::{BlockDirection, BlockState};
+use puffkin_data::BlockDirection;
 use puffkin_util::{
     math::{int_provider::IntProvider, position::BlockPos},
-    random::{RandomGenerator, RandomImpl},
+    random::RandomImpl,
 };
 
+use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
-use crate::{
-    generation::{
-        block_state_provider::BlockStateProvider,
-        feature::features::tree::{TreeNode, trunk::TrunkPlacer},
-    },
-    world::WorldPortalExt,
-};
 
 pub struct BendingTrunkPlacer {
     pub min_height_for_leaves: u32,
@@ -19,69 +13,34 @@ pub struct BendingTrunkPlacer {
 }
 
 impl BendingTrunkPlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+    pub fn place_trunk<T: GenerationCache>(
         &self,
-        block_registry: &dyn WorldPortalExt,
-        _placer: &TrunkPlacer,
-        height: u32,
-        start_pos: BlockPos,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        below_trunk_provider: &BlockStateProvider,
-        trunk_block: &BlockState,
-    ) -> (Vec<TreeNode>, Vec<BlockPos>) {
-        let direction = BlockDirection::random_horizontal(random);
-        let log_height = height as i32 - 1;
-        let mut pos = start_pos;
+        tree: &mut GrowingTree<'_, T>,
+        height: i32,
+        origin: BlockPos,
+    ) -> Vec<FoliageAttachment> {
+        let direction = BlockDirection::random_horizontal(tree.random).to_offset();
+        let log_height = height - 1;
+        let mut pos = origin;
+        tree.place_below_trunk_block(pos.down());
 
-        let mut trunk_poses = Vec::new();
-        let mut nodes = Vec::new();
-        if TrunkPlacer::set_dirt(
-            block_registry,
-            chunk,
-            random,
-            &pos.down(),
-            below_trunk_provider,
-        ) {
-            trunk_poses.push(pos.down());
-        }
-
+        let mut attachments = Vec::new();
         for i in 0..=log_height {
-            if i + 1 >= log_height + random.next_bounded_i32(2) {
-                pos = pos.offset(direction.to_offset());
+            if i + 1 >= log_height + tree.random.next_bounded_i32(2) {
+                pos = pos.offset(direction);
             }
-
-            if TrunkPlacer::place(chunk, &pos, trunk_block) {
-                trunk_poses.push(pos);
-            }
-
+            tree.place_log(pos);
             if i >= self.min_height_for_leaves as i32 {
-                nodes.push(TreeNode {
-                    center: pos,
-                    foliage_radius: 0,
-                    giant_trunk: false,
-                });
+                attachments.push(FoliageAttachment::new(pos, 0, false));
             }
-
             pos = pos.up();
         }
 
-        let dir_length = self.bend_length.get(random);
-
-        for _ in 0..=dir_length {
-            if TrunkPlacer::place(chunk, &pos, trunk_block) {
-                trunk_poses.push(pos);
-            }
-
-            nodes.push(TreeNode {
-                center: pos,
-                foliage_radius: 0,
-                giant_trunk: false,
-            });
-            pos = pos.offset(direction.to_offset());
+        for _ in 0..=self.bend_length.get(tree.random) {
+            tree.place_log(pos);
+            attachments.push(FoliageAttachment::new(pos, 0, false));
+            pos = pos.offset(direction);
         }
-
-        (nodes, trunk_poses)
+        attachments
     }
 }

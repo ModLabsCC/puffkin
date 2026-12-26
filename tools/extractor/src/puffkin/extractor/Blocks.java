@@ -76,6 +76,8 @@ final class Blocks {
     private static final int CAN_OCCLUDE = 1 << 11;
     private static final int HAS_ANALOG_OUTPUT_SIGNAL = 1 << 12;
     private static final int USE_SHAPE_FOR_LIGHT_OCCLUSION = 1 << 13;
+    // 1 << 14 is set by puffkin-codegen
+    private static final int IS_LIQUID_BLOCK = 1 << 15;
 
     private static final EmptyBlockGetter LEVEL = EmptyBlockGetter.INSTANCE;
     // Puffkin adds the shape offset relative to the one at this position, see shape_offset_delta in puffkin-data
@@ -383,7 +385,8 @@ final class Blocks {
             | flag(state.canBeReplaced(), REPLACEABLE)
             | flag(state.isSolid(), IS_SOLID)
             | flag(state.canOcclude(), CAN_OCCLUDE)
-            | flag(state.hasAnalogOutputSignal(), HAS_ANALOG_OUTPUT_SIGNAL);
+            | flag(state.hasAnalogOutputSignal(), HAS_ANALOG_OUTPUT_SIGNAL)
+            | flag(state.liquid(), IS_LIQUID_BLOCK);
     }
 
     private JsonObject state(BlockState state) {

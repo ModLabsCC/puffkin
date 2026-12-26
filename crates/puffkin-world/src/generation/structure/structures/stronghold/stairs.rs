@@ -4,19 +4,17 @@ use puffkin_data::{
 };
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        stronghold::{EntranceType, StoneBrickRandomizer, StrongholdPiece},
     },
+    template::BlockPlacer,
 };
 
 pub struct StairsPiece {
@@ -65,13 +63,12 @@ impl StructurePieceBase for StairsPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn crate::world::WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let randomizer = StoneBrickRandomizer;
         let box_limit = *chunk_box;
@@ -87,17 +84,17 @@ impl StructurePieceBase for StairsPiece {
             10,
             7,
             &randomizer,
-            chunk,
+            level,
             true,
             random,
             &box_limit,
         );
 
         // 2. Entrance (Top)
-        p.generate_entrance(chunk, &box_limit, self.piece.entry_door, 1, 7, 0);
+        p.generate_entrance(level, &box_limit, self.piece.entry_door, 1, 7, 0);
 
         // 3. Exit (Bottom - Opening only)
-        p.generate_entrance(chunk, &box_limit, EntranceType::Opening, 1, 1, 7);
+        p.generate_entrance(level, &box_limit, EntranceType::Opening, 1, 1, 7);
 
         // 4. Stairs Generation
         let mut props = WhiteWoolStairsLikeProperties::default(&Block::COBBLESTONE_STAIRS);
@@ -108,15 +105,15 @@ impl StructurePieceBase for StairsPiece {
 
         for i in 0..6 {
             // Place the stair blocks
-            inner.add_block(chunk, stair_state, 1, 6 - i, 1 + i, &box_limit);
-            inner.add_block(chunk, stair_state, 2, 6 - i, 1 + i, &box_limit);
-            inner.add_block(chunk, stair_state, 3, 6 - i, 1 + i, &box_limit);
+            inner.add_block(level, stair_state, 1, 6 - i, 1 + i, &box_limit);
+            inner.add_block(level, stair_state, 2, 6 - i, 1 + i, &box_limit);
+            inner.add_block(level, stair_state, 3, 6 - i, 1 + i, &box_limit);
 
             // Fill underneath the stairs for stability
             if i < 5 {
-                inner.add_block(chunk, stone_bricks, 1, 5 - i, 1 + i, &box_limit);
-                inner.add_block(chunk, stone_bricks, 2, 5 - i, 1 + i, &box_limit);
-                inner.add_block(chunk, stone_bricks, 3, 5 - i, 1 + i, &box_limit);
+                inner.add_block(level, stone_bricks, 1, 5 - i, 1 + i, &box_limit);
+                inner.add_block(level, stone_bricks, 2, 5 - i, 1 + i, &box_limit);
+                inner.add_block(level, stone_bricks, 3, 5 - i, 1 + i, &box_limit);
             }
         }
     }

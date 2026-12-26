@@ -1,6 +1,12 @@
 use std::sync::{Arc, Mutex};
 
-use puffkin_data::{Block, BlockId, BlockState};
+use puffkin_data::block_properties::{
+    ChestProperties, DispenserLikeProperties, Facing, HorizontalFacing,
+};
+use puffkin_data::{
+    Block, BlockId, BlockState, dimension::Dimension, fluid::Fluid, noise_settings::NoiseSettings,
+    structures::StructureKeys,
+};
 use puffkin_data::{Mirror, Rotation};
 use puffkin_util::HeightMap;
 use puffkin_util::{
@@ -11,14 +17,14 @@ use puffkin_util::{
 use tracing::trace;
 
 use crate::generation::structure::structures::stronghold::StrongholdPieceType;
-pub use crate::world::WorldPortalExt;
-use crate::{
-    ProtoChunk,
-    generation::{
-        positions::chunk_pos::{start_block_x, start_block_z},
-        structure::piece::StructurePieceType,
+use crate::generation::{
+    positions::chunk_pos::{get_center_x, get_center_z, start_block_x, start_block_z},
+    structure::{
+        piece::StructurePieceType,
+        template::{BlockPlacer, RegionPlacer, new_block_entity},
     },
 };
+pub use crate::world::WorldPortalExt;
 
 pub mod buried_treasure;
 pub mod desert_pyramid;
@@ -58,15 +64,15 @@ pub trait StructurePieceBase: Send + Sync {
         self.get_structure_piece_mut().translate(x, y, z);
     }
 
-    /// Places the blocks for this piece into the chunk.
-    fn place(
+    /// Vanilla `postProcess`: places what lies inside `chunk_box`, which is one chunk wide.
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        seed: i64,
+        _level: &mut dyn BlockPlacer,
+        _random: &mut RandomGenerator,
         _chunk_box: &BlockBox,
-    );
+        _reference_pos: Vector3<i32>,
+    ) {
+    }
 
     #[expect(clippy::too_many_arguments)]
     fn fill_openings(
@@ -91,6 +97,8 @@ pub struct StructurePiece {
     pub mirror: Mirror,
     pub rotation: Rotation,
     pub chain_length: u32,
+    /// What this piece never replaces, vanilla `canBeReplaced`.
+    pub kept_blocks: &'static [BlockId],
 }
 
 impl StructurePiece {
@@ -107,6 +115,7 @@ impl StructurePiece {
             mirror: Mirror::None,
             rotation: Rotation::None,
             chain_length,
+            kept_blocks: &[],
         }
     }
 
@@ -165,30 +174,6 @@ impl StructurePiece {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn place_block(
-        &self,
-        chunk: &mut ProtoChunk,
-        block_registry: &dyn WorldPortalExt,
-        mut block_state: &'static BlockState,
-        x: i32,
-        y: i32,
-        z: i32,
-        chunk_box: &BlockBox,
-    ) {
-        let pos = self.offset_pos(x, y, z);
-        if chunk_box.contains(pos.x, pos.y, pos.z) {
-            let block = Block::from_state_id(block_state.id);
-            if self.mirror != Mirror::None {
-                block_state = block_registry.mirror(block, block_state.id, self.mirror);
-            }
-            if self.rotation != Rotation::None {
-                block_state = block_registry.rotate(block, block_state.id, self.rotation);
-            }
-            chunk.set_block_state(pos.x, pos.y, pos.z, block_state);
-        }
-    }
-
     #[expect(clippy::too_many_arguments)]
     pub fn fill_outline_random(
         &self,
@@ -199,7 +184,7 @@ impl StructurePiece {
         max_y: i32,
         max_z: i32,
         randomizer: &impl BlockRandomizer,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         cant_replace_air: bool,
         rng: &mut RandomGenerator,
         box_limit: &BlockBox,
@@ -207,7 +192,7 @@ impl StructurePiece {
         for y in min_y..=max_y {
             for x in min_x..=max_x {
                 for z in min_z..=max_z {
-                    if cant_replace_air && self.get_block_at(chunk, x, y, z, box_limit).is_air() {
+                    if cant_replace_air && self.get_block_at(level, x, y, z, box_limit).is_air() {
                         continue;
                     }
                     let is_border = x == min_x
@@ -217,7 +202,7 @@ impl StructurePiece {
                         || z == min_z
                         || z == max_z;
                     let state = randomizer.get_block(rng, is_border);
-                    self.add_block(chunk, state, x, y, z, box_limit);
+                    self.add_block(level, state, x, y, z, box_limit);
                 }
             }
         }
@@ -226,7 +211,7 @@ impl StructurePiece {
     #[expect(clippy::too_many_arguments)]
     pub fn fill_with_outline(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         box_limit: &BlockBox,
         cant_replace_air: bool,
         min_x: i32,
@@ -241,7 +226,7 @@ impl StructurePiece {
         for y in min_y..=max_y {
             for x in min_x..=max_x {
                 for z in min_z..=max_z {
-                    if cant_replace_air && self.get_block_at(chunk, x, y, z, box_limit).is_air() {
+                    if cant_replace_air && self.get_block_at(level, x, y, z, box_limit).is_air() {
                         continue;
                     }
                     let is_border = x == min_x
@@ -252,7 +237,7 @@ impl StructurePiece {
                         || z == max_z;
 
                     let block = if is_border { outline } else { inside };
-                    self.add_block(chunk, block, x, y, z, box_limit);
+                    self.add_block(level, block, x, y, z, box_limit);
                 }
             }
         }
@@ -261,7 +246,7 @@ impl StructurePiece {
     #[expect(clippy::too_many_arguments)]
     pub fn fill_with_outline_under_sea_level(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         box_limit: &BlockBox,
         rng: &mut RandomGenerator,
         block_chance: f32,
@@ -274,7 +259,7 @@ impl StructurePiece {
         outline: &BlockState,
         inside: &BlockState,
         cant_replace_air: bool,
-        stay_below_sea_level: bool,
+        has_to_be_inside: bool,
     ) {
         for y in min_y..=max_y {
             for x in min_x..=max_x {
@@ -285,11 +270,11 @@ impl StructurePiece {
                     }
 
                     // 2. Air Replacement Check
-                    if cant_replace_air && self.get_block_at(chunk, x, y, z, box_limit).is_air() {
+                    if cant_replace_air && self.get_block_at(level, x, y, z, box_limit).is_air() {
                         continue;
                     }
 
-                    if stay_below_sea_level && !self.is_under_sea_level(chunk, x, y, z, box_limit) {
+                    if has_to_be_inside && !self.is_interior(level, x, y, z, box_limit) {
                         continue;
                     }
 
@@ -301,7 +286,7 @@ impl StructurePiece {
                         || z == max_z;
 
                     let state = if is_border { outline } else { inside };
-                    self.add_block(chunk, state, x, y, z, box_limit);
+                    self.add_block(level, state, x, y, z, box_limit);
                 }
             }
         }
@@ -311,7 +296,7 @@ impl StructurePiece {
     #[expect(clippy::too_many_arguments)]
     pub fn fill(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         box_limit: &BlockBox,
         min_x: i32,
         min_y: i32,
@@ -324,7 +309,7 @@ impl StructurePiece {
         for y in min_y..=max_y {
             for x in min_x..=max_x {
                 for z in min_z..=max_z {
-                    self.add_block(chunk, state, x, y, z, box_limit);
+                    self.add_block(level, state, x, y, z, box_limit);
                 }
             }
         }
@@ -332,7 +317,7 @@ impl StructurePiece {
 
     fn is_replaceable_by_structures(state: &BlockState, block: &Block) -> bool {
         state.is_air()
-            || state.is_liquid()
+            || state.is_liquid_block()
             || block == &Block::GLOW_LICHEN
             || block == &Block::SEAGRASS
             || block == &Block::TALL_SEAGRASS
@@ -341,7 +326,7 @@ impl StructurePiece {
     /// Fills downwards while the column stays structure-replaceable.
     pub fn fill_downwards(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         state: &BlockState,
         x: i32,
         y: i32,
@@ -353,12 +338,12 @@ impl StructurePiece {
             return;
         }
 
-        let min_fill_y = chunk.bottom_y() as i32 + 1;
+        let min_fill_y = level.min_y() + 1;
         let mut current_y = world_pos.y;
 
         while current_y > min_fill_y {
             let block_pos = Vector3::new(world_pos.x, current_y, world_pos.z);
-            let current_state = chunk.get_block_state(&block_pos);
+            let current_state = level.get_block_state(&block_pos);
             if !Self::is_replaceable_by_structures(
                 current_state.to_state(),
                 current_state.to_block(),
@@ -366,15 +351,16 @@ impl StructurePiece {
                 break;
             }
 
-            chunk.set_block_state(world_pos.x, current_y, world_pos.z, state);
+            level.set_block_state(&Vector3::new(world_pos.x, current_y, world_pos.z), state);
             current_y -= 1;
         }
     }
 
+    /// Whether the block above is covered, seen from the ocean floor.
     #[must_use]
-    pub const fn is_under_sea_level(
+    pub fn is_interior(
         &self,
-        chunk: &ProtoChunk,
+        level: &dyn BlockPlacer,
         x: i32,
         y: i32,
         z: i32,
@@ -386,14 +372,13 @@ impl StructurePiece {
             return false;
         }
 
-        let sea_level_at_pos = chunk.get_top_y(&HeightMap::OceanFloorWg, block_pos.x, block_pos.z);
-        block_pos.y < sea_level_at_pos
+        block_pos.y < level.get_height(HeightMap::OceanFloorWg, block_pos.x, block_pos.z)
     }
 
     #[must_use]
     pub fn get_block_at(
         &self,
-        chunk: &ProtoChunk,
+        level: &dyn BlockPlacer,
         x: i32,
         y: i32,
         z: i32,
@@ -406,12 +391,12 @@ impl StructurePiece {
             return Block::AIR.default_state;
         }
 
-        chunk.get_block_state(&block_pos).to_state()
+        level.get_block_state(&block_pos).to_state()
     }
 
     pub fn add_block(
         &self,
-        world: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         block: &BlockState,
         x: i32,
         y: i32,
@@ -426,33 +411,25 @@ impl StructurePiece {
             return;
         }
 
-        // Apply Mirror and Rotation
-        let mut block = block;
-        if self.mirror != Mirror::None {
-            block = block.mirror(self.mirror);
-        }
-        if self.rotation != Rotation::None {
-            block = block.rotate(self.rotation);
+        if !self.kept_blocks.is_empty()
+            && (self.kept_blocks).contains(&level.get_block_state(&block_pos).to_block_id())
+        {
+            return;
         }
 
-        // World interaction
-        world.set_block_state(block_pos.x, block_pos.y, block_pos.z, block);
-
-        // let fluid_state = world.get_fluid_state(&block_pos);
-        // if !fluid_state.is_empty() {
-        //     world.schedule_fluid_tick(&block_pos, fluid_state.fluid(), 0);
-        // }
-
-        // if block.needs_post_processing() {
-        //     world.mark_block_for_post_processing(&block_pos);
-        // }
+        let block = block.mirror(self.mirror).rotate(self.rotation);
+        level.set_block_state(&block_pos, block);
+        let fluid = Fluid::of_block_state(block.id);
+        if fluid.id != Fluid::EMPTY.id {
+            level.schedule_fluid_tick(BlockPos(block_pos), fluid, 0);
+        }
     }
 
     #[inline]
     #[expect(clippy::too_many_arguments)]
     pub fn maybe_generate_block(
         &self,
-        world: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         box_limit: &BlockBox,
         random: &mut impl RandomImpl,
         threshold: f32,
@@ -462,7 +439,7 @@ impl StructurePiece {
         block: &BlockState,
     ) {
         if random.next_f32() < threshold {
-            self.add_block(world, block, x, y, z, box_limit);
+            self.add_block(level, block, x, y, z, box_limit);
         }
     }
 
@@ -473,15 +450,13 @@ impl StructurePiece {
         block_state: &'static BlockState,
         mut get_block_state: impl FnMut(&Vector3<i32>) -> puffkin_data::BlockStateId,
     ) -> &'static BlockState {
-        use puffkin_data::block_properties::{ChestProperties, HorizontalFacing};
-
         let mut solid_neighbor: Option<HorizontalFacing> = None;
 
         let horizontal = [
             HorizontalFacing::North,
+            HorizontalFacing::East,
             HorizontalFacing::South,
             HorizontalFacing::West,
-            HorizontalFacing::East,
         ];
 
         let offset = |facing: HorizontalFacing| match facing {
@@ -549,14 +524,11 @@ impl StructurePiece {
         BlockState::from_id(props.to_state_id(&Block::CHEST))
     }
 
-    /// Places a chest with a deferred loot table at the given local coordinates.
-    ///
-    /// Returns `true` if the chest was placed (i.e., the position is within the bounding box),
-    /// `false` otherwise.
-    #[allow(clippy::too_many_arguments)]
+    /// Places a chest at local coordinates. Returns whether it did, like vanilla `createChest`.
+    #[expect(clippy::too_many_arguments)]
     pub fn add_chest(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         bb: &BlockBox,
         random: &mut RandomGenerator,
         x: i32,
@@ -564,104 +536,74 @@ impl StructurePiece {
         z: i32,
         loot_table: &str,
     ) -> bool {
-        self.create_chest(chunk, bb, random, x, y, z, loot_table, None)
+        Self::create_chest_at(level, bb, random, self.offset_pos(x, y, z), loot_table)
     }
 
-    /// Creates and places a chest at the given local coordinates, matching vanilla `StructurePiece.createChest`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn create_chest(
-        &self,
-        chunk: &mut ProtoChunk,
+    /// Places a chest at a position in the world, turned away from walls.
+    pub fn create_chest_at(
+        level: &mut dyn BlockPlacer,
         bb: &BlockBox,
         random: &mut RandomGenerator,
-        x: i32,
-        y: i32,
-        z: i32,
+        pos: Vector3<i32>,
         loot_table: &str,
-        block_state: Option<&'static BlockState>,
     ) -> bool {
-        use puffkin_nbt::compound::NbtCompound;
-
-        let world_pos = self.offset_pos(x, y, z);
-        if !bb.contains_pos(&world_pos) {
+        if !bb.contains_pos(&pos) || level.get_block_state(&pos).to_block_id() == BlockId::CHEST {
             return false;
         }
 
-        if chunk.get_block_state(&world_pos).to_block_id() == BlockId::CHEST {
-            return false;
-        }
-
-        let state = block_state.unwrap_or_else(|| {
-            Self::reorient(&world_pos, Block::CHEST.default_state, |p| {
-                chunk.get_block_state(p)
-            })
+        let state = Self::reorient(&pos, Block::CHEST.default_state, |pos| {
+            level.get_block_state(pos)
         });
-
-        chunk.set_block_state(world_pos.x, world_pos.y, world_pos.z, state);
-
-        let mut nbt = NbtCompound::new();
-        nbt.put_string("id", "minecraft:chest".to_string());
-        nbt.put_int("x", world_pos.x);
-        nbt.put_int("y", world_pos.y);
-        nbt.put_int("z", world_pos.z);
-        nbt.put_string("LootTable", loot_table.to_string());
-        nbt.put_long("LootTableSeed", random.next_i64());
-        chunk.add_block_entity(nbt);
-
+        level.set_block_state(&pos, state);
+        set_loot_table(level, pos, &Block::CHEST, loot_table, random);
         true
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// Vanilla `createDispenser`.
+    #[expect(clippy::too_many_arguments)]
     pub fn add_dispenser(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         bb: &BlockBox,
         random: &mut RandomGenerator,
         x: i32,
         y: i32,
         z: i32,
-        facing: puffkin_data::block_properties::Facing,
+        facing: Facing,
         loot_table: &str,
     ) -> bool {
-        use puffkin_data::block_properties::DispenserLikeProperties;
-        use puffkin_nbt::compound::NbtCompound;
-
-        let world_pos = self.offset_pos(x, y, z);
-        if !bb.contains_pos(&world_pos) {
+        let pos = self.offset_pos(x, y, z);
+        if !bb.contains_pos(&pos) || level.get_block_state(&pos).to_block_id() == BlockId::DISPENSER
+        {
             return false;
         }
 
         let mut props = DispenserLikeProperties::default(&Block::DISPENSER);
         props.facing = facing;
         let state = BlockState::from_id(props.to_state_id(&Block::DISPENSER));
-        chunk.set_block_state(world_pos.x, world_pos.y, world_pos.z, state);
+        self.add_block(level, state, x, y, z, bb);
+        set_loot_table(level, pos, &Block::DISPENSER, loot_table, random);
+        true
+    }
+}
 
-        let mut nbt = NbtCompound::new();
-        nbt.put_string("id", "minecraft:dispenser".to_string());
-        nbt.put_int("x", world_pos.x);
-        nbt.put_int("y", world_pos.y);
-        nbt.put_int("z", world_pos.z);
+fn set_loot_table(
+    level: &mut dyn BlockPlacer,
+    pos: Vector3<i32>,
+    block: &Block,
+    loot_table: &str,
+    random: &mut RandomGenerator,
+) {
+    if let Some(mut nbt) = new_block_entity(pos, block) {
         nbt.put_string("LootTable", loot_table.to_string());
         nbt.put_long("LootTableSeed", random.next_i64());
-        chunk.add_block_entity(nbt);
-
-        true
+        level.add_block_entity(nbt);
     }
 }
 
 impl StructurePieceBase for StructurePiece {
     fn as_any(&self) -> &dyn std::any::Any {
         self
-    }
-
-    fn place(
-        &mut self,
-        _chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
-        _random: &mut RandomGenerator,
-        _seed: i64,
-        _chunk_box: &BlockBox,
-    ) {
     }
 
     fn translate(&mut self, x: i32, y: i32, z: i32) {
@@ -717,7 +659,6 @@ impl StructurePiecesCollector {
         cache: &mut impl crate::generation::proto_chunk::GenerationCache,
         block_registry: &dyn WorldPortalExt,
         random: &mut RandomGenerator,
-        seed: i64,
     ) {
         let chunk = cache.get_center_chunk();
         let chunk_x = start_block_x(chunk.x);
@@ -730,42 +671,36 @@ impl StructurePiecesCollector {
             chunk.bottom_y() as i32 + chunk.height() as i32 - 1,
             chunk_z + 15,
         );
+        let mut region = RegionPlacer {
+            chunk: cache,
+            block_registry,
+        };
+        self.place_in_chunk(&mut region, random, &chunk_box);
+    }
 
+    /// Vanilla `StructureStart.placeInChunk`.
+    pub fn place_in_chunk(
+        &mut self,
+        level: &mut dyn BlockPlacer,
+        random: &mut RandomGenerator,
+        chunk_box: &BlockBox,
+    ) {
+        let Some(reference_pos) = self.reference_pos() else {
+            return;
+        };
         for piece in &mut self.pieces {
-            if piece.bounding_box().intersects(&chunk_box) {
-                // PoolElementStructurePiece::place normally has just the center chunk.
-                // A city patch needs the region for its spread and offset growths.
-                if let Some(pool) = piece
-                    .as_any()
-                    .downcast_ref::<jigsaw::PoolElementStructurePiece>()
-                    && let Some(jigsaw::PoolFeature::Placed(
-                        feature
-                        @ puffkin_data::placed_feature::PlacedFeature::SculkPatchAncientCity,
-                    )) = pool.element.feature()
-                    && let Some(placed) =
-                        crate::generation::feature::placed_features::PLACED_FEATURES.get(&feature)
-                {
-                    let center = cache.get_center_chunk();
-                    placed.generate(
-                        cache,
-                        block_registry,
-                        center.generation_bottom_y(),
-                        center.generation_height(),
-                        feature,
-                        random,
-                        pool.pos,
-                    );
-                } else {
-                    piece.place(
-                        cache.get_center_chunk_mut(),
-                        block_registry,
-                        random,
-                        seed,
-                        &chunk_box,
-                    );
-                }
+            if piece.bounding_box().intersects(chunk_box) {
+                piece.post_process(level, random, chunk_box, reference_pos);
             }
         }
+    }
+
+    /// Where position predicates of the structure's processors measure their distances from.
+    #[must_use]
+    pub fn reference_pos(&self) -> Option<Vector3<i32>> {
+        let bounds = self.pieces.first()?.bounding_box();
+        let center = bounds.get_center();
+        Some(Vector3::new(center.x, bounds.min.y, center.z))
     }
 
     pub fn shift(&mut self, y_offset: i32) {
@@ -888,9 +823,12 @@ pub trait StructureGenerator {
     ) -> Option<StructurePosition>;
 }
 
+/// Vanilla `getFirstFreeHeight`, for columns whose chunk isn't generated yet.
 pub trait HeightSampler {
+    /// For the heightmap `WORLD_SURFACE_WG`.
     fn estimate_height(&mut self, block_x: i32, block_z: i32) -> i32;
 
+    /// For the heightmap `OCEAN_FLOOR_WG`.
     fn estimate_ocean_floor_height(&mut self, block_x: i32, block_z: i32) -> i32 {
         self.estimate_height(block_x, block_z)
     }
@@ -922,7 +860,101 @@ pub struct StructureGeneratorContext<'a> {
     pub min_y: i32,
     pub height: u16,
     pub height_sampler: Option<&'a mut dyn HeightSampler>,
-    pub structure_key: Option<puffkin_data::structures::StructureKeys>,
+    pub structure_key: Option<StructureKeys>,
+}
+
+impl<'a> StructureGeneratorContext<'a> {
+    #[must_use]
+    pub fn new(
+        seed: i64,
+        chunk_x: i32,
+        chunk_z: i32,
+        settings: &NoiseSettings,
+        dimension: &Dimension,
+        height_sampler: Option<&'a mut dyn HeightSampler>,
+    ) -> Self {
+        Self {
+            seed,
+            chunk_x,
+            chunk_z,
+            random: create_chunk_random(seed, chunk_x, chunk_z),
+            sea_level: settings.sea_level,
+            min_y: i32::from(settings.shape.min_y).max(dimension.min_y),
+            height: settings.shape.height.min(dimension.height as u16),
+            height_sampler,
+            structure_key: None,
+        }
+    }
+
+    #[must_use]
+    pub const fn with_key(mut self, key: StructureKeys) -> Self {
+        self.structure_key = Some(key);
+        self
+    }
+
+    /// Without a sampler the terrain ends at the sea level.
+    fn first_occupied_height(&mut self, x: i32, z: i32, heightmap: HeightMap) -> i32 {
+        let first_free = match (self.height_sampler.as_deref_mut(), heightmap) {
+            (Some(sampler), HeightMap::OceanFloor | HeightMap::OceanFloorWg) => {
+                sampler.estimate_ocean_floor_height(x, z)
+            }
+            (Some(sampler), _) => sampler.estimate_height(x, z),
+            (None, _) => self
+                .sea_level
+                .clamp(self.min_y, self.min_y + i32::from(self.height)),
+        };
+        first_free - 1
+    }
+
+    /// The position of vanilla's `onTopOfChunkCenter`, which decides about the biome.
+    pub fn on_top_of_chunk_center(&mut self, heightmap: HeightMap) -> BlockPos {
+        let x = get_center_x(self.chunk_x);
+        let z = get_center_z(self.chunk_z);
+        BlockPos::new(x, self.first_occupied_height(x, z, heightmap), z)
+    }
+
+    fn corner_heights(&mut self, min_x: i32, size_x: i32, min_z: i32, size_z: i32) -> [i32; 4] {
+        [
+            (min_x, min_z),
+            (min_x, min_z + size_z),
+            (min_x + size_x, min_z),
+            (min_x + size_x, min_z + size_z),
+        ]
+        .map(|(x, z)| self.first_occupied_height(x, z, HeightMap::WorldSurfaceWg))
+    }
+
+    pub fn mean_first_occupied_height(
+        &mut self,
+        min_x: i32,
+        size_x: i32,
+        min_z: i32,
+        size_z: i32,
+    ) -> i32 {
+        let corners = self.corner_heights(min_x, size_x, min_z, size_z);
+        corners.iter().sum::<i32>() / corners.len() as i32
+    }
+
+    pub fn lowest_y(&mut self, min_x: i32, min_z: i32, size_x: i32, size_z: i32) -> i32 {
+        let [a, b, c, d] = self.corner_heights(min_x, size_x, min_z, size_z);
+        a.min(b).min(c).min(d)
+    }
+
+    pub fn lowest_y_in_5_by_5_box(&mut self, x: i32, z: i32, rotation: Rotation) -> BlockPos {
+        let (offset_x, offset_z) = match rotation {
+            Rotation::None => (5, 5),
+            Rotation::Clockwise90 => (-5, 5),
+            Rotation::Rotate180 => (-5, -5),
+            Rotation::CounterClockwise90 => (5, -5),
+        };
+        BlockPos::new(x, self.lowest_y(x, z, offset_x, offset_z), z)
+    }
+
+    /// The start position of vanilla's `SinglePieceStructure`.
+    pub fn single_piece_start(&mut self, width: i32, depth: i32) -> Option<BlockPos> {
+        let (x, z) = (start_block_x(self.chunk_x), start_block_z(self.chunk_z));
+        (self.lowest_y(x, z, width, depth) >= self.sea_level)
+            .then(|| self.on_top_of_chunk_center(HeightMap::WorldSurfaceWg))
+    }
 }
 
 #[must_use]

@@ -80,7 +80,7 @@ impl BlockBehaviour for PistonHeadBlock {
             && !self.can_place_at(CanPlaceAtArgs {
                 server: None,
                 world: None,
-                block_accessor: args.world,
+                block_accessor: args.level,
                 block: args.block,
                 state: BlockState::from_id(args.state_id),
                 position: args.position,

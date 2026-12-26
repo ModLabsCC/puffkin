@@ -1,13 +1,15 @@
 use puffkin_data::loaded_tags::HolderSet;
-use puffkin_data::{BlockDirection, BlockState, block_properties::HorizontalFacing, fluid::Fluid};
+use puffkin_data::{
+    BlockDirection, BlockState, block_properties::HorizontalFacing, tag, tag::Taggable,
+};
 use puffkin_util::{
     math::{int_provider::IntProvider, position::BlockPos},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::generation::feature::features::tree::TreeFeature;
+use crate::generation::block_state_provider::BlockStateProvider;
+use crate::generation::feature::features::tree::{GrowingTree, TreeFeature};
 use crate::generation::proto_chunk::GenerationCache;
-use crate::{generation::block_state_provider::BlockStateProvider, world::WorldPortalExt};
 
 pub struct AboveRootPlacement {
     pub above_root_provider: BlockStateProvider,
@@ -30,75 +32,65 @@ pub struct MangroveRootPlacer {
     pub mangrove_root_placement: MangroveRootPlacement,
 }
 
+/// The roots that grow from one side of the trunk.
+struct RootSimulation<'a, T: GenerationCache> {
+    level: &'a T,
+    random: &'a mut RandomGenerator,
+    direction: HorizontalFacing,
+    origin: BlockPos,
+    positions: Vec<BlockPos>,
+}
+
 impl MangroveRootPlacer {
-    pub fn trunk_offset(&self, pos: BlockPos, random: &mut RandomGenerator) -> BlockPos {
-        pos.up_height(self.trunk_offset_y.get(random))
-    }
-
-    pub fn generate<T: GenerationCache>(
+    pub fn place_roots<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-        trunk_pos: BlockPos,
-    ) -> Option<Vec<BlockPos>> {
-        let mut roots: Vec<BlockPos> = Vec::new();
-
-        let mut walker = pos;
-        while walker.0.y < trunk_pos.0.y {
-            if !self.can_grow_through(chunk, walker) {
-                return None;
+        tree: &mut GrowingTree<'_, T>,
+        origin: BlockPos,
+        trunk_origin: BlockPos,
+    ) -> bool {
+        for y in 0..trunk_origin.0.y - origin.0.y {
+            if !self.can_place_root(tree.level, origin.up_height(y)) {
+                return false;
             }
-            walker = walker.up();
         }
 
-        roots.push(trunk_pos.down());
-
-        for dir in BlockDirection::horizontal_worldgen() {
-            let start = trunk_pos.offset_dir(dir.to_offset(), 1);
-            let mut offshoots: Vec<BlockPos> = Vec::new();
-            if !self.can_grow(chunk, random, start, dir, trunk_pos, &mut offshoots, 0) {
-                return None;
+        let mut roots = vec![trunk_origin.down()];
+        for direction in BlockDirection::horizontal_worldgen() {
+            let start = trunk_origin.offset(direction.to_offset());
+            let mut simulation = RootSimulation {
+                level: &*tree.level,
+                random: &mut *tree.random,
+                direction,
+                origin: trunk_origin,
+                positions: Vec::new(),
+            };
+            if !self.simulate_roots(&mut simulation, start, 0) {
+                return false;
             }
-            roots.extend(offshoots);
+            roots.append(&mut simulation.positions);
             roots.push(start);
         }
 
-        let mut placed: Vec<BlockPos> = Vec::new();
-        for root_pos in roots {
-            self.place_roots(chunk, block_registry, random, root_pos, &mut placed);
+        for pos in roots {
+            self.place_root(tree, pos);
         }
-        Some(placed)
+        true
     }
 
-    #[expect(clippy::too_many_arguments)]
-    fn can_grow<T: GenerationCache>(
+    fn simulate_roots<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
+        simulation: &mut RootSimulation<'_, T>,
         pos: BlockPos,
-        direction: HorizontalFacing,
-        origin: BlockPos,
-        offshoots: &mut Vec<BlockPos>,
-        root_length: i32,
+        layer: i32,
     ) -> bool {
-        let max = self.mangrove_root_placement.max_root_length;
-        if root_length == max || offshoots.len() > max as usize {
+        let max_root_length = self.mangrove_root_placement.max_root_length;
+        if layer == max_root_length || simulation.positions.len() > max_root_length as usize {
             return false;
         }
-        for next in self.get_offshoot_positions(pos, direction, random, origin) {
-            if self.can_grow_through(chunk, next) {
-                offshoots.push(next);
-                if !self.can_grow(
-                    chunk,
-                    random,
-                    next,
-                    direction,
-                    origin,
-                    offshoots,
-                    root_length + 1,
-                ) {
+        for next in self.potential_root_positions(simulation, pos) {
+            if self.can_place_root(simulation.level, next) {
+                simulation.positions.push(next);
+                if !self.simulate_roots(simulation, next, layer + 1) {
                     return false;
                 }
             }
@@ -106,103 +98,69 @@ impl MangroveRootPlacer {
         true
     }
 
-    fn get_offshoot_positions(
+    fn potential_root_positions<T: GenerationCache>(
         &self,
+        simulation: &mut RootSimulation<'_, T>,
         pos: BlockPos,
-        direction: HorizontalFacing,
-        random: &mut RandomGenerator,
-        origin: BlockPos,
     ) -> Vec<BlockPos> {
-        let down = pos.down();
-        let sideways = pos.offset_dir(direction.to_offset(), 1);
-        let dist = pos.manhattan_distance(origin);
-        let max_width = self.mangrove_root_placement.max_root_width;
-        let skew = self.mangrove_root_placement.random_skew_chance;
+        let below = pos.down();
+        let next_to = pos.offset(simulation.direction.to_offset());
+        let width = pos.manhattan_distance(simulation.origin);
+        let max_root_width = self.mangrove_root_placement.max_root_width;
+        let random_skew_chance = self.mangrove_root_placement.random_skew_chance;
 
-        if dist > max_width - 3 && dist <= max_width {
-            if random.next_f32() < skew {
-                vec![down, sideways.down()]
+        if width > max_root_width - 3 && width <= max_root_width {
+            if simulation.random.next_f32() < random_skew_chance {
+                vec![below, next_to.down()]
             } else {
-                vec![down]
+                vec![below]
             }
-        } else if dist > max_width || random.next_f32() < skew {
-            vec![down]
-        } else if random.next_bool() {
-            vec![sideways]
+        } else if width > max_root_width || simulation.random.next_f32() < random_skew_chance {
+            vec![below]
+        } else if simulation.random.next_bool() {
+            vec![next_to]
         } else {
-            vec![down]
+            vec![below]
         }
     }
 
-    fn can_grow_through<T: GenerationCache>(&self, chunk: &T, pos: BlockPos) -> bool {
-        let raw = GenerationCache::get_block_state(chunk, &pos.0);
-        let block_id = raw.to_block_id();
-        TreeFeature::can_replace(raw.to_state(), block_id)
+    fn can_place_root<T: GenerationCache>(&self, level: &T, pos: BlockPos) -> bool {
+        let block = GenerationCache::get_block_state(level, &pos.0).to_block_id();
+        TreeFeature::valid_tree_pos(level, pos)
             || self
                 .mangrove_root_placement
                 .can_grow_through
-                .contains(block_id.as_u16())
+                .contains(block.as_u16())
     }
 
-    fn place_roots<T: GenerationCache>(
-        &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-        placed: &mut Vec<BlockPos>,
-    ) {
-        let existing_id = GenerationCache::get_block_state(chunk, &pos.0).to_block_id();
-        if self
-            .mangrove_root_placement
-            .muddy_roots_in
-            .contains(existing_id.as_u16())
+    fn place_root<T: GenerationCache>(&self, tree: &mut GrowingTree<'_, T>, pos: BlockPos) {
+        let block = GenerationCache::get_block_state(tree.level, &pos.0).to_block_id();
+        let placement = &self.mangrove_root_placement;
+        if placement.muddy_roots_in.contains(block.as_u16()) {
+            Self::set_potentially_waterlogged(tree, pos, &placement.muddy_roots_provider);
+            return;
+        }
+        if !self.can_place_root(tree.level, pos) {
+            return;
+        }
+
+        Self::set_potentially_waterlogged(tree, pos, &self.root_provider);
+        if let Some(above_root) = &self.above_root_placement
+            && tree.random.next_f32() < above_root.above_root_placement_chance
+            && tree.level.is_air(&pos.up().0)
         {
-            let state = self.mangrove_root_placement.muddy_roots_provider.get(
-                random,
-                pos,
-                chunk,
-                block_registry,
-            );
-            let state = Self::apply_waterlogging(chunk, pos, state);
-            chunk.set_block_state(&pos.0, state);
-            placed.push(pos);
-            return;
-        }
-        if !self.can_grow_through(chunk, pos) {
-            return;
-        }
-        let state = self.root_provider.get(random, pos, chunk, block_registry);
-        let state = Self::apply_waterlogging(chunk, pos, state);
-        chunk.set_block_state(&pos.0, state);
-        placed.push(pos);
-        if let Some(above) = &self.above_root_placement {
-            let above_pos = pos.up();
-            if random.next_f32() < above.above_root_placement_chance && chunk.is_air(&above_pos.0) {
-                let above_state =
-                    above
-                        .above_root_provider
-                        .get(random, above_pos, chunk, block_registry);
-                let above_state = Self::apply_waterlogging(chunk, above_pos, above_state);
-                chunk.set_block_state(&above_pos.0, above_state);
-                placed.push(above_pos);
-            }
+            Self::set_potentially_waterlogged(tree, pos.up(), &above_root.above_root_provider);
         }
     }
 
-    fn apply_waterlogging<T: GenerationCache>(
-        chunk: &T,
+    fn set_potentially_waterlogged<T: GenerationCache>(
+        tree: &mut GrowingTree<'_, T>,
         pos: BlockPos,
-        state: &'static BlockState,
-    ) -> &'static BlockState {
-        if state.is_waterlogged() {
-            return state;
-        }
-        let (fluid, _) = GenerationCache::get_fluid_and_fluid_state(chunk, &pos.0);
-        // TODO: `RootPlacer.getPotentiallyWaterloggedState` checks `FluidTags.WATER`, so flowing water counts too.
-        if *fluid != Fluid::WATER {
-            return state;
-        }
-        state.set_waterlogged(true).unwrap_or(state)
+        provider: &BlockStateProvider,
+    ) {
+        let state: &'static BlockState = tree.state(provider, pos);
+        let (fluid, _) = GenerationCache::get_fluid_and_fluid_state(tree.level, &pos.0);
+        let is_water = fluid.has_tag(&tag::Fluid::MINECRAFT_WATER);
+        tree.set_root(pos, state.set_waterlogged(is_water).unwrap_or(state));
     }
 }

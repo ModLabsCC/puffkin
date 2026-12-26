@@ -2,7 +2,6 @@ use puffkin_core::block::{
     BlockBehaviour, GetStateForNeighborUpdateArgs, OnPlaceArgs, PathComputationType,
     is_exception_for_connection,
 };
-use puffkin_core::world::World;
 use puffkin_data::block_properties::EastWall;
 use puffkin_data::block_properties::HorizontalFacing;
 use puffkin_data::block_properties::NorthWall;
@@ -13,9 +12,9 @@ use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, tag};
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
+use puffkin_world::world::BlockAccessor;
 
 type FenceGateProperties = puffkin_data::block_properties::OakFenceGateLikeProperties;
-type FenceLikeProperties = puffkin_data::block_properties::OakFenceLikeProperties;
 type WallProperties = puffkin_data::block_properties::SnowBrickWallLikeProperties;
 
 #[puffkin_block_from_tag("minecraft:walls")]
@@ -30,7 +29,7 @@ impl BlockBehaviour for WallBlock {
             let (block, state) = args
                 .world
                 .get_block_and_state(&args.position.offset(side.to_offset()));
-            is_connected(args.block, side, block, state)
+            is_connected(side, block, state)
         })
     }
 
@@ -44,10 +43,10 @@ impl BlockBehaviour for WallBlock {
         let wall_props = WallProperties::from_state_id(args.state_id);
         let updated = args.direction.to_horizontal_facing();
         // Only the updated side looks at its neighbor, the others keep their connection.
-        compute_wall_state(wall_props, args.world, args.block, args.position, |side| {
+        compute_wall_state(wall_props, args.level, args.block, args.position, |side| {
             if updated == Some(side) {
                 let neighbor = args.neighbor_state_id;
-                return is_connected(args.block, side, neighbor.to_block(), neighbor.to_state());
+                return is_connected(side, neighbor.to_block(), neighbor.to_state());
             }
             match side {
                 HorizontalFacing::North => wall_props.north != NorthWall::None,
@@ -66,65 +65,30 @@ impl BlockBehaviour for WallBlock {
 /// Vanilla `WallBlock.updateShape` with the connections already known.
 fn compute_wall_state(
     mut wall_props: WallProperties,
-    world: &World,
+    world: &dyn BlockAccessor,
     block: &Block,
     block_pos: &BlockPos,
     connects: impl Fn(HorizontalFacing) -> bool,
 ) -> BlockStateId {
-    let (block_above, block_above_state) = world.get_block_and_state(&block_pos.up());
-    let above_is_full = if block_above.has_tag(&tag::Block::MINECRAFT_WALL_SIDE_SHAPE_OVERRIDE) {
-        let mut outline = block_above_state.get_block_outline_shapes();
-        let full = BoundingBox::full_block();
-        outline
-            .next()
-            .is_some_and(|shape| shape.min == full.min && shape.max == full.max)
-            && outline.next().is_none()
-    } else {
-        block_above_state.is_full_cube()
+    let (block_above, state_above) = world.get_block_and_state(&block_pos.up());
+    let is_covered = |area: &BoundingBox| {
+        if block_above.has_tag(&tag::Block::MINECRAFT_WALL_SIDE_SHAPE_OVERRIDE) {
+            let shapes = state_above.get_block_outline_shapes();
+            BlockState::shapes_cover_face_area(shapes, BlockDirection::Down, area)
+        } else {
+            let shapes = state_above.get_block_collision_shapes();
+            BlockState::shapes_cover_face_area(shapes, BlockDirection::Down, area)
+        }
     };
 
     for direction in HorizontalFacing::all() {
-        let shape = if connects(direction) {
-            let raise = if above_is_full {
-                true
-            } else if block_above.has_tag(&tag::Block::MINECRAFT_WALLS) {
-                let other_props = WallProperties::from_state_id(block_above_state.id);
-                match direction {
-                    HorizontalFacing::North => other_props.north != NorthWall::None,
-                    HorizontalFacing::South => other_props.south != SouthWall::None,
-                    HorizontalFacing::East => other_props.east != EastWall::None,
-                    HorizontalFacing::West => other_props.west != WestWall::None,
-                }
-            } else if block_above.has_tag(&tag::Block::C_GLASS_PANES)
-                || block_above.has_tag(&tag::Block::MINECRAFT_FENCES)
-                || block_above.has_tag(&tag::Block::MINECRAFT_BARS)
-            {
-                let other_props = FenceLikeProperties::from_state_id(block_above_state.id);
-                match direction {
-                    HorizontalFacing::North => other_props.north,
-                    HorizontalFacing::South => other_props.south,
-                    HorizontalFacing::East => other_props.east,
-                    HorizontalFacing::West => other_props.west,
-                }
-            } else if block_above.has_tag(&tag::Block::MINECRAFT_FENCE_GATES) {
-                let other_props = FenceGateProperties::from_state_id(block_above_state.id);
-                // gate is perp to connected direction
-                let perpendicular_gate = direction == other_props.facing.rotate_clockwise()
-                    || direction == other_props.facing.rotate_counter_clockwise();
-
-                perpendicular_gate && !other_props.open
-            } else {
-                false
-            };
-            if raise {
-                WallShape::Tall
-            } else {
-                WallShape::Low
-            }
-        } else {
+        let shape = if !connects(direction) {
             WallShape::None
+        } else if is_covered(&side_test_shape(direction)) {
+            WallShape::Tall
+        } else {
+            WallShape::Low
         };
-
         match direction {
             HorizontalFacing::North => wall_props.north = shape.into(),
             HorizontalFacing::South => wall_props.south = shape.into(),
@@ -133,60 +97,68 @@ fn compute_wall_state(
         }
     }
 
-    let connected_north_south = wall_props.north != NorthWall::None
-        && wall_props.south != SouthWall::None
-        && wall_props.east == EastWall::None
-        && wall_props.west == WestWall::None;
-    let connected_east_west = wall_props.north == NorthWall::None
-        && wall_props.south == SouthWall::None
-        && wall_props.east != EastWall::None
-        && wall_props.west != WestWall::None;
-    let cross = wall_props.north != NorthWall::None
-        && wall_props.south != SouthWall::None
-        && wall_props.east != EastWall::None
-        && wall_props.west != WestWall::None;
-    let has_high_wall = wall_props.north == NorthWall::Tall
-        || wall_props.south == SouthWall::Tall
-        || wall_props.east == EastWall::Tall
-        || wall_props.west == WestWall::Tall;
-
-    wall_props.up = if !(cross || connected_north_south || connected_east_west)
-        || (block_above.has_tag(&tag::Block::MINECRAFT_WALL_POST_OVERRIDE) && !has_high_wall)
-    {
-        true
-    } else if block_above.has_tag(&tag::Block::MINECRAFT_WALLS) {
-        let other_props = WallProperties::from_state_id(block_above_state.id);
-        other_props.up
-    } else if block_above.has_tag(&tag::Block::MINECRAFT_FENCE_GATES) {
-        let other_props = FenceGateProperties::from_state_id(block_above_state.id);
-        if other_props.open {
-            false
-        } else {
-            match other_props.facing {
-                HorizontalFacing::East | HorizontalFacing::West => connected_east_west,
-                HorizontalFacing::South | HorizontalFacing::North => connected_north_south,
-            }
-        }
-    } else {
-        false
-    };
+    wall_props.up = should_raise_post(wall_props, block_above, state_above)
+        .unwrap_or_else(|| is_covered(&TEST_SHAPE_POST));
     wall_props.to_state_id(block)
 }
 
+/// Vanilla `WallBlock.TEST_SHAPE_POST`.
+const TEST_SHAPE_POST: BoundingBox =
+    BoundingBox::new_array([7.0 / 16.0, 0.0, 7.0 / 16.0], [9.0 / 16.0, 1.0, 9.0 / 16.0]);
+
+/// Vanilla `WallBlock.TEST_SHAPES_WALL`: the post and what connects it to one side.
+const fn side_test_shape(side: HorizontalFacing) -> BoundingBox {
+    let mut shape = TEST_SHAPE_POST;
+    match side {
+        HorizontalFacing::North => shape.min.z = 0.0,
+        HorizontalFacing::South => shape.max.z = 1.0,
+        HorizontalFacing::West => shape.min.x = 0.0,
+        HorizontalFacing::East => shape.max.x = 1.0,
+    }
+    shape
+}
+
+/// Vanilla `WallBlock.shouldRaisePost`, or `None` when only the shape of the block above decides.
+fn should_raise_post(
+    wall_props: WallProperties,
+    block_above: &Block,
+    state_above: &BlockState,
+) -> Option<bool> {
+    if block_above.has_tag(&tag::Block::MINECRAFT_WALLS)
+        && WallProperties::from_state_id(state_above.id).up
+    {
+        return Some(true);
+    }
+    let north_none = wall_props.north == NorthWall::None;
+    let south_none = wall_props.south == SouthWall::None;
+    let east_none = wall_props.east == EastWall::None;
+    let west_none = wall_props.west == WestWall::None;
+    let has_corner = north_none && south_none && west_none && east_none
+        || north_none != south_none
+        || west_none != east_none;
+    if has_corner {
+        return Some(true);
+    }
+    let has_high_wall = wall_props.north == NorthWall::Tall && wall_props.south == SouthWall::Tall
+        || wall_props.east == EastWall::Tall && wall_props.west == WestWall::Tall;
+    if has_high_wall {
+        return Some(false);
+    }
+    block_above
+        .has_tag(&tag::Block::MINECRAFT_WALL_POST_OVERRIDE)
+        .then_some(true)
+}
+
 fn is_connected(
-    block: &Block,
     direction: HorizontalFacing,
     other_block: &Block,
     other_block_state: &BlockState,
 ) -> bool {
-    let not_exception = !is_exception_for_connection(other_block);
-    let mut connected = other_block == block
-        || (not_exception
-            && ((other_block_state.is_solid() && other_block_state.is_full_cube())
-                || other_block_state.is_side_solid(BlockDirection::from_cardinal_direction(
-                    direction.opposite(),
-                ))))
-        || other_block.has_tag(&tag::Block::MINECRAFT_WALLS)
+    let mut connected = other_block.has_tag(&tag::Block::MINECRAFT_WALLS)
+        || !is_exception_for_connection(other_block)
+            && other_block_state.is_side_solid(BlockDirection::from_cardinal_direction(
+                direction.opposite(),
+            ))
         || other_block.has_tag(&tag::Block::MINECRAFT_BARS)
         || other_block.has_tag(&tag::Block::C_GLASS_PANES);
 

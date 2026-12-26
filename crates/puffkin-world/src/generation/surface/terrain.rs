@@ -12,9 +12,12 @@ use puffkin_util::{
 
 use crate::{
     ProtoChunk,
-    generation::noise::{
-        WATER_BLOCK, perlin::DoublePerlinNoiseSampler,
-        router::proto_noise_router::DoublePerlinNoiseBuilder,
+    generation::{
+        carver::mask::CarvingMask,
+        noise::{
+            WATER_BLOCK, perlin::DoublePerlinNoiseSampler,
+            router::proto_noise_router::DoublePerlinNoiseBuilder,
+        },
     },
 };
 
@@ -144,25 +147,26 @@ impl SurfaceTerrainBuilder {
         global_z: i32,
         surface_y: i32,
     ) {
-        let surface_noise =
-            (self
-                .badlands_surface_noise
-                .sample(global_x as f64, 0.0, global_z as f64)
-                * 8.25)
-                .abs();
-        let pillar_noise =
+        let surface_noise = (f64::from(self.badlands_surface_noise.sample(
+            global_x as f64,
+            0.0,
+            global_z as f64,
+        )) * 8.25)
+            .abs();
+        let pillar_noise = f64::from(
             self.badlands_pillar_noise
                 .sample(global_x as f64 * 0.2, 0.0, global_z as f64 * 0.2)
-                * 15.0;
+                * 15.0,
+        );
 
         let threshold = surface_noise.min(pillar_noise);
 
         if threshold > 0.0 {
-            let pillar_roof_noise = (self.badlands_pillar_roof_noise.sample(
+            let pillar_roof_noise = (f64::from(self.badlands_pillar_roof_noise.sample(
                 global_x as f64 * 0.75,
                 0.0,
                 global_z as f64 * 0.75,
-            ) * 1.5)
+            )) * 1.5)
                 .abs();
 
             let scaled_threshold = threshold * threshold * 2.5;
@@ -210,23 +214,25 @@ impl SurfaceTerrainBuilder {
         current_top_y: i32,
         sea_level: i32,
         random_deriver: &XoroshiroSplitter,
+        carving_mask: Option<&CarvingMask>,
     ) {
         let iceburg_surface_noise =
-            (self.iceberg_surface_noise.sample(x as f64, 0.0, z as f64) * 8.25).abs();
+            (f64::from(self.iceberg_surface_noise.sample(x as f64, 0.0, z as f64)) * 8.25).abs();
 
-        let iceburg_pillar_noise =
+        let iceburg_pillar_noise = f64::from(
             self.iceberg_pillar_noise
                 .sample(x as f64 * 1.28, 0.0, z as f64 * 1.28)
-                * 15.0;
+                * 15.0,
+        );
 
         let threshold = iceburg_surface_noise.min(iceburg_pillar_noise);
         if threshold > 1.8 {
-            let iceburg_pillar_roof_noise =
-                (self
-                    .iceberg_pillar_roof_noise
-                    .sample(x as f64 * 1.17, 0.0, z as f64 * 1.17)
-                    * 1.5)
-                    .abs();
+            let iceburg_pillar_roof_noise = (f64::from(self.iceberg_pillar_roof_noise.sample(
+                x as f64 * 1.17,
+                0.0,
+                z as f64 * 1.17,
+            )) * 1.5)
+                .abs();
 
             let scaled_threshold = threshold * threshold * 1.2;
             let scaled_roof_noise = (iceburg_pillar_roof_noise * 40.0).ceil() + 14.0;
@@ -241,12 +247,11 @@ impl SurfaceTerrainBuilder {
                 block_threshold -= 2.0;
             }
 
-            let (top_block, bottom_block) = if block_threshold > 2.0 {
-                let value = sea_level as f32 - block_threshold - 7.0;
-                (block_threshold as i32 + sea_level, value as i32)
-            } else {
-                (0, 0)
-            };
+            if block_threshold <= 2.0 {
+                return;
+            }
+            let bottom_block = (f64::from(sea_level) - block_threshold - 7.0) as i32;
+            let top_block = (block_threshold + f64::from(sea_level)) as i32;
 
             let mut rand = random_deriver.split_pos(x, 0, z);
             let snow_block_count = 2 + rand.next_bounded_i32(4);
@@ -262,14 +267,19 @@ impl SurfaceTerrainBuilder {
                     || (block_state.to_block_id() == WATER_BLOCK
                         && y > bottom_block
                         && y < sea_level
-                        && bottom_block != 0
                         && rand.next_f64() > 0.15)
                 {
-                    if snow_blocks <= snow_block_count && y > snow_bottom {
-                        chunk.set_block_state(x, y, z, Self::SNOW_BLOCK.default_state);
+                    let block = if snow_blocks <= snow_block_count && y > snow_bottom {
                         snow_blocks += 1;
+                        Self::SNOW_BLOCK
                     } else {
-                        chunk.set_block_state(x, y, z, Self::PACKED_ICE.default_state);
+                        Self::PACKED_ICE
+                    };
+                    // Carved blocks stay open.
+                    if carving_mask
+                        .is_none_or(|mask| !mask.get((x & 15) as usize, y, (z & 15) as usize))
+                    {
+                        chunk.set_block_state(x, y, z, block.default_state);
                     }
                 }
             }

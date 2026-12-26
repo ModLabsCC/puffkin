@@ -41,7 +41,7 @@ fn eroded_badlands_pillars_are_terracotta_not_stone() {
     }
 
     let surface_biomes = surface_biomes(&world_gen, chunk_x, chunk_z);
-    chunk.step_to_surface(generator, &surface_biomes);
+    chunk.step_to_surface(generator, &surface_biomes, false);
 
     let mut elevated_columns = 0;
     let mut pillar_blocks_checked = 0;

@@ -1,5 +1,5 @@
-use puffkin_data::{Block, BlockId, BlockState, block_properties::blocks_movement};
-use puffkin_util::math::vector3::Vector3;
+use puffkin_data::{Block, BlockId, BlockState};
+use puffkin_util::{HeightMap, math::vector3::Vector3};
 use rustc_hash::FxHashMap;
 
 use crate::generation::{
@@ -14,7 +14,7 @@ use crate::generation::{
             },
         },
     },
-    proto_chunk::StandardChunkFluidLevelSampler,
+    proto_chunk::{ProtoChunk, StandardChunkFluidLevelSampler},
 };
 
 use super::structures::HeightSampler;
@@ -111,7 +111,11 @@ impl<'a> NoiseHeightSampler<'a> {
         for (idx, &state) in blocks.iter().enumerate().rev() {
             let block_y = min_y + idx as i32;
             if if ocean_floor {
-                blocks_movement(state, BlockId::from_state_id(state.id))
+                ProtoChunk::counts_for_heightmap(
+                    HeightMap::OceanFloor,
+                    state,
+                    BlockId::from_state_id(state.id),
+                )
             } else {
                 !state.is_air()
             } {
@@ -139,9 +143,7 @@ impl HeightSampler for NoiseHeightSampler<'_> {
         if let Some(height) = self.ocean_floor_heights.get(&key) {
             return *height;
         }
-        // Vanilla's structure helper asks for the highest occupied block, while
-        // heightmaps store the first free block above it.
-        let height = self.sample_column(block_x, block_z, true) - 1;
+        let height = self.sample_column(block_x, block_z, true);
         self.ocean_floor_heights.insert(key, height);
         height
     }

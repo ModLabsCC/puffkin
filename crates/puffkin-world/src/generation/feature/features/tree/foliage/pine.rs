@@ -1,11 +1,7 @@
-use puffkin_util::{
-    math::{int_provider::IntProvider, position::BlockPos},
-    random::{RandomGenerator, RandomImpl},
-};
+use puffkin_util::{math::int_provider::IntProvider, random::RandomGenerator};
 
-use super::{FoliagePlacer, LeaveValidator};
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
+use super::{FoliageShape, GrowingTree};
+use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
 pub struct PineFoliagePlacer {
@@ -13,62 +9,35 @@ pub struct PineFoliagePlacer {
 }
 
 impl PineFoliagePlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+    pub fn create_foliage<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        node: &TreeNode,
+        tree: &mut GrowingTree<'_, T>,
+        attachment: &FoliageAttachment,
         foliage_height: i32,
-        iradius: i32,
+        leaf_radius: i32,
         offset: i32,
-        foliage_provider: &BlockStateProvider,
-    ) -> Vec<BlockPos> {
-        let mut foliage_positions = Vec::new();
+    ) {
         let mut radius = 0;
         for y in (offset - foliage_height..=offset).rev() {
-            FoliagePlacer::generate_square(
-                &mut foliage_positions,
-                self,
-                chunk,
-                random,
-                node.center,
-                radius,
-                y,
-                node.giant_trunk,
-                foliage_provider,
-            );
+            tree.place_leaves_row(self, attachment.pos, radius, y, attachment.double_trunk);
             if radius >= 1 && y == offset - foliage_height + 1 {
                 radius -= 1;
-            } else if radius < iradius + node.foliage_radius {
+            } else if radius < leaf_radius + attachment.radius_offset {
                 radius += 1;
             }
         }
-        foliage_positions
-    }
-
-    pub fn get_random_radius(
-        placer: &FoliagePlacer,
-        random: &mut RandomGenerator,
-        base_height: i32,
-    ) -> i32 {
-        placer.radius.get(random) + random.next_bounded_i32((base_height + 1).max(1))
-    }
-
-    pub fn get_random_height(&self, random: &mut RandomGenerator) -> i32 {
-        self.height.get(random)
     }
 }
 
-impl LeaveValidator for PineFoliagePlacer {
-    fn is_invalid_for_leaves(
+impl FoliageShape for PineFoliagePlacer {
+    fn should_skip_location(
         &self,
-        _random: &mut puffkin_util::random::RandomGenerator,
+        _random: &mut RandomGenerator,
         dx: i32,
         _y: i32,
         dz: i32,
         radius: i32,
-        _giant_trunk: bool,
+        _double_trunk: bool,
     ) -> bool {
         dx == radius && dz == radius && radius > 0
     }

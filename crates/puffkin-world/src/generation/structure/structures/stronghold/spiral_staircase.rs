@@ -1,22 +1,19 @@
 use puffkin_data::Block;
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            stronghold::{
-                EntranceType, PendingChild, StoneBrickRandomizer, StrongholdPiece,
-                StrongholdPieceType,
-            },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        stronghold::{
+            EntranceType, PendingChild, StoneBrickRandomizer, StrongholdPiece, StrongholdPieceType,
         },
     },
+    template::BlockPlacer,
 };
 
 pub struct SpiralStaircasePiece {
@@ -115,13 +112,12 @@ impl StructurePieceBase for SpiralStaircasePiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn crate::world::WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let randomizer = StoneBrickRandomizer;
         let box_limit = *chunk_box;
@@ -137,15 +133,15 @@ impl StructurePieceBase for SpiralStaircasePiece {
             10,
             4,
             &randomizer,
-            chunk,
+            level,
             true,
             random,
             &box_limit,
         );
 
-        p.generate_entrance(chunk, &box_limit, self.piece.entry_door, 1, 7, 0);
+        p.generate_entrance(level, &box_limit, self.piece.entry_door, 1, 7, 0);
 
-        p.generate_entrance(chunk, &box_limit, EntranceType::Opening, 1, 1, 4);
+        p.generate_entrance(level, &box_limit, EntranceType::Opening, 1, 1, 4);
 
         // 4. Spiral Staircase Blocks
         let stone = Block::STONE_BRICKS.default_state;
@@ -153,24 +149,24 @@ impl StructurePieceBase for SpiralStaircasePiece {
 
         // Use the inner StructurePiece for block placement helpers
         let inner = &p.piece;
-        inner.add_block(chunk, stone, 2, 6, 1, &box_limit);
-        inner.add_block(chunk, stone, 1, 5, 1, &box_limit);
-        inner.add_block(chunk, slab, 1, 6, 1, &box_limit);
-        inner.add_block(chunk, stone, 1, 5, 2, &box_limit);
-        inner.add_block(chunk, stone, 1, 4, 3, &box_limit);
-        inner.add_block(chunk, slab, 1, 5, 3, &box_limit);
-        inner.add_block(chunk, stone, 2, 4, 3, &box_limit);
-        inner.add_block(chunk, stone, 3, 3, 3, &box_limit);
-        inner.add_block(chunk, slab, 3, 4, 3, &box_limit);
-        inner.add_block(chunk, stone, 3, 3, 2, &box_limit);
-        inner.add_block(chunk, stone, 3, 2, 1, &box_limit);
-        inner.add_block(chunk, slab, 3, 3, 1, &box_limit);
-        inner.add_block(chunk, stone, 2, 2, 1, &box_limit);
-        inner.add_block(chunk, stone, 1, 1, 1, &box_limit);
-        inner.add_block(chunk, slab, 1, 2, 1, &box_limit);
+        inner.add_block(level, stone, 2, 6, 1, &box_limit);
+        inner.add_block(level, stone, 1, 5, 1, &box_limit);
+        inner.add_block(level, slab, 1, 6, 1, &box_limit);
+        inner.add_block(level, stone, 1, 5, 2, &box_limit);
+        inner.add_block(level, stone, 1, 4, 3, &box_limit);
+        inner.add_block(level, slab, 1, 5, 3, &box_limit);
+        inner.add_block(level, stone, 2, 4, 3, &box_limit);
+        inner.add_block(level, stone, 3, 3, 3, &box_limit);
+        inner.add_block(level, slab, 3, 4, 3, &box_limit);
+        inner.add_block(level, stone, 3, 3, 2, &box_limit);
+        inner.add_block(level, stone, 3, 2, 1, &box_limit);
+        inner.add_block(level, slab, 3, 3, 1, &box_limit);
+        inner.add_block(level, stone, 2, 2, 1, &box_limit);
+        inner.add_block(level, stone, 1, 1, 1, &box_limit);
+        inner.add_block(level, slab, 1, 2, 1, &box_limit);
 
         // Final bottom blocks from Java source
-        inner.add_block(chunk, stone, 1, 1, 2, &box_limit);
-        inner.add_block(chunk, slab, 1, 1, 3, &box_limit);
+        inner.add_block(level, stone, 1, 1, 2, &box_limit);
+        inner.add_block(level, slab, 1, 1, 3, &box_limit);
     }
 }

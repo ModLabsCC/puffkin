@@ -80,7 +80,7 @@ impl BlockBehaviour for TallPlantBlock {
         }
 
         if half == DoubleBlockHalf::Upper {
-            return if Self::has_lower_half(args.world, args.position, args.block) {
+            return if Self::has_lower_half(args.level, args.position, args.block) {
                 args.state_id
             } else {
                 Block::AIR.default_state.id
@@ -88,7 +88,7 @@ impl BlockBehaviour for TallPlantBlock {
         }
         PlantBlockBase::get_state_for_neighbor_update(
             self,
-            args.world,
+            args.level,
             args.position,
             args.state_id,
         )

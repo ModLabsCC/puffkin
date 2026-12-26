@@ -651,10 +651,7 @@ impl HostWorldgenChunkBuffer {
         compound.put_int("x", chunk_pos::start_block_x(self.x) + x);
         compound.put_int("y", y);
         compound.put_int("z", chunk_pos::start_block_z(self.z) + z);
-        self.center_chunk_mut()
-            .0
-            .pending_block_entities
-            .push(compound);
+        self.center_chunk_mut().0.add_block_entity(compound);
         Ok(())
     }
 
@@ -2412,16 +2409,9 @@ mod tests {
         let calls = std::cell::Cell::new(0);
         let vanilla = |cache: &mut Cache| {
             calls.set(calls.get() + 1);
-            cache.chunks[4]
-                .get_proto_chunk_mut()
-                .set_structure_chest_loot(
-                    Vector3::new(1, 64, 0),
-                    "minecraft:chests/shipwreck_supply",
-                    123,
-                );
-            cache.chunks[4]
-                .get_proto_chunk_mut()
-                .set_block_state(1, 64, 0, stone);
+            let center = cache.chunks[4].get_proto_chunk_mut();
+            center.set_block_state(0, 65, 0, stone);
+            center.set_block_state(1, 64, 0, puffkin_data::Block::CHEST.default_state);
             cache.chunks[7].get_proto_chunk_mut().set_block_state(
                 16,
                 63,
@@ -2437,13 +2427,14 @@ mod tests {
         assert_eq!(calls.get(), 1);
         assert_eq!(center.pending_block_entities.len(), 1);
         let chest = &center.pending_block_entities[0];
-        assert_eq!(
-            chest.get_string("LootTable"),
-            Some("minecraft:chests/shipwreck_supply")
-        );
+        assert_eq!(chest.get_string("id"), Some("minecraft:chest"));
         assert!(!chest.child_tags.contains_key("guest"));
         assert_eq!(center.get_block_state_raw(0, y, 0), stone.id);
-        assert_eq!(center.get_block_state_raw(1, y, 0), stone.id);
+        assert_eq!(center.get_block_state_raw(0, y + 1, 0), stone.id);
+        assert_eq!(
+            center.get_block_state_raw(1, y, 0),
+            puffkin_data::Block::CHEST.default_state.id
+        );
         assert_eq!(neighbor.get_block_state_raw(0, y, 0), stone.id);
         assert_eq!(neighbor.get_block_state_raw(0, y - 1, 0), BlockStateId::AIR);
         Ok(())

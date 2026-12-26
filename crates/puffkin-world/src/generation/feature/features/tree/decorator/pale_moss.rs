@@ -1,9 +1,11 @@
-use puffkin_data::{Block, BlockState, block_properties::PaleHangingMossLikeProperties};
-use puffkin_util::{
-    math::position::BlockPos,
-    random::{RandomGenerator, RandomImpl},
+use puffkin_data::{
+    Block, BlockState, block_properties::PaleHangingMossLikeProperties,
+    configured_feature::ConfiguredFeature, placed_feature::PlacedFeature,
 };
+use puffkin_util::{math::position::BlockPos, random::RandomImpl};
 
+use super::DecoratorContext;
+use crate::generation::feature::configured_features::CONFIGURED_FEATURES;
 use crate::generation::proto_chunk::GenerationCache;
 
 pub struct PaleMossTreeDecorator {
@@ -13,54 +15,57 @@ pub struct PaleMossTreeDecorator {
 }
 
 impl PaleMossTreeDecorator {
-    pub fn generate<T: GenerationCache>(
-        &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        log_positions: &[BlockPos],
-        foliage_positions: &[BlockPos],
-        decorations: &mut Vec<BlockPos>,
-    ) {
-        if log_positions.is_empty() {
+    pub fn place<T: GenerationCache>(&self, context: &mut DecoratorContext<'_, T>) {
+        let mut logs = context.logs.to_vec();
+        context.random.shuffle(&mut logs);
+        let Some(origin) = logs.iter().min_by_key(|pos| pos.0.y) else {
             return;
-        }
+        };
 
-        for &pos in log_positions {
-            if random.next_f32() < self.trunk_probability {
-                let down = pos.down();
-                if chunk.is_air(&down.0) {
-                    Self::add_moss_hanger(chunk, random, down, decorations);
-                }
+        if context.random.next_f32() < self.ground_probability
+            && let Some(moss_patch) = CONFIGURED_FEATURES.get(&ConfiguredFeature::PaleMossPatch)
+        {
+            let (min_y, height) = (context.level.bottom_y(), context.level.height());
+            moss_patch.generate(
+                context.level,
+                context.block_registry,
+                min_y,
+                height,
+                PlacedFeature::PaleMossPatch,
+                context.random,
+                origin.up(),
+            );
+        }
+        for pos in context.logs {
+            if context.random.next_f32() < self.trunk_probability && context.is_air(pos.down()) {
+                Self::add_moss_hanger(context, pos.down());
             }
         }
-
-        for &pos in foliage_positions {
-            if random.next_f32() < self.leaves_probability {
-                let down = pos.down();
-                if chunk.is_air(&down.0) {
-                    Self::add_moss_hanger(chunk, random, down, decorations);
-                }
+        for pos in context.leaves {
+            if context.random.next_f32() < self.leaves_probability && context.is_air(pos.down()) {
+                Self::add_moss_hanger(context, pos.down());
             }
         }
     }
 
     fn add_moss_hanger<T: GenerationCache>(
-        chunk: &mut T,
-        random: &mut RandomGenerator,
+        context: &mut DecoratorContext<'_, T>,
         mut pos: BlockPos,
-        decorations: &mut Vec<BlockPos>,
     ) {
-        while chunk.is_air(&pos.down().0) && random.next_f32() >= 0.5 {
-            let props = PaleHangingMossLikeProperties { tip: false };
-            let state_id = props.to_state_id(&Block::PALE_HANGING_MOSS);
-            chunk.set_block_state(&pos.0, BlockState::from_id(state_id));
-            decorations.push(pos);
+        while context.is_air(pos.down()) && context.random.next_f32() >= 0.5 {
+            Self::place_moss(context, pos, false);
             pos = pos.down();
         }
+        Self::place_moss(context, pos, true);
+    }
 
-        let props = PaleHangingMossLikeProperties { tip: true };
-        let state_id = props.to_state_id(&Block::PALE_HANGING_MOSS);
-        chunk.set_block_state(&pos.0, BlockState::from_id(state_id));
-        decorations.push(pos);
+    fn place_moss<T: GenerationCache>(
+        context: &mut DecoratorContext<'_, T>,
+        pos: BlockPos,
+        tip: bool,
+    ) {
+        let moss = PaleHangingMossLikeProperties { tip };
+        let state = BlockState::from_id(moss.to_state_id(&Block::PALE_HANGING_MOSS));
+        context.set_block(pos, state);
     }
 }

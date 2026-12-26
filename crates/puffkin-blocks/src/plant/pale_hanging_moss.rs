@@ -60,12 +60,12 @@ impl BlockBehaviour for PaleHangingMossBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !Self::can_stay_at_position(args.world, args.position) {
-            args.world
+        if !Self::can_stay_at_position(args.level, args.position) {
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
         let mut props = PaleHangingMossLikeProperties::from_state_id(args.state_id);
-        props.tip = args.world.get_block(&args.position.down()) != &Block::PALE_HANGING_MOSS;
+        props.tip = args.level.get_block(&args.position.down()) != &Block::PALE_HANGING_MOSS;
         props.to_state_id(args.block)
     }
 

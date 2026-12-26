@@ -59,8 +59,10 @@ impl HeightSampler for BaseHeightSampler<'_> {
     }
 
     fn estimate_ocean_floor_height(&mut self, block_x: i32, block_z: i32) -> i32 {
-        self.surface(block_x, block_z)
-            .unwrap_or_else(|| self.vanilla.estimate_ocean_floor_height(block_x, block_z))
+        match self.surface(block_x, block_z) {
+            Some(top) => top + 1,
+            None => self.vanilla.estimate_ocean_floor_height(block_x, block_z),
+        }
     }
 
     fn sample_column_block(

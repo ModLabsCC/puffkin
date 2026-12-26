@@ -71,7 +71,7 @@ fn player_destroy(args: &BrokenArgs<'_>) {
 
     let (below_block, below_state) = args.world.get_block_and_state(&args.position.down());
     if below_block.has_tag(&tag::Block::MINECRAFT_ICE_MELTS_WHEN_DESTROYED_ABOVE)
-        || below_state.is_liquid()
+        || below_state.is_liquid_block()
     {
         args.world.set_block_state(
             args.position,

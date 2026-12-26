@@ -93,7 +93,7 @@ impl BlockBehaviour for MultifaceBlock {
 
         let mut new_directions = active_directions(old_props);
         let support_state = BlockState::from_id(args.neighbor_state_id);
-        if !can_attach_to(support_state, args.direction) {
+        if !support_state.can_attach_to(args.direction) {
             new_directions.remove(&args.direction);
         }
 
@@ -182,7 +182,7 @@ fn spread_state(
         props
     };
     let support = pos.offset(side.to_offset());
-    if !world.is_loaded(&support) || !can_attach_to(world.get_block_state(&support), side) {
+    if !world.is_loaded(&support) || !world.get_block_state(&support).can_attach_to(side) {
         return None;
     }
     set_face(&mut props, side);
@@ -204,7 +204,7 @@ fn get_attach_direction(
         return (None, false);
     }
 
-    if can_attach_to(clicked_state, click_direction) {
+    if clicked_state.can_attach_to(click_direction) {
         return (Some(click_direction), false);
     }
 
@@ -231,18 +231,13 @@ fn get_attach_direction(
             if !already_active.contains(&dir) {
                 let support_state =
                     block_accessor.get_block_state(&block_pos.offset(dir.to_offset()));
-                if can_attach_to(support_state, dir) {
+                if support_state.can_attach_to(dir) {
                     return (Some(dir), false);
                 }
             }
         }
     }
     (None, false)
-}
-
-fn can_attach_to(support_state: &BlockState, direction: BlockDirection) -> bool {
-    let face = direction.opposite();
-    support_state.is_side_solid(face) || support_state.is_collision_face_full(face)
 }
 
 fn active_directions(props: GlowLichenLikeProperties) -> FxHashSet<BlockDirection> {

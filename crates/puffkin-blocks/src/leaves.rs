@@ -67,12 +67,12 @@ impl BlockBehaviour for LeavesBlock {
     ) -> BlockStateId {
         let current_props = OakLeavesLikeProperties::from_state_id(args.state_id);
 
-        let neighbor_block = args.world.get_block(args.neighbor_position);
+        let neighbor_block = args.level.get_block(args.neighbor_position);
         let distance_from_neighbor =
             get_distance_at(neighbor_block, args.neighbor_state_id).saturating_add(1);
 
         if current_props.distance != distance_from_neighbor {
-            args.world
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
 

@@ -139,17 +139,19 @@ impl BlockBehaviour for CreakingHeartBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let props = CreakingHeartLikeProperties::from_state_id(args.state_id);
-        if props.creaking_heart_state == CreakingHeartState::Uprooted {
+        if let Some(world) = args.world
+            && props.creaking_heart_state == CreakingHeartState::Uprooted
+        {
             // Only uprooted hearts rely on this check for activation. The support
             // change can dirty only the adjacent chunk.
-            args.world.level.schedule_persistent_block_tick(
+            world.level.schedule_persistent_block_tick(
                 &Block::CREAKING_HEART,
                 *args.position,
                 1,
                 TickPriority::Normal,
             );
         } else {
-            args.world
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
         args.state_id

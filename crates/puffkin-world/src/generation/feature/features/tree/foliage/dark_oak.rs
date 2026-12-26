@@ -1,142 +1,66 @@
-use puffkin_util::{
-    math::position::BlockPos,
-    random::{RandomGenerator, RandomImpl},
-};
+use puffkin_util::random::{RandomGenerator, RandomImpl};
 
-use super::{FoliagePlacer, LeaveValidator};
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
+use super::{FoliageShape, GrowingTree, distance_to_trunk};
+use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
 pub struct DarkOakFoliagePlacer;
 
 impl DarkOakFoliagePlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+    pub fn create_foliage<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        node: &TreeNode,
-        _foliage_height: i32,
-        radius: i32,
+        tree: &mut GrowingTree<'_, T>,
+        attachment: &FoliageAttachment,
+        leaf_radius: i32,
         offset: i32,
-        foliage_provider: &BlockStateProvider,
-    ) -> Vec<BlockPos> {
-        let mut foliage_positions = Vec::new();
-        let pos = node.center.up_height(offset);
-        let is_giant = node.giant_trunk;
-        FoliagePlacer::generate_square(
-            &mut foliage_positions,
-            self,
-            chunk,
-            random,
-            pos,
-            radius + 2,
-            -1,
-            node.giant_trunk,
-            foliage_provider,
-        );
-        if is_giant {
-            FoliagePlacer::generate_square(
-                &mut foliage_positions,
-                self,
-                chunk,
-                random,
-                pos,
-                radius + 3,
-                0,
-                node.giant_trunk,
-                foliage_provider,
-            );
-            FoliagePlacer::generate_square(
-                &mut foliage_positions,
-                self,
-                chunk,
-                random,
-                pos,
-                radius + 2,
-                1,
-                node.giant_trunk,
-                foliage_provider,
-            );
-            if random.next_bool() {
-                FoliagePlacer::generate_square(
-                    &mut foliage_positions,
-                    self,
-                    chunk,
-                    random,
-                    pos,
-                    radius,
-                    2,
-                    node.giant_trunk,
-                    foliage_provider,
-                );
+    ) {
+        let pos = attachment.pos.up_height(offset);
+        let double_trunk = attachment.double_trunk;
+        tree.place_leaves_row(self, pos, leaf_radius + 2, -1, double_trunk);
+        if double_trunk {
+            tree.place_leaves_row(self, pos, leaf_radius + 3, 0, double_trunk);
+            tree.place_leaves_row(self, pos, leaf_radius + 2, 1, double_trunk);
+            if tree.random.next_bool() {
+                tree.place_leaves_row(self, pos, leaf_radius, 2, double_trunk);
             }
         } else {
-            FoliagePlacer::generate_square(
-                &mut foliage_positions,
-                self,
-                chunk,
-                random,
-                pos,
-                radius + 1,
-                0,
-                node.giant_trunk,
-                foliage_provider,
-            );
+            tree.place_leaves_row(self, pos, leaf_radius + 1, 0, double_trunk);
         }
-        foliage_positions
-    }
-
-    #[must_use]
-    pub const fn get_random_height() -> i32 {
-        4
     }
 }
 
-impl LeaveValidator for DarkOakFoliagePlacer {
-    fn is_position_invalid(
+impl FoliageShape for DarkOakFoliagePlacer {
+    fn should_skip_location_signed(
         &self,
         random: &mut RandomGenerator,
         dx: i32,
         y: i32,
         dz: i32,
         radius: i32,
-        giant_trunk: bool,
+        double_trunk: bool,
     ) -> bool {
-        if !(y != 0 || !giant_trunk || dx != -radius && dx < radius || dz != -radius && dz < radius)
-        {
+        let is_edge = |side: i32| side == -radius || side >= radius;
+        if y == 0 && double_trunk && is_edge(dx) && is_edge(dz) {
             return true;
         }
-        // This is default
-        let x = if giant_trunk {
-            dx.abs().min((dx - 1).abs())
-        } else {
-            dx.abs()
-        };
-        let z = if giant_trunk {
-            dz.abs().min((dz - 1).abs())
-        } else {
-            dz.abs()
-        };
-        self.is_invalid_for_leaves(random, x, y, z, radius, giant_trunk)
+        let dx = distance_to_trunk(dx, double_trunk);
+        let dz = distance_to_trunk(dz, double_trunk);
+        self.should_skip_location(random, dx, y, dz, radius, double_trunk)
     }
 
-    fn is_invalid_for_leaves(
+    fn should_skip_location(
         &self,
-        _random: &mut puffkin_util::random::RandomGenerator,
+        _random: &mut RandomGenerator,
         dx: i32,
         y: i32,
         dz: i32,
         radius: i32,
-        giant_trunk: bool,
+        double_trunk: bool,
     ) -> bool {
-        if y == -1 && !giant_trunk {
-            return dx == radius && dz == radius;
+        if y == -1 && !double_trunk {
+            dx == radius && dz == radius
+        } else {
+            y == 1 && dx + dz > radius * 2 - 2
         }
-        if y == 1 {
-            return dx + dz > radius * 2 - 2;
-        }
-        false
     }
 }

@@ -2,7 +2,7 @@ use crate::chunk::{
     ChunkData, ChunkHeightmapType, ChunkHeightmaps, ChunkLight, ChunkSections,
     palette::{BiomePalette, BlockPalette, SectionBiomePalette},
 };
-use crate::generation::biome_coords;
+use crate::generation::{biome_coords, proto_chunk::block_entity_position};
 use crate::tick::{ScheduledTick, TickPriority, scheduler::ChunkTickScheduler};
 use puffkin_config::lighting::LightingEngineConfig;
 use puffkin_data::dimension::Dimension;
@@ -350,11 +350,7 @@ impl Chunk {
     ) -> FxHashMap<BlockPos, NbtCompound> {
         block_entities
             .into_iter()
-            .filter_map(|nbt| {
-                let position =
-                    BlockPos::new(nbt.get_int("x")?, nbt.get_int("y")?, nbt.get_int("z")?);
-                Some((position, nbt))
-            })
+            .filter_map(|nbt| Some((block_entity_position(&nbt)?, nbt)))
             .collect()
     }
 

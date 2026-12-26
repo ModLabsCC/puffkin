@@ -90,11 +90,11 @@ impl BlockBehaviour for BambooBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position) {
-            args.world
+        if !<Self as PlantBlockBase>::can_place_at(self, args.level, args.position) {
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
-        let neighbor_block = args.world.get_block(args.neighbor_position);
+        let neighbor_block = args.level.get_block(args.neighbor_position);
         if args.direction == BlockDirection::Up && neighbor_block == &Block::BAMBOO {
             let neighbor_props = BambooLikeProperties::from_state_id(args.neighbor_state_id);
             let mut props = BambooLikeProperties::from_state_id(args.state_id);

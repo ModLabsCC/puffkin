@@ -120,7 +120,7 @@ impl BlockBehaviour for CakeBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if args.direction == BlockDirection::Down && !can_place_at(args.world, args.position) {
+        if args.direction == BlockDirection::Down && !can_place_at(args.level, args.position) {
             return Block::AIR.default_state.id;
         }
         args.state_id

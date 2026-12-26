@@ -1,20 +1,17 @@
 use puffkin_data::Block;
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
-    world::WorldPortalExt,
+    template::BlockPlacer,
 };
 
 /// 4-way exterior bridge crossing (19 × 10 × 19).
@@ -70,52 +67,51 @@ impl StructurePieceBase for BridgeCrossingPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
         let nb = Block::NETHER_BRICKS.default_state;
         let air = Block::AIR.default_state;
 
-        p.fill_with_outline(chunk, &bb, false, 7, 3, 0, 11, 4, 18, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 3, 7, 18, 4, 11, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 8, 5, 0, 10, 7, 18, air, air);
-        p.fill_with_outline(chunk, &bb, false, 0, 5, 8, 18, 7, 10, air, air);
-        p.fill_with_outline(chunk, &bb, false, 7, 5, 0, 7, 5, 7, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 7, 5, 11, 7, 5, 18, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 11, 5, 0, 11, 5, 7, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 11, 5, 11, 11, 5, 18, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 5, 7, 7, 5, 7, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 11, 5, 7, 18, 5, 7, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 5, 11, 7, 5, 11, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 11, 5, 11, 18, 5, 11, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 7, 2, 0, 11, 2, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 7, 2, 13, 11, 2, 18, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 7, 0, 0, 11, 1, 3, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 7, 0, 15, 11, 1, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 7, 3, 0, 11, 4, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 3, 7, 18, 4, 11, nb, nb);
+        p.fill_with_outline(level, &bb, false, 8, 5, 0, 10, 7, 18, air, air);
+        p.fill_with_outline(level, &bb, false, 0, 5, 8, 18, 7, 10, air, air);
+        p.fill_with_outline(level, &bb, false, 7, 5, 0, 7, 5, 7, nb, nb);
+        p.fill_with_outline(level, &bb, false, 7, 5, 11, 7, 5, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 11, 5, 0, 11, 5, 7, nb, nb);
+        p.fill_with_outline(level, &bb, false, 11, 5, 11, 11, 5, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 5, 7, 7, 5, 7, nb, nb);
+        p.fill_with_outline(level, &bb, false, 11, 5, 7, 18, 5, 7, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 5, 11, 7, 5, 11, nb, nb);
+        p.fill_with_outline(level, &bb, false, 11, 5, 11, 18, 5, 11, nb, nb);
+        p.fill_with_outline(level, &bb, false, 7, 2, 0, 11, 2, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 7, 2, 13, 11, 2, 18, nb, nb);
+        p.fill_with_outline(level, &bb, false, 7, 0, 0, 11, 1, 3, nb, nb);
+        p.fill_with_outline(level, &bb, false, 7, 0, 15, 11, 1, 18, nb, nb);
 
         for i in 7..=11i32 {
             for j in 0..=2i32 {
-                p.fill_downwards(chunk, nb, i, -1, j, &bb);
-                p.fill_downwards(chunk, nb, i, -1, 18 - j, &bb);
+                p.fill_downwards(level, nb, i, -1, j, &bb);
+                p.fill_downwards(level, nb, i, -1, 18 - j, &bb);
             }
         }
 
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 7, 5, 2, 11, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 13, 2, 7, 18, 2, 11, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 0, 7, 3, 1, 11, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 15, 0, 7, 18, 1, 11, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 7, 5, 2, 11, nb, nb);
+        p.fill_with_outline(level, &bb, false, 13, 2, 7, 18, 2, 11, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 0, 7, 3, 1, 11, nb, nb);
+        p.fill_with_outline(level, &bb, false, 15, 0, 7, 18, 1, 11, nb, nb);
 
         for i in 0..=2i32 {
             for j in 7..=11i32 {
-                p.fill_downwards(chunk, nb, i, -1, j, &bb);
-                p.fill_downwards(chunk, nb, 18 - i, -1, j, &bb);
+                p.fill_downwards(level, nb, i, -1, j, &bb);
+                p.fill_downwards(level, nb, 18 - i, -1, j, &bb);
             }
         }
     }

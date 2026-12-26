@@ -1,11 +1,7 @@
-use puffkin_util::{
-    math::{int_provider::IntProvider, position::BlockPos, vector3::Vector3},
-    random::{RandomGenerator, RandomImpl},
-};
+use puffkin_util::{math::int_provider::IntProvider, random::RandomImpl};
 
-use super::FoliagePlacer;
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
+use super::GrowingTree;
+use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
 pub struct RandomSpreadFoliagePlacer {
@@ -14,31 +10,20 @@ pub struct RandomSpreadFoliagePlacer {
 }
 
 impl RandomSpreadFoliagePlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
+    pub fn create_foliage<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        node: &TreeNode,
+        tree: &mut GrowingTree<'_, T>,
+        attachment: &FoliageAttachment,
         foliage_height: i32,
-        radius: i32,
-        _offset: i32,
-        foliage_provider: &BlockStateProvider,
-    ) -> Vec<BlockPos> {
-        let mut foliage_positions = Vec::new();
+        leaf_radius: i32,
+    ) {
         for _ in 0..self.leaf_placement_attempts {
-            let pos = BlockPos(node.center.0.add(&Vector3::new(
-                random.next_bounded_i32(radius) - random.next_bounded_i32(radius),
-                random.next_bounded_i32(foliage_height) - random.next_bounded_i32(foliage_height),
-                random.next_bounded_i32(radius) - random.next_bounded_i32(radius),
-            )));
-            if FoliagePlacer::place_foliage_block(chunk, random, pos, foliage_provider) {
-                foliage_positions.push(pos);
-            }
+            let mut spread =
+                |max: i32| tree.random.next_bounded_i32(max) - tree.random.next_bounded_i32(max);
+            let dx = spread(leaf_radius);
+            let dy = spread(foliage_height);
+            let dz = spread(leaf_radius);
+            tree.try_place_leaf(attachment.pos.add(dx, dy, dz));
         }
-        foliage_positions
-    }
-    pub fn get_random_height(&self, random: &mut RandomGenerator) -> i32 {
-        self.foliage_height.get(random)
     }
 }

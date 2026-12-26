@@ -1,107 +1,56 @@
-use puffkin_data::BlockState;
-use puffkin_util::math::position::BlockPos;
-use puffkin_util::random::{RandomGenerator, RandomImpl};
-
-use super::TrunkPlacer;
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::TreeNode;
-use crate::generation::proto_chunk::GenerationCache;
-use crate::world::WorldPortalExt;
 use puffkin_data::BlockDirection;
+use puffkin_util::{math::position::BlockPos, random::RandomImpl};
+
+use super::{FoliageAttachment, GrowingTree};
+use crate::generation::proto_chunk::GenerationCache;
 
 pub struct ForkingTrunkPlacer;
 
 impl ForkingTrunkPlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
-        block_registry: &dyn WorldPortalExt,
-        _placer: &TrunkPlacer,
-        height: u32,
-        start_pos: BlockPos,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        below_trunk_provider: &BlockStateProvider,
-        trunk_state: &BlockState,
-    ) -> (Vec<TreeNode>, Vec<BlockPos>) {
-        let mut nodes = Vec::new();
-        let mut logs = Vec::new();
-        if TrunkPlacer::set_dirt(
-            block_registry,
-            chunk,
-            random,
-            &start_pos.down(),
-            below_trunk_provider,
-        ) {
-            logs.push(start_pos.down());
-        }
+    pub fn place_trunk<T: GenerationCache>(
+        tree: &mut GrowingTree<'_, T>,
+        height: i32,
+        origin: BlockPos,
+    ) -> Vec<FoliageAttachment> {
+        tree.place_below_trunk_block(origin.down());
 
-        let lean_direction = BlockDirection::random_horizontal(random);
-        let lean_height = height as i32 - random.next_bounded_i32(4) - 1;
-        let mut lean_steps = 3 - random.next_bounded_i32(3);
-
-        let mut current_tx = start_pos.0.x;
-        let mut current_tz = start_pos.0.z;
-        let mut last_y = None;
-
-        for yo in 0..height as i32 {
-            let yy = start_pos.0.y + yo;
-            if yo >= lean_height && lean_steps > 0 {
-                let offset = lean_direction.to_offset();
-                current_tx += offset.x;
-                current_tz += offset.z;
+        let mut attachments = Vec::new();
+        let lean_direction = BlockDirection::random_horizontal(tree.random);
+        let lean_height = height - tree.random.next_bounded_i32(4) - 1;
+        let mut lean_steps = 3 - tree.random.next_bounded_i32(3);
+        let mut column = origin;
+        let mut top = None;
+        for y in 0..height {
+            if y >= lean_height && lean_steps > 0 {
+                column = column.offset(lean_direction.to_offset());
                 lean_steps -= 1;
             }
-
-            let pos = BlockPos::new(current_tx, yy, current_tz);
-            if TrunkPlacer::place(chunk, &pos, trunk_state) {
-                logs.push(pos);
-                last_y = Some(yy + 1);
+            if tree.place_log(column.up_height(y)) {
+                top = Some(y + 1);
             }
         }
-
-        if let Some(ey) = last_y {
-            nodes.push(TreeNode {
-                center: BlockPos::new(current_tx, ey, current_tz),
-                foliage_radius: 1,
-                giant_trunk: false,
-            });
+        if let Some(y) = top {
+            attachments.push(FoliageAttachment::new(column.up_height(y), 1, false));
         }
 
-        let mut branch_tx = start_pos.0.x;
-        let mut branch_tz = start_pos.0.z;
-        let branch_direction = BlockDirection::random_horizontal(random);
-
+        let branch_direction = BlockDirection::random_horizontal(tree.random);
         if branch_direction != lean_direction {
-            let branch_pos = lean_height - random.next_bounded_i32(2) - 1;
-            let mut branch_steps = 1 + random.next_bounded_i32(3);
-            let mut branch_last_y = None;
-
-            let mut yo = branch_pos;
-            while yo < height as i32 && branch_steps > 0 {
-                if yo >= 1 {
-                    let yyx = start_pos.0.y + yo;
-                    let offset = branch_direction.to_offset();
-                    branch_tx += offset.x;
-                    branch_tz += offset.z;
-                    let pos = BlockPos::new(branch_tx, yyx, branch_tz);
-                    if TrunkPlacer::place(chunk, &pos, trunk_state) {
-                        logs.push(pos);
-                        branch_last_y = Some(yyx + 1);
+            let branch_pos = lean_height - tree.random.next_bounded_i32(2) - 1;
+            let branch_steps = 1 + tree.random.next_bounded_i32(3);
+            column = origin;
+            top = None;
+            for y in branch_pos..height.min(branch_pos + branch_steps) {
+                if y >= 1 {
+                    column = column.offset(branch_direction.to_offset());
+                    if tree.place_log(column.up_height(y)) {
+                        top = Some(y + 1);
                     }
                 }
-                yo += 1;
-                branch_steps -= 1;
             }
-
-            if let Some(ey) = branch_last_y {
-                nodes.push(TreeNode {
-                    center: BlockPos::new(branch_tx, ey, branch_tz),
-                    foliage_radius: 0,
-                    giant_trunk: false,
-                });
+            if let Some(y) = top {
+                attachments.push(FoliageAttachment::new(column.up_height(y), 0, false));
             }
         }
-
-        (nodes, logs)
+        attachments
     }
 }

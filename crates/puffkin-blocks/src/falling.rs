@@ -28,8 +28,12 @@ impl FallingBlock {
         args: &GetStateForNeighborUpdateArgs<'_>,
         delay: u8,
     ) -> BlockStateId {
-        args.world
-            .schedule_block_tick(args.block, *args.position, delay, TickPriority::Normal);
+        args.level.schedule_block_tick(
+            args.block,
+            *args.position,
+            delay.into(),
+            TickPriority::Normal,
+        );
         args.state_id
     }
 }
@@ -86,7 +90,7 @@ impl BlockBehaviour for FallingBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if let Some(concrete) = falling::concrete_of(args.block)
-            && falling::touches_liquid(args.world, args.position)
+            && falling::touches_liquid(args.level, args.position)
         {
             return concrete.default_state.id;
         }

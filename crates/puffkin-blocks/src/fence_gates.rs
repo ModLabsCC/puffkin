@@ -16,7 +16,7 @@ use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockState, BlockStateId};
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::world::BlockFlags;
+use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 type FenceGateProperties = puffkin_data::block_properties::OakFenceGateLikeProperties;
 
@@ -102,7 +102,7 @@ impl BlockBehaviour for FenceGateBlock {
         if args.neighbor_position == &side_offset_left
             || args.neighbor_position == &side_offset_right
         {
-            fence_props.in_wall = is_in_wall(args.world, args.position, fence_props.facing);
+            fence_props.in_wall = is_in_wall(args.level, args.position, fence_props.facing);
         }
         fence_props.to_state_id(args.block)
     }
@@ -219,7 +219,7 @@ impl BlockBehaviour for FenceGateBlock {
     }
 }
 
-fn is_in_wall(world: &World, pos: &BlockPos, facing: HorizontalFacing) -> bool {
+fn is_in_wall(world: &dyn BlockAccessor, pos: &BlockPos, facing: HorizontalFacing) -> bool {
     let side_offset_left = pos.offset(facing.rotate_clockwise().to_offset());
     let side_offset_right = pos.offset(facing.rotate_counter_clockwise().to_offset());
 

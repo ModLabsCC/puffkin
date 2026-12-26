@@ -1,4 +1,5 @@
-use puffkin_data::{Block, BlockState};
+use puffkin_data::loaded_tags::HolderSet;
+use puffkin_data::{Block, BlockDirection, BlockId, BlockState, Property};
 use puffkin_util::{
     DoublePerlinNoiseParametersCodec,
     math::{
@@ -21,7 +22,8 @@ pub enum BlockStateProvider {
     NoiseThreshold(NoiseThresholdBlockStateProvider),
     NoiseProvider(NoiseBlockStateProvider),
     DualNoise(DualNoiseBlockStateProvider),
-    Pillar(PillarBlockStateProvider),
+    Rotated(RotatedBlockStateProvider),
+    RandomBlock(RandomBlockStateProvider),
     RandomizedInt(RandomizedIntBlockStateProvider),
     Rule(RuleBasedBlockStateProvider),
 }
@@ -38,7 +40,12 @@ impl BlockStateProvider {
             Self::Simple(provider) => Some(provider.get(pos)),
             Self::Weighted(provider) => Some(provider.get(random)),
             Self::DualNoise(provider) => Some(provider.get(pos)),
-            Self::Pillar(provider) => Some(provider.get_with_random(random, pos)),
+            Self::Rotated(provider) => {
+                let direction = provider.direction(random);
+                let state = provider.state.get_for_bonemeal(random, pos)?;
+                Some(RotatedBlockStateProvider::rotate(state, direction))
+            }
+            Self::RandomBlock(provider) => provider.get(random),
             Self::RandomizedInt(provider) => provider.get_for_bonemeal(random, pos),
             Self::Rule(_) => None,
         }
@@ -56,7 +63,14 @@ impl BlockStateProvider {
             Self::NoiseThreshold(provider) => provider.get(random, pos),
             Self::NoiseProvider(provider) => provider.get(pos),
             Self::DualNoise(provider) => provider.get(pos),
-            Self::Pillar(provider) => provider.get_with_random(random, pos),
+            Self::Rotated(provider) => {
+                let direction = provider.direction(random);
+                let state = provider.state.get_state_for_world(world, random, pos);
+                RotatedBlockStateProvider::rotate(state, direction)
+            }
+            Self::RandomBlock(provider) => provider
+                .get(random)
+                .unwrap_or_else(|| world.get_block_state(&pos)),
             Self::RandomizedInt(provider) => provider.get_state_for_world(world, random, pos),
             Self::Rule(provider) => {
                 for rule in &provider.rules {
@@ -85,7 +99,14 @@ impl BlockStateProvider {
             Self::Simple(provider) => provider.get(pos),
             Self::Weighted(provider) => provider.get(random),
             Self::DualNoise(provider) => provider.get(pos),
-            Self::Pillar(provider) => provider.get_with_random(random, pos),
+            Self::Rotated(provider) => {
+                let direction = provider.direction(random);
+                let state = provider.state.get(random, pos, chunk, block_registry);
+                RotatedBlockStateProvider::rotate(state, direction)
+            }
+            Self::RandomBlock(provider) => provider
+                .get(random)
+                .unwrap_or_else(|| GenerationCache::get_block_state(chunk, &pos.0).to_state()),
             Self::RandomizedInt(provider) => provider.get(random, pos, chunk, block_registry),
             Self::Rule(provider) => provider.get(block_registry, chunk, random, pos),
         }
@@ -113,6 +134,7 @@ impl BlockStateProvider {
     ) -> Option<&'static BlockState> {
         match self {
             Self::Rule(provider) => provider.get_optional(block_registry, chunk, random, pos),
+            Self::RandomBlock(provider) => provider.get(random),
             _ => Some(self.get(random, pos, chunk, block_registry)),
         }
     }
@@ -223,55 +245,41 @@ impl RandomizedIntBlockStateProvider {
     }
 }
 
-pub struct PillarBlockStateProvider {
-    pub state: &'static BlockState,
+pub struct RotatedBlockStateProvider {
+    pub state: Box<BlockStateProvider>,
+    pub direction: Option<BlockDirection>,
 }
 
-impl PillarBlockStateProvider {
-    #[must_use]
-    pub const fn get(&self, _pos: BlockPos) -> &'static BlockState {
-        self.state
+impl RotatedBlockStateProvider {
+    fn direction(&self, random: &mut RandomGenerator) -> BlockDirection {
+        self.direction
+            .unwrap_or_else(|| BlockDirection::random(random))
     }
 
-    #[must_use]
-    pub fn get_with_random(
-        &self,
-        random: &mut RandomGenerator,
-        _pos: BlockPos,
-    ) -> &'static BlockState {
-        use puffkin_data::block_properties::{Axis, Facing};
-        let (axis, facing) = match random.next_bounded_i32(6) {
-            0 => (Axis::Y, Facing::Down),
-            1 => (Axis::Y, Facing::Up),
-            2 => (Axis::Z, Facing::North),
-            3 => (Axis::Z, Facing::South),
-            4 => (Axis::X, Facing::West),
-            _ => (Axis::X, Facing::East),
-        };
-        let block = Block::from_id(self.state.id.to_block_id());
-        if let Some(props_source) = block.properties(self.state.id) {
-            let mut prop_list = props_source.to_props();
-            let mut modified = false;
-            for p in &mut prop_list {
-                match p {
-                    puffkin_data::Property::Axis(a) => {
-                        *a = axis;
-                        modified = true;
-                    }
-                    puffkin_data::Property::Facing(f) => {
-                        *f = facing;
-                        modified = true;
-                    }
-                    _ => {}
-                }
-            }
-            if modified {
-                let new_props_obj = block.from_properties(prop_list.as_slice());
-                let new_state_id = new_props_obj.to_state_id(block);
-                return BlockState::from_id(new_state_id);
-            }
+    fn rotate(state: &'static BlockState, direction: BlockDirection) -> &'static BlockState {
+        let block = state.id.to_block();
+        let state_id = block
+            .with_property(state.id, Property::Axis(direction.to_axis()))
+            .unwrap_or(state.id);
+        block
+            .with_property(state_id, Property::Facing(direction.to_facing()))
+            .unwrap_or(state_id)
+            .to_state()
+    }
+}
+
+pub struct RandomBlockStateProvider {
+    pub blocks: HolderSet,
+}
+
+impl RandomBlockStateProvider {
+    pub fn get(&self, random: &mut RandomGenerator) -> Option<&'static BlockState> {
+        let blocks = self.blocks.ids();
+        if blocks.is_empty() {
+            return None;
         }
-        self.state
+        let block = blocks[random.next_bounded_i32(blocks.len() as i32) as usize];
+        BlockId::new(block).map(|id| id.to_block().default_state)
     }
 }
 

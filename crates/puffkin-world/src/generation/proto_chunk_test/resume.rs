@@ -333,14 +333,14 @@ fn heightmap_roundtrip_through_chunk_data_resume() {
     );
 
     let surface_biomes = surface_biomes(&world_gen, cx, cz);
-    resumed.step_to_surface(generator, &surface_biomes);
+    resumed.step_to_surface(generator, &surface_biomes, false);
 
     let mut fresh = ProtoChunk::new(cx, cz, &world_gen);
     fresh.step_to_biomes(generator);
     fresh.set_structure_starts(generator);
     fresh.set_structure_references(generator);
     fresh.step_to_noise(generator);
-    fresh.step_to_surface(generator, &surface_biomes);
+    fresh.step_to_surface(generator, &surface_biomes, false);
 
     let bottom = fresh.bottom_y() as i32;
     let top = bottom + fresh.height() as i32;

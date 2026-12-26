@@ -1,6 +1,7 @@
+use crate::generation::block_predicate::BlockPredicate;
 use crate::generation::proto_chunk::GenerationCache;
+use crate::world::WorldPortalExt;
 use puffkin_data::BlockState;
-use puffkin_data::tag;
 use puffkin_util::{
     math::position::BlockPos,
     random::{RandomGenerator, RandomImpl},
@@ -8,32 +9,24 @@ use puffkin_util::{
 
 pub struct ForestRockFeature {
     pub state: &'static BlockState,
+    pub can_place_on: BlockPredicate,
 }
 
 impl ForestRockFeature {
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
+        block_registry: &dyn WorldPortalExt,
         random: &mut RandomGenerator,
-        pos: BlockPos,
+        mut pos: BlockPos,
     ) -> bool {
-        let mut pos = pos;
-        loop {
-            if pos.0.y <= chunk.bottom_y() as i32 + 3 {
-                return false;
-            }
-            let below_state = GenerationCache::get_block_state(chunk, &pos.down().0);
-            let below_id = below_state.to_block_id();
-            if !chunk.is_air(&pos.down().0)
-                && (below_id.has_tag(tag::Block::MINECRAFT_DIRT)
-                    || below_id.has_tag(tag::Block::MINECRAFT_BASE_STONE_OVERWORLD))
-            {
-                break;
-            }
+        let lowest_y = i32::from(chunk.bottom_y()) + 3;
+        while pos.0.y > lowest_y && !self.can_place_on.test(block_registry, chunk, &pos.down()) {
             pos = pos.down();
         }
-
-        let block_state = self.state;
+        if pos.0.y <= lowest_y {
+            return false;
+        }
 
         for _ in 0..3 {
             let xr = random.next_bounded_i32(2);
@@ -50,7 +43,7 @@ impl ForestRockFeature {
                 let dy = (candidate.0.y - pos.0.y) as f32;
                 let dz = (candidate.0.z - pos.0.z) as f32;
                 if dx * dx + dy * dy + dz * dz <= threshold_sq {
-                    chunk.set_block_state(&candidate.0, block_state);
+                    chunk.set_block_state(&candidate.0, self.state);
                 }
             }
 

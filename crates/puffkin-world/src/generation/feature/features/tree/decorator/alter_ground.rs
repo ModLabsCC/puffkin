@@ -1,77 +1,31 @@
-use puffkin_util::{
-    math::position::BlockPos,
-    random::{RandomGenerator, RandomImpl},
-};
+use puffkin_util::{math::position::BlockPos, random::RandomImpl};
 
-use super::TreeDecorator;
-use crate::{
-    generation::{block_state_provider::BlockStateProvider, proto_chunk::GenerationCache},
-    world::WorldPortalExt,
-};
+use super::DecoratorContext;
+use crate::generation::{block_state_provider::BlockStateProvider, proto_chunk::GenerationCache};
 
 pub struct AlterGroundTreeDecorator {
     pub provider: BlockStateProvider,
 }
 
 impl AlterGroundTreeDecorator {
-    pub fn generate<T: GenerationCache>(
-        &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
-        root_positions: &[BlockPos],
-        log_positions: &[BlockPos],
-        decorations: &mut Vec<BlockPos>,
-    ) {
-        let list = TreeDecorator::get_leaf_litter_positions(root_positions, log_positions);
-        let Some(first) = list.first() else {
+    pub fn place<T: GenerationCache>(&self, context: &mut DecoratorContext<'_, T>) {
+        let positions = context.lowest_trunk_or_root();
+        let Some(min_y) = positions.first().map(|pos| pos.0.y) else {
             return;
         };
 
-        let min_y = list.iter().map(|p| p.0.y).min().unwrap_or(first.0.y);
-
-        for pos in list.iter().filter(|p| p.0.y == min_y) {
-            self.place_circle(
-                chunk,
-                block_registry,
-                random,
-                pos.west().north(),
-                decorations,
-            );
-            self.place_circle(
-                chunk,
-                block_registry,
-                random,
-                pos.east().east().north(),
-                decorations,
-            );
-            self.place_circle(
-                chunk,
-                block_registry,
-                random,
-                pos.west().south().south(),
-                decorations,
-            );
-            self.place_circle(
-                chunk,
-                block_registry,
-                random,
-                pos.east().east().south().south(),
-                decorations,
-            );
+        for pos in positions.iter().filter(|pos| pos.0.y == min_y) {
+            self.place_circle(context, pos.add(-1, 0, -1));
+            self.place_circle(context, pos.add(2, 0, -1));
+            self.place_circle(context, pos.add(-1, 0, 2));
+            self.place_circle(context, pos.add(2, 0, 2));
 
             for _ in 0..5 {
-                let placement = random.next_bounded_i32(64);
-                let xx = placement % 8;
-                let zz = placement / 8;
-                if xx == 0 || xx == 7 || zz == 0 || zz == 7 {
-                    self.place_circle(
-                        chunk,
-                        block_registry,
-                        random,
-                        pos.add(-3 + xx, 0, -3 + zz),
-                        decorations,
-                    );
+                let placement = context.random.next_bounded_i32(64);
+                let x = placement % 8;
+                let z = placement / 8;
+                if x == 0 || x == 7 || z == 0 || z == 7 {
+                    self.place_circle(context, pos.add(-3 + x, 0, -3 + z));
                 }
             }
         }
@@ -79,22 +33,13 @@ impl AlterGroundTreeDecorator {
 
     fn place_circle<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
+        context: &mut DecoratorContext<'_, T>,
         pos: BlockPos,
-        decorations: &mut Vec<BlockPos>,
     ) {
-        for xx in -2..=2i32 {
-            for zz in -2..=2i32 {
-                if xx.abs() != 2 || zz.abs() != 2 {
-                    self.place_block_at(
-                        chunk,
-                        block_registry,
-                        random,
-                        pos.add(xx, 0, zz),
-                        decorations,
-                    );
+        for x in -2..=2i32 {
+            for z in -2..=2i32 {
+                if x.abs() != 2 || z.abs() != 2 {
+                    self.place_block_at(context, pos.add(x, 0, z));
                 }
             }
         }
@@ -102,24 +47,21 @@ impl AlterGroundTreeDecorator {
 
     fn place_block_at<T: GenerationCache>(
         &self,
-        chunk: &mut T,
-        block_registry: &dyn WorldPortalExt,
-        random: &mut RandomGenerator,
+        context: &mut DecoratorContext<'_, T>,
         pos: BlockPos,
-        decorations: &mut Vec<BlockPos>,
     ) {
         for dy in (-3..=2).rev() {
             let cursor = pos.up_height(dy);
-            if let Some(replace_with) =
-                self.provider
-                    .get_optional(block_registry, chunk, random, cursor)
-            {
-                chunk.set_block_state(&cursor.0, replace_with);
-                decorations.push(cursor);
+            if let Some(state) = self.provider.get_optional(
+                context.block_registry,
+                context.level,
+                context.random,
+                cursor,
+            ) {
+                context.set_block(cursor, state);
                 break;
             }
-
-            if !chunk.is_air(&cursor.0) && dy < 0 {
+            if !context.is_air(cursor) && dy < 0 {
                 break;
             }
         }

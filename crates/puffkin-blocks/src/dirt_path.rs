@@ -33,8 +33,8 @@ impl BlockBehaviour for DirtPathBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if args.direction == BlockDirection::Up && !can_place_at(args.world, args.position) {
-            args.world
+        if args.direction == BlockDirection::Up && !can_place_at(args.level, args.position) {
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
         args.state_id

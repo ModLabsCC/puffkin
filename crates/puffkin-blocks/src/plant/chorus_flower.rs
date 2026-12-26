@@ -45,8 +45,8 @@ impl BlockBehaviour for ChorusFlowerBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if args.direction != BlockDirection::Up && !can_survive(args.world, args.position) {
-            args.world
+        if args.direction != BlockDirection::Up && !can_survive(args.level, args.position) {
+            args.level
                 .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
         }
         args.state_id

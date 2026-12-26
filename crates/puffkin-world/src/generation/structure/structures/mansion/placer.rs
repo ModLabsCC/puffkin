@@ -1,11 +1,11 @@
-use puffkin_data::Rotation;
+use puffkin_data::{Mirror, Rotation};
 use puffkin_util::{
     math::vector3::Vector3,
     random::{RandomGenerator, RandomImpl},
 };
 
 use super::{
-    Direction, RotateDirection, TemplateMirror,
+    Direction, RotateDirection,
     grid::{
         CORRIDOR, MansionGrid, ROOM, ROOM_1X1, ROOM_1X2, ROOM_2X2, ROOM_CORRIDOR_FLAG,
         ROOM_DOOR_FLAG, ROOM_ID_MASK, ROOM_ORIGIN_FLAG, ROOM_STAIRS_FLAG, ROOM_TYPE_MASK,
@@ -18,7 +18,7 @@ pub(super) struct PieceDescriptor {
     pub(super) template: String,
     pub(super) position: Vector3<i32>,
     pub(super) rotation: Rotation,
-    pub(super) mirror: TemplateMirror,
+    pub(super) mirror: Mirror,
 }
 
 #[derive(Clone)]
@@ -107,7 +107,7 @@ impl<'a> MansionPiecePlacer<'a> {
     }
 
     fn add(&mut self, template: impl Into<String>, position: Vector3<i32>, rotation: Rotation) {
-        self.add_mirrored(template, position, rotation, TemplateMirror::None);
+        self.add_mirrored(template, position, rotation, Mirror::None);
     }
 
     fn add_mirrored(
@@ -115,7 +115,7 @@ impl<'a> MansionPiecePlacer<'a> {
         template: impl Into<String>,
         position: Vector3<i32>,
         rotation: Rotation,
-        mirror: TemplateMirror,
+        mirror: Mirror,
     ) {
         self.pieces.push(PieceDescriptor {
             template: template.into(),
@@ -131,7 +131,7 @@ impl<'a> MansionPiecePlacer<'a> {
         stairs: bool,
         position: Vector3<i32>,
         rotation: Rotation,
-        mirror: TemplateMirror,
+        mirror: Mirror,
     ) {
         let template = rooms.one_by_two_side(self.random, stairs);
         self.add_mirrored(template, position, rotation, mirror);
@@ -865,17 +865,11 @@ impl MansionPiecePlacer<'_> {
                 stairs,
                 relative(room_position, east, 1),
                 rotation,
-                TemplateMirror::None,
+                Mirror::None,
             ),
             (Direction::East, Direction::North) => {
                 let position = relative(relative(room_position, east, 1), south, 6);
-                self.add_one_by_two_side(
-                    rooms,
-                    stairs,
-                    position,
-                    rotation,
-                    TemplateMirror::LeftRight,
-                );
+                self.add_one_by_two_side(rooms, stairs, position, rotation, Mirror::LeftRight);
             }
             (Direction::West, Direction::North) => {
                 let position = relative(relative(room_position, east, 7), south, 6);
@@ -884,7 +878,7 @@ impl MansionPiecePlacer<'_> {
                     stairs,
                     position,
                     rotation.then(Rotation::Rotate180),
-                    TemplateMirror::None,
+                    Mirror::None,
                 );
             }
             (Direction::West, Direction::South) => self.add_one_by_two_side(
@@ -892,21 +886,21 @@ impl MansionPiecePlacer<'_> {
                 stairs,
                 relative(room_position, east, 7),
                 rotation,
-                TemplateMirror::FrontBack,
+                Mirror::FrontBack,
             ),
             (Direction::South, Direction::East) => self.add_one_by_two_side(
                 rooms,
                 stairs,
                 relative(room_position, east, 1),
                 rotation.then(Rotation::Clockwise90),
-                TemplateMirror::LeftRight,
+                Mirror::LeftRight,
             ),
             (Direction::South, Direction::West) => self.add_one_by_two_side(
                 rooms,
                 stairs,
                 relative(room_position, east, 7),
                 rotation.then(Rotation::Clockwise90),
-                TemplateMirror::None,
+                Mirror::None,
             ),
             (Direction::North, Direction::West) => {
                 let position = relative(relative(room_position, east, 7), south, 6);
@@ -915,7 +909,7 @@ impl MansionPiecePlacer<'_> {
                     stairs,
                     position,
                     rotation.then(Rotation::Clockwise90),
-                    TemplateMirror::FrontBack,
+                    Mirror::FrontBack,
                 );
             }
             (Direction::North, Direction::East) => {
@@ -925,7 +919,7 @@ impl MansionPiecePlacer<'_> {
                     stairs,
                     position,
                     rotation.then(Rotation::CounterClockwise90),
-                    TemplateMirror::None,
+                    Mirror::None,
                 );
             }
             (Direction::South, Direction::North) => {
@@ -985,40 +979,34 @@ impl MansionPiecePlacer<'_> {
         rooms: FloorRooms,
     ) {
         let (east, south, piece_rotation, mirror) = match (door_direction, room_direction) {
-            (Direction::East, Direction::South) => (-7, 0, rotation, TemplateMirror::None),
-            (Direction::East, Direction::North) => (-7, 6, rotation, TemplateMirror::LeftRight),
+            (Direction::East, Direction::South) => (-7, 0, rotation, Mirror::None),
+            (Direction::East, Direction::North) => (-7, 6, rotation, Mirror::LeftRight),
             (Direction::North, Direction::East) => (
                 1,
                 14,
                 rotation.then(Rotation::CounterClockwise90),
-                TemplateMirror::None,
+                Mirror::None,
             ),
             (Direction::North, Direction::West) => (
                 7,
                 14,
                 rotation.then(Rotation::CounterClockwise90),
-                TemplateMirror::LeftRight,
+                Mirror::LeftRight,
             ),
-            (Direction::South, Direction::West) => (
-                7,
-                -8,
-                rotation.then(Rotation::Clockwise90),
-                TemplateMirror::None,
-            ),
+            (Direction::South, Direction::West) => {
+                (7, -8, rotation.then(Rotation::Clockwise90), Mirror::None)
+            }
             (Direction::South, Direction::East) => (
                 1,
                 -8,
                 rotation.then(Rotation::Clockwise90),
-                TemplateMirror::LeftRight,
+                Mirror::LeftRight,
             ),
-            (Direction::West, Direction::North) => (
-                15,
-                6,
-                rotation.then(Rotation::Rotate180),
-                TemplateMirror::None,
-            ),
-            (Direction::West, Direction::South) => (15, 0, rotation, TemplateMirror::FrontBack),
-            _ => (0, 0, rotation, TemplateMirror::None),
+            (Direction::West, Direction::North) => {
+                (15, 6, rotation.then(Rotation::Rotate180), Mirror::None)
+            }
+            (Direction::West, Direction::South) => (15, 0, rotation, Mirror::FrontBack),
+            _ => (0, 0, rotation, Mirror::None),
         };
         let position = relative(
             relative(room_position, rotation.rotate(Direction::East), east),
@@ -1059,9 +1047,9 @@ mod tests {
                 Rotation::CounterClockwise90 => 3,
             };
             let mirror = match piece.mirror {
-                TemplateMirror::None => 0,
-                TemplateMirror::LeftRight => 1,
-                TemplateMirror::FrontBack => 2,
+                Mirror::None => 0,
+                Mirror::LeftRight => 1,
+                Mirror::FrontBack => 2,
             };
             let line = format!(
                 "{};{},{},{};{};{}\n",

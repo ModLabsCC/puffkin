@@ -35,22 +35,15 @@ impl WeightedRandomFeature {
         for entry in &self.features {
             roll -= entry.weight;
             if roll < 0 {
-                if let Some(feature) = entry.feature.get() {
-                    let sub_name = match entry.feature {
-                        PlacedFeatureWrapper::Named(name) => name,
-                        PlacedFeatureWrapper::Direct(_) => feature_name,
-                    };
-                    return feature.generate(
-                        chunk,
-                        block_registry,
-                        min_y,
-                        height,
-                        sub_name,
-                        random,
-                        pos,
-                    );
-                }
-                return false;
+                return entry.feature.generate(
+                    chunk,
+                    block_registry,
+                    min_y,
+                    height,
+                    feature_name,
+                    random,
+                    pos,
+                );
             }
         }
         false

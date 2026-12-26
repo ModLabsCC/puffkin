@@ -1,4 +1,4 @@
-use puffkin_util::math::{block_box::BlockBox, lerp, vector3::Vector3};
+use puffkin_util::math::{block_box::BlockBox, vector3::Vector3};
 
 use super::{
     chunk_noise_router::{ChunkNoiseFunctionComponent, MutableChunkNoiseFunctionComponentImpl},
@@ -120,12 +120,103 @@ impl MutableChunkNoiseFunctionComponentImpl for Cache {
     }
 }
 
+/// How the outputs along one axis lie between the samples, vanilla `Upscaler.AxisPlan`.
+struct AxisPlan {
+    /// Every output is a sample itself.
+    exactly_aligned: bool,
+    sample_count: usize,
+    sample_min_block: i32,
+    sample_step: i32,
+    /// Where the first cell starts, in outputs.
+    min_cell_output: i32,
+    /// In outputs.
+    cell_size: i32,
+}
+
+impl AxisPlan {
+    /// Vanilla `UpscaleFunction.Axis.planUpsample`. `None` if the outputs don't hit the same
+    /// places in every cell.
+    fn new(cell_size: i32, min_block: i32, size: usize, step: i32) -> Option<Self> {
+        let is_multiple = |value: i32, factor: i32| value.rem_euclid(factor) == 0;
+        let step = if size == 1 { cell_size } else { step };
+        let max_block = min_block + (size as i32 - 1) * step;
+        if is_multiple(step, cell_size) && is_multiple(min_block, cell_size) {
+            return Some(Self {
+                exactly_aligned: true,
+                sample_count: size,
+                sample_min_block: min_block,
+                sample_step: step,
+                min_cell_output: 0,
+                cell_size: 1,
+            });
+        }
+        let min_cell = min_block.div_euclid(cell_size);
+        let last_sample =
+            max_block.div_euclid(cell_size) + i32::from(!is_multiple(max_block, cell_size));
+        let min_cell_blocks = min_cell * cell_size - min_block;
+        let output_step = if size == 1 { 1 } else { step };
+        if !is_multiple(cell_size, step) || !is_multiple(min_cell_blocks, output_step) {
+            return None;
+        }
+        Some(Self {
+            exactly_aligned: false,
+            sample_count: (last_sample - min_cell + 1) as usize,
+            sample_min_block: min_cell * cell_size,
+            sample_step: cell_size,
+            min_cell_output: min_cell_blocks / output_step,
+            cell_size: cell_size / output_step,
+        })
+    }
+
+    fn next_sample(&self, sample: usize) -> usize {
+        (sample + 1).min(self.sample_count - 1)
+    }
+
+    /// The cell of an output and the position in it.
+    const fn cell(&self, output: usize) -> (usize, i32) {
+        let output = output as i32 - self.min_cell_output;
+        ((output / self.cell_size) as usize, output % self.cell_size)
+    }
+
+    /// Vanilla `PolymorphicUpscaler.fillCellY` for all cells of a column.
+    fn fill_column(&self, samples: &[f32], column: &mut [f32]) {
+        if self.exactly_aligned {
+            column.copy_from_slice(samples);
+            return;
+        }
+        let cell_size_inv = 1.0 / self.cell_size as f32;
+        let mut rest = column;
+        let mut start = -self.min_cell_output;
+        for (sample, &value) in samples.iter().enumerate() {
+            let count = rest.len().min((self.cell_size - start) as usize);
+            let (outputs, above) = rest.split_at_mut(count);
+            let step = (samples[self.next_sample(sample)] - value) * cell_size_inv;
+            for (output, y) in outputs.iter_mut().zip(start..) {
+                *output = value + step * y as f32;
+            }
+            rest = above;
+            start = 0;
+        }
+    }
+}
+
+/// Vanilla `Upscaler.Coefficients.Linear`, which rounds differently from a `lerp`.
+#[inline]
+fn interpolate(alpha: f32, first: f32, second: f32) -> f32 {
+    (1.0 - alpha) * first + alpha * second
+}
+
+fn interpolate_all(output: &mut [f32], alpha: f32, first: &[f32], second: &[f32]) {
+    for ((output, first), second) in output.iter_mut().zip(first).zip(second) {
+        *output = interpolate(alpha, *first, *second);
+    }
+}
+
+/// Vanilla's `UpscaleFunction` with linear interpolation on every axis.
 pub struct Interpolated {
     pub(crate) input_index: usize,
     cell_size_xz: i32,
     cell_size_y: i32,
-    cell_size_xz_inv: f32,
-    cell_size_y_inv: f32,
     min_value: f32,
     max_value: f32,
 }
@@ -143,140 +234,104 @@ impl Interpolated {
             input_index,
             cell_size_xz,
             cell_size_y,
-            cell_size_xz_inv: 1.0 / cell_size_xz as f32,
-            cell_size_y_inv: 1.0 / cell_size_y as f32,
             min_value,
             max_value,
         }
     }
 
-    const fn is_cell_aligned(&self, volume: &DensityVolume) -> bool {
-        (volume.step_block_x == self.cell_size_xz || volume.size_x == 1)
-            && (volume.step_block_y == self.cell_size_y || volume.size_y == 1)
-            && (volume.step_block_z == self.cell_size_xz || volume.size_z == 1)
-            && volume.min_block_x.rem_euclid(self.cell_size_xz) == 0
-            && volume.min_block_y.rem_euclid(self.cell_size_y) == 0
-            && volume.min_block_z.rem_euclid(self.cell_size_xz) == 0
+    /// `None` if only a volume of all blocks can be interpolated.
+    fn plan(&self, volume: &DensityVolume) -> Option<[AxisPlan; 3]> {
+        let (xz, y) = (self.cell_size_xz, self.cell_size_y);
+        Some([
+            AxisPlan::new(xz, volume.min_block_x, volume.size_x, volume.step_block_x)?,
+            AxisPlan::new(y, volume.min_block_y, volume.size_y, volume.step_block_y)?,
+            AxisPlan::new(xz, volume.min_block_z, volume.size_z, volume.step_block_z)?,
+        ])
+    }
+
+    const fn sample_volume_of([x, y, z]: &[AxisPlan; 3]) -> DensityVolume {
+        DensityVolume::new(
+            x.sample_count,
+            y.sample_count,
+            z.sample_count,
+            x.sample_min_block,
+            y.sample_min_block,
+            z.sample_min_block,
+            x.sample_step,
+            y.sample_step,
+            z.sample_step,
+        )
+    }
+
+    /// All blocks between the ones of `volume`.
+    const fn block_volume(volume: &DensityVolume) -> DensityVolume {
+        DensityVolume::with_block_step(
+            (volume.size_x - 1) * volume.step_block_x as usize + 1,
+            (volume.size_y - 1) * volume.step_block_y as usize + 1,
+            (volume.size_z - 1) * volume.step_block_z as usize + 1,
+            volume.min_block_x,
+            volume.min_block_y,
+            volume.min_block_z,
+        )
     }
 
     /// The cell corners that the blocks of `volume` are interpolated from.
     pub(crate) fn corner_volume(&self, volume: &DensityVolume) -> DensityVolume {
-        let min_cell_x = volume.min_block_x.div_euclid(self.cell_size_xz);
-        let min_cell_y = volume.min_block_y.div_euclid(self.cell_size_y);
-        let min_cell_z = volume.min_block_z.div_euclid(self.cell_size_xz);
-        let max_block_x = volume.max_block_x();
-        let max_block_y = volume.max_block_y();
-        let max_block_z = volume.max_block_z();
-        let cell_count_x = (max_block_x.div_euclid(self.cell_size_xz) - min_cell_x + 1) as usize;
-        let cell_count_y = (max_block_y.div_euclid(self.cell_size_y) - min_cell_y + 1) as usize;
-        let cell_count_z = (max_block_z.div_euclid(self.cell_size_xz) - min_cell_z + 1) as usize;
-        let corner_count = |count: usize, max_block: i32, cell_size: i32| {
-            if max_block.rem_euclid(cell_size) == 0 {
-                count
-            } else {
-                count + 1
-            }
-        };
-        DensityVolume::new(
-            corner_count(cell_count_x, max_block_x, self.cell_size_xz),
-            corner_count(cell_count_y, max_block_y, self.cell_size_y),
-            corner_count(cell_count_z, max_block_z, self.cell_size_xz),
-            min_cell_x * self.cell_size_xz,
-            min_cell_y * self.cell_size_y,
-            min_cell_z * self.cell_size_xz,
-            self.cell_size_xz,
-            self.cell_size_y,
-            self.cell_size_xz,
-        )
+        let plan = self.plan(volume);
+        let plan = plan.or_else(|| self.plan(&Self::block_volume(volume)));
+        plan.map_or(*volume, |plan| Self::sample_volume_of(&plan))
     }
 
-    fn sample_with_block_step(
+    /// Vanilla `UpscaleFunction.Sampler.sampleAndUpscale`.
+    fn sample_and_upscale(
         &self,
         component_stack: &mut [ChunkNoiseFunctionComponent],
         buffer: &mut [f32],
         volume: &DensityVolume,
+        plan: &[AxisPlan; 3],
     ) {
-        let cell_volume = self.corner_volume(volume);
-        let cell_count = |min_block: i32, max_block: i32, cell_size: i32| {
-            (max_block.div_euclid(cell_size) - min_block.div_euclid(cell_size) + 1) as usize
-        };
-        let cell_count_x = cell_count(volume.min_block_x, volume.max_block_x(), self.cell_size_xz);
-        let cell_count_y = cell_count(volume.min_block_y, volume.max_block_y(), self.cell_size_y);
-        let cell_count_z = cell_count(volume.min_block_z, volume.max_block_z(), self.cell_size_xz);
-        let mut corners = DensityBuffer::acquire(&cell_volume);
-        ChunkNoiseFunctionComponent::sample_volume_from_stack(
-            &mut component_stack[..=self.input_index],
-            &mut corners,
-            &cell_volume,
-        );
-
-        for cell_z in 0..cell_count_z {
-            let next_z = (cell_z + 1).min(cell_volume.size_z - 1);
-            for cell_x in 0..cell_count_x {
-                let next_x = (cell_x + 1).min(cell_volume.size_x - 1);
-                for cell_y in 0..cell_count_y {
-                    let next_y = (cell_y + 1).min(cell_volume.size_y - 1);
-                    let corner = |x: usize, y: usize, z: usize| {
-                        corners[cell_volume.index_unchecked(x, y, z)]
-                    };
-                    self.fill_cell(
-                        buffer,
-                        volume,
-                        &cell_volume,
-                        [cell_x, cell_y, cell_z],
-                        [
-                            corner(cell_x, cell_y, cell_z),
-                            corner(next_x, cell_y, cell_z),
-                            corner(cell_x, next_y, cell_z),
-                            corner(next_x, next_y, cell_z),
-                            corner(cell_x, cell_y, next_z),
-                            corner(next_x, cell_y, next_z),
-                            corner(cell_x, next_y, next_z),
-                            corner(next_x, next_y, next_z),
-                        ],
-                    );
-                }
-            }
+        let input = &mut component_stack[..=self.input_index];
+        let [x, y, z] = plan;
+        if x.exactly_aligned && y.exactly_aligned && z.exactly_aligned {
+            ChunkNoiseFunctionComponent::sample_volume_from_stack(input, buffer, volume);
+            return;
         }
-    }
+        let samples = Self::sample_volume_of(plan);
+        let mut corners = DensityBuffer::acquire(&samples);
+        ChunkNoiseFunctionComponent::sample_volume_from_stack(input, &mut corners, &samples);
 
-    fn fill_cell(
-        &self,
-        buffer: &mut [f32],
-        volume: &DensityVolume,
-        cell_volume: &DensityVolume,
-        cell: [usize; 3],
-        [v000, v100, v010, v110, v001, v101, v011, v111]: [f32; 8],
-    ) {
-        let cell_out_x = cell_volume.block_x(cell[0]) - volume.min_block_x;
-        let cell_out_y = cell_volume.block_y(cell[1]) - volume.min_block_y;
-        let cell_out_z = cell_volume.block_z(cell[2]) - volume.min_block_z;
-        let x0 = 0.max(-cell_out_x);
-        let y0 = 0.max(-cell_out_y);
-        let z0 = 0.max(-cell_out_z);
-        let x1 = self.cell_size_xz.min(volume.size_x as i32 - cell_out_x) - 1;
-        let y1 = self.cell_size_y.min(volume.size_y as i32 - cell_out_y) - 1;
-        let z1 = self.cell_size_xz.min(volume.size_z as i32 - cell_out_z) - 1;
-
-        for z in z0..=z1 {
-            let alpha_z = z as f32 * self.cell_size_xz_inv;
-            let out_z = (cell_out_z + z) as usize;
-            let v00 = lerp(alpha_z, v000, v001);
-            let v01 = lerp(alpha_z, v010, v011);
-            let v10 = lerp(alpha_z, v100, v101);
-            let v11 = lerp(alpha_z, v110, v111);
-            for x in x0..=x1 {
-                let alpha_x = x as f32 * self.cell_size_xz_inv;
-                let out_x = (cell_out_x + x) as usize;
-                let v_0 = lerp(alpha_x, v00, v10);
-                let v_1 = lerp(alpha_x, v01, v11);
-                let value_step = (v_1 - v_0) * self.cell_size_y_inv;
-                let mut value = v_0 + value_step * y0 as f32;
-                let start = volume.index_unchecked(out_x, (cell_out_y + y0) as usize, out_z);
-                for slot in &mut buffer[start..start + (y1 - y0 + 1) as usize] {
-                    *slot = value;
-                    value += value_step;
+        let height = samples.size_y;
+        let column = |x: usize, z: usize| &corners[samples.index_unchecked(x, 0, z)..][..height];
+        let mut plane = DensityBuffer::with_len(height * samples.size_z);
+        let mut edge = DensityBuffer::with_len(height);
+        for output_x in 0..volume.size_x {
+            let (cell, in_cell) = x.cell(output_x);
+            let alpha = in_cell as f32 / x.cell_size as f32;
+            for (sample_z, output) in plane.chunks_exact_mut(height).enumerate() {
+                let next = x.next_sample(cell);
+                interpolate_all(
+                    output,
+                    alpha,
+                    column(cell, sample_z),
+                    column(next, sample_z),
+                );
+            }
+            for output_z in 0..volume.size_z {
+                let (cell, in_cell) = z.cell(output_z);
+                let first = &plane[cell * height..][..height];
+                let second = &plane[z.next_sample(cell) * height..][..height];
+                if y.exactly_aligned && !z.exactly_aligned {
+                    // Vanilla has a faster way here, which rounds differently again.
+                    let cell_size_inv = 1.0 / z.cell_size as f32;
+                    for ((output, first), second) in edge.iter_mut().zip(first).zip(second) {
+                        *output = first + (second - first) * cell_size_inv * in_cell as f32;
+                    }
+                } else {
+                    let alpha = in_cell as f32 / z.cell_size as f32;
+                    interpolate_all(&mut edge, alpha, first, second);
                 }
+                let start = volume.index_unchecked(output_x, 0, output_z);
+                y.fill_column(&edge, &mut buffer[start..start + volume.size_y]);
             }
         }
     }
@@ -326,23 +381,17 @@ impl MutableChunkNoiseFunctionComponentImpl for Interpolated {
             &mut corners,
             &cell_volume,
         );
-        let corner = |x: usize, y: usize, z: usize| corners[cell_volume.index_unchecked(x, y, z)];
-        let delta_x = x_in_cell as f32 / self.cell_size_xz as f32;
-        let delta_y = y_in_cell as f32 / self.cell_size_y as f32;
-        let delta_z = z_in_cell as f32 / self.cell_size_xz as f32;
-        lerp(
-            delta_z,
-            lerp(
-                delta_y,
-                lerp(delta_x, corner(0, 0, 0), corner(1, 0, 0)),
-                lerp(delta_x, corner(0, 1, 0), corner(1, 1, 0)),
-            ),
-            lerp(
-                delta_y,
-                lerp(delta_x, corner(0, 0, 1), corner(1, 0, 1)),
-                lerp(delta_x, corner(0, 1, 1), corner(1, 1, 1)),
-            ),
-        )
+        let alpha = |in_cell: i32, cell_size: i32| in_cell as f32 / cell_size as f32;
+        let edge = |y: usize, z: usize| {
+            interpolate(
+                alpha(x_in_cell, self.cell_size_xz),
+                corners[cell_volume.index_unchecked(0, y, z)],
+                corners[cell_volume.index_unchecked(1, y, z)],
+            )
+        };
+        let [bottom, top] = [0, 1]
+            .map(|y| interpolate(alpha(z_in_cell, self.cell_size_xz), edge(y, 0), edge(y, 1)));
+        interpolate(alpha(y_in_cell, self.cell_size_y), bottom, top)
     }
 
     fn sample_volume(
@@ -351,38 +400,21 @@ impl MutableChunkNoiseFunctionComponentImpl for Interpolated {
         buffer: &mut [f32],
         volume: &DensityVolume,
     ) {
-        if self.is_cell_aligned(volume) {
-            ChunkNoiseFunctionComponent::sample_volume_from_stack(
-                &mut component_stack[..=self.input_index],
-                buffer,
-                volume,
-            );
-        } else if volume.is_block_step() {
-            self.sample_with_block_step(component_stack, buffer, volume);
-        } else {
-            let block_volume = DensityVolume::with_block_step(
-                volume.size_x * volume.step_block_x as usize,
-                volume.size_y * volume.step_block_y as usize,
-                volume.size_z * volume.step_block_z as usize,
-                volume.min_block_x,
-                volume.min_block_y,
-                volume.min_block_z,
-            );
-            let mut blocks = DensityBuffer::acquire(&block_volume);
-            self.sample_with_block_step(component_stack, &mut blocks, &block_volume);
-            for z in 0..volume.size_z {
-                for x in 0..volume.size_x {
-                    for y in 0..volume.size_y {
-                        buffer[volume.index_unchecked(x, y, z)] = blocks[block_volume
-                            .index_unchecked(
-                                x * volume.step_block_x as usize,
-                                y * volume.step_block_y as usize,
-                                z * volume.step_block_z as usize,
-                            )];
-                    }
-                }
-            }
+        if let Some(plan) = self.plan(volume) {
+            self.sample_and_upscale(component_stack, buffer, volume, &plan);
+            return;
         }
+        let block_volume = Self::block_volume(volume);
+        let Some(plan) = self.plan(&block_volume) else {
+            return;
+        };
+        let mut blocks = DensityBuffer::acquire(&block_volume);
+        self.sample_and_upscale(component_stack, &mut blocks, &block_volume, &plan);
+        volume.fill_with(buffer, |pos| {
+            block_volume
+                .index_of_block(pos.x, pos.y, pos.z)
+                .map_or(0.0, |index| blocks[index])
+        });
     }
 }
 

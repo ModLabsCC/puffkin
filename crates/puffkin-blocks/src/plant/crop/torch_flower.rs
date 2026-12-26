@@ -35,12 +35,7 @@ impl BlockBehaviour for TorchFlowerBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        <Self as CropBlockBase>::get_state_for_neighbor_update(
-            self,
-            args.world,
-            args.position,
-            args.state_id,
-        )
+        <Self as CropBlockBase>::get_state_for_neighbor_update(self, &args)
     }
 
     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {

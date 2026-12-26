@@ -95,7 +95,7 @@ impl BlockBehaviour for BannerBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let direction = support_direction(args.block, args.state_id);
-        if args.direction == direction && !supported(args.world, args.position, direction) {
+        if args.direction == direction && !supported(args.level, args.position, direction) {
             return Block::AIR.default_state.id;
         }
         args.state_id

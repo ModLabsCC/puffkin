@@ -2,17 +2,19 @@ use puffkin_data::{
     Block,
     block_properties::{HorizontalFacing, OakFenceLikeProperties, WhiteWoolStairsLikeProperties},
 };
-use puffkin_util::{BlockDirection, math::block_box::BlockBox, random::RandomGenerator};
+use puffkin_util::{
+    BlockDirection,
+    math::{block_box::BlockBox, vector3::Vector3},
+    random::RandomGenerator,
+};
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector, WorldPortalExt,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
+    template::BlockPlacer,
 };
 
 /// Large interior room with nether wart crops (13 × 14 × 13).
@@ -58,13 +60,12 @@ impl StructurePieceBase for CorridorNetherWartsRoomPiece {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
@@ -85,47 +86,47 @@ impl StructurePieceBase for CorridorNetherWartsRoomPiece {
         let f_ns_east = fence(false, true, true, true);
 
         // Shell (identical to CorridorExit outer shape)
-        p.fill_with_outline(chunk, &bb, false, 0, 3, 0, 12, 4, 12, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 5, 0, 12, 13, 12, air, air);
-        p.fill_with_outline(chunk, &bb, false, 0, 5, 0, 1, 12, 12, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 11, 5, 0, 12, 12, 12, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 5, 11, 4, 12, 12, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 8, 5, 11, 10, 12, 12, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 5, 9, 11, 7, 12, 12, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 5, 0, 4, 12, 1, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 8, 5, 0, 10, 12, 1, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 5, 9, 0, 7, 12, 1, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 11, 2, 10, 12, 10, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 3, 0, 12, 4, 12, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 5, 0, 12, 13, 12, air, air);
+        p.fill_with_outline(level, &bb, false, 0, 5, 0, 1, 12, 12, nb, nb);
+        p.fill_with_outline(level, &bb, false, 11, 5, 0, 12, 12, 12, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 5, 11, 4, 12, 12, nb, nb);
+        p.fill_with_outline(level, &bb, false, 8, 5, 11, 10, 12, 12, nb, nb);
+        p.fill_with_outline(level, &bb, false, 5, 9, 11, 7, 12, 12, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 5, 0, 4, 12, 1, nb, nb);
+        p.fill_with_outline(level, &bb, false, 8, 5, 0, 10, 12, 1, nb, nb);
+        p.fill_with_outline(level, &bb, false, 5, 9, 0, 7, 12, 1, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 11, 2, 10, 12, 10, nb, nb);
 
         // Battlements
         let mut i = 1i32;
         while i <= 11 {
-            p.fill_with_outline(chunk, &bb, false, i, 10, 0, i, 11, 0, f_ew, f_ew);
-            p.fill_with_outline(chunk, &bb, false, i, 10, 12, i, 11, 12, f_ew, f_ew);
-            p.fill_with_outline(chunk, &bb, false, 0, 10, i, 0, 11, i, f_ns, f_ns);
-            p.fill_with_outline(chunk, &bb, false, 12, 10, i, 12, 11, i, f_ns, f_ns);
-            p.add_block(chunk, nb, i, 13, 0, &bb);
-            p.add_block(chunk, nb, i, 13, 12, &bb);
-            p.add_block(chunk, nb, 0, 13, i, &bb);
-            p.add_block(chunk, nb, 12, 13, i, &bb);
+            p.fill_with_outline(level, &bb, false, i, 10, 0, i, 11, 0, f_ew, f_ew);
+            p.fill_with_outline(level, &bb, false, i, 10, 12, i, 11, 12, f_ew, f_ew);
+            p.fill_with_outline(level, &bb, false, 0, 10, i, 0, 11, i, f_ns, f_ns);
+            p.fill_with_outline(level, &bb, false, 12, 10, i, 12, 11, i, f_ns, f_ns);
+            p.add_block(level, nb, i, 13, 0, &bb);
+            p.add_block(level, nb, i, 13, 12, &bb);
+            p.add_block(level, nb, 0, 13, i, &bb);
+            p.add_block(level, nb, 12, 13, i, &bb);
             if i != 11 {
-                p.add_block(chunk, f_ew, i + 1, 13, 0, &bb);
-                p.add_block(chunk, f_ew, i + 1, 13, 12, &bb);
-                p.add_block(chunk, f_ns, 0, 13, i + 1, &bb);
-                p.add_block(chunk, f_ns, 12, 13, i + 1, &bb);
+                p.add_block(level, f_ew, i + 1, 13, 0, &bb);
+                p.add_block(level, f_ew, i + 1, 13, 12, &bb);
+                p.add_block(level, f_ns, 0, 13, i + 1, &bb);
+                p.add_block(level, f_ns, 12, 13, i + 1, &bb);
             }
             i += 2;
         }
-        p.add_block(chunk, fence(false, true, true, false), 0, 13, 0, &bb);
-        p.add_block(chunk, fence(false, true, false, true), 0, 13, 12, &bb);
-        p.add_block(chunk, fence(true, false, false, true), 12, 13, 12, &bb);
-        p.add_block(chunk, fence(true, false, true, false), 12, 13, 0, &bb);
+        p.add_block(level, fence(false, true, true, false), 0, 13, 0, &bb);
+        p.add_block(level, fence(false, true, false, true), 0, 13, 12, &bb);
+        p.add_block(level, fence(true, false, false, true), 12, 13, 12, &bb);
+        p.add_block(level, fence(true, false, true, false), 12, 13, 0, &bb);
 
         // Interior buttress fences
         let mut i = 3i32;
         while i <= 9 {
-            p.fill_with_outline(chunk, &bb, false, 1, 7, i, 1, 8, i, f_ns_west, f_ns_west);
-            p.fill_with_outline(chunk, &bb, false, 11, 7, i, 11, 8, i, f_ns_east, f_ns_east);
+            p.fill_with_outline(level, &bb, false, 1, 7, i, 1, 8, i, f_ns_west, f_ns_west);
+            p.fill_with_outline(level, &bb, false, 11, 7, i, 11, 8, i, f_ns_east, f_ns_east);
             i += 2;
         }
 
@@ -146,53 +147,53 @@ impl StructurePieceBase for CorridorNetherWartsRoomPiece {
         for j in 0..=6i32 {
             let k = j + 4;
             for l in 5..=7i32 {
-                p.add_block(chunk, stair_n, l, 5 + j, k, &bb);
+                p.add_block(level, stair_n, l, 5 + j, k, &bb);
             }
             if (5..=8).contains(&k) {
-                p.fill_with_outline(chunk, &bb, false, 5, 5, k, 7, j + 4, k, nb, nb);
+                p.fill_with_outline(level, &bb, false, 5, 5, k, 7, j + 4, k, nb, nb);
             } else if (9..=10).contains(&k) {
-                p.fill_with_outline(chunk, &bb, false, 5, 8, k, 7, j + 4, k, nb, nb);
+                p.fill_with_outline(level, &bb, false, 5, 8, k, 7, j + 4, k, nb, nb);
             }
             if j >= 1 {
-                p.fill_with_outline(chunk, &bb, false, 5, 6 + j, k, 7, 9 + j, k, air, air);
+                p.fill_with_outline(level, &bb, false, 5, 6 + j, k, 7, 9 + j, k, air, air);
             }
         }
         for l in 5..=7i32 {
-            p.add_block(chunk, stair_n, l, 12, 11, &bb);
+            p.add_block(level, stair_n, l, 12, 11, &bb);
         }
 
         // Stair balcony fences
-        p.fill_with_outline(chunk, &bb, false, 5, 6, 7, 5, 7, 7, f_ns_east, f_ns_east);
-        p.fill_with_outline(chunk, &bb, false, 7, 6, 7, 7, 7, 7, f_ns_west, f_ns_west);
+        p.fill_with_outline(level, &bb, false, 5, 6, 7, 5, 7, 7, f_ns_east, f_ns_east);
+        p.fill_with_outline(level, &bb, false, 7, 6, 7, 7, 7, 7, f_ns_west, f_ns_west);
 
         // Clear the arch above the top stair exit
-        p.fill_with_outline(chunk, &bb, false, 5, 13, 12, 7, 13, 12, air, air);
+        p.fill_with_outline(level, &bb, false, 5, 13, 12, 7, 13, 12, air, air);
 
         // Wart beds (raised platforms of soul sand with nether wart on top)
-        p.fill_with_outline(chunk, &bb, false, 2, 5, 2, 3, 5, 3, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 5, 9, 3, 5, 10, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 5, 4, 2, 5, 8, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 9, 5, 2, 10, 5, 3, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 9, 5, 9, 10, 5, 10, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 10, 5, 4, 10, 5, 8, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 5, 2, 3, 5, 3, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 5, 9, 3, 5, 10, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 5, 4, 2, 5, 8, nb, nb);
+        p.fill_with_outline(level, &bb, false, 9, 5, 2, 10, 5, 3, nb, nb);
+        p.fill_with_outline(level, &bb, false, 9, 5, 9, 10, 5, 10, nb, nb);
+        p.fill_with_outline(level, &bb, false, 10, 5, 4, 10, 5, 8, nb, nb);
 
         // Stair edgings for the wart beds
-        p.add_block(chunk, stair_w, 4, 5, 2, &bb);
-        p.add_block(chunk, stair_w, 4, 5, 3, &bb);
-        p.add_block(chunk, stair_w, 4, 5, 9, &bb);
-        p.add_block(chunk, stair_w, 4, 5, 10, &bb);
-        p.add_block(chunk, stair_e, 8, 5, 2, &bb);
-        p.add_block(chunk, stair_e, 8, 5, 3, &bb);
-        p.add_block(chunk, stair_e, 8, 5, 9, &bb);
-        p.add_block(chunk, stair_e, 8, 5, 10, &bb);
+        p.add_block(level, stair_w, 4, 5, 2, &bb);
+        p.add_block(level, stair_w, 4, 5, 3, &bb);
+        p.add_block(level, stair_w, 4, 5, 9, &bb);
+        p.add_block(level, stair_w, 4, 5, 10, &bb);
+        p.add_block(level, stair_e, 8, 5, 2, &bb);
+        p.add_block(level, stair_e, 8, 5, 3, &bb);
+        p.add_block(level, stair_e, 8, 5, 9, &bb);
+        p.add_block(level, stair_e, 8, 5, 10, &bb);
 
         let soul_sand = Block::SOUL_SAND.default_state;
         let nether_wart = Block::NETHER_WART.default_state;
 
-        p.fill_with_outline(chunk, &bb, false, 3, 4, 4, 4, 4, 8, soul_sand, soul_sand);
-        p.fill_with_outline(chunk, &bb, false, 8, 4, 4, 9, 4, 8, soul_sand, soul_sand);
+        p.fill_with_outline(level, &bb, false, 3, 4, 4, 4, 4, 8, soul_sand, soul_sand);
+        p.fill_with_outline(level, &bb, false, 8, 4, 4, 9, 4, 8, soul_sand, soul_sand);
         p.fill_with_outline(
-            chunk,
+            level,
             &bb,
             false,
             3,
@@ -205,7 +206,7 @@ impl StructurePieceBase for CorridorNetherWartsRoomPiece {
             nether_wart,
         );
         p.fill_with_outline(
-            chunk,
+            level,
             &bb,
             false,
             8,
@@ -219,23 +220,23 @@ impl StructurePieceBase for CorridorNetherWartsRoomPiece {
         );
 
         // Bridge support legs
-        p.fill_with_outline(chunk, &bb, false, 4, 2, 0, 8, 2, 12, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 4, 12, 2, 8, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 4, 0, 0, 8, 1, 3, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 4, 0, 9, 8, 1, 12, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 0, 4, 3, 1, 8, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 9, 0, 4, 12, 1, 8, nb, nb);
+        p.fill_with_outline(level, &bb, false, 4, 2, 0, 8, 2, 12, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 4, 12, 2, 8, nb, nb);
+        p.fill_with_outline(level, &bb, false, 4, 0, 0, 8, 1, 3, nb, nb);
+        p.fill_with_outline(level, &bb, false, 4, 0, 9, 8, 1, 12, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 0, 4, 3, 1, 8, nb, nb);
+        p.fill_with_outline(level, &bb, false, 9, 0, 4, 12, 1, 8, nb, nb);
 
         for l in 4..=8i32 {
             for m in 0..=2i32 {
-                p.fill_downwards(chunk, nb, l, -1, m, &bb);
-                p.fill_downwards(chunk, nb, l, -1, 12 - m, &bb);
+                p.fill_downwards(level, nb, l, -1, m, &bb);
+                p.fill_downwards(level, nb, l, -1, 12 - m, &bb);
             }
         }
         for l in 0..=2i32 {
             for m in 4..=8i32 {
-                p.fill_downwards(chunk, nb, l, -1, m, &bb);
-                p.fill_downwards(chunk, nb, 12 - l, -1, m, &bb);
+                p.fill_downwards(level, nb, l, -1, m, &bb);
+                p.fill_downwards(level, nb, 12 - l, -1, m, &bb);
             }
         }
     }

@@ -29,9 +29,6 @@ impl RandomBooleanFeature {
         } else {
             &self.feature_false
         };
-        let Some(feature) = feature.get() else {
-            return false;
-        };
         feature.generate(
             chunk,
             block_registry,

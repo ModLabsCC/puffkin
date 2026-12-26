@@ -56,10 +56,18 @@ impl BlockBehaviour for ObserverBlock {
         if props.facing.to_block_direction() == args.direction
             && !props.powered
             && !args
-                .world
+                .level
                 .is_block_tick_scheduled(args.position, &Block::OBSERVER)
         {
-            Self::schedule_tick(args.world, args.position, args.neighbor_position);
+            match args.world {
+                Some(world) => Self::schedule_tick(world, args.position, args.neighbor_position),
+                None => args.level.schedule_block_tick(
+                    args.block,
+                    *args.position,
+                    2,
+                    TickPriority::Normal,
+                ),
+            }
         }
 
         args.state_id

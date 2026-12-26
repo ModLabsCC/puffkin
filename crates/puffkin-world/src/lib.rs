@@ -258,10 +258,11 @@ pub fn bench_create_and_populate_noise_with_surface(random_config: &GlobalRandom
         &generator.random_config.ore_random_deriver,
         &mut surface_height_estimate_sampler,
     );
-    chunk.build_surface(
+    chunk.build_terrain(
         generator,
-        &surface_biomes,
+        Some(&surface_biomes),
         &mut surface_height_estimate_sampler,
+        crate::generation::surface::chunk_terrain_builder::TerrainPass::Surface,
     );
 }
 

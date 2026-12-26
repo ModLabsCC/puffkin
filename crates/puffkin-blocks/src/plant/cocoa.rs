@@ -83,7 +83,7 @@ impl BlockBehaviour for CocoaBlock {
     ) -> BlockStateId {
         let props = CocoaProperties::from_state_id(args.state_id);
         if args.direction == props.facing.to_block_direction()
-            && !Self::can_survive(args.world, args.position, props.facing)
+            && !Self::can_survive(args.level, args.position, props.facing)
         {
             return Block::AIR.default_state.id;
         }

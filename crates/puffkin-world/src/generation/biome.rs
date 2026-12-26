@@ -82,10 +82,12 @@ pub fn get_biome_blend(
     y: i32,
     z: i32,
 ) -> Vector3<i32> {
+    let bottom_y = bottom_y as i32;
+    // Vanilla's `ChunkAccess.getBiome` only knows heights inside of the world.
+    let y = y.clamp(bottom_y, bottom_y + height as i32 - 1);
     let mut biome_pos = get_biome_blend_unclamped(seed, x, y, z);
 
     // Java's `getBiomeForNoiseGen`
-    let bottom_y = bottom_y as i32;
     let biome_bottom = biome_coords::from_block(bottom_y);
     let biome_top = biome_bottom + biome_coords::from_block(height as i32) - 1;
     biome_pos.y = biome_pos.y.clamp(biome_bottom, biome_top);

@@ -6,25 +6,20 @@ use puffkin_data::{
 };
 use puffkin_util::{
     BlockDirection,
-    math::block_box::BlockBox,
+    math::{block_box::BlockBox, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            stronghold::{
-                EntranceType, PendingChild, StoneBrickRandomizer, StrongholdPiece,
-                StrongholdPieceType,
-            },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        stronghold::{
+            EntranceType, PendingChild, StoneBrickRandomizer, StrongholdPiece, StrongholdPieceType,
         },
     },
+    template::BlockPlacer,
 };
-
-use crate::world::WorldPortalExt;
 
 pub struct FiveWayCrossingPiece {
     pub piece: StrongholdPiece,
@@ -105,19 +100,18 @@ impl StructurePieceBase for FiveWayCrossingPiece {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let randomizer = StoneBrickRandomizer;
         let box_limit = *chunk_box;
         let p = &self.piece;
         let inner = &p.piece;
-        let air = Block::AIR.default_state;
+        let air = Block::CAVE_AIR.default_state;
 
         inner.fill_outline_random(
             0,
@@ -127,28 +121,28 @@ impl StructurePieceBase for FiveWayCrossingPiece {
             8,
             10,
             &randomizer,
-            chunk,
+            level,
             true,
             random,
             &box_limit,
         );
 
-        p.generate_entrance(chunk, &box_limit, self.piece.entry_door, 4, 3, 0);
+        p.generate_entrance(level, &box_limit, self.piece.entry_door, 4, 3, 0);
 
         if self.lower_left_exists {
-            inner.fill_with_outline(chunk, &box_limit, false, 0, 3, 1, 0, 5, 3, air, air);
+            inner.fill_with_outline(level, &box_limit, false, 0, 3, 1, 0, 5, 3, air, air);
         }
         if self.lower_right_exists {
-            inner.fill_with_outline(chunk, &box_limit, false, 9, 3, 1, 9, 5, 3, air, air);
+            inner.fill_with_outline(level, &box_limit, false, 9, 3, 1, 9, 5, 3, air, air);
         }
         if self.upper_left_exists {
-            inner.fill_with_outline(chunk, &box_limit, false, 0, 5, 7, 0, 7, 9, air, air);
+            inner.fill_with_outline(level, &box_limit, false, 0, 5, 7, 0, 7, 9, air, air);
         }
         if self.upper_right_exists {
-            inner.fill_with_outline(chunk, &box_limit, false, 9, 5, 7, 9, 7, 9, air, air);
+            inner.fill_with_outline(level, &box_limit, false, 9, 5, 7, 9, 7, 9, air, air);
         }
 
-        inner.fill_with_outline(chunk, &box_limit, false, 5, 1, 10, 7, 3, 10, air, air);
+        inner.fill_with_outline(level, &box_limit, false, 5, 1, 10, 7, 3, 10, air, air);
 
         inner.fill_outline_random(
             1,
@@ -158,7 +152,7 @@ impl StructurePieceBase for FiveWayCrossingPiece {
             2,
             6,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -171,7 +165,7 @@ impl StructurePieceBase for FiveWayCrossingPiece {
             4,
             9,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -184,7 +178,7 @@ impl StructurePieceBase for FiveWayCrossingPiece {
             4,
             9,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -197,7 +191,7 @@ impl StructurePieceBase for FiveWayCrossingPiece {
             4,
             9,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -210,7 +204,7 @@ impl StructurePieceBase for FiveWayCrossingPiece {
             3,
             6,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
@@ -218,8 +212,8 @@ impl StructurePieceBase for FiveWayCrossingPiece {
 
         let slab = Block::SMOOTH_STONE_SLAB.default_state;
 
-        inner.fill_with_outline(chunk, &box_limit, false, 1, 3, 4, 3, 3, 4, slab, slab);
-        inner.fill_with_outline(chunk, &box_limit, false, 1, 4, 6, 3, 4, 6, slab, slab);
+        inner.fill_with_outline(level, &box_limit, false, 1, 3, 4, 3, 3, 4, slab, slab);
+        inner.fill_with_outline(level, &box_limit, false, 1, 4, 6, 3, 4, 6, slab, slab);
 
         inner.fill_outline_random(
             5,
@@ -229,22 +223,22 @@ impl StructurePieceBase for FiveWayCrossingPiece {
             1,
             8,
             &randomizer,
-            chunk,
+            level,
             false,
             random,
             &box_limit,
         );
-        inner.fill_with_outline(chunk, &box_limit, false, 5, 1, 9, 7, 1, 9, slab, slab);
-        inner.fill_with_outline(chunk, &box_limit, false, 5, 2, 7, 7, 2, 7, slab, slab);
+        inner.fill_with_outline(level, &box_limit, false, 5, 1, 9, 7, 1, 9, slab, slab);
+        inner.fill_with_outline(level, &box_limit, false, 5, 2, 7, 7, 2, 7, slab, slab);
 
-        inner.fill_with_outline(chunk, &box_limit, false, 4, 5, 7, 4, 5, 9, slab, slab);
-        inner.fill_with_outline(chunk, &box_limit, false, 8, 5, 7, 8, 5, 9, slab, slab);
+        inner.fill_with_outline(level, &box_limit, false, 4, 5, 7, 4, 5, 9, slab, slab);
+        inner.fill_with_outline(level, &box_limit, false, 8, 5, 7, 8, 5, 9, slab, slab);
 
         let mut props = WhiteWoolSlabLikeProperties::default(&Block::SMOOTH_STONE_SLAB);
         props.r#type = SlabType::Double;
         let double_slab = BlockState::from_id(props.to_state_id(&Block::SMOOTH_STONE_SLAB));
         inner.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             5,
@@ -260,6 +254,6 @@ impl StructurePieceBase for FiveWayCrossingPiece {
         let mut torch_props = WallTorchLikeProperties::default(&Block::WALL_TORCH);
         torch_props.facing = HorizontalFacing::South;
         let torch = BlockState::from_id(torch_props.to_state_id(&Block::WALL_TORCH));
-        inner.add_block(chunk, torch, 6, 5, 6, &box_limit);
+        inner.add_block(level, torch, 6, 5, 6, &box_limit);
     }
 }

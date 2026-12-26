@@ -328,6 +328,16 @@ impl Placer {
 
             let fallback_pool_name = pool_alias_lookup.lookup(&target_pool.fallback, random);
             let fallback_pool = TemplatePool::discover(fallback_pool_name);
+            if fallback_pool
+                .as_ref()
+                .is_some_and(|pool| pool.elements().is_empty() && pool.id != "minecraft:empty")
+            {
+                tracing::warn!(
+                    "Empty or non-existent fallback pool: {}",
+                    fallback_pool_name
+                );
+                continue;
+            }
 
             let attach_inside_source = source_bb.contains(
                 target_jigsaw_pos.0.x,
@@ -826,7 +836,7 @@ pub const fn rotate_direction(
 }
 
 fn can_attach(source: &JigsawBlock, target: &JigsawBlock) -> bool {
-    if source.target != target.name {
+    if !target.name.is_empty() && source.target != target.name {
         return false;
     }
     if source.facing.opposite() != target.facing {

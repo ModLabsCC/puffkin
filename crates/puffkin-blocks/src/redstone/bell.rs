@@ -215,7 +215,7 @@ impl BlockBehaviour for BellBlock {
         let mut props = BellLikeProperties::from_state_id(args.state_id);
         let connected_dir = self.get_direction(args.state_id, args.block).opposite();
         if connected_dir == args.direction
-            && !self.can_survive_dir(args.world, args.position, connected_dir)
+            && !self.can_survive_dir(args.level, args.position, connected_dir)
             && props.attachment != BellAttachment::DoubleWall
         {
             return Block::AIR.default_state.id;

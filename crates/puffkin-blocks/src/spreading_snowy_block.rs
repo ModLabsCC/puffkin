@@ -37,7 +37,7 @@ impl SnowyBlock {
     #[must_use]
     pub fn get_state_for_neighbor_update(args: &GetStateForNeighborUpdateArgs<'_>) -> BlockStateId {
         if args.direction == BlockDirection::Up {
-            let block_above = args.world.get_block(args.neighbor_position);
+            let block_above = args.level.get_block(args.neighbor_position);
             let mut props = GrassBlockLikeProperties::from_state_id(args.state_id);
             let should_be_snowy = block_above.has_tag(&tag::Block::MINECRAFT_SNOW);
             if props.snowy == should_be_snowy {

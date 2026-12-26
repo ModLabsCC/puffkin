@@ -280,7 +280,10 @@ impl BlockBehaviour for SignBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if support_direction(args.block, args.state_id) == Some(args.direction)
-            && !still_supported(args.world, args.position, args.direction)
+            && !args.world.map_or_else(
+                || supported(args.level, args.position, args.direction),
+                |world| still_supported(world, args.position, args.direction),
+            )
         {
             return BlockStateId::AIR;
         }

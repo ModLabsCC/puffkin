@@ -250,6 +250,16 @@ pub trait RandomImpl {
         }
         min + self.next_bounded_i32(max - min)
     }
+
+    /// Vanilla `Util.shuffle`.
+    fn shuffle<T>(&mut self, items: &mut [T])
+    where
+        Self: Sized,
+    {
+        for i in (2..=items.len()).rev() {
+            items.swap(i - 1, self.next_bounded_i32(i as i32) as usize);
+        }
+    }
 }
 
 impl RandomGenerator {

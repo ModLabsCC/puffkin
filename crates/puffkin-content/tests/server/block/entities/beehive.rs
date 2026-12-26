@@ -343,9 +343,11 @@ async fn loot_components_require_silk_touch_and_pick_strips_bees_tag()
 
 #[tokio::test]
 async fn generated_nest_preserves_initial_bee_timers() -> Result<(), Box<dyn std::error::Error>> {
-    use puffkin_core::world::generation_cache::WorldGenerationCache;
+    use puffkin_core::world::{WorldPortal, generation_cache::WorldGenerationCache};
     use puffkin_util::random::{RandomGenerator, legacy_rand::LegacyRand};
-    use puffkin_world::generation::feature::features::tree::decorator::beehive::BeehiveTreeDecorator;
+    use puffkin_world::generation::feature::features::tree::decorator::{
+        DecoratorContext, beehive::BeehiveTreeDecorator,
+    };
 
     let folder = tempfile::tempdir()?;
     let world = crate::test_support::world(&folder);
@@ -355,14 +357,13 @@ async fn generated_nest_preserves_initial_bee_timers() -> Result<(), Box<dyn std
         puffkin_world::chunk::ChunkData::empty_sync(0, 0),
     );
     let mut cache = WorldGenerationCache::new(world.clone(), &log);
-    let mut decorations = Vec::new();
-    BeehiveTreeDecorator { probability: 1.0 }.generate(
-        &mut cache,
-        &mut RandomGenerator::Legacy(LegacyRand::from_seed(42)),
-        &[log, log.up()],
-        &[log.up().up()],
-        &mut decorations,
-    );
+    let portal = WorldPortal(world.clone());
+    let mut random = RandomGenerator::Legacy(LegacyRand::from_seed(42));
+    let logs = [log, log.up()];
+    let leaves = [log.up().up()];
+    let mut context = DecoratorContext::new(&mut cache, &portal, &mut random, &logs, &leaves, &[]);
+    BeehiveTreeDecorator { probability: 1.0 }.place(&mut context);
+    let decorations = context.decorations;
     cache.apply();
     let pos = decorations.first().ok_or("missing generated nest")?;
     let nest = world.get_block_entity(pos).ok_or("missing hive entity")?;
@@ -413,7 +414,8 @@ async fn fire_neighbor_releases_occupants_immediately() -> Result<(), Box<dyn st
     hive.write_nbt(&mut saved);
     let neighbor = pos.north();
     BeehiveBlock.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
-        world: &world,
+        level: &*world,
+        world: Some(&world),
         block: &Block::BEEHIVE,
         state_id: state,
         position: &pos,

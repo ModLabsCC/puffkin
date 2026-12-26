@@ -92,7 +92,7 @@ impl BlockBehaviour for FungusBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        let block_below = args.world.get_block(&args.position.down());
+        let block_below = args.level.get_block(&args.position.down());
         let can_survive = if args.block == &Block::WARPED_FUNGUS {
             block_below.has_tag(&tag::Block::MINECRAFT_SUPPORTS_WARPED_FUNGUS)
         } else {

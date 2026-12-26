@@ -14,30 +14,28 @@ use puffkin_util::{
 };
 use serde::Deserialize;
 
-use crate::{
-    ProtoChunk,
-    generation::{
-        section_coords,
-        structure::{
-            piece::StructurePieceType,
-            structures::{
-                BlockRandomizer, StructureGenerator, StructureGeneratorContext, StructurePiece,
-                StructurePieceBase, StructurePiecesCollector, StructurePosition,
-                stronghold::{
-                    chest_corridor::ChestCorridorPiece,
-                    corridor::{CorridorPiece, SmallCorridorPiece},
-                    five_way_crossing::FiveWayCrossingPiece,
-                    left_turn::LeftTurnPiece,
-                    library::LibraryPiece,
-                    portal_room::PortalRoomPiece,
-                    prison_hall::PrisonHallPiece,
-                    right_turn::RightTurnPiece,
-                    spiral_staircase::SpiralStaircasePiece,
-                    square_room::SquareRoomPiece,
-                    stairs::StairsPiece,
-                },
+use crate::generation::{
+    section_coords,
+    structure::{
+        piece::StructurePieceType,
+        structures::{
+            BlockRandomizer, StructureGenerator, StructureGeneratorContext, StructurePiece,
+            StructurePieceBase, StructurePiecesCollector, StructurePosition,
+            stronghold::{
+                chest_corridor::ChestCorridorPiece,
+                corridor::{CorridorPiece, SmallCorridorPiece},
+                five_way_crossing::FiveWayCrossingPiece,
+                left_turn::LeftTurnPiece,
+                library::LibraryPiece,
+                portal_room::PortalRoomPiece,
+                prison_hall::PrisonHallPiece,
+                right_turn::RightTurnPiece,
+                spiral_staircase::SpiralStaircasePiece,
+                square_room::SquareRoomPiece,
+                stairs::StairsPiece,
             },
         },
+        template::BlockPlacer,
     },
 };
 
@@ -151,7 +149,7 @@ struct StoneBrickRandomizer;
 impl BlockRandomizer for StoneBrickRandomizer {
     fn get_block(&self, rng: &mut RandomGenerator, is_border: bool) -> &BlockState {
         if !is_border {
-            return Block::AIR.default_state;
+            return Block::CAVE_AIR.default_state;
         }
 
         let roll = rng.next_f32();
@@ -159,6 +157,8 @@ impl BlockRandomizer for StoneBrickRandomizer {
             Block::CRACKED_STONE_BRICKS.default_state
         } else if roll < 0.5 {
             Block::MOSSY_STONE_BRICKS.default_state
+        } else if roll < 0.55 {
+            Block::INFESTED_STONE_BRICKS.default_state
         } else {
             Block::STONE_BRICKS.default_state
         }
@@ -267,7 +267,7 @@ impl StrongholdPiece {
     #[allow(clippy::too_many_lines)]
     fn generate_entrance(
         &self,
-        chunk: &mut ProtoChunk,
+        level: &mut dyn BlockPlacer,
         box_limit: &BlockBox,
         entrance_type: EntranceType,
         x: i32,
@@ -276,9 +276,9 @@ impl StrongholdPiece {
     ) {
         match entrance_type {
             EntranceType::Opening => {
-                let air = Block::AIR.default_state;
+                let air = Block::CAVE_AIR.default_state;
                 self.piece.fill_with_outline(
-                    chunk,
+                    level,
                     box_limit,
                     false,
                     x,
@@ -299,22 +299,22 @@ impl StrongholdPiece {
                 let door_upper = BlockState::from_id(door_upper.to_state_id(&Block::OAK_DOOR));
 
                 // Frame
-                self.piece.add_block(chunk, stone, x, y, z, box_limit);
-                self.piece.add_block(chunk, stone, x, y + 1, z, box_limit);
-                self.piece.add_block(chunk, stone, x, y + 2, z, box_limit);
+                self.piece.add_block(level, stone, x, y, z, box_limit);
+                self.piece.add_block(level, stone, x, y + 1, z, box_limit);
+                self.piece.add_block(level, stone, x, y + 2, z, box_limit);
                 self.piece
-                    .add_block(chunk, stone, x + 1, y + 2, z, box_limit);
+                    .add_block(level, stone, x + 1, y + 2, z, box_limit);
                 self.piece
-                    .add_block(chunk, stone, x + 2, y + 2, z, box_limit);
+                    .add_block(level, stone, x + 2, y + 2, z, box_limit);
                 self.piece
-                    .add_block(chunk, stone, x + 2, y + 1, z, box_limit);
-                self.piece.add_block(chunk, stone, x + 2, y, z, box_limit);
+                    .add_block(level, stone, x + 2, y + 1, z, box_limit);
+                self.piece.add_block(level, stone, x + 2, y, z, box_limit);
 
                 // Door
                 self.piece
-                    .add_block(chunk, door_lower, x + 1, y, z, box_limit);
+                    .add_block(level, door_lower, x + 1, y, z, box_limit);
                 self.piece
-                    .add_block(chunk, door_upper, x + 1, y + 1, z, box_limit);
+                    .add_block(level, door_upper, x + 1, y + 1, z, box_limit);
             }
             EntranceType::Grates => {
                 let air = Block::CAVE_AIR.default_state;
@@ -329,24 +329,24 @@ impl StrongholdPiece {
                 props.west = true;
                 let bar_ew = BlockState::from_id(props.to_state_id(&Block::IRON_BARS));
 
-                self.piece.add_block(chunk, air, x + 1, y, z, box_limit);
-                self.piece.add_block(chunk, air, x + 1, y + 1, z, box_limit);
+                self.piece.add_block(level, air, x + 1, y, z, box_limit);
+                self.piece.add_block(level, air, x + 1, y + 1, z, box_limit);
 
                 // Left side (West connection)
-                self.piece.add_block(chunk, bar_w, x, y, z, box_limit);
-                self.piece.add_block(chunk, bar_w, x, y + 1, z, box_limit);
+                self.piece.add_block(level, bar_w, x, y, z, box_limit);
+                self.piece.add_block(level, bar_w, x, y + 1, z, box_limit);
 
                 // // Top beam (Connected East-West)
-                self.piece.add_block(chunk, bar_ew, x, y + 2, z, box_limit);
+                self.piece.add_block(level, bar_ew, x, y + 2, z, box_limit);
                 self.piece
-                    .add_block(chunk, bar_ew, x + 1, y + 2, z, box_limit);
+                    .add_block(level, bar_ew, x + 1, y + 2, z, box_limit);
                 self.piece
-                    .add_block(chunk, bar_ew, x + 2, y + 2, z, box_limit);
+                    .add_block(level, bar_ew, x + 2, y + 2, z, box_limit);
 
                 // // Right side (East connection)
                 self.piece
-                    .add_block(chunk, bar_e, x + 2, y + 1, z, box_limit);
-                self.piece.add_block(chunk, bar_e, x + 2, y, z, box_limit);
+                    .add_block(level, bar_e, x + 2, y + 1, z, box_limit);
+                self.piece.add_block(level, bar_e, x + 2, y, z, box_limit);
             }
             EntranceType::IronDoor => {
                 let stone = Block::STONE_BRICKS.default_state;
@@ -362,7 +362,7 @@ impl StrongholdPiece {
 
                 // Frame
                 self.piece.fill_with_outline(
-                    chunk,
+                    level,
                     box_limit,
                     false,
                     x,
@@ -375,9 +375,9 @@ impl StrongholdPiece {
                     stone,
                 );
                 self.piece
-                    .add_block(chunk, stone, x + 1, y + 2, z, box_limit);
+                    .add_block(level, stone, x + 1, y + 2, z, box_limit);
                 self.piece.fill_with_outline(
-                    chunk,
+                    level,
                     box_limit,
                     false,
                     x + 2,
@@ -392,15 +392,15 @@ impl StrongholdPiece {
 
                 // Door
                 self.piece
-                    .add_block(chunk, door_lower, x + 1, y, z, box_limit);
+                    .add_block(level, door_lower, x + 1, y, z, box_limit);
                 self.piece
-                    .add_block(chunk, door_upper, x + 1, y + 1, z, box_limit);
+                    .add_block(level, door_upper, x + 1, y + 1, z, box_limit);
 
                 // Buttons
                 self.piece
-                    .add_block(chunk, button_n, x + 2, y + 1, z + 1, box_limit);
+                    .add_block(level, button_n, x + 2, y + 1, z + 1, box_limit);
                 self.piece
-                    .add_block(chunk, button_s, x + 2, y + 1, z - 1, box_limit);
+                    .add_block(level, button_s, x + 2, y + 1, z - 1, box_limit);
             }
         }
     }

@@ -76,7 +76,7 @@ fn cave_bands_change_with_height() {
         &generator.terrain_cache.secondary_noise,
         settings.sea_level,
     );
-    context.init_horizontal(X, Z);
+    context.init_horizontal(X, Z, (0, 0));
 
     for (noise, expected) in [
         (

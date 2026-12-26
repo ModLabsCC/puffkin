@@ -28,6 +28,7 @@ use super::{
     },
 };
 
+pub mod chunk_terrain_builder;
 pub mod rule;
 pub mod terrain;
 
@@ -58,7 +59,7 @@ pub struct MaterialRuleContext<'a> {
     pub stone_depth_above: i32,
     pub terrain_builder: &'a SurfaceTerrainBuilder,
     pub sea_level: i32,
-    steep_material_condition: Option<bool>,
+    surface_gradient: (i32, i32),
     /// Noise samplers built by [`test_noise_threshold`], keyed by noise parameter id.
     ///
     /// For generated constants, `DoublePerlinNoiseParameters::id` uniquely identifies
@@ -169,7 +170,7 @@ impl<'a> MaterialRuleContext<'a> {
             stone_depth_below: 0,
             stone_depth_above: 0,
             sea_level,
-            steep_material_condition: None,
+            surface_gradient: (0, 0),
             noise_threshold_samplers: Vec::new(),
             vein_context: None,
         }
@@ -234,10 +235,12 @@ impl<'a> MaterialRuleContext<'a> {
         (noise * 2.75 + 3.0 + rand_val * 0.25) as i32
     }
 
-    pub fn init_horizontal(&mut self, x: i32, z: i32) {
+    /// `surface_gradient` is how far the terrain rises along x and z.
+    pub fn init_horizontal(&mut self, x: i32, z: i32, surface_gradient: (i32, i32)) {
         self.unique_horizontal_pos_value += 1;
         self.block_pos_x = x;
         self.block_pos_z = z;
+        self.surface_gradient = surface_gradient;
         self.run_depth = self.sample_run_depth();
     }
 
@@ -293,10 +296,6 @@ impl<'a> MaterialRuleContext<'a> {
         }
         self.secondary_depth
     }
-
-    pub const fn set_steep_material_condition(&mut self, steep: bool) {
-        self.steep_material_condition = Some(steep);
-    }
 }
 
 pub fn test_condition(
@@ -327,9 +326,9 @@ pub fn test_condition(
             );
             temperature < 0.15f32
         }
-        MaterialCondition::Steep => context.steep_material_condition.unwrap_or_else(|| {
-            steep_material_condition(chunk, context.block_pos_x, context.block_pos_z)
-        }),
+        MaterialCondition::Steep => {
+            context.surface_gradient.0 <= -4 || context.surface_gradient.1 >= 4
+        }
         MaterialCondition::Not(not) => {
             test_not_material(not, chunk, context, surface_height_estimate_sampler)
         }
@@ -339,30 +338,6 @@ pub fn test_condition(
         }
         MaterialCondition::StoneDepth(stone_depth) => test_stone_depth(stone_depth, context),
     }
-}
-
-#[must_use]
-pub fn steep_material_condition(chunk: &ProtoChunk, block_x: i32, block_z: i32) -> bool {
-    let local_x = block_x & 15;
-    let local_z = block_z & 15;
-
-    let local_z_sub = 0.max(local_z - 1);
-    let local_z_add = 15.min(local_z + 1);
-
-    let sub_height = chunk.top_block_height_exclusive(local_x, local_z_sub);
-    let add_height = chunk.top_block_height_exclusive(local_x, local_z_add);
-
-    if add_height >= sub_height + 4 {
-        return true;
-    }
-
-    let local_x_sub = 0.max(local_x - 1);
-    let local_x_add = 15.min(local_x + 1);
-
-    let sub_height = chunk.top_block_height_exclusive(local_x_sub, local_z);
-    let add_height = chunk.top_block_height_exclusive(local_x_add, local_z);
-
-    sub_height >= add_height + 4
 }
 
 pub struct HoleMaterialCondition;
@@ -564,7 +539,13 @@ pub fn test_vertical_gradient(
     if block_y >= false_at {
         return false;
     }
-    let mapped = puffkin_util::math::map(block_y as f32, true_at as f32, false_at as f32, 1.0, 0.0);
+    let mapped = puffkin_util::math::map(
+        f64::from(block_y),
+        f64::from(true_at),
+        f64::from(false_at),
+        1.0,
+        0.0,
+    );
     if context.legacy_random_source {
         use puffkin_util::random::{RandomImpl, hash_block_pos, legacy_rand::LegacyRand};
         let name_hash = match condition.random_lo {
@@ -579,13 +560,13 @@ pub fn test_vertical_gradient(
         let derived_seed = derived.next_i64() as u64;
         let pos_seed = hash_block_pos(context.block_pos_x, block_y, context.block_pos_z) as u64;
         let mut block_rand = LegacyRand::from_seed(pos_seed ^ derived_seed);
-        block_rand.next_f32() < mapped
+        f64::from(block_rand.next_f32()) < mapped
     } else {
         let splitter = context
             .random_deriver
             .from_lo_and_hi(condition.random_lo, condition.random_hi)
             .next_splitter();
         let mut random = splitter.split_pos(context.block_pos_x, block_y, context.block_pos_z);
-        random.next_f32() < mapped
+        f64::from(random.next_f32()) < mapped
     }
 }

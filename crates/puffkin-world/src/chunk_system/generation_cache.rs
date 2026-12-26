@@ -93,8 +93,8 @@ impl SurfaceBiomePalette {
 }
 
 pub(crate) struct SurfaceBiomeNeighborhood {
-    center_x: i32,
-    center_z: i32,
+    pub(crate) center_x: i32,
+    pub(crate) center_z: i32,
     palettes: [Option<SurfaceBiomePalette>; 9],
     present_biomes: [u64; 4],
     single_biome: Option<u8>,
@@ -730,9 +730,11 @@ impl Cache {
                         .surface_biomes
                         .take()
                         .expect("surface stage requires a complete biome neighborhood");
-                    self.chunks[mid]
-                        .get_proto_chunk_mut()
-                        .step_to_surface(noise_gen, &surface_biomes);
+                    self.chunks[mid].get_proto_chunk_mut().step_to_surface(
+                        noise_gen,
+                        &surface_biomes,
+                        true,
+                    );
                 }
                 generator::WorldGenerator::Flat(flat_gen) => {
                     flat_gen.step_to_surface(self.chunks[mid].get_proto_chunk_mut());

@@ -62,7 +62,7 @@ impl FireBlock {
     }
 
     /// Vanilla `FireBlock.getStateWithAge`.
-    fn get_state_with_age(world: &World, pos: &BlockPos, age: u8) -> BlockStateId {
+    fn get_state_with_age(world: &dyn BlockAccessor, pos: &BlockPos, age: u8) -> BlockStateId {
         let state_id = fire::get_state(world, pos);
         if state_id.to_block() != &Block::FIRE {
             return state_id;
@@ -144,8 +144,8 @@ impl BlockBehaviour for FireBlock {
     ) -> BlockStateId {
         if self.can_place_at(CanPlaceAtArgs {
             server: None,
-            world: Some(args.world),
-            block_accessor: args.world,
+            world: args.world.map(Arc::as_ref),
+            block_accessor: args.level,
             block: &Block::FIRE,
             state: Block::FIRE.default_state,
             position: args.position,
@@ -154,7 +154,7 @@ impl BlockBehaviour for FireBlock {
             place_context: None,
         }) {
             let age = FireProperties::from_state_id(args.state_id).age;
-            Self::get_state_with_age(args.world, args.position, age)
+            Self::get_state_with_age(args.level, args.position, age)
         } else {
             Block::AIR.default_state.id
         }

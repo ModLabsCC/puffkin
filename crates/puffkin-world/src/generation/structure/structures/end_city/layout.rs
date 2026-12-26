@@ -1,12 +1,12 @@
-use std::sync::Arc;
-
 use puffkin_data::Rotation;
 use puffkin_util::{
-    math::{block_box::BlockBox, vector3::Vector3},
+    math::{block_box::BlockBox, position::BlockPos, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::generation::structure::template::{StructureTemplate, get_template};
+use crate::generation::structure::template::{
+    StructurePlaceSettings, StructureProcessor, get_template,
+};
 
 const MAX_GENERATION_DEPTH: i32 = 8;
 
@@ -26,14 +26,12 @@ const FAT_TOWER_BRIDGES: [(Rotation, Vector3<i32>); 4] = [
 
 #[derive(Clone)]
 pub(super) struct PieceDescriptor {
-    pub template: Arc<StructureTemplate>,
+    pub template_name: &'static str,
     pub template_position: Vector3<i32>,
     pub rotation: Rotation,
     pub overwrite: bool,
     pub bounding_box: BlockBox,
     generation_group: i32,
-    #[cfg(test)]
-    pub template_name: &'static str,
 }
 
 impl PieceDescriptor {
@@ -44,30 +42,29 @@ impl PieceDescriptor {
         overwrite: bool,
     ) -> Option<Self> {
         let template = get_template(&format!("end_city/{template_name}"))?;
-        let max = Vector3::new(
-            template.size.x - 1,
-            template.size.y - 1,
-            template.size.z - 1,
-        );
-        let (max_x, max_z) = rotation.rotate_offset(max.x, max.z);
-        let bounding_box = BlockBox::new(
-            template_position.x.min(template_position.x + max_x),
-            template_position.y,
-            template_position.z.min(template_position.z + max_z),
-            template_position.x.max(template_position.x + max_x),
-            template_position.y + max.y,
-            template_position.z.max(template_position.z + max_z),
-        );
-        Some(Self {
-            template,
+        let mut descriptor = Self {
+            template_name,
             template_position,
             rotation,
             overwrite,
-            bounding_box,
+            bounding_box: BlockBox::from_pos(BlockPos(template_position)),
             generation_group: 0,
-            #[cfg(test)]
-            template_name,
-        })
+        };
+        descriptor.bounding_box =
+            template.get_bounding_box(&descriptor.place_settings(), template_position);
+        Some(descriptor)
+    }
+
+    /// Vanilla `EndCityPiece.makeSettings`.
+    pub(super) fn place_settings(&self) -> StructurePlaceSettings {
+        StructurePlaceSettings::new()
+            .set_ignore_entities(true)
+            .set_rotation(self.rotation)
+            .add_processor(if self.overwrite {
+                StructureProcessor::ignore_structure_blocks()
+            } else {
+                StructureProcessor::ignore_structure_blocks_and_air()
+            })
     }
 
     fn connected(

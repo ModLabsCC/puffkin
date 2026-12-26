@@ -19,7 +19,7 @@ impl BlockBehaviour for SporeBlossomBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if args.direction == BlockDirection::Up
-            && !<Self as PlantBlockBase>::can_place_at(self, args.world, args.position)
+            && !<Self as PlantBlockBase>::can_place_at(self, args.level, args.position)
         {
             return Block::AIR.default_state.id;
         }

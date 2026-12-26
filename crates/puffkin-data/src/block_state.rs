@@ -127,9 +127,16 @@ impl BlockState {
         self.state_flags & REPLACEABLE != 0
     }
 
+    /// Whether the block holds a fluid, which waterlogged blocks do, too.
     #[must_use]
     pub const fn is_liquid(&self) -> bool {
         self.state_flags & IS_LIQUID != 0
+    }
+
+    /// `BlockState.liquid()` in Java: water, lava and bubble columns.
+    #[must_use]
+    pub const fn is_liquid_block(&self) -> bool {
+        self.state_flags & IS_LIQUID_BLOCK != 0
     }
 
     /// Returns the legacy value for whether a block is solid.
@@ -251,18 +258,44 @@ impl BlockState {
             || Self::collision_shape_is_face_full(self.get_block_collision_shapes(), face)
     }
 
+    /// Whether vines, carpets and other multiface blocks can hold on to this block, which lies in
+    /// `direction` from them (vanilla's `MultifaceBlock.canAttachTo`).
+    #[must_use]
+    pub fn can_attach_to(&self, direction: BlockDirection) -> bool {
+        let face = direction.opposite();
+        self.is_side_solid(face) || self.is_collision_face_full(face)
+    }
+
+    /// Whether nothing behind this face can be seen (vanilla's `isShapeFullBlock` of
+    /// `getFaceOcclusionShape`).
+    #[must_use]
+    pub const fn is_face_occluding(&self, face: BlockDirection) -> bool {
+        self.can_occlude() && self.is_side_solid(face)
+    }
+
     /// Checks a collision shape's face, including entity-dependent shapes.
     pub fn collision_shape_is_face_full(
         shapes: impl Iterator<Item = BoundingBox>,
         face: BlockDirection,
     ) -> bool {
+        Self::shapes_cover_face_area(shapes, face, &BoundingBox::full_block())
+    }
+
+    /// Whether the parts of the shapes that touch `face` cover all of it that is inside `area`.
+    pub fn shapes_cover_face_area(
+        shapes: impl Iterator<Item = BoundingBox>,
+        face: BlockDirection,
+        area: &BoundingBox,
+    ) -> bool {
         use puffkin_util::math::vector3::Axis;
         let axis: Axis = face.to_axis().into();
         let [first, second] = Axis::excluding(axis);
         let positive = face.to_offset().get_axis(axis) > 0;
+        let bounds = |axis| (area.min.get_axis(axis), area.max.get_axis(axis));
+        let ((min_x, max_x), (min_z, max_z)) = (bounds(first), bounds(second));
         let mut boxes = Vec::new();
-        let mut xs = vec![0.0, 1.0];
-        let mut zs = vec![0.0, 1.0];
+        let mut xs = vec![min_x, max_x];
+        let mut zs = vec![min_z, max_z];
         for shape in shapes {
             if (positive && (shape.min.get_axis(axis) >= 1.0 || shape.max.get_axis(axis) < 1.0))
                 || (!positive
@@ -271,12 +304,12 @@ impl BlockState {
                 continue;
             }
             let (x0, x1) = (
-                shape.min.get_axis(first).max(0.0),
-                shape.max.get_axis(first).min(1.0),
+                shape.min.get_axis(first).max(min_x),
+                shape.max.get_axis(first).min(max_x),
             );
             let (z0, z1) = (
-                shape.min.get_axis(second).max(0.0),
-                shape.max.get_axis(second).min(1.0),
+                shape.min.get_axis(second).max(min_z),
+                shape.max.get_axis(second).min(max_z),
             );
             if x0 < x1 && z0 < z1 {
                 xs.push(x0);
@@ -530,6 +563,7 @@ const HAS_ANALOG_OUTPUT_SIGNAL: u16 = 1 << 12;
 const USE_SHAPE_FOR_LIGHT_OCCLUSION: u16 = 1 << 13;
 // codegen flag
 const IS_WATERLOGGED: u16 = 1 << 14;
+const IS_LIQUID_BLOCK: u16 = 1 << 15;
 
 // side_flags
 const DOWN_SIDE_SOLID: u8 = 1 << 0;

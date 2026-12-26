@@ -34,7 +34,7 @@ use puffkin_inventory::Inventory;
 use puffkin_inventory::screen_handler::ScreenHandlerFactory;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_world::world::{BlockAccessor, BlockFlags};
+use puffkin_world::world::{BlockAccessor, BlockFlags, ShapeUpdateLevel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathComputationType {
@@ -543,7 +543,9 @@ pub struct PrepareArgs<'a> {
 }
 
 pub struct GetStateForNeighborUpdateArgs<'a> {
-    pub world: &'a Arc<World>,
+    pub level: &'a dyn ShapeUpdateLevel,
+    /// The world, unless the block is still being generated.
+    pub world: Option<&'a Arc<World>>,
     pub block: &'a Block,
     pub state_id: BlockStateId,
     pub position: &'a BlockPos,

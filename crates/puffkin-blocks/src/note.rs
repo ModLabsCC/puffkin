@@ -11,7 +11,7 @@ use puffkin_data::tag::{self, Taggable};
 use puffkin_data::{Block, BlockDirection, block_properties::NoteBlockLikeProperties};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::world::BlockFlags;
+use puffkin_world::world::{BlockAccessor, BlockFlags};
 
 use puffkin_core::{
     block::{BlockBehaviour, OnSyncedBlockEventArgs},
@@ -52,7 +52,7 @@ impl NoteBlock {
         }
     }
     fn get_state_with_instrument(
-        world: &World,
+        world: &dyn BlockAccessor,
         pos: &BlockPos,
         state: BlockStateId,
         block: &Block,
@@ -211,7 +211,7 @@ impl BlockBehaviour for NoteBlock {
     ) -> BlockStateId {
         if args.direction.to_axis() == Axis::Y {
             return Self::get_state_with_instrument(
-                args.world,
+                args.level,
                 args.position,
                 args.state_id,
                 args.block,

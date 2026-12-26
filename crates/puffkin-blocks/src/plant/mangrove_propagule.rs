@@ -106,7 +106,7 @@ impl BlockBehaviour for MangrovePropaguleBlock {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         let props = MangrovePropaguleLikeProperties::from_state_id(args.state_id);
-        if !Self::can_survive(args.world, args.position, &props) {
+        if !Self::can_survive(args.level, args.position, &props) {
             return Block::AIR.default_state.id;
         }
         args.state_id

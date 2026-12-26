@@ -303,7 +303,7 @@ impl BlockBehaviour for DoorBlock {
         {
             if lv == DoubleBlockHalf::Lower
                 && args.direction == BlockDirection::Down
-                && !has_support(args.world, args.position)
+                && !has_support(args.level, args.position)
             {
                 return BlockStateId::AIR;
             }

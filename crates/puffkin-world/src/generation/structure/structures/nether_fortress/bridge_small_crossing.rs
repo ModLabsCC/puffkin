@@ -1,16 +1,17 @@
 use puffkin_data::{Block, block_properties::OakFenceLikeProperties};
-use puffkin_util::{BlockDirection, math::block_box::BlockBox, random::RandomGenerator};
+use puffkin_util::{
+    BlockDirection,
+    math::{block_box::BlockBox, vector3::Vector3},
+    random::RandomGenerator,
+};
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
-    world::WorldPortalExt,
+    template::BlockPlacer,
 };
 
 /// Small 3-way crossing for the exterior bridge network (7 × 9 × 7).
@@ -55,31 +56,30 @@ impl StructurePieceBase for BridgeSmallCrossingPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
         let nb = Block::NETHER_BRICKS.default_state;
         let air = Block::AIR.default_state;
 
-        p.fill_with_outline(chunk, &bb, false, 0, 0, 0, 6, 1, 6, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 6, 7, 6, air, air);
+        p.fill_with_outline(level, &bb, false, 0, 0, 0, 6, 1, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 6, 7, 6, air, air);
 
         // Walls
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 1, 6, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 6, 1, 6, 6, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 5, 2, 0, 6, 6, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 5, 2, 6, 6, 6, 6, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 0, 6, 1, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 5, 0, 6, 6, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 6, 2, 0, 6, 6, 1, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 6, 2, 5, 6, 6, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 1, 6, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 6, 1, 6, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 5, 2, 0, 6, 6, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 5, 2, 6, 6, 6, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 0, 6, 1, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 5, 0, 6, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 6, 2, 0, 6, 6, 1, nb, nb);
+        p.fill_with_outline(level, &bb, false, 6, 2, 5, 6, 6, 6, nb, nb);
 
         // Fence helpers
         let fence = |west: bool, east: bool, north: bool, south: bool| {
@@ -94,18 +94,18 @@ impl StructurePieceBase for BridgeSmallCrossingPiece {
         let f_ns = fence(false, false, true, true);
 
         // Battlements: top of the four open sides
-        p.fill_with_outline(chunk, &bb, false, 2, 6, 0, 4, 6, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 5, 0, 4, 5, 0, f_ew, f_ew);
-        p.fill_with_outline(chunk, &bb, false, 2, 6, 6, 4, 6, 6, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 2, 5, 6, 4, 5, 6, f_ew, f_ew);
-        p.fill_with_outline(chunk, &bb, false, 0, 6, 2, 0, 6, 4, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 5, 2, 0, 5, 4, f_ns, f_ns);
-        p.fill_with_outline(chunk, &bb, false, 6, 6, 2, 6, 6, 4, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 6, 5, 2, 6, 5, 4, f_ns, f_ns);
+        p.fill_with_outline(level, &bb, false, 2, 6, 0, 4, 6, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 5, 0, 4, 5, 0, f_ew, f_ew);
+        p.fill_with_outline(level, &bb, false, 2, 6, 6, 4, 6, 6, nb, nb);
+        p.fill_with_outline(level, &bb, false, 2, 5, 6, 4, 5, 6, f_ew, f_ew);
+        p.fill_with_outline(level, &bb, false, 0, 6, 2, 0, 6, 4, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 5, 2, 0, 5, 4, f_ns, f_ns);
+        p.fill_with_outline(level, &bb, false, 6, 6, 2, 6, 6, 4, nb, nb);
+        p.fill_with_outline(level, &bb, false, 6, 5, 2, 6, 5, 4, f_ns, f_ns);
 
         for i in 0..=6i32 {
             for j in 0..=6i32 {
-                p.fill_downwards(chunk, nb, i, -1, j, &bb);
+                p.fill_downwards(level, nb, i, -1, j, &bb);
             }
         }
     }

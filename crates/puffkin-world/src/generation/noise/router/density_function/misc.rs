@@ -43,7 +43,7 @@ impl EndIsland {
                 let o = (i + m) as i64;
                 let p = (j + n) as i64;
 
-                if (o * o + p * p) > 4096 && (sampler.sample_2d(o as f64, p as f64) as f32) < -0.9 {
+                if (o * o + p * p) > 4096 && sampler.sample_2d(o as f64, p as f64) < -0.9 {
                     let island_size =
                         ((o as f32).abs() * 3439.0 + (p as f32).abs() * 147.0) % 13.0 + 9.0;
                     let xd = (k - m * 2) as f32;

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use puffkin_data::block_properties::{Axis, DoubleBlockHalf, PitcherCropLikeProperties};
 use puffkin_data::entity::EntityType;
 use puffkin_data::{Block, BlockDirection, BlockStateId, tag, tag::Taggable};
@@ -61,7 +63,7 @@ impl PitcherCropBlock {
     }
 
     fn grow(
-        world: &std::sync::Arc<World>,
+        world: &Arc<World>,
         lower_pos: &BlockPos,
         lower_props: PitcherCropLikeProperties,
         increase: u8,
@@ -140,7 +142,12 @@ impl BlockBehaviour for PitcherCropBlock {
                 return Block::AIR.default_state.id;
             }
         }
-        if !Self::can_survive(args.world, Some(args.world), args.position, &props) {
+        if !Self::can_survive(
+            args.level,
+            args.world.map(Arc::as_ref),
+            args.position,
+            &props,
+        ) {
             return Block::AIR.default_state.id;
         }
         args.state_id

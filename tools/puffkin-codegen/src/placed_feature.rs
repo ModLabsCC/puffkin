@@ -108,6 +108,7 @@ pub fn build() -> TokenStream {
                 MatchingFluidsBlockPredicate, NotBlockPredicate, OffsetBlocksBlockPredicate,
                 ReplaceableBlockPredicate, SolidBlockPredicate, WouldSurviveBlockPredicate,
                 HeightRangeBlockPredicate, BelowHeightmapBlockPredicate,
+                VolumeMatchBlockPredicate,
             };
             use crate::generation::height_provider::{
                 HeightProvider, TrapezoidHeightProvider, UniformHeightProvider,
@@ -181,7 +182,7 @@ fn value_to_feature(v: &Value) -> TokenStream {
 ///
 /// # Returns
 /// A `PlacementModifier` variant token stream, or `compile_error!` for unknown types.
-fn value_to_placement_modifier(v: &Value) -> TokenStream {
+pub fn value_to_placement_modifier(v: &Value) -> TokenStream {
     let type_str = v["type"].as_str().unwrap_or("");
     match type_str {
         "minecraft:biome" => quote! { PlacementModifier::Biome(BiomePlacementModifier) },
@@ -234,6 +235,32 @@ fn value_to_placement_modifier(v: &Value) -> TokenStream {
                     count: #count,
                 })
             }
+        }
+        "minecraft:randomly_selected" => {
+            let placements = v["placements"]
+                .as_array()
+                .expect("randomly_selected has placements")
+                .iter()
+                .map(value_to_placement_modifier);
+            quote! { PlacementModifier::RandomlySelected(vec![#(#placements),*]) }
+        }
+        "minecraft:cuboid" => {
+            let xz_size = value_to_int_provider(&v["xz_size"]);
+            let y_size = value_to_int_provider(&v["y_size"]);
+            let include_edges = v["include_edges"].as_bool().unwrap_or(true);
+            let include_interior = v["include_interior"].as_bool().unwrap_or(true);
+            quote! {
+                PlacementModifier::Cuboid(CuboidPlacementModifier {
+                    xz_size: #xz_size,
+                    y_size: #y_size,
+                    include_edges: #include_edges,
+                    include_interior: #include_interior,
+                })
+            }
+        }
+        "minecraft:random_chance" => {
+            let chance = v["chance"].as_f64().unwrap() as f32;
+            quote! { PlacementModifier::RandomChance(#chance) }
         }
         "minecraft:rarity_filter" => {
             let chance = v["chance"].as_u64().unwrap_or(1) as u32;
@@ -376,7 +403,7 @@ pub fn value_to_block_predicate(v: &Value) -> TokenStream {
 
     let type_str = v["type"].as_str().unwrap_or("");
     match type_str {
-        "minecraft:true" | "minecraft:volume_match" | "" => quote! { BlockPredicate::AlwaysTrue },
+        "minecraft:true" | "" => quote! { BlockPredicate::AlwaysTrue },
         "minecraft:matching_blocks" => {
             let offset = value_to_offset_predicate(&v["offset"]);
             let blocks = value_to_matching_blocks_wrapper(&v["blocks"]);
@@ -483,6 +510,22 @@ pub fn value_to_block_predicate(v: &Value) -> TokenStream {
             quote! {
                 BlockPredicate::Not(NotBlockPredicate {
                     predicate: Box::new(#inner),
+                })
+            }
+        }
+        "minecraft:volume_match" => {
+            let corner = |corner: &Value| {
+                let [x, y, z] = [0, 1, 2].map(|axis| corner[axis].as_i64().unwrap() as i32);
+                quote! { Vector3::new(#x, #y, #z) }
+            };
+            let min = corner(&v["min"]);
+            let max = corner(&v["max"]);
+            let predicate = value_to_block_predicate(&v["match"]);
+            quote! {
+                BlockPredicate::VolumeMatch(VolumeMatchBlockPredicate {
+                    min: #min,
+                    max: #max,
+                    predicate: Box::new(#predicate),
                 })
             }
         }

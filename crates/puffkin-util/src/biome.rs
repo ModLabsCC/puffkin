@@ -7,19 +7,19 @@ use crate::{noise::simplex::OctaveSimplexNoiseSampler, random::legacy_rand::Lega
 /// Global noise sampler for biome temperature variation.
 pub static TEMPERATURE_NOISE: LazyLock<OctaveSimplexNoiseSampler> = LazyLock::new(|| {
     let mut rand = LegacyRand::from_seed(1234);
-    OctaveSimplexNoiseSampler::new(&mut rand, &[0])
+    OctaveSimplexNoiseSampler::new(&mut rand, 1)
 });
 
 /// Global noise sampler for frozen ocean biome adjustments.
 pub static FROZEN_OCEAN_NOISE: LazyLock<OctaveSimplexNoiseSampler> = LazyLock::new(|| {
     let mut rand = LegacyRand::from_seed(3456);
-    OctaveSimplexNoiseSampler::new(&mut rand, &[-2, -1, 0])
+    OctaveSimplexNoiseSampler::new(&mut rand, 3)
 });
 
 /// Global noise sampler for foliage-based temperature adjustments.
 pub static FOLIAGE_NOISE: LazyLock<OctaveSimplexNoiseSampler> = LazyLock::new(|| {
     let mut rand = LegacyRand::from_seed(2345);
-    OctaveSimplexNoiseSampler::new(&mut rand, &[0])
+    OctaveSimplexNoiseSampler::new(&mut rand, 1)
 });
 
 /// Modifiers that adjust the base biome temperature.
@@ -46,14 +46,13 @@ impl TemperatureModifier {
         match self {
             Self::None => temperature,
             Self::Frozen => {
-                let frozen_ocean_sample =
-                    FROZEN_OCEAN_NOISE.sample(x * 0.05, z * 0.05, false) * 7.0;
-                let foliage_sample = FOLIAGE_NOISE.sample(x * 0.2, z * 0.2, false);
+                let frozen_ocean_sample = FROZEN_OCEAN_NOISE.sample(x * 0.05, z * 0.05) * 7.0;
+                let foliage_sample = FOLIAGE_NOISE.sample(x * 0.2, z * 0.2);
 
-                let threshold = frozen_ocean_sample + foliage_sample;
+                let threshold = f64::from(frozen_ocean_sample) + f64::from(foliage_sample);
                 if threshold < 0.3 {
-                    let foliage_sample = FOLIAGE_NOISE.sample(x * 0.09, z * 0.09, false);
-                    if foliage_sample < 0.8 {
+                    let foliage_sample = FOLIAGE_NOISE.sample(x * 0.09, z * 0.09);
+                    if f64::from(foliage_sample) < 0.8 {
                         return 0.2f32;
                     }
                 }
@@ -131,8 +130,9 @@ impl Weather {
         let offset_sea_level = sea_level + 17;
 
         if y > offset_sea_level {
-            let temperature_noise =
-                (TEMPERATURE_NOISE.sample(x / 8.0, z / 8.0, false) * 8.0) as f32;
+            let temperature_noise = TEMPERATURE_NOISE
+                .sample(f64::from(x as f32 / 8.0), f64::from(z as f32 / 8.0))
+                * 8.0;
 
             modified_temperature
                 - (temperature_noise + y as f32 - offset_sea_level as f32) * 0.05f32 / 40.0f32
@@ -154,7 +154,29 @@ impl Weather {
 
 #[cfg(test)]
 mod tests {
+    use super::{FOLIAGE_NOISE, FROZEN_OCEAN_NOISE, TEMPERATURE_NOISE};
     use super::{TemperatureModifier, Weather};
+
+    /// The values of the noises in vanilla's `Biome`.
+    #[test]
+    fn noises_match_vanilla() {
+        let sample = |x, z| {
+            [&TEMPERATURE_NOISE, &FROZEN_OCEAN_NOISE, &FOLIAGE_NOISE]
+                .map(|noise| noise.sample(x, z))
+        };
+        assert_eq!(
+            sample(0.35, -12.9),
+            [-0.464_069_5, -0.687_018_3, 0.095_974_6]
+        );
+        assert_eq!(
+            sample(-1712.4, 833.05),
+            [0.477_727_06, -0.057_118_177, -0.053_572_98]
+        );
+        assert_eq!(
+            sample(3_749_999.875, -3_749_999.75),
+            [0.768_749_24, -0.371_642_32, 0.491_581_14]
+        );
+    }
 
     #[test]
     fn precipitation_controls_rain() {

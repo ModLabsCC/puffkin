@@ -6,24 +6,22 @@ use puffkin_data::{
 };
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
-    BlockDirection,
-    math::{block_box::BlockBox, position::BlockPos},
+    BlockDirection, HeightMap,
+    math::{block_box::BlockBox, position::BlockPos, vector3::Vector3},
     random::RandomGenerator,
 };
 use serde::Deserialize;
 
-use crate::{
-    ProtoChunk,
-    generation::{
-        positions::chunk_pos::{start_block_x, start_block_z},
-        structure::{
-            piece::StructurePieceType,
-            shiftable_piece::ShiftableStructurePiece,
-            structures::{
-                StructureGenerator, StructureGeneratorContext, StructurePieceBase,
-                StructurePiecesCollector, StructurePosition, WorldPortalExt,
-            },
+use crate::generation::{
+    positions::chunk_pos::{start_block_x, start_block_z},
+    structure::{
+        piece::StructurePieceType,
+        shiftable_piece::ShiftableStructurePiece,
+        structures::{
+            StructureGenerator, StructureGeneratorContext, StructurePieceBase,
+            StructurePiecesCollector, StructurePosition,
         },
+        template::BlockPlacer,
     },
 };
 
@@ -37,42 +35,17 @@ impl SwampHutGenerator {
         mut context: StructureGeneratorContext<'_>,
         is_valid_biome: impl FnOnce(BlockPos) -> bool,
     ) -> Option<StructurePosition> {
-        let x = start_block_x(context.chunk_x);
-        let z = start_block_z(context.chunk_z);
-
-        let max_y = context.min_y + i32::from(context.height).saturating_sub(1);
-        let fallback_y = context.sea_level.clamp(context.min_y, max_y);
-        let facing = BlockDirection::get_random_horizontal_direction(&mut context.random);
-        let center_y = context
-            .height_sampler
-            .as_deref_mut()
-            .map_or(fallback_y, |sampler| sampler.estimate_height(x + 8, z + 8));
-        let start_pos = BlockPos::new(x + 8, center_y, z + 8);
+        let start_pos = context.on_top_of_chunk_center(HeightMap::WorldSurfaceWg);
         if !is_valid_biome(start_pos) {
             return None;
         }
 
-        let footprint = BlockBox::create_box(x, center_y, z, facing.get_axis(), 7, 7, 9);
-        let piece_y = context
-            .height_sampler
-            .as_deref_mut()
-            .map_or(fallback_y, |sampler| {
-                let mut sum_y = 0;
-                let mut count = 0;
-                for bz in footprint.min.z..=footprint.max.z {
-                    for bx in footprint.min.x..=footprint.max.x {
-                        sum_y += sampler.estimate_height(bx, bz);
-                        count += 1;
-                    }
-                }
-                if count > 0 { sum_y / count } else { center_y }
-            });
-
+        let facing = BlockDirection::get_random_horizontal_direction(&mut context.random);
         let mut shiftable_piece = ShiftableStructurePiece::new(
             StructurePieceType::SwampHut,
-            x,
-            piece_y,
-            z,
+            start_block_x(context.chunk_x),
+            64,
+            start_block_z(context.chunk_z),
             7,
             7,
             9,
@@ -117,7 +90,7 @@ impl SwampHutPiece {
         BlockState::from_id(props.to_state_id(&Block::SPRUCE_STAIRS))
     }
 
-    fn spawn_witch(&mut self, chunk: &mut ProtoChunk, chunk_box: &BlockBox) {
+    fn spawn_witch(&mut self, level: &mut dyn BlockPlacer, chunk_box: &BlockBox) {
         if !self.spawned_witch {
             let pos = self.shiftable_structure_piece.piece.offset_pos(2, 2, 5);
             if chunk_box.contains_pos(&pos) {
@@ -133,12 +106,12 @@ impl SwampHutPiece {
                     ],
                 );
                 nbt.put_bool("PersistenceRequired", true);
-                chunk.add_structure_entity(nbt);
+                level.add_entity(nbt, true);
             }
         }
     }
 
-    fn spawn_cat(&mut self, chunk: &mut ProtoChunk, chunk_box: &BlockBox) {
+    fn spawn_cat(&mut self, level: &mut dyn BlockPlacer, chunk_box: &BlockBox) {
         if !self.spawned_cat {
             let pos = self.shiftable_structure_piece.piece.offset_pos(2, 2, 5);
             if chunk_box.contains_pos(&pos) {
@@ -155,7 +128,7 @@ impl SwampHutPiece {
                 );
                 nbt.put_bool("PersistenceRequired", true);
                 nbt.put_string("variant", "minecraft:all_black".to_string());
-                chunk.add_structure_entity(nbt);
+                level.add_entity(nbt, true);
             }
         }
     }
@@ -167,17 +140,16 @@ impl StructurePieceBase for SwampHutPiece {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         if !self
             .shiftable_structure_piece
-            .adjust_to_average_height(chunk, chunk_box)
+            .adjust_to_average_height(level, chunk_box)
         {
             return;
         }
@@ -191,7 +163,7 @@ impl StructurePieceBase for SwampHutPiece {
         let air = Block::AIR.default_state;
 
         p.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             1,
@@ -204,7 +176,7 @@ impl StructurePieceBase for SwampHutPiece {
             spruce_planks,
         );
         p.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             1,
@@ -217,7 +189,7 @@ impl StructurePieceBase for SwampHutPiece {
             spruce_planks,
         );
         p.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             2,
@@ -231,7 +203,7 @@ impl StructurePieceBase for SwampHutPiece {
         );
 
         p.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             2,
@@ -244,7 +216,7 @@ impl StructurePieceBase for SwampHutPiece {
             spruce_planks,
         );
         p.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             1,
@@ -257,7 +229,7 @@ impl StructurePieceBase for SwampHutPiece {
             spruce_planks,
         );
         p.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             5,
@@ -270,7 +242,7 @@ impl StructurePieceBase for SwampHutPiece {
             spruce_planks,
         );
         p.fill_with_outline(
-            chunk,
+            level,
             &box_limit,
             false,
             2,
@@ -283,18 +255,18 @@ impl StructurePieceBase for SwampHutPiece {
             spruce_planks,
         );
 
-        p.fill_with_outline(chunk, &box_limit, false, 1, 0, 2, 1, 3, 2, oak_log, oak_log);
-        p.fill_with_outline(chunk, &box_limit, false, 5, 0, 2, 5, 3, 2, oak_log, oak_log);
-        p.fill_with_outline(chunk, &box_limit, false, 1, 0, 7, 1, 3, 7, oak_log, oak_log);
-        p.fill_with_outline(chunk, &box_limit, false, 5, 0, 7, 5, 3, 7, oak_log, oak_log);
+        p.fill_with_outline(level, &box_limit, false, 1, 0, 2, 1, 3, 2, oak_log, oak_log);
+        p.fill_with_outline(level, &box_limit, false, 5, 0, 2, 5, 3, 2, oak_log, oak_log);
+        p.fill_with_outline(level, &box_limit, false, 1, 0, 7, 1, 3, 7, oak_log, oak_log);
+        p.fill_with_outline(level, &box_limit, false, 5, 0, 7, 5, 3, 7, oak_log, oak_log);
 
-        p.add_block(chunk, oak_fence, 2, 3, 2, &box_limit);
-        p.add_block(chunk, oak_fence, 3, 3, 7, &box_limit);
-        p.add_block(chunk, air, 1, 3, 4, &box_limit);
-        p.add_block(chunk, air, 5, 3, 4, &box_limit);
-        p.add_block(chunk, air, 5, 3, 5, &box_limit);
+        p.add_block(level, oak_fence, 2, 3, 2, &box_limit);
+        p.add_block(level, oak_fence, 3, 3, 7, &box_limit);
+        p.add_block(level, air, 1, 3, 4, &box_limit);
+        p.add_block(level, air, 5, 3, 4, &box_limit);
+        p.add_block(level, air, 5, 3, 5, &box_limit);
         p.add_block(
-            chunk,
+            level,
             Block::POTTED_RED_MUSHROOM.default_state,
             1,
             3,
@@ -302,16 +274,16 @@ impl StructurePieceBase for SwampHutPiece {
             &box_limit,
         );
         p.add_block(
-            chunk,
+            level,
             Block::CRAFTING_TABLE.default_state,
             3,
             2,
             6,
             &box_limit,
         );
-        p.add_block(chunk, Block::CAULDRON.default_state, 4, 2, 6, &box_limit);
-        p.add_block(chunk, oak_fence, 1, 2, 1, &box_limit);
-        p.add_block(chunk, oak_fence, 5, 2, 1, &box_limit);
+        p.add_block(level, Block::CAULDRON.default_state, 4, 2, 6, &box_limit);
+        p.add_block(level, oak_fence, 1, 2, 1, &box_limit);
+        p.add_block(level, oak_fence, 5, 2, 1, &box_limit);
 
         let stairs_n = Self::spruce_stairs(HorizontalFacing::North, StairsShape::Straight);
         let stairs_e = Self::spruce_stairs(HorizontalFacing::East, StairsShape::Straight);
@@ -319,48 +291,44 @@ impl StructurePieceBase for SwampHutPiece {
         let stairs_s = Self::spruce_stairs(HorizontalFacing::South, StairsShape::Straight);
 
         p.fill_with_outline(
-            chunk, &box_limit, false, 0, 4, 1, 6, 4, 1, stairs_n, stairs_n,
+            level, &box_limit, false, 0, 4, 1, 6, 4, 1, stairs_n, stairs_n,
         );
         p.fill_with_outline(
-            chunk, &box_limit, false, 0, 4, 2, 0, 4, 7, stairs_e, stairs_e,
+            level, &box_limit, false, 0, 4, 2, 0, 4, 7, stairs_e, stairs_e,
         );
         p.fill_with_outline(
-            chunk, &box_limit, false, 6, 4, 2, 6, 4, 7, stairs_w, stairs_w,
+            level, &box_limit, false, 6, 4, 2, 6, 4, 7, stairs_w, stairs_w,
         );
         p.fill_with_outline(
-            chunk, &box_limit, false, 0, 4, 8, 6, 4, 8, stairs_s, stairs_s,
+            level, &box_limit, false, 0, 4, 8, 6, 4, 8, stairs_s, stairs_s,
         );
 
-        p.place_block(
-            chunk,
-            block_registry,
+        p.add_block(
+            level,
             Self::spruce_stairs(HorizontalFacing::North, StairsShape::OuterRight),
             0,
             4,
             1,
             &box_limit,
         );
-        p.place_block(
-            chunk,
-            block_registry,
+        p.add_block(
+            level,
             Self::spruce_stairs(HorizontalFacing::North, StairsShape::OuterLeft),
             6,
             4,
             1,
             &box_limit,
         );
-        p.place_block(
-            chunk,
-            block_registry,
+        p.add_block(
+            level,
             Self::spruce_stairs(HorizontalFacing::South, StairsShape::OuterLeft),
             0,
             4,
             8,
             &box_limit,
         );
-        p.place_block(
-            chunk,
-            block_registry,
+        p.add_block(
+            level,
             Self::spruce_stairs(HorizontalFacing::South, StairsShape::OuterRight),
             6,
             4,
@@ -370,12 +338,12 @@ impl StructurePieceBase for SwampHutPiece {
 
         for i in [2, 7] {
             for j in [1, 5] {
-                p.fill_downwards(chunk, oak_log, j, -1, i, &box_limit);
+                p.fill_downwards(level, oak_log, j, -1, i, &box_limit);
             }
         }
 
-        self.spawn_witch(chunk, &box_limit);
-        self.spawn_cat(chunk, &box_limit);
+        self.spawn_witch(level, &box_limit);
+        self.spawn_cat(level, &box_limit);
     }
 
     fn get_structure_piece(&self) -> &super::StructurePiece {
@@ -393,21 +361,16 @@ mod tests {
     use crate::generation::structure::structures::{HeightSampler, create_chunk_random};
     use puffkin_data::structures::StructureKeys;
 
-    struct RidgeAtCenterSampler {
-        samples: usize,
-    }
+    struct RidgeAtCenter;
 
-    impl HeightSampler for RidgeAtCenterSampler {
+    impl HeightSampler for RidgeAtCenter {
         fn estimate_height(&mut self, block_x: i32, block_z: i32) -> i32 {
-            self.samples += 1;
             if block_x == 8 && block_z == 8 { 80 } else { 64 }
         }
     }
 
     #[test]
-    fn swamp_hut_piece_bounds_use_footprint_average_not_center_ridge()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let mut sampler = RidgeAtCenterSampler { samples: 0 };
+    fn biome_is_checked_on_the_top_block_of_the_chunk_center() {
         let context = StructureGeneratorContext {
             seed: 42,
             chunk_x: 0,
@@ -416,73 +379,16 @@ mod tests {
             sea_level: 63,
             min_y: -64,
             height: 384,
-            height_sampler: Some(&mut sampler),
+            height_sampler: Some(&mut RidgeAtCenter),
             structure_key: Some(StructureKeys::SwampHut),
         };
 
-        let position = SwampHutGenerator
-            .get_structure_position_checked(context, |_| true)
-            .ok_or("missing swamp hut position")?;
-        assert_eq!(position.start_pos, BlockPos::new(8, 80, 8));
-        let collector = position
-            .collector
-            .lock()
-            .map_err(|error| error.to_string())?;
-        let piece_box = collector.pieces[0].bounding_box();
-        assert_eq!(piece_box.min.y, 64);
-        assert_eq!(piece_box.max.y, 70);
-        Ok(())
-    }
-
-    #[test]
-    fn swamp_hut_skips_footprint_sampling_when_biome_is_rejected() {
-        let mut sampler = RidgeAtCenterSampler { samples: 0 };
-        let context = StructureGeneratorContext {
-            seed: 42,
-            chunk_x: 0,
-            chunk_z: 0,
-            random: create_chunk_random(42, 0, 0),
-            sea_level: 63,
-            min_y: -64,
-            height: 384,
-            height_sampler: Some(&mut sampler),
-            structure_key: Some(StructureKeys::SwampHut),
-        };
-
-        assert!(
-            SwampHutGenerator
-                .get_structure_position_checked(context, |_| false)
-                .is_none()
-        );
-        assert_eq!(sampler.samples, 1);
-    }
-
-    #[test]
-    fn swamp_hut_without_sampler_clamps_fallback_height_into_dimension_bounds()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let context = StructureGeneratorContext {
-            seed: 42,
-            chunk_x: 0,
-            chunk_z: 0,
-            random: create_chunk_random(42, 0, 0),
-            sea_level: 63,
-            min_y: 80,
-            height: 128,
-            height_sampler: None,
-            structure_key: Some(StructureKeys::SwampHut),
-        };
-
-        let position = SwampHutGenerator
-            .get_structure_position(context)
-            .ok_or("missing swamp hut position")?;
-        assert_eq!(position.start_pos, BlockPos::new(8, 80, 8));
-        let collector = position
-            .collector
-            .lock()
-            .map_err(|error| error.to_string())?;
-        let piece_box = collector.pieces[0].bounding_box();
-        assert_eq!(piece_box.min.y, 80);
-        assert_eq!(piece_box.max.y, 86);
-        Ok(())
+        let mut checked = None;
+        let start = SwampHutGenerator.get_structure_position_checked(context, |pos| {
+            checked = Some(pos);
+            false
+        });
+        assert!(start.is_none());
+        assert_eq!(checked, Some(BlockPos::new(8, 79, 8)));
     }
 }

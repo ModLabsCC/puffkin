@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use puffkin_data::{BlockDirection, entity::EntityType, fluid::Fluid};
 use puffkin_util::{
-    GameMode,
+    GameMode, HeightMap,
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
 };
-use puffkin_world::chunk::ChunkHeightmapType;
+use puffkin_world::{ProtoChunk, chunk::ChunkHeightmapType};
 use tracing::{error, warn};
 
 use crate::{entity::Entity, world::World};
@@ -165,7 +165,11 @@ impl World {
             // block tells us whether the two heights differ.
             let state = self.get_block_state(&BlockPos::new(x, surface, z));
             if surface >= self.min_y
-                && !puffkin_data::block_properties::blocks_movement(state, state.id.to_block_id())
+                && !ProtoChunk::counts_for_heightmap(
+                    HeightMap::OceanFloor,
+                    state,
+                    state.id.to_block_id(),
+                )
             {
                 return None;
             }

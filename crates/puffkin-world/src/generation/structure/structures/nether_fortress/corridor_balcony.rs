@@ -1,15 +1,17 @@
 use puffkin_data::{Block, block_properties::OakFenceLikeProperties};
-use puffkin_util::{BlockDirection, math::block_box::BlockBox, random::RandomGenerator};
+use puffkin_util::{
+    BlockDirection,
+    math::{block_box::BlockBox, vector3::Vector3},
+    random::RandomGenerator,
+};
 
-use crate::{
-    ProtoChunk,
-    generation::structure::{
-        piece::StructurePieceType,
-        structures::{
-            StructurePiece, StructurePieceBase, StructurePiecesCollector, WorldPortalExt,
-            nether_fortress::NetherFortressPiece,
-        },
+use crate::generation::structure::{
+    piece::StructurePieceType,
+    structures::{
+        StructurePiece, StructurePieceBase, StructurePiecesCollector,
+        nether_fortress::NetherFortressPiece,
     },
+    template::BlockPlacer,
 };
 
 /// Interior corridor piece with a balcony overlook (9 × 7 × 9).
@@ -54,13 +56,12 @@ impl StructurePieceBase for CorridorBalconyPiece {
         &mut self.piece.piece
     }
 
-    fn place(
+    fn post_process(
         &mut self,
-        chunk: &mut ProtoChunk,
-        _block_registry: &dyn WorldPortalExt,
+        level: &mut dyn BlockPlacer,
         _random: &mut RandomGenerator,
-        _seed: i64,
         chunk_box: &BlockBox,
+        _reference_pos: Vector3<i32>,
     ) {
         let bb = *chunk_box;
         let p = &self.piece.piece;
@@ -78,39 +79,39 @@ impl StructurePieceBase for CorridorBalconyPiece {
         let f_ns = fence(false, false, true, true);
         let f_ew = fence(true, true, false, false);
 
-        p.fill_with_outline(chunk, &bb, false, 0, 0, 0, 8, 1, 8, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 8, 5, 8, air, air);
-        p.fill_with_outline(chunk, &bb, false, 0, 6, 0, 8, 6, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 0, 0, 8, 1, 8, nb, nb);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 8, 5, 8, air, air);
+        p.fill_with_outline(level, &bb, false, 0, 6, 0, 8, 6, 5, nb, nb);
 
         // Front wall (z=0) openings
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 0, 2, 5, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 6, 2, 0, 8, 5, 0, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 1, 3, 0, 1, 4, 0, f_ew, f_ew);
-        p.fill_with_outline(chunk, &bb, false, 7, 3, 0, 7, 4, 0, f_ew, f_ew);
+        p.fill_with_outline(level, &bb, false, 0, 2, 0, 2, 5, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 6, 2, 0, 8, 5, 0, nb, nb);
+        p.fill_with_outline(level, &bb, false, 1, 3, 0, 1, 4, 0, f_ew, f_ew);
+        p.fill_with_outline(level, &bb, false, 7, 3, 0, 7, 4, 0, f_ew, f_ew);
 
         // Back floor and openings
-        p.fill_with_outline(chunk, &bb, false, 0, 2, 4, 8, 2, 8, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 1, 1, 4, 2, 2, 4, air, air);
-        p.fill_with_outline(chunk, &bb, false, 6, 1, 4, 7, 2, 4, air, air);
+        p.fill_with_outline(level, &bb, false, 0, 2, 4, 8, 2, 8, nb, nb);
+        p.fill_with_outline(level, &bb, false, 1, 1, 4, 2, 2, 4, air, air);
+        p.fill_with_outline(level, &bb, false, 6, 1, 4, 7, 2, 4, air, air);
 
         // Back fence railing
-        p.fill_with_outline(chunk, &bb, false, 1, 3, 8, 7, 3, 8, f_ew, f_ew);
-        p.add_block(chunk, fence(false, true, false, true), 0, 3, 8, &bb);
-        p.add_block(chunk, fence(true, false, false, true), 8, 3, 8, &bb);
-        p.fill_with_outline(chunk, &bb, false, 0, 3, 6, 0, 3, 7, f_ns, f_ns);
-        p.fill_with_outline(chunk, &bb, false, 8, 3, 6, 8, 3, 7, f_ns, f_ns);
+        p.fill_with_outline(level, &bb, false, 1, 3, 8, 7, 3, 8, f_ew, f_ew);
+        p.add_block(level, fence(false, true, false, true), 0, 3, 8, &bb);
+        p.add_block(level, fence(true, false, false, true), 8, 3, 8, &bb);
+        p.fill_with_outline(level, &bb, false, 0, 3, 6, 0, 3, 7, f_ns, f_ns);
+        p.fill_with_outline(level, &bb, false, 8, 3, 6, 8, 3, 7, f_ns, f_ns);
 
         // Side wall pillars and fences
-        p.fill_with_outline(chunk, &bb, false, 0, 3, 4, 0, 5, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 8, 3, 4, 8, 5, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 1, 3, 5, 2, 5, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 6, 3, 5, 7, 5, 5, nb, nb);
-        p.fill_with_outline(chunk, &bb, false, 1, 4, 5, 1, 5, 5, f_ew, f_ew);
-        p.fill_with_outline(chunk, &bb, false, 7, 4, 5, 7, 5, 5, f_ew, f_ew);
+        p.fill_with_outline(level, &bb, false, 0, 3, 4, 0, 5, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 8, 3, 4, 8, 5, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 1, 3, 5, 2, 5, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 6, 3, 5, 7, 5, 5, nb, nb);
+        p.fill_with_outline(level, &bb, false, 1, 4, 5, 1, 5, 5, f_ew, f_ew);
+        p.fill_with_outline(level, &bb, false, 7, 4, 5, 7, 5, 5, f_ew, f_ew);
 
         for i in 0..=5i32 {
             for j in 0..=8i32 {
-                p.fill_downwards(chunk, nb, j, -1, i, &bb);
+                p.fill_downwards(level, nb, j, -1, i, &bb);
             }
         }
     }

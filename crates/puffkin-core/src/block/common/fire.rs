@@ -55,7 +55,7 @@ pub fn are_blocks_around_flammable(block_accessor: &dyn BlockAccessor, pos: &Blo
     false
 }
 
-fn get_state_for_position(world: &World, pos: &BlockPos) -> BlockStateId {
+fn get_state_for_position(world: &dyn BlockAccessor, pos: &BlockPos) -> BlockStateId {
     let down_pos = pos.down();
     let down_state = world.get_block_state(&down_pos);
     if is_flammable(down_state.id) || down_state.is_side_solid(BlockDirection::Up) {
@@ -85,7 +85,7 @@ fn is_soul_base(block: &Block) -> bool {
 
 /// Vanilla `BaseFireBlock.getState`: the fire that burns at this position.
 #[must_use]
-pub fn get_state(world: &World, pos: &BlockPos) -> BlockStateId {
+pub fn get_state(world: &dyn BlockAccessor, pos: &BlockPos) -> BlockStateId {
     if is_soul_base(world.get_block(&pos.down())) {
         Block::SOUL_FIRE.default_state.id
     } else {

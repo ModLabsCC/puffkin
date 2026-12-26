@@ -327,11 +327,7 @@ impl ChargeCursor {
         );
 
         if self.charge == 0 {
-            // On discharge only sculk veins remove faces; every other
-            // block type is a no-op.
-            if current_id == BlockId::SCULK_VEIN {
-                VeinRules::on_discharged(level, self.pos);
-            }
+            Self::on_discharged(level, current_state, self.pos);
             return;
         }
 
@@ -342,9 +338,7 @@ impl ChargeCursor {
             random,
             config.is_world_generation.then_some(origin_pos),
         ) {
-            if current_id == BlockId::SCULK_VEIN {
-                VeinRules::on_discharged(level, self.pos);
-            }
+            Self::on_discharged(level, current_state, self.pos);
             self.pos = new_pos;
 
             // Update faces from the new position's block.
@@ -355,9 +349,7 @@ impl ChargeCursor {
                 }
             }
         } else if config.is_world_generation {
-            if current_id == BlockId::SCULK_VEIN {
-                VeinRules::on_discharged(level, self.pos);
-            }
+            Self::on_discharged(level, current_state, self.pos);
             self.charge = 0;
             return;
         }
@@ -368,6 +360,13 @@ impl ChargeCursor {
         self.decay_delay =
             Self::update_decay_delay(self.decay_delay, is_sculk_behaviour(current_id));
         self.update_delay = 1; // spread delay is always a single tick
+    }
+
+    /// Only veins do something here.
+    fn on_discharged(level: &mut dyn SculkLevel, state: Option<BlockStateId>, pos: BlockPos) {
+        if let Some(state) = state {
+            VeinRules::on_discharged(level, state, pos);
+        }
     }
 
     /// Determines how much charge is consumed this tick, dispatching on

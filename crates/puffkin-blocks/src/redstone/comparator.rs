@@ -107,7 +107,7 @@ impl BlockBehaviour for ComparatorBlock {
         if args.direction == BlockDirection::Down
             && !RedstoneGateBlock::can_place_above(
                 self,
-                args.world,
+                args.level,
                 *args.neighbor_position,
                 BlockState::from_id(args.neighbor_state_id),
             )

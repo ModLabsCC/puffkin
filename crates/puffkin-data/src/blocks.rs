@@ -503,6 +503,29 @@ impl BlockId {
     }
 }
 
+/// The built-in blocks of a tag, one bit each, for code that runs for every generated block.
+pub struct BlockSet([u64; BlockId::COUNT as usize / 64 + 1]);
+
+impl BlockSet {
+    #[must_use]
+    pub const fn of(tag: Tag) -> Self {
+        let mut bits = [0; BlockId::COUNT as usize / 64 + 1];
+        let ids = tag.built_in_ids();
+        let mut index = 0;
+        while index < ids.len() {
+            bits[ids[index] as usize / 64] |= 1 << (ids[index] % 64);
+            index += 1;
+        }
+        Self(bits)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn contains(&self, block: BlockId) -> bool {
+        self.0[block.0 as usize / 64] & (1 << (block.0 % 64)) != 0
+    }
+}
+
 impl From<BlockId> for u16 {
     #[inline]
     fn from(value: BlockId) -> Self {

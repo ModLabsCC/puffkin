@@ -26,7 +26,7 @@ use puffkin_protocol::bedrock::client::{
 use puffkin_protocol::bedrock::network_item::NetworkItemDescriptor;
 use puffkin_protocol::codec::data_component::data_to_proto_sound;
 use puffkin_world::generation::generator::WorldGenerator;
-use puffkin_world::generation::proto_chunk::GenerationCache;
+use puffkin_world::generation::proto_chunk::{GenerationCache, ProtoChunk};
 use puffkin_world::poi::{PoiStorage, SectionPos};
 use puffkin_world::tick::OrderedTick;
 use puffkin_world::world_info::data_files::{read_forced_chunks, read_raids, read_world_border};
@@ -102,7 +102,6 @@ pub use explosion::{
 };
 use puffkin_config::BasicConfiguration;
 use puffkin_data::block_properties::{blocks_movement, is_air};
-use puffkin_data::block_rotation::{Mirror, Rotation};
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::dimension::Dimension;
 use puffkin_data::entity::MobCategory;
@@ -185,7 +184,7 @@ use puffkin_util::{
     math::{position::chunk_section_from_pos, vector2::Vector2},
     random::RandomSource,
 };
-use puffkin_world::world::{GetBlockError, WorldPortalExt};
+use puffkin_world::world::{GetBlockError, ShapeUpdateLevel, WorldPortalExt};
 use puffkin_world::{
     CURRENT_BEDROCK_MC_VERSION, biome,
     chunk::{io::Dirtiable, palette::bedrock_water_state},
@@ -200,10 +199,10 @@ use rand::{RngExt, rng};
 use scoreboard::Scoreboard;
 use time::LevelTime;
 
-pub mod block_placer;
 pub mod border;
 pub mod bossbar;
 pub mod bulk_edit;
+pub mod structure_placement;
 pub use bossbar::custom_bossbar;
 pub mod end;
 pub use end::{dragon_fight, end_podium};
@@ -994,7 +993,7 @@ impl World {
         let supported = |face: BlockDirection| {
             let support = pos.offset(face.to_offset());
             self.get_block_state_id_if_loaded(&support)
-                .is_some_and(|id| VeinRules::supports_face(id.to_state(), face))
+                .is_some_and(|id| id.to_state().can_attach_to(face))
         };
         let updated = if current == source && residual != 0 {
             if BlockDirection::all()
@@ -2132,6 +2131,22 @@ impl World {
                 r#type,
                 data,
             });
+    }
+
+    pub fn clear_synced_block_events_in_box(&self, min: &BlockPos, max: &BlockPos) {
+        let mut events = self
+            .synced_block_event_queue
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        events.retain(|event| {
+            let pos = event.pos;
+            pos.0.x < min.0.x
+                || pos.0.x >= max.0.x
+                || pos.0.y < min.0.y
+                || pos.0.y >= max.0.y
+                || pos.0.z < min.0.z
+                || pos.0.z >= max.0.z
+        });
     }
 
     /// Vanilla `ServerLevel.runBlockEvents`.
@@ -5035,7 +5050,11 @@ impl World {
                             .is_some_and(|id| {
                                 let state = BlockState::from_id(id);
                                 if ocean_floor {
-                                    blocks_movement(state, state.id.to_block_id())
+                                    ProtoChunk::counts_for_heightmap(
+                                        height_map,
+                                        state,
+                                        state.id.to_block_id(),
+                                    )
                                 } else {
                                     stored_type.is_opaque(state)
                                 }
@@ -11295,6 +11314,30 @@ impl BlockAccessor for World {
     }
 }
 
+impl ShapeUpdateLevel for World {
+    fn schedule_block_tick(
+        &self,
+        block: &Block,
+        pos: BlockPos,
+        delay: i32,
+        priority: TickPriority,
+    ) {
+        self.schedule_block_tick(block, pos, delay, priority);
+    }
+
+    fn schedule_fluid_tick(&self, fluid: &'static Fluid, pos: BlockPos, delay: i32) {
+        self.schedule_fluid_tick(fluid, pos, delay, TickPriority::Normal);
+    }
+
+    fn is_block_tick_scheduled(&self, pos: &BlockPos, block: &Block) -> bool {
+        self.is_block_tick_scheduled(pos, block)
+    }
+
+    fn next_bounded_i32(&self, bound: i32) -> i32 {
+        self.random().next_bounded_i32(bound)
+    }
+}
+
 #[must_use]
 pub fn bedrock_block_breaking_rate(speed: f32) -> i32 {
     (speed.clamp(0.0, 1.0) * f32::from(u16::MAX)) as i32
@@ -11421,17 +11464,25 @@ impl WorldPortalExt for WorldPortal {
         )
     }
 
-    fn mirror(&self, block: &Block, state_id: BlockStateId, mirror: Mirror) -> &'static BlockState {
-        self.0.block_registry.mirror(block, state_id, mirror)
-    }
-
-    fn rotate(
+    fn update_shape(
         &self,
-        block: &Block,
+        level: &dyn ShapeUpdateLevel,
         state_id: BlockStateId,
-        rotation: Rotation,
-    ) -> &'static BlockState {
-        self.0.block_registry.rotate(block, state_id, rotation)
+        pos: &BlockPos,
+        direction: BlockDirection,
+        neighbor_pos: &BlockPos,
+        neighbor_state_id: BlockStateId,
+    ) -> BlockStateId {
+        self.0.block_registry.get_state_for_neighbor_update(
+            level,
+            None,
+            state_id.to_block(),
+            state_id,
+            pos,
+            direction,
+            neighbor_pos,
+            neighbor_state_id,
+        )
     }
 
     fn spawn_mobs_for_chunk_generation(

@@ -526,9 +526,19 @@ pub fn transform_block_properties(
     rotation: Rotation,
     mirror: Mirror,
 ) -> Vec<Property> {
-    if rotation == Rotation::None && mirror == Mirror::None {
+    // These have directions, but neither `rotate` nor `mirror`.
+    if (rotation == Rotation::None && mirror == Mirror::None)
+        || block_name.ends_with("chorus_plant")
+        || matches!(block_name, "minecraft:fire" | "fire")
+    {
         return properties.to_vec();
     }
+    // `AnvilBlock` only has `rotate`.
+    let mirror = if block_name.ends_with("anvil") {
+        Mirror::None
+    } else {
+        mirror
+    };
 
     let is_stairs = block_name.ends_with("_stairs");
     let is_door = block_name.ends_with("_door") && !block_name.ends_with("trapdoor");

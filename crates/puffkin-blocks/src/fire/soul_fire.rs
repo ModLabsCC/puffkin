@@ -26,7 +26,7 @@ impl BlockBehaviour for SoulFireBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        if !fire::can_soul_fire_survive(args.world, args.position) {
+        if !fire::can_soul_fire_survive(args.level, args.position) {
             return Block::AIR.default_state.id;
         }
 

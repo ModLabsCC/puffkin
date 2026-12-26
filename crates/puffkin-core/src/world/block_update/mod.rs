@@ -161,7 +161,8 @@ impl World {
             let neighbor_pos = pos.offset(direction.to_offset());
             let neighbor_state_id = self.get_block_state_id(&neighbor_pos);
             current_state_id = self.block_registry.get_state_for_neighbor_update(
-                self,
+                self.as_ref(),
+                Some(self),
                 block,
                 current_state_id,
                 pos,
@@ -199,7 +200,8 @@ impl World {
         }
 
         let new_state_id = self.block_registry.get_state_for_neighbor_update(
-            self,
+            self.as_ref(),
+            Some(self),
             block,
             block_state_id,
             block_pos,

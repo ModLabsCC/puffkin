@@ -12,6 +12,7 @@ use puffkin_util::{
 };
 
 use crate::generation::proto_chunk::GenerationCache;
+use crate::tick::TickPriority;
 use crate::{
     generation::block_state_provider::BlockStateProvider,
     world::{BlockAccessor, WorldPortalExt},
@@ -19,7 +20,7 @@ use crate::{
 
 pub struct SimpleBlockFeature {
     pub to_place: BlockStateProvider,
-    pub schedule_tick: Option<bool>,
+    pub schedule_tick: bool,
 }
 
 impl SimpleBlockFeature {
@@ -79,16 +80,14 @@ impl SimpleBlockFeature {
                 upper_props.half = DoubleBlockHalf::Upper;
                 chunk.set_block_state(&above_pos.0, upper_props.to_state_id(block).to_state());
             }
-        } else if matches!(block.id, BlockId::SCULK_CATALYST | BlockId::SCULK_SHRIEKER) {
-            // SimpleBlock succeeds after the placement checks even if the bounded
-            // view discards the write. Natural patches use the regional cache.
-            super::sculk::SculkLevel::sculk_set(chunk, pos, state);
-        } else if block.id == BlockId::POTENT_SULFUR {
-            super::set_block_with_entity(chunk, pos, state);
         } else if block.id == BlockId::PALE_MOSS_CARPET {
-            Self::place_pale_moss_carpet(chunk, pos, random);
+            Self::place_pale_moss_carpet(chunk, pos);
         } else {
             chunk.set_block_state(&pos.0, state);
+        }
+        if self.schedule_tick {
+            let placed = GenerationCache::get_block_state(chunk, &pos.0).to_block();
+            chunk.schedule_block_tick(pos, placed, 1, TickPriority::Normal);
         }
         true
     }
@@ -108,8 +107,9 @@ impl SimpleBlockFeature {
         dir: BlockDirection,
     ) -> bool {
         let neighbor_pos = pos.offset(dir.to_offset());
-        let neighbor_raw = GenerationCache::get_block_state(chunk, &neighbor_pos.0);
-        neighbor_raw.to_state().is_side_solid(dir.opposite())
+        GenerationCache::get_block_state(chunk, &neighbor_pos.0)
+            .to_state()
+            .can_attach_to(dir)
     }
 
     fn updated_pale_moss_carpet_state<T: GenerationCache>(
@@ -193,11 +193,8 @@ impl SimpleBlockFeature {
         props
     }
 
-    fn place_pale_moss_carpet<T: GenerationCache>(
-        chunk: &mut T,
-        pos: BlockPos,
-        random: &mut RandomGenerator,
-    ) {
+    /// Uses the random numbers of the region and not those of the feature, like vanilla.
+    fn place_pale_moss_carpet<T: GenerationCache>(chunk: &mut T, pos: BlockPos) {
         let base_props = PaleMossCarpetLikeProperties::default(&Block::PALE_MOSS_CARPET);
         let adjusted = Self::updated_pale_moss_carpet_state(base_props, chunk, pos, true);
         chunk.set_block_state(
@@ -216,6 +213,7 @@ impl SimpleBlockFeature {
             let mut no_base = PaleMossCarpetLikeProperties::default(&Block::PALE_MOSS_CARPET);
             no_base.bottom = false;
             let mut topper = Self::updated_pale_moss_carpet_state(no_base, chunk, above, true);
+            let random = chunk.level_random();
             // Direction.Plane.HORIZONTAL order: NORTH, EAST, SOUTH, WEST
             if topper.north != NorthWall::None && !random.next_bool() {
                 topper.north = NorthWall::None;

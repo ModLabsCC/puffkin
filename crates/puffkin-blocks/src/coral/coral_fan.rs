@@ -98,17 +98,17 @@ impl BlockBehaviour for CoralFanBlock {
 
     fn on_state_placed(&self, args: PlacedArgs<'_>) {
         if !is_waterlogged(args.block, args.state_id)
-            && !scan_for_water(args.world, args.position)
+            && !scan_for_water(args.world.as_ref(), args.position)
             && !is_dead_coral(args.block)
         {
-            try_schedule_die_tick(args.block, args.world, args.position);
+            try_schedule_die_tick(args.block, args.world.as_ref(), args.position);
         }
     }
 
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
         let current_state = args.world.get_block_state(args.position);
         if !is_waterlogged(args.block, current_state.id)
-            && !scan_for_water(args.world, args.position)
+            && !scan_for_water(args.world.as_ref(), args.position)
             && !is_dead_coral(args.block)
         {
             let Some(dead_block) = get_dead_type(args.block.id) else {
@@ -151,21 +151,21 @@ impl BlockBehaviour for CoralFanBlock {
         if is_wall_fan(args.block) {
             let props = CoralWallFanLikeProperties::from_state_id(args.state_id);
             if props.facing.to_block_direction().opposite() == args.direction
-                && !can_place_at(args.world, args.position, props.facing.opposite())
+                && !can_place_at(args.level, args.position, props.facing.opposite())
             {
                 return BlockStateId::AIR;
             }
         } else if args.direction == BlockDirection::Down {
-            let support_block = args.world.get_block_state(&args.position.down());
+            let support_block = args.level.get_block_state(&args.position.down());
             if !support_block.is_side_solid(BlockDirection::Up) {
                 return BlockStateId::AIR;
             }
         }
 
         let waterlogged = is_waterlogged(args.block, args.state_id);
-        if !is_dead_coral(args.block) && !waterlogged && !scan_for_water(args.world, args.position)
+        if !is_dead_coral(args.block) && !waterlogged && !scan_for_water(args.level, args.position)
         {
-            try_schedule_die_tick(args.block, args.world, args.position);
+            try_schedule_die_tick(args.block, args.level, args.position);
         }
 
         args.state_id

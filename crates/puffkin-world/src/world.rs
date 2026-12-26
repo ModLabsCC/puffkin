@@ -1,6 +1,7 @@
 use crate::generation::proto_chunk::GenerationCache;
+use crate::tick::TickPriority;
 use bitflags::bitflags;
-use puffkin_data::{Block, BlockState, BlockStateId, Mirror, Rotation, chunk::Biome};
+use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId, chunk::Biome, fluid::Fluid};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
@@ -66,14 +67,18 @@ pub trait WorldPortalExt: Send + Sync {
         block_pos: &BlockPos,
     ) -> bool;
 
-    fn mirror(&self, block: &Block, state_id: BlockStateId, mirror: Mirror) -> &'static BlockState;
-
-    fn rotate(
+    /// Vanilla `BlockState.updateShape` for a block that is generated.
+    fn update_shape(
         &self,
-        block: &Block,
+        _level: &dyn ShapeUpdateLevel,
         state_id: BlockStateId,
-        rotation: Rotation,
-    ) -> &'static BlockState;
+        _pos: &BlockPos,
+        _direction: BlockDirection,
+        _neighbor_pos: &BlockPos,
+        _neighbor_state_id: BlockStateId,
+    ) -> BlockStateId {
+        state_id
+    }
 
     fn spawn_mobs_for_chunk_generation(
         &self,
@@ -104,6 +109,19 @@ pub trait BlockAccessor: Send + Sync {
     fn clip(&self, context: &crate::clip::ClipContext) -> crate::clip::BlockHitResult {
         crate::clip::clip(self, context)
     }
+}
+
+/// What vanilla's `BlockBehaviour.updateShape` gets of a level, which can be one that is still
+/// being generated.
+pub trait ShapeUpdateLevel: BlockAccessor {
+    fn schedule_block_tick(&self, block: &Block, pos: BlockPos, delay: i32, priority: TickPriority);
+
+    fn schedule_fluid_tick(&self, fluid: &'static Fluid, pos: BlockPos, delay: i32);
+
+    fn is_block_tick_scheduled(&self, pos: &BlockPos, block: &Block) -> bool;
+
+    /// Draws from the random source of the level.
+    fn next_bounded_i32(&self, bound: i32) -> i32;
 }
 
 impl<T: BlockAccessor + ?Sized> BlockAccessor for std::sync::Arc<T> {

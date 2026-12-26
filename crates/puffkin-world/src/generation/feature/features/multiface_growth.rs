@@ -1,9 +1,12 @@
-use puffkin_data::{Block, BlockDirection, BlockState, block_properties::GlowLichenLikeProperties};
+use puffkin_data::{
+    Block, BlockDirection, BlockId, BlockState, block_properties::GlowLichenLikeProperties,
+};
 use puffkin_util::{
     math::position::BlockPos,
     random::{RandomGenerator, RandomImpl},
 };
 
+use super::sculk::{SculkLevel, vein::VeinRules};
 use crate::generation::proto_chunk::GenerationCache;
 
 pub struct MultifaceGrowthFeature {
@@ -134,7 +137,7 @@ impl MultifaceGrowthFeature {
             ];
 
             for (target_pos, target_face) in candidates {
-                if self.can_spread_into(chunk, target_pos, target_face) {
+                if self.can_spread_into(chunk, pos, target_pos, target_face) {
                     self.place_face(chunk, target_pos, target_face);
                     return;
                 }
@@ -164,30 +167,31 @@ impl MultifaceGrowthFeature {
             }
         }
         let neighbour_pos = pos.offset(face.to_offset());
-        let neighbour_state = GenerationCache::get_block_state(chunk, &neighbour_pos.0).to_state();
-        neighbour_state.is_side_solid(face.opposite()) || neighbour_state.is_full_cube()
+        GenerationCache::get_block_state(chunk, &neighbour_pos.0)
+            .to_state()
+            .can_attach_to(face)
     }
 
     fn can_spread_into<T: GenerationCache>(
         &self,
         chunk: &T,
+        source_pos: BlockPos,
         pos: BlockPos,
         face: BlockDirection,
     ) -> bool {
         let existing = GenerationCache::get_block_state(chunk, &pos.0);
-        let id = existing.to_block_id();
-        let replaceable = existing.to_state().is_air()
-            || id == self.place_block
-            || existing == Block::WATER.default_state.id;
-        if !replaceable {
-            return false;
-        }
-        self.is_valid_state_for_placement(chunk, pos, face)
+        let replaceable = if self.place_block == BlockId::SCULK_VEIN {
+            VeinRules::can_spread_into(chunk, source_pos, pos, face)
+        } else {
+            existing.to_state().is_air()
+                || existing.to_block_id() == self.place_block
+                || existing == Block::WATER.default_state.id
+        };
+        replaceable && self.is_valid_state_for_placement(chunk, pos, face)
     }
 
     fn place_face<T: GenerationCache>(&self, chunk: &mut T, pos: BlockPos, face: BlockDirection) {
         let cur_state = GenerationCache::get_block_state(chunk, &pos.0);
-        let is_water_source = cur_state == Block::WATER.default_state.id;
         let block = Block::from_id(self.place_block);
 
         let mut props = GlowLichenLikeProperties {
@@ -197,7 +201,7 @@ impl MultifaceGrowthFeature {
             south: face == BlockDirection::South,
             west: face == BlockDirection::West,
             east: face == BlockDirection::East,
-            waterlogged: is_water_source,
+            waterlogged: chunk.sculk_is_water_source(pos),
         };
 
         if cur_state.to_block_id() == self.place_block

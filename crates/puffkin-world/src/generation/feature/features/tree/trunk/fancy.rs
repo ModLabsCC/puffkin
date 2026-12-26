@@ -1,217 +1,118 @@
-use core::f32;
-
-use puffkin_data::{
-    Block, BlockState,
-    block_properties::{Axis, PaleOakWoodLikeProperties},
-};
+use puffkin_data::block_properties::Axis;
 use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3},
-    random::{RandomGenerator, RandomImpl},
+    random::RandomImpl,
 };
 
-use super::TrunkPlacer;
+use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
-use crate::{
-    generation::{
-        block_state_provider::BlockStateProvider,
-        feature::features::tree::{TreeFeature, TreeNode},
-    },
-    world::WorldPortalExt,
-};
 
 pub struct FancyTrunkPlacer;
 
+/// Where a branch ends and the height at which it leaves the trunk.
+struct FoliageCoords {
+    pos: BlockPos,
+    branch_base: i32,
+}
+
 impl FancyTrunkPlacer {
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
-        block_registry: &dyn WorldPortalExt,
-        _placer: &TrunkPlacer,
-        height: u32,
-        start_pos: BlockPos,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        below_trunk_provider: &BlockStateProvider,
-        trunk_block: &BlockState,
-    ) -> (Vec<TreeNode>, Vec<BlockPos>) {
-        let j = height as i32 + 2;
-        let k = ((j as f64) * 0.618).floor() as i32;
-
-        let mut logs = Vec::new();
-        if TrunkPlacer::set_dirt(
-            block_registry,
-            chunk,
-            random,
-            &start_pos.down(),
-            below_trunk_provider,
-        ) {
-            logs.push(start_pos.down());
-        }
-
-        let l = ((1.382 + (1.0 * (j as f64) / 13.0).powf(2.0)).floor() as i32).min(1);
-        let m = start_pos.0.y + k;
-        let mut list: Vec<BranchPosition> = Vec::new();
-        list.push(BranchPosition::new(start_pos.up_height(j - 5), m));
-
-        for n in (0..=(j - 5)).rev() {
-            let f = Self::should_generate_branch(j, n);
-            if f < 0.0f32 {
-                continue;
-            }
-
-            for _o in 0..l {
-                let g = 1.0f64 * f64::from(f) * (f64::from(random.next_f32()) + 0.328f64);
-                let h = f64::from(random.next_f32() * 2.0f32) * std::f64::consts::PI;
-                let p = g * h.sin() + 0.5f64;
-                let q = g * h.cos() + 0.5f64;
-
-                let block_pos = start_pos.add(p.floor() as i32, n - 1, q.floor() as i32);
-                let block_pos_2 = block_pos.up_height(5);
-
-                let (i, new_logs) = Self::make_or_check_branch(
-                    chunk,
-                    block_pos.0,
-                    block_pos_2.0,
-                    trunk_block,
-                    false,
-                );
-                logs.extend_from_slice(&new_logs);
-
-                if !i {
-                    continue;
-                }
-
-                let r = start_pos.0.x - block_pos.0.x;
-                let s = start_pos.0.z - block_pos.0.z;
-                let t = (block_pos.0.y as f64) - ((r * r + s * s) as f64).sqrt() * 0.381f64;
-                let u = if t > (m as f64) { m } else { t as i32 };
-
-                let block_pos_3 = BlockPos::new(start_pos.0.x, u, start_pos.0.z);
-
-                let (i, new_logs) = Self::make_or_check_branch(
-                    chunk,
-                    block_pos_3.0,
-                    block_pos.0,
-                    trunk_block,
-                    false,
-                );
-                logs.extend_from_slice(&new_logs);
-
-                if !i {
-                    continue;
-                }
-                list.push(BranchPosition::new(block_pos, block_pos_3.0.y));
-            }
-        }
-
-        let (_, new_logs) = Self::make_or_check_branch(
-            chunk,
-            start_pos.0,
-            start_pos.up_height(k).0,
-            trunk_block,
-            true,
-        );
-        logs.extend_from_slice(&new_logs);
-        Self::make_branches(chunk, j, start_pos.0, trunk_block, &list, &mut logs);
-
-        let mut list_2: Vec<TreeNode> = Vec::new();
-        for branch_position in list {
-            if Self::is_high_enough(j, branch_position.get_end_y() - start_pos.0.y) {
-                list_2.push(branch_position.node);
-            }
-        }
-        (list_2, logs)
-    }
-
-    fn make_or_check_branch<T: GenerationCache>(
-        chunk: &mut T,
-        start_pos: Vector3<i32>,
-        branch_pos: Vector3<i32>,
-        trunk_provider: &BlockState,
-        make: bool,
-    ) -> (bool, Vec<BlockPos>) {
-        if !make && start_pos == branch_pos {
-            return (true, vec![]);
-        }
-
-        let block_pos_offset = Vector3::new(
-            branch_pos.x - start_pos.x,
-            branch_pos.y - start_pos.y,
-            branch_pos.z - start_pos.z,
-        );
-        let i = Self::get_longest_side(block_pos_offset);
-
-        let f = block_pos_offset.x as f32 / i as f32;
-        let g = block_pos_offset.y as f32 / i as f32;
-        let h = block_pos_offset.z as f32 / i as f32;
-
-        let mut logs = Vec::new();
-        if make {
-            for j in 0..=i {
-                let block_pos_2 = BlockPos(start_pos.add_raw(
-                    (0.5f32 + j as f32 * f).floor() as i32,
-                    (0.5f32 + j as f32 * g).floor() as i32,
-                    (0.5f32 + j as f32 * h).floor() as i32,
-                ));
-
-                let block = GenerationCache::get_block_state(chunk, &block_pos_2.0);
-
-                if TreeFeature::can_replace(block.to_state(), block.to_block_id()) {
-                    let axis = Self::get_log_axis(start_pos, block_pos_2.0);
-                    let block = Block::from_state_id(trunk_provider.id);
-                    let mut props = PaleOakWoodLikeProperties::from_state_id(trunk_provider.id);
-                    props.axis = axis;
-                    let state = props.to_state_id(block).to_state();
-                    chunk.set_block_state(&block_pos_2.0, state);
-                    logs.push(block_pos_2);
-                }
-            }
-            (true, logs)
-        } else {
-            for j in 0..=i {
-                let block_pos_2 = BlockPos(start_pos.add_raw(
-                    (0.5f32 + j as f32 * f).floor() as i32,
-                    (0.5f32 + j as f32 * g).floor() as i32,
-                    (0.5f32 + j as f32 * h).floor() as i32,
-                ));
-
-                let block = GenerationCache::get_block_state(chunk, &block_pos_2.0);
-
-                if !TreeFeature::can_replace_or_log(block.to_state(), block.to_block_id()) {
-                    return (false, vec![]);
-                }
-            }
-            (true, vec![])
-        }
-    }
-
-    fn make_branches<T: GenerationCache>(
-        chunk: &mut T,
+    pub fn place_trunk<T: GenerationCache>(
+        tree: &mut GrowingTree<'_, T>,
         tree_height: i32,
-        start_pos: Vector3<i32>,
-        trunk_provider: &BlockState,
-        branch_positions: &[BranchPosition],
-        logs: &mut Vec<BlockPos>,
-    ) {
-        for branch_position in branch_positions {
-            let i = branch_position.get_end_y();
-            let block_pos = BlockPos::new(start_pos.x, i, start_pos.z);
-            if block_pos == branch_position.node.center
-                || !Self::is_high_enough(tree_height, i - start_pos.y)
-            {
+        origin: BlockPos,
+    ) -> Vec<FoliageAttachment> {
+        let height = tree_height + 2;
+        let trunk_height = (f64::from(height) * 0.618).floor() as i32;
+        tree.place_below_trunk_block(origin.down());
+
+        let clusters_per_y = ((1.382 + (f64::from(height) / 13.0).powi(2)).floor() as i32).min(1);
+        let trunk_top = origin.0.y + trunk_height;
+        let mut coords = vec![FoliageCoords {
+            pos: origin.up_height(height - 5),
+            branch_base: trunk_top,
+        }];
+
+        for relative_y in (0..=height - 5).rev() {
+            let shape = Self::tree_shape(height, relative_y);
+            if shape < 0.0 {
                 continue;
             }
-            let (_, new_logs) = Self::make_or_check_branch(
-                chunk,
-                block_pos.0,
-                branch_position.node.center.0,
-                trunk_provider,
-                true,
-            );
-            logs.extend_from_slice(&new_logs);
+            for _ in 0..clusters_per_y {
+                let radius = f64::from(shape) * (f64::from(tree.random.next_f32()) + 0.328);
+                let angle = f64::from(tree.random.next_f32() * 2.0) * std::f64::consts::PI;
+                let x = radius * angle.sin() + 0.5;
+                let z = radius * angle.cos() + 0.5;
+                let start = origin.add(x.floor() as i32, relative_y - 1, z.floor() as i32);
+                if !Self::is_limb_free(tree, start, start.up_height(5)) {
+                    continue;
+                }
+
+                let dx = origin.0.x - start.0.x;
+                let dz = origin.0.z - start.0.z;
+                let branch_height =
+                    f64::from(start.0.y) - f64::from(dx * dx + dz * dz).sqrt() * 0.381;
+                let branch_base = if branch_height > f64::from(trunk_top) {
+                    trunk_top
+                } else {
+                    branch_height as i32
+                };
+                let base = BlockPos::new(origin.0.x, branch_base, origin.0.z);
+                if Self::is_limb_free(tree, base, start) {
+                    coords.push(FoliageCoords {
+                        pos: start,
+                        branch_base,
+                    });
+                }
+            }
+        }
+
+        Self::place_limb(tree, origin, origin.up_height(trunk_height));
+        let is_kept =
+            |coord: &FoliageCoords| Self::trim_branches(height, coord.branch_base - origin.0.y);
+        for coord in coords.iter().filter(|coord| is_kept(coord)) {
+            let base = BlockPos::new(origin.0.x, coord.branch_base, origin.0.z);
+            if base != coord.pos {
+                Self::place_limb(tree, base, coord.pos);
+            }
+        }
+        coords
+            .iter()
+            .filter(|coord| is_kept(coord))
+            .map(|coord| FoliageAttachment::new(coord.pos, 0, false))
+            .collect()
+    }
+
+    fn limb(start: BlockPos, end: BlockPos) -> impl Iterator<Item = BlockPos> {
+        let delta = end.0 - start.0;
+        let steps = Self::get_steps(delta);
+        let step = |side: i32| side as f32 / steps as f32;
+        let step = Vector3::new(step(delta.x), step(delta.y), step(delta.z));
+        (0..=steps).map(move |i| {
+            let along = |side: f32| (0.5f32 + i as f32 * side).floor() as i32;
+            start.add(along(step.x), along(step.y), along(step.z))
+        })
+    }
+
+    fn is_limb_free<T: GenerationCache>(
+        tree: &GrowingTree<'_, T>,
+        start: BlockPos,
+        end: BlockPos,
+    ) -> bool {
+        start == end
+            || Self::limb(start, end).all(|pos| tree.feature.trunk_placer.is_free(tree.level, pos))
+    }
+
+    fn place_limb<T: GenerationCache>(
+        tree: &mut GrowingTree<'_, T>,
+        start: BlockPos,
+        end: BlockPos,
+    ) {
+        for pos in Self::limb(start, end) {
+            tree.place_log_along(pos, Self::get_log_axis(start.0, pos.0));
         }
     }
 
-    fn should_generate_branch(tree_height: i32, height: i32) -> f32 {
+    fn tree_shape(tree_height: i32, height: i32) -> f32 {
         if (height as f32) < (tree_height as f32) * 0.3f32 {
             return -1.0f32;
         }
@@ -226,7 +127,7 @@ impl FancyTrunkPlacer {
         h * 0.5f32
     }
 
-    fn get_longest_side(offset: Vector3<i32>) -> i32 {
+    fn get_steps(offset: Vector3<i32>) -> i32 {
         let x = offset.x.abs();
         let y = offset.y.abs();
         let z = offset.z.abs();
@@ -244,31 +145,7 @@ impl FancyTrunkPlacer {
         }
     }
 
-    fn is_high_enough(tree_height: i32, height: i32) -> bool {
+    fn trim_branches(tree_height: i32, height: i32) -> bool {
         (height as f64) >= (tree_height as f64) * 0.2
-    }
-}
-
-pub struct BranchPosition {
-    pub node: TreeNode,
-    end_y: i32,
-}
-
-impl BranchPosition {
-    #[must_use]
-    pub const fn new(pos: BlockPos, end_y: i32) -> Self {
-        Self {
-            node: TreeNode {
-                center: pos,
-                foliage_radius: 0,
-                giant_trunk: false,
-            },
-            end_y,
-        }
-    }
-
-    #[must_use]
-    pub const fn get_end_y(&self) -> i32 {
-        self.end_y
     }
 }

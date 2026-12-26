@@ -3,6 +3,7 @@
 pub(crate) mod biome;
 pub mod blender;
 pub mod block_predicate;
+pub mod block_shape;
 pub mod block_state_provider;
 pub mod carver;
 pub mod feature;
@@ -16,12 +17,16 @@ pub mod proto_chunk;
 pub mod proto_chunk_test;
 pub mod rule;
 pub mod structure;
-mod surface;
+pub(crate) mod surface;
 
 use generator::VanillaGenerator;
 use puffkin_data::dimension::Dimension;
 use puffkin_util::{
-    random::xoroshiro128::{Xoroshiro, XoroshiroSplitter},
+    random::{
+        RandomDeriver, RandomDeriverImpl, RandomGenerator, RandomImpl,
+        legacy_rand::LegacyRand,
+        xoroshiro128::{Xoroshiro, XoroshiroSplitter},
+    },
     world_seed::Seed,
 };
 
@@ -86,12 +91,16 @@ pub fn get_world_gen_with_all_settings(
     }
 }
 
+/// Vanilla `WorldGenRegion.WORLDGEN_REGION_RANDOM`.
+const REGION_RANDOM: &str = "minecraft:worldgen_region_random";
+
 pub struct GlobalRandomConfig {
     pub seed: u64,
     pub legacy_random_source: bool,
     pub base_random_deriver: XoroshiroSplitter,
     aquifer_random_deriver: XoroshiroSplitter,
     pub ore_random_deriver: XoroshiroSplitter,
+    region_random_deriver: RandomDeriver,
 }
 
 impl GlobalRandomConfig {
@@ -103,18 +112,37 @@ impl GlobalRandomConfig {
             .split_string("minecraft:aquifer")
             .next_splitter();
         let ore_deriver = random_deriver.split_string("minecraft:ore").next_splitter();
+        let region_deriver = if legacy_random_source {
+            LegacyRand::from_seed(seed)
+                .next_splitter()
+                .split_string(REGION_RANDOM)
+                .next_splitter()
+        } else {
+            RandomDeriver::Xoroshiro(random_deriver.split_string(REGION_RANDOM).next_splitter())
+        };
         Self {
             seed,
             legacy_random_source,
             base_random_deriver: random_deriver,
             aquifer_random_deriver: aquifer_deriver,
             ore_random_deriver: ore_deriver,
+            region_random_deriver: region_deriver,
         }
     }
 
     #[must_use]
     pub const fn seed(&self) -> u64 {
         self.seed
+    }
+
+    /// Vanilla `WorldGenRegion.random` of the region around a chunk.
+    #[must_use]
+    pub fn region_random(&self, chunk_x: i32, chunk_z: i32) -> RandomGenerator {
+        self.region_random_deriver.split_pos(
+            section_coords::section_to_block(chunk_x),
+            0,
+            section_coords::section_to_block(chunk_z),
+        )
     }
 }
 

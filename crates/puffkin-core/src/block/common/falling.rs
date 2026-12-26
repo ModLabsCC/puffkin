@@ -11,9 +11,10 @@ use puffkin_world::world::BlockAccessor;
 
 #[must_use]
 pub fn can_fall_through(state: &BlockState, block: &Block) -> bool {
-    // Vanilla also checks liquid(), but only water, lava and bubble columns set it and
-    // those are replaceable. is_liquid() would also match waterlogged blocks.
-    state.is_air() || block.has_tag(&tag::Block::MINECRAFT_FIRE) || state.replaceable()
+    state.is_air()
+        || block.has_tag(&tag::Block::MINECRAFT_FIRE)
+        || state.is_liquid_block()
+        || state.replaceable()
 }
 
 #[must_use]

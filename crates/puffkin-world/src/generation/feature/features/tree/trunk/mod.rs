@@ -1,21 +1,22 @@
-use fancy::FancyTrunkPlacer;
-use puffkin_data::BlockState;
+use puffkin_data::{BlockState, Property, block_properties::Axis, tag};
 use puffkin_util::{
     math::position::BlockPos,
     random::{RandomGenerator, RandomImpl},
 };
 
+use bending::BendingTrunkPlacer;
+use cherry::CherryTrunkPlacer;
+use dark_oak::DarkOakTrunkPlacer;
+use fancy::FancyTrunkPlacer;
+use forking::ForkingTrunkPlacer;
+use giant::GiantTrunkPlacer;
+use mega_jungle::MegaJungleTrunkPlacer;
+use poplar::PoplarTrunkPlacer;
 use straight::StraightTrunkPlacer;
+use upwards_branching::UpwardsBranchingTrunkPlacer;
 
-use super::{TreeFeature, TreeNode};
-use crate::generation::block_state_provider::BlockStateProvider;
-use crate::generation::feature::features::tree::trunk::{
-    bending::BendingTrunkPlacer, cherry::CherryTrunkPlacer, dark_oak::DarkOakTrunkPlacer,
-    forking::ForkingTrunkPlacer, giant::GiantTrunkPlacer, mega_jungle::MegaJungleTrunkPlacer,
-    poplar::PoplarTrunkPlacer, upwards_branching::UpwardsBranchingTrunkPlacer,
-};
+use super::{FoliageAttachment, GrowingTree, TreeFeature, try_with_property};
 use crate::generation::proto_chunk::GenerationCache;
-use crate::world::WorldPortalExt;
 
 pub mod bending;
 pub mod cherry;
@@ -35,77 +36,6 @@ pub struct TrunkPlacer {
     pub r#type: TrunkType,
 }
 
-impl TrunkPlacer {
-    pub fn get_height(&self, random: &mut RandomGenerator) -> u32 {
-        self.base_height as u32
-            + random.next_bounded_i32(self.height_rand_a as i32 + 1) as u32
-            + random.next_bounded_i32(self.height_rand_b as i32 + 1) as u32
-    }
-
-    pub fn set_dirt<T: GenerationCache>(
-        block_registry: &dyn WorldPortalExt,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        pos: &BlockPos,
-        below_trunk_provider: &BlockStateProvider,
-    ) -> bool {
-        below_trunk_provider
-            .get_optional(block_registry, chunk, random, *pos)
-            .is_some_and(|state| {
-                chunk.set_block_state(&pos.0, state);
-                true
-            })
-    }
-
-    pub fn place<T: GenerationCache>(
-        chunk: &mut T,
-        pos: &BlockPos,
-        trunk_block: &BlockState,
-    ) -> bool {
-        let block = GenerationCache::get_block_state(chunk, &pos.0);
-        if TreeFeature::can_replace(block.to_state(), block.to_block_id()) {
-            chunk.set_block_state(&pos.0, trunk_block);
-            return true;
-        }
-        false
-    }
-
-    pub fn try_place<T: GenerationCache>(
-        chunk: &mut T,
-        pos: &BlockPos,
-        trunk_block: &BlockState,
-    ) -> bool {
-        let block = GenerationCache::get_block_state(chunk, &pos.0);
-        if TreeFeature::can_replace_or_log(block.to_state(), block.to_block_id()) {
-            return Self::place(chunk, pos, trunk_block);
-        }
-        false
-    }
-
-    #[expect(clippy::too_many_arguments)]
-    pub fn generate<T: GenerationCache>(
-        &self,
-        block_registry: &dyn WorldPortalExt,
-        height: u32,
-        start_pos: BlockPos,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        below_trunk_provider: &BlockStateProvider,
-        trunk_state: &BlockState,
-    ) -> (Vec<TreeNode>, Vec<BlockPos>) {
-        self.r#type.generate(
-            block_registry,
-            self,
-            height,
-            start_pos,
-            chunk,
-            random,
-            below_trunk_provider,
-            trunk_state,
-        )
-    }
-}
-
 pub enum TrunkType {
     Straight(StraightTrunkPlacer),
     Forking(ForkingTrunkPlacer),
@@ -119,121 +49,84 @@ pub enum TrunkType {
     Poplar(PoplarTrunkPlacer),
 }
 
-impl TrunkType {
-    #[expect(clippy::too_many_arguments)]
-    #[expect(clippy::too_many_lines)]
-    pub fn generate<T: GenerationCache>(
+impl TrunkPlacer {
+    pub fn get_tree_height(&self, random: &mut RandomGenerator) -> i32 {
+        i32::from(self.base_height)
+            + random.next_bounded_i32(i32::from(self.height_rand_a) + 1)
+            + random.next_bounded_i32(i32::from(self.height_rand_b) + 1)
+    }
+
+    pub fn place_trunk<T: GenerationCache>(
         &self,
-        block_registry: &dyn WorldPortalExt,
-        placer: &TrunkPlacer,
-        height: u32,
-        start_pos: BlockPos,
-        chunk: &mut T,
-        random: &mut RandomGenerator,
-        below_trunk_provider: &BlockStateProvider,
-        trunk_state: &BlockState,
-    ) -> (Vec<TreeNode>, Vec<BlockPos>) {
-        match self {
-            Self::Straight(_) => StraightTrunkPlacer::generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::Forking(_) => ForkingTrunkPlacer::generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::Giant(_) => GiantTrunkPlacer::generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::MegaJungle(_) => MegaJungleTrunkPlacer::generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::DarkOak(_) => DarkOakTrunkPlacer::generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::Fancy(_) => FancyTrunkPlacer::generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::Bending(bending) => bending.generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::UpwardsBranching(upwards_branching) => upwards_branching.generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::Cherry(cherry) => cherry.generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
-            Self::Poplar(poplar) => poplar.generate(
-                block_registry,
-                placer,
-                height,
-                start_pos,
-                chunk,
-                random,
-                below_trunk_provider,
-                trunk_state,
-            ),
+        tree: &mut GrowingTree<'_, T>,
+        height: i32,
+        origin: BlockPos,
+    ) -> Vec<FoliageAttachment> {
+        match &self.r#type {
+            TrunkType::Straight(_) => StraightTrunkPlacer::place_trunk(tree, height, origin),
+            TrunkType::Forking(_) => ForkingTrunkPlacer::place_trunk(tree, height, origin),
+            TrunkType::Giant(_) => GiantTrunkPlacer::place_trunk(tree, height, origin),
+            TrunkType::MegaJungle(_) => MegaJungleTrunkPlacer::place_trunk(tree, height, origin),
+            TrunkType::DarkOak(_) => DarkOakTrunkPlacer::place_trunk(tree, height, origin),
+            TrunkType::Fancy(_) => FancyTrunkPlacer::place_trunk(tree, height, origin),
+            TrunkType::Bending(placer) => placer.place_trunk(tree, height, origin),
+            TrunkType::UpwardsBranching(placer) => placer.place_trunk(tree, height, origin),
+            TrunkType::Cherry(placer) => placer.place_trunk(tree, height, origin),
+            TrunkType::Poplar(placer) => placer.place_trunk(tree, height, origin),
+        }
+    }
+
+    fn valid_tree_pos<T: GenerationCache>(&self, level: &T, pos: BlockPos) -> bool {
+        TreeFeature::valid_tree_pos(level, pos)
+            || matches!(&self.r#type, TrunkType::UpwardsBranching(placer)
+            if placer.can_grow_through.contains(
+                GenerationCache::get_block_state(level, &pos.0).to_block_id().as_u16()
+            ))
+    }
+
+    pub fn is_free<T: GenerationCache>(&self, level: &T, pos: BlockPos) -> bool {
+        self.valid_tree_pos(level, pos)
+            || GenerationCache::get_block_state(level, &pos.0)
+                .to_block_id()
+                .has_tag(tag::Block::MINECRAFT_LOGS)
+    }
+}
+
+/// The parts that vanilla's trunk placers share.
+impl<T: GenerationCache> GrowingTree<'_, T> {
+    fn place_below_trunk_block(&mut self, pos: BlockPos) {
+        let provider = &self.feature.below_trunk_provider;
+        if let Some(state) =
+            provider.get_optional(self.block_registry, self.level, self.random, pos)
+        {
+            self.set_trunk(pos, state);
+        }
+    }
+
+    fn place_log(&mut self, pos: BlockPos) -> bool {
+        self.place_log_with(pos, |state| state)
+    }
+
+    fn place_log_along(&mut self, pos: BlockPos, axis: Axis) -> bool {
+        self.place_log_with(pos, |state| try_with_property(state, Property::Axis(axis)))
+    }
+
+    fn place_log_with(
+        &mut self,
+        pos: BlockPos,
+        modify: impl FnOnce(&'static BlockState) -> &'static BlockState,
+    ) -> bool {
+        if !self.feature.trunk_placer.valid_tree_pos(self.level, pos) {
+            return false;
+        }
+        let state = self.state(&self.feature.trunk_provider, pos);
+        self.set_trunk(pos, modify(state));
+        true
+    }
+
+    fn place_log_if_free(&mut self, pos: BlockPos) {
+        if self.feature.trunk_placer.is_free(self.level, pos) {
+            self.place_log(pos);
         }
     }
 }

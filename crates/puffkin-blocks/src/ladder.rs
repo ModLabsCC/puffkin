@@ -92,7 +92,7 @@ impl BlockBehaviour for LadderBlock {
         let props = LadderLikeProperties::from_state_id(args.state_id);
         if props.facing.to_block_direction().opposite() == args.direction
             && !can_place_ladder_at(
-                args.world,
+                args.level,
                 args.position,
                 props.facing.to_block_direction().opposite(),
             )

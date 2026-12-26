@@ -95,7 +95,7 @@ impl BlockBehaviour for SmallDripleafBlock {
         if args.direction.to_axis() == Axis::Y
             && (props.half == DoubleBlockHalf::Lower) == (args.direction == BlockDirection::Up)
         {
-            let neighbor_block = args.world.get_block(args.neighbor_position);
+            let neighbor_block = args.level.get_block(args.neighbor_position);
             if neighbor_block != &Block::SMALL_DRIPLEAF
                 || SmallDripleafLikeProperties::from_state_id(args.neighbor_state_id).half
                     == props.half
@@ -106,12 +106,12 @@ impl BlockBehaviour for SmallDripleafBlock {
 
         if props.half == DoubleBlockHalf::Lower
             && args.direction == BlockDirection::Down
-            && !self.can_survive(args.world, args.position, args.state_id)
+            && !self.can_survive(args.level, args.position, args.state_id)
         {
             return Block::AIR.default_state.id;
         }
 
-        if !self.can_survive(args.world, args.position, args.state_id) {
+        if !self.can_survive(args.level, args.position, args.state_id) {
             return Block::AIR.default_state.id;
         }
 

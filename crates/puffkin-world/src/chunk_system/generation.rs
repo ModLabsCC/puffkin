@@ -113,24 +113,6 @@ pub(crate) mod tests {
             true
         }
 
-        fn mirror(
-            &self,
-            block: &puffkin_data::Block,
-            state_id: BlockStateId,
-            mirror: puffkin_data::Mirror,
-        ) -> &'static puffkin_data::BlockState {
-            block.mirror(state_id, mirror)
-        }
-
-        fn rotate(
-            &self,
-            block: &puffkin_data::Block,
-            state_id: BlockStateId,
-            rotation: puffkin_data::Rotation,
-        ) -> &'static puffkin_data::BlockState {
-            block.rotate(state_id, rotation)
-        }
-
         fn spawn_mobs_for_chunk_generation(
             &self,
             _cache: &mut dyn crate::generation::proto_chunk::GenerationCache,

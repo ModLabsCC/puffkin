@@ -93,7 +93,7 @@ impl EntityBase for EndCrystalEntity {
         let world = self.entity.world.load();
         let pos = self.entity.block_pos.load();
         if world.dragon_fight.is_some() && world.get_block_state(&pos).is_air() {
-            let fire = fire::get_state(&world, &pos);
+            let fire = fire::get_state(world.as_ref(), &pos);
             world.set_block_state(&pos, fire, BlockFlags::NOTIFY_ALL);
         }
     }

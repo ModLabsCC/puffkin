@@ -111,7 +111,7 @@ pub trait WallMountedBlock: Send + Sync {
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
         if self.get_direction(args.state_id, args.block).opposite() == args.direction
-            && !self.can_place_at(args.world, args.position, args.direction)
+            && !self.can_place_at(args.level, args.position, args.direction)
         {
             Block::AIR.default_state.id
         } else {

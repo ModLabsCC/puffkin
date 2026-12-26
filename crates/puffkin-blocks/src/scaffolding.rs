@@ -55,10 +55,10 @@ impl BlockBehaviour for ScaffoldingBlock {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
-        args.world.schedule_block_tick(
+        args.level.schedule_block_tick(
             args.block,
             *args.position,
-            TICK_DELAY,
+            TICK_DELAY.into(),
             TickPriority::Normal,
         );
         args.state_id

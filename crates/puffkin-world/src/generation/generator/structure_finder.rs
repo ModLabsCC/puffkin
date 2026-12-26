@@ -189,34 +189,25 @@ impl<'a> super::StructureContext<'a> {
     ) -> bool {
         use crate::generation::{
             noise::router::multi_noise_sampler::MultiNoiseSampler,
-            structure::{
-                lazily_generate_structure,
-                structures::{StructureGeneratorContext, create_chunk_random},
-            },
+            structure::{lazily_generate_structure, structures::StructureGeneratorContext},
         };
         use puffkin_data::structures::Structure;
         let noise_generator = self.generator;
         let world_seed = noise_generator.random_config.seed as i64;
         self.starts
             .get_or_compute(key, chunk_x, chunk_z, || {
-                let settings = noise_generator.settings;
                 let biome_sampler = biome_sampler.get_or_insert_with(|| {
                     MultiNoiseSampler::generate(&noise_generator.base_router.multi_noise)
                 });
-                let context = StructureGeneratorContext {
-                    seed: world_seed,
+                let context = StructureGeneratorContext::new(
+                    world_seed,
                     chunk_x,
                     chunk_z,
-                    random: create_chunk_random(world_seed, chunk_x, chunk_z),
-                    sea_level: settings.sea_level,
-                    min_y: (settings.shape.min_y as i32).max(noise_generator.dimension.min_y),
-                    height: settings
-                        .shape
-                        .height
-                        .min(noise_generator.dimension.height as u16),
-                    height_sampler: Some(&mut *self.height_sampler),
-                    structure_key: Some(key),
-                };
+                    noise_generator.settings,
+                    &noise_generator.dimension,
+                    Some(&mut *self.height_sampler),
+                )
+                .with_key(key);
                 lazily_generate_structure(
                     &key,
                     Structure::get(&key),
