@@ -1,7 +1,10 @@
+use std::ffi::CString;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 use std::time::Duration;
 
-use super::{SystemTimes, ThreadTimes};
+use super::{Storage, SystemTimes, ThreadTimes};
 
 pub fn current_thread() -> u64 {
     // SAFETY: `gettid` has no preconditions.
@@ -41,6 +44,20 @@ pub fn memory() -> Option<u64> {
 
 pub fn peak_memory() -> Option<u64> {
     status_kib("VmHWM:").map(|kib| kib * 1024)
+}
+
+#[must_use]
+pub fn storage(folder: &Path) -> Option<Storage> {
+    let folder = CString::new(folder.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `statvfs` holds only integers, so zeroes are a valid value.
+    let mut found: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `folder` ends with a zero byte and `found` is a valid place for the result.
+    let result = unsafe { libc::statvfs(folder.as_ptr(), &raw mut found) };
+    let block = found.f_frsize as u64;
+    (result == 0).then(|| Storage {
+        free_bytes: found.f_bavail as u64 * block,
+        total_bytes: found.f_blocks as u64 * block,
+    })
 }
 
 pub fn system_times() -> Option<SystemTimes> {

@@ -1,6 +1,6 @@
 # Profiling
 
-Puffkin has a built-in profiler. It says how the server is doing, what uses the time and memory, and on which thread, in which world and in which part of the tick. Reports stay on the machine.
+Puffkin has a built-in profiler. It says how the server is doing, what uses the time and memory, and on which thread, in which world and in which part of the tick. Reports stay on the machine, unless `lag = true` under `[sentry]` sends the automatic ones to [Sentry](README.md#crash-reports).
 
 ## On a running server
 

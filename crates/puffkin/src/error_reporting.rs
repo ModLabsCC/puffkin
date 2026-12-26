@@ -1,25 +1,33 @@
-//! Reports panics to Sentry.
+//! Reports panics and lag to Sentry.
 //!
-//! The first panic creates the client. That takes about 2 ms and a thread, which every start and
+//! The first report creates the client. That takes about 2 ms and a thread, which every start and
 //! every healthy server would pay for otherwise.
+
+mod server_state;
 
 use std::{
     panic::PanicHookInfo,
     sync::{
-        Arc, OnceLock,
+        Arc, OnceLock, Weak,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 
-use puffkin_core::build_info::commit;
+use puffkin_config::SentryConfig;
+use puffkin_core::{build_info::commit, server::Server};
+use puffkin_profiler::report::Report;
 use sentry::{
-    Client, ClientOptions, TransportOptions,
+    Client, ClientOptions, Level, Scope, TransportOptions,
     integrations::{
         backtrace::ProcessStacktraceIntegration, contexts::ContextIntegration,
         panic::PanicIntegration,
     },
+    protocol::{Attachment, Context, Event, Map, User},
     transports::ReqwestHttpTransportOptions,
+    types::Dsn,
 };
 use tracing::warn;
 
@@ -29,36 +37,136 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// The standard library runs everything that handles a panic inside of this function.
 const PANIC_HANDLING: &str = "__rust_end_short_backtrace";
 
-static ENABLED: AtomicBool = AtomicBool::new(false);
-/// Never dropped, because dropping a client waits for its requests without a time limit.
-static CLIENT: OnceLock<Option<Client>> = OnceLock::new();
+/// Limits how long a crash waits for the state of the server.
+const STATE_TIMEOUT: Duration = Duration::from_secs(1);
 
-pub fn enable() {
-    ENABLED.store(true, Ordering::Relaxed);
+static REPORTER: OnceLock<Reporter> = OnceLock::new();
+static SERVER: OnceLock<Weak<Server>> = OnceLock::new();
+
+struct Reporter {
+    config: SentryConfig,
+    started: Instant,
+    /// Never dropped, because dropping a client waits for its requests without a time limit.
+    client: OnceLock<Option<Client>>,
+}
+
+pub fn enable(config: &SentryConfig) {
+    if config.enabled {
+        let _ = REPORTER.set(Reporter {
+            config: config.clone(),
+            started: Instant::now(),
+            client: OnceLock::new(),
+        });
+    }
+}
+
+/// Adds the state of the server to reports, and starts to report its lag if that is turned on.
+pub fn watch(server: &Arc<Server>) {
+    let _ = SERVER.set(Arc::downgrade(server));
+    if REPORTER.get().is_some_and(|reporter| reporter.config.lag) {
+        server.profiler.on_lag(report_lag);
+    }
 }
 
 /// Queues a report without waiting for the network. Call it from the panic hook, after everything
 /// the server itself has to do: a panic in here aborts the process.
 pub fn report_panic(panic_info: &PanicHookInfo<'_>) {
-    if !ENABLED.load(Ordering::Relaxed) {
-        return;
+    if let Some(reporter) = REPORTER.get() {
+        let state = state_of_server(reporter.started);
+        reporter.send(panic_event(panic_info), state, None);
     }
-    if let Some(client) = CLIENT.get_or_init(|| create_client(DSN)) {
-        send_panic(client, panic_info);
+}
+
+fn report_lag(report: &Report) {
+    if let Some(reporter) = REPORTER.get() {
+        let state = server_state::during_lag(report, reporter.started.elapsed());
+        let profile = Attachment {
+            buffer: report.to_markdown().into_bytes(),
+            filename: "profile.md".into(),
+            content_type: Some("text/markdown".into()),
+            ty: None,
+        };
+        reporter.send(lag_event(report), state, Some(profile));
     }
 }
 
 /// Waits a few seconds at most until the queued reports are sent. Call it before the process exits.
 pub fn flush() {
-    if let Some(Some(client)) = CLIENT.get() {
+    if let Some(Some(client)) = REPORTER.get().and_then(|it| it.client.get()) {
         client.flush(None);
     }
 }
 
-fn create_client(dsn: &str) -> Option<Client> {
+/// Only the first panic asks: the server stops after it, and asking can panic itself.
+fn state_of_server(started: Instant) -> Map<String, Context> {
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    let Some(server) = SERVER.get().and_then(Weak::upgrade) else {
+        return Map::new();
+    };
+    if ASKED.swap(true, Ordering::Relaxed) {
+        return Map::new();
+    }
+    within(STATE_TIMEOUT, move || {
+        server_state::now(&server, started.elapsed())
+    })
+    .unwrap_or_default()
+}
+
+/// Works on another thread, because a panicking thread still holds its locks.
+fn within<T: Send + 'static>(
+    limit: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (sender, receiver) = mpsc::channel();
+    thread::Builder::new()
+        .name("Crash-State".into())
+        .spawn(move || sender.send(work()))
+        .ok()?;
+    receiver.recv_timeout(limit).ok()
+}
+
+impl Reporter {
+    fn send(
+        &self,
+        mut event: Event<'static>,
+        state: Map<String, Context>,
+        attachment: Option<Attachment>,
+    ) {
+        let client = self.client.get_or_init(|| create_client(&self.config));
+        let Some(client) = client else { return };
+        event.contexts.extend(state);
+        event.user = self.config.user.clone().map(|id| User {
+            id: Some(id),
+            ..User::default()
+        });
+        event
+            .tags
+            .insert("commit".into(), commit().full_hash.into());
+        for (name, value) in &self.config.tags {
+            event.tags.insert(name.clone(), value.clone());
+        }
+        let mut scope = Scope::default();
+        if let Some(attachment) = attachment {
+            scope.add_attachment(attachment);
+        }
+        client.capture_event(event, Some(&scope));
+    }
+}
+
+fn create_client(config: &SentryConfig) -> Option<Client> {
+    let dsn = config.dsn.as_deref().unwrap_or(DSN);
+    // The builder panics if it is not valid.
+    if let Err(err) = dsn.parse::<Dsn>() {
+        warn!("Failed to report to Sentry, the DSN in the settings is not valid: {err}");
+        return None;
+    }
     // One of the default integrations replaces the panic hook, which is not allowed inside of one.
+    let mut options = ClientOptions::new();
+    if let Some(environment) = &config.environment {
+        options = options.environment(environment.clone());
+    }
     let options = sentry::apply_defaults(
-        ClientOptions::new()
+        options
             .dsn(dsn)
             .maybe_release(sentry::release_name!())
             .send_default_pii(true)
@@ -75,7 +183,7 @@ fn create_client(dsn: &str) -> Option<Client> {
     {
         Ok(http) => http,
         Err(err) => {
-            warn!("Failed to report the crash: {err:?}");
+            warn!("Failed to report to Sentry: {err:?}");
             return None;
         }
     };
@@ -86,7 +194,7 @@ fn create_client(dsn: &str) -> Option<Client> {
     Some(Client::from(options.transport(Arc::new(transport))))
 }
 
-fn send_panic(client: &Client, panic_info: &PanicHookInfo<'_>) {
+fn panic_event(panic_info: &PanicHookInfo<'_>) -> Event<'static> {
     let mut event = PanicIntegration::new().event_from_panic_info(panic_info);
     // Sentry names an issue after the last function, which would be this one for every panic.
     for trace in event
@@ -107,26 +215,40 @@ fn send_panic(client: &Client, panic_info: &PanicHookInfo<'_>) {
         event.tags.insert("location".into(), location.to_string());
     }
     event
-        .tags
-        .insert("commit".into(), commit().full_hash.into());
-    client.capture_event(event, None);
+}
+
+/// Lag is one issue for each part of the tick that takes the most time.
+fn lag_event(report: &Report) -> Event<'static> {
+    let phase = report
+        .phases
+        .first()
+        .map_or("unknown", |phase| phase.phase.as_str());
+    Event {
+        level: Level::Warning,
+        message: Some(format!("Lag, most of it in: {phase}")),
+        fingerprint: vec!["lag".into(), phase.to_owned().into()].into(),
+        ..Event::default()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::{
         io::{BufRead, BufReader, Read, Write},
-        net::TcpListener,
+        net::{SocketAddr, TcpListener},
         panic,
-        sync::mpsc,
+        sync::{Mutex, OnceLock, mpsc},
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     };
 
-    use super::{create_client, send_panic};
+    use puffkin_config::SentryConfig;
+    use sentry::protocol::Map;
 
-    #[test]
-    fn a_panic_is_sent_with_its_location() {
+    use super::{Reporter, create_client, panic_event, within};
+
+    /// Takes one report.
+    fn sentry() -> (SocketAddr, mpsc::Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (sender, receiver) = mpsc::channel();
@@ -151,12 +273,28 @@ mod tests {
                 .unwrap();
             sender.send(String::from_utf8(body).unwrap()).unwrap();
         });
+        (address, receiver)
+    }
+
+    #[test]
+    fn a_panic_is_sent_with_its_location_and_what_the_settings_add() {
+        let (address, receiver) = sentry();
+        let reporter = Reporter {
+            config: SentryConfig {
+                dsn: Some(format!("http://key@{address}/1")),
+                environment: Some("a host".into()),
+                user: Some("owner-7".into()),
+                tags: [("server".into(), "server-3".into())].into(),
+                ..SentryConfig::default()
+            },
+            started: Instant::now(),
+            client: OnceLock::new(),
+        };
 
         // The client is created inside the hook, where another panic would abort the process.
         panic::set_hook(Box::new(move |info| {
-            let client = create_client(&format!("http://key@{address}/1")).unwrap();
-            send_panic(&client, info);
-            client.flush(None);
+            reporter.send(panic_event(info), Map::new(), None);
+            reporter.client.get().unwrap().as_ref().unwrap().flush(None);
         }));
         let line = line!() + 1;
         let panicked = thread::spawn(|| panic!("sent to Sentry")).join();
@@ -165,11 +303,37 @@ mod tests {
 
         assert!(panicked.is_err());
         let report = report.unwrap();
-        assert!(report.contains(r#""value":"sent to Sentry""#), "{report}");
-        assert!(
-            report.contains(&format!("error_reporting.rs:{line}:")),
-            "{report}"
+        for expected in [
+            r#""value":"sent to Sentry""#,
+            &format!("error_reporting.rs:{line}:"),
+            r#""environment":"a host""#,
+            r#""user":{"id":"owner-7"}"#,
+            r#""server":"server-3""#,
+        ] {
+            assert!(report.contains(expected), "{expected} is not in {report}");
+        }
+        assert!(!report.contains("panic_event"), "{report}");
+    }
+
+    #[test]
+    fn an_invalid_dsn_does_not_panic() {
+        let config = SentryConfig {
+            dsn: Some("not a DSN".into()),
+            ..SentryConfig::default()
+        };
+        assert!(create_client(&config).is_none());
+    }
+
+    #[test]
+    fn a_lock_of_the_panicking_thread_does_not_hold_up_the_report() {
+        static LOCK: Mutex<u8> = Mutex::new(1);
+        let limit = Duration::from_millis(50);
+        let held = LOCK.lock().unwrap();
+        assert_eq!(within(limit, || *LOCK.lock().unwrap()), None);
+        drop(held);
+        assert_eq!(
+            within(Duration::from_secs(10), || *LOCK.lock().unwrap()),
+            Some(1)
         );
-        assert!(!report.contains("send_panic"), "{report}");
     }
 }

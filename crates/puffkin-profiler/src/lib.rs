@@ -17,3 +17,4 @@ pub mod stats;
 mod symbols;
 
 pub use clock::now_ns;
+pub use os::{Storage, storage};

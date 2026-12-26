@@ -28,9 +28,7 @@ pub async fn run(options: DedicatedServerOptions) {
 
     crate::former_names::rename_settings(&exec_dir);
     let config = PuffkinConfig::load(&exec_dir);
-    if config.advanced.sentry.enabled {
-        crate::error_reporting::enable();
-    }
+    crate::error_reporting::enable(&config.advanced.sentry);
 
     if options.init_settings {
         exit(0);
@@ -166,6 +164,7 @@ pub async fn run(options: DedicatedServerOptions) {
         tracing::error!("{error}");
         exit(1);
     });
+    crate::error_reporting::watch(&puffkin_server.server);
     if puffkin_server.server.advanced_config.axiom.enabled {
         puffkin_axiom::register(&puffkin_server.server);
     }

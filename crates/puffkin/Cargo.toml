@@ -40,6 +40,7 @@ colored.workspace = true
 zip.workspace = true
 rustls.workspace = true
 sentry.workspace = true
+sysinfo.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tracing.workspace = true
 console-subscriber = { workspace = true, optional = true }
