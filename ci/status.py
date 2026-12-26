@@ -56,6 +56,8 @@ def read(parity, status):
             raise ValueError(f'"{state}" is none of {list(STATES)}')
         link = re.fullmatch(r"\[(.+)\]\((https://.+)\)", what)
         name, to = link.groups() if link else (what, None)
+        if re.search(r"[\[\]`*]", name + details):
+            raise ValueError(f'The website shows "{what}" as plain text. Only the whole name can be a link')
         compatibility.append({"group": group, "name": name, "link": to, "state": STATES[state], "details": details})
     return {
         "minecraft": find(r"Minecraft Java (\d[\d.]*\d)", parity),

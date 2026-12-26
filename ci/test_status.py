@@ -76,7 +76,7 @@ class StatusTests(unittest.TestCase):
         for old, new in [("As of 2026-12-26", "Today"), ("| Loot | 25% |", "| Loot | many |"), ("## World generation", "## Worlds")]:
             with self.subTest(new), self.assertRaises(ValueError):
                 status.read(PARITY.replace(old, new), STATUS)
-        for old, new in [("| Works |", "| Maybe |"), ("| Situation | Puffkin | BlazeFolia |", "| Situation | BlazeFolia | Puffkin |")]:
+        for old, new in [("| Works |", "| Maybe |"), ("com) |", "com) 6 |"), ("Built in.", "`Built` in."), ("| Situation | Puffkin | BlazeFolia |", "| Situation | BlazeFolia | Puffkin |")]:
             with self.subTest(new), self.assertRaises(ValueError):
                 status.read(PARITY, STATUS.replace(old, new))
 
