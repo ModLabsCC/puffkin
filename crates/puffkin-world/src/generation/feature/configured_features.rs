@@ -440,21 +440,11 @@ impl ConfiguredFeature {
             Self::DeltaFeature(feature) => {
                 feature.generate(chunk, min_y, height, feature_name, random, pos)
             }
-            Self::BlockPile(feature) => feature.generate(
-                chunk,
-                block_registry,
-                min_y,
-                height,
-                feature_name,
-                random,
-                pos,
-            ),
+            Self::BlockPile(feature) => feature.generate(chunk, block_registry, random, pos),
             Self::SpeleothemCluster(feature) => feature.generate(chunk, random, pos),
             Self::LargeSpeleothem(feature) => feature.generate(chunk, random, pos),
             Self::EndGateway(feature) => feature.generate(chunk, pos),
-            Self::FillLayer(feature) => {
-                feature.generate(chunk, min_y, height, feature_name, random, pos)
-            }
+            Self::FillLayer(feature) => feature.generate(chunk, pos),
             Self::FallenTree(feature) => feature.generate(chunk, block_registry, random, pos),
             Self::HugeMushroom(feature) => feature.generate(chunk, block_registry, random, pos),
             Self::HugeFungus(feature) => feature.generate(

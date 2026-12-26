@@ -3,10 +3,7 @@ use std::sync::{Arc, Mutex};
 use puffkin_data::block_properties::{
     ChestProperties, DispenserLikeProperties, Facing, HorizontalFacing,
 };
-use puffkin_data::{
-    Block, BlockId, BlockState, dimension::Dimension, fluid::Fluid, noise_settings::NoiseSettings,
-    structures::StructureKeys,
-};
+use puffkin_data::{Block, BlockId, BlockState, fluid::Fluid, structures::StructureKeys};
 use puffkin_data::{Mirror, Rotation};
 use puffkin_util::HeightMap;
 use puffkin_util::{
@@ -21,6 +18,7 @@ use crate::generation::{
     positions::chunk_pos::{get_center_x, get_center_z, start_block_x, start_block_z},
     structure::{
         piece::StructurePieceType,
+        state::GenerationHeights,
         template::{BlockPlacer, RegionPlacer, new_block_entity},
     },
 };
@@ -876,9 +874,7 @@ pub struct StructureGeneratorContext<'a> {
     pub chunk_x: i32,
     pub chunk_z: i32,
     pub random: RandomGenerator,
-    pub sea_level: i32,
-    pub min_y: i32,
-    pub height: u16,
+    pub heights: GenerationHeights,
     pub height_sampler: Option<&'a mut dyn HeightSampler>,
     pub structure_key: Option<StructureKeys>,
 }
@@ -889,8 +885,7 @@ impl<'a> StructureGeneratorContext<'a> {
         seed: i64,
         chunk_x: i32,
         chunk_z: i32,
-        settings: &NoiseSettings,
-        dimension: &Dimension,
+        heights: GenerationHeights,
         height_sampler: Option<&'a mut dyn HeightSampler>,
     ) -> Self {
         Self {
@@ -898,9 +893,7 @@ impl<'a> StructureGeneratorContext<'a> {
             chunk_x,
             chunk_z,
             random: create_chunk_random(seed, chunk_x, chunk_z),
-            sea_level: settings.sea_level,
-            min_y: i32::from(settings.shape.min_y).max(dimension.min_y),
-            height: settings.shape.height.min(dimension.height as u16),
+            heights,
             height_sampler,
             structure_key: None,
         }
@@ -919,9 +912,10 @@ impl<'a> StructureGeneratorContext<'a> {
                 sampler.estimate_ocean_floor_height(x, z)
             }
             (Some(sampler), _) => sampler.estimate_height(x, z),
-            (None, _) => self
-                .sea_level
-                .clamp(self.min_y, self.min_y + i32::from(self.height)),
+            (None, _) => self.heights.sea_level.clamp(
+                self.heights.min_y,
+                self.heights.min_y + i32::from(self.heights.height),
+            ),
         };
         first_free - 1
     }
@@ -972,7 +966,7 @@ impl<'a> StructureGeneratorContext<'a> {
     /// The start position of vanilla's `SinglePieceStructure`.
     pub fn single_piece_start(&mut self, width: i32, depth: i32) -> Option<BlockPos> {
         let (x, z) = (start_block_x(self.chunk_x), start_block_z(self.chunk_z));
-        (self.lowest_y(x, z, width, depth) >= self.sea_level)
+        (self.lowest_y(x, z, width, depth) >= self.heights.sea_level)
             .then(|| self.on_top_of_chunk_center(HeightMap::WorldSurfaceWg))
     }
 }

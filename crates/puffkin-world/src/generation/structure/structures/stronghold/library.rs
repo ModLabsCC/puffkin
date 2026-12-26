@@ -357,13 +357,7 @@ mod tests {
 
     /// Places the library into an empty chunk.
     fn place(library: &mut LibraryPiece, seed: u64) -> ProtoChunk {
-        let world_gen = get_world_gen(
-            Seed(0),
-            Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
-        );
+        let world_gen = get_world_gen(Seed(0), Dimension::OVERWORLD);
         let mut chunk = ProtoChunk::new(0, 0, &world_gen);
         library.post_process(
             &mut RegionPlacer {

@@ -102,13 +102,7 @@ mod tests {
     }
 
     fn overworld() -> WorldGenerator {
-        *get_world_gen(
-            Seed(1),
-            Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
-        )
+        *get_world_gen(Seed(1), Dimension::OVERWORLD)
     }
 
     #[test]

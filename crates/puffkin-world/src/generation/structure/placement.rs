@@ -15,11 +15,12 @@ use rayon::prelude::*;
 use std::f64::consts::PI;
 use std::sync::{Arc, Once, OnceLock};
 
-use crate::biome::{BiomeSupplier, MultiNoiseBiomeSupplier};
+use crate::biome::{ActiveBiomeSupplier, BiomeSupplier, MultiNoiseBiomeSupplier};
 use crate::generation::noise::router::{
     multi_noise_sampler::MultiNoiseSampler, proto_noise_router::ProtoMultiNoiseRouter,
 };
 use dashmap::DashMap;
+use puffkin_data::chunk::Biome;
 use puffkin_data::structures::StructureKeys;
 
 use super::structures::StructurePosition;
@@ -124,7 +125,41 @@ impl StructureStartLookup<'_> {
 struct StrongholdJob {
     seed: i64,
     placement: &'static ConcentricRingsStructurePlacement,
-    multi_noise: Arc<ProtoMultiNoiseRouter>,
+    biomes: RingBiomes,
+}
+
+/// The biomes that vanilla `BiomeSource.findBiomeHorizontal` moves the strongholds to.
+#[derive(Clone)]
+pub enum RingBiomes {
+    Fixed(&'static Biome),
+    Noise(ActiveBiomeSupplier, Arc<ProtoMultiNoiseRouter>),
+}
+
+impl RingBiomes {
+    #[must_use]
+    pub fn new(supplier: ActiveBiomeSupplier, multi_noise: &Arc<ProtoMultiNoiseRouter>) -> Self {
+        match supplier {
+            ActiveBiomeSupplier::Fixed(fixed) => Self::Fixed(fixed.biome),
+            _ => Self::Noise(supplier, multi_noise.clone()),
+        }
+    }
+
+    /// Those of the overworld with this seed.
+    fn overworld(seed: i64) -> Self {
+        let random_config = crate::GlobalRandomConfig::new(seed as u64, false);
+        let base = puffkin_data::noise_router::BaseNoiseRouters::from_dimension(
+            &puffkin_data::dimension::Dimension::OVERWORLD,
+        );
+        let router =
+            crate::generation::noise::router::proto_noise_router::ProtoNoiseRouters::generate(
+                base,
+                &random_config,
+            );
+        Self::Noise(
+            ActiveBiomeSupplier::MultiNoise(MultiNoiseBiomeSupplier::OVERWORLD),
+            router.multi_noise,
+        )
+    }
 }
 
 struct StrongholdRingBounds {
@@ -133,7 +168,7 @@ struct StrongholdRingBounds {
     tasks: Box<[RingTask]>,
     preferred_biomes: Ids,
     resolved: Box<[OnceLock<(i32, i32)>]>,
-    fallback_router: OnceLock<Arc<ProtoMultiNoiseRouter>>,
+    fallback_biomes: OnceLock<RingBiomes>,
 }
 
 #[derive(Clone, Copy)]
@@ -159,16 +194,17 @@ impl GlobalStructureCache {
     /// Creates a cache whose stronghold ring positions are computed on a background thread
     /// once [`Self::ensure_strongholds_generated`] is first called.
     #[must_use]
-    pub fn with_background_strongholds(
-        seed: i64,
-        placement: &'static ConcentricRingsStructurePlacement,
-        multi_noise: &Arc<ProtoMultiNoiseRouter>,
-    ) -> Self {
+    pub fn with_background_strongholds(seed: i64, biomes: RingBiomes) -> Self {
+        let StructurePlacementType::ConcentricRings(placement) =
+            &StructureSet::STRONGHOLDS.placement.placement_type
+        else {
+            unreachable!()
+        };
         Self {
             stronghold_job: Some(StrongholdJob {
                 seed,
                 placement,
-                multi_noise: multi_noise.clone(),
+                biomes,
             }),
             ..Self::new()
         }
@@ -182,11 +218,18 @@ impl GlobalStructureCache {
         self.stronghold_job_started.call_once(|| {
             let (seed, placement) = (job.seed, job.placement);
             let target = self.stronghold_chunks.clone();
-            let router = job.multi_noise.clone();
+            let biomes = job.biomes.clone();
+            if matches!(biomes, RingBiomes::Fixed(_)) {
+                // Without noise there is nothing to wait for.
+                let _ = target.set(Some(Self::calculate_strongholds_sequential(
+                    seed, placement, &biomes,
+                )));
+                return;
+            }
             let spawned = std::thread::Builder::new()
                 .name("Stronghold-Rings".to_string())
                 .spawn(move || {
-                    let compute = || Self::calculate_strongholds(seed, placement, &router);
+                    let compute = || Self::calculate_strongholds(seed, placement, &biomes);
                     // Global Rayon workers may block on this result, so the search must never
                     // run on that pool: use a private pool, or this thread alone if none can be built.
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -195,7 +238,7 @@ impl GlobalStructureCache {
                             .build()
                             .map_or_else(
                                 |_| {
-                                    Self::calculate_strongholds_sequential(seed, placement, &router)
+                                    Self::calculate_strongholds_sequential(seed, placement, &biomes)
                                 },
                                 |pool| pool.install(compute),
                             )
@@ -214,7 +257,7 @@ impl GlobalStructureCache {
                     .set(Some(Self::calculate_strongholds_sequential(
                         seed,
                         placement,
-                        &job.multi_noise,
+                        &job.biomes,
                     )));
             }
         });
@@ -229,11 +272,7 @@ impl GlobalStructureCache {
             self.ensure_strongholds_generated();
             return Self::computed(self.stronghold_chunks.wait().as_deref());
         }
-        // Without a job the cell is only filled by `get_or_calculate_strongholds`, never with `None`.
-        self.stronghold_chunks
-            .get()
-            .and_then(Option::as_deref)
-            .unwrap_or_default()
+        &[]
     }
 
     /// Returns the stronghold ring positions without waiting.
@@ -269,13 +308,13 @@ impl GlobalStructureCache {
     pub fn calculate_strongholds(
         seed: i64,
         placement: &ConcentricRingsStructurePlacement,
-        multi_noise: &ProtoMultiNoiseRouter,
+        biomes: &RingBiomes,
     ) -> Vec<(i32, i32)> {
         let (tasks, preferred_biomes) = Self::ring_tasks(seed, placement);
         tasks
             .into_par_iter()
             .panic_fuse()
-            .map(|task| Self::search_ring(task, multi_noise, &preferred_biomes))
+            .map(|task| Self::search_ring(task, biomes, &preferred_biomes))
             .collect()
     }
 
@@ -283,12 +322,12 @@ impl GlobalStructureCache {
     fn calculate_strongholds_sequential(
         seed: i64,
         placement: &ConcentricRingsStructurePlacement,
-        multi_noise: &ProtoMultiNoiseRouter,
+        biomes: &RingBiomes,
     ) -> Vec<(i32, i32)> {
         let (tasks, preferred_biomes) = Self::ring_tasks(seed, placement);
         tasks
             .into_iter()
-            .map(|task| Self::search_ring(task, multi_noise, &preferred_biomes))
+            .map(|task| Self::search_ring(task, biomes, &preferred_biomes))
             .collect()
     }
 
@@ -348,12 +387,22 @@ impl GlobalStructureCache {
         (tasks, preferred_biomes)
     }
 
-    fn search_ring(
-        task: RingTask,
-        multi_noise: &ProtoMultiNoiseRouter,
-        preferred_biomes: &[u16],
-    ) -> (i32, i32) {
+    fn search_ring(task: RingTask, biomes: &RingBiomes, preferred_biomes: &[u16]) -> (i32, i32) {
+        const SEARCH_RADIUS: i32 = 112;
         let mut search_rng = LegacyRand::from_seed(task.fork_seed);
+        let (supplier, multi_noise) = match biomes {
+            RingBiomes::Noise(supplier, multi_noise) => (supplier, multi_noise),
+            RingBiomes::Fixed(biome) => {
+                if !preferred_biomes.contains(&u16::from(biome.id)) {
+                    return (task.initial_x, task.initial_z);
+                }
+                let mut near = |chunk: i32| {
+                    let offset = search_rng.next_bounded_i32(SEARCH_RADIUS * 2 + 1);
+                    ((chunk << 4) + 8 - SEARCH_RADIUS + offset) >> 4
+                };
+                return (near(task.initial_x), near(task.initial_z));
+            }
+        };
         let mut sampler = MultiNoiseSampler::generate(multi_noise);
         let noise_center_x = (task.initial_x << 2) + 2;
         let noise_center_z = (task.initial_z << 2) + 2;
@@ -361,12 +410,12 @@ impl GlobalStructureCache {
         let mut result = None;
         let mut found = 0;
 
-        for z in -28..=28 {
-            for x in -28..=28 {
+        let radius = SEARCH_RADIUS >> 2;
+        for z in -radius..=radius {
+            for x in -radius..=radius {
                 let noise_x = noise_center_x + x;
                 let noise_z = noise_center_z + z;
-                let biome =
-                    MultiNoiseBiomeSupplier::OVERWORLD.biome(noise_x, 0, noise_z, &mut sampler);
+                let biome = supplier.biome(noise_x, 0, noise_z, &mut sampler);
                 if preferred_biomes.contains(&(biome.id as u16)) {
                     if result.is_none() || search_rng.next_bounded_i32(found + 1) == 0 {
                         result = Some((noise_x >> 2, noise_z >> 2));
@@ -385,6 +434,7 @@ impl GlobalStructureCache {
         placement: &ConcentricRingsStructurePlacement,
     ) -> &StrongholdRingBounds {
         self.stronghold_bounds.get_or_init(|| {
+            let seed = self.stronghold_job.as_ref().map_or(seed, |job| job.seed);
             let (tasks, preferred_biomes) = Self::ring_tasks(seed, placement);
             let min_radius_sq = tasks
                 .iter()
@@ -411,7 +461,7 @@ impl GlobalStructureCache {
                 tasks: tasks.into_boxed_slice(),
                 preferred_biomes,
                 resolved,
-                fallback_router: OnceLock::new(),
+                fallback_biomes: OnceLock::new(),
             }
         })
     }
@@ -423,23 +473,15 @@ impl GlobalStructureCache {
         index: usize,
     ) -> (i32, i32) {
         *bounds.resolved[index].get_or_init(|| {
-            let multi_noise = self.stronghold_job.as_ref().map_or_else(
+            let biomes = self.stronghold_job.as_ref().map_or_else(
                 || {
-                    bounds.fallback_router.get_or_init(|| {
-                        let random_config = crate::GlobalRandomConfig::new(seed as u64, false);
-                        let base = puffkin_data::noise_router::BaseNoiseRouters::from_dimension(
-                            &puffkin_data::dimension::Dimension::OVERWORLD,
-                        );
-                        crate::generation::noise::router::proto_noise_router::ProtoNoiseRouters::generate(
-                            base,
-                            &random_config,
-                        )
-                        .multi_noise
-                    })
+                    bounds
+                        .fallback_biomes
+                        .get_or_init(|| RingBiomes::overworld(seed))
                 },
-                |job| &job.multi_noise,
+                |job| &job.biomes,
             );
-            Self::search_ring(bounds.tasks[index], multi_noise, &bounds.preferred_biomes)
+            Self::search_ring(bounds.tasks[index], biomes, &bounds.preferred_biomes)
         })
     }
 
@@ -558,31 +600,6 @@ impl GlobalStructureCache {
         }
 
         chunks
-    }
-
-    /// Retrieves the list of chunk coordinates for Concentric Ring structures.
-    /// If the cache is empty, it calculates the 128 ring positions.
-    pub fn get_or_calculate_strongholds(
-        &self,
-        seed: i64,
-        placement: &ConcentricRingsStructurePlacement,
-        multi_noise: Option<&ProtoMultiNoiseRouter>,
-    ) -> &[(i32, i32)] {
-        if self.stronghold_job.is_some() {
-            return self.get_stronghold_chunks();
-        }
-        // A panic here leaves the cell empty, so the next caller retries instead of waiting.
-        self.stronghold_chunks.get_or_init(|| {
-            Some(multi_noise.map_or_else(
-                || {
-                    let random_config = crate::GlobalRandomConfig::new(seed as u64, false);
-                    let base = puffkin_data::noise_router::BaseNoiseRouters::from_dimension(&puffkin_data::dimension::Dimension::OVERWORLD);
-                    let base_router = crate::generation::noise::router::proto_noise_router::ProtoNoiseRouters::generate(base, &random_config);
-                    Self::calculate_strongholds(seed, placement, &base_router.multi_noise)
-                },
-                |multi_noise| Self::calculate_strongholds(seed, placement, multi_noise),
-            ))
-        }).as_deref().unwrap_or_default()
     }
 }
 

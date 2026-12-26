@@ -228,8 +228,6 @@ use weather::Weather;
 
 pub const MAX_LIGHT_LEVEL: u8 = 15;
 pub const POI_TYPE_TEST_INSTANCE: &str = "minecraft:test_instance";
-/// `FlatLevelSource.getSeaLevel`.
-const FLAT_SEA_LEVEL: i32 = -63;
 const LIGHTNING_ROD_SEARCH_RADIUS: i32 = 128;
 /// How far a world event reaches, in blocks.
 const WORLD_EVENT_RANGE: f64 = 64.0;
@@ -653,11 +651,7 @@ impl World {
     ) -> Self {
         // TODO
         let generation_settings = NoiseSettings::from_dimension(&dimension);
-        let sea_level = if matches!(level.world_gen().as_ref(), WorldGenerator::Flat(_)) {
-            FLAT_SEA_LEVEL
-        } else {
-            generation_settings.sea_level
-        };
+        let sea_level = level.world_gen().heights().sea_level;
         let level_time = LevelTime::for_dimension(&dimension, &level_info.load());
         let weather = Weather::for_dimension(&dimension, &level_info.load());
 

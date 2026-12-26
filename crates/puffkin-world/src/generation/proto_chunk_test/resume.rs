@@ -17,7 +17,7 @@ fn terrain_biome_lookup_crosses_chunk_boundary() {
     use puffkin_data::chunk::Biome;
 
     let seed = Seed(1_786_192_857_164_469_025);
-    let world_gen = get_world_gen(seed, Dimension::OVERWORLD, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, Dimension::OVERWORLD);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };
@@ -64,7 +64,7 @@ fn generation_cache_resolves_blended_biome_through_owning_chunk() {
     use puffkin_data::chunk::Biome;
 
     let seed = Seed(1_786_192_857_164_469_025);
-    let world_gen = get_world_gen(seed, Dimension::OVERWORLD, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, Dimension::OVERWORLD);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };
@@ -91,13 +91,7 @@ fn nether_complex_references_use_selected_structure() {
     use puffkin_data::structures::{StructureKeys, StructurePlacementType, StructureSet};
 
     let seed = Seed(0);
-    let world_gen = get_world_gen(
-        seed,
-        Dimension::THE_NETHER,
-        false,
-        Vec::new(),
-        String::new(),
-    );
+    let world_gen = get_world_gen(seed, Dimension::THE_NETHER);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };
@@ -141,7 +135,7 @@ fn structure_references_are_rebuilt_when_resuming_generation() {
     use puffkin_data::structures::StructureKeys;
 
     let seed = Seed(1_782_124_772_053_846_960);
-    let world_gen = get_world_gen(seed, Dimension::OVERWORLD, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, Dimension::OVERWORLD);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };
@@ -171,13 +165,7 @@ fn pump_resume_preserves_worker_progress_and_queued_entities() {
     use puffkin_nbt::compound::NbtCompound;
     use puffkin_util::math::vector2::Vector2;
 
-    let generator = get_world_gen(
-        Seed(0),
-        Dimension::OVERWORLD,
-        false,
-        Vec::new(),
-        String::new(),
-    );
+    let generator = get_world_gen(Seed(0), Dimension::OVERWORLD);
     for stage in [
         StagedChunkEnum::Surface,
         StagedChunkEnum::Carvers,
@@ -209,7 +197,7 @@ fn block_entities_survive_chunk_data_resume() {
     use puffkin_nbt::compound::NbtCompound;
 
     let seed = Seed(4242);
-    let world_gen = get_world_gen(seed, Dimension::OVERWORLD, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, Dimension::OVERWORLD);
 
     let mut proto = ProtoChunk::new(3, -2, &world_gen);
     let mut chest = NbtCompound::new();
@@ -249,7 +237,7 @@ fn preserved_tags_survive_chunk_data_resume() {
     use puffkin_nbt::tag::NbtTag;
 
     let seed = Seed(4242);
-    let world_gen = get_world_gen(seed, Dimension::OVERWORLD, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, Dimension::OVERWORLD);
 
     let mut staged = Chunk::Proto(Box::new(ProtoChunk::new(3, -2, &world_gen)));
     staged.upgrade_to_level_chunk(&Dimension::OVERWORLD, &LightingEngineConfig::Default);
@@ -289,13 +277,7 @@ fn marked_positions_wait_in_the_saved_chunk() {
     use puffkin_nbt::tag::NbtTag;
     use puffkin_util::math::position::BlockPos;
 
-    let world_gen = get_world_gen(
-        Seed(4242),
-        Dimension::OVERWORLD,
-        false,
-        Vec::new(),
-        String::new(),
-    );
+    let world_gen = get_world_gen(Seed(4242), Dimension::OVERWORLD);
     let mut proto = ProtoChunk::new(3, -2, &world_gen);
     let mushroom = BlockPos::new(50, 70, -17);
     let soul_sand = BlockPos::new(49, 15, -30);
@@ -352,7 +334,7 @@ fn heightmap_roundtrip_through_chunk_data_resume() {
 
     let seed = Seed(1779920288596261407);
     let (cx, cz) = (67i32, 63i32);
-    let world_gen = get_world_gen(seed, Dimension::OVERWORLD, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, Dimension::OVERWORLD);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };
@@ -437,7 +419,7 @@ fn blocks_and_ocean_floor_survive_chunk_data_resume() {
     use puffkin_config::lighting::LightingEngineConfig;
 
     let seed = Seed(1_782_124_772_053_846_960);
-    let world_gen = get_world_gen(seed, Dimension::OVERWORLD, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, Dimension::OVERWORLD);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };
@@ -492,13 +474,7 @@ fn relight_keeps_block_biomes_past_an_extra_top_section() {
     use puffkin_config::lighting::LightingEngineConfig;
     use puffkin_data::chunk::Biome;
 
-    let world_gen = get_world_gen(
-        Seed(0),
-        Dimension::OVERWORLD,
-        false,
-        Vec::new(),
-        String::new(),
-    );
+    let world_gen = get_world_gen(Seed(0), Dimension::OVERWORLD);
     let chunk_data = ChunkData::empty(0, 0);
     let mut stored =
         vec![SectionBiomePalette::Homogeneous(Biome::PLAINS.id); chunk_data.section.count + 1];
@@ -526,13 +502,7 @@ fn a_chunk_saved_mid_relight_keeps_its_block_biomes() {
     use puffkin_config::lighting::LightingEngineConfig;
     use puffkin_data::chunk::{Biome, ChunkStatus};
 
-    let world_gen = get_world_gen(
-        Seed(0),
-        Dimension::OVERWORLD,
-        false,
-        Vec::new(),
-        String::new(),
-    );
+    let world_gen = get_world_gen(Seed(0), Dimension::OVERWORLD);
     let mut chunk_data = ChunkData::empty(0, 0);
     chunk_data.status = ChunkStatus::Light;
     let mut stored =

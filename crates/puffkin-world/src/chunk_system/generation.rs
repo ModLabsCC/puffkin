@@ -130,13 +130,7 @@ pub(crate) mod tests {
         use puffkin_data::Block;
 
         let dimension = Dimension::THE_NETHER;
-        let world_gen = get_world_gen(
-            Seed(42),
-            dimension.clone(),
-            false,
-            Vec::new(),
-            String::new(),
-        );
+        let world_gen = get_world_gen(Seed(42), dimension.clone());
         let mut cache = Cache::new(-1, -1, 3);
         for x in -1..=1 {
             for z in -1..=1 {
@@ -187,8 +181,7 @@ pub(crate) mod tests {
         ] {
             let seed = Seed(42);
             let block_registry = Arc::new(BlockRegistry);
-            let world_gen =
-                get_world_gen(seed, dimension.clone(), false, Vec::new(), String::new());
+            let world_gen = get_world_gen(seed, dimension.clone());
 
             let chunk = generate_single_chunk(
                 &world_gen,
@@ -220,7 +213,7 @@ pub(crate) mod tests {
         let dimension = Dimension::OVERWORLD;
         let seed = Seed(42);
         let block_registry = Arc::new(BlockRegistry);
-        let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+        let world_gen = get_world_gen(seed, dimension);
 
         let chunk = generate_single_chunk(
             &world_gen,
@@ -255,7 +248,7 @@ pub(crate) mod tests {
         let dimension = Dimension::OVERWORLD;
         let seed = Seed(1_782_124_772_053_846_960);
         let block_registry = Arc::new(BlockRegistry);
-        let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+        let world_gen = get_world_gen(seed, dimension);
 
         let chunk = generate_single_chunk(
             &world_gen,
@@ -305,7 +298,7 @@ pub(crate) mod tests {
         let dimension = Dimension::OVERWORLD;
         let seed = Seed(1_782_124_772_053_846_960);
         let block_registry = Arc::new(BlockRegistry);
-        let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+        let world_gen = get_world_gen(seed, dimension);
 
         let chunk = generate_single_chunk_with_radius(
             &world_gen,
@@ -355,7 +348,7 @@ pub(crate) mod tests {
         let dimension = Dimension::THE_END;
         let seed = Seed(12_345);
         let block_registry = Arc::new(BlockRegistry);
-        let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+        let world_gen = get_world_gen(seed, dimension);
         let chunk = generate_single_chunk_with_radius(
             &world_gen,
             block_registry.as_ref(),
@@ -406,7 +399,7 @@ pub(crate) mod tests {
         let dimension = Dimension::OVERWORLD;
         let seed = Seed(1_782_124_772_053_846_960);
         let block_registry = Arc::new(BlockRegistry);
-        let world_gen = get_world_gen(seed, dimension, false, Vec::new(), String::new());
+        let world_gen = get_world_gen(seed, dimension);
 
         let chunk = generate_single_chunk(
             &world_gen,

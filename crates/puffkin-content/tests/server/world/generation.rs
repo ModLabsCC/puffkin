@@ -6,6 +6,13 @@ use puffkin_util::math::vector3::Vector3;
 /// Chunks of vanilla 26.4.1: kind of world, seed, chunk x and z, hash of the blocks, marks and
 /// ticks, and what the chunk is about. `world_sweep` writes the hashes of new recordings as `vanilla_hash`.
 const CHUNKS: &str = "\
+biome_lush_caves 1 1 0 2245451163689379562 the features of a single biome
+biome_plains 1 -10 -120 14710230039381450074 a stronghold in a world with a single biome
+flat 1 -19 -106 11307470582276756107 a stronghold under a flat world
+flat_overworld 1 8 20 14278044974731810657 a lava lake in a flat world
+flat_snowy_kingdom 1 17 7 2590892346788795293 a snow layer around a village
+flat_the_void 1 0 0 17537561770161535088 the platform of the void
+flat_water_world 1 15 -23 847802526959138508 a monument in a flat world
 large_biomes 1 1 2 12573093873301565485 terrain at a cell border
 nether 2 -200 300 4159173637445751878 nether fossils
 nether 4 -18 -900 15714791156821808536 huge fungi

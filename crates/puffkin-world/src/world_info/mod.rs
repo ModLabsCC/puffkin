@@ -359,17 +359,6 @@ where
 
 impl FlatPresetSettings {
     #[must_use]
-    pub fn to_flat_layers(&self) -> Vec<crate::generation::generator::FlatLayer> {
-        self.layers
-            .iter()
-            .map(|l| crate::generation::generator::FlatLayer {
-                block: l.block.clone(),
-                height: l.height,
-            })
-            .collect()
-    }
-
-    #[must_use]
     pub fn structure_overrides_vec(&self) -> Option<Vec<String>> {
         self.structure_overrides
             .as_ref()
@@ -730,7 +719,6 @@ mod tests {
             .unwrap();
         assert_eq!(flat_settings.biome, "minecraft:plains");
         assert_eq!(flat_settings.layers.len(), 3);
-        assert_eq!(flat_settings.to_flat_layers().len(), 3);
     }
 
     #[test]
@@ -744,7 +732,7 @@ mod tests {
         .unwrap();
         assert!(!settings.features);
         assert!(settings.lakes);
-        assert_eq!(settings.to_flat_layers().len(), 1);
+        assert_eq!(settings.layers.len(), 1);
     }
 
     #[test]
@@ -783,7 +771,7 @@ mod tests {
         assert!(!parsed.features);
         assert!(parsed.lakes);
         assert_eq!(parsed.biome, "minecraft:the_void");
-        assert_eq!(parsed.to_flat_layers().len(), 1);
+        assert_eq!(parsed.layers.len(), 1);
     }
 
     #[test]
@@ -818,10 +806,6 @@ mod tests {
                 .unwrap_or_else(|| panic!("failed to load flat preset {name}"));
             assert!(!preset.settings.biome.is_empty());
             assert!(!preset.settings.layers.is_empty());
-            assert_eq!(
-                preset.settings.layers.len(),
-                preset.settings.to_flat_layers().len()
-            );
 
             let with_prefix = format!("minecraft:{name}");
             assert!(

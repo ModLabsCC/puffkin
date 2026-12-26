@@ -7,11 +7,16 @@ use puffkin_data::noise_settings::NoiseSettings;
 use puffkin_util::math::position::BlockPos;
 
 use super::noise::router::proto_noise_router::ProtoNoiseRouters;
-use crate::biome::BiomeSupplier;
+use crate::generation::feature_order::Decoration;
 use crate::generation::proto_chunk::TerrainCache;
 use crate::generation::structure::generate_structure_position;
 use crate::generation::structure::height_sampler::NoiseHeightSampler;
-use crate::generation::structure::placement::StructureStartCache;
+use crate::generation::structure::placement::{
+    GlobalStructureCache, RingBiomes, StructureStartCache,
+};
+use crate::generation::structure::state::{
+    GenerationHeights, SampledBiomes, StructureBiomes, StructureState,
+};
 use crate::generation::structure::structures::{
     HeightSampler, StructureGeneratorContext, StructurePosition,
     jigsaw_placement::{
@@ -30,10 +35,8 @@ pub trait GeneratorInit {
     fn new(seed: Seed, dimension: Dimension) -> Self;
 }
 
-use puffkin_data::structures::{
-    Structure, StructureKeys, StructurePlacementCalculator, StructureSet,
-};
-use rustc_hash::{FxHashMap, FxHashSet};
+use puffkin_data::structures::{Structure, StructureKeys};
+use rustc_hash::FxHashSet;
 
 use std::sync::Arc;
 
@@ -41,12 +44,6 @@ use crate::chunk_system::StagedChunkEnum;
 use crate::generation::proto_chunk::ProtoChunk;
 
 pub mod flat;
-
-#[derive(Clone, Debug)]
-pub struct FlatLayer {
-    pub block: String,
-    pub height: i32,
-}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct StructureQueryFailed;
@@ -62,9 +59,7 @@ pub trait CustomChunkGenerator: Send + Sync {
     fn biome_mixer_seed(&self) -> i64 {
         0
     }
-    fn global_structure_cache(
-        &self,
-    ) -> Option<&crate::generation::structure::placement::GlobalStructureCache> {
+    fn global_structure_cache(&self) -> Option<&GlobalStructureCache> {
         None
     }
 
@@ -252,37 +247,24 @@ pub struct WorldgenOverlay {
     pub phases: OverlayPhases,
 }
 
-/// What vanilla structures are placed with: the generator, the starts found so far, and the
-/// terrain and biomes they are checked against.
+/// What vanilla structures are placed with: the sets of the world, the starts found so far, and
+/// the terrain and biomes they are checked against.
 pub struct StructureContext<'a> {
-    pub generator: &'a VanillaGenerator,
+    pub state: &'a StructureState,
+    pub heights: GenerationHeights,
     pub(crate) starts: super::structure::placement::StructureStartLookup<'a>,
     pub(crate) enabled_sets: &'a FxHashSet<usize>,
     pub height_sampler: &'a mut dyn HeightSampler,
-    pub biome_supplier: &'a dyn BiomeSupplier,
+    pub biomes: &'a mut dyn StructureBiomes,
 }
 
 impl StructureContext<'_> {
     /// Whether a piece of one of the `wanted` structures covers `pos`.
     #[must_use]
     pub fn has_structure_piece_at(self, pos: BlockPos, wanted: &[StructureKeys]) -> bool {
-        let dimension = &self.generator.dimension;
-        let bottom_y = dimension.min_y as i8;
-        let shape = self
-            .generator
-            .settings
-            .shape
-            .trim_height(bottom_y, (dimension.min_y + dimension.height) as u16);
-        let min_y = i32::from(shape.min_y.max(bottom_y));
-        let height = shape.height.min(dimension.height as u16);
-        ProtoChunk::structure_references_in_chunk(
-            self,
-            pos.0.x >> 4,
-            pos.0.z >> 4,
-            min_y,
-            height,
-            |key| wanted.contains(&key),
-        )
+        ProtoChunk::structure_references_in_chunk(self, pos.0.x >> 4, pos.0.z >> 4, |key| {
+            wanted.contains(&key)
+        })
         .iter()
         .any(|(_, collector)| {
             collector
@@ -530,7 +512,7 @@ impl HybridChunkGenerator {
         if self.terrain_base().is_some() || self.biome_base().is_some() {
             &self.structure_starts
         } else {
-            vanilla.global_structure_cache.structure_starts()
+            vanilla.structures.cache.structure_starts()
         }
     }
 
@@ -542,16 +524,18 @@ impl HybridChunkGenerator {
             .as_deref()
             .filter(|_| self.uses_vanilla_structures())?;
         let failed = std::cell::Cell::new(false);
+        let biomes = BaseBiomeSupplier::new(vanilla, self.biome_base(), &failed);
         Some(f(StructureContext {
-            generator: vanilla,
+            state: &vanilla.structures,
+            heights: vanilla.heights(),
             enabled_sets: if self.biome_base().is_some() {
-                &vanilla.configured_structure_sets
+                &vanilla.structures.configured_sets
             } else {
-                &vanilla.enabled_structure_sets
+                &vanilla.structures.enabled_sets
             },
             starts: self.structure_starts(vanilla).lookup(&failed),
             height_sampler: &mut BaseHeightSampler::new(vanilla, self.terrain_base(), &failed),
-            biome_supplier: &BaseBiomeSupplier::new(vanilla, self.biome_base(), &failed),
+            biomes: &mut SampledBiomes::new(&biomes, &vanilla.base_router.multi_noise),
         }))
     }
 
@@ -659,6 +643,7 @@ impl HybridChunkGenerator {
                 cache,
                 block_registry,
                 &vanilla.random_config,
+                &vanilla.decoration,
             );
         };
         match (self.phases.features, vanilla, &self.base) {
@@ -721,27 +706,47 @@ impl WorldGenerator {
     pub fn seed(&self) -> u64 {
         match self {
             Self::Noise(noise_gen) => noise_gen.random_config.seed,
-            Self::Flat(flat_gen) => flat_gen.seed,
+            Self::Flat(flat_gen) => flat_gen.random_config.seed,
             Self::Custom(custom_gen) => custom_gen.seed(),
             Self::Hybrid(hybrid) => hybrid.seed(),
         }
     }
 
-    /// See [`VanillaGenerator::can_locate_structure`]. Other generators keep every structure.
+    /// The heights that this generator fills, within those of the world.
+    #[must_use]
+    pub fn heights(&self) -> GenerationHeights {
+        let vanilla = match self {
+            Self::Noise(noise_gen) => Some(noise_gen.as_ref()),
+            Self::Flat(flat_gen) => return flat_gen.heights(),
+            Self::Hybrid(hybrid) => hybrid.vanilla.as_deref(),
+            Self::Custom(_) => None,
+        };
+        let dimension = self.dimension();
+        vanilla.map_or_else(
+            || {
+                let sea_level = NoiseSettings::from_dimension(dimension).sea_level;
+                GenerationHeights::new(dimension.min_y, dimension.height, sea_level, dimension)
+            },
+            VanillaGenerator::heights,
+        )
+    }
+
+    /// See [`StructureState::can_locate`]. Custom generators keep every structure.
     #[must_use]
     pub fn can_locate_structure(&self, set_index: usize, key: StructureKeys) -> bool {
         match self {
-            Self::Noise(noise_gen) => noise_gen.can_locate_structure(set_index, key),
+            Self::Noise(noise_gen) => noise_gen.structures.can_locate(set_index, key),
+            Self::Flat(flat_gen) => flat_gen.structures.can_locate(set_index, key),
             Self::Hybrid(hybrid) if hybrid.uses_vanilla_structures() => {
                 hybrid.vanilla.as_deref().is_none_or(|v| {
                     if hybrid.biome_base().is_some() {
-                        v.configured_structure_sets.contains(&set_index)
+                        v.structures.configured_sets.contains(&set_index)
                     } else {
-                        v.can_locate_structure(set_index, key)
+                        v.structures.can_locate(set_index, key)
                     }
                 })
             }
-            Self::Flat(_) | Self::Custom(_) | Self::Hybrid(_) => true,
+            Self::Custom(_) | Self::Hybrid(_) => true,
         }
     }
 
@@ -785,14 +790,7 @@ impl WorldGenerator {
                     out.fill(Biome::PLAINS.id);
                 }
             }
-            Self::Flat(flat_gen) => {
-                let name = flat_gen
-                    .biome
-                    .strip_prefix("minecraft:")
-                    .unwrap_or(&flat_gen.biome);
-                let id = Biome::from_name(name).map_or(Biome::PLAINS.id, |b| b.id);
-                out.fill(id);
-            }
+            Self::Flat(flat_gen) => out.fill(flat_gen.biome.id),
             Self::Custom(_) => out.fill(Biome::PLAINS.id),
         }
     }
@@ -804,18 +802,10 @@ impl WorldGenerator {
         f: impl FnOnce(StructureContext<'_>) -> R,
     ) -> Option<R> {
         match self {
-            Self::Noise(noise_gen) => Some(f(StructureContext {
-                generator: noise_gen,
-                starts: noise_gen
-                    .global_structure_cache
-                    .structure_starts()
-                    .lookup(&std::cell::Cell::new(false)),
-                enabled_sets: &noise_gen.enabled_structure_sets,
-                height_sampler: &mut NoiseHeightSampler::new(noise_gen),
-                biome_supplier: &noise_gen.biome_supplier,
-            })),
+            Self::Noise(noise_gen) => Some(noise_gen.with_structure_context(f)),
+            Self::Flat(flat_gen) => Some(flat_gen.with_structure_context(f)),
             Self::Hybrid(hybrid) => hybrid.with_structure_context(f),
-            Self::Flat(_) | Self::Custom(_) => None,
+            Self::Custom(_) => None,
         }
     }
 
@@ -866,14 +856,12 @@ impl WorldGenerator {
         generate: impl Fn(StructureGeneratorContext<'_>) -> R,
     ) -> R {
         let seed = self.seed() as i64;
-        let dimension = self.dimension();
         self.with_structure_context(|ctx| {
             generate(StructureGeneratorContext::new(
                 seed,
                 chunk_x,
                 chunk_z,
-                ctx.generator.settings,
-                dimension,
+                ctx.heights,
                 Some(&mut *ctx.height_sampler),
             ))
         })
@@ -882,8 +870,7 @@ impl WorldGenerator {
                 seed,
                 chunk_x,
                 chunk_z,
-                NoiseSettings::from_dimension(dimension),
-                dimension,
+                GenerationHeights::of_dimension(self.dimension()),
                 None,
             ))
         })
@@ -897,18 +884,16 @@ impl WorldGenerator {
     }
 
     #[must_use]
-    pub fn global_structure_cache(
-        &self,
-    ) -> Option<&crate::generation::structure::placement::GlobalStructureCache> {
+    pub fn global_structure_cache(&self) -> Option<&GlobalStructureCache> {
         match self {
-            Self::Noise(noise_gen) => Some(&noise_gen.global_structure_cache),
-            Self::Flat(_) => None,
+            Self::Noise(noise_gen) => Some(&noise_gen.structures.cache),
+            Self::Flat(flat_gen) => Some(&flat_gen.structures.cache),
             Self::Custom(custom_gen) => custom_gen.global_structure_cache(),
             Self::Hybrid(hybrid) => hybrid
                 .vanilla
                 .as_deref()
                 .filter(|_| hybrid.uses_vanilla_structures())
-                .map(|v| &v.global_structure_cache)
+                .map(|v| &v.structures.cache)
                 .or_else(|| {
                     hybrid
                         .base
@@ -962,11 +947,7 @@ impl WorldGenerator {
     pub fn spawn_height(&self) -> i32 {
         const DEFAULT_SPAWN_HEIGHT: i32 = 64;
         if let Self::Flat(flat_gen) = self {
-            let layers = flat_gen
-                .layers
-                .iter()
-                .fold(0, |height: i32, layer| height.saturating_add(layer.height));
-            flat_gen.dimension.min_y + layers.min(flat_gen.dimension.height)
+            flat_gen.spawn_height()
         } else {
             DEFAULT_SPAWN_HEIGHT
         }
@@ -986,25 +967,31 @@ pub struct VanillaGenerator {
 
     pub default_block: &'static BlockState,
 
-    pub global_structure_cache: crate::generation::structure::placement::GlobalStructureCache,
-    pub structure_calculator: StructurePlacementCalculator,
-    pub structure_allowed_biomes: FxHashMap<usize, Vec<u16>>,
-    configured_structure_sets: FxHashSet<usize>,
-    pub enabled_structure_sets: FxHashSet<usize>,
+    pub structures: StructureState,
+    pub decoration: Decoration,
     pub uniform_carvers: Option<&'static [&'static puffkin_data::carver::CarverConfig]>,
-    pub possible_biomes: FxHashSet<u16>,
 }
 
 impl VanillaGenerator {
-    /// Whether `/locate` may look for `key` through the set at `set_index`, like vanilla
-    /// `ChunkGeneratorStructureState.getPlacementsForStructure`: the set has to generate in
-    /// this dimension and one of the structure's own biomes has to be possible here.
     #[must_use]
-    pub fn can_locate_structure(&self, set_index: usize, key: StructureKeys) -> bool {
-        self.enabled_structure_sets.contains(&set_index)
-            && ProtoChunk::structure_biomes(key)
-                .iter()
-                .any(|biome| self.possible_biomes.contains(biome))
+    pub fn heights(&self) -> GenerationHeights {
+        GenerationHeights::of_noise(self.settings, &self.dimension)
+    }
+
+    /// Runs `f` with what vanilla structures are placed with on this generator's own terrain.
+    pub fn with_structure_context<R>(&self, f: impl FnOnce(StructureContext<'_>) -> R) -> R {
+        f(StructureContext {
+            state: &self.structures,
+            heights: self.heights(),
+            starts: self
+                .structures
+                .cache
+                .structure_starts()
+                .lookup(&std::cell::Cell::new(false)),
+            enabled_sets: &self.structures.enabled_sets,
+            height_sampler: &mut NoiseHeightSampler::new(self),
+            biomes: &mut SampledBiomes::new(&self.biome_supplier, &self.base_router.multi_noise),
+        })
     }
 
     #[must_use]
@@ -1099,14 +1086,6 @@ impl VanillaGenerator {
         let base_router = ProtoNoiseRouters::generate(base, &random_config);
         let biome_mixer_seed = crate::biome::hash_seed(seed.0);
 
-        let mut structure_allowed_biomes = FxHashMap::default();
-        for (i, set) in StructureSet::ALL.iter().enumerate() {
-            structure_allowed_biomes.insert(
-                i,
-                crate::generation::proto_chunk::ProtoChunk::get_allowed_biomes(set),
-            );
-        }
-
         let possible_biomes = biome_supplier.possible_biomes();
         let uniform_carvers = {
             let mut iter = possible_biomes
@@ -1124,39 +1103,19 @@ impl VanillaGenerator {
                 .then_some(first)
             })
         };
-        let mut configured_structure_sets = FxHashSet::default();
-        let enabled_structure_sets = StructureSet::NAMES
-            .iter()
-            .enumerate()
-            .filter_map(|(index, &name)| {
-                let has_biomes = structure_allowed_biomes[&index]
-                    .iter()
-                    .any(|biome| possible_biomes.contains(biome));
-                let selected = structure_overrides.is_none_or(|overrides| {
-                    overrides
-                        .iter()
-                        .any(|value| value.strip_prefix("minecraft:").unwrap_or(value) == name)
-                });
-                if selected {
-                    configured_structure_sets.insert(index);
-                }
-                (has_biomes && selected).then_some(index)
-            })
-            .collect();
-
-        let global_structure_cache = if dimension == Dimension::OVERWORLD {
-            let puffkin_data::structures::StructurePlacementType::ConcentricRings(rings) =
-                &StructureSet::STRONGHOLDS.placement.placement_type
-            else {
-                unreachable!()
-            };
-            crate::generation::structure::placement::GlobalStructureCache::with_background_strongholds(
+        let strongholds = if dimension == Dimension::OVERWORLD {
+            GlobalStructureCache::with_background_strongholds(
                 seed.0 as i64,
-                rings,
-                &base_router.multi_noise,
+                RingBiomes::new(biome_supplier, &base_router.multi_noise),
             )
         } else {
-            crate::generation::structure::placement::GlobalStructureCache::new()
+            GlobalStructureCache::new()
+        };
+        let decoration = match biome_supplier {
+            crate::biome::ActiveBiomeSupplier::Fixed(fixed) => {
+                Decoration::of_single_biome(fixed.biome)
+            }
+            _ => Decoration::BiomesOfDimension,
         };
 
         Self {
@@ -1169,13 +1128,14 @@ impl VanillaGenerator {
             biome_mixer_seed,
             terrain_cache,
             default_block,
-            global_structure_cache,
-            structure_calculator: StructurePlacementCalculator::new(seed.0 as i64),
-            structure_allowed_biomes,
-            configured_structure_sets,
-            enabled_structure_sets,
+            structures: StructureState::new(
+                seed.0,
+                possible_biomes,
+                structure_overrides,
+                strongholds,
+            ),
+            decoration,
             uniform_carvers,
-            possible_biomes,
         }
     }
 }
@@ -1189,6 +1149,7 @@ impl GeneratorInit for VanillaGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use puffkin_data::structures::StructureSet;
 
     #[test]
     fn vanilla_generator_settings() {
@@ -1253,7 +1214,7 @@ mod tests {
         // Default biome source keeps only compatible structure sets.
         let all_gen =
             VanillaGenerator::new_with_all_settings(seed, Dimension::OVERWORLD, None, None, None);
-        assert!(!all_gen.enabled_structure_sets.is_empty());
+        assert!(!all_gen.structures.enabled_sets.is_empty());
 
         // Overrides with villages only
         let village_overrides = vec!["minecraft:villages".to_string()];
@@ -1264,7 +1225,7 @@ mod tests {
             None,
             Some(&village_overrides),
         );
-        let enabled = filtered_gen.enabled_structure_sets;
+        let enabled = filtered_gen.structures.enabled_sets;
         let village_idx = StructureSet::NAMES
             .iter()
             .position(|&n| n == "villages")
@@ -1287,7 +1248,7 @@ mod tests {
             Some(&void_source),
             Some(&village_overrides),
         );
-        assert!(void_gen.enabled_structure_sets.is_empty());
+        assert!(void_gen.structures.enabled_sets.is_empty());
         let hybrid = WorldGenerator::Hybrid(Box::new(HybridChunkGenerator::new(
             Some(Arc::new(void_gen)),
             Some(Arc::new(Plains)),
@@ -1314,7 +1275,8 @@ mod tests {
             chunk.set_structure_references(generator);
             assert!(
                 generator
-                    .global_structure_cache
+                    .structures
+                    .cache
                     .get_stronghold_chunks()
                     .is_empty()
             );
@@ -1564,12 +1526,7 @@ mod tests {
             }
         }
         let vanilla = Arc::new(VanillaGenerator::new(Seed(0), Dimension::OVERWORLD));
-        assert!(
-            !vanilla
-                .global_structure_cache
-                .get_stronghold_chunks()
-                .is_empty()
-        );
+        assert!(!vanilla.structures.cache.get_stronghold_chunks().is_empty());
         let generator = WorldGenerator::Hybrid(Box::new(HybridChunkGenerator::new(
             Some(vanilla),
             Some(Arc::new(Void)),
@@ -1608,7 +1565,8 @@ mod tests {
         let key = StructureKeys::AncientCity;
         // A vanilla pass rejected this start before the worker was installed.
         vanilla
-            .global_structure_cache
+            .structures
+            .cache
             .structure_starts()
             .get_or_compute(key, 3, 4, || None);
 

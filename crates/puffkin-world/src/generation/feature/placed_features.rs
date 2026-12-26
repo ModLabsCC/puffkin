@@ -234,7 +234,7 @@ impl PlacementModifier {
             Self::NoiseThresholdCount(modifier) => modifier.get_positions(random, pos),
             Self::CountOnEveryLayer(modifier) => modifier.get_positions(random, chunk, pos),
             Self::EnvironmentScan(modifier) => modifier.get_positions(chunk, block_registry, pos),
-            Self::Heightmap(modifier) => modifier.get_positions(chunk, min_y, height, random, pos),
+            Self::Heightmap(modifier) => modifier.get_positions(chunk, pos),
             Self::HeightRange(modifier) => modifier.get_positions(min_y, height, random, pos),
             Self::InSquare(_) => SquarePlacementModifier::get_positions(random, pos),
             Self::RandomOffset(modifier) => modifier.get_positions(random, pos),
@@ -589,13 +589,13 @@ impl ConditionalPlacementModifier for BiomePlacementModifier {
         pos: BlockPos,
     ) -> bool {
         let biome = chunk.get_biome_for_terrain_gen(pos.0.x, pos.0.y, pos.0.z);
+        let added = chunk.get_center_chunk().added_features;
 
-        for step in biome.features {
-            if step.contains(&this_feature) {
-                return true;
-            }
-        }
-        false
+        biome
+            .features
+            .iter()
+            .any(|step| step.contains(&this_feature))
+            || added.contains(&this_feature)
     }
 }
 
@@ -625,15 +625,12 @@ impl HeightmapPlacementModifier {
     pub fn get_positions<T: GenerationCache>(
         &self,
         chunk: &T,
-        min_y: i8,
-        _height: u16,
-        _random: &mut RandomGenerator,
         pos: BlockPos,
     ) -> Box<dyn Iterator<Item = BlockPos>> {
         let x = pos.0.x;
         let z = pos.0.z;
         let top = chunk.get_top_y(&self.heightmap, x, z);
-        if top > min_y as i32 {
+        if top > i32::from(chunk.bottom_y()) {
             return Box::new(iter::once(BlockPos(Vector3::new(x, top, z))));
         }
         Box::new(iter::empty())

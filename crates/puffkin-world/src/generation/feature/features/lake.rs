@@ -4,6 +4,7 @@ use puffkin_util::{
     random::{RandomGenerator, RandomImpl},
 };
 
+use super::freeze_top_layer::should_freeze;
 use crate::generation::{
     block_predicate::BlockPredicate, block_state_provider::BlockStateProvider,
     proto_chunk::GenerationCache,
@@ -170,29 +171,17 @@ impl LakeFeature {
             for xx in 0..16 {
                 for zz in 0..16 {
                     let freeze_pos = origin.add(xx, 4, zz);
-                    let biome = chunk.get_biome_for_terrain_gen(
-                        freeze_pos.0.x,
-                        freeze_pos.0.y,
-                        freeze_pos.0.z,
-                    );
-                    if biome.weather.compute_temperature(
-                        freeze_pos.0.x as f64,
-                        freeze_pos.0.y,
-                        freeze_pos.0.z as f64,
-                        63,
-                    ) < 0.15
+                    let weather = &chunk
+                        .get_biome_for_terrain_gen(freeze_pos.0.x, freeze_pos.0.y, freeze_pos.0.z)
+                        .weather;
+                    if should_freeze(chunk, weather, &freeze_pos)
+                        && self.can_replace_with_air_or_fluid.test(
+                            block_registry,
+                            chunk,
+                            &freeze_pos,
+                        )
                     {
-                        let is_water = GenerationCache::get_block_state(chunk, &freeze_pos.0)
-                            == Block::WATER.default_state.id;
-                        if is_water
-                            && self.can_replace_with_air_or_fluid.test(
-                                block_registry,
-                                chunk,
-                                &freeze_pos,
-                            )
-                        {
-                            chunk.set_block_state(&freeze_pos.0, Block::ICE.default_state);
-                        }
+                        chunk.set_block_state(&freeze_pos.0, Block::ICE.default_state);
                     }
                 }
             }

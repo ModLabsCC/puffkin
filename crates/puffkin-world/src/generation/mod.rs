@@ -19,7 +19,10 @@ pub mod rule;
 pub mod structure;
 pub(crate) mod surface;
 
-use generator::VanillaGenerator;
+use std::sync::Arc;
+
+use crate::world_info::{BiomeSource, FlatPresetSettings};
+use generator::{VanillaGenerator, WorldGenerator, flat::FlatGenerator};
 use puffkin_data::dimension::Dimension;
 use puffkin_util::{
     random::{
@@ -31,64 +34,37 @@ use puffkin_util::{
 };
 
 #[must_use]
-pub fn get_world_gen(
-    seed: Seed,
-    dimension: Dimension,
-    is_flat: bool,
-    flat_layers: Vec<generator::FlatLayer>,
-    flat_biome: String,
-) -> Box<generator::WorldGenerator> {
-    get_world_gen_with_settings(seed, dimension, is_flat, flat_layers, flat_biome, None)
+pub fn get_world_gen(seed: Seed, dimension: Dimension) -> Box<WorldGenerator> {
+    get_world_gen_with_settings(seed, dimension, None, None)
 }
 
 #[must_use]
 pub fn get_world_gen_with_settings(
     seed: Seed,
     dimension: Dimension,
-    is_flat: bool,
-    flat_layers: Vec<generator::FlatLayer>,
-    flat_biome: String,
     generator_settings: Option<&str>,
-) -> Box<generator::WorldGenerator> {
-    get_world_gen_with_all_settings(
-        seed,
-        dimension,
-        is_flat,
-        flat_layers,
-        flat_biome,
-        generator_settings,
-        None,
-        None,
-    )
+    biome_source: Option<&BiomeSource>,
+) -> Box<WorldGenerator> {
+    Box::new(WorldGenerator::Noise(Arc::new(
+        VanillaGenerator::new_with_all_settings(
+            seed,
+            dimension,
+            generator_settings,
+            biome_source,
+            None,
+        ),
+    )))
 }
 
-#[expect(clippy::too_many_arguments)]
 #[must_use]
-pub fn get_world_gen_with_all_settings(
+pub fn get_flat_world_gen(
     seed: Seed,
     dimension: Dimension,
-    is_flat: bool,
-    flat_layers: Vec<generator::FlatLayer>,
-    flat_biome: String,
-    generator_settings: Option<&str>,
-    biome_source: Option<&crate::world_info::BiomeSource>,
-    structure_overrides: Option<&[String]>,
-) -> Box<generator::WorldGenerator> {
-    if is_flat {
-        Box::new(generator::WorldGenerator::Flat(Box::new(
-            generator::flat::FlatGenerator::new(seed, dimension, flat_layers, flat_biome),
-        )))
-    } else {
-        Box::new(generator::WorldGenerator::Noise(std::sync::Arc::new(
-            VanillaGenerator::new_with_all_settings(
-                seed,
-                dimension,
-                generator_settings,
-                biome_source,
-                structure_overrides,
-            ),
-        )))
-    }
+    settings: &FlatPresetSettings,
+) -> Box<WorldGenerator> {
+    Box::new(WorldGenerator::Flat(Box::new(FlatGenerator::new(
+        seed, dimension, settings,
+    ))))
 }
 
 /// Vanilla `WorldGenRegion.WORLDGEN_REGION_RANDOM`.

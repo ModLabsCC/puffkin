@@ -21,7 +21,7 @@ fn terracotta_bands_negative_y_wrapping() {
 #[test]
 fn eroded_badlands_pillars_are_terracotta_not_stone() {
     let seed = Seed(0);
-    let world_gen = get_world_gen(seed, Dimension::OVERWORLD, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(seed, Dimension::OVERWORLD);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };

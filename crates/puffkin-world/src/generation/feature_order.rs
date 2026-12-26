@@ -1,8 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
+use puffkin_data::BlockState;
 use puffkin_data::chunk::Biome;
 use puffkin_data::placed_feature::PlacedFeature;
+use puffkin_data::structures::GenerationStep;
+
+use super::feature::features::fill_layer::FillLayerFeature;
+use crate::world_info::FlatPresetSettings;
 
 // The order of biomes in this array is used by FeatureSorter to break ties between otherwise independent features.
 const OVERWORLD_BIOMES: &[&Biome] = &[
@@ -118,6 +123,70 @@ static END_FEATURES_PER_STEP: LazyLock<Vec<Vec<PlacedFeature>>> =
     LazyLock::new(|| sort_features_per_step(END_BIOMES));
 static END_BIOME_IDS: LazyLock<HashSet<u8>> =
     LazyLock::new(|| END_BIOMES.iter().map(|biome| biome.id).collect());
+
+/// The features that chunks are decorated with, and their order.
+///
+/// A feature's index in this order seeds its random numbers. Vanilla `FeatureSorter` makes the
+/// order from all biomes that the world can have.
+pub enum Decoration {
+    /// Those of the biomes around a chunk, in the order of the whole dimension.
+    BiomesOfDimension,
+    /// The world has a single biome, so only its own features count.
+    SingleBiome {
+        features_per_step: Vec<Vec<PlacedFeature>>,
+        /// These come after all other features.
+        fill_layers: Vec<FillLayerFeature>,
+    },
+}
+
+impl Decoration {
+    /// Vanilla `FlatLevelGeneratorSettings.lakes`.
+    pub(crate) const FLAT_WORLD_LAKES: [PlacedFeature; 2] = [
+        PlacedFeature::LakeLavaUnderground,
+        PlacedFeature::LakeLavaSurface,
+    ];
+
+    #[must_use]
+    pub fn of_single_biome(biome: &Biome) -> Self {
+        Self::SingleBiome {
+            features_per_step: biome.features.iter().map(|step| step.to_vec()).collect(),
+            fill_layers: Vec::new(),
+        }
+    }
+
+    /// Vanilla `FlatLevelGeneratorSettings.adjustGenerationSettings`. `fill_layers` are the
+    /// layers that only go in after everything else, with their height above the bottom of the
+    /// world.
+    #[must_use]
+    pub fn of_flat_world(
+        biome: &Biome,
+        settings: &FlatPresetSettings,
+        fill_layers: impl Iterator<Item = (i32, &'static BlockState)>,
+        is_void: bool,
+    ) -> Self {
+        const LAKES: usize = GenerationStep::Lakes.ordinal();
+        const UNDERGROUND_STRUCTURES: usize = GenerationStep::UndergroundStructures.ordinal();
+        const SURFACE_STRUCTURES: usize = GenerationStep::SurfaceStructures.ordinal();
+
+        let mut features_per_step = vec![Vec::new(); biome.features.len().max(LAKES + 1)];
+        if settings.features && (!is_void || biome.id == Biome::THE_VOID.id) {
+            for (step, features) in biome.features.iter().enumerate() {
+                if !matches!(step, UNDERGROUND_STRUCTURES | SURFACE_STRUCTURES) {
+                    features_per_step[step] = features.to_vec();
+                }
+            }
+        }
+        if settings.lakes {
+            features_per_step[LAKES] = Self::FLAT_WORLD_LAKES.to_vec();
+        }
+        Self::SingleBiome {
+            features_per_step,
+            fill_layers: fill_layers
+                .map(|(height, state)| FillLayerFeature { height, state })
+                .collect(),
+        }
+    }
+}
 
 pub fn select_features(biome_ids: &[u8], step: usize) -> Vec<(usize, PlacedFeature)> {
     if biome_ids.iter().any(|b| NETHER_BIOME_IDS.contains(b)) {

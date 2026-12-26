@@ -134,20 +134,27 @@ impl StructureGenerator for MineshaftGenerator {
             let surface_height = context
                 .height_sampler
                 .as_deref_mut()
-                .map_or(context.sea_level, |s| s.estimate_height(center.x, center.z));
+                .map_or(context.heights.sea_level, |s| {
+                    s.estimate_height(center.x, center.z)
+                });
 
-            let target_y = if surface_height <= context.sea_level {
-                context.sea_level
+            let target_y = if surface_height <= context.heights.sea_level {
+                context.heights.sea_level
             } else {
-                let range = surface_height - context.sea_level + 1;
-                context.sea_level + context.random.next_bounded_i32(range)
+                let range = surface_height - context.heights.sea_level + 1;
+                context.heights.sea_level + context.random.next_bounded_i32(range)
             };
 
             let dy = target_y - center.y;
             collector.shift(dy);
             dy
         } else {
-            collector.shift_into(context.sea_level, context.min_y, &mut context.random, 10)
+            collector.shift_into(
+                context.heights.sea_level,
+                context.heights.min_y,
+                &mut context.random,
+                10,
+            )
         };
 
         Some(StructurePosition {
@@ -1973,13 +1980,7 @@ mod tests {
 
     #[test]
     fn mineshaft_corridor_chest_minecart_spawns_with_loot_table() {
-        let world_gen = get_world_gen(
-            Seed(0),
-            Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
-        );
+        let world_gen = get_world_gen(Seed(0), Dimension::OVERWORLD);
         let mut chunk = ProtoChunk::new(0, 0, &world_gen);
         let chunk_box = BlockBox::new(0, -64, 0, 15, 319, 15);
 

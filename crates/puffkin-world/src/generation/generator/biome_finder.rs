@@ -1,8 +1,9 @@
 use puffkin_data::chunk::Biome;
+use puffkin_data::dimension::Dimension;
 use puffkin_util::math::position::BlockPos;
 use rustc_hash::FxHashSet;
 
-use crate::biome::BiomeSupplier;
+use crate::biome::{ActiveBiomeSupplier, BiomeSupplier};
 use crate::generation::biome_coords;
 use crate::generation::noise::router::multi_noise_sampler::MultiNoiseSampler;
 
@@ -31,11 +32,7 @@ pub fn find_closest_biome_3d(
 ) -> Option<(BlockPos, &'static Biome)> {
     match world_gen {
         WorldGenerator::Flat(flat) => {
-            // Superflat worlds use a single fixed biome everywhere, matching
-            // the resolution in `FlatGenerator::step_to_biomes`.
-            let name = flat.biome.strip_prefix("minecraft:").unwrap_or(&flat.biome);
-            let biome = Biome::from_name(name).unwrap_or(&Biome::PLAINS);
-            targets.contains(&biome.id).then_some((origin, biome))
+            find_in_single_biome(flat.biome, &flat.dimension, origin, targets)
         }
         WorldGenerator::Noise(generator) => find_in_noise_world(
             generator,
@@ -63,6 +60,25 @@ pub fn find_closest_biome_3d(
     }
 }
 
+/// Vanilla `FixedBiomeSource.findClosestBiome3d`.
+fn find_in_single_biome(
+    biome: &'static Biome,
+    dimension: &Dimension,
+    origin: BlockPos,
+    targets: &FxHashSet<u8>,
+) -> Option<(BlockPos, &'static Biome)> {
+    let (min_y, max_y) = searched_heights(dimension);
+    let y = origin.0.y.clamp(min_y, max_y);
+    targets
+        .contains(&biome.id)
+        .then_some((BlockPos::new(origin.0.x, y, origin.0.z), biome))
+}
+
+/// `level.getMinY() + 1` to `level.getMaxY() + 1` in vanilla.
+const fn searched_heights(dimension: &Dimension) -> (i32, i32) {
+    (dimension.min_y + 1, dimension.min_y + dimension.height)
+}
+
 fn find_in_noise_world(
     generator: &VanillaGenerator,
     origin: BlockPos,
@@ -74,21 +90,23 @@ fn find_in_noise_world(
     // Vanilla intersects the request with `BiomeSource#possibleBiomes` first,
     // so asking for a biome that cannot generate in this dimension returns
     // immediately instead of scanning the whole search radius.
-    if !targets
-        .iter()
-        .any(|id| generator.possible_biomes.contains(&u16::from(*id)))
-    {
+    if !targets.iter().any(|id| {
+        generator
+            .structures
+            .possible_biomes
+            .contains(&u16::from(*id))
+    }) {
         return None;
     }
 
     let supplier = &generator.biome_supplier;
+    if let ActiveBiomeSupplier::Fixed(fixed) = supplier {
+        return find_in_single_biome(fixed.biome, &generator.dimension, origin, targets);
+    }
 
     let mut sampler = MultiNoiseSampler::generate(&generator.base_router.multi_noise);
 
-    // `level.getMinY() + 1` to `level.getMaxY() + 1` in vanilla.
-    let min_y = i32::from(generator.settings.shape.min_y) + 1;
-    let max_y =
-        i32::from(generator.settings.shape.min_y) + i32::from(generator.settings.shape.height);
+    let (min_y, max_y) = searched_heights(&generator.dimension);
     let ys = out_from_origin(origin.0.y, min_y, max_y, vertical_step);
 
     let check_column = |x: i32, z: i32, sampler: &mut MultiNoiseSampler| {
@@ -167,9 +185,10 @@ mod test {
     use puffkin_util::world_seed::Seed;
     use rustc_hash::FxHashSet;
 
-    use super::super::flat::FlatGenerator;
     use super::super::{GeneratorInit, VanillaGenerator, WorldGenerator};
     use super::{find_closest_biome_3d, out_from_origin};
+    use crate::generation::get_flat_world_gen;
+    use crate::world_info::FlatLevelGeneratorPreset;
 
     fn targets(biomes: &[&Biome]) -> FxHashSet<u8> {
         biomes.iter().map(|biome| biome.id).collect()
@@ -264,12 +283,8 @@ mod test {
 
     #[test]
     fn flat_world_has_a_single_fixed_biome() {
-        let world_gen = WorldGenerator::Flat(Box::new(FlatGenerator::new(
-            Seed(0),
-            Dimension::OVERWORLD,
-            Vec::new(),
-            "minecraft:plains".to_string(),
-        )));
+        let preset = FlatLevelGeneratorPreset::from_name("classic_flat").unwrap();
+        let world_gen = get_flat_world_gen(Seed(0), Dimension::OVERWORLD, &preset.settings);
 
         let origin = BlockPos::new(17, 64, -3);
         let (pos, biome) = find_closest_biome_3d(
@@ -283,6 +298,11 @@ mod test {
         .expect("the flat biome is everywhere");
         assert_eq!(biome.id, Biome::PLAINS.id);
         assert_eq!(pos, origin);
+        let below = BlockPos::new(17, -100, -3);
+        let (pos, _) =
+            find_closest_biome_3d(&world_gen, below, &targets(&[&Biome::PLAINS]), 6400, 32, 64)
+                .expect("the flat biome is everywhere");
+        assert_eq!(pos, BlockPos::new(17, -63, -3));
 
         assert!(
             find_closest_biome_3d(

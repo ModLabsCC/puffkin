@@ -74,7 +74,7 @@ struct StructureReferenceEntryDump {
 
 #[allow(clippy::too_many_lines)]
 fn verify_dimension_structure_starts(seed: u64, dim: Dimension, dump: &DimensionStructuresDump) {
-    let world_gen = get_world_gen(Seed(seed), dim, false, Vec::new(), String::new());
+    let world_gen = get_world_gen(Seed(seed), dim);
     let WorldGenerator::Noise(generator) = &*world_gen else {
         unreachable!()
     };

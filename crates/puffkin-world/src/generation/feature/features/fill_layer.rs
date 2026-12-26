@@ -1,5 +1,5 @@
 use puffkin_data::BlockState;
-use puffkin_util::{math::position::BlockPos, random::RandomGenerator};
+use puffkin_util::math::position::BlockPos;
 
 use crate::generation::proto_chunk::GenerationCache;
 
@@ -9,16 +9,8 @@ pub struct FillLayerFeature {
 }
 
 impl FillLayerFeature {
-    pub fn generate<T: GenerationCache>(
-        &self,
-        chunk: &mut T,
-        min_y: i8,
-        _height: u16,
-        _feature: puffkin_data::placed_feature::PlacedFeature,
-        _random: &mut RandomGenerator,
-        pos: BlockPos,
-    ) -> bool {
-        let y = min_y as i32 + self.height;
+    pub fn generate<T: GenerationCache>(&self, chunk: &mut T, pos: BlockPos) -> bool {
+        let y = i32::from(chunk.bottom_y()) + self.height;
         for dx in 0..16 {
             for dz in 0..16 {
                 let target = BlockPos::new(pos.0.x + dx, y, pos.0.z + dz);

@@ -406,29 +406,6 @@ pub fn build() -> TokenStream {
                     (self.height as i32 + self.min_y as i32) as u16
                 }
             }
-
-            #[must_use]
-            pub fn trim_height(&self, bottom_y: i8, top_y: u16) -> Self {
-                let new_min = self.min_y.max(bottom_y);
-                let this_top = if self.min_y >= 0 {
-                    self.height + self.min_y as u16
-                } else {
-                    self.height - self.min_y.unsigned_abs() as u16
-                };
-                let new_top = this_top.min(top_y);
-                let new_height = if new_min >= 0 {
-                    new_top - new_min as u16
-                } else {
-                    new_top + new_min.unsigned_abs() as u16
-                };
-
-                Self {
-                    min_y: new_min,
-                    height: new_height,
-                    size_horizontal: self.size_horizontal,
-                    size_vertical: self.size_vertical,
-                }
-            }
         }
 
         impl NoiseSettings {

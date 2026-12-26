@@ -107,7 +107,12 @@ impl StructureGenerator for StrongholdGenerator {
             }
 
             // Shift height
-            collector.shift_into(context.sea_level, context.min_y, &mut random, 10);
+            collector.shift_into(
+                context.heights.sea_level,
+                context.heights.min_y,
+                &mut random,
+                10,
+            );
 
             if !collector.is_empty() && state.has_portal_room {
                 break;

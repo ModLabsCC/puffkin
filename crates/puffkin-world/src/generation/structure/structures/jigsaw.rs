@@ -1072,11 +1072,15 @@ impl JigsawGenerator {
             .map(|key| puffkin_data::structures::Structure::get(&key));
 
         let start_y = if let Some(s) = structure {
-            s.start_height.map_or(context.sea_level, |hp| {
-                hp.get(&mut context.random, context.min_y as i8, context.height)
+            s.start_height.map_or(context.heights.sea_level, |hp| {
+                hp.get(
+                    &mut context.random,
+                    context.heights.min_y as i8,
+                    context.heights.height,
+                )
             })
         } else {
-            context.sea_level
+            context.heights.sea_level
         };
 
         let start_pos = BlockPos::new(
@@ -1170,6 +1174,8 @@ impl StructureGenerator for JigsawGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generation::structure::state::GenerationHeights;
+    use puffkin_data::dimension::Dimension;
 
     #[test]
     fn pool_element_type_defaults_to_minecraft() {
@@ -1320,9 +1326,7 @@ mod tests {
             chunk_x: 0,
             chunk_z: 0,
             random: super::super::create_chunk_random(0, 0, 0),
-            sea_level: 63,
-            min_y: -64,
-            height: 384,
+            heights: GenerationHeights::of_dimension(&Dimension::OVERWORLD),
             height_sampler: None,
             structure_key: Some(puffkin_data::structures::StructureKeys::AncientCity),
         };
@@ -1414,9 +1418,6 @@ mod tests {
         let world_gen = crate::generation::get_world_gen(
             puffkin_util::world_seed::Seed(SEED as u64),
             puffkin_data::dimension::Dimension::OVERWORLD,
-            false,
-            Vec::new(),
-            String::new(),
         );
         let crate::generation::generator::WorldGenerator::Noise(world_gen) = world_gen.as_ref()
         else {
@@ -1432,9 +1433,7 @@ mod tests {
             chunk_x: 75,
             chunk_z: -82,
             random: super::super::create_chunk_random(SEED, 75, -82),
-            sea_level: 63,
-            min_y: -64,
-            height: 384,
+            heights: GenerationHeights::of_dimension(&Dimension::OVERWORLD),
             height_sampler: Some(&mut height_sampler),
             structure_key: Some(puffkin_data::structures::StructureKeys::PillagerOutpost),
         };

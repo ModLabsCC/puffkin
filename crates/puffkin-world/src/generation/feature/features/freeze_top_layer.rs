@@ -54,7 +54,11 @@ impl FreezeTopLayerFeature {
 }
 
 // Vanilla `Biome.shouldFreeze` without the check for neighbouring water.
-fn should_freeze<T: GenerationCache>(chunk: &T, weather: &Weather, pos: &BlockPos) -> bool {
+pub(super) fn should_freeze<T: GenerationCache>(
+    chunk: &T,
+    weather: &Weather,
+    pos: &BlockPos,
+) -> bool {
     !weather.warm_enough_to_rain(pos.0.x, pos.0.y, pos.0.z, chunk.get_sea_level())
         && block_light_at(chunk, pos) < MELTING_LIGHT
         && GenerationCache::get_block_state(chunk, &pos.0) == Block::WATER.default_state.id
