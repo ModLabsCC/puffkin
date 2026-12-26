@@ -22,6 +22,7 @@ pub use packet::translator::{
     PlayTranslator, connection_packet_from_current, connection_packet_to_current,
     play_packet_answer, play_packet_to_current,
 };
+pub use translate::{inventory::read_item_for_version, item::write_item_for_version};
 
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_util::version::JavaMinecraftVersion;
