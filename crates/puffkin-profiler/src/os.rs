@@ -13,13 +13,21 @@ mod platform;
 pub use platform::current_thread;
 #[cfg(any(target_os = "linux", all(windows, target_arch = "x86_64")))]
 pub use platform::{Thread, cpu_clock_now, open_threads};
-pub use platform::{memory, peak_memory, process_cpu, system_times, threads};
+pub use platform::{memory, peak_memory, process_cpu, storage, system_times, threads};
 
 /// Running CPU totals of the machine, in the same arbitrary unit.
 #[derive(Clone, Copy, Debug)]
 pub struct SystemTimes {
     pub busy: u64,
     pub total: u64,
+}
+
+/// The disk or volume a folder is on.
+#[derive(Clone, Copy, Debug)]
+pub struct Storage {
+    /// What this process may still use.
+    pub free_bytes: u64,
+    pub total_bytes: u64,
 }
 
 /// CPU time a thread has used since it started.
@@ -48,6 +56,14 @@ mod tests {
             let used = process_cpu().saturating_sub(before);
             assert!(used >= Duration::from_millis(2), "{used:?}");
         }
+    }
+
+    #[test]
+    fn storage_belongs_to_the_folder() {
+        let storage = storage(&std::env::temp_dir()).unwrap();
+        assert!(storage.free_bytes <= storage.total_bytes, "{storage:?}");
+        assert!(storage.total_bytes > 1 << 20, "{storage:?}");
+        assert!(super::storage(std::path::Path::new("does/not/exist")).is_none());
     }
 
     #[test]

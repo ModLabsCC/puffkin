@@ -1,6 +1,7 @@
+use std::path::Path;
 use std::time::Duration;
 
-use super::{SystemTimes, ThreadTimes};
+use super::{Storage, SystemTimes, ThreadTimes};
 
 pub const fn current_thread() -> u64 {
     0
@@ -33,6 +34,11 @@ pub const fn memory() -> Option<u64> {
 }
 
 pub const fn peak_memory() -> Option<u64> {
+    None
+}
+
+#[must_use]
+pub const fn storage(_: &Path) -> Option<Storage> {
     None
 }
 

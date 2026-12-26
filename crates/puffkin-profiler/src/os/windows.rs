@@ -1,8 +1,11 @@
+use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::path::Path;
 use std::ptr::{null_mut, slice_from_raw_parts};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{FILETIME, HANDLE, LocalFree};
+use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThreadId, GetSystemTimes, GetThreadDescription, GetThreadId,
@@ -13,7 +16,7 @@ use windows_sys::Win32::System::Threading::{GetProcessTimes, GetThreadTimes};
 #[cfg(target_arch = "x86_64")]
 use windows_sys::Win32::System::WindowsProgramming::{QueryProcessCycleTime, QueryThreadCycleTime};
 
-use super::{SystemTimes, ThreadTimes};
+use super::{Storage, SystemTimes, ThreadTimes};
 
 #[link(name = "ntdll", kind = "raw-dylib")]
 unsafe extern "system" {
@@ -115,6 +118,25 @@ pub fn memory() -> Option<u64> {
 
 pub fn peak_memory() -> Option<u64> {
     memory_counters().map(|counters| counters.PeakWorkingSetSize as u64)
+}
+
+#[must_use]
+pub fn storage(folder: &Path) -> Option<Storage> {
+    let folder: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+    let [mut free_bytes, mut total_bytes] = [0; 2];
+    // SAFETY: `folder` ends with a zero and both results have a valid place.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            folder.as_ptr(),
+            &raw mut free_bytes,
+            &raw mut total_bytes,
+            null_mut(),
+        )
+    };
+    (ok != 0).then_some(Storage {
+        free_bytes,
+        total_bytes,
+    })
 }
 
 pub fn system_times() -> Option<SystemTimes> {

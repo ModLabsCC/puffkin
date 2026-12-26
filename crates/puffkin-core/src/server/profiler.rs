@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use puffkin_config::ProfilerConfig;
@@ -28,7 +28,7 @@ use crate::world::bossbar::{Bossbar, BossbarColor, BossbarDivisions};
 pub const PERMISSION: &str = "puffkin:command.profiler";
 
 /// Vanilla's tick time average spans 100 ticks, which is this long at 20 TPS.
-const RECENT: Duration = Duration::from_secs(5);
+pub const RECENT: Duration = Duration::from_secs(5);
 /// Loading spawn chunks makes the first ticks slow on every start.
 const STARTUP_GRACE: Duration = Duration::from_mins(1);
 const WATCH_INTERVAL: Duration = Duration::from_secs(1);
@@ -93,6 +93,7 @@ pub struct Profiler {
     active: Mutex<Option<ActiveCapture>>,
     monitors: Mutex<FxHashMap<Uuid, Monitor>>,
     watched: Mutex<Watched>,
+    lag_listener: OnceLock<fn(&Report)>,
 }
 
 impl Default for Profiler {
@@ -105,6 +106,7 @@ impl Default for Profiler {
                 usage: ProcessUsage::default(),
                 phases: VecDeque::new(),
             }),
+            lag_listener: OnceLock::new(),
         }
     }
 }
@@ -169,6 +171,11 @@ impl Profiler {
             .since(earlier)
             .map(|(world, phase, nanos)| (world, phase, nanos as f64 / 1e6 / seconds))
             .collect()
+    }
+
+    /// Calls `listener` with every automatic lag profile. Only the first listener counts.
+    pub fn on_lag(&self, listener: fn(&Report)) {
+        let _ = self.lag_listener.set(listener);
     }
 
     /// Time the running capture has been going, and its full length.
@@ -404,10 +411,16 @@ fn start_lag_capture(server: &Arc<Server>) -> bool {
         ),
         automatic: true,
     };
+    let listener = server.profiler.lag_listener.get().copied();
     let started = server
         .profiler
-        .start_capture(server, request, |result| match result {
-            Ok(capture) => info!("Lag profile saved to {}", capture.page.display()),
+        .start_capture(server, request, move |result| match result {
+            Ok(capture) => {
+                info!("Lag profile saved to {}", capture.page.display());
+                if let Some(listener) = listener {
+                    listener(&capture.report);
+                }
+            }
             Err(CaptureError::Cancelled) => {}
             Err(CaptureError::Start(error)) => warn!("Could not profile the lag: {error}"),
             Err(CaptureError::Write(error)) => error!("Failed to save the lag profile: {error}"),
