@@ -101,8 +101,13 @@ def update_shared_checkout():
     if current and is_older.returncode == 0:
         return
     git(SHARED, "fetch", "--quiet", "--depth", "1", ROOT.as_uri(), base)
-    if current and git(SHARED, "diff", "--name-only", current, base, "--", DOWNLOADER.as_posix()):
+    changed = git(SHARED, "diff", "--name-only", current, base).splitlines() if current else []
+    if DOWNLOADER.as_posix() in changed:
         shutil.rmtree(SHARED / DOWNLOADED, ignore_errors=True)
+    if "Cargo.lock" in changed:
+        # Cargo never deletes the results for the old dependencies, and every checkout would get
+        # a copy of them.
+        shutil.rmtree(SHARED / "target", ignore_errors=True)
     # Git only writes the files that differ, so Cargo keeps the results for all the others.
     git(SHARED, "checkout", "--quiet", "--force", "--detach", base)
 
