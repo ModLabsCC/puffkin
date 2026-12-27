@@ -6,7 +6,7 @@ use puffkin_util::{
     random::{RandomGenerator, RandomImpl},
 };
 
-use crate::generation::proto_chunk::GenerationCache;
+use crate::generation::proto_chunk::{GenerationCache, ProtoChunk};
 use crate::{generation::rule::RuleTest, world::WorldPortalExt};
 
 pub struct OreFeature {
@@ -49,16 +49,37 @@ impl OreFeature {
         let z_start = pos.0.z - g.ceil() as i32 - i;
         let size_xz = 2 * (g.ceil() as i32 + i);
 
-        for x_probe in x_start..x_start + size_xz {
-            for z_probe in z_start..z_start + size_xz {
-                if chunk.ocean_floor_wg_height_exclusive(x_probe, z_probe) >= y_start {
-                    return self.generate_vein_part(
-                        chunk, random, d, e, h, j, l, m, x_start, z_start, size_xz,
-                    );
-                }
-            }
-        }
-        false
+        Self::terrain_reaches(chunk, x_start, z_start, size_xz, y_start)
+            && self.generate_vein_part(chunk, random, d, e, h, j, l, m, x_start, z_start, size_xz)
+    }
+
+    /// Whether the ocean floor of any column of a square is at `y` or above.
+    fn terrain_reaches<T: GenerationCache>(
+        chunk: &T,
+        x_start: i32,
+        z_start: i32,
+        size_xz: i32,
+        y: i32,
+    ) -> bool {
+        let (x_end, z_end) = (x_start + size_xz, z_start + size_xz);
+        (x_start >> 4..=(x_end - 1) >> 4).any(|chunk_x| {
+            (z_start >> 4..=(z_end - 1) >> 4).any(|chunk_z| {
+                let mut xs = x_start.max(chunk_x << 4)..x_end.min((chunk_x + 1) << 4);
+                let zs = z_start.max(chunk_z << 4)..z_end.min((chunk_z + 1) << 4);
+                let Some(proto) = chunk.get_chunk(chunk_x, chunk_z) else {
+                    return xs.any(|x| {
+                        zs.clone()
+                            .any(|z| chunk.ocean_floor_wg_height_exclusive(x, z) >= y)
+                    });
+                };
+                xs.any(|x| {
+                    let row = ProtoChunk::local_position_to_height_map_index(x & 15, zs.start & 15);
+                    proto.flat_ocean_floor_wg_height_map[row..row + zs.len()]
+                        .iter()
+                        .any(|&top| i32::from(top) + 1 >= y)
+                })
+            })
+        })
     }
 
     #[expect(clippy::too_many_arguments)]
@@ -132,8 +153,7 @@ impl OreFeature {
         let grid_max_x = x_start + size_xz - 1;
         let grid_max_z = z_start + size_xz - 1;
         let columns = (size_xz * size_xz) as usize;
-        let mut column_min_y = vec![i32::MAX; columns];
-        let mut column_max_y = vec![i32::MIN; columns];
+        let mut spans = vec![(i32::MAX, i32::MIN); columns];
         let mut touched_min_x = size_xz;
         let mut touched_max_x = -1;
         let mut touched_min_z = size_xz;
@@ -175,29 +195,40 @@ impl OreFeature {
                     let y_high = ((yy - 0.5 + half_span).ceil() as i32 - 1).min(highest_allowed_y);
                     if y_low <= y_high {
                         let index = (row_offset + z) as usize;
-                        column_min_y[index] = column_min_y[index].min(y_low);
-                        column_max_y[index] = column_max_y[index].max(y_high);
+                        let (y_min, y_max) = &mut spans[index];
+                        *y_min = (*y_min).min(y_low);
+                        *y_max = (*y_max).max(y_high);
                     }
                 }
             }
         }
 
+        let tests_only_state = self
+            .targets
+            .iter()
+            .all(|target| target.target.tests_only_state());
+        let mut last_match = None;
         let mut placed = 0;
         for grid_x in touched_min_x..=touched_max_x {
             let x = x_start + grid_x;
             let row_offset = grid_x * size_xz;
             for grid_z in touched_min_z..=touched_max_z {
                 let index = (row_offset + grid_z) as usize;
-                let y_min = column_min_y[index];
-                if y_min == i32::MAX {
-                    continue;
-                }
+                let (y_min, y_max) = spans[index];
                 let z = z_start + grid_z;
-                for y in y_min..=column_max_y[index] {
+                for y in y_min..=y_max {
                     let ore_pos = BlockPos::new(x, y, z);
                     let block_state = GenerationCache::get_block_state(chunk, &ore_pos.0);
-                    if let Some(target) =
-                        Self::matching_target(&self.targets, block_state, random, y)
+                    let target = match last_match {
+                        Some((state, target)) if state == block_state => target,
+                        _ => {
+                            let target =
+                                Self::matching_target(&self.targets, block_state, random, y);
+                            last_match = tests_only_state.then_some((block_state, target));
+                            target
+                        }
+                    };
+                    if let Some(target) = target
                         && Self::check_air_exposure(
                             self.discard_chance_on_air_exposure,
                             chunk,

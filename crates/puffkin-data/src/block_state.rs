@@ -294,8 +294,6 @@ impl BlockState {
         let bounds = |axis| (area.min.get_axis(axis), area.max.get_axis(axis));
         let ((min_x, max_x), (min_z, max_z)) = (bounds(first), bounds(second));
         let mut boxes = Vec::new();
-        let mut xs = vec![min_x, max_x];
-        let mut zs = vec![min_z, max_z];
         for shape in shapes {
             if (positive && (shape.min.get_axis(axis) >= 1.0 || shape.max.get_axis(axis) < 1.0))
                 || (!positive
@@ -312,15 +310,20 @@ impl BlockState {
                 shape.max.get_axis(second).min(max_z),
             );
             if x0 < x1 && z0 < z1 {
-                xs.push(x0);
-                xs.push(x1);
-                zs.push(z0);
-                zs.push(z1);
+                if (x0, x1, z0, z1) == (min_x, max_x, min_z, max_z) {
+                    return true;
+                }
                 boxes.push((x0, x1, z0, z1));
             }
         }
-        if boxes.is_empty() {
+        if boxes.len() < 2 {
             return false;
+        }
+        let mut xs = vec![min_x, max_x];
+        let mut zs = vec![min_z, max_z];
+        for &(x0, x1, z0, z1) in &boxes {
+            xs.extend([x0, x1]);
+            zs.extend([z0, z1]);
         }
         xs.sort_by(f64::total_cmp);
         zs.sort_by(f64::total_cmp);

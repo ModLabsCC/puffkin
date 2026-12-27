@@ -30,6 +30,21 @@ pub enum RuleTest {
 }
 
 impl RuleTest {
+    /// Whether the result only depends on the block state.
+    pub fn tests_only_state(&self) -> bool {
+        match self {
+            Self::AlwaysTrue
+            | Self::BlockMatch(_)
+            | Self::BlockStateMatch(_)
+            | Self::TagMatch(_) => true,
+            Self::RandomBlockMatch(_)
+            | Self::RandomBlockStateMatch(_)
+            | Self::HeightMatch { .. } => false,
+            Self::AnyOf(rules) | Self::AllOf(rules) => rules.iter().all(Self::tests_only_state),
+            Self::Not(rule) => rule.tests_only_state(),
+        }
+    }
+
     pub fn test(&self, state: BlockStateId, y: i32, random: &mut RandomGenerator) -> bool {
         match self {
             Self::AlwaysTrue => true,

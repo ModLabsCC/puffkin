@@ -306,6 +306,14 @@ impl VeinRules {
             return false;
         };
         let existing_id = existing.to_block_id();
+        // Water passes the source check below but is not flagged as replaceable.
+        let is_replaceable = existing.to_state().replaceable()
+            || existing_id == BlockId::AIR
+            || existing_id == BlockId::SCULK_VEIN
+            || existing_id == BlockId::WATER;
+        if !is_replaceable {
+            return false;
+        }
         // Reject when the support block behind the placement face is
         // sculk, sculk_catalyst or a moving piston.
         let against_pos = placement_pos.offset(placement_face.to_offset());
@@ -333,14 +341,7 @@ impl VeinRules {
             return false;
         }
         // A waterlogged vein can gain another face without losing the source.
-        if existing.to_state().is_liquid() && !level.sculk_is_water_source(placement_pos) {
-            return false;
-        }
-        // Water passed the source check above but is not flagged as replaceable.
-        existing.to_state().replaceable()
-            || existing_id == BlockId::AIR
-            || existing_id == BlockId::SCULK_VEIN
-            || existing_id == BlockId::WATER
+        !existing.to_state().is_liquid() || level.sculk_is_water_source(placement_pos)
     }
 
     fn get_state_for_placement(

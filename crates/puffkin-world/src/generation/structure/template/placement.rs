@@ -369,8 +369,9 @@ fn place_block_entity(
 /// The NBT of a block entity without any data, if the block has one.
 #[must_use]
 pub fn new_block_entity(pos: Vector3<i32>, block: &Block) -> Option<NbtCompound> {
+    let block_entity = block_entity_type(block)?;
     let mut nbt = NbtCompound::new();
-    nbt.put_string("id", format!("minecraft:{}", block_entity_type(block)?));
+    nbt.put_string("id", format!("minecraft:{block_entity}"));
     nbt.put_int("x", pos.x);
     nbt.put_int("y", pos.y);
     nbt.put_int("z", pos.z);
