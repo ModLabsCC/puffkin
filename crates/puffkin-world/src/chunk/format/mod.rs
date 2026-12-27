@@ -20,7 +20,7 @@ use crate::{
         format::anvil::{SingleChunkDataSerializer, WORLD_DATA_VERSION},
         io::{Dirtiable, converter::ChunkConversionError, file_manager::PathFromLevelFolder},
     },
-    generation::section_coords,
+    generation::{proto_chunk::block_entity_position, section_coords},
     level::LevelFolder,
     tick::{ScheduledTick, TickPriority, scheduler::ChunkTickScheduler},
     world_info::{MAXIMUM_SUPPORTED_WORLD_DATA_VERSION, MINIMUM_SUPPORTED_WORLD_DATA_VERSION},
@@ -430,6 +430,15 @@ fn take_block_biomes(
     }
 
     Ok(block_biomes.into_iter().collect())
+}
+
+/// Where a saved block entity belongs. Older Puffkin versions saved one for beds, which vanilla
+/// removed from them: those are dropped.
+fn saved_block_entity_position(nbt: &NbtCompound) -> Option<BlockPos> {
+    if nbt.get_string("id") == Some("minecraft:bed") {
+        return None;
+    }
+    block_entity_position(nbt)
 }
 
 fn parse_scheduled_tick<T>(nbt: &puffkin_nbt::compound::NbtCompound) -> Option<ScheduledTick<T>>
@@ -1058,11 +1067,9 @@ impl ChunkData {
         if let Some(list) = root_tag.get_list("block_entities") {
             for tag in list {
                 if let puffkin_nbt::tag::NbtTag::Compound(nbt) = tag
-                    && let Some(x) = nbt.get_int("x")
-                    && let Some(y) = nbt.get_int("y")
-                    && let Some(z) = nbt.get_int("z")
+                    && let Some(position) = saved_block_entity_position(nbt)
                 {
-                    block_entities.insert(BlockPos::new(x, y, z), nbt.clone());
+                    block_entities.insert(position, nbt.clone());
                 }
             }
         }
@@ -2054,11 +2061,8 @@ impl ChunkData {
                     &puffkin_datafix::FixContext::default(),
                 );
             }
-            if let Some(x) = nbt.get_int("x")
-                && let Some(y) = nbt.get_int("y")
-                && let Some(z) = nbt.get_int("z")
-            {
-                block_entities.insert(BlockPos::new(x, y, z), nbt);
+            if let Some(position) = saved_block_entity_position(&nbt) {
+                block_entities.insert(position, nbt);
             }
         }
 
@@ -3321,6 +3325,41 @@ mod tests {
             Some(Block::STONE.default_state.id)
         );
         assert_eq!(chunk.section.get_block_absolute_y(0, -1, 0), None);
+    }
+
+    #[test]
+    fn saved_bed_block_entities_are_dropped() {
+        let mut nbt = test_chunk(vec![test_section(0, "minecraft:red_bed", true)]);
+        let entity = |id: &str, x| {
+            let mut entity = NbtCompound::new();
+            entity.put_string("id", id.to_string());
+            entity.put_int("x", x);
+            entity.put_int("y", 0);
+            entity.put_int("z", 0);
+            NbtTag::Compound(entity)
+        };
+        nbt.root_tag.put_list(
+            "block_entities",
+            vec![entity("minecraft:bed", 0), entity("minecraft:bell", 1)],
+        );
+
+        let chunk = ChunkData::from_bytes(&nbt.write(), Vector2::new(0, 0)).unwrap();
+        let positions = |chunk: &ChunkData| {
+            let entities = chunk.pending_block_entities.lock().unwrap();
+            entities.keys().copied().collect::<Vec<_>>()
+        };
+        assert_eq!(positions(&chunk), [BlockPos::new(1, 0, 0)]);
+
+        let mut bed = NbtCompound::new();
+        bed.put_string("id", "minecraft:bed".to_string());
+        for axis in ["x", "y", "z"] {
+            bed.put_int(axis, 0);
+        }
+        let entities = &chunk.pending_block_entities;
+        entities.lock().unwrap().insert(BlockPos::ZERO, bed);
+        let bytes = chunk.to_pump_bytes().unwrap();
+        let chunk = ChunkData::from_bytes(&bytes, Vector2::new(0, 0)).unwrap();
+        assert_eq!(positions(&chunk), [BlockPos::new(1, 0, 0)]);
     }
 
     #[test]

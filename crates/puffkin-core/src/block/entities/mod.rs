@@ -723,14 +723,6 @@ const BLOCK_ENTITY_FACTORIES: &[BlockEntityFactory] = &[
     ),
     block_entity_entry!("potent_sulfur", potent_sulfur::PotentSulfurBlockEntity),
     BlockEntityFactory {
-        id: bed::BedBlockEntity::ID,
-        name: "bed",
-        from_nbt: |nbt, pos| Arc::new(bed::BedBlockEntity::from_nbt(nbt, pos)),
-        create: None,
-        create_for_state: None,
-        sends_saved_update_tag: <bed::BedBlockEntity as BlockEntity>::sends_saved_update_tag,
-    },
-    BlockEntityFactory {
         id: map::MAP_BLOCK_ENTITY_ID,
         name: "map",
         from_nbt: |nbt, pos| Arc::new(map::MapBlockEntity::from_nbt(nbt, pos)),
