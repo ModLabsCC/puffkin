@@ -1,6 +1,6 @@
 //! Block light. Vanilla `BlockLightEngine`.
 
-use super::{DynamicLightEngine, Increase};
+use super::{Increase, LayerQueues, visit_neighbors};
 use crate::lighting::chunk_access::ChunkCursor;
 use crate::lighting::decayed;
 use crate::lighting::occlusion;
@@ -8,106 +8,76 @@ use crate::lighting::provider::BlockLightProvider;
 use puffkin_data::BlockDirection;
 use puffkin_util::math::position::BlockPos;
 
-impl DynamicLightEngine {
-    pub fn queue_block_light_decrease(&self, pos: BlockPos, level: u8) {
-        self.block_decrease.push((pos, level));
-    }
+/// What a decrease step leaves to do at a neighbour.
+#[derive(Clone, Copy)]
+struct Darkened {
+    decrease: Option<u8>,
+    increase: Option<Increase>,
+}
 
-    /// Spreads the light already stored at `pos`.
-    pub fn queue_block_light_increase(&self, pos: BlockPos, level: u8) {
-        self.block_increase.push((
-            pos,
-            Increase {
-                level,
-                from_emission: false,
-            },
-        ));
-    }
-
-    /// Vanilla `QueueEntry.increaseLightFromEmission`: `pos` emits `level`, which is not
-    /// stored yet.
-    pub(super) fn queue_block_light_emission(&self, pos: BlockPos, level: u8) {
-        self.block_increase.push((
-            pos,
-            Increase {
-                level,
-                from_emission: true,
-            },
-        ));
-    }
-
-    pub(super) fn propagate_block_light_increase(
-        &self,
-        cursor: &mut ChunkCursor,
-        pos: &BlockPos,
-        entry: Increase,
-    ) {
-        let Some((light_level, from_id)) = Self::increase_source(cursor, pos, entry, true) else {
-            return;
-        };
-        Self::for_each_neighbor(cursor, pos, |chunk, cell, neighbor_pos, dir| {
-            if let Some(new_light) = ChunkCursor::raise_light::<BlockLightProvider>(
-                chunk,
-                cell,
-                from_id,
-                dir,
-                light_level,
-            ) && new_light > 1
-            {
-                self.queue_block_light_increase(neighbor_pos, new_light);
-            }
-        });
-    }
-
+impl LayerQueues {
     pub(super) fn propagate_block_light_decrease(
-        &self,
+        &mut self,
         cursor: &mut ChunkCursor,
         pos: &BlockPos,
         removed_light_level: u8,
     ) {
-        // `None` is unloaded or out of range, not dark. A fabricated 0 passes the guard below,
-        // darkening the loaded cross-border neighbours from a source that was never read.
-        let Some(current_level) = cursor.block_light(pos) else {
-            return;
-        };
-
-        // Only propagate decrease if this position hasn't already been reset to 0
-        // This prevents positions that were intentionally set to 0 from propagating light
-        if current_level == 0 && removed_light_level > 0 {
+        let darkened = visit_neighbors(
+            cursor,
+            pos,
+            // `None` is unloaded or out of range, not dark. A fabricated 0 passes the guard below,
+            // darkening the loaded cross-border neighbours from a source that was never read.
+            // Only propagate decrease if this position hasn't already been reset to 0
+            // This prevents positions that were intentionally set to 0 from propagating light
+            |own| {
+                let (chunk, cell) = own?;
+                let current_level = chunk.stored_level::<BlockLightProvider>(cell)?;
+                (current_level == 0 && removed_light_level > 0).then_some(())
+            },
             // This position was already darkened, so propagate the darkness to neighbors
-            Self::for_each_neighbor(cursor, pos, |chunk, cell, neighbor_pos, dir| {
-                ChunkCursor::lower_light::<BlockLightProvider, _>(
-                    chunk,
-                    cell,
-                    |neighbor_light, state_id| {
-                        if occlusion::face_occludes(state_id, dir.opposite()) {
-                            return (None, ());
-                        }
-                        let neighbor_state = state_id.to_state();
-                        if neighbor_light > decayed(removed_light_level, neighbor_state.opacity) {
-                            // Brighter light from another source, re-propagate from it
-                            self.queue_block_light_increase(neighbor_pos, neighbor_light);
-                            return (None, ());
-                        }
-                        // Vanilla: zero it even when it emits, or the removed light it
-                        // passed on would stay behind. Its own emission comes back after.
-                        let neighbor_luminance = neighbor_state.luminance;
-                        if neighbor_luminance < neighbor_light {
-                            self.queue_block_light_decrease(neighbor_pos, neighbor_light);
-                        }
-                        if neighbor_luminance > 0 {
-                            self.queue_block_light_emission(neighbor_pos, neighbor_luminance);
-                        }
-                        (Some(0), ())
-                    },
-                );
-            });
+            |chunk, cell, dir, ()| {
+                let neighbor_light = chunk.level::<BlockLightProvider>(cell);
+                if neighbor_light == 0 {
+                    return None;
+                }
+                let state_id = chunk.state_id(cell);
+                if occlusion::face_occludes(state_id, dir.opposite()) {
+                    return None;
+                }
+                let neighbor_state = state_id.to_state();
+                if neighbor_light > decayed(removed_light_level, neighbor_state.opacity) {
+                    // Brighter light from another source, re-propagate from it
+                    return Some(Darkened {
+                        decrease: None,
+                        increase: Some(Increase::stored(neighbor_light)),
+                    });
+                }
+                // Vanilla: zero it even when it emits, or the removed light it
+                // passed on would stay behind. Its own emission comes back after.
+                let neighbor_luminance = neighbor_state.luminance;
+                chunk.set_level::<BlockLightProvider>(cell, 0);
+                Some(Darkened {
+                    decrease: (neighbor_luminance < neighbor_light).then_some(neighbor_light),
+                    increase: (neighbor_luminance > 0)
+                        .then_some(Increase::emission(neighbor_luminance)),
+                })
+            },
+        );
+        for (dir, step) in BlockDirection::all().into_iter().zip(darkened) {
+            let Some(step) = step else { continue };
+            let neighbor_pos = pos.offset(dir.to_offset());
+            if let Some(level) = step.decrease {
+                self.decrease.push_back((neighbor_pos, level));
+            }
+            if let Some(entry) = step.increase {
+                self.increase.push_back((neighbor_pos, entry));
+            }
         }
     }
 
     /// Vanilla `BlockLightEngine.checkNode`.
     pub(super) fn check_block_node(
-        &self,
+        &mut self,
         cursor: &mut ChunkCursor,
         pos: BlockPos,
         state: &'static puffkin_data::BlockState,
@@ -124,23 +94,25 @@ impl DynamicLightEngine {
         // can still reach this cell, and the decrease pulls it back in from the neighbours.
         if expected_light < current_light {
             cursor.set_block_light(&pos, 0);
-            self.queue_block_light_decrease(pos, current_light);
+            self.decrease.push_back((pos, current_light));
         } else {
             self.pull_block_light_in(cursor, pos, expected_light);
         }
         if expected_light > 0 {
-            self.queue_block_light_emission(pos, expected_light);
+            self.increase
+                .push_back((pos, Increase::emission(expected_light)));
         }
     }
 
     /// Vanilla `PULL_LIGHT_IN_ENTRY`: brighter neighbours spread into the cell again.
-    fn pull_block_light_in(&self, cursor: &mut ChunkCursor, pos: BlockPos, current_light: u8) {
+    fn pull_block_light_in(&mut self, cursor: &mut ChunkCursor, pos: BlockPos, current_light: u8) {
         for dir in BlockDirection::all() {
             let neighbor_pos = pos.offset(dir.to_offset());
             if let Some(neighbor_light) = cursor.block_light(&neighbor_pos)
                 && neighbor_light > current_light + 1
             {
-                self.queue_block_light_increase(neighbor_pos, neighbor_light);
+                self.increase
+                    .push_back((neighbor_pos, Increase::stored(neighbor_light)));
             }
         }
     }

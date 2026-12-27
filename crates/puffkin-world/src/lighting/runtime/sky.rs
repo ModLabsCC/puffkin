@@ -1,6 +1,6 @@
 //! Sky light. Vanilla `SkyLightEngine`, plus the cut-height shortcut for the open-sky test.
 
-use super::{DynamicLightEngine, Increase};
+use super::{DynamicLightEngine, Increase, LayerQueues, visit_neighbors};
 use crate::chunk::ChunkHeightmapType;
 use crate::chunk::palette::BlockPalette;
 use crate::lighting::chunk_access::ChunkCursor;
@@ -168,80 +168,63 @@ impl DynamicLightEngine {
             }
         }
     }
+}
 
-    pub fn queue_sky_light_decrease(&self, pos: BlockPos, level: u8) {
-        self.sky_decrease.push((pos, level));
-    }
-
-    /// Spreads the light already stored at `pos`.
-    pub fn queue_sky_light_increase(&self, pos: BlockPos, level: u8) {
-        self.sky_increase.push((
-            pos,
-            Increase {
-                level,
-                from_emission: false,
-            },
-        ));
-    }
-
-    pub(super) fn propagate_sky_light_increase(
-        &self,
-        cursor: &mut ChunkCursor,
-        pos: &BlockPos,
-        entry: Increase,
-    ) {
-        let Some((light_level, from_id)) = Self::increase_source(cursor, pos, entry, false) else {
-            return;
-        };
-        Self::for_each_neighbor(cursor, pos, |chunk, cell, neighbor_pos, dir| {
-            if let Some(new_light) =
-                ChunkCursor::raise_light::<SkyLightProvider>(chunk, cell, from_id, dir, light_level)
-                && new_light > 0
-            {
-                self.queue_sky_light_increase(neighbor_pos, new_light);
-            }
-        });
-    }
-
+impl LayerQueues {
     pub(super) fn propagate_sky_light_decrease(
-        &self,
+        &mut self,
         cursor: &mut ChunkCursor,
         pos: &BlockPos,
         removed_light: u8,
     ) {
-        Self::for_each_neighbor(cursor, pos, |chunk, cell, neighbor_pos, dir| {
-            let lowered = ChunkCursor::lower_light::<SkyLightProvider, _>(
-                chunk,
-                cell,
-                |neighbor_light, state_id| {
-                    if occlusion::face_occludes(state_id, dir.opposite()) {
-                        return (None, neighbor_light);
-                    }
-                    // What the removed source would have given this neighbour
-                    let expected = SkyLightProvider::propagate_level(
-                        removed_light,
-                        crate::lighting::opacity_of(state_id),
-                        dir,
-                    );
-                    if neighbor_light == expected || neighbor_light < removed_light {
-                        return (Some(0), neighbor_light);
-                    }
-                    // At least as much light from another source: re-propagate from it
-                    // to fill in the gap we left.
-                    self.queue_sky_light_increase(neighbor_pos, neighbor_light);
-                    (None, neighbor_light)
-                },
-            );
-            // Only once the darkening landed (below `min_y` used to stay at sky=15 and loop).
-            if let Some((neighbor_light, true)) = lowered {
-                self.queue_sky_light_decrease(neighbor_pos, neighbor_light);
+        let darkened = visit_neighbors(
+            cursor,
+            pos,
+            |_| Some(()),
+            |chunk, cell, dir, ()| {
+                let neighbor_light = chunk.level::<SkyLightProvider>(cell);
+                if neighbor_light == 0 {
+                    return None;
+                }
+                let state_id = chunk.state_id(cell);
+                if occlusion::face_occludes(state_id, dir.opposite()) {
+                    return None;
+                }
+                // What the removed source would have given this neighbour
+                let expected = SkyLightProvider::propagate_level(
+                    removed_light,
+                    crate::lighting::opacity_of(state_id),
+                    dir,
+                );
+                if neighbor_light == expected || neighbor_light < removed_light {
+                    // Only once the darkening landed (below `min_y` used to stay at sky=15
+                    // and loop).
+                    return chunk
+                        .set_level::<SkyLightProvider>(cell, 0)
+                        .then_some((neighbor_light, true));
+                }
+                // At least as much light from another source: re-propagate from it
+                // to fill in the gap we left.
+                Some((neighbor_light, false))
+            },
+        );
+        for (dir, step) in BlockDirection::all().into_iter().zip(darkened) {
+            let Some((level, darker)) = step else {
+                continue;
+            };
+            let neighbor_pos = pos.offset(dir.to_offset());
+            if darker {
+                self.decrease.push_back((neighbor_pos, level));
+            } else {
+                self.increase
+                    .push_back((neighbor_pos, Increase::stored(level)));
             }
-        });
+        }
     }
 
     /// Vanilla `SkyLightEngine.checkNode`.
     pub(super) fn check_sky_node(
-        &self,
+        &mut self,
         cursor: &mut ChunkCursor,
         pos: BlockPos,
         state: &'static puffkin_data::BlockState,
@@ -259,10 +242,12 @@ impl DynamicLightEngine {
             0
         } else {
             // Check if there's open sky above, cheaply where the cut height can decide it
-            let has_sky = match Self::sky_tier(cursor, &pos) {
+            let has_sky = match DynamicLightEngine::sky_tier(cursor, &pos) {
                 SkyLightTier::NoOpenSky => false,
                 SkyLightTier::OpenSky => true,
-                SkyLightTier::Unknown => Self::has_open_sky_above(cursor, &pos, state.id),
+                SkyLightTier::Unknown => {
+                    DynamicLightEngine::has_open_sky_above(cursor, &pos, state.id)
+                }
             };
 
             if has_sky {
@@ -300,19 +285,21 @@ impl DynamicLightEngine {
         if expected_light < current_light {
             // Light decreased
             cursor.set_sky_light(&pos, expected_light);
-            self.queue_sky_light_decrease(pos, current_light);
+            self.decrease.push_back((pos, current_light));
         } else if expected_light > current_light {
             // Light increased
             cursor.set_sky_light(&pos, expected_light);
-            self.queue_sky_light_increase(pos, expected_light);
+            self.increase
+                .push_back((pos, Increase::stored(expected_light)));
         }
 
         if expected_light == current_light && expected_light > 0 {
             // An occluding face can cut off light this cell used to pass on
             if occlusion::has_occluding_face(state.id) {
-                self.queue_sky_light_decrease(pos, current_light);
+                self.decrease.push_back((pos, current_light));
             }
-            self.queue_sky_light_increase(pos, expected_light);
+            self.increase
+                .push_back((pos, Increase::stored(expected_light)));
         }
     }
 }

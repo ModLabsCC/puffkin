@@ -6,7 +6,7 @@ use crate::chunk_system::Chunk;
 use crate::chunk_system::generation_cache::Cache;
 use crate::generation::height_limit::HeightLimitView;
 use crate::generation::proto_chunk::GenerationCache;
-use crate::lighting::chunk_access::{ChunkCursor, VerticalInChunk, vertical_in};
+use crate::lighting::chunk_access::{ChunkCursor, LockedChunk, VerticalInChunk, vertical_in};
 use crate::lighting::occlusion;
 use puffkin_config::lighting::LightingEngineConfig;
 use puffkin_data::{BlockDirection, BlockState, BlockStateId};
@@ -310,18 +310,15 @@ impl<P: LightProvider> LightPropagator<P> {
                 )
                 .then_some(new_level)
             }
-            Chunk::Level(lvl) => ChunkCursor::raise_light::<P>(
-                lvl,
-                VerticalInChunk::Inside {
+            Chunk::Level(lvl) => LockedChunk::with(lvl, |chunk| {
+                let cell = VerticalInChunk::Inside {
                     section_index: cell.section_idx,
                     y_in_section: cell.local_y,
                     local_x: cell.local_x,
                     local_z: cell.local_z,
-                },
-                from_id,
-                dir,
-                current_light,
-            ),
+                };
+                chunk.raise::<P>(cell, from_id, dir, current_light)
+            }),
         }
     }
 

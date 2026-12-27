@@ -1,8 +1,8 @@
 //! Runtime chunk cursor. Memoizes the last `DashMap` lookup.
 
-use crate::chunk::ChunkData;
 use crate::chunk::io::Dirtiable;
 use crate::chunk::palette::BlockPalette;
+use crate::chunk::{ChunkData, ChunkLight};
 use crate::level::Level;
 use crate::lighting::engine::LightProvider;
 use puffkin_data::BlockStateId;
@@ -86,6 +86,15 @@ impl<'a> ChunkCursor<'a> {
         let chunk = self.chunk_at(chunk_pos)?;
         let cell = vertical_in(chunk, &relative);
         Some((chunk, cell))
+    }
+
+    /// Runs `f` with the light and the blocks of a chunk locked, if it is loaded.
+    pub(super) fn with_chunk<R>(
+        &mut self,
+        chunk_pos: Vector2<i32>,
+        f: impl FnOnce(&mut LockedChunk<'_>) -> R,
+    ) -> Option<R> {
+        Some(LockedChunk::with(self.chunk_at(chunk_pos)?, f))
     }
 
     pub(super) fn sky_light(&mut self, pos: &BlockPos) -> u8 {
@@ -215,68 +224,63 @@ impl<'a> ChunkCursor<'a> {
         }
         true
     }
+}
 
-    /// One light lock for a decrease step. `decide` gets the stored level and the block,
-    /// and returns the level to write, if any, plus what the caller needs afterwards. The
-    /// `bool` says whether that write landed. `None` when the cell holds no light, which
-    /// skips the block read. Out of the world above, and in a missing section, the level
-    /// reads as `P::PROTO_MISSING` and nothing can be written. Lock order: light then section.
-    pub(super) fn lower_light<P: LightProvider, R>(
-        chunk: &ChunkData,
-        cell: VerticalInChunk,
-        decide: impl FnOnce(u8, BlockStateId) -> (Option<u8>, R),
-    ) -> Option<(R, bool)> {
-        if matches!(cell, VerticalInChunk::Below) {
-            return None;
-        }
-        let mut engine = chunk
+/// A chunk whose light and blocks are locked, so that a flood does not lock them for every cell.
+pub(super) struct LockedChunk<'a> {
+    chunk: &'a ChunkData,
+    light: &'a mut ChunkLight,
+    blocks: &'a [BlockPalette],
+    changed: bool,
+}
+
+impl LockedChunk<'_> {
+    /// Runs `f` with `chunk` locked. Lock order: light then section.
+    pub(super) fn with<R>(chunk: &ChunkData, f: impl FnOnce(&mut LockedChunk<'_>) -> R) -> R {
+        let mut light = chunk
             .light_engine
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut target = match cell {
-            VerticalInChunk::Inside {
-                section_index,
-                y_in_section,
-                local_x,
-                local_z,
-            } => P::level_sections_mut(&mut engine)
-                .get_mut(section_index)
-                .map(|section| (section, local_x, y_in_section, local_z)),
-            _ => None,
-        };
-        let stored = target
-            .as_ref()
-            .map_or(P::PROTO_MISSING, |(section, x, y, z)| {
-                section.get(*x, *y, *z)
-            });
-        if stored == 0 {
-            return None;
-        }
-
-        let (write, result) = decide(stored, Self::state_id_at(chunk, cell));
-        let written = match (write, target.as_mut()) {
-            (Some(level), Some((section, x, y, z))) => {
-                section.set(*x, *y, *z, level);
-                true
-            }
-            _ => false,
-        };
-        drop(engine);
-        if written && !chunk.is_dirty() {
+        let (result, changed) = chunk.section.with_blocks(|blocks| {
+            let mut locked = LockedChunk {
+                chunk,
+                light: &mut light,
+                blocks,
+                changed: false,
+            };
+            let result = f(&mut locked);
+            (result, locked.changed)
+        });
+        drop(light);
+        if changed && !chunk.is_dirty() {
             chunk.mark_dirty(true);
         }
-        Some((result, written))
+        result
     }
 
-    /// One light lock for [`LightProvider::raised_level`] and the write. Lock order: light then
-    /// section.
-    pub(super) fn raise_light<P: LightProvider>(
-        chunk: &ChunkData,
-        cell: VerticalInChunk,
-        from: BlockStateId,
-        dir: BlockDirection,
-        incoming: u8,
-    ) -> Option<u8> {
+    pub(super) const fn cell(&self, relative: &Vector3<i32>) -> VerticalInChunk {
+        vertical_in(self.chunk, relative)
+    }
+
+    pub(super) fn state_id(&self, cell: VerticalInChunk) -> BlockStateId {
+        let VerticalInChunk::Inside {
+            section_index,
+            y_in_section,
+            local_x,
+            local_z,
+        } = cell
+        else {
+            return Block::VOID_AIR.default_state.id;
+        };
+        self.blocks
+            .get(section_index)
+            .map_or(Block::VOID_AIR.default_state.id, |section| {
+                section.get(local_x, y_in_section, local_z)
+            })
+    }
+
+    /// `None` above and below the world and in a missing section, where nothing can be written.
+    pub(super) fn stored_level<P: LightProvider>(&mut self, cell: VerticalInChunk) -> Option<u8> {
         let VerticalInChunk::Inside {
             section_index,
             y_in_section,
@@ -286,26 +290,50 @@ impl<'a> ChunkCursor<'a> {
         else {
             return None;
         };
+        P::level_sections_mut(self.light)
+            .get(section_index)
+            .map(|section| section.get(local_x, y_in_section, local_z))
+    }
 
-        let mut engine = chunk
-            .light_engine
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let section = P::level_sections_mut(&mut engine).get_mut(section_index)?;
-        let stored = section.get(local_x, y_in_section, local_z);
-        let new_level = P::raised_level(stored, incoming, from, dir, || {
-            chunk.section.with_blocks(|sections| {
-                sections
-                    .get(section_index)
-                    .map_or(BlockStateId::AIR, |s| s.get(local_x, y_in_section, local_z))
-            })
-        })?;
-
-        section.set(local_x, y_in_section, local_z, new_level);
-        drop(engine);
-        if !chunk.is_dirty() {
-            chunk.mark_dirty(true);
+    /// Below the world it is dark. Above it, and in a missing section, the level reads as
+    /// `P::PROTO_MISSING`.
+    pub(super) fn level<P: LightProvider>(&mut self, cell: VerticalInChunk) -> u8 {
+        if matches!(cell, VerticalInChunk::Below) {
+            return 0;
         }
+        self.stored_level::<P>(cell).unwrap_or(P::PROTO_MISSING)
+    }
+
+    /// Returns whether the write landed.
+    pub(super) fn set_level<P: LightProvider>(&mut self, cell: VerticalInChunk, level: u8) -> bool {
+        let VerticalInChunk::Inside {
+            section_index,
+            y_in_section,
+            local_x,
+            local_z,
+        } = cell
+        else {
+            return false;
+        };
+        let Some(section) = P::level_sections_mut(self.light).get_mut(section_index) else {
+            return false;
+        };
+        section.set(local_x, y_in_section, local_z, level);
+        self.changed = true;
+        true
+    }
+
+    /// Applies [`LightProvider::raised_level`] to a cell and returns its new level, if any.
+    pub(super) fn raise<P: LightProvider>(
+        &mut self,
+        cell: VerticalInChunk,
+        from: BlockStateId,
+        dir: BlockDirection,
+        incoming: u8,
+    ) -> Option<u8> {
+        let stored = self.stored_level::<P>(cell)?;
+        let new_level = P::raised_level(stored, incoming, from, dir, || self.state_id(cell))?;
+        self.set_level::<P>(cell, new_level);
         Some(new_level)
     }
 }

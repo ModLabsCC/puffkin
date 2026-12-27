@@ -1,4 +1,5 @@
-use super::{ChunkCursor, ChunkData, DynamicLightEngine, FxHashSet, LIGHT_UPDATES_PER_PASS};
+use super::{ChunkCursor, DynamicLightEngine, Increase, LIGHT_UPDATES_PER_PASS};
+use crate::chunk::ChunkData;
 use crate::chunk::format::LightContainer;
 use crate::level::Level;
 use crate::lighting::sky_light_height::{SkyLightHeightMigration, SkyLightTier};
@@ -411,7 +412,7 @@ async fn a_leftover_emission_does_not_outlive_its_emitter() {
     // Only the node checks, as when the budget runs out before the increases.
     let mut cursor = ChunkCursor::new(&level);
     let mut budget = LIGHT_UPDATES_PER_PASS;
-    engine.check_pending_nodes(&mut cursor, &mut budget, &mut FxHashSet::default());
+    engine.check_pending_nodes(&mut cursor, &mut budget, &mut engine.lock_flood());
 
     chunk.set_block_absolute_y(8, pos.0.y, 8, Block::AIR.default_state.id);
     engine.update_lighting_at(pos);
@@ -492,8 +493,9 @@ async fn propagation_stops_at_the_world_edges() {
         let pos = BlockPos::new(8, y, 8);
         chunk.set_block_absolute_y(8, y, 8, Block::GLOWSTONE.default_state.id);
         engine.update_lighting_at(pos);
-        engine.queue_sky_light_decrease(pos, 15);
-        engine.queue_sky_light_increase(pos, 15);
+        let mut flood = engine.lock_flood();
+        flood.sky.decrease.push_back((pos, 15));
+        flood.sky.increase.push_back((pos, Increase::stored(15)));
     }
 
     assert!(
@@ -528,7 +530,12 @@ async fn broken_emitter_does_not_restore_phantom_light_from_queued_emission() {
     let engine = DynamicLightEngine::new();
     let pos = BlockPos::new(8, SURFACE + 2, 8);
 
-    engine.queue_block_light_emission(pos, Block::GLOWSTONE.default_state.luminance);
+    let emission = Increase::emission(Block::GLOWSTONE.default_state.luminance);
+    engine
+        .lock_flood()
+        .block
+        .increase
+        .push_back((pos, emission));
     chunk.set_block_absolute_y(8, pos.0.y, 8, Block::AIR.default_state.id);
     settle(&engine, &level);
 

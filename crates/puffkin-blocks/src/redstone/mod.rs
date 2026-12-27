@@ -1,7 +1,5 @@
 use puffkin_core::block::common::redstone;
-use puffkin_data::{
-    Block, BlockDirection, BlockState, block_properties::RedstoneWireLikeProperties,
-};
+use puffkin_data::{Block, BlockDirection, block_properties::RedstoneWireLikeProperties};
 use puffkin_util::math::position::BlockPos;
 
 use puffkin_core::world::World;
@@ -32,22 +30,6 @@ pub mod tripwire_hook;
 // abstract
 pub mod abstract_redstone_gate;
 pub mod dispenser;
-
-pub fn get_redstone_power_no_dust(
-    block: &Block,
-    state: &BlockState,
-    world: &World,
-    pos: BlockPos,
-    facing: BlockDirection,
-) -> u8 {
-    if state.is_solid_block() {
-        return std::cmp::max(
-            redstone::get_max_strong_power(world, &pos, false),
-            redstone::get_weak_power(block, state, world, &pos, facing, false),
-        );
-    }
-    redstone::get_weak_power(block, state, world, &pos, facing, false)
-}
 
 pub fn get_max_weak_power(world: &World, pos: &BlockPos, dust_power: bool) -> u8 {
     let mut max_power = 0;
