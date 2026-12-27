@@ -29,7 +29,7 @@ use puffkin_protocol::codec::data_component::data_to_proto_sound;
 use puffkin_world::generation::generator::WorldGenerator;
 use puffkin_world::generation::proto_chunk::{GenerationCache, ProtoChunk};
 use puffkin_world::poi::{PoiStorage, SectionPos};
-use puffkin_world::tick::OrderedTick;
+use puffkin_world::tick::{OrderedTick, set::TickSet};
 use puffkin_world::world_info::data_files::{read_forced_chunks, read_raids, read_world_border};
 use rayon::prelude::*;
 use std::sync::atomic::Ordering::Relaxed;
@@ -92,6 +92,7 @@ use crate::{
     server::Server,
 };
 use arc_swap::ArcSwap;
+use block_changes::{BlockChanges, SectionChanges};
 use border::Worldborder;
 use bytes::BufMut;
 use chunks::{
@@ -182,10 +183,7 @@ use puffkin_util::{
     Difficulty, HeightMap,
     math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
 };
-use puffkin_util::{
-    math::{position::chunk_section_from_pos, vector2::Vector2},
-    random::RandomSource,
-};
+use puffkin_util::{math::vector2::Vector2, random::RandomSource};
 use puffkin_world::world::{GetBlockError, ShapeUpdateLevel, WorldPortalExt};
 use puffkin_world::{
     CURRENT_BEDROCK_MC_VERSION, biome,
@@ -201,6 +199,7 @@ use rand::{RngExt, rng};
 use scoreboard::Scoreboard;
 use time::LevelTime;
 
+mod block_changes;
 pub mod border;
 pub mod bossbar;
 pub mod bulk_edit;
@@ -381,7 +380,7 @@ struct BlockTicksThisTick {
     ticks: Vec<OrderedTick<&'static Block>>,
     next: usize,
     /// Ticks not run yet, built on the first query.
-    set: FxHashSet<(BlockPos, BlockId)>,
+    set: TickSet<BlockId>,
 }
 
 impl BlockTicksThisTick {
@@ -395,7 +394,7 @@ impl BlockTicksThisTick {
         let entry = (tick.position, tick.value);
         self.next += 1;
         if !self.set.is_empty() {
-            self.set.remove(&(entry.0, entry.1.id));
+            self.set.remove(&entry.0, entry.1.id);
         }
         Some(entry)
     }
@@ -408,11 +407,11 @@ impl BlockTicksThisTick {
 
     fn contains(&mut self, pos: BlockPos, block: BlockId) -> bool {
         if self.set.is_empty() && self.next < self.ticks.len() {
-            let remaining = &self.ticks[self.next..];
-            self.set
-                .extend(remaining.iter().map(|tick| (tick.position, tick.value.id)));
+            for tick in &self.ticks[self.next..] {
+                self.set.insert(&tick.position, tick.value.id);
+            }
         }
-        self.set.contains(&(pos, block))
+        self.set.contains(&pos, block)
     }
 }
 
@@ -466,10 +465,11 @@ pub struct World {
     handling_tick: std::sync::atomic::AtomicBool,
     /// Block ticks of the running tick, for `will_block_tick_this_tick`.
     block_ticks_this_tick: std::sync::Mutex<BlockTicksThisTick>,
+    /// See [`World::neighbor_updates_observed`].
+    neighbor_updates_observed: std::sync::atomic::AtomicBool,
     /// A map of unsent block changes, keyed by block position.
-    unsent_block_changes: std::sync::Mutex<FxHashMap<BlockPos, BlockStateId>>,
+    unsent_block_changes: std::sync::Mutex<BlockChanges>,
     spawning_chunks: std::sync::Mutex<SpawningChunks>,
-    block_change_buffer: std::sync::Mutex<Vec<(BlockPos, BlockStateId)>>,
     /// Persisted vanilla POI storage for portals, test controllers, and other block POIs.
     pub portal_poi: std::sync::Mutex<portal::PortalPoiStorage>,
     pending_portal_teleports: crossbeam::queue::SegQueue<PendingPortalTeleport>,
@@ -738,8 +738,8 @@ impl World {
             synced_block_event_queue: std::sync::Mutex::new(RingSet::default()),
             handling_tick: std::sync::atomic::AtomicBool::new(false),
             block_ticks_this_tick: std::sync::Mutex::default(),
-            unsent_block_changes: std::sync::Mutex::new(FxHashMap::default()),
-            block_change_buffer: std::sync::Mutex::new(Vec::new()),
+            neighbor_updates_observed: std::sync::atomic::AtomicBool::new(false),
+            unsent_block_changes: std::sync::Mutex::default(),
             spawning_chunks: std::sync::Mutex::default(),
             portal_poi: std::sync::Mutex::new(portal_poi),
             pending_portal_teleports: crossbeam::queue::SegQueue::new(),
@@ -3387,87 +3387,59 @@ impl World {
     }
 
     pub fn register_block_change(&self, position: BlockPos, block_state_id: BlockStateId) {
+        self.lock_unsent_changes().insert(&position, block_state_id);
+    }
+
+    fn lock_unsent_changes(&self) -> std::sync::MutexGuard<'_, BlockChanges> {
         self.unsent_block_changes
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(position, block_state_id);
     }
 
     /// Vanilla sends a changed block as it is by then, also if it changed again without notice.
     fn update_unsent_change(&self, position: &BlockPos, block_state_id: BlockStateId) {
-        if let Some(unsent) = self
-            .unsent_block_changes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get_mut(position)
-        {
-            *unsent = block_state_id;
-        }
+        self.lock_unsent_changes().update(position, block_state_id);
     }
 
     pub(crate) fn take_unsent_change(&self, position: &BlockPos) -> Option<BlockStateId> {
-        self.unsent_block_changes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(position)
+        self.lock_unsent_changes().remove(position)
     }
 
     /// Queues block state changes for broadcast to nearby players.
     ///
     /// Call [`flush_block_updates`](Self::flush_block_updates) afterward to send the packets.
     pub fn queue_block_updates(&self, changes: &[(BlockPos, BlockStateId)]) {
-        let mut guard = self
-            .unsent_block_changes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = self.lock_unsent_changes();
         for (pos, state_id) in changes {
-            guard.insert(*pos, *state_id);
+            guard.insert(pos, *state_id);
         }
     }
 
     /// Sends the queued block changes, one packet per chunk section.
     pub fn flush_block_updates(&self) {
-        let mut changes = std::mem::take(
-            &mut *self
-                .block_change_buffer
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-        changes.extend(
-            self.unsent_block_changes
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .drain(),
-        );
+        let changes = self.lock_unsent_changes().take();
         let players = self.players.load();
         if !changes.is_empty() && !players.is_empty() {
-            self.send_block_changes(&players, &mut changes);
+            self.send_block_changes(&players, &changes);
         }
-        changes.clear();
-        *self
-            .block_change_buffer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = changes;
     }
 
     fn send_block_changes(
         &self,
         players: &[Arc<Player>],
-        changes: &mut [(BlockPos, BlockStateId)],
+        changes: &[(Vector3<i32>, Box<SectionChanges>)],
     ) {
-        let section_key = |(pos, _): &(BlockPos, BlockStateId)| {
-            let section = chunk_section_from_pos(pos);
-            (section.x, section.z, section.y)
-        };
-        changes.sort_unstable_by_key(section_key);
+        let mut updates = Vec::new();
         let has_bedrock = players
             .iter()
             .any(|player| matches!(player.client.as_ref(), ClientPlatform::Bedrock(_)));
 
         // TODO: only send packet to players who have the chunks loaded
         // TODO: Send light updates to update the wire directly next to a broken block
-        for updates in changes.chunk_by(|a, b| section_key(a) == section_key(b)) {
-            let section = chunk_section_from_pos(&updates[0].0);
+        for (section, changes) in changes {
+            updates.clear();
+            updates.extend(changes.iter(*section));
+            let updates = updates.as_slice();
             let chunk_pos = Vector2::new(section.x, section.z);
             let in_range = |player: &&Arc<Player>| {
                 player
@@ -3675,6 +3647,7 @@ impl World {
 
     /// Runs collected block ticks one at a time, in their order.
     fn run_block_ticks(self: &Arc<Self>, ticks: &mut Vec<OrderedTick<&'static Block>>) {
+        self.look_for_neighbor_update_listeners();
         self.lock_block_ticks_this_tick().start(ticks);
         loop {
             // The lock must be released before the tick runs.
@@ -7809,6 +7782,32 @@ impl World {
         } else {
             self.broadcast_to_chunk_except(chunk_pos, &[from.entity_uuid], &je_packet);
         }
+    }
+
+    /// `set_block_state` for a new state of the same block that only clients can tell from the old
+    /// one. Shape, light, point of interest and block entity stay, and no other block hears of it.
+    /// Returns false if another block is there by now.
+    pub fn set_block_look(&self, position: &BlockPos, block_state_id: BlockStateId) -> bool {
+        let (chunk_pos, relative) = position.chunk_and_chunk_relative_position();
+        let is_set = self.level.read_chunk_sync(&chunk_pos, |chunk| {
+            let y = usize::try_from(relative.y - chunk.section.min_y).ok()?;
+            chunk.section.set_block_if_no_heightmap_update(
+                relative.x as usize,
+                y,
+                relative.z as usize,
+                block_state_id,
+                |old| old.to_block_id() == block_state_id.to_block_id(),
+            )?;
+            if !chunk.is_dirty() {
+                chunk.mark_dirty(true);
+            }
+            Some(())
+        });
+        if is_set.flatten().is_none() {
+            return false;
+        }
+        self.register_block_change(*position, block_state_id);
+        true
     }
 
     pub fn set_block_state(

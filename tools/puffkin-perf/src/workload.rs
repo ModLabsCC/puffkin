@@ -25,6 +25,10 @@ const HOPPERS: usize = 512;
 /// Torch clocks next to each other in the `dust` and `repeaters` scenes.
 const CLOCKS_PER_ROW: i32 = 8;
 const CLOCK_DEPTH: i32 = 4;
+/// Layers of the `machine` scene. Each is a floor with a repeater on almost every block.
+const LAYERS: i32 = 59;
+/// Rows of the `machine` scene that share a clock.
+const ROWS_PER_CLOCK: i32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -43,6 +47,8 @@ pub enum Workload {
     Dust,
     /// Torch clocks that are mostly repeaters.
     Repeaters,
+    /// One huge machine: torch towers that switch rows of repeaters in every layer.
+    Machine,
 }
 
 impl Workload {
@@ -51,7 +57,7 @@ impl Workload {
             Self::Idle => 5,
             Self::Explore => 8,
             Self::Crowd => 50,
-            Self::Mobs | Self::Redstone | Self::Dust | Self::Repeaters => 4,
+            Self::Mobs | Self::Redstone | Self::Dust | Self::Repeaters | Self::Machine => 4,
         }
     }
 
@@ -60,9 +66,12 @@ impl Workload {
             Self::Idle => Movement::Stand,
             // 10 blocks per second, like sprint-flying in creative.
             Self::Explore => Movement::Fly(0.5),
-            Self::Crowd | Self::Mobs | Self::Redstone | Self::Dust | Self::Repeaters => {
-                Movement::Circle
-            }
+            Self::Crowd
+            | Self::Mobs
+            | Self::Redstone
+            | Self::Dust
+            | Self::Repeaters
+            | Self::Machine => Movement::Circle,
         }
     }
 
@@ -76,6 +85,12 @@ impl Workload {
             Self::Mobs | Self::Redstone | Self::Dust | Self::Repeaters => (
                 // Circles stay inside one chunk, so no terrain is sent during the run.
                 ORIGIN + ARENA_SIZE / 2 + 4 + bot % 2 * 8,
+                FLOOR + 10,
+                ORIGIN + ARENA_SIZE / 2 + 4 + bot / 2 * 8,
+            ),
+            // In front of the machine, which fills the arena.
+            Self::Machine => (
+                ORIGIN - 28 + bot % 2 * 8,
                 FLOOR + 10,
                 ORIGIN + ARENA_SIZE / 2 + 4 + bot / 2 * 8,
             ),
@@ -124,6 +139,7 @@ impl Workload {
             }
             Self::Dust => return torch_clocks(7, dust_loop),
             Self::Repeaters => return torch_clocks(11, repeater_loop),
+            Self::Machine => return machine(),
         }
         vec![commands]
     }
@@ -156,9 +172,72 @@ impl Workload {
                     "only {scheduled} block ticks were waiting, so the {CLOCKS} clocks did not run"
                 ))
             }
+            Self::Machine if scheduled < CLOCKS as usize => Some(format!(
+                "only {scheduled} block ticks were waiting, so the machine did not run"
+            )),
             _ => None,
         }
     }
+}
+
+/// Clocks along one edge switch the lowest torches, which switch the ones above them. Every torch
+/// feeds a row of repeaters.
+fn machine() -> Vec<Vec<String>> {
+    let (x, z) = (ORIGIN, ORIGIN);
+    let (end_x, end_z) = (x + ARENA_SIZE - 1, z + ARENA_SIZE - 1);
+    let mut steps: Vec<Vec<String>> = (0..LAYERS)
+        .map(|layer| {
+            let floor = FLOOR + 1 + layer * 2;
+            let y = floor + 1;
+            // As they are while the clocks are off.
+            let lit = layer % 2 == 0;
+            vec![
+                format!("fill {x} {floor} {z} {end_x} {floor} {end_z} stone"),
+                format!("fill {x} {y} {z} {x} {y} {end_z} redstone_torch[lit={lit}]"),
+                format!(
+                    "fill {} {y} {z} {end_x} {y} {end_z} repeater[facing=west,powered={lit}]",
+                    x + 1
+                ),
+            ]
+        })
+        .collect();
+    let y = FLOOR + 1;
+    let clocks = || (z..end_z).step_by(ROWS_PER_CLOCK as usize);
+    steps.extend(clocks().map(|z| {
+        let last = z + ROWS_PER_CLOCK - 1;
+        let (line, back) = (x - 2, x - 4);
+        vec![
+            format!("fill {back} {FLOOR} {z} {} {FLOOR} {last} stone", x - 1),
+            format!(
+                "fill {} {y} {z} {} {y} {last} repeater[facing=west]",
+                x - 1,
+                x - 1
+            ),
+            format!("fill {line} {y} {z} {line} {y} {last} redstone_wire"),
+            format!(
+                "setblock {} {y} {} repeater[facing=east,delay=4]",
+                x - 3,
+                z + 2
+            ),
+            format!("setblock {back} {y} {} redstone_wire", z + 2),
+            format!(
+                "setblock {back} {y} {} repeater[facing=south,delay=4]",
+                z + 1
+            ),
+            format!("setblock {back} {y} {z} stone"),
+        ]
+    }));
+    steps.push(
+        clocks()
+            .map(|z| {
+                format!(
+                    "setblock {} {y} {z} redstone_wall_torch[facing=east]",
+                    x - 3
+                )
+            })
+            .collect(),
+    );
+    steps
 }
 
 /// Builds one loop, copies it, and lights the torch of one row after the other. Clocks that all

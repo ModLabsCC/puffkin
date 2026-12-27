@@ -17,6 +17,7 @@ pub mod int_provider;
 pub mod pool;
 pub mod position;
 pub mod quaternion;
+pub mod section_bits;
 pub mod vector2;
 pub mod vector3;
 pub mod vertical_surface_type;

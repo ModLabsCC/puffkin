@@ -44,6 +44,7 @@ On Windows the binary is `target/profiling/puffkin.exe`.
 | `redstone` | 256 observer clocks and 512 hoppers |
 | `dust` | 256 torch clocks with 15 dust and 1 repeater each |
 | `repeaters` | 256 torch clocks with 20 repeaters and 4 dust each |
+| `machine` | 59 layers of 64 rows with 63 repeaters each. Torch towers switch the rows, 8 clocks switch the towers |
 
 The summary goes to stdout. `target/puffkin-perf/` gets `results.json`, the three report files and the server log. Use `--out` to choose another folder, and `--config` for a file with more settings for the server's `puffkin.toml`. A file with these lines measures [optimized redstone](docs/superpowers/specs/2026-12-26-optimized-redstone-design.md):
 

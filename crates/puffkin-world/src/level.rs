@@ -34,12 +34,14 @@ use puffkin_data::{Block, BlockStateId, block_properties::has_random_ticks, flui
 use puffkin_util::math::{position::BlockPos, vector2::Vector2};
 use puffkin_util::world_seed::Seed;
 use rustc_hash::{FxBuildHasher, FxHashSet};
+use std::cell::{Cell, RefCell};
 use std::hash::Hash;
+use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError, Weak};
 use std::time::Duration;
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering},
+    sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering},
     thread,
 };
 use tokio::time::timeout;
@@ -112,6 +114,8 @@ pub struct Level {
     /// How many scheduled tick dispatches are running. Collecting a tick takes it out of its
     /// chunk, so no chunk may unload until the tick ran. Vanilla unloads only between ticks.
     tick_dispatches: Mutex<usize>,
+    /// Goes up when a chunk leaves `loaded_chunks`, also for a new object of the same chunk.
+    pub(crate) removed_chunks: Arc<AtomicUsize>,
     loaded_entity_chunks: Arc<DashMap<Vector2<i32>, SyncEntityChunk, FxBuildHasher>>,
     /// Chunks that may hold scheduled ticks. A plain set: iterating a `DashSet` allocates
     /// per shard, every tick. Lock order: `loaded_chunks` shard, this set, then a scheduler.
@@ -194,11 +198,96 @@ pub struct LevelFolder {
 }
 
 /// Defers every chunk unload while scheduled ticks run. See [`Level::hold_unloads`].
-pub struct UnloadHold<'a>(&'a Level);
+pub struct UnloadHold<'a> {
+    level: &'a Level,
+    /// Whether this thread keeps the chunks it looks at in [`RECENT_CHUNKS`] meanwhile.
+    keeps_chunks: bool,
+    /// Has to end on the thread that started it.
+    not_send: PhantomData<*const ()>,
+}
 
 impl Drop for UnloadHold<'_> {
     fn drop(&mut self) {
-        *self.0.lock_tick_dispatches() -= 1;
+        if self.keeps_chunks {
+            RECENT_CHUNKS.with(RecentChunks::release);
+        }
+        *self.level.lock_tick_dispatches() -= 1;
+    }
+}
+
+type RecentChunk = Option<(Vector2<i32>, SyncChunk)>;
+
+/// The chunks that this thread looked at during an [`UnloadHold`]. They can't unload, so the next
+/// look doesn't have to search and lock `loaded_chunks`, which costs more than reading a block.
+/// Scheduled ticks read the same few chunks many thousand times.
+struct RecentChunks {
+    /// Address of the level that has the hold, 0 without one.
+    level: Cell<usize>,
+    holds: Cell<usize>,
+    /// `Level::removed_chunks` when the chunks were looked up.
+    removed_chunks: Cell<usize>,
+    /// By the lowest bits of the position.
+    chunks: RefCell<[RecentChunk; Self::SIZE * Self::SIZE]>,
+}
+
+thread_local! {
+    static RECENT_CHUNKS: RecentChunks = const { RecentChunks {
+        level: Cell::new(0),
+        holds: Cell::new(0),
+        removed_chunks: Cell::new(0),
+        chunks: RefCell::new([const { None }; RecentChunks::SIZE * RecentChunks::SIZE]),
+    } };
+}
+
+impl RecentChunks {
+    /// Large machines and the neighbours of their chunks fit without taking each other's place.
+    const SIZE: usize = 16;
+
+    const fn slot(pos: Vector2<i32>) -> usize {
+        (pos.x as usize % Self::SIZE) * Self::SIZE + pos.y as usize % Self::SIZE
+    }
+
+    /// Returns whether the chunks of `level` are kept until [`Self::release`].
+    fn hold(&self, level: &Level) -> bool {
+        let level = std::ptr::from_ref(level).addr();
+        if self.holds.get() == 0 {
+            self.level.set(level);
+        }
+        let holds = self.level.get() == level;
+        self.holds.update(|count| count + usize::from(holds));
+        holds
+    }
+
+    fn release(&self) {
+        self.holds.update(|count| count - 1);
+        if self.holds.get() == 0 {
+            self.level.set(0);
+            self.clear();
+        }
+    }
+
+    /// Returns false while a chunk is in use.
+    fn clear(&self) -> bool {
+        self.chunks.try_borrow_mut().is_ok_and(|mut chunks| {
+            chunks.fill(None);
+            true
+        })
+    }
+
+    /// Whether the kept chunks are those of `level`.
+    fn is_valid(&self, level: &Level) -> bool {
+        if self.level.get() != std::ptr::from_ref(level).addr() {
+            return false;
+        }
+        let removed = level.removed_chunks.load(Ordering::Acquire);
+        if self.removed_chunks.get() == removed {
+            return true;
+        }
+        let cleared = self.clear();
+        if cleared {
+            self.removed_chunks.set(removed);
+        }
+        cleared
     }
 }
 
@@ -436,6 +525,7 @@ impl Level {
             io_lock: Arc::default(),
             loaded_chunk_changes: Arc::new(SegQueue::new()),
             tick_dispatches: Mutex::default(),
+            removed_chunks: Arc::default(),
             loaded_entity_chunks: Arc::default(),
             scheduled_chunks: Mutex::default(),
             entity_tick_updates: Mutex::default(),
@@ -1006,27 +1096,32 @@ impl Level {
         out: &mut Vec<OrderedTick<&'static T>>,
         merge: &mut ChunkTickMerge,
     ) {
+        let mut due = Vec::new();
         let entity_ready = self.lock_entity_ready_chunks();
-        for (index, &pos) in chunks.iter().enumerate() {
+        for &pos in chunks {
             let Some(chunk) = self.loaded_chunks.get(&pos) else {
                 continue;
             };
-            let queue = queue(chunk.value(), Some(clocks));
+            let ticks = queue(chunk.value(), Some(clocks));
             if !Self::in_block_ticking_range(pos, active_chunks) {
-                queue.advance_clock(clocks);
+                ticks.advance_clock(clocks);
             } else if entity_ready.contains(&pos) {
-                if let Some(head) = queue.due_head(clocks, &clock_of) {
-                    merge.push(index, head);
+                if let Some(head) = ticks.due_head(clocks, &clock_of) {
+                    merge.push(due.len(), head);
+                    due.push(Arc::clone(chunk.value()));
                 }
-            } else if queue.start_ticking(clocks, &clock_of) {
+            } else if ticks.start_ticking(clocks, &clock_of) {
                 waiting_for_entities.push(pos);
             }
         }
         drop(entity_ready);
-        merge.merge(out, |index, next, ticks| {
-            let chunk = self.loaded_chunks.get(&chunks[index])?;
-            queue(chunk.value(), None).drain_due(clocks, next, ticks)
-        });
+        // The chunks take turns, up to once per tick, so they stay locked. Nothing else locks
+        // more than one.
+        let mut queues: Vec<_> = due
+            .iter()
+            .map(|chunk| queue(chunk, None).lock_ticks())
+            .collect();
+        merge.merge(&mut queues, clocks, out);
     }
 
     /// Vanilla `inBlockTickingRange`: entity ticking chunks (`active_chunks`) and the ring
@@ -1182,6 +1277,8 @@ impl Level {
         if self.loaded_chunks.insert(pos, chunk).is_none() {
             self.loaded_chunk_changes
                 .push(LoadedChunkChange::Loaded(pos));
+        } else {
+            self.removed_chunks.fetch_add(1, Ordering::Release);
         }
     }
 
@@ -1563,7 +1660,11 @@ impl Level {
     #[must_use = "unloads resume when the hold drops"]
     pub fn hold_unloads(&self) -> UnloadHold<'_> {
         *self.lock_tick_dispatches() += 1;
-        UnloadHold(self)
+        UnloadHold {
+            level: self,
+            keeps_chunks: RECENT_CHUNKS.with(|recent| recent.hold(self)),
+            not_send: PhantomData,
+        }
     }
 
     /// Whether an [`UnloadHold`] is active.
@@ -1580,7 +1681,24 @@ impl Level {
         coordinates: &Vector2<i32>,
         f: F,
     ) -> Option<R> {
-        self.loaded_chunks.get(coordinates).map(|x| f(x.value()))
+        RECENT_CHUNKS.with(|recent| {
+            if !recent.is_valid(self) {
+                return self.loaded_chunks.get(coordinates).map(|x| f(x.value()));
+            }
+            let slot = RecentChunks::slot(*coordinates);
+            if let Ok(chunks) = recent.chunks.try_borrow()
+                && let Some((pos, chunk)) = &chunks[slot]
+                && pos == coordinates
+            {
+                return Some(f(chunk));
+            }
+            let chunk = Arc::clone(self.loaded_chunks.get(coordinates)?.value());
+            let result = f(&chunk);
+            if let Ok(mut chunks) = recent.chunks.try_borrow_mut() {
+                chunks[slot] = Some((*coordinates, chunk));
+            }
+            Some(result)
+        })
     }
 
     pub fn read_entity_chunk_sync<R, F: Fn(&SyncEntityChunk) -> R>(
@@ -1813,17 +1931,16 @@ impl Level {
         };
 
         let chunk_pos = block_pos.chunk_position();
-        if self
-            .read_chunk_sync(&chunk_pos, |chunk| {
-                chunk
-                    .block_ticks
-                    .schedule_on(clock, &scheduled_tick, now, tick_order);
-                if persist {
-                    chunk.mark_dirty(true);
-                }
-            })
-            .is_some()
-        {
+        let is_first = self.read_chunk_sync(&chunk_pos, |chunk| {
+            let is_first = chunk
+                .block_ticks
+                .schedule_on(clock, &scheduled_tick, now, tick_order);
+            if persist {
+                chunk.mark_dirty(true);
+            }
+            is_first
+        });
+        if is_first == Some(true) {
             self.track_scheduled_chunk(chunk_pos);
         }
     }
@@ -1845,14 +1962,12 @@ impl Level {
         };
 
         let chunk_pos = block_pos.chunk_position();
-        if self
-            .read_chunk_sync(&chunk_pos, |chunk| {
-                chunk
-                    .fluid_ticks
-                    .schedule_tick(&scheduled_tick, now, tick_order);
-            })
-            .is_some()
-        {
+        let is_first = self.read_chunk_sync(&chunk_pos, |chunk| {
+            chunk
+                .fluid_ticks
+                .schedule_tick(&scheduled_tick, now, tick_order)
+        });
+        if is_first == Some(true) {
             self.track_scheduled_chunk(chunk_pos);
         }
     }
@@ -1902,6 +2017,58 @@ mod tests {
         drop(outer);
         assert!(!level.unload_gate().defers());
         level.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_hold_finds_the_same_chunks_as_the_level() {
+        let folders = [TempDir::new().unwrap(), TempDir::new().unwrap()];
+        let [level, other] = folders.each_ref().map(|folder| {
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.path().to_path_buf(),
+                0,
+                Dimension::OVERWORLD,
+            )
+            .unwrap()
+        });
+        // Both have the same place among the recent chunks.
+        let (pos, far) = (Vector2::new(1, 2), Vector2::new(1 + 16, 2 - 16));
+        let find = |level: &Level, pos| level.read_chunk_sync(&pos, Arc::clone);
+        let is_found = |level: &Level, pos, chunk: &SyncChunk| {
+            find(level, pos).is_some_and(|found| Arc::ptr_eq(&found, chunk))
+        };
+
+        let hold = level.hold_unloads();
+        assert!(find(&level, pos).is_none());
+        let [first, second, third] = [pos, far, pos].map(|pos| ChunkData::empty_sync(pos.x, pos.y));
+        level.insert_loaded_chunk(pos, first.clone());
+        level.insert_loaded_chunk(far, second.clone());
+        for _ in 0..2 {
+            assert!(is_found(&level, pos, &first));
+            assert!(is_found(&level, far, &second));
+        }
+        assert!(is_found(&level, pos, &first));
+
+        // Another level that ticks inside keeps its own chunks.
+        let inner = other.hold_unloads();
+        assert!(find(&other, pos).is_none());
+        assert!(is_found(&level, pos, &first));
+        drop(inner);
+
+        level.insert_loaded_chunk(pos, third.clone());
+        assert!(is_found(&level, pos, &third));
+        // While a chunk is in use, its place can't be given to another one.
+        level.read_chunk_sync(&pos, |_| assert!(is_found(&level, far, &second)));
+
+        drop(hold);
+        // Nothing keeps the chunks alive after the hold.
+        assert_eq!(Arc::strong_count(&first), 1);
+        assert_eq!(Arc::strong_count(&third), 2);
+        level.loaded_chunks.remove(&pos);
+        assert!(find(&level, pos).is_none());
+        level.loaded_chunks.clear();
+        level.shutdown().await;
+        other.shutdown().await;
     }
 
     #[tokio::test]

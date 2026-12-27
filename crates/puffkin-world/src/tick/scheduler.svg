@@ -35,7 +35,7 @@
   <rect class="box" x="500" y="44" width="366" height="150"/>
   <text class="title" x="512" y="64">ChunkTickScheduler (per chunk: blocks, fluids)</text>
   <text class="small" x="512" y="86">Mutex {</text>
-  <text class="small" x="526" y="104">queue: min-heap (trigger_tick, priority, sub_tick_order)</text>
+  <text class="small" x="526" y="104">queue: sorted by (trigger_tick, priority, sub_tick_order)</text>
   <text class="small" x="526" y="122">queued_ticks: set (position, type), no duplicates</text>
   <text class="small" x="526" y="140">pending: loaded ticks, delays frozen</text>
   <text class="small" x="526" y="158">now: save clock</text>
