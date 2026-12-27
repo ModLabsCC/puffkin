@@ -11,12 +11,17 @@ use std::{
     fs,
     num::NonZeroU8,
     path::Path,
-    sync::{Arc, atomic::Ordering},
+    sync::{Arc, Mutex, PoisonError, atomic::Ordering},
     thread,
     time::Duration,
 };
 
-use puffkin_command::{snbt::SnbtParser, string_reader::StringReader};
+use puffkin_command::{
+    errors::command_syntax_error::CommandSyntaxError,
+    snbt::SnbtParser,
+    source::{ResultValueTaker, ReturnValue, ReturnValueCallable},
+    string_reader::StringReader,
+};
 use puffkin_config::{AdvancedConfiguration, BasicConfiguration};
 use puffkin_core::{
     command::CommandSender,
@@ -51,6 +56,7 @@ use puffkin_protocol::{
 use puffkin_util::{
     GameMode, Hand,
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
+    text::TextComponent,
     world_seed::Seed,
 };
 use puffkin_world::{
@@ -258,6 +264,32 @@ struct Run {
     palette: Vec<String>,
     palette_index: HashMap<BlockStateId, usize>,
     last: Vec<usize>,
+    /// What the commands since the last frame answered.
+    feedback: Mutex<Vec<String>>,
+}
+
+type Answers = Arc<Mutex<Vec<TextComponent>>>;
+
+/// The results of a command, each with the number of messages before it.
+struct Results {
+    answers: Answers,
+    seen: Mutex<Vec<(usize, String)>>,
+}
+
+impl ReturnValueCallable for Results {
+    fn call(&self, value: ReturnValue) -> std::result::Result<(), CommandSyntaxError> {
+        let result = match value {
+            ReturnValue::Success(result) => format!("result true {result}"),
+            ReturnValue::Failure => "result false 0".into(),
+        };
+        let before = lock(&self.answers).len();
+        lock(&self.seen).push((before, result));
+        Ok(())
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Run {
@@ -290,6 +322,36 @@ impl Run {
             .load()
             .execute_input(line, &source)
             .map_err(|error| error.message.get_text())
+    }
+
+    /// Runs a command of the scenario and keeps its messages and results in order.
+    fn command_with_feedback(&self, line: &str) -> Result<()> {
+        let answers = Answers::default();
+        let results = Arc::new(Results {
+            answers: answers.clone(),
+            seen: Mutex::default(),
+        });
+        let source = CommandSender::Collector(answers.clone())
+            .into_source(&self.server)
+            .with_position(Vector3::new(0.0, 0.0, 0.0))
+            .with_command_result_taker(ResultValueTaker(vec![results.clone()]));
+        (self.server.command_dispatcher.load()).handle_command(&source, line);
+
+        let mut feedback = lock(&self.feedback);
+        feedback.push(format!("/{line}"));
+        let mut results = std::mem::take(&mut *lock(&results.seen))
+            .into_iter()
+            .peekable();
+        let answers = std::mem::take(&mut *lock(&answers));
+        for (index, answer) in answers.iter().enumerate() {
+            while let Some((_, result)) = results.next_if(|(before, _)| *before <= index) {
+                feedback.push(result);
+            }
+            feedback.push(format!("msg {}", serde_json::to_string(answer)?));
+        }
+        feedback.extend(results.map(|(_, result)| result));
+        drop(feedback);
+        Ok(())
     }
 
     fn apply_block(&self, op: &Value, action: bool) -> Result<()> {
@@ -794,8 +856,12 @@ impl Run {
             }
             "throw_potion" => self.throw_potion(op),
             "command" => {
+                let line = require(op, "command")?;
+                if flag(&self.spec, "feedback") {
+                    return self.command_with_feedback(line);
+                }
                 // A failing command is part of the scenario.
-                let _ = self.command(require(op, "command")?);
+                let _ = self.command(line);
                 Ok(())
             }
             "packet" => self.packet(op),
@@ -1133,6 +1199,32 @@ impl Run {
             .collect()
     }
 
+    /// The scores and the command storage, written like the recorder does.
+    fn scores(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        let scoreboard = lock(&self.server.scoreboard);
+        for objective in scoreboard.get_objectives().keys() {
+            let scores = scoreboard.get_scores_for_objective(objective);
+            for score in scores.into_iter().flat_map(HashMap::values) {
+                let holder = &score.entity_name;
+                let holder = uuid::Uuid::parse_str(holder).map_or(holder.as_str(), |_| "@uuid");
+                let locked = if score.locked { "" } else { " unlocked" };
+                lines.push(format!(
+                    "score {objective} {holder} {}{locked}",
+                    score.value.0
+                ));
+            }
+        }
+        drop(scoreboard);
+        for (id, nbt) in lock(&self.server.command_storage).iter() {
+            let mut line = format!("storage {id} ");
+            canonical(&mut line, &NbtTag::Compound(nbt.clone()));
+            lines.push(line);
+        }
+        lines.sort_unstable();
+        lines
+    }
+
     fn frame(&mut self, tick: u64) -> Result<Value> {
         let blocks = self.blocks();
         let mut frame = Map::new();
@@ -1191,6 +1283,13 @@ impl Run {
         }
         if flag(&self.spec, "block_entities") {
             frame.insert("block_entities".into(), json!(self.block_entities()));
+        }
+        if flag(&self.spec, "scores") {
+            frame.insert("scores".into(), json!(self.scores()));
+        }
+        let feedback = std::mem::take(&mut *lock(&self.feedback));
+        if !feedback.is_empty() {
+            frame.insert("feedback".into(), json!(feedback));
         }
         Ok(Value::Object(frame))
     }
@@ -1419,6 +1518,7 @@ async fn run(setup: &Setup, server: &mut Arc<Server>, spec: Value) -> Result<Val
         palette: Vec::new(),
         palette_index: HashMap::new(),
         last: Vec::new(),
+        feedback: Mutex::default(),
         spec: spec.clone(),
     };
     run.rules()?;

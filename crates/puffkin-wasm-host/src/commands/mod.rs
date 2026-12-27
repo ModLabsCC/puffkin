@@ -297,7 +297,8 @@ impl puffkin::plugin::command::HostCommandSender for PluginHostState {
     ) -> wasmtime::Result<CommandSenderType> {
         let sender = self.get(&res)?.clone();
         match sender {
-            puffkin_core::command::CommandSender::Console => Ok(CommandSenderType::Console),
+            puffkin_core::command::CommandSender::Console
+            | puffkin_core::command::CommandSender::Collector(_) => Ok(CommandSenderType::Console),
             puffkin_core::command::CommandSender::Player(player) => {
                 Ok(CommandSenderType::Player(self.add(player)?))
             }
@@ -365,6 +366,7 @@ impl puffkin::plugin::command::HostCommandSender for PluginHostState {
         Ok(matches!(
             self.get(&sender)?,
             puffkin_core::command::CommandSender::Console
+                | puffkin_core::command::CommandSender::Collector(_)
         ))
     }
 
