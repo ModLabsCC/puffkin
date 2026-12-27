@@ -176,6 +176,7 @@ use puffkin_protocol::{
         CBlockEvent, CParticle, CRemoveMobEffect, CSetEquipment, CUpdateMobEffect,
     },
 };
+use puffkin_util::published_mutex::PublishedMutex;
 use puffkin_util::resource_location::ResourceLocation;
 use puffkin_util::text::{TextComponent, color::NamedColor};
 use puffkin_util::version::JavaMinecraftVersion;
@@ -447,13 +448,13 @@ pub struct World {
     /// The world's worldborder, defining the playable area and controlling its expansion or contraction.
     pub worldborder: std::sync::Mutex<Worldborder>,
     /// The world's time, including counting ticks for weather, time cycles, and statistics.
-    pub level_time: std::sync::Mutex<LevelTime>,
+    pub level_time: PublishedMutex<LevelTime>,
     /// The type of dimension the world is in.
     pub dimension: Dimension,
     pub sea_level: i32,
     pub min_y: i32,
     /// The world's weather, including rain and thunder levels.
-    pub weather: std::sync::Mutex<Weather>,
+    pub weather: PublishedMutex<Weather>,
     sleep_status: std::sync::Mutex<sleep_status::SleepStatus>,
     /// Block Behaviour
     pub block_registry: Arc<BlockRegistry>,
@@ -727,9 +728,9 @@ impl World {
             ignores_players: std::sync::atomic::AtomicBool::new(false),
             scoreboard,
             worldborder: std::sync::Mutex::new(worldborder),
-            level_time: std::sync::Mutex::new(level_time),
+            level_time: PublishedMutex::new(level_time),
             dimension,
-            weather: std::sync::Mutex::new(weather),
+            weather: PublishedMutex::new(weather),
             sleep_status: std::sync::Mutex::new(sleep_status::SleepStatus::default()),
             block_registry,
             mob_constructor,
@@ -4605,10 +4606,7 @@ impl World {
     }
 
     pub fn get_world_age(&self) -> i64 {
-        self.level_time
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .world_age
+        self.level_time.published().world_age.load(Relaxed)
     }
 
     /// Vanilla `MinecraftServer.forceGameTimeSynchronization`.
@@ -4629,10 +4627,7 @@ impl World {
     }
 
     pub fn get_time_of_day(&self) -> i64 {
-        self.level_time
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .time_of_day
+        self.level_time.published().time_of_day.load(Relaxed)
     }
 
     pub fn set_time_of_day(&self, time: i64) {
@@ -4649,12 +4644,7 @@ impl World {
 
     /// Whether the rain is strong enough to count, which lags behind the weather flag.
     pub fn is_raining(&self) -> bool {
-        self.can_have_weather()
-            && self
-                .weather
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .is_raining()
+        self.can_have_weather() && self.weather.published().raining.load(Relaxed)
     }
 
     /// The raining and thundering flags as set, which `/weather` and plugins change.
@@ -4752,12 +4742,7 @@ impl World {
 
     /// Whether the thunderstorm is strong enough to count. Thunder only does while it rains.
     pub fn is_thundering(&self) -> bool {
-        self.can_have_weather()
-            && self
-                .weather
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .is_thundering()
+        self.can_have_weather() && self.weather.published().thundering.load(Relaxed)
     }
 
     fn can_have_weather(&self) -> bool {

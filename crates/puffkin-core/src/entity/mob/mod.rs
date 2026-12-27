@@ -55,6 +55,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{length_2d, pitch_towards, wrap_degrees, yaw_towards};
 use puffkin_util::random::RandomSource;
 use puffkin_util::version::JavaMinecraftVersion;
+use puffkin_util::wide_cell::WideCell;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Weak};
@@ -145,7 +146,7 @@ pub struct MobEntity {
     brain_memory_clear_requested: AtomicBool,
     brain_refresh_requested: AtomicBool,
     removal_cleanup_done: AtomicBool,
-    pub position_target: AtomicCell<BlockPos>,
+    pub position_target: WideCell<BlockPos>,
     pub position_target_range: AtomicI32,
     /// Set while a leash holds the home, so dropping the leash clears it.
     was_leashed: AtomicBool,
@@ -353,7 +354,7 @@ impl MobEntity {
             brain_memory_clear_requested: AtomicBool::new(false),
             brain_refresh_requested: AtomicBool::new(false),
             removal_cleanup_done: AtomicBool::new(false),
-            position_target: AtomicCell::new(BlockPos::ZERO),
+            position_target: WideCell::new(BlockPos::ZERO),
             position_target_range: AtomicI32::new(-1),
             was_leashed: AtomicBool::new(false),
             love_ticks: AtomicI32::new(0),

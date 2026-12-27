@@ -17,6 +17,7 @@ use puffkin_util::Difficulty;
 use puffkin_util::GameMode;
 use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::wide_cell::WideCell;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -32,7 +33,9 @@ use super::{Entity, EntityBase, GearDamage, NBTStorageInit};
 use crate::entity::NBTStorage;
 use crate::entity::attributes::Modifier;
 use crate::entity::attributes::ModifierOperation;
-use crate::entity::attributes::{AttributeInstance, apply_attributes, pack_attributes};
+use crate::entity::attributes::{
+    AttributeInstance, AttributeMap, apply_attributes, pack_attributes,
+};
 use crate::entity::breath::DROWNING_INTERVAL;
 use crate::entity::combat::{
     CombatRules, CombatTracker, FallLocation, PlayerDamageCredit, knockback_after_resistance,
@@ -76,7 +79,6 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{EPSILON, atan2_degrees, cos, sin};
 use puffkin_util::text::TextComponent;
-use std::sync::RwLock;
 
 /// Vanilla `EquipmentSlot.VALUES`.
 pub(super) const EQUIPMENT_SLOTS: [EquipmentSlot; 8] = [
@@ -146,7 +148,7 @@ pub struct LivingEntity {
     pub hidden_effects: std::sync::Mutex<FxHashMap<&'static StatusEffect, Vec<Effect>>>,
     pub entity_equipment: Arc<std::sync::Mutex<EntityEquipment>>,
     pub equipment_drop_chances: Arc<std::sync::Mutex<FxHashMap<EquipmentSlot, f32>>>,
-    pub movement_input: AtomicCell<Vector3<f64>>,
+    pub movement_input: WideCell<Vector3<f64>>,
     speed: AtomicCell<f32>,
     pub equipment_slots: Arc<FxHashMap<usize, EquipmentSlot>>,
 
@@ -159,7 +161,7 @@ pub struct LivingEntity {
     pub climbing: AtomicBool,
 
     /// The position where the entity was last climbing, used for death messages
-    pub climbing_pos: AtomicCell<Option<BlockPos>>,
+    pub climbing_pos: WideCell<Option<BlockPos>>,
 
     last_hurt_by_mob: AtomicCell<Option<LastHurtByMob>>,
     last_hurt_by_mob_timestamp: AtomicI32,
@@ -184,7 +186,7 @@ pub struct LivingEntity {
     livings_flags: AtomicU8,
 
     /// The last block position the entity occupied, used to trigger location changed effects.
-    pub last_block_pos: AtomicCell<Option<BlockPos>>,
+    pub last_block_pos: WideCell<Option<BlockPos>>,
 
     /// Vanilla `currentImpulseImpactPos` (persisted as `current_explosion_impact_pos`).
     pub current_impulse_impact_pos: AtomicCell<Option<Vector3<f64>>>,
@@ -200,7 +202,7 @@ pub struct LivingEntity {
     pub locator_bar_icon: std::sync::Mutex<LocatorBarIcon>,
 
     /// The attributes of the entity
-    pub attributes: RwLock<FxHashMap<u8, AttributeInstance>>,
+    pub attributes: AttributeMap,
     /// Modifier ids applied from the current item in each equipment slot.
     /// Used to remove them on unequip without the previous stack.
     equipment_attribute_modifier_ids: std::sync::Mutex<FxHashMap<EquipmentSlot, Vec<(u8, String)>>>,
@@ -551,7 +553,7 @@ impl LivingEntity {
                     }
                     m.insert(attr.id, AttributeInstance::new(*base));
                 }
-                std::sync::RwLock::new(m)
+                AttributeMap::new(m)
             },
             health: AtomicCell::new(max_health), // Initial health value from attributes
             entity,
@@ -584,7 +586,7 @@ impl LivingEntity {
             discard_friction: AtomicBool::new(false),
             jumping_cooldown: AtomicU8::new(0),
             climbing: AtomicBool::new(false),
-            climbing_pos: AtomicCell::new(None),
+            climbing_pos: WideCell::new(None),
             last_hurt_by_mob: AtomicCell::new(None),
             last_hurt_by_mob_timestamp: AtomicI32::new(0),
             last_damage_type: std::sync::Mutex::new(None),
@@ -596,10 +598,10 @@ impl LivingEntity {
             last_hurt_by_player: AtomicCell::new(None),
             last_hurt_by_player_memory_time: AtomicI32::new(0),
             no_action_time: AtomicI32::new(0),
-            movement_input: AtomicCell::new(Vector3::default()),
+            movement_input: WideCell::new(Vector3::default()),
             speed: AtomicCell::new(0.0),
             water_movement_speed_multiplier,
-            last_block_pos: AtomicCell::new(None),
+            last_block_pos: WideCell::new(None),
             current_impulse_impact_pos: AtomicCell::new(None),
             current_impulse_context_reset_grace_time: AtomicI32::new(0),
             auto_spin_attack_ticks: AtomicI32::new(0),
@@ -1631,13 +1633,10 @@ impl LivingEntity {
 
     /// Vanilla `refreshDirtyAttributes`: reports every attribute modified since the last refresh.
     fn refresh_dirty_attributes(&self, caller: &dyn EntityBase) {
-        let updated: Vec<u8> = self
-            .attributes
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter_mut()
-            .filter_map(|(id, instance)| std::mem::take(instance.updated.get_mut()).then_some(*id))
-            .collect();
+        let updated = self.attributes.take_updated();
+        if updated.is_empty() {
+            return;
+        }
         if updated.contains(&Attributes::WAYPOINT_TRANSMIT_RANGE.id)
             && caller.get_player().is_none()
         {
@@ -1709,14 +1708,7 @@ impl LivingEntity {
     /// Returns the computed value for `attribute` using the local instance, falling back
     /// to `attribute.default_value` if no local instance exists.
     pub fn get_attribute_value(&self, attribute: &Attributes) -> f64 {
-        let map = self
-            .attributes
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        map.get(&attribute.id)
-            .map_or(attribute.default_value, |instance| {
-                instance.sanitized_value(attribute)
-            })
+        self.attributes.value(attribute)
     }
 
     /// Returns the base attribute value for `attribute` for this entity's type.
