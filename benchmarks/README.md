@@ -1,6 +1,6 @@
 # Puffkin hosting benchmarks
 
-[Hosting scenarios and memory limits](2026-12-22-hosting.md) · [Release and hosting checklist](../RELEASE_CHECKLIST.md)
+[Puffkin next to other servers](servers.md) · [Hosting scenarios and memory limits](2026-12-22-hosting.md) · [Release and hosting checklist](../RELEASE_CHECKLIST.md)
 
 [Results from 22 December 2026](2026-12-22.md) cover startup, active RSS, CPU time, tick rate and RSS after disconnects. These synthetic tests use disposable worlds with no third-party plugins. They cannot establish production capacity or Java plugin compatibility.
 

@@ -3466,6 +3466,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "puffkin-bench-bots"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "flate2",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "puffkin-blocks"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
