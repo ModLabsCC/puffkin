@@ -2,7 +2,7 @@
 
 Where Puffkin matches Minecraft Java 26.4.1 and where it doesn't, how that is measured and what comes next. As of 2026-12-27.
 
-**72% of vanilla's gameplay code is known to match:** it ran in a scenario in which Puffkin did the same as vanilla in every tick. For 13% every scenario that runs it shows a difference, and 14% has no scenario yet or none we can run. For 100% parity the first number has to reach 100.
+**75% of vanilla's gameplay code is known to match:** it ran in a scenario in which Puffkin did the same as vanilla in every tick. For 11% every scenario that runs it shows a difference, and 14% has no scenario yet or none we can run. For 100% parity the first number has to reach 100.
 
 Code that cannot affect the game doesn't count, for example what only clients, data generators or developers use.
 
@@ -20,12 +20,12 @@ The numbers here use Soulshale's commit `7afe047eb17fe6fc0657e24a7785d0de122b76e
 
 | What has to match | Matches | Differs | Random | Not runnable |
 | :-- | --: | --: | --: | --: |
-| Gameplay: blocks, block entities, light, items, health, inventories, which entities exist, scores and what commands say | 5435 | 2111 | 8 | 9 |
-| Everything, also position, motion, head turns, targets, scheduled ticks and the look of messages | 3478 | 4064 | 12 | 9 |
+| Gameplay: blocks, block entities, light, items, health, inventories, which entities exist, scores and what commands say | 5960 | 1578 | 16 | 9 |
+| Everything, also position, motion, head turns, targets, scheduled ticks and the look of messages | 3804 | 3738 | 12 | 9 |
 
 "Differs" means that the difference is the same in all three runs. "Random" means that each run differs in another way.
 
-These runs are from 2026-12-27. Scores and what commands say are compared since then, so 640 of Soulshale's own scenarios match in gameplay and not 672 as before. In 81 of Soulshale's scenarios the first wrong position is a player who was recorded without a client. Vanilla moves such a player by itself, and our server leaves the movement to the client on purpose. In 13 of them nothing else differs.
+These runs are from 2026-12-27. Scores and what commands say are compared since then, so 650 of Soulshale's own scenarios match in gameplay and not 672 as before. In 80 of Soulshale's scenarios the first wrong position is a player who was recorded without a client. Vanilla moves such a player by itself, and our server leaves the movement to the client on purpose. In 13 of them nothing else differs.
 
 ## Vanilla's code by category
 
@@ -33,28 +33,28 @@ This is the gameplay level. The report also has the strict one.
 
 | Category | Matches | Differs | Random | Not runnable | No scenario |
 | :-- | --: | --: | --: | --: | --: |
-| **All** | **72%** | **13%** | **0%** | **1%** | **13%** |
-| Loot | 31% | 50% | 0% | 0% | 18% |
-| Commands | 37% | 41% | 0% | 0% | 22% |
-| Scoreboard, teams & boss bars | 50% | 37% | 0% | 0% | 14% |
-| Data packs & registries | 53% | 14% | 0% | 0% | 33% |
+| **All** | **75%** | **11%** | **0%** | **1%** | **13%** |
+| Loot | 33% | 49% | 0% | 0% | 18% |
+| Commands | 48% | 29% | 0% | 0% | 22% |
+| Data packs & registries | 54% | 13% | 0% | 0% | 33% |
+| Scoreboard, teams & boss bars | 56% | 30% | 0% | 0% | 14% |
 | Villager trading | 61% | 30% | 0% | 0% | 9% |
-| Block entities | 62% | 25% | 0% | 0% | 13% |
-| Player | 66% | 11% | 1% | 0% | 22% |
-| Advancements & statistics | 67% | 18% | 0% | 0% | 15% |
-| Inventory & crafting | 67% | 18% | 0% | 0% | 14% |
-| Items | 69% | 14% | 0% | 0% | 17% |
-| Effects, enchantments & potions | 69% | 18% | 0% | 0% | 12% |
-| World & level | 70% | 12% | 0% | 0% | 18% |
-| Chunks, lighting & level loading | 71% | 7% | 0% | 1% | 21% |
+| Advancements & statistics | 69% | 16% | 0% | 0% | 15% |
+| Items | 70% | 12% | 0% | 0% | 17% |
+| Effects, enchantments & potions | 71% | 17% | 0% | 0% | 12% |
+| Player | 71% | 6% | 1% | 0% | 22% |
+| Chunks, lighting & level loading | 72% | 6% | 0% | 1% | 21% |
+| World & level | 73% | 9% | 0% | 0% | 18% |
 | Mobs | 75% | 12% | 0% | 0% | 12% |
+| Inventory & crafting | 77% | 9% | 0% | 0% | 14% |
+| Block entities | 78% | 9% | 0% | 0% | 13% |
 | Entity AI | 78% | 11% | 0% | 1% | 10% |
-| Blocks | 79% | 11% | 0% | 0% | 10% |
 | Combat | 79% | 7% | 0% | 0% | 14% |
-| Redstone | 80% | 11% | 0% | 1% | 7% |
 | Projectiles | 81% | 10% | 0% | 0% | 9% |
-| World generation | 82% | 4% | 0% | 3% | 10% |
+| Blocks | 82% | 8% | 0% | 0% | 10% |
 | Vehicles | 83% | 7% | 0% | 0% | 10% |
+| World generation | 83% | 4% | 0% | 3% | 10% |
+| Redstone | 85% | 7% | 0% | 1% | 7% |
 | Entities | 86% | 7% | 0% | 0% | 7% |
 | Fluids | 92% | 6% | 0% | 0% | 2% |
 
@@ -64,12 +64,10 @@ Each cause breaks several scenarios. The scenario numbers are the ones we can cl
 
 | Cause | Scenarios | Details |
 | :-- | --: | :-- |
-| Saved fields of block entities | 742 | Furnaces, barrels, signs, crafters and others save empty lists, recipes and times differently from vanilla, or leave them out. |
 | Powder snow buckets | 219 | Placing the snow in survival takes the empty bucket away. |
 | Wind charges | 117 | A summoned one doesn't speed up in its first tick and bursts one tick late. |
 | Loot tables that need more | 82 | Vanilla's `/loot` refuses a table that needs a block entity or an attacker. We use it anyway. |
 | `compute` in `/data modify` | 22 | This source of a value is missing. |
-| Crashes | 17 | Clicking a door without its upper half, dragging or picking up a stack above its limit in a menu, and a jigsaw block without a pool. |
 | Names in messages | 14 | Vanilla puts the names of objectives, teams and boss bars in brackets. |
 | Exit portal of the End | 12 | Vanilla builds it when the dragon fight starts. |
 | Results of commands | 11 | `execute store` and `data` give other numbers than vanilla in scenarios about loot, scoreboards, teams, time and more. |
@@ -85,21 +83,21 @@ These Puffkin files are named most often as the likely place of a difference. La
 
 | Puffkin file | Named by scenarios |
 | :-- | --: |
-| `puffkin-core/src/block/mod.rs` | 716 |
-| `puffkin-core/src/entity/player.rs` | 700 |
-| `puffkin-core/src/entity/mod.rs` | 445 |
-| `puffkin-core/src/world/mod.rs` | 437 |
-| `puffkin-core/src/item/mod.rs` | 410 |
-| `puffkin-core/src/block/registry.rs` | 387 |
-| `puffkin-core/src/block/placement.rs` | 303 |
-| `puffkin-core/src/command/context/command_source.rs` | 277 |
-| `puffkin-core/src/entity/projectile/mod.rs` | 273 |
-| `puffkin-core/src/block/entities/banner.rs` | 216 |
-| `puffkin-blocks/src/banners.rs` | 215 |
-| `puffkin-items/src/glass_bottle.rs` | 210 |
-| `puffkin-items/src/shears.rs` | 210 |
-| `puffkin-items/src/debug_stick.rs` | 208 |
-| `puffkin-core/src/entity/living.rs` | 206 |
+| `puffkin-core/src/block/mod.rs` | 769 |
+| `puffkin-core/src/entity/player.rs` | 768 |
+| `puffkin-core/src/entity/mod.rs` | 505 |
+| `puffkin-core/src/item/mod.rs` | 463 |
+| `puffkin-core/src/block/registry.rs` | 425 |
+| `puffkin-core/src/block/placement.rs` | 347 |
+| `puffkin-core/src/world/mod.rs` | 297 |
+| `puffkin-core/src/entity/projectile/mod.rs` | 291 |
+| `puffkin-core/src/command/context/command_source.rs` | 281 |
+| `puffkin-core/src/entity/mob/mod.rs` | 226 |
+| `puffkin-blocks/src/banners.rs` | 223 |
+| `puffkin-core/src/block/entities/banner.rs` | 222 |
+| `puffkin-items/src/glass_bottle.rs` | 214 |
+| `puffkin-items/src/shears.rs` | 213 |
+| `puffkin-items/src/debug_stick.rs` | 212 |
 
 ## World generation
 
@@ -192,6 +190,7 @@ The report has the first difference of every scenario. These are sorted by topic
 - **Vehicles and leashes:** minecart pushes, dismounting a horse, leashes on fences.
 - **Blocks:** scaffolding and leaves distances, drops of double plants, furnace experience per recipe, comparators next to a container with unopened loot, a wire that loses its support.
 - **Light:** sky light in empty sections under a platform, light just above and below the world.
+- **Block entities:** a lectern doesn't resolve its book, a structure block doesn't save its author, item components that a block doesn't use get lost, and `/test` saves other sizes.
 - **Templates** that a structure block places: waterlogging and entities.
 - **Storage:** `/data ... storage` is only kept in memory.
 
@@ -222,6 +221,7 @@ The report has the first difference of every scenario. These are sorted by topic
 | 39 | The entities of new chunks, and the colors of cushions in structures |
 | 42 | Movement, directions and forces are calculated and rounded like in vanilla, health drops to a lower maximum in the same tick, `/execute` turns the right way |
 | 48 | 6,620 scenarios of our own, what commands say and scores are compared, code that cannot affect the game no longer counts |
+| 52 | Block entities save the same fields as vanilla, beds have none, and the crashes with doors, menus and jigsaw blocks are fixed |
 
 Pull request 19 follows vanilla's tick order: `ServerPlayer.tick` runs with the entities, then the block entities tick, entity changes are sent, and `ServerPlayer.doTick` comes last. Vanilla also moves its own copy of a player each tick and puts it back afterwards. That move decides whether the player stands on the ground, which mining speed, critical hits and magma blocks depend on.
 
