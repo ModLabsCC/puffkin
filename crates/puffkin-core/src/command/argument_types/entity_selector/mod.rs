@@ -461,7 +461,7 @@ impl RotationType {
 /// `NbtPredicate.getEntityTagToCompare`: a player's has the item in hand as `SelectedItem`.
 pub fn comparable_nbt(entity: &dyn EntityBase) -> NbtCompound {
     let mut nbt = NbtCompound::new();
-    entity.write_nbt(&mut nbt);
+    entity.write_nbt_without_id(&mut nbt);
     if let Some(player) = entity.get_player()
         && let Some(selected) = player.inventory.held_item().to_nbt()
     {
@@ -629,5 +629,54 @@ impl EntitySelectorPredicate {
             }
             Self::AllOf(predicates) => predicates.iter().all(|predicate| predicate.test(entity)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use puffkin_data::entity::EntityType;
+    use puffkin_nbt::compound::NbtCompound;
+    use puffkin_util::math::vector3::Vector3;
+    use uuid::Uuid;
+
+    use super::comparable_nbt;
+    use crate::entity::EntityBase;
+    use crate::entity::r#type::from_type;
+    use crate::test_support::world;
+
+    /// Vanilla `Entity.saveWithoutId` leaves out only the `id` of the entity itself.
+    #[tokio::test]
+    async fn only_passengers_have_an_id_in_comparable_nbt() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let pos = Vector3::new(0.5, 64.0, 0.5);
+        let vehicle = from_type(&EntityType::BLOCK_DISPLAY, pos, &world, Uuid::new_v4());
+        let passenger = from_type(&EntityType::ITEM_DISPLAY, pos, &world, Uuid::new_v4());
+        vehicle
+            .get_entity()
+            .add_passenger_silently(vehicle.clone(), passenger);
+        let passenger_id = |nbt: &NbtCompound| {
+            let passenger = nbt.get_list("Passengers")?.first()?.extract_compound()?;
+            passenger.get_string("id").map(str::to_owned)
+        };
+
+        let compared = comparable_nbt(vehicle.as_ref());
+        assert_eq!(compared.get_string("id"), None);
+        assert_eq!(
+            passenger_id(&compared).as_deref(),
+            Some("minecraft:item_display")
+        );
+
+        let mut saved = NbtCompound::new();
+        EntityBase::write_nbt(vehicle.as_ref(), &mut saved);
+        assert_eq!(saved.get_string("id"), Some("minecraft:block_display"));
+        assert_eq!(
+            passenger_id(&saved).as_deref(),
+            Some("minecraft:item_display")
+        );
+
+        world.level.shutdown().await;
+        Ok(())
     }
 }
