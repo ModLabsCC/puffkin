@@ -10,8 +10,8 @@ Keep this build on disposable worlds or internal copies with a known restore pat
 
 | Goal | Best current evidence | Decision |
 |---|---|---|
-| 24 independent views under 1 GB | 785 MiB with local movement, 949 MiB peak in a 12-second trip, 1,090 MiB peak in a 45-second trip | Keep the goal open. Do not assign a hard 1 GB memory limit. |
-| CPU close to BlazeFolia | 0.73 vs 0.75 cores in eight towns, 3.30 vs 1.71 during travel | Prioritize exploration and generation. |
+| 24 independent views under 1 GB | 785 MiB with local movement, 949 MiB peak in a 12-second trip, 1,090 MiB peak in a 45-second trip. Since [#53](https://github.com/ModLabsCC/puffkin/pull/53) up to 1,222 MiB peak in a 20-second trip | Keep the goal open. Do not assign a hard 1 GB memory limit. |
+| CPU close to BlazeFolia | 0.73 vs 0.75 cores in eight towns. Since [#53](https://github.com/ModLabsCC/puffkin/pull/53) 1.60 to 1.62 vs 1.65 to 1.76 during travel, but 0.84 to 0.92 vs 0.60 to 0.66 while 24 separate players stand | Generation is on par. Look at natural mob spawning next. |
 | 200 players | Eight towns held 20 TPS, 40 clients rejoined, eight platform heights survived restart | Promising for events. Distributed survival capacity remains unknown. |
 | Low-cost hosting | Four processes with 33 players used 601 MiB combined PSS and 0.84 cores in the short mixed trial | Measure a real hosting node including proxy, storage and control plane before setting quotas. |
 | Fast restart | 24 saved positions received complete views 2.50 seconds after the login wave began | Track launch, first login and complete views separately. |
