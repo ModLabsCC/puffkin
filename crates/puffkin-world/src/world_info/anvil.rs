@@ -19,8 +19,8 @@ use crate::world_info::{
     MINIMUM_SUPPORTED_LEVEL_VERSION, MINIMUM_SUPPORTED_WORLD_DATA_VERSION, WorldVersion,
     data_files::{
         WeatherData, WorldBorderData, find_overworld_data_file, minecraft_data_dir,
-        read_game_rules, read_wandering_trader, read_weather, read_world_clocks,
-        read_world_gen_settings, write_game_rules, write_random_sequences_stub,
+        read_game_rules, read_own_game_rules, read_wandering_trader, read_weather,
+        read_world_clocks, read_world_gen_settings, write_game_rules, write_random_sequences_stub,
         write_scheduled_events_stub, write_stopwatches_stub, write_wandering_trader, write_weather,
         write_world_clocks, write_world_gen_settings,
     },
@@ -436,6 +436,7 @@ impl WorldInfoReader for AnvilLevelInfo {
         if find_overworld_data_file(level_folder, "game_rules.dat").is_some() {
             level_data.game_rules = read_game_rules(level_folder);
         }
+        read_own_game_rules(level_folder, &mut level_data.game_rules);
 
         if minecraft_data_dir(level_folder)
             .join("world_clocks.dat")
@@ -1223,6 +1224,37 @@ mod test {
         assert_eq!(reloaded, original);
     }
 
+    #[test]
+    fn own_game_rules_have_their_own_file() {
+        let folder = TempDir::new().unwrap();
+        let path = folder.path().join("data/puffkin/game_rules.dat");
+        let mut data = LevelData::default(Seed(1));
+        let save = |data: &LevelData| {
+            AnvilLevelInfo
+                .write_world_info(data, folder.path())
+                .unwrap();
+        };
+        save(&data);
+        assert!(!path.exists());
+
+        // The rule is hidden here, and its value is kept anyway.
+        data.game_rules.redstone_tick_rate = 40;
+        save(&data);
+        let mut reloaded = AnvilLevelInfo.read_world_info(folder.path()).unwrap();
+        assert_eq!(reloaded.game_rules.redstone_tick_rate, 40);
+
+        // Back at the default, the old value must not stay in the file.
+        reloaded.game_rules.redstone_tick_rate = 20;
+        save(&reloaded);
+        let reloaded = AnvilLevelInfo.read_world_info(folder.path()).unwrap();
+        assert_eq!(reloaded.game_rules.redstone_tick_rate, 20);
+        let vanilla = data_files::read_game_rules(folder.path());
+        assert_eq!(
+            vanilla.random_tick_speed,
+            reloaded.game_rules.random_tick_speed
+        );
+    }
+
     static LEVEL_DAT: LazyLock<LevelDat> = LazyLock::new(|| LevelDat {
         data: LevelData {
             allow_commands: true,
@@ -1275,6 +1307,7 @@ mod test {
                 water_source_conversion: true,
                 ..Default::default()
             },
+            has_redstone_tick_rate: false,
             world_gen_settings: WorldGenSettings::new(Seed(1)),
             last_played: 1733847709327,
             level_name: "New World".to_string(),

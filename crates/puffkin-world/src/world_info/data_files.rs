@@ -605,17 +605,19 @@ pub fn write_world_gen_settings(
     replace_compound(&path, root, None)
 }
 
+fn put_game_rule(data: &mut NbtCompound, key: &str, rule: &GameRule, level: &LevelData) {
+    match level.game_rules.get(rule) {
+        GameRuleValue::Bool(b) => data.put(key, NbtTag::Byte(i8::from(*b))),
+        GameRuleValue::Int(i) => data.put(key, NbtTag::Int(*i as i32)),
+    }
+}
+
 #[must_use]
 pub fn game_rules_to_nbt(level: &LevelData, data_version: i32) -> NbtCompound {
     let mut inner = NbtCompound::new();
     for rule in GameRule::all() {
-        if !level.is_game_rule_enabled(rule) {
-            continue;
-        }
-        let key = format!("minecraft:{rule}");
-        match level.game_rules.get(rule) {
-            GameRuleValue::Bool(b) => inner.put(&key, NbtTag::Byte(i8::from(*b))),
-            GameRuleValue::Int(i) => inner.put(&key, NbtTag::Int(*i as i32)),
+        if level.is_game_rule_enabled(rule) {
+            put_game_rule(&mut inner, &format!("minecraft:{rule}"), rule, level);
         }
     }
     inner.put_int("DataVersion", data_version);
@@ -634,31 +636,91 @@ pub fn game_rules_from_nbt(root: &NbtCompound) -> GameRuleRegistry {
     };
 
     for rule in GameRule::all() {
-        let key = format!("minecraft:{rule}");
-        match registry.get_mut(rule) {
-            GameRuleValue::Bool(b) => {
-                if let Some(v) = inner.get_byte(&key) {
-                    *b = v != 0;
-                }
-            }
-            GameRuleValue::Int(i) => {
-                let Some(v) = inner.get_int(&key) else {
-                    continue;
-                };
-                // Vanilla `Codec.intRange`: an out of range value keeps the default.
-                if rule
-                    .int_bounds()
-                    .is_some_and(|(min, max)| !(min..=max).contains(&v))
-                {
-                    warn!("Game rule {key} value {v} is out of range, using the default");
-                } else {
-                    *i = i64::from(v);
-                }
-            }
-        }
+        load_game_rule(inner, &format!("minecraft:{rule}"), rule, &mut registry);
     }
 
     registry
+}
+
+fn load_game_rule(data: &NbtCompound, key: &str, rule: &GameRule, registry: &mut GameRuleRegistry) {
+    match registry.get_mut(rule) {
+        GameRuleValue::Bool(b) => {
+            if let Some(v) = data.get_byte(key) {
+                *b = v != 0;
+            }
+        }
+        GameRuleValue::Int(i) => {
+            let Some(v) = data.get_int(key) else {
+                return;
+            };
+            // Vanilla `Codec.intRange`: an out of range value keeps the default.
+            if rule
+                .int_bounds()
+                .is_some_and(|(min, max)| !(min..=max).contains(&v))
+            {
+                warn!("Game rule {key} value {v} is out of range, using the default");
+            } else {
+                *i = i64::from(v);
+            }
+        }
+    }
+}
+
+/// Puffkin's own rules have their own file, because vanilla doesn't know them.
+fn own_game_rules_path(level_folder: &Path) -> PathBuf {
+    level_folder
+        .join("data")
+        .join("puffkin")
+        .join("game_rules.dat")
+}
+
+/// Reads the rules that only Puffkin has into `registry`.
+pub fn read_own_game_rules(level_folder: &Path, registry: &mut GameRuleRegistry) {
+    let file = match File::open(own_game_rules_path(level_folder)) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            warn!("Failed to open Puffkin's game_rules.dat: {error}");
+            return;
+        }
+    };
+    match read_gzip_compound_tag(file) {
+        Ok(root) => {
+            if let Some(data) = root.get_compound("data") {
+                for rule in GameRule::own() {
+                    load_game_rule(data, &rule.to_string(), rule, registry);
+                }
+            }
+        }
+        Err(error) => warn!("Failed to parse Puffkin's game_rules.dat: {error}"),
+    }
+}
+
+/// Saves the rules that only Puffkin has, also hidden ones, so that their values are still
+/// there when they come back. A world that never changed one gets no file.
+fn write_own_game_rules(
+    level_folder: &Path,
+    level: &LevelData,
+    data_version: i32,
+) -> Result<(), WorldInfoError> {
+    let path = own_game_rules_path(level_folder);
+    let defaults = GameRuleRegistry::default();
+    let is_default =
+        |rule: &GameRule| level.game_rules.get(rule).to_string() == defaults.get(rule).to_string();
+    if GameRule::own().iter().all(is_default) && !path.exists() {
+        return Ok(());
+    }
+    let mut data = NbtCompound::new();
+    for rule in GameRule::own() {
+        put_game_rule(&mut data, &rule.to_string(), rule, level);
+    }
+    data.put_int("DataVersion", data_version);
+    let mut root = NbtCompound::new();
+    root.put_compound("data", data);
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    replace_compound(&path, root, None)
 }
 
 /// Reads gamerules from the root data directory, falling back to Paper's overworld directory.
@@ -695,7 +757,8 @@ pub fn write_game_rules(
 
     let compound = game_rules_to_nbt(level, data_version);
 
-    replace_compound(&path, compound, None)
+    replace_compound(&path, compound, None)?;
+    write_own_game_rules(level_folder, level, data_version)
 }
 
 pub fn read_world_clocks(level_folder: &Path) -> WorldClocksData {

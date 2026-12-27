@@ -13,6 +13,17 @@ enum RawGameRule {
     Int { default: i64, min: i32, max: i32 },
 }
 
+/// The rules that vanilla doesn't have. They get no registry ID, so clients never see them.
+const OWN_RULES: [(&str, RawGameRule); 1] = [(
+    "puffkin:redstone_tick_rate",
+    // The time limit of `World::run_extra_redstone_steps` counts long before 1000.
+    RawGameRule::Int {
+        default: 20,
+        min: 20,
+        max: 1000,
+    },
+)];
+
 /// Generates the `TokenStream` for the `GameRule` enum, `GameRuleRegistry` struct, and their
 /// accessor methods with proper default values and integer bounds for each rule.
 pub fn build() -> TokenStream {
@@ -23,6 +34,7 @@ pub fn build() -> TokenStream {
 
     let mut enum_variants = TokenStream::new();
     let mut enum_variants_list = TokenStream::new();
+    let mut own_variants_list = TokenStream::new();
     let mut enum_to_string = TokenStream::new();
     let mut int_bounds_arms = TokenStream::new();
     let mut struct_fields = TokenStream::new();
@@ -31,9 +43,15 @@ pub fn build() -> TokenStream {
     let mut mut_getter_match = TokenStream::new();
     let mut default_functions = TokenStream::new();
 
-    for (raw_name, raw_value) in &game_rules {
-        let snake_case = format_ident!("{}", raw_name.to_snake_case());
-        let pascal_case = format_ident!("{}", raw_name.to_pascal_case());
+    let own_rules = OWN_RULES.iter().map(|(name, value)| (*name, value));
+    let vanilla_rules = game_rules
+        .iter()
+        .map(|(name, value)| (name.as_str(), value));
+    for (raw_name, raw_value) in vanilla_rules.chain(own_rules) {
+        let own_name = raw_name.strip_prefix("puffkin:");
+        let path = own_name.unwrap_or(raw_name);
+        let snake_case = format_ident!("{}", path.to_snake_case());
+        let pascal_case = format_ident!("{}", path.to_pascal_case());
         let default_fn_name = format!("default_{snake_case}");
         let default_fn_ident = format_ident!("default_{snake_case}");
 
@@ -60,8 +78,12 @@ pub fn build() -> TokenStream {
             #pascal_case,
         });
 
-        // Enum::all()
-        enum_variants_list.extend(quote! {
+        // Enum::all() or Enum::own()
+        let list = match own_name {
+            Some(_) => &mut own_variants_list,
+            None => &mut enum_variants_list,
+        };
+        list.extend(quote! {
             Self::#pascal_case,
         });
 
@@ -102,10 +124,19 @@ pub fn build() -> TokenStream {
         }
 
         impl GameRule {
+            /// Vanilla's rules by registry id.
             #[must_use]
             pub const fn all() -> &'static [Self] {
                 &[
                     #enum_variants_list
+                ]
+            }
+
+            /// The rules that only Puffkin has. Their names include the namespace.
+            #[must_use]
+            pub const fn own() -> &'static [Self] {
+                &[
+                    #own_variants_list
                 ]
             }
 

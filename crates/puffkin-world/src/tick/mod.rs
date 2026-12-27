@@ -197,6 +197,7 @@ const MAX_SCHEDULED_TICKS_PER_TICK: usize = 65_536;
 
 #[cfg(test)]
 mod tests {
+    use super::scheduler::{Clocks, TickClock};
     use super::*;
 
     fn tick(trigger_tick: i64, priority: TickPriority, sub_tick_order: i64) -> OrderedTick<i64> {
@@ -210,6 +211,7 @@ mod tests {
     }
 
     fn merged(chunks: &[&[OrderedTick<i64>]]) -> Vec<i64> {
+        let clocks = Clocks::game(5);
         let mut ticks = Vec::new();
         let mut merge = ChunkTickMerge::default();
         let queues: Vec<_> = chunks
@@ -229,14 +231,14 @@ mod tests {
                         tick.sub_tick_order,
                     );
                 }
-                if let Some(key) = queue.due_head(5) {
+                if let Some(key) = queue.due_head(clocks, |_| TickClock::Game) {
                     merge.push(index, key);
                 }
                 queue
             })
             .collect();
         merge.merge(&mut ticks, |index, next, out| {
-            queues[index].drain_due(5, next, out)
+            queues[index].drain_due(clocks, next, out)
         });
         ticks.iter().map(|tick| *tick.value).collect()
     }

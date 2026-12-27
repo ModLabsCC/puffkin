@@ -41,13 +41,13 @@ static RECENT_TOGGLES: Mutex<Option<FxHashMap<TorchKey, Vec<u64>>>> = Mutex::new
 
 fn is_toggled_too_frequently(world: &World, pos: BlockPos, add: bool) -> bool {
     let world_id = std::ptr::from_ref(world) as usize;
-    let game_time = world.get_world_age() as u64;
-    is_toggled_too_frequently_raw(world_id, game_time, pos, add)
+    let redstone_time = world.level.redstone_time() as u64;
+    is_toggled_too_frequently_raw(world_id, redstone_time, pos, add)
 }
 
 fn is_toggled_too_frequently_raw(
     world_id: usize,
-    game_time: u64,
+    redstone_time: u64,
     pos: BlockPos,
     add: bool,
 ) -> bool {
@@ -57,9 +57,14 @@ fn is_toggled_too_frequently_raw(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let map = guard.get_or_insert_with(FxHashMap::default);
     let toggles = map.entry(key).or_default();
-    toggles.retain(|&time| game_time.saturating_sub(time) <= RECENT_TOGGLE_TIMER);
+    // A new world starts at 0 again.
+    toggles.retain(|&time| {
+        redstone_time
+            .checked_sub(time)
+            .is_some_and(|age| age <= RECENT_TOGGLE_TIMER)
+    });
     if add {
-        toggles.push(game_time);
+        toggles.push(redstone_time);
     }
     toggles.len() >= MAX_RECENT_TOGGLES
 }
@@ -96,6 +101,10 @@ impl BlockMetadata for RedstoneTorchBlock {
 }
 
 impl BlockBehaviour for RedstoneTorchBlock {
+    fn follows_redstone_tick_rate(&self) -> bool {
+        true
+    }
+
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         let world = args.world;
         let block = args.block;

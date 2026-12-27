@@ -27,7 +27,8 @@ pub async fn run(options: DedicatedServerOptions) {
     let exec_dir = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
 
     crate::former_names::rename_settings(&exec_dir);
-    let config = PuffkinConfig::load(&exec_dir);
+    let mut config = PuffkinConfig::load(&exec_dir);
+    config.advanced.world.redstone.hide_tick_rate = options.hide_redstone_tick_rate;
     crate::error_reporting::enable(&config.advanced.sentry);
 
     if options.init_settings {

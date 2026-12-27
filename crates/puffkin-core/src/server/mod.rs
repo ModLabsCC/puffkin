@@ -2386,6 +2386,7 @@ impl Server {
 
     /// Ticks the game logic for all worlds. This is the part that is affected by `/tick freeze`.
     pub fn tick_worlds(self: &Arc<Self>) {
+        let start = std::time::Instant::now();
         let phase = scope::time(WorldId::NONE, Phase::Server);
         let source = crate::command::CommandSender::Console
             .into_source(self)
@@ -2411,6 +2412,10 @@ impl Server {
         let worlds = self.worlds.load();
         worlds.par_iter().for_each(|world| {
             world.tick(self);
+        });
+        // Only now, because they fill the time that all worlds left over.
+        worlds.par_iter().for_each(|world| {
+            world.run_extra_redstone_steps(&self.tick_rate_manager, start);
         });
         let _phase = scope::time(WorldId::NONE, Phase::Server);
 

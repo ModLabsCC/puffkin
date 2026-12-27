@@ -1262,6 +1262,7 @@ async fn execute_method(
             let level_data = server.level_info.load();
             let Some(rule) = GameRule::all()
                 .iter()
+                .chain(GameRule::own())
                 .find(|r| r.to_string() == update.key && level_data.is_game_rule_enabled(r))
             else {
                 return Err(RpcError::invalid_params(Some(format!(
@@ -1372,7 +1373,7 @@ fn get_operators(server: &Server) -> Vec<OperatorDto> {
 fn get_gamerules(server: &Server) -> Vec<TypedGameRule> {
     let level_data = server.level_info.load();
     let mut rules = Vec::new();
-    for rule in GameRule::all() {
+    for rule in GameRule::all().iter().chain(GameRule::own()) {
         if !level_data.is_game_rule_enabled(rule) {
             continue;
         }

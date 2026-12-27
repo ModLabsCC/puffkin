@@ -3643,7 +3643,9 @@ mod tests {
             );
         }
         // Eight ticks later the first one is overdue.
-        chunk.block_ticks.advance_clock(10);
+        chunk
+            .block_ticks
+            .advance_clock(crate::tick::scheduler::Clocks::game(10));
 
         let bytes = chunk.internal_to_pump_bytes().expect("chunk saves");
         let reloaded =

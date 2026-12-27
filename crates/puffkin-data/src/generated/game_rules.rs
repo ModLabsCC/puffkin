@@ -62,8 +62,10 @@ pub enum GameRule {
     TntExplosionDropDecay,
     UniversalAnger,
     WaterSourceConversion,
+    RedstoneTickRate,
 }
 impl GameRule {
+    #[doc = r" Vanilla's rules by registry id."]
     #[must_use]
     pub const fn all() -> &'static [Self] {
         &[
@@ -128,6 +130,11 @@ impl GameRule {
             Self::WaterSourceConversion,
         ]
     }
+    #[doc = r" The rules that only Puffkin has. Their names include the namespace."]
+    #[must_use]
+    pub const fn own() -> &'static [Self] {
+        &[Self::RedstoneTickRate]
+    }
     #[doc = r" Resolves a vanilla game rule registry id."]
     #[must_use]
     pub fn from_registry_id(id: usize) -> Option<&'static Self> {
@@ -148,6 +155,7 @@ impl GameRule {
             Self::PlayersSleepingPercentage => Some((0i32, 2147483647i32)),
             Self::RandomTickSpeed => Some((0i32, 2147483647i32)),
             Self::RespawnRadius => Some((0i32, 2147483647i32)),
+            Self::RedstoneTickRate => Some((20i32, 1000i32)),
             _ => None,
         }
     }
@@ -220,6 +228,7 @@ impl fmt::Display for GameRule {
             Self::TntExplosionDropDecay => write!(f, "tnt_explosion_drop_decay"),
             Self::UniversalAnger => write!(f, "universal_anger"),
             Self::WaterSourceConversion => write!(f, "water_source_conversion"),
+            Self::RedstoneTickRate => write!(f, "puffkin:redstone_tick_rate"),
         }
     }
 }
@@ -461,6 +470,10 @@ pub struct GameRuleRegistry {
     #[serde(default = "default_water_source_conversion")]
     #[serde(with = "as_string")]
     pub water_source_conversion: bool,
+    #[serde(rename = "puffkin:redstone_tick_rate")]
+    #[serde(default = "default_redstone_tick_rate")]
+    #[serde(with = "as_string")]
+    pub redstone_tick_rate: i64,
 }
 pub enum GameRuleValue<I, B> {
     Int(I),
@@ -562,6 +575,7 @@ impl GameRuleRegistry {
             GameRule::TntExplosionDropDecay => GameRuleValue::Bool(&self.tnt_explosion_drop_decay),
             GameRule::UniversalAnger => GameRuleValue::Bool(&self.universal_anger),
             GameRule::WaterSourceConversion => GameRuleValue::Bool(&self.water_source_conversion),
+            GameRule::RedstoneTickRate => GameRuleValue::Int(&self.redstone_tick_rate),
         }
     }
     pub fn get_mut(&mut self, rule: &GameRule) -> GameRuleValue<&mut i64, &mut bool> {
@@ -661,6 +675,7 @@ impl GameRuleRegistry {
             GameRule::WaterSourceConversion => {
                 GameRuleValue::Bool(&mut self.water_source_conversion)
             }
+            GameRule::RedstoneTickRate => GameRuleValue::Int(&mut self.redstone_tick_rate),
         }
     }
 }
@@ -726,6 +741,7 @@ impl Default for GameRuleRegistry {
             tnt_explosion_drop_decay: false,
             universal_anger: false,
             water_source_conversion: true,
+            redstone_tick_rate: 20i64,
         }
     }
 }
@@ -905,6 +921,9 @@ fn default_universal_anger() -> bool {
 }
 fn default_water_source_conversion() -> bool {
     GameRuleRegistry::default().water_source_conversion
+}
+fn default_redstone_tick_rate() -> i64 {
+    GameRuleRegistry::default().redstone_tick_rate
 }
 mod as_string {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};

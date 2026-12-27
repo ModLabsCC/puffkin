@@ -61,6 +61,11 @@ pub fn block_item_stack(block: &Block) -> Option<ItemStack> {
 }
 
 pub trait BlockBehaviour: Send + Sync {
+    /// Whether the scheduled ticks of this block follow `puffkin:redstone_tick_rate`.
+    fn follows_redstone_tick_rate(&self) -> bool {
+        false
+    }
+
     fn is_valid_bonemeal_target(&self, _args: BonemealArgs<'_>) -> bool {
         false
     }

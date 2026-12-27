@@ -96,6 +96,7 @@ fn parse_game_rules(value: &Value) -> GameTestResult<Environment> {
         let short_name = name.strip_prefix("minecraft:").unwrap_or(name);
         let rule = GameRule::all()
             .iter()
+            .chain(GameRule::own())
             .find(|rule| rule.to_string() == short_name)
             .cloned()
             .ok_or_else(|| invalid(format!("Unknown test game rule '{name}'")))?;

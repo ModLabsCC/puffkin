@@ -225,6 +225,7 @@ use crate::plugin::api::events::{Cancellable, Payload};
 use crate::world::natural_spawner::{SpawnRegion, SpawnState, spawn_for_chunk};
 use crate::world::players::player_touch::{pickup_body, touch_entities};
 use puffkin_config::lighting::LightingEngineConfig;
+use puffkin_config::redstone::RedstoneMode;
 use puffkin_data::effect::StatusEffect;
 use puffkin_world::chunk::ChunkHeightmapType::{self, MotionBlocking, WorldSurface};
 use uuid::Uuid;
@@ -520,6 +521,7 @@ pub struct World {
     changed_block_entities: Arc<crate::block::entities::changes::ChangeQueue>,
     /// Moving blocks, for their tick order and collisions.
     pub moving_blocks: redstone::moving_blocks::MovingBlocks,
+    extra_steps: redstone::extra_steps::ExtraSteps,
     pending_block_entity_migrations: crossbeam::queue::SegQueue<Vector2<i32>>,
     /// Persistent custom data for the world (matching Bukkit's `PersistentDataHolder`)
     pub custom_data: std::sync::Mutex<NbtCompound>,
@@ -655,6 +657,17 @@ impl World {
         mob_constructor: MobConstructor,
         server: Weak<Server>,
     ) -> Self {
+        if level.redstone_config.mode == RedstoneMode::Optimized {
+            level.set_redstone_blocks(block_registry.redstone_blocks());
+        }
+        let has_redstone_tick_rate = level.redstone_config.has_tick_rate();
+        if level_info.load().has_redstone_tick_rate != has_redstone_tick_rate {
+            level_info.rcu(|info| {
+                let mut info = (**info).clone();
+                info.has_redstone_tick_rate = has_redstone_tick_rate;
+                info
+            });
+        }
         // TODO
         let generation_settings = NoiseSettings::from_dimension(&dimension);
         let sea_level = level.world_gen().heights().sea_level;
@@ -759,6 +772,7 @@ impl World {
             ticking_block_entities: DashMap::default(),
             changed_block_entities: Arc::default(),
             moving_blocks: redstone::moving_blocks::MovingBlocks::default(),
+            extra_steps: redstone::extra_steps::ExtraSteps::default(),
             pending_block_entity_migrations: crossbeam::queue::SegQueue::new(),
             custom_data: std::sync::Mutex::new(custom_data),
             custom_block_entity_data: DashMap::default(),
@@ -2737,6 +2751,12 @@ impl World {
         pitch: f32,
         seed: i64,
     ) {
+        if !self
+            .extra_steps
+            .may_play(sound_id, BlockPos::floored_v(*position))
+        {
+            return;
+        }
         let packet = CSoundEffect::new(IdOr::Id(sound_id), category, position, volume, pitch, seed);
 
         // Calculate the number of chunks the sound can be heard from based on its volume.
@@ -3588,33 +3608,15 @@ impl World {
         }
     }
 
-    /// Scheduled ticks, raids and chunks in the order of vanilla's `ServerLevel.tick`.
-    #[expect(clippy::too_many_lines)]
-    pub fn tick_chunks(self: &Arc<Self>) {
-        const BATCH_SIZE: usize = 32;
-        let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
-        let random_tick_speed = self.level_info.load().game_rules.random_tick_speed;
-
-        let active_chunks = self
-            .active_chunks
-            .read()
+    fn lock_tick_data(&self) -> std::sync::MutexGuard<'_, puffkin_world::level::TickData> {
+        self.tick_data
+            .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        let mut tick_data = std::mem::take(
-            &mut *self
-                .tick_data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-        // Collected ticks leave their chunk, so it must stay loaded until they ran.
-        let unloads = self.level.hold_unloads();
-        self.level.get_tick_data(&mut tick_data, &active_chunks);
+    }
 
-        // 1. Block ticks, then fluid ticks, one at a time in collected order (vanilla
-        // `ServerLevel.tick`). Redstone depends on this order.
-        // TODO: run independent redstone islands in parallel.
-        self.lock_block_ticks_this_tick()
-            .start(&mut tick_data.block_ticks);
+    /// Runs collected block ticks one at a time, in their order.
+    fn run_block_ticks(self: &Arc<Self>, ticks: &mut Vec<OrderedTick<&'static Block>>) {
+        self.lock_block_ticks_this_tick().start(ticks);
         loop {
             // The lock must be released before the tick runs.
             let next = self.lock_block_ticks_this_tick().next();
@@ -3641,8 +3643,30 @@ impl World {
                 );
             }
         }
-        self.lock_block_ticks_this_tick()
-            .finish(&mut tick_data.block_ticks);
+        self.lock_block_ticks_this_tick().finish(ticks);
+    }
+
+    /// Scheduled ticks, raids and chunks in the order of vanilla's `ServerLevel.tick`.
+    #[expect(clippy::too_many_lines)]
+    pub fn tick_chunks(self: &Arc<Self>) {
+        const BATCH_SIZE: usize = 32;
+        let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
+        let random_tick_speed = self.level_info.load().game_rules.random_tick_speed;
+
+        let active_chunks = self
+            .active_chunks
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let mut tick_data = std::mem::take(&mut *self.lock_tick_data());
+        // Collected ticks leave their chunk, so it must stay loaded until they ran.
+        let unloads = self.level.hold_unloads();
+        self.level.get_tick_data(&mut tick_data, &active_chunks);
+
+        // 1. Block ticks, then fluid ticks, one at a time in collected order (vanilla
+        // `ServerLevel.tick`). Redstone depends on this order.
+        // TODO: run independent redstone islands in parallel.
+        self.run_block_ticks(&mut tick_data.block_ticks);
 
         // 2. Fluid ticks, collected only now (vanilla `ServerLevel.tick`)
         self.level
@@ -3734,10 +3758,7 @@ impl World {
                     }
                 });
         });
-        *self
-            .tick_data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = tick_data;
+        *self.lock_tick_data() = tick_data;
 
         phase.switch(Phase::Spawning);
         if spawn_mobs && self.dimension == Dimension::OVERWORLD {

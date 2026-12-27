@@ -29,6 +29,15 @@ pub async fn server(
     folder: &tempfile::TempDir,
     content: Content,
 ) -> Result<Arc<Server>, puffkin_world::world_info::WorldInfoError> {
+    server_with(folder, content, |_| ()).await
+}
+
+/// A server with other settings, which `configure` changes.
+pub async fn server_with(
+    folder: &tempfile::TempDir,
+    content: Content,
+    configure: impl FnOnce(&mut AdvancedConfiguration),
+) -> Result<Arc<Server>, puffkin_world::world_info::WorldInfoError> {
     let basic_config = BasicConfiguration {
         default_level_name: folder.path().to_string_lossy().into_owned(),
         allow_nether: false,
@@ -40,6 +49,7 @@ pub async fn server(
     advanced_config.networking.java.online_mode = false;
     advanced_config.networking.bedrock.enabled = false;
     advanced_config.networking.bedrock.authentication.enabled = false;
+    configure(&mut advanced_config);
     Server::new(
         basic_config,
         advanced_config,

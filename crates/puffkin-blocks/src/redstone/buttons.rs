@@ -56,6 +56,10 @@ fn arrow_on_button(
 pub struct ButtonBlock;
 
 impl BlockBehaviour for ButtonBlock {
+    fn follows_redstone_tick_rate(&self) -> bool {
+        true
+    }
+
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
         if button::press(args.world, args.position, Some(args.player.as_ref())) {
             BlockActionResult::Success
