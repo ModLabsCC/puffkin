@@ -600,3 +600,18 @@ async fn complete_chunks_are_saved_while_a_neighbor_gets_its_animals() {
     animals.may_finish.store(true, Relaxed);
     level.shutdown().await;
 }
+
+#[test]
+fn only_a_limited_number_of_unfinished_chunks_waits_to_be_used_again() {
+    let mut unload_chunks = HashMapType::default();
+    let mut waits = |x, stage| {
+        let pos = ChunkPos::new(x, 0);
+        GenerationSchedule::unload_later(&mut unload_chunks, 4, pos, stage);
+        unload_chunks[&pos] > std::time::Instant::now()
+    };
+    assert!(!waits(0, StagedChunkEnum::Empty));
+    assert!(!waits(1, StagedChunkEnum::Full));
+    assert!(waits(2, StagedChunkEnum::Biomes));
+    assert!(waits(3, StagedChunkEnum::Lighting));
+    assert!(!waits(4, StagedChunkEnum::Lighting));
+}

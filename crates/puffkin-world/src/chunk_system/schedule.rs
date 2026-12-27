@@ -27,6 +27,11 @@ use tracing::{debug, error, info, trace, warn};
 /// Minimum time between the dependency garbage collections that level changes cause. Level
 /// changes arrive per ticket change, so this batches them to one tick.
 const DEPENDENCY_GC_INTERVAL: Duration = Duration::from_millis(50);
+/// How long an unfinished chunk stays in memory after its last use. A player who walks on needs it
+/// again for the next row of chunks, and until then saving and loading it would only cost CPU time.
+const UNFINISHED_CHUNK_TIME: Duration = Duration::from_secs(5);
+/// One in this many chunks in memory can wait like this. Each takes up to about 100 KiB.
+const WAITING_CHUNK_SHARE: usize = 3;
 
 type NeighborTasks = VecDeque<(ChunkPos, StagedChunkEnum, NodeKey)>;
 
@@ -96,7 +101,8 @@ pub struct GenerationSchedule {
     public_chunk_map: Arc<DashMap<Vector2<i32>, SyncChunk, FxBuildHasher>>,
     loaded_chunk_changes: Arc<crossbeam::queue::SegQueue<LoadedChunkChange>>,
     chunk_map: HashMap<ChunkPos, ChunkHolder>,
-    unload_chunks: HashSetType<ChunkPos>,
+    /// Chunks that nothing needs, and when to unload them.
+    unload_chunks: HashMapType<ChunkPos, Instant>,
 
     /// Tasks that are graph-ready (`in_degree` == 0) but cannot yet run because
     /// one or more of their required neighbor chunks haven't been delivered yet.
@@ -199,7 +205,7 @@ impl GenerationSchedule {
                     send_level: level_channel,
                     public_chunk_map: level_sched.loaded_chunks.clone(),
                     loaded_chunk_changes: level_sched.loaded_chunk_changes.clone(),
-                    unload_chunks: HashSetType::default(),
+                    unload_chunks: HashMapType::default(),
                     waiting_for_chunks: HashSetType::default(),
                     blocked_stages: HashMapType::default(),
                     io_lock,
@@ -713,7 +719,7 @@ impl GenerationSchedule {
                         }
                     }
                     if holder.dependency_stage == StagedChunkEnum::None {
-                        self.unload_chunks.insert(pos);
+                        self.unload_chunks.insert(pos, Instant::now());
                     }
                 }
             } else {
@@ -920,10 +926,13 @@ impl GenerationSchedule {
                 }
             }
             if effective_target == StagedChunkEnum::None {
-                newly_unused.push(*pos);
+                newly_unused.push((*pos, holder.current_stage));
             }
         }
-        self.unload_chunks.extend(newly_unused);
+        let max_waiting = self.chunk_map.len() / WAITING_CHUNK_SHARE;
+        for (pos, stage) in newly_unused {
+            Self::unload_later(&mut self.unload_chunks, max_waiting, pos, stage);
+        }
 
         for (pos, index, task) in nodes_to_drop {
             if self
@@ -963,6 +972,20 @@ impl GenerationSchedule {
         self.queue = BinaryHeap::from(tasks);
     }
 
+    pub(crate) fn unload_later(
+        unload_chunks: &mut HashMapType<ChunkPos, Instant>,
+        max_waiting: usize,
+        pos: ChunkPos,
+        stage: StagedChunkEnum,
+    ) {
+        let is_unfinished = (StagedChunkEnum::Biomes..StagedChunkEnum::Full).contains(&stage);
+        let mut unload_at = Instant::now();
+        if is_unfinished && unload_chunks.len() < max_waiting {
+            unload_at += UNFINISHED_CHUNK_TIME;
+        }
+        unload_chunks.insert(pos, unload_at);
+    }
+
     fn garbage_collect_dependencies(&mut self) {
         self.dependency_gc_pending = false;
         self.last_dependency_gc = Instant::now();
@@ -987,6 +1010,7 @@ impl GenerationSchedule {
             }
         }
 
+        let max_waiting = self.chunk_map.len() / WAITING_CHUNK_SHARE;
         for pos in stranded {
             let holder = self.chunk_map.get_mut(&pos).expect("holder exists");
             if !holder.occupied.is_null() && self.graph.nodes.contains_key(holder.occupied) {
@@ -996,7 +1020,8 @@ impl GenerationSchedule {
             let has_valid_task = self.graph.prune_edge_chain(&mut holder.occupied_by);
             if !has_valid_task {
                 holder.dependency_stage = StagedChunkEnum::None;
-                self.unload_chunks.insert(pos);
+                let stage = holder.current_stage;
+                Self::unload_later(&mut self.unload_chunks, max_waiting, pos, stage);
             }
         }
 
@@ -1015,8 +1040,11 @@ impl GenerationSchedule {
 
         let hook = level.chunk_save_hook();
 
-        let mut unload_chunks = HashSetType::default();
-        swap(&mut unload_chunks, &mut self.unload_chunks);
+        let now = Instant::now();
+        let due = self
+            .unload_chunks
+            .extract_if(|_, unload_at| *unload_at <= now);
+        let unload_chunks: Vec<_> = due.map(|(pos, _)| pos).collect();
         let mut chunks = Vec::with_capacity(unload_chunks.len());
         let mut clean = Vec::new();
         for pos in unload_chunks {
@@ -1031,7 +1059,7 @@ impl GenerationSchedule {
             }
             if !holder.occupied.is_null() {
                 self.chunk_map.insert(pos, holder);
-                self.unload_chunks.insert(pos);
+                self.unload_chunks.insert(pos, now);
                 continue;
             }
 
@@ -1040,7 +1068,7 @@ impl GenerationSchedule {
             let gate = holder.public.then(|| level.unload_gate());
             if gate.as_ref().is_some_and(UnloadGate::defers) {
                 self.chunk_map.insert(pos, holder);
-                self.unload_chunks.insert(pos);
+                self.unload_chunks.insert(pos, now);
                 continue;
             }
 
