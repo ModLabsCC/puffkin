@@ -11,6 +11,8 @@ use crate::entity::{
 };
 
 pub const SCHOOL_SEARCH_RANGE: f64 = 8.0;
+/// Distance from which a fish can be told to follow a leader that is in range of another one.
+pub const LEADER_SEARCH_RANGE: f64 = 2.0 * SCHOOL_SEARCH_RANGE;
 const LEADER_DISTANCE_SQR: f64 = 121.0;
 const SCHOOL_CHECK_INTERVAL: i32 = 200;
 
@@ -119,17 +121,11 @@ pub trait AbstractSchoolingFish: AbstractFish {
 
     fn school_neighbors(&self) -> Vec<Arc<dyn EntityBase>> {
         let entity = self.get_entity();
+        let area = entity.bounding_box.load().expand_all(SCHOOL_SEARCH_RANGE);
         entity
             .world
             .load()
-            .get_entities_at_box(&entity.bounding_box.load().expand(
-                SCHOOL_SEARCH_RANGE,
-                SCHOOL_SEARCH_RANGE,
-                SCHOOL_SEARCH_RANGE,
-            ))
-            .into_iter()
-            .filter(|other| other.get_entity().entity_type == entity.entity_type)
-            .collect()
+            .get_entities_of_type_at_box(&area, |other| other == entity.entity_type)
     }
 
     fn schooling_tick(&self) {

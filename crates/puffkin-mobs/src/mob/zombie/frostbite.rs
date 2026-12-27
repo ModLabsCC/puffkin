@@ -19,11 +19,12 @@ use puffkin_util::random::RandomSource;
 
 use crate::ai::goal::ranged_attack::{AttackInterval, RangedAttackGoal};
 use crate::ai::goal::zombie_attack::ZombieAttackGoal;
-use crate::mob::zombie::{ZOMBIE_HUNTS, ZombieEntityBase};
+use crate::mob::zombie::{ZOMBIE_HUNTS, ZOMBIE_PREY, ZombieEntityBase};
 use puffkin_core::entity::ai::behavior::hunting;
 use puffkin_core::entity::ai::goal::wander_around::WanderAroundGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal};
 use puffkin_core::entity::ai::pathfinder::node::PathType;
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
 use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
 use puffkin_core::entity::mob::{Mob, RangedAttackMob};
@@ -218,6 +219,10 @@ impl RangedAttackMob for FrostbiteEntity {
 }
 
 impl Mob for FrostbiteEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(ZOMBIE_PREY)
+    }
+
     crate::zombie_mob_hooks!(entity);
 
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {

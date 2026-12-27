@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use super::{Controls, Goal, GoalReach};
+use super::{Controls, Goal, GoalReach, IdleReach};
 use crate::entity::mob::Mob;
 
 pub struct SwimGoal {
@@ -28,6 +28,10 @@ impl SwimGoal {
 impl Goal for SwimGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach::default())
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach::default()))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

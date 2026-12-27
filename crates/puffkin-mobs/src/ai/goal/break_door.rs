@@ -7,7 +7,7 @@ use puffkin_util::Difficulty;
 use puffkin_world::world::BlockFlags;
 
 use super::door_interact::DoorInteractGoal;
-use puffkin_core::entity::ai::goal::{Controls, Goal};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
 use puffkin_core::entity::mob::Mob;
 
 const DEFAULT_DOOR_BREAK_TIME: i32 = 240;
@@ -70,6 +70,17 @@ impl Default for BreakDoorGoal {
 }
 
 impl Goal for BreakDoorGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, running: bool) -> Option<GoalReach> {
+        Some(GoalReach {
+            changes_blocks: running,
+            ..GoalReach::default()
+        })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach::default()))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         if !self.door_interact_goal.can_use(mob) {
             return false;

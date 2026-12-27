@@ -11,7 +11,7 @@ use std::sync::{Arc, Weak, atomic::Ordering};
 
 pub mod vibration;
 
-use super::{World, entity_islands};
+use super::{World, tick_graph};
 use crate::entity::EntityBase;
 pub use vibration::is_occluded as is_vibration_occluded;
 
@@ -201,7 +201,7 @@ impl World {
                 {
                     return;
                 }
-                entity_islands::check_reached(entity.get_entity().entity_id);
+                tick_graph::check_reached(entity.get_entity().entity_id);
                 listener.handle_game_event(self, event, context, position);
             });
         }

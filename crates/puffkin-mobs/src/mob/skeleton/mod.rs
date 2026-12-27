@@ -57,6 +57,9 @@ const SKELETON_HUNTS: &[Hunt] = &[
     hunting::baby_turtles(3, true),
 ];
 
+const SKELETON_PREY: TargetMatch =
+    TargetMatch::AnyOf(&[&EntityType::IRON_GOLEM, &EntityType::TURTLE]);
+
 const HARD_ATTACK_INTERVAL: i32 = 20;
 const NORMAL_ATTACK_INTERVAL: i32 = 40;
 const INCREASED_HARD_ATTACK_INTERVAL: i32 = 50;

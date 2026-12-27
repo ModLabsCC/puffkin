@@ -26,6 +26,7 @@ use puffkin_core::{
 use puffkin_plugin_bindings as bindings;
 use puffkin_plugin_bindings::PluginPre;
 pub use puffkin_plugin_bindings::puffkin;
+use puffkin_util::published_mutex::{Publish, PublishedMutex, PublishingGuard};
 
 use tokio::runtime::Handle;
 use wasmtime::component::{Accessor, HasSelf, InstancePre, Linker, Resource};
@@ -743,13 +744,34 @@ impl RequireServer for PluginHostState {
 ///
 /// Returns the guard even after a panic has poisoned the mutex
 /// The protected data is left as the panicking thread left it, with no validation or repair
-pub(crate) trait LockIgnorePoison<T: ?Sized> {
+pub(crate) trait LockIgnorePoison {
+    type Guard<'a>
+    where
+        Self: 'a;
+
     /// Locks the mutex, taking the guard out of the poison error if it was poisoned.
-    fn lock_ignore_poison(&self) -> std::sync::MutexGuard<'_, T>;
+    fn lock_ignore_poison(&self) -> Self::Guard<'_>;
 }
 
-impl<T: ?Sized> LockIgnorePoison<T> for std::sync::Mutex<T> {
-    fn lock_ignore_poison(&self) -> std::sync::MutexGuard<'_, T> {
+impl<T: ?Sized> LockIgnorePoison for std::sync::Mutex<T> {
+    type Guard<'a>
+        = std::sync::MutexGuard<'a, T>
+    where
+        Self: 'a;
+
+    fn lock_ignore_poison(&self) -> Self::Guard<'_> {
+        self.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl<T: Publish> LockIgnorePoison for PublishedMutex<T> {
+    type Guard<'a>
+        = PublishingGuard<'a, T>
+    where
+        Self: 'a;
+
+    fn lock_ignore_poison(&self) -> Self::Guard<'_> {
         self.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }

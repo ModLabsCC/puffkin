@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use crate::entity::ai::goal::{Controls, Goal, GoalReach};
+use crate::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
 use crate::entity::mob::Mob;
 
 pub struct RandomLookAroundGoal {
@@ -24,6 +24,10 @@ impl Default for RandomLookAroundGoal {
 impl Goal for RandomLookAroundGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach::default())
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach::default()))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

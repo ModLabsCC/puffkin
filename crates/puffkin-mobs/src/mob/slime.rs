@@ -6,6 +6,7 @@ use puffkin_data::attributes::Attributes;
 use puffkin_data::sound::Sound;
 use puffkin_util::math::vector3::Vector3;
 
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::custom_sound::CustomSound;
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -15,6 +16,7 @@ use puffkin_core::entity::{
         spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel},
     },
 };
+use puffkin_data::entity::EntityType;
 
 const PASSENGER_SINK_PER_SIZE: f64 = 0.015_625;
 
@@ -106,6 +108,14 @@ impl Mob for SlimeEntity {
             return false;
         };
         self.set_size(size, false);
+        true
+    }
+
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::Type(&EntityType::IRON_GOLEM))
+    }
+
+    fn has_audited_tick(&self) -> bool {
         true
     }
 

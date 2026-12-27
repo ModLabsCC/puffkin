@@ -180,6 +180,10 @@ impl Mob for IronGolemEntity {
         true
     }
 
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::Enemy)
+    }
+
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {
         self.play_entity_sound(Sound::EntityIronGolemStep, 1.0, 1.0);
     }

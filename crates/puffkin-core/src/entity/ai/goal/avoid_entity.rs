@@ -178,14 +178,14 @@ impl AvoidEntityGoal {
 impl Goal for AvoidEntityGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<super::GoalReach> {
         Some(super::GoalReach {
-            entities: self.flee_distance,
+            searches: vec![(self.flee_distance, self.flee_from)],
             players: if self.flee_from.matches(&EntityType::PLAYER) {
                 self.flee_distance
             } else {
                 0.0
             },
             speed: self.slow_speed.max(self.fast_speed),
-            links: self
+            watched: self
                 .target
                 .as_ref()
                 .and_then(Weak::upgrade)

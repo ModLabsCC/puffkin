@@ -6,10 +6,10 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
 
 use crate::entity::{Entity, EntityBase};
-use crate::world::{World, entity_islands};
+use crate::world::{World, tick_graph};
 
 /// Which entity types a target or threat search accepts.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetMatch {
     /// Every type. The goal's predicate does the filtering.
     Any,
@@ -99,7 +99,7 @@ impl TargetMatch {
                     .filter(|player| {
                         let accepted = accept(player.as_ref());
                         if accepted && area.players_anywhere {
-                            entity_islands::check_reached(player.entity_id());
+                            tick_graph::check_reached(player.entity_id());
                         }
                         accepted
                     })
@@ -181,6 +181,7 @@ impl SearchArea {
 /// Mob families vanilla goals refer to by class. A tag is used only where it has
 /// exactly the class's members: `skeletons` adds the skeleton horse, `zombies` adds horses and zoglin.
 impl TargetMatch {
+    pub const NOBODY: Self = Self::AnyOf(&[]);
     pub const UNDEAD: Self = Self::Tag(&tag::EntityType::MINECRAFT_UNDEAD);
     /// `AbstractIllager`.
     pub const ILLAGER: Self = Self::Tag(&tag::EntityType::MINECRAFT_ILLAGER);

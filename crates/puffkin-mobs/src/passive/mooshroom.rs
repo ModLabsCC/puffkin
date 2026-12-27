@@ -25,6 +25,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use uuid::Uuid;
 
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -320,6 +321,10 @@ impl Animal for MooshroomEntity {
 }
 
 impl Mob for MooshroomEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {
         self.play_entity_sound(
             CowSoundVariant::Classic.step_sound(self.is_baby()),

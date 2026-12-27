@@ -426,6 +426,10 @@ impl Goal for NearestHealableRaiderTargetGoal {
 }
 
 impl Mob for WitchEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn get_mob_entity(&self) -> &MobEntity {
         &self.mob_entity
     }

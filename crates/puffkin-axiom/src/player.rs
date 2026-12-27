@@ -83,8 +83,8 @@ pub fn teleport(context: Context, reader: &mut &[u8]) -> Result<(), ReadingError
         return Ok(());
     }
     let worlds = context.server.worlds.load();
-    if let Some(world) = worlds.iter().find(|world| world.world_key() == &*name) {
-        let world = world.clone();
+    let world = worlds.iter().find(|world| world.world_key() == &*name);
+    if let Some(world) = world.cloned() {
         let player = player.clone();
         context.server.spawn_task(async move {
             player

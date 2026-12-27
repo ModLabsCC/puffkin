@@ -1,7 +1,7 @@
 use std::sync::Weak;
 use std::sync::atomic::Ordering;
 
-use puffkin_core::entity::ai::goal::{Controls, Goal};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach, watched};
 
 use crate::mob::creeper::CreeperEntity;
 use puffkin_core::entity::EntityBase;
@@ -25,6 +25,18 @@ impl CreeperIgniteGoal {
 }
 
 impl Goal for CreeperIgniteGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        // `CreeperEntity::has_global_tick_reach` covers the explosion.
+        Some(GoalReach {
+            watched: watched(self.target.as_ref()),
+            ..GoalReach::default()
+        })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach::default()))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         let Some(creeper) = self.creeper.upgrade() else {
             return false;

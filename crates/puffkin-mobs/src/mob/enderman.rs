@@ -441,6 +441,14 @@ impl Mob for EndermanEntity {
         true
     }
 
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::Type(&EntityType::ENDERMITE))
+    }
+
+    fn may_teleport(&self) -> bool {
+        true
+    }
+
     fn get_walk_target_value_in(
         &self,
         _pos: &puffkin_util::math::position::BlockPos,

@@ -22,6 +22,7 @@ use puffkin_data::tag::WorldgenBiome::MINECRAFT_REDUCE_WATER_AMBIENT_SPAWNS;
 use puffkin_data::tag::{Tag, Taggable};
 use puffkin_data::{Block, BlockDirection, BlockState, SpawnFloorPredicate};
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_profiler::scope;
 use puffkin_util::GameMode;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::chunk_order::vanilla_order;
@@ -33,7 +34,9 @@ use puffkin_util::random::{RandomSource, legacy_rand::LegacyRand};
 use puffkin_world::chunk::{ChunkData, ChunkHeightmapType};
 use puffkin_world::generation::proto_chunk::GenerationCache;
 use puffkin_world::world::BlockAccessor;
-use rustc_hash::FxHashSet;
+use rayon::iter::ParallelIterator;
+use rayon::slice::ParallelSlice;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
@@ -71,6 +74,12 @@ impl MobCounts {
     #[inline]
     pub fn add(&self, category: &'static MobCategory) {
         self.0[category.id].fetch_add(1, Relaxed);
+    }
+
+    fn add_all(&self, other: &Self) {
+        for (count, added) in self.0.iter().zip(&other.0) {
+            count.fetch_add(added.load(Relaxed), Relaxed);
+        }
     }
 
     #[inline]
@@ -295,6 +304,15 @@ impl LocalMobCapCalculator {
         }
     }
 
+    fn add_mobs(&self, chunk_pos: Vector2<i32>, world: &World, counts: &MobCounts) {
+        for &player in self.get_players_near(world, chunk_pos).iter() {
+            self.player_mob_counts
+                .entry(player)
+                .or_default()
+                .add_all(counts);
+        }
+    }
+
     pub fn remove_mob(
         &self,
         chunk_pos: Vector2<i32>,
@@ -426,6 +444,53 @@ impl fmt::Debug for SpawnState {
     }
 }
 
+/// How many entities a worker counts before it takes the next ones.
+const ENTITIES_COUNTED_TOGETHER: usize = 512;
+
+/// What some of a world's entities add to its [`SpawnState`].
+#[derive(Default)]
+struct MobCensus {
+    total: MobCounts,
+    local: FxHashMap<Vector2<i32>, MobCounts>,
+    charges: Vec<(BlockPos, f64)>,
+}
+
+impl MobCensus {
+    fn of(entities: &[Arc<dyn EntityBase>], world: &World) -> Self {
+        let mut census = Self::default();
+        for entity in entities {
+            let base_entity = entity.get_entity();
+            let entity_type = base_entity.entity_type;
+            if entity_type.category == &MobCategory::MISC {
+                continue;
+            }
+            let mob = entity.get_mob();
+            if let Some(mob) = mob
+                && (mob.get_mob_entity().persistence_required.load(Relaxed)
+                    || mob.requires_custom_persistence())
+            {
+                continue;
+            }
+            let entity_pos = base_entity.block_pos.load();
+            if let Some(cost) = world
+                .environment_attributes()
+                .get_natural_mob_spawn_cost(entity_type, &entity_pos)
+            {
+                census.charges.push((entity_pos, cost.charge));
+            }
+            if mob.is_some() || entity_type.mob {
+                census
+                    .local
+                    .entry(base_entity.chunk_pos.load())
+                    .or_default()
+                    .add(entity_type.category);
+            }
+            census.total.add(entity_type.category);
+        }
+        census
+    }
+}
+
 impl SpawnState {
     #[must_use]
     pub fn empty() -> Self {
@@ -500,40 +565,32 @@ impl SpawnState {
     }
 
     pub fn new(chunk_count: i32, entities: &EntityList, world: &World) -> Self {
-        let potential = PotentialCalculator::default();
-        let local_mob_cap = LocalMobCapCalculator::for_world(world);
-        let counter = MobCounts::default();
-        for entity in entities.load().iter() {
-            if let Some(mob) = entity.get_mob()
-                && (mob.get_mob_entity().persistence_required.load(Relaxed)
-                    || mob.requires_custom_persistence())
-            {
-                continue;
-            }
-            let base_entity = entity.get_entity();
-            let entity_type = base_entity.entity_type;
-            if entity_type.category == &MobCategory::MISC {
-                continue;
-            }
-            let chunk_pos = base_entity.chunk_pos.load();
-            let entity_pos = base_entity.block_pos.load();
-            if let Some(cost) = world
-                .environment_attributes()
-                .get_natural_mob_spawn_cost(entity_type, &entity_pos)
-            {
-                potential.add_charge(&entity_pos, cost.charge);
-            }
-            if entity.get_mob().is_some() || entity_type.mob {
-                local_mob_cap.add_mob(chunk_pos, world, entity_type.category);
-            }
-            counter.add(entity_type.category);
-        }
-        Self {
+        let state = Self {
             spawnable_chunk_count: chunk_count,
-            mob_category_counts: counter,
-            spawn_potential: potential,
-            local_mob_cap_calculator: local_mob_cap,
+            local_mob_cap_calculator: LocalMobCapCalculator::for_world(world),
+            ..Self::empty()
+        };
+        let tag = scope::Tag::current();
+        let parts: Vec<_> = entities
+            .load()
+            .par_chunks(ENTITIES_COUNTED_TOGETHER)
+            .map(|entities| {
+                let _scope = tag.enter();
+                MobCensus::of(entities, world)
+            })
+            .collect();
+        for part in parts {
+            for (pos, charge) in part.charges {
+                state.spawn_potential.add_charge(&pos, charge);
+            }
+            for (chunk_pos, counts) in part.local {
+                state
+                    .local_mob_cap_calculator
+                    .add_mobs(chunk_pos, world, &counts);
+            }
+            state.mob_category_counts.add_all(&part.total);
         }
+        state
     }
 
     #[inline]

@@ -1,9 +1,15 @@
 use puffkin_core::entity::EntityBase;
-use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, to_goal_ticks};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, to_goal_ticks, watched};
 use puffkin_core::entity::mob::Mob;
 use puffkin_util::math::vector3::Vector3;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
+
+const MIN_DISTANCE: f64 = 2.0;
+const MAX_DISTANCE: f64 = 4.0;
+/// Distance by which the target can come closer before the mob's turn.
+const TARGET_MOTION: f64 = 2.0;
+const HORIZONTAL_SPEED: f64 = 0.4;
 
 pub struct LeapAtTargetGoal {
     goal_control: Controls,
@@ -24,18 +30,26 @@ impl LeapAtTargetGoal {
 
 impl Goal for LeapAtTargetGoal {
     fn tick_reach(&self, mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
-        let mut links = Vec::new();
-        if let Some(target) = self.target.as_ref().and_then(Weak::upgrade) {
-            links.push(target.get_entity().entity_id);
-        }
-        if let Some(target) = mob.get_mob_entity().get_target() {
-            links.push(target.get_entity().entity_id);
-        }
+        let target = mob.get_mob_entity().get_target();
+        let in_range = target.is_some_and(|target| {
+            let distance_sq = target
+                .get_entity()
+                .pos
+                .load()
+                .squared_distance_to_vec(&mob.get_entity().pos.load());
+            distance_sq <= (MAX_DISTANCE + TARGET_MOTION) * (MAX_DISTANCE + TARGET_MOTION)
+        });
         Some(GoalReach {
-            links,
+            leap: if in_range {
+                HORIZONTAL_SPEED.max(f64::from(self.yd))
+            } else {
+                0.0
+            },
+            watched: watched(self.target.as_ref()),
             ..GoalReach::default()
         })
     }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         if mob.get_controlling_passenger().is_some() {
             return false;
@@ -61,7 +75,7 @@ impl Goal for LeapAtTargetGoal {
         let target_pos = target.get_entity().pos.load();
         let dist_sq = mob_pos.squared_distance_to_vec(&target_pos);
 
-        if !(4.0..=16.0).contains(&dist_sq) {
+        if !(MIN_DISTANCE * MIN_DISTANCE..=MAX_DISTANCE * MAX_DISTANCE).contains(&dist_sq) {
             return false;
         }
 
@@ -96,9 +110,9 @@ impl Goal for LeapAtTargetGoal {
         let delta = if dist_xz_sq > 1.0E-7 {
             let dist_xz = dist_xz_sq.sqrt();
             Vector3::new(
-                (dx / dist_xz) * 0.4 + movement.x * 0.2,
+                (dx / dist_xz) * HORIZONTAL_SPEED + movement.x * 0.2,
                 f64::from(self.yd),
-                (dz / dist_xz) * 0.4 + movement.z * 0.2,
+                (dz / dist_xz) * HORIZONTAL_SPEED + movement.z * 0.2,
             )
         } else {
             Vector3::new(dx, f64::from(self.yd), dz)

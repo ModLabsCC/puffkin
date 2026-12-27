@@ -1,10 +1,10 @@
 use super::{AccessorExt, run_blocking};
+use crate::LockIgnorePoison;
 use crate::events::from_wasm_hand;
 use crate::puffkin::plugin::world::HostLivingEntityWithStore;
-use crate::{LockIgnorePoison, RwLockIgnorePoison};
 use puffkin_data::data_component_impl::SwingAnimationImpl;
 
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
 use crate::puffkin::plugin::{
@@ -352,7 +352,10 @@ impl HostLivingEntity for PluginHostState {
         let entity = self.get(&this)?;
         let attribute = from_wit_attribute(attr);
         if let Some(living) = entity.get_living_entity() {
-            let map = living.attributes.read_ignore_poison();
+            let map = living
+                .attributes
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
             if let Some(inst) = map.get(&attribute.id) {
                 return Ok(inst
                     .modifiers
@@ -377,7 +380,10 @@ impl HostLivingEntity for PluginHostState {
         let attribute = from_wit_attribute(attr);
         if let Some(living) = entity.get_living_entity() {
             {
-                let mut map = living.attributes.write_ignore_poison();
+                let mut map = living
+                    .attributes
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner);
                 map.remove(&attribute.id);
             };
             puffkin_core::entity::attributes::send_attribute_updates_for_living(

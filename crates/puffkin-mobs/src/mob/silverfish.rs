@@ -78,6 +78,10 @@ impl SilverfishEntity {
 }
 
 impl Mob for SilverfishEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn get_ambient_sound(&self) -> Option<Sound> {
         Some(Sound::EntitySilverfishAmbient)
     }
