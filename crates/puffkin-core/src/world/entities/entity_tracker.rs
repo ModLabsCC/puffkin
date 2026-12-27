@@ -1,7 +1,7 @@
 use std::cell::OnceCell;
 use std::sync::atomic::{
-    AtomicBool, AtomicU32,
-    Ordering::{self, Relaxed},
+    AtomicBool, AtomicU32, AtomicU64,
+    Ordering::{self, Acquire, Relaxed, Release},
 };
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
@@ -1966,7 +1966,11 @@ impl TrackedEntity {
 }
 
 pub struct EntityTracker {
-    pub entity_map: DashMap<i32, Arc<TrackedEntity>>,
+    entity_map: DashMap<i32, Arc<TrackedEntity>>,
+    /// Counts the changes of `entity_map`.
+    version: AtomicU64,
+    /// What `entity_map` had at a version, so that a tick without changes doesn't walk it.
+    listed: Mutex<(u64, Arc<[Arc<TrackedEntity>]>)>,
 }
 
 impl Default for EntityTracker {
@@ -1980,6 +1984,8 @@ impl EntityTracker {
     pub fn new() -> Self {
         Self {
             entity_map: DashMap::new(),
+            version: AtomicU64::new(0),
+            listed: Mutex::default(),
         }
     }
 
@@ -2003,6 +2009,21 @@ impl EntityTracker {
             .filter(|entry| filter(entry.value()))
             .map(|entry| entry.value().clone())
             .collect()
+    }
+
+    fn all_tracked(&self) -> Arc<[Arc<TrackedEntity>]> {
+        let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        let version = self.version.load(Acquire);
+        if listed.0 != version {
+            *listed = (version, self.tracking_snapshot(|_| true).into());
+        }
+        listed.1.clone()
+    }
+
+    fn untrack(&self, entity_id: i32) -> Option<Arc<TrackedEntity>> {
+        let (_, tracked) = self.entity_map.remove(&entity_id)?;
+        self.version.fetch_add(1, Release);
+        Some(tracked)
     }
 
     #[must_use]
@@ -2041,6 +2062,7 @@ impl EntityTracker {
             track_deltas,
         ));
         self.entity_map.insert(entity_id, tracked.clone());
+        self.version.fetch_add(1, Release);
 
         let players = world.players.load();
         tracked.update_players(players.as_ref(), world);
@@ -2056,7 +2078,7 @@ impl EntityTracker {
 
     /// Vanilla `PlayerList.respawn` -> viewers drop the dead entity, then spawn it fresh.
     pub fn respawn_entity(&self, entity: &Arc<dyn EntityBase>, world: &World) {
-        if let Some((_, tracked)) = self.entity_map.remove(&entity.get_entity().entity_id) {
+        if let Some(tracked) = self.untrack(entity.get_entity().entity_id) {
             tracked.broadcast_removed(world);
         }
         self.add_entity(entity, world);
@@ -2101,7 +2123,7 @@ impl EntityTracker {
             }
         }
 
-        if let Some((_, tracked)) = self.entity_map.remove(&entity_id) {
+        if let Some(tracked) = self.untrack(entity_id) {
             tracked.broadcast_removed(world);
         }
     }
@@ -2145,7 +2167,7 @@ impl EntityTracker {
             })
             .collect();
 
-        let tracked_entities = self.tracking_snapshot(|_| true);
+        let tracked_entities = self.all_tracked();
 
         let tag = Tag::current();
         let mut entity_moved = vec![false; tracked_entities.len()];
