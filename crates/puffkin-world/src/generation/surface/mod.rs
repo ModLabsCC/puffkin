@@ -15,6 +15,7 @@ use terrain::SurfaceTerrainBuilder;
 
 use crate::{
     ProtoChunk,
+    biome::cached_chunk_resolver::UniformBiomes,
     generation::{positions::chunk_pos, section_coords},
 };
 
@@ -68,8 +69,27 @@ pub struct MaterialRuleContext<'a> {
     /// Building one is expensive and only depends on `random_deriver`, so they are
     /// reused for the lifetime of the context. Surface rules reference very few
     /// distinct noises, so a linear scan beats hashing here.
-    noise_threshold_samplers: Vec<(usize, DoublePerlinNoiseSampler)>,
+    noise_threshold_samplers: Vec<ThresholdNoise>,
+    pub(crate) uniform_biomes: Option<&'a UniformBiomes>,
+    /// See [`Self::limit_run`].
+    run_bottom: i32,
     pub vein_context: Option<&'a mut VeinContext<'a>>,
+}
+
+struct ThresholdNoise {
+    id: usize,
+    sampler: DoublePerlinNoiseSampler,
+    /// The last column that was sampled without a height, and its value.
+    column: Option<(i64, f32)>,
+}
+
+/// The highest block that can be part of a vein, from `from_y` down.
+#[derive(Clone, Copy)]
+struct NextVein {
+    x: i32,
+    z: i32,
+    from_y: i32,
+    y: i32,
 }
 
 pub struct VeinContext<'a> {
@@ -78,15 +98,31 @@ pub struct VeinContext<'a> {
     pub vein_ridged: Option<DensityBuffer>,
     pub router: ChunkVeinRouter<'a>,
     pub ore_random_deriver: &'a XoroshiroSplitter,
+    /// For copper and iron.
+    next_veins: [Option<NextVein>; 2],
 }
 
-impl VeinContext<'_> {
-    pub fn get_density(&mut self, is_iron: bool, x: i32, y: i32, z: i32) -> f32 {
-        let Some(index) = self.volume.index_of_block(x, y, z) else {
-            return -1.0;
-        };
-        let toggle = self.vein_toggle[index];
-        let input = if is_iron {
+impl<'a> VeinContext<'a> {
+    #[must_use]
+    pub const fn new(
+        volume: DensityVolume,
+        vein_toggle: DensityBuffer,
+        router: ChunkVeinRouter<'a>,
+        ore_random_deriver: &'a XoroshiroSplitter,
+    ) -> Self {
+        Self {
+            volume,
+            vein_toggle,
+            vein_ridged: None,
+            router,
+            ore_random_deriver,
+            next_veins: [None; 2],
+        }
+    }
+
+    /// Not negative where a vein can be.
+    fn vein_input(is_iron: bool, y: i32, toggle: f32) -> f32 {
+        if is_iron {
             if !(-60..-8).contains(&y) {
                 return -1.0;
             }
@@ -100,8 +136,41 @@ impl VeinContext<'_> {
             let closest_to_bound = (50 - y).min(y) as f32;
             let edge_roundoff = (closest_to_bound.clamp(0.0, 20.0) * 0.01) - 0.2;
             toggle - 0.4 + edge_roundoff
+        }
+    }
+
+    /// The highest y from `y` down to `min_y` that can be part of a vein, or the one below.
+    fn next_vein_y(&mut self, is_iron: bool, x: i32, y: i32, z: i32, min_y: i32) -> i32 {
+        let known = &mut self.next_veins[usize::from(is_iron)];
+        if let Some(next) = known
+            && next.x == x
+            && next.z == z
+            && (next.y..=next.from_y).contains(&y)
+        {
+            return next.y;
+        }
+        let next_y = (min_y..=y)
+            .rev()
+            .find(|&y| {
+                self.volume.index_of_block(x, y, z).is_some_and(|index| {
+                    Self::vein_input(is_iron, y, self.vein_toggle[index]) >= 0.0
+                })
+            })
+            .unwrap_or(min_y - 1);
+        *known = Some(NextVein {
+            x,
+            z,
+            from_y: y,
+            y: next_y,
+        });
+        next_y
+    }
+
+    pub fn get_density(&mut self, is_iron: bool, x: i32, y: i32, z: i32) -> f32 {
+        let Some(index) = self.volume.index_of_block(x, y, z) else {
+            return -1.0;
         };
-        if input < 0.0 {
+        if Self::vein_input(is_iron, y, self.vein_toggle[index]) < 0.0 {
             return -1.0;
         }
         let vein_ridged = self.vein_ridged.get_or_insert_with(|| {
@@ -172,6 +241,8 @@ impl<'a> MaterialRuleContext<'a> {
             sea_level,
             surface_gradient: (0, 0),
             noise_threshold_samplers: Vec::new(),
+            uniform_biomes: None,
+            run_bottom: i32::MIN,
             vein_context: None,
         }
     }
@@ -181,11 +252,26 @@ impl<'a> MaterialRuleContext<'a> {
         rule: &puffkin_data::material_rule::OreVeinMaterialRule,
     ) -> Option<&'static puffkin_data::BlockState> {
         let block_y = self.block_pos_y;
-        if block_y < rule.min_y || block_y >= rule.max_y {
+        if block_y < rule.min_y {
+            return None;
+        }
+        if block_y >= rule.max_y {
+            self.limit_run(rule.max_y);
             return None;
         }
 
         let vein_context = self.vein_context.as_deref_mut()?;
+        let next_vein_y = vein_context.next_vein_y(
+            rule.is_iron,
+            self.block_pos_x,
+            block_y,
+            self.block_pos_z,
+            rule.min_y,
+        );
+        self.run_bottom = self.run_bottom.max((next_vein_y + 1).min(block_y));
+        if next_vein_y < block_y {
+            return None;
+        }
         let density =
             vein_context.get_density(rule.is_iron, self.block_pos_x, block_y, self.block_pos_z);
         if density <= 0.0 {
@@ -212,6 +298,21 @@ impl<'a> MaterialRuleContext<'a> {
         } else {
             Some(rule.filler_block)
         }
+    }
+
+    /// Reports that a result for the current block only holds down to `y`, as long as the blocks
+    /// in between are one run of solid ones.
+    pub(crate) const fn limit_run(&mut self, y: i32) {
+        if y > self.run_bottom {
+            self.run_bottom = y;
+        }
+    }
+
+    /// The biome of the current block and how far down it stays the same, if the biome cells
+    /// around it agree.
+    fn uniform_biome(&self) -> Option<(u8, i32)> {
+        self.uniform_biomes?
+            .get(self.block_pos_x, self.block_pos_y, self.block_pos_z)
     }
 
     fn sample_run_depth(&self) -> i32 {
@@ -269,6 +370,8 @@ impl<'a> MaterialRuleContext<'a> {
         let biome = if let Some(surface_biomes) = self.surface_biomes {
             if let Some(single_id) = surface_biomes.single_biome() {
                 Biome::from_id(single_id).unwrap_or(&Biome::PLAINS)
+            } else if let Some((biome_id, _)) = self.uniform_biome() {
+                Biome::from_id(biome_id).unwrap_or(&Biome::PLAINS)
             } else {
                 let Some(biome_id) = chunk.get_terrain_gen_biome_id_from_neighborhood(
                     surface_biomes,
@@ -298,19 +401,40 @@ impl<'a> MaterialRuleContext<'a> {
     }
 }
 
+/// A result that stays the same for all blocks below in a run of solid ones.
+const WHOLE_RUN: i32 = i32::MIN;
+
+/// Down a run of solid blocks, the depth below its top grows with every block, the one above its
+/// bottom shrinks, and the height of the fluid stays. [`MaterialRuleContext::limit_run`] gets how
+/// far down the result holds under these conditions.
 pub fn test_condition(
     condition: &MaterialCondition,
     chunk: &mut ProtoChunk,
     context: &mut MaterialRuleContext,
     surface_height_estimate_sampler: &mut SurfaceHeightEstimateSampler,
 ) -> bool {
-    match condition {
+    let block_y = context.block_pos_y;
+    let (result, holds_down_to) = match condition {
         MaterialCondition::Biome(biome) => {
-            BiomeMaterialCondition::test(biome.biome_is, chunk, context)
+            let is_biome = BiomeMaterialCondition::test(biome.biome_is, chunk, context);
+            let is_single = context
+                .surface_biomes
+                .is_some_and(|biomes| biomes.single_biome().is_some());
+            let bottom = if is_single {
+                WHOLE_RUN
+            } else {
+                context.uniform_biome().map_or(block_y, |(_, y)| y)
+            };
+            (is_biome, bottom)
         }
-        MaterialCondition::NoiseThreshold(noise_threshold) => {
-            test_noise_threshold(noise_threshold, context)
-        }
+        MaterialCondition::NoiseThreshold(noise_threshold) => (
+            test_noise_threshold(noise_threshold, context),
+            if noise_threshold.is_3d {
+                block_y
+            } else {
+                WHOLE_RUN
+            },
+        ),
         MaterialCondition::VerticalGradient(vertical_gradient) => {
             test_vertical_gradient(vertical_gradient, context)
         }
@@ -324,19 +448,32 @@ pub fn test_condition(
                 context.block_pos_z as f64,
                 context.sea_level,
             );
-            temperature < 0.15f32
+            (temperature < 0.15f32, block_y)
         }
-        MaterialCondition::Steep => {
-            context.surface_gradient.0 <= -4 || context.surface_gradient.1 >= 4
-        }
-        MaterialCondition::Not(not) => {
-            test_not_material(not, chunk, context, surface_height_estimate_sampler)
-        }
-        MaterialCondition::Hole(_hole) => HoleMaterialCondition::test(context),
+        MaterialCondition::Steep => (
+            context.surface_gradient.0 <= -4 || context.surface_gradient.1 >= 4,
+            WHOLE_RUN,
+        ),
+        MaterialCondition::Not(not) => (
+            test_not_material(not, chunk, context, surface_height_estimate_sampler),
+            WHOLE_RUN,
+        ),
+        MaterialCondition::Hole(_hole) => (HoleMaterialCondition::test(context), WHOLE_RUN),
         MaterialCondition::AbovePreliminarySurface(_above) => {
             SurfaceMaterialCondition::test(context, surface_height_estimate_sampler)
         }
         MaterialCondition::StoneDepth(stone_depth) => test_stone_depth(stone_depth, context),
+    };
+    context.limit_run(holds_down_to);
+    result
+}
+
+/// Whether `y` reaches `min_y`, and how far down that holds.
+const fn at_or_above(y: i32, min_y: i32) -> (bool, i32) {
+    if y >= min_y {
+        (true, min_y)
+    } else {
+        (false, WHOLE_RUN)
     }
 }
 
@@ -348,18 +485,17 @@ impl HoleMaterialCondition {
     }
 }
 
-pub const fn test_above_y_material(
+const fn test_above_y_material(
     condition: &AboveYMaterialCondition,
     context: &MaterialRuleContext,
-) -> bool {
-    context.block_pos_y
-        + if condition.add_stone_depth {
-            context.stone_depth_above
-        } else {
-            0
-        }
-        >= condition.anchor.get_y(context.min_y as i16, context.height)
-            + context.run_depth * condition.surface_depth_multiplier
+) -> (bool, i32) {
+    let min_y = condition.anchor.get_y(context.min_y as i16, context.height)
+        + context.run_depth * condition.surface_depth_multiplier;
+    if condition.add_stone_depth {
+        let is_above = context.block_pos_y + context.stone_depth_above >= min_y;
+        return (is_above, WHOLE_RUN);
+    }
+    at_or_above(context.block_pos_y, min_y)
 }
 
 pub fn test_not_material(
@@ -379,11 +515,12 @@ pub fn test_not_material(
 pub struct SurfaceMaterialCondition;
 
 impl SurfaceMaterialCondition {
-    pub fn test(
+    fn test(
         context: &mut MaterialRuleContext,
         surface_height_estimate_sampler: &mut SurfaceHeightEstimateSampler,
-    ) -> bool {
-        context.block_pos_y >= estimate_surface_height(context, surface_height_estimate_sampler)
+    ) -> (bool, i32) {
+        let surface_y = estimate_surface_height(context, surface_height_estimate_sampler);
+        at_or_above(context.block_pos_y, surface_y)
     }
 }
 
@@ -455,7 +592,7 @@ pub fn test_noise_threshold(
     let cached = context
         .noise_threshold_samplers
         .iter()
-        .position(|(id, _)| *id == condition.noise.id);
+        .position(|noise| noise.id == condition.noise.id);
     let index = cached.unwrap_or_else(|| {
         let sampler = DoublePerlinNoiseBuilder::get_noise_sampler(
             context.random_deriver,
@@ -463,32 +600,35 @@ pub fn test_noise_threshold(
             context.world_seed,
             &condition.noise,
         );
-        context
-            .noise_threshold_samplers
-            .push((condition.noise.id, sampler));
+        context.noise_threshold_samplers.push(ThresholdNoise {
+            id: condition.noise.id,
+            sampler,
+            column: None,
+        });
         context.noise_threshold_samplers.len() - 1
     });
-    let y = if condition.is_3d {
-        context.block_pos_y as f64
+    let (x, z) = (context.block_pos_x as f64, context.block_pos_z as f64);
+    let column = context.unique_horizontal_pos_value;
+    let noise = &mut context.noise_threshold_samplers[index];
+    let value = f64::from(if condition.is_3d {
+        noise.sampler.sample(x, context.block_pos_y as f64, z)
     } else {
-        0.0
-    };
-    let value = f64::from(context.noise_threshold_samplers[index].1.sample(
-        context.block_pos_x as f64,
-        y,
-        context.block_pos_z as f64,
-    ));
+        match noise.column {
+            Some((known_column, value)) if known_column == column => value,
+            _ => {
+                let value = noise.sampler.sample(x, 0.0, z);
+                noise.column = Some((column, value));
+                value
+            }
+        }
+    });
     value >= condition.min_threshold && value <= condition.max_threshold
 }
 
-pub fn test_stone_depth(
+fn test_stone_depth(
     condition: &StoneDepthMaterialCondition,
     context: &mut MaterialRuleContext,
-) -> bool {
-    let stone_depth = match &condition.surface_type {
-        VerticalSurfaceType::Ceiling => context.stone_depth_below,
-        VerticalSurfaceType::Floor => context.stone_depth_above,
-    };
+) -> (bool, i32) {
     let depth = if condition.add_surface_depth {
         context.run_depth
     } else {
@@ -500,31 +640,52 @@ pub fn test_stone_depth(
         let sec = f64::from(context.get_secondary_depth());
         (f64::midpoint(sec, 1.0) * f64::from(condition.secondary_depth_range)) as i32
     };
-    stone_depth <= 1 + condition.offset + depth + depth_range
+    let max_depth = 1 + condition.offset + depth + depth_range;
+    let block_y = context.block_pos_y;
+    match &condition.surface_type {
+        VerticalSurfaceType::Ceiling => {
+            // How many blocks further down the ceiling is close enough.
+            let missing = context.stone_depth_below - max_depth;
+            if missing > 0 {
+                (false, block_y - missing + 1)
+            } else {
+                (true, WHOLE_RUN)
+            }
+        }
+        VerticalSurfaceType::Floor => {
+            let remaining = max_depth - context.stone_depth_above;
+            if remaining >= 0 {
+                (true, block_y - remaining)
+            } else {
+                (false, WHOLE_RUN)
+            }
+        }
+    }
 }
 
-pub const fn test_water_material(
+const fn test_water_material(
     condition: &WaterMaterialCondition,
     context: &MaterialRuleContext,
-) -> bool {
-    context.fluid_height == i32::MIN
-        || context.block_pos_y
-            + (if condition.add_stone_depth {
-                context.stone_depth_above
-            } else {
-                0
-            })
-            >= context.fluid_height
-                + condition.offset
-                + context.run_depth * condition.surface_depth_multiplier
+) -> (bool, i32) {
+    if context.fluid_height == i32::MIN {
+        return (true, WHOLE_RUN);
+    }
+    let min_y = context.fluid_height
+        + condition.offset
+        + context.run_depth * condition.surface_depth_multiplier;
+    if condition.add_stone_depth {
+        let is_above = context.block_pos_y + context.stone_depth_above >= min_y;
+        return (is_above, WHOLE_RUN);
+    }
+    at_or_above(context.block_pos_y, min_y)
 }
 
 // random_deriver: ThreadLocal<RefCell<LruCache<usize, RandomDeriver>>>,
 
-pub fn test_vertical_gradient(
+fn test_vertical_gradient(
     condition: &VerticalGradientMaterialCondition,
     context: &MaterialRuleContext,
-) -> bool {
+) -> (bool, i32) {
     let true_at = condition
         .true_at_and_below
         .get_y(context.min_y as i16, context.height);
@@ -534,10 +695,10 @@ pub fn test_vertical_gradient(
 
     let block_y = context.block_pos_y;
     if block_y <= true_at {
-        return true;
+        return (true, WHOLE_RUN);
     }
     if block_y >= false_at {
-        return false;
+        return (false, false_at);
     }
     let mapped = puffkin_util::math::map(
         f64::from(block_y),
@@ -546,7 +707,7 @@ pub fn test_vertical_gradient(
         1.0,
         0.0,
     );
-    if context.legacy_random_source {
+    let is_true = if context.legacy_random_source {
         use puffkin_util::random::{RandomImpl, hash_block_pos, legacy_rand::LegacyRand};
         let name_hash = match condition.random_lo {
             13544455532117611141 => 2042456806i32, // minecraft:bedrock_floor
@@ -568,5 +729,6 @@ pub fn test_vertical_gradient(
             .next_splitter();
         let mut random = splitter.split_pos(context.block_pos_x, block_y, context.block_pos_z);
         f64::from(random.next_f32()) < mapped
-    }
+    };
+    (is_true, block_y)
 }

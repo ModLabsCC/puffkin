@@ -20,6 +20,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::{RandomDeriverImpl, RandomGenerator, RandomImpl};
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -501,10 +502,10 @@ impl PoolElementKind {
             }),
             Self::Feature(_) => vec![JigsawBlock {
                 pos: offset,
-                name: String::new(),
-                target: "minecraft:empty".to_string(),
-                pool: "minecraft:empty".to_string(),
-                final_state: "minecraft:air".to_string(),
+                name: Cow::Borrowed(""),
+                target: Cow::Borrowed("minecraft:empty"),
+                pool: Cow::Borrowed("minecraft:empty"),
+                final_state: Cow::Borrowed("minecraft:air"),
                 joint: JigsawJointType::Rollable,
                 facing: puffkin_util::BlockDirection::Down,
                 up: puffkin_util::BlockDirection::South,
@@ -764,10 +765,10 @@ impl JigsawJointType {
 pub struct JigsawBlock {
     pub pos: BlockPos,
     /// Empty for features, which attach to every jigsaw.
-    pub name: String,
-    pub target: String,
-    pub pool: String,
-    pub final_state: String,
+    pub name: Cow<'static, str>,
+    pub target: Cow<'static, str>,
+    pub pool: Cow<'static, str>,
+    pub final_state: Cow<'static, str>,
     pub joint: JigsawJointType,
     pub facing: puffkin_util::BlockDirection,
     pub up: puffkin_util::BlockDirection,
@@ -789,7 +790,7 @@ impl JigsawBlock {
         }
 
         let nbt = block.nbt.as_ref()?;
-        let id = |key| nbt.get_string(key).unwrap_or("minecraft:empty").to_string();
+        let id = |key| Cow::Owned(nbt.get_string(key).unwrap_or("minecraft:empty").to_string());
 
         // Resolve facing and up from orientation property
         let orientation = palette
@@ -821,10 +822,11 @@ impl JigsawBlock {
             name: id("name"),
             target: id("target"),
             pool: id("pool"),
-            final_state: nbt
-                .get_string("final_state")
-                .unwrap_or_default()
-                .to_string(),
+            final_state: Cow::Owned(
+                nbt.get_string("final_state")
+                    .unwrap_or_default()
+                    .to_string(),
+            ),
             joint: JigsawJointType::from_str(nbt.get_string("joint").unwrap_or_default()),
             facing,
             up,
@@ -842,10 +844,10 @@ impl From<&puffkin_data::structure_metadata::StaticJigsawBlock> for JigsawBlock 
                 static_jigsaw.pos[1],
                 static_jigsaw.pos[2],
             )),
-            name: static_jigsaw.name.to_string(),
-            target: static_jigsaw.target.to_string(),
-            pool: static_jigsaw.pool.to_string(),
-            final_state: static_jigsaw.final_state.to_string(),
+            name: Cow::Borrowed(static_jigsaw.name),
+            target: Cow::Borrowed(static_jigsaw.target),
+            pool: Cow::Borrowed(static_jigsaw.pool),
+            final_state: Cow::Borrowed(static_jigsaw.final_state),
             joint: match static_jigsaw.joint {
                 puffkin_data::structure_metadata::StaticJigsawJointType::Aligned => {
                     JigsawJointType::Aligned

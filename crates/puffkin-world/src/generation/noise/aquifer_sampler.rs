@@ -146,6 +146,68 @@ macro_rules! from_grid_y {
     };
 }
 
+/// How many grid points can be the closest to a block.
+const NEARBY_POINTS: usize = 12;
+/// Bits below a squared distance that hold the rank of its point.
+const RANK_BITS: u32 = 4;
+
+/// The grid points around the blocks of one column that share a grid cell.
+#[derive(Clone)]
+struct ColumnPoints {
+    x: i32,
+    z: i32,
+    grid_y: i32,
+    /// Squared horizontal distances above the ranks. Of two equally distant points vanilla takes
+    /// the later one, so that one has the lower rank.
+    distances: [i32; NEARBY_POINTS],
+    heights: [i32; NEARBY_POINTS],
+    /// By rank.
+    indices: [usize; NEARBY_POINTS],
+}
+
+impl ColumnPoints {
+    /// Around no block of any world.
+    const NOWHERE: Self = Self {
+        x: 0,
+        z: 0,
+        grid_y: i32::MIN,
+        distances: [0; NEARBY_POINTS],
+        heights: [0; NEARBY_POINTS],
+        indices: [0; NEARBY_POINTS],
+    };
+
+    /// The distance of every point to the block at `y`, above its rank.
+    #[inline]
+    fn ranked_distances(&self, y: i32) -> [i32; NEARBY_POINTS] {
+        let mut distances = self.distances;
+        for (distance, height) in distances.iter_mut().zip(&self.heights) {
+            let dy = height - y;
+            *distance += (dy * dy) << RANK_BITS;
+        }
+        distances
+    }
+
+    #[inline]
+    const fn index(&self, ranked_distance: i32) -> usize {
+        self.indices[(ranked_distance & ((1 << RANK_BITS) - 1)) as usize]
+    }
+}
+
+/// The `N` lowest values in ascending order.
+#[inline]
+fn lowest<const N: usize>(values: &[i32; NEARBY_POINTS]) -> [i32; N] {
+    let mut lowest = [i32::MAX; N];
+    for &value in values {
+        let mut value = value;
+        for slot in &mut lowest {
+            let lower = value.min(*slot);
+            value = value.max(*slot);
+            *slot = lower;
+        }
+    }
+    lowest
+}
+
 #[derive(Clone)]
 pub struct WorldAquiferSampler {
     fluid_level_sampler: StandardChunkFluidLevelSampler,
@@ -161,6 +223,7 @@ pub struct WorldAquiferSampler {
     surface_level_sample_max_x: i32,
     surface_level_sample_max_z: i32,
     skip_sampling_above_y: Option<i32>,
+    column: Box<ColumnPoints>,
 }
 
 impl WorldAquiferSampler {
@@ -246,6 +309,7 @@ impl WorldAquiferSampler {
             surface_level_sample_max_x,
             surface_level_sample_max_z,
             skip_sampling_above_y: None,
+            column: Box::new(ColumnPoints::NOWHERE),
         }
     }
 
@@ -292,36 +356,52 @@ impl WorldAquiferSampler {
         (index < self.packed_positions.len()).then_some(index)
     }
 
-    fn random_positions_for_pos(&self, x: i32, y: i32, z: i32) -> Option<[i64; 12]> {
+    /// Finds the points around a block for `column`. `false` if the grid ends there.
+    fn move_to(&mut self, x: i32, y: i32, z: i32) -> bool {
+        let grid_y = local_y!(y + 1);
+        if self.column.grid_y == grid_y && self.column.x == x && self.column.z == z {
+            return true;
+        }
         let sy = self.size_y;
-        let syz = self.size_y * self.size_z;
-
-        let i00 = self.checked_packed_position_index(x, y - 1, z)?;
+        let Some(i00) =
+            self.checked_packed_position_index(local_xz!(x - 5), grid_y - 1, local_xz!(z - 5))
+        else {
+            return false;
+        };
         let i01 = i00 + sy;
-        let i10 = i00 + syz;
+        let i10 = i00 + sy * self.size_z;
         let i11 = i10 + sy;
 
         if i11 + 2 >= self.packed_positions.len() {
-            return None;
+            return false;
         }
 
-        let p = &self.packed_positions;
-
-        // Vanilla's order backwards: of two equally distant ones it takes the later one.
-        Some([
-            p[i11 + 2],
-            p[i10 + 2],
-            p[i11 + 1],
-            p[i10 + 1],
-            p[i11],
-            p[i10],
-            p[i01 + 2],
-            p[i00 + 2],
-            p[i01 + 1],
-            p[i00 + 1],
-            p[i01],
-            p[i00],
-        ])
+        // Vanilla's order backwards.
+        let indices = [
+            i11 + 2,
+            i10 + 2,
+            i11 + 1,
+            i10 + 1,
+            i11,
+            i10,
+            i01 + 2,
+            i00 + 2,
+            i01 + 1,
+            i00 + 1,
+            i01,
+            i00,
+        ];
+        let column = &mut *self.column;
+        (column.x, column.z, column.grid_y) = (x, z, grid_y);
+        for (rank, &index) in indices.iter().enumerate() {
+            let point = self.packed_positions[index];
+            let dx = block_pos::unpack_x(point) - x;
+            let dz = block_pos::unpack_z(point) - z;
+            column.distances[rank] = ((dx * dx + dz * dz) << RANK_BITS) | rank as i32;
+            column.heights[rank] = block_pos::unpack_y(point);
+        }
+        column.indices = indices;
+        true
     }
 
     #[inline]
@@ -374,36 +454,23 @@ impl WorldAquiferSampler {
 
     fn get_water_level(
         &mut self,
-        packed_pos: i64,
+        index: usize,
         router: &mut ChunkNoiseRouter,
         height_estimator: &mut SurfaceHeightEstimateSampler,
     ) -> FluidLevel {
-        let x = block_pos::unpack_x(packed_pos);
-        let y = block_pos::unpack_y(packed_pos);
-        let z = block_pos::unpack_z(packed_pos);
-
-        let local_x = local_xz!(x);
-        let local_y = local_y!(y);
-        let local_z = local_xz!(z);
-
-        let Some(index) = self.checked_packed_position_index(local_x, local_y, local_z) else {
-            return Self::get_fluid_level(
-                &self.fluid_level_sampler,
-                x,
-                y,
-                z,
-                router,
-                height_estimator,
-            );
-        };
-
-        if let Some(ref level) = self.levels[index] {
+        if let Some(level) = &self.levels[index] {
             return level.clone();
         }
 
-        let sampled =
-            Self::get_fluid_level(&self.fluid_level_sampler, x, y, z, router, height_estimator);
-
+        let point = self.packed_positions[index];
+        let sampled = Self::get_fluid_level(
+            &self.fluid_level_sampler,
+            block_pos::unpack_x(point),
+            block_pos::unpack_y(point),
+            block_pos::unpack_z(point),
+            router,
+            height_estimator,
+        );
         self.levels[index] = Some(sampled.clone());
         sampled
     }
@@ -572,66 +639,36 @@ impl WorldAquiferSampler {
         let sample_z = pos.z;
 
         let skip_sampling_above_y = self.skip_sampling_above_y(height_estimator);
-        let fluid_level = self
+        let default_block = self
             .fluid_level_sampler
-            .get_fluid_level(sample_x, sample_y, sample_z);
+            .get_fluid_level(sample_x, sample_y, sample_z)
+            .get_block(sample_y);
 
         if sample_y > skip_sampling_above_y {
-            return (Some(fluid_level.get_block(sample_y).default_state), false);
+            return (Some(default_block.default_state), false);
         }
 
-        if fluid_level.get_block(sample_y) == &LAVA_BLOCK {
+        if default_block == &LAVA_BLOCK {
             return (Some(LAVA_BLOCK.default_state), false);
         }
 
-        let scaled_x = local_xz!(sample_x - 5);
-        let scaled_y = local_y!(sample_y + 1);
-        let scaled_z = local_xz!(sample_z - 5);
-
-        let Some(random_positions) = self.random_positions_for_pos(scaled_x, scaled_y, scaled_z)
-        else {
-            return (Some(fluid_level.get_block(sample_y).default_state), false);
-        };
-
-        let mut nearest = [(0i64, i32::MAX); 4];
-
-        macro_rules! process {
-            ($packed:expr) => {{
-                let packed = $packed;
-                let dx = block_pos::unpack_x(packed) - sample_x;
-                let dy = block_pos::unpack_y(packed) - sample_y;
-                let dz = block_pos::unpack_z(packed) - sample_z;
-                let h = dx * dx + dy * dy + dz * dz;
-
-                if nearest[3].1 > h {
-                    nearest[3] = (packed, h);
-                    if nearest[2].1 > h {
-                        nearest[3] = nearest[2];
-                        nearest[2] = (packed, h);
-                    }
-                    if nearest[1].1 > h {
-                        nearest[2] = nearest[1];
-                        nearest[1] = (packed, h);
-                    }
-                    if nearest[0].1 > h {
-                        nearest[1] = nearest[0];
-                        nearest[0] = (packed, h);
-                    }
-                }
-            }};
+        if !self.move_to(sample_x, sample_y, sample_z) {
+            return (Some(default_block.default_state), false);
         }
+        let distances = self.column.ranked_distances(sample_y);
+        let [closest, second] = lowest(&distances);
+        let similarity =
+            |first: i32, second: i32| Self::max_distance(first >> RANK_BITS, second >> RANK_BITS);
 
-        for packed in random_positions {
-            process!(packed);
-        }
-
-        let fluid_level2 = self.get_water_level(nearest[0].0, router, height_estimator);
+        let fluid_level2 =
+            self.get_water_level(self.column.index(closest), router, height_estimator);
         let block_state = fluid_level2.get_block(sample_y);
-        let sim12 = Self::max_distance(nearest[0].1, nearest[1].1);
+        let sim12 = similarity(closest, second);
 
         if sim12 <= 0.0 {
             let should_schedule = if sim12 >= Self::FLOWING_UPDATE_SIMILARITY {
-                let fluid_level3 = self.get_water_level(nearest[1].0, router, height_estimator);
+                let fluid_level3 =
+                    self.get_water_level(self.column.index(second), router, height_estimator);
                 fluid_level2.block != fluid_level3.block || fluid_level2.max_y != fluid_level3.max_y
             } else {
                 false
@@ -650,7 +687,8 @@ impl WorldAquiferSampler {
         }
 
         let mut barrier_sample = None;
-        let fluid_level3 = self.get_water_level(nearest[1].0, router, height_estimator);
+        let fluid_level3 =
+            self.get_water_level(self.column.index(second), router, height_estimator);
         let barrier12 = sim12
             * Self::calculate_density(
                 &mut barrier_sample,
@@ -664,8 +702,9 @@ impl WorldAquiferSampler {
             return (None, false);
         }
 
-        let fluid_level4 = self.get_water_level(nearest[2].0, router, height_estimator);
-        let sim13 = Self::max_distance(nearest[0].1, nearest[2].1);
+        let [.., third, fourth] = lowest::<4>(&distances);
+        let fluid_level4 = self.get_water_level(self.column.index(third), router, height_estimator);
+        let sim13 = similarity(closest, third);
         if sim13 > 0.0 {
             let barrier13 = sim12
                 * sim13
@@ -681,7 +720,7 @@ impl WorldAquiferSampler {
             }
         }
 
-        let sim23 = Self::max_distance(nearest[1].1, nearest[2].1);
+        let sim23 = similarity(second, third);
         if sim23 > 0.0 {
             let barrier23 = sim12
                 * sim23
@@ -709,9 +748,10 @@ impl WorldAquiferSampler {
         let should_schedule = if may_flow12 || may_flow23 || may_flow13 {
             true
         } else {
-            let fluid_level5 = self.get_water_level(nearest[3].0, router, height_estimator);
+            let fluid_level5 =
+                self.get_water_level(self.column.index(fourth), router, height_estimator);
             sim13 >= Self::FLOWING_UPDATE_SIMILARITY
-                && Self::max_distance(nearest[0].1, nearest[3].1) >= Self::FLOWING_UPDATE_SIMILARITY
+                && similarity(closest, fourth) >= Self::FLOWING_UPDATE_SIMILARITY
                 && (fluid_level2.block != fluid_level5.block
                     || fluid_level2.max_y != fluid_level5.max_y)
         };

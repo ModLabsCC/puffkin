@@ -73,7 +73,20 @@ impl ChunkMaterialRules {
         }
     }
 
+    /// Also returns down to which y the result holds, as long as the blocks in between are one
+    /// run of solid ones.
     pub fn try_apply(
+        &self,
+        chunk: &mut ProtoChunk,
+        context: &mut MaterialRuleContext,
+        surface_height_estimate_sampler: &mut SurfaceHeightEstimateSampler,
+    ) -> (Option<&'static BlockState>, i32) {
+        context.run_bottom = i32::MIN;
+        let state = self.find_state(chunk, context, surface_height_estimate_sampler);
+        (state, context.run_bottom)
+    }
+
+    fn find_state(
         &self,
         chunk: &mut ProtoChunk,
         context: &mut MaterialRuleContext,
@@ -128,6 +141,8 @@ pub struct BadLandsMaterialRule;
 
 impl BadLandsMaterialRule {
     pub fn try_apply(context: &mut MaterialRuleContext) -> &'static BlockState {
+        // The bands change with every block.
+        context.limit_run(context.block_pos_y);
         context.terrain_builder.get_terracotta_block(
             context.block_pos_x,
             context.block_pos_y,

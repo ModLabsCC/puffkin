@@ -1,9 +1,22 @@
 use super::*;
+use crate::chunk::io::Dirtiable;
 use crate::chunk_system::dag::Node;
 use crate::chunk_system::dag::NodeKey;
+use crate::generation::proto_chunk::GenerationCache;
+use crate::level::Level;
+use crate::world::{BlockAccessor, WorldPortalExt};
+use puffkin_config::world::LevelConfig;
+use puffkin_data::chunk::Biome;
+use puffkin_data::dimension::Dimension;
+use puffkin_data::{Block, BlockState};
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::math::position::BlockPos;
 use slotmap::Key;
 use std::collections::BinaryHeap;
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::Duration;
 
 #[test]
 fn ensure_dependency_chain_builds_multistage_chain() {
@@ -485,7 +498,7 @@ fn center_chunk_pyramid_prioritized_ahead_of_outer_rings() {
     let pyramid_edge_empty = GenerationSchedule::calc_priority(
         &last_level,
         &high_priority,
-        ChunkPos::new(5, 5),
+        ChunkPos::new(4, 4),
         StagedChunkEnum::Empty,
     );
     let ring1_full = GenerationSchedule::calc_priority(
@@ -514,4 +527,76 @@ fn center_chunk_pyramid_prioritized_ahead_of_outer_rings() {
         ring1_full < outer_ring_empty,
         "Inner ring Full chunks must not be preempted by outer-ring Empty tasks"
     );
+}
+
+/// Keeps the animals of new chunks waiting.
+#[derive(Default)]
+struct WaitingAnimals {
+    started: AtomicBool,
+    may_finish: AtomicBool,
+}
+
+impl WorldPortalExt for WaitingAnimals {
+    fn can_place_at(&self, _: &Block, _: &BlockState, _: &dyn BlockAccessor, _: &BlockPos) -> bool {
+        true
+    }
+
+    fn spawn_mobs_for_chunk_generation(
+        &self,
+        _: &dyn GenerationCache,
+        _: &'static Biome,
+        chunk_x: i32,
+        _: i32,
+    ) -> Vec<NbtCompound> {
+        if chunk_x != 0 {
+            self.started.store(true, Relaxed);
+            while !self.may_finish.load(Relaxed) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        Vec::new()
+    }
+}
+
+#[tokio::test]
+async fn complete_chunks_are_saved_while_a_neighbor_gets_its_animals() {
+    async fn wait_for(what: &str, condition: impl Fn() -> bool) {
+        let waiting = async {
+            while !condition() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let result = tokio::time::timeout(Duration::from_secs(20), waiting).await;
+        assert!(result.is_ok(), "{what}");
+    }
+
+    let folder = tempfile::TempDir::new().unwrap();
+    let level = Level::from_root_folder(
+        &LevelConfig::default(),
+        folder.path().to_path_buf(),
+        0,
+        Dimension::THE_END,
+    )
+    .unwrap();
+    let animals = Arc::new(WaitingAnimals::default());
+    level.world_portal.store(Arc::new(Some(animals.clone())));
+    let request = |x| {
+        let mut loading = level.chunk_loading.lock().unwrap();
+        loading.add_ticket(ChunkPos::new(x, 0), ChunkLoading::FULL_CHUNK_LEVEL);
+        loading.send_change();
+    };
+    let complete = ChunkPos::new(0, 0);
+    request(0);
+    wait_for("chunk is complete", || level.is_chunk_loaded(&complete)).await;
+    request(1);
+    wait_for("animals are placed", || animals.started.load(Relaxed)).await;
+
+    level.read_chunk_sync(&complete, |chunk| chunk.mark_dirty(true));
+    level.should_save.store(true, Relaxed);
+    level.level_channel.notify();
+    let is_saved = || level.read_chunk_sync(&complete, |chunk| !chunk.is_dirty()) == Some(true);
+    wait_for("chunk is saved", is_saved).await;
+
+    animals.may_finish.store(true, Relaxed);
+    level.shutdown().await;
 }

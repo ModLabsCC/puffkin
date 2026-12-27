@@ -4,7 +4,7 @@ use crate::chunk::ChunkHeightmapType;
 use crate::generation::biome_coords;
 use crate::generation::generator;
 use crate::generation::height_limit::HeightLimitView;
-use crate::generation::proto_chunk::GenerationCache;
+use crate::generation::proto_chunk::{GenerationCache, entity_position};
 use crate::world::{BlockAccessor, WorldPortalExt};
 use puffkin_config::lighting::LightingEngineConfig;
 use puffkin_data::biome::Biome;
@@ -215,6 +215,45 @@ impl BlockAccessor for Cache {
     }
 }
 
+impl Cache {
+    #[cold]
+    #[inline(never)]
+    fn report_illegal_read(&self, pos: &Vector3<i32>) {
+        debug!(
+            "illegal get_block_state {pos:?} cache pos ({}, {}) size {}",
+            self.x, self.z, self.size
+        );
+    }
+
+    fn biome_in_cell(&self, biome_pos: Vector3<i32>) -> &'static Biome {
+        let dx = (biome_pos.x >> 2) - self.x;
+        let dz = (biome_pos.z >> 2) - self.z;
+        let (dx, dz) = if dx < 0 || dz < 0 || dx >= self.size || dz >= self.size {
+            // Position is outside the cache — fall back to the centre chunk's biome
+            let mid = self.size / 2;
+            (mid, mid)
+        } else {
+            (dx, dz)
+        };
+        match &self.chunks[(dx * self.size + dz) as usize] {
+            Chunk::Level(data) => {
+                // Could this happen?
+                Biome::from_id(
+                    data.section
+                        .get_rough_biome_absolute_y(
+                            (biome_coords::to_block(biome_pos.x) & 15) as usize,
+                            biome_coords::to_block(biome_pos.y),
+                            (biome_coords::to_block(biome_pos.z) & 15) as usize,
+                        )
+                        .unwrap_or(0),
+                )
+                .unwrap_or(&Biome::PLAINS)
+            }
+            Chunk::Proto(data) => data.get_biome(biome_pos.x, biome_pos.y, biome_pos.z),
+        }
+    }
+}
+
 impl GenerationCache for Cache {
     fn get_chunk_mut(&mut self, chunk_x: i32, chunk_z: i32) -> Option<&mut ProtoChunk> {
         let dx = chunk_x - self.x;
@@ -272,17 +311,14 @@ impl GenerationCache for Cache {
         Fluid::fluid_state_of(GenerationCache::get_block_state(self, pos))
     }
 
+    #[inline]
     fn get_block_state(&self, pos: &Vector3<i32>) -> BlockStateId {
         let dx = (pos.x >> 4) - self.x;
         let dz = (pos.z >> 4) - self.z;
         // debug_assert!(dx < self.size && dz < self.size);
         // debug_assert!(dx >= 0 && dz >= 0);
         if !(dx < self.size && dz < self.size && dx >= 0 && dz >= 0) {
-            // breakpoint here
-            debug!(
-                "illegal get_block_state {pos:?} cache pos ({}, {}) size {}",
-                self.x, self.z, self.size
-            );
+            self.report_illegal_read(pos);
             return BlockStateId::AIR;
         }
         match &self.chunks[(dx * self.size + dz) as usize] {
@@ -340,6 +376,21 @@ impl GenerationCache for Cache {
             Chunk::Proto(data) => {
                 data.add_block_entity(nbt);
             }
+        }
+    }
+
+    fn add_entity(&mut self, entity: NbtCompound) {
+        let Some(pos) = entity_position(&entity) else {
+            return;
+        };
+        let (dx, dz) = ((pos.0.x >> 4) - self.x, (pos.0.z >> 4) - self.z);
+        if dx < 0 || dz < 0 || dx >= self.size || dz >= self.size {
+            return;
+        }
+        match &mut self.chunks[(dx * self.size + dz) as usize] {
+            Chunk::Proto(chunk) => chunk.entities.push(entity),
+            // Complete chunks take entities from the world, which gets those of the center.
+            Chunk::Level(_) => self.get_center_chunk_mut().entities.push(entity),
         }
     }
 
@@ -462,32 +513,8 @@ impl GenerationCache for Cache {
         crate::lighting::engine::cache_block_light(self, pos)
     }
     fn get_biome_for_terrain_gen(&self, x: i32, y: i32, z: i32) -> &'static Biome {
-        let biome_pos = self.get_center_chunk().get_terrain_gen_biome_pos(x, y, z);
-        let dx = (biome_pos.x >> 2) - self.x;
-        let dz = (biome_pos.z >> 2) - self.z;
-        let (dx, dz) = if dx < 0 || dz < 0 || dx >= self.size || dz >= self.size {
-            // Position is outside the cache — fall back to the centre chunk's biome
-            let mid = self.size / 2;
-            (mid, mid)
-        } else {
-            (dx, dz)
-        };
-        match &self.chunks[(dx * self.size + dz) as usize] {
-            Chunk::Level(data) => {
-                // Could this happen?
-                Biome::from_id(
-                    data.section
-                        .get_rough_biome_absolute_y(
-                            (biome_coords::to_block(biome_pos.x) & 15) as usize,
-                            biome_coords::to_block(biome_pos.y),
-                            (biome_coords::to_block(biome_pos.z) & 15) as usize,
-                        )
-                        .unwrap_or(0),
-                )
-                .unwrap_or(&Biome::PLAINS)
-            }
-            Chunk::Proto(data) => data.get_biome(biome_pos.x, biome_pos.y, biome_pos.z),
-        }
+        self.get_center_chunk()
+            .blend_biome(x, y, z, |biome_pos| self.biome_in_cell(biome_pos))
     }
 
     fn get_blending_data(
@@ -853,9 +880,15 @@ impl Cache {
 
 #[cfg(test)]
 mod tests {
-    use super::{Chunk, SurfaceBiomeNeighborhood};
+    use super::{Cache, Chunk, SurfaceBiomeNeighborhood};
+    use crate::ProtoChunk;
     use crate::chunk::ChunkData;
+    use crate::generation::get_world_gen;
+    use crate::generation::proto_chunk::GenerationCache;
     use puffkin_data::biome::Biome;
+    use puffkin_data::dimension::Dimension;
+    use puffkin_nbt::compound::NbtCompound;
+    use puffkin_util::world_seed::Seed;
 
     #[test]
     fn surface_biome_snapshot_copies_level_chunk_palettes() {
@@ -869,5 +902,27 @@ mod tests {
             Some(Biome::DESERT.id)
         );
         assert_eq!(neighborhood.get_biome_id(13 * 4, -16, -4 * 4), None);
+    }
+
+    #[test]
+    fn entities_of_complete_neighbors_stay_with_the_center() {
+        let generator = get_world_gen(Seed(0), Dimension::OVERWORLD);
+        let mut cache = Cache::new(-1, -1, 3);
+        for x in -1..=1 {
+            for z in -1..=1 {
+                cache.chunks.push(if (x, z) == (1, 0) {
+                    Chunk::Level(ChunkData::empty_sync(x, z))
+                } else {
+                    Chunk::Proto(Box::new(ProtoChunk::new(x, z, &generator)))
+                });
+            }
+        }
+        for x in [-8.5, 8.5, 24.5, 40.5] {
+            let mut entity = NbtCompound::new();
+            entity.put_list("Pos", vec![x.into(), 64.0.into(), 8.5.into()]);
+            cache.add_entity(entity);
+        }
+        let entities = [1, 4].map(|index| cache.chunks[index].get_proto_chunk_mut().entities.len());
+        assert_eq!(entities, [1, 2]);
     }
 }

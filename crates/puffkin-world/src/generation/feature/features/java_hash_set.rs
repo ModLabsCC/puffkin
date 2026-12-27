@@ -96,7 +96,9 @@ impl JavaBlockPosHashSet {
 
     #[must_use]
     pub fn into_vec(self) -> Vec<BlockPos> {
-        self.iter().copied().collect()
+        let mut positions = Vec::with_capacity(self.len);
+        positions.extend(self.iter());
+        positions
     }
 
     fn resize(&mut self) {
@@ -173,33 +175,32 @@ impl Bucket {
 
     /// Takes the entries whose hash has the given bit out of this bucket.
     fn split_off(&mut self, bit: usize) -> Self {
-        let (upper, lower): (Vec<_>, Vec<_>) = std::mem::take(&mut self.entries)
-            .into_iter()
-            .partition(|(hash, _)| *hash as usize & bit != 0);
-        let tree = self.tree.take();
-        let was_tree = tree.is_some();
-        // A tree that stays in one piece is kept as it is.
-        let (lower_tree, upper_tree) = if upper.is_empty() {
-            (tree, None)
-        } else if lower.is_empty() {
-            (None, tree)
-        } else {
-            (None, None)
-        };
-
-        let build = |entries: Vec<Entry>, tree: Option<Box<HashTree>>| {
-            let stays_tree = was_tree && entries.len() > JavaBlockPosHashSet::UNTREEIFY_THRESHOLD;
-            let mut bucket = Self {
-                entries,
-                tree: tree.filter(|_| stays_tree),
-            };
-            if stays_tree && bucket.tree.is_none() {
+        let is_upper = |(hash, _): &Entry| *hash as usize & bit != 0;
+        let upper_len = self.entries.iter().filter(|entry| is_upper(entry)).count();
+        let mut upper = Self::default();
+        let was_tree = self.tree.is_some();
+        if upper_len == self.entries.len() {
+            std::mem::swap(self, &mut upper);
+        } else if upper_len > 0 {
+            self.tree = None;
+            upper.entries.reserve_exact(upper_len);
+            self.entries.retain(|entry| {
+                let is_upper = is_upper(entry);
+                if is_upper {
+                    upper.entries.push(*entry);
+                }
+                !is_upper
+            });
+        }
+        for bucket in [&mut *self, &mut upper] {
+            if bucket.entries.len() <= JavaBlockPosHashSet::UNTREEIFY_THRESHOLD {
+                bucket.tree = None;
+            } else if was_tree && bucket.tree.is_none() {
+                // A tree that stayed in one piece is kept as it is.
                 bucket.treeify();
             }
-            bucket
-        };
-        *self = build(lower, lower_tree);
-        build(upper, upper_tree)
+        }
+        upper
     }
 }
 

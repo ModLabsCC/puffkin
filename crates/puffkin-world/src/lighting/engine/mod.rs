@@ -242,12 +242,47 @@ struct CacheBounds {
     size: i32,
 }
 
+/// The directions a queued cell still has to spread in, one bit each.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Directions(u8);
+
+impl Directions {
+    const NONE: Self = Self(0);
+    const ALL: Self = Self(0b11_1111);
+
+    #[inline]
+    const fn with(self, dir: BlockDirection) -> Self {
+        Self(self.0 | 1 << dir as u8)
+    }
+
+    #[inline]
+    const fn without(self, dir: BlockDirection) -> Self {
+        Self(self.0 & !(1 << dir as u8))
+    }
+
+    #[inline]
+    const fn contains(self, dir: BlockDirection) -> bool {
+        self.0 & (1 << dir as u8) != 0
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct PropagationEntry {
     pos: BlockPos,
     /// Queued level. Do not re-read at pop: pusher already stored it.
     level: u8,
-    skip_direction: Option<BlockDirection>,
+    directions: Directions,
+}
+
+/// The chunk a pass lights.
+const fn center_index(cache: &Cache) -> usize {
+    ((cache.size / 2) * cache.size + cache.size / 2) as usize
+}
+
+/// Whether a neighbour's own pass is still to come. It lights the whole chunk and takes in what
+/// the lit chunks around it hold at the border, so light stays out of the chunk until then.
+fn awaits_light(chunk: &Chunk) -> bool {
+    matches!(chunk, Chunk::Proto(_)) && !chunk.is_lit()
 }
 
 pub struct LightPropagator<P: LightProvider> {
@@ -328,6 +363,7 @@ impl<P: LightProvider> LightPropagator<P> {
         let cache_size = cache.size;
         let min_y = cache.bottom_y() as i32;
         let max_y = min_y + cache.height() as i32;
+        let center_idx = center_index(cache);
         let bounds = CacheBounds {
             min_y,
             max_y,
@@ -382,15 +418,19 @@ impl<P: LightProvider> LightPropagator<P> {
             };
 
             for dir in BlockDirection::all() {
-                if let Some(skip_dir) = entry.skip_direction
-                    && dir == skip_dir
-                {
+                if !entry.directions.contains(dir) {
                     continue;
                 }
 
                 let Some(neighbor) = source.step(dir, bounds) else {
                     continue;
                 };
+                if neighbor.chunk_idx != chunk_idx
+                    && neighbor.chunk_idx != center_idx
+                    && awaits_light(&cache.chunks[neighbor.chunk_idx])
+                {
+                    continue;
+                }
 
                 let cell = LightCell {
                     y: neighbor.y,
@@ -413,7 +453,7 @@ impl<P: LightProvider> LightPropagator<P> {
                     self.queue.push_back(PropagationEntry {
                         pos: BlockPos(Vector3::new(neighbor.x, neighbor.y, neighbor.z)),
                         level: new_level,
-                        skip_direction: Some(dir.opposite()),
+                        directions: Directions::ALL.without(dir.opposite()),
                     });
                 }
             }

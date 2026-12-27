@@ -155,6 +155,7 @@ impl PerlinNoise {
     }
 
     #[expect(clippy::too_many_arguments)]
+    #[inline]
     fn sample_and_lerp(
         &self,
         x: i32,

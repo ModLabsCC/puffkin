@@ -5,6 +5,7 @@ use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 
 use super::{MaterialRuleContext, VeinContext, estimate_surface_height, rule::ChunkMaterialRules};
 use crate::{
+    biome::cached_chunk_resolver::CachedChunkBiomeResolver,
     chunk::CHUNK_AREA,
     chunk_system::generation_cache::SurfaceBiomeNeighborhood,
     generation::{
@@ -57,6 +58,7 @@ impl ProtoChunk {
         &mut self,
         generator: &VanillaGenerator,
         surface_biomes: Option<&SurfaceBiomeNeighborhood>,
+        resolver: Option<&CachedChunkBiomeResolver>,
         surface_height_estimate_sampler: &mut SurfaceHeightEstimateSampler,
         pass: TerrainPass,
     ) {
@@ -99,6 +101,8 @@ impl ProtoChunk {
             settings.sea_level,
         );
         context.surface_biomes = surface_biomes;
+        let uniform_biomes = resolver.map(CachedChunkBiomeResolver::uniform_biomes);
+        context.uniform_biomes = uniform_biomes.as_ref();
         let mut vein_context = settings.ore_veins_enabled.then(|| {
             let chunk_min_y = i32::from(min_y);
             let chunk_max_y = chunk_min_y + i32::from(self.height());
@@ -110,13 +114,12 @@ impl ProtoChunk {
             let mut router = ChunkVeinRouter::generate(&generator.base_router.vein);
             let mut vein_toggle = DensityBuffer::acquire(&volume);
             router.vein_toggle_volume(&mut vein_toggle, &volume);
-            VeinContext {
+            VeinContext::new(
                 volume,
                 vein_toggle,
-                vein_ridged: None,
                 router,
-                ore_random_deriver: &random_config.ore_random_deriver,
-            }
+                &random_config.ore_random_deriver,
+            )
         });
         context.vein_context = vein_context.as_mut();
         let may_contain = |biome: &Biome| {
@@ -151,52 +154,82 @@ impl ProtoChunk {
                 }
 
                 let mut solid_above_depth = 0;
+                // All blocks down to here are solid.
                 let mut ceiling = i32::MAX;
                 let mut fluid_height = i32::MIN;
                 let mut carved_top_block = false;
-                for y in
-                    (i32::from(min_y)..=self.top_block_height_exclusive(local_x, local_z)).rev()
-                {
+                // What the surface rules say about the blocks down to a certain y.
+                let mut painted = None;
+                let mut painted_bottom = i32::MAX;
+                let mut next_y = self.top_block_height_exclusive(local_x, local_z);
+                while next_y >= i32::from(min_y) {
+                    let y = next_y;
+                    next_y -= 1;
                     let pos = Vector3::new(x, y, z);
                     let state = self.get_block_state(&pos).to_state();
-                    let carving = carving
-                        .as_mut()
-                        .filter(|c| c.mask.get(local_x as usize, y, local_z as usize));
-                    if state.is_air() {
-                        solid_above_depth = 0;
-                        fluid_height = i32::MIN;
-                        carved_top_block &= carving.is_some();
-                        continue;
-                    }
-                    if state.is_liquid() {
-                        if fluid_height == i32::MIN {
-                            fluid_height = y + 1;
+                    if y < ceiling {
+                        let is_carved = || {
+                            carving
+                                .as_ref()
+                                .is_some_and(|c| c.mask.get(local_x as usize, y, local_z as usize))
+                        };
+                        if state.is_air() {
+                            solid_above_depth = 0;
+                            fluid_height = i32::MIN;
+                            carved_top_block = carved_top_block && is_carved();
+                            continue;
                         }
-                        carved_top_block &= carving.is_some();
-                        continue;
-                    }
-                    if y <= ceiling {
+                        if state.is_liquid() {
+                            if fluid_height == i32::MIN {
+                                fluid_height = y + 1;
+                            }
+                            carved_top_block = carved_top_block && is_carved();
+                            continue;
+                        }
                         ceiling = self.ceiling_below(&pos);
                     }
 
                     solid_above_depth += 1;
                     let solid_below_depth = y - ceiling + 1;
-                    let mut block = state;
                     if paint {
-                        context.init_vertical(
-                            solid_above_depth,
-                            solid_below_depth,
-                            y,
-                            fluid_height,
-                        );
-                        if let Some(painted) = surface_rules.try_apply(
-                            self,
-                            &mut context,
-                            surface_height_estimate_sampler,
-                        ) {
-                            block = painted;
+                        if y < painted_bottom {
+                            context.init_vertical(
+                                solid_above_depth,
+                                solid_below_depth,
+                                y,
+                                fluid_height,
+                            );
+                            (painted, painted_bottom) = surface_rules.try_apply(
+                                self,
+                                &mut context,
+                                surface_height_estimate_sampler,
+                            );
+                            painted_bottom = painted_bottom.max(ceiling).max(i32::from(min_y));
+                        }
+                        if painted_bottom < y
+                            && !carved_top_block
+                            && painted.is_none_or(|block| self.keeps_height_maps(block))
+                            && !carving.as_ref().is_some_and(|carving| {
+                                carving.mask.any_between(
+                                    local_x as usize,
+                                    local_z as usize,
+                                    painted_bottom,
+                                    y,
+                                )
+                            })
+                        {
+                            if let Some(block) = painted {
+                                self.fill_column(x, z, painted_bottom, y, block);
+                            }
+                            solid_above_depth += y - painted_bottom;
+                            next_y = painted_bottom - 1;
+                            continue;
                         }
                     }
+                    let mut block = painted.unwrap_or(state);
+                    let carving = carving
+                        .as_mut()
+                        .filter(|c| c.mask.get(local_x as usize, y, local_z as usize));
 
                     if let Some(carving) = carving
                         && !block
@@ -219,13 +252,12 @@ impl ProtoChunk {
                         // The block below a carved surface becomes the new surface.
                         if block.id.to_block_id() == Block::DIRT {
                             context.init_vertical(1, solid_below_depth, y, fluid_height);
-                            if let Some(painted) = surface_rules.try_apply(
+                            let (painted, _) = surface_rules.try_apply(
                                 self,
                                 &mut context,
                                 surface_height_estimate_sampler,
-                            ) {
-                                block = painted;
-                            }
+                            );
+                            block = painted.unwrap_or(block);
                         }
                         carved_top_block = false;
                     }
@@ -264,12 +296,16 @@ impl ProtoChunk {
 
     /// Vanilla's `NoiseColumn.getCeilingBelowIndex`.
     fn ceiling_below(&self, pos: &Vector3<i32>) -> i32 {
+        let mut solid = self.get_block_state(pos);
         (i32::from(self.bottom_y())..pos.y)
             .rev()
             .find(|&y| {
-                let state = self
-                    .get_block_state(&Vector3::new(pos.x, y, pos.z))
-                    .to_state();
+                let id = self.get_block_state(&Vector3::new(pos.x, y, pos.z));
+                if id == solid {
+                    return false;
+                }
+                solid = id;
+                let state = id.to_state();
                 state.is_air() || state.is_liquid()
             })
             .map_or(WAY_BELOW_MIN_Y, |y| y + 1)

@@ -37,7 +37,8 @@ fn ticket_ring(radius: u8) -> impl Iterator<Item = (i32, i32)> {
 impl ChunkLoading {
     // pub const FULL_CHUNK_LEVEL: i8 = 33;
     pub const FULL_CHUNK_LEVEL: i8 = 43;
-    pub const MAX_LEVEL: i8 = 49; // level 49 will be unloaded.
+    /// Chunks at this level are unloaded.
+    pub const MAX_LEVEL: i8 = Self::FULL_CHUNK_LEVEL + StagedChunkEnum::FULL_RADIUS as i8 + 1;
     fn debug_check_error(&self) -> bool {
         let mut temp = ChunkLevel::default();
         for (ticket_pos, levels) in &self.ticket {
@@ -452,7 +453,7 @@ fn large_view_tickets_restore_overlapping_levels_on_removal() {
     loading.remove_ticket(first, level);
     assert!(!loading.pos_level.contains_key(&first));
     assert_eq!(
-        loading.pos_level.get(&ChunkPos::new(60, 0)),
+        loading.pos_level.get(&ChunkPos::new(61, 0)),
         Some(&(ChunkLoading::MAX_LEVEL - 1))
     );
     loading.remove_ticket(second, level);
@@ -471,7 +472,7 @@ fn view_halo_orders_tasks_without_pinning_proto_chunks() {
         panic!("no view");
     };
     assert_eq!(stages.len(), 17 * 17);
-    assert_eq!(levels.len(), 27 * 27);
+    assert_eq!(levels.len(), 25 * 25);
     assert!(
         stages
             .values()
@@ -502,12 +503,12 @@ fn partial_ticket_survives_stronger_neighbor_and_direct_view() {
     loading.send_change();
     let _ = channel.get();
     for (add, level, old, new) in [
-        (true, 47, Absent, Carvers),
-        (true, 45, Carvers, Lighting),
+        (true, 46, Absent, Carvers),
+        (true, 44, Carvers, Lighting),
         (true, 43, Lighting, Full),
         (false, 43, Full, Lighting),
-        (false, 45, Lighting, Carvers),
-        (false, 47, Carvers, Absent),
+        (false, 44, Lighting, Carvers),
+        (false, 46, Carvers, Absent),
     ] {
         if add {
             loading.add_ticket(neighbor, level);

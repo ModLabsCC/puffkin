@@ -37,6 +37,7 @@ static SIN: LazyLock<Box<[f32]>> = LazyLock::new(|| {
     sin
 });
 
+#[inline]
 #[must_use]
 pub fn sin(value: f32) -> f32 {
     let value = f64::from(value);
@@ -47,6 +48,7 @@ pub fn sin(value: f32) -> f32 {
     }
 }
 
+#[inline]
 #[must_use]
 pub fn cos(value: f32) -> f32 {
     let value = f64::from(value);
@@ -434,6 +436,7 @@ pub fn clamped_map<T: Float>(value: T, old_start: T, old_end: T, new_start: T, n
     clamped_lerp(new_start, new_end, lerp_progress(value, old_start, old_end))
 }
 
+#[inline]
 #[must_use]
 pub fn lerp2<T: Float>(delta_x: T, delta_y: T, x0y0: T, x1y0: T, x0y1: T, x1y1: T) -> T {
     lerp(
@@ -443,6 +446,7 @@ pub fn lerp2<T: Float>(delta_x: T, delta_y: T, x0y0: T, x1y0: T, x0y1: T, x1y1: 
     )
 }
 
+#[inline]
 #[expect(clippy::too_many_arguments)]
 #[must_use]
 pub fn lerp3<T: Float>(
@@ -473,6 +477,7 @@ pub fn catmullrom(alpha: f32, p0: f32, p1: f32, p2: f32, p3: f32) -> f32 {
         + (3.0 * p1 - p0 - 3.0 * p2 + p3) * alpha * alpha * alpha)
 }
 
+#[inline]
 #[must_use]
 pub fn smoothstep(x: f32) -> f32 {
     x * x * x * (x * (x * 6.0 - 15.0) + 10.0)

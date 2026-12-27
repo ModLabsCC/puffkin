@@ -73,6 +73,44 @@ pub fn get_biome_blend_unclamped(seed: i64, x: i32, y: i32, z: i32) -> Vector3<i
     Vector3::new(biome_x, biome_y, biome_z)
 }
 
+/// The biome of a block, where `biome_at` knows the biomes of the cells.
+pub fn blend_biome<B: Copy + PartialEq>(
+    bottom_y: i8,
+    height: u16,
+    seed: i64,
+    x: i32,
+    y: i32,
+    z: i32,
+    biome_at: impl Fn(Vector3<i32>) -> B,
+) -> B {
+    let (lowest_cell, highest_cell) = cell_y_range(bottom_y, height);
+    let block_y = y.clamp(bottom_y.into(), i32::from(bottom_y) + i32::from(height) - 1);
+    let cell = Vector3::new(
+        biome_coords::from_block(x - 2),
+        biome_coords::from_block(block_y - 2),
+        biome_coords::from_block(z - 2),
+    );
+    let candidate = |permutation: i32| {
+        biome_at(Vector3::new(
+            cell.x + (permutation >> 2),
+            (cell.y + ((permutation >> 1) & 1)).clamp(lowest_cell, highest_cell),
+            cell.z + (permutation & 1),
+        ))
+    };
+    // Which cell is the closest only matters if they differ.
+    let first = candidate(0);
+    if (1..8).all(|permutation| candidate(permutation) == first) {
+        return first;
+    }
+    biome_at(get_biome_blend(bottom_y, height, seed, x, y, z))
+}
+
+/// The lowest and the highest cell of a world, for Java's `getBiomeForNoiseGen`.
+const fn cell_y_range(bottom_y: i8, height: u16) -> (i32, i32) {
+    let lowest = biome_coords::from_block(bottom_y as i32);
+    (lowest, lowest + biome_coords::from_block(height as i32) - 1)
+}
+
 // This blends biome boundaries, returning which biome to populate the surface on based on the seed
 pub fn get_biome_blend(
     bottom_y: i8,
@@ -82,15 +120,13 @@ pub fn get_biome_blend(
     y: i32,
     z: i32,
 ) -> Vector3<i32> {
+    let (lowest_cell, highest_cell) = cell_y_range(bottom_y, height);
     let bottom_y = bottom_y as i32;
     // Vanilla's `ChunkAccess.getBiome` only knows heights inside of the world.
     let y = y.clamp(bottom_y, bottom_y + height as i32 - 1);
     let mut biome_pos = get_biome_blend_unclamped(seed, x, y, z);
 
-    // Java's `getBiomeForNoiseGen`
-    let biome_bottom = biome_coords::from_block(bottom_y);
-    let biome_top = biome_bottom + biome_coords::from_block(height as i32) - 1;
-    biome_pos.y = biome_pos.y.clamp(biome_bottom, biome_top);
+    biome_pos.y = biome_pos.y.clamp(lowest_cell, highest_cell);
 
     biome_pos
 }

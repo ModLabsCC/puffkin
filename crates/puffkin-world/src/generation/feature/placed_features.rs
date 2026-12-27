@@ -141,6 +141,41 @@ impl PlacedFeature {
     }
 }
 
+/// The positions a placement modifier gives a feature.
+pub enum Positions {
+    /// One position any number of times.
+    Same(iter::RepeatN<BlockPos>),
+    Listed(std::vec::IntoIter<BlockPos>),
+}
+
+impl Positions {
+    fn one(pos: BlockPos) -> Self {
+        Self::Same(iter::repeat_n(pos, 1))
+    }
+
+    fn none() -> Self {
+        Self::Same(iter::repeat_n(BlockPos::ZERO, 0))
+    }
+}
+
+impl From<Option<BlockPos>> for Positions {
+    fn from(pos: Option<BlockPos>) -> Self {
+        pos.map_or_else(Self::none, Self::one)
+    }
+}
+
+impl Iterator for Positions {
+    type Item = BlockPos;
+
+    #[inline]
+    fn next(&mut self) -> Option<BlockPos> {
+        match self {
+            Self::Same(positions) => positions.next(),
+            Self::Listed(positions) => positions.next(),
+        }
+    }
+}
+
 fn generate_with_modifiers<T, P, G>(
     state: &mut T,
     modifier_index: usize,
@@ -151,7 +186,7 @@ fn generate_with_modifiers<T, P, G>(
     generate: &G,
 ) -> bool
 where
-    P: Fn(&T, usize, &mut RandomGenerator, BlockPos) -> Box<dyn Iterator<Item = BlockPos>>,
+    P: Fn(&T, usize, &mut RandomGenerator, BlockPos) -> Positions,
     G: Fn(&mut T, &mut RandomGenerator, BlockPos) -> bool,
 {
     if modifier_index == modifier_count {
@@ -209,14 +244,12 @@ impl PlacementModifier {
         feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
         pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    ) -> Positions {
         match self {
             Self::BlockPredicateFilter(modifier) => {
                 modifier.get_positions(block_registry, chunk, feature, random, pos)
             }
-            Self::RandomChance(chance) => {
-                Box::new((random.next_f32() < *chance).then_some(pos).into_iter())
-            }
+            Self::RandomChance(chance) => (random.next_f32() < *chance).then_some(pos).into(),
             Self::RarityFilter(modifier) => {
                 modifier.get_positions(block_registry, chunk, feature, random, pos)
             }
@@ -230,7 +263,7 @@ impl PlacementModifier {
                 modifier.get_positions(block_registry, chunk, feature, random, pos)
             }
             Self::Count(modifier) => modifier.get_positions(random, pos),
-            Self::NoiseBasedCount(modifier) => Box::new(modifier.get_positions(random, pos)),
+            Self::NoiseBasedCount(modifier) => modifier.get_positions(random, pos),
             Self::NoiseThresholdCount(modifier) => modifier.get_positions(random, pos),
             Self::CountOnEveryLayer(modifier) => modifier.get_positions(random, chunk, pos),
             Self::EnvironmentScan(modifier) => modifier.get_positions(chunk, block_registry, pos),
@@ -243,7 +276,7 @@ impl PlacementModifier {
                 let chunk_pos = pos.chunk_position();
                 let mut positions = positions.clone();
                 positions.retain(|position| position.chunk_position() == chunk_pos);
-                Box::new(positions.into_iter())
+                Positions::Listed(positions.into_iter())
             }
             Self::RandomlySelected(placements) => {
                 let index = random.next_bounded_i32(placements.len() as i32) as usize;
@@ -306,24 +339,24 @@ impl EnvironmentScanPlacementModifier {
         chunk: &T,
         block_registry: &dyn WorldPortalExt,
         pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    ) -> Positions {
         let allowed_search_condition = self
             .allowed_search_condition
             .as_ref()
             .unwrap_or(&BlockPredicate::AlwaysTrue);
 
         if !allowed_search_condition.test(block_registry, chunk, &pos) {
-            return Box::new(iter::empty());
+            return Positions::none();
         }
         let mut pos = pos;
         for _ in 0..self.max_steps {
             if self.target_condition.test(block_registry, chunk, &pos) {
-                return Box::new(iter::once(pos));
+                return Positions::one(pos);
             }
             pos = pos.offset(self.direction_of_search.to_offset());
 
             if chunk.out_of_height(pos.0.y as i16) {
-                return Box::new(iter::empty());
+                return Positions::none();
             }
 
             if !allowed_search_condition.test(block_registry, chunk, &pos) {
@@ -331,10 +364,10 @@ impl EnvironmentScanPlacementModifier {
             }
         }
         if self.target_condition.test(block_registry, chunk, &pos) {
-            return Box::new(iter::once(pos));
+            return Positions::one(pos);
         }
 
-        Box::new(iter::empty())
+        Positions::none()
     }
 }
 
@@ -344,15 +377,11 @@ pub struct RandomOffsetPlacementModifier {
 }
 
 impl RandomOffsetPlacementModifier {
-    pub fn get_positions(
-        &self,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    pub fn get_positions(&self, random: &mut RandomGenerator, pos: BlockPos) -> Positions {
         let x = pos.0.x + self.xz_spread.get(random);
         let y = pos.0.y + self.y_spread.get(random);
         let z = pos.0.z + self.xz_spread.get(random);
-        Box::new(iter::once(BlockPos(Vector3::new(x, y, z))))
+        Positions::one(BlockPos(Vector3::new(x, y, z)))
     }
 }
 
@@ -363,15 +392,11 @@ pub struct OffsetPlacementModifier {
 }
 
 impl OffsetPlacementModifier {
-    pub fn get_positions(
-        &self,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    pub fn get_positions(&self, random: &mut RandomGenerator, pos: BlockPos) -> Positions {
         let x = pos.0.x + self.x.get(random);
         let y = pos.0.y + self.y.get(random);
         let z = pos.0.z + self.z.get(random);
-        Box::new(iter::once(BlockPos(Vector3::new(x, y, z))))
+        Positions::one(BlockPos(Vector3::new(x, y, z)))
     }
 }
 
@@ -383,11 +408,7 @@ pub struct CuboidPlacementModifier {
 }
 
 impl CuboidPlacementModifier {
-    pub fn get_positions(
-        &self,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    pub fn get_positions(&self, random: &mut RandomGenerator, pos: BlockPos) -> Positions {
         let height = self.y_size.get(random);
         let width = self.xz_size.get(random);
         let length = self.xz_size.get(random);
@@ -405,7 +426,7 @@ impl CuboidPlacementModifier {
                 }
             }
         }
-        Box::new(positions.into_iter())
+        Positions::Listed(positions.into_iter())
     }
 }
 
@@ -419,7 +440,7 @@ impl CountOnEveryLayerPlacementModifier {
         random: &mut RandomGenerator,
         chunk: &T,
         pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    ) -> Positions {
         let mut positions = Vec::new(); // Using a Vec to collect results, analogous to Stream.builder()
         let mut i = 0; // Represents the 'targetY' in findPos
         let mut bl;
@@ -447,7 +468,7 @@ impl CountOnEveryLayerPlacementModifier {
                 break;
             }
         }
-        Box::new(positions.into_iter())
+        Positions::Listed(positions.into_iter())
     }
 
     fn find_pos<T: GenerationCache>(chunk: &T, x: i32, y: i32, z: i32, target_y: i32) -> i32 {
@@ -538,13 +559,10 @@ impl ConditionalPlacementModifier for RarityFilterPlacementModifier {
 pub struct SquarePlacementModifier;
 
 impl SquarePlacementModifier {
-    pub fn get_positions(
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    pub fn get_positions(random: &mut RandomGenerator, pos: BlockPos) -> Positions {
         let x = random.next_bounded_i32(16) + pos.0.x;
         let z = random.next_bounded_i32(16) + pos.0.z;
-        Box::new(iter::once(BlockPos(Vector3::new(x, pos.0.y, z))))
+        Positions::one(BlockPos(Vector3::new(x, pos.0.y, z)))
     }
 }
 
@@ -610,10 +628,10 @@ impl HeightRangePlacementModifier {
         height: u16,
         random: &mut RandomGenerator,
         pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    ) -> Positions {
         let mut pos = pos;
         pos.0.y = self.height.get(random, min_y, height);
-        Box::new(iter::once(pos))
+        Positions::one(pos)
     }
 }
 
@@ -622,29 +640,21 @@ pub struct HeightmapPlacementModifier {
 }
 
 impl HeightmapPlacementModifier {
-    pub fn get_positions<T: GenerationCache>(
-        &self,
-        chunk: &T,
-        pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    pub fn get_positions<T: GenerationCache>(&self, chunk: &T, pos: BlockPos) -> Positions {
         let x = pos.0.x;
         let z = pos.0.z;
         let top = chunk.get_top_y(&self.heightmap, x, z);
         if top > i32::from(chunk.bottom_y()) {
-            return Box::new(iter::once(BlockPos(Vector3::new(x, top, z))));
+            return Positions::one(BlockPos(Vector3::new(x, top, z)));
         }
-        Box::new(iter::empty())
+        Positions::none()
     }
 }
 
 pub trait CountPlacementModifierBase {
-    fn get_positions(
-        &self,
-        random: &mut RandomGenerator,
-        pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    fn get_positions(&self, random: &mut RandomGenerator, pos: BlockPos) -> Positions {
         let count = self.get_count(random, pos).max(0); // Vanilla treats negative counts as 0, but `i32 as usize` in Rust would wrap.
-        Box::new(std::iter::repeat_n(pos, count as usize))
+        Positions::Same(iter::repeat_n(pos, count as usize))
     }
 
     fn get_count(&self, random: &mut RandomGenerator, pos: BlockPos) -> i32;
@@ -658,11 +668,11 @@ pub trait ConditionalPlacementModifier {
         feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
         pos: BlockPos,
-    ) -> Box<dyn Iterator<Item = BlockPos>> {
+    ) -> Positions {
         if self.should_place(block_registry, feature, chunk, random, pos) {
-            Box::new(iter::once(pos))
+            Positions::one(pos)
         } else {
-            Box::new(iter::empty())
+            Positions::none()
         }
     }
 
@@ -710,10 +720,10 @@ mod tests {
             2,
             &mut random,
             BlockPos::new(0, 0, 0),
-            &|_, modifier_index, random, pos| -> Box<dyn Iterator<Item = BlockPos>> {
+            &|_, modifier_index, random, pos| -> Positions {
                 match modifier_index {
-                    0 => Box::new([pos, pos].into_iter()),
-                    1 => Box::new(iter::once(BlockPos::new(random.next_i32(), 0, 0))),
+                    0 => Positions::Listed(vec![pos, pos].into_iter()),
+                    1 => Positions::one(BlockPos::new(random.next_i32(), 0, 0)),
                     _ => unreachable!(),
                 }
             },
