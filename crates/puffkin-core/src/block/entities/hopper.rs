@@ -9,6 +9,7 @@ use crate::plugin::api::events::inventory::hopper_inventory_search::HopperInvent
 use crate::plugin::api::events::inventory::inventory_move_item::InventoryMoveItemEvent;
 use crate::plugin::api::events::inventory::inventory_pickup_item::InventoryPickupItemEvent;
 use crate::world::World;
+use crate::world::loot::ContainerLoot;
 use puffkin_data::block_properties::{
     BlockProperties, ChestLikeProperties, FacingHopper, HopperLikeProperties,
 };
@@ -27,7 +28,9 @@ use std::array::from_fn;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::atomic::{AtomicI32, AtomicI64};
-use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
+
+use super::pending_loot::PendingLoot;
 
 /// Vanilla `Hopper.SUCK_AABB`: from the hopper's bowl up to the top of the block above.
 const SUCK_AABB: BoundingBox = BoundingBox::new_array([0.0, 11.0 / 16.0, 0.0], [1.0, 2.0, 1.0]);
@@ -40,6 +43,7 @@ pub struct HopperBlockEntity {
     pub cooldown_time: AtomicI32,
     pub ticked_game_time: AtomicI64,
     pub metadata: super::ContainerMetadata,
+    loot: PendingLoot,
 }
 
 #[must_use]
@@ -70,7 +74,9 @@ impl BlockEntity for HopperBlockEntity {
             TRANSFER_COOLDOWN_TAG,
             NbtTag::Int(self.cooldown_time.load(Ordering::Relaxed)),
         );
-        self.write_inventory_nbt(nbt, true);
+        if !self.loot.write_nbt(nbt) {
+            self.write_inventory_nbt(nbt, true);
+        }
         self.metadata.write_nbt(nbt);
     }
 
@@ -88,15 +94,18 @@ impl BlockEntity for HopperBlockEntity {
             ),
             ticked_game_time: AtomicI64::new(0),
             metadata: super::ContainerMetadata::from_nbt(nbt),
+            loot: PendingLoot::from_nbt(nbt),
         };
 
-        puffkin_inventory::sync_read_items_from_nbt(
-            nbt,
-            hopper
-                .items
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        if !hopper.has_loot_table() {
+            puffkin_inventory::sync_read_items_from_nbt(
+                nbt,
+                hopper
+                    .items
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+        }
 
         hopper
     }
@@ -172,6 +181,7 @@ impl BlockEntity for HopperBlockEntity {
 
     fn apply_item_components(&self, stack: &ItemStack) {
         self.metadata.apply_item_components(stack);
+        self.loot.apply_item_components(stack);
         let mut items = self
             .items
             .write()
@@ -185,6 +195,7 @@ impl BlockEntity for HopperBlockEntity {
 
     fn collect_pick_item_components(&self, stack: &mut ItemStack) {
         self.metadata.collect_item_components(stack);
+        self.loot.collect_item_components(stack);
         let items = self
             .items
             .read()
@@ -194,6 +205,24 @@ impl BlockEntity for HopperBlockEntity {
 
     fn get_lock(&self) -> Option<puffkin_data::data_component_impl::LockImpl> {
         self.metadata.get_lock()
+    }
+
+    fn set_world(&self, world: Weak<World>) {
+        self.loot.set_world(world);
+    }
+
+    fn loot_table_key(&self) -> Option<String> {
+        self.loot.key()
+    }
+
+    fn has_loot_table(&self) -> bool {
+        self.loot.is_pending()
+    }
+
+    fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {
+        if self.loot.unpack_into(&self.items, generate) {
+            self.mark_dirty();
+        }
     }
 
     fn get_custom_name(&self) -> Option<puffkin_util::text::TextComponent> {
@@ -229,6 +258,7 @@ impl HopperBlockEntity {
             cooldown_time: AtomicI32::new(Self::NO_COOLDOWN_TIME),
             ticked_game_time: AtomicI64::new(0),
             metadata: super::ContainerMetadata::default(),
+            loot: PendingLoot::default(),
         }
     }
 
@@ -291,8 +321,6 @@ impl HopperBlockEntity {
             DecoratedPotBlockEntity::unpack_loot_table(&pot, world);
             pot.get_container()
         } else {
-            // TODO vanilla `RandomizableContainerBlockEntity.getItem` unpacks shulker boxes,
-            // dispensers, droppers, hoppers and crafters. Chests and barrels already unpack.
             entity.get_container()
         }
     }
@@ -768,11 +796,13 @@ impl Inventory for HopperBlockEntity {
     }
 
     fn is_empty(&self) -> bool {
+        self.loot.unpack_on_access(self);
         let items = self.read_items();
         items.iter().all(ItemStack::is_empty)
     }
 
     fn get_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let items = self.read_items();
         items
             .get(slot)
@@ -781,6 +811,7 @@ impl Inventory for HopperBlockEntity {
     }
 
     fn remove_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self.write_items();
         let Some(slot_item) = items.get_mut(slot) else {
             return ItemStack::EMPTY.clone();
@@ -791,6 +822,7 @@ impl Inventory for HopperBlockEntity {
     }
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self.write_items();
         let Some(slot_item) = items.get_mut(slot) else {
             return ItemStack::EMPTY.clone();
@@ -805,6 +837,7 @@ impl Inventory for HopperBlockEntity {
     }
 
     fn set_stack(&self, slot: usize, stack: ItemStack) {
+        self.loot.unpack_on_access(self);
         let mut items = self.write_items();
         if let Some(slot_item) = items.get_mut(slot) {
             *slot_item = stack;
@@ -813,6 +846,7 @@ impl Inventory for HopperBlockEntity {
     }
 
     fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
+        self.loot.unpack_on_access(self);
         puffkin_inventory::update_locked_stack(&self.items, slot, update)
     }
 

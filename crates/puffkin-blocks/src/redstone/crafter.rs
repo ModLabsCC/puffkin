@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use puffkin_core::block::common::chests::unpack_loot_table_for_menu;
 use puffkin_core::block::common::redstone::block_receives_redstone_power;
 use puffkin_core::block::entities::crafter::CrafterBlockEntity;
 use puffkin_core::block::entities::hopper::HopperBlockEntity;
@@ -38,6 +39,7 @@ use puffkin_world::world::BlockFlags;
 struct CrafterScreenFactory {
     crafter: Arc<CrafterBlockEntity>,
     recipe_manager: Arc<puffkin_core::server::RecipeManager>,
+    loot_pending: bool,
 }
 
 impl ScreenHandlerFactory for CrafterScreenFactory {
@@ -47,6 +49,9 @@ impl ScreenHandlerFactory for CrafterScreenFactory {
         player_inventory: &Arc<PlayerInventory>,
         player: &dyn InventoryPlayer,
     ) -> Option<SharedScreenHandler> {
+        if self.loot_pending && player.is_spectator() {
+            return None;
+        }
         let container: Arc<dyn RecipeInputInventory> = self.crafter.clone();
         let property_delegate: Arc<dyn PropertyDelegate> = self.crafter.clone();
         let recipe_provider: Arc<dyn RecipeProvider> = self.recipe_manager.clone();
@@ -318,10 +323,13 @@ impl BlockBehaviour for CrafterBlock {
         args: GetScreenHandlerFactoryArgs<'_>,
     ) -> Option<Box<dyn ScreenHandlerFactory>> {
         let block_entity = args.world.get_block_entity(args.position)?;
+        let loot_pending =
+            unpack_loot_table_for_menu(args.world, block_entity.as_ref(), args.player);
         let crafter = Arc::downcast::<CrafterBlockEntity>(block_entity).ok()?;
         Some(Box::new(CrafterScreenFactory {
             crafter,
             recipe_manager: args.server.recipe_manager.clone(),
+            loot_pending,
         }))
     }
 

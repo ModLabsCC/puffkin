@@ -1,3 +1,4 @@
+use puffkin_core::block::common::chests::{unpack_loot_table, unpack_loot_table_for_menu};
 use puffkin_core::entity::common::shulker;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -5,15 +6,16 @@ use std::sync::Mutex;
 use puffkin_core::block::{BlockBehaviour, NormalUseArgs, registry::BlockActionResult};
 use puffkin_core::block::{
     GetComparatorOutputArgs, GetScreenHandlerFactoryArgs, OnPlaceArgs, OnSyncedBlockEventArgs,
+    PlayerWillDestroyArgs,
 };
 
 use puffkin_core::block::entities::shulker_box::ShulkerBoxBlockEntity;
 use puffkin_core::world::World;
 use puffkin_data::block_properties::ShulkerBoxProperties;
 use puffkin_data::translation;
-use puffkin_data::{BlockDirection, BlockStateId, FacingExt};
+use puffkin_data::{BlockDirection, BlockState, BlockStateId, FacingExt};
 use puffkin_inventory::Inventory;
-use puffkin_inventory::generic_container_screen_handler::create_generic_9x3;
+use puffkin_inventory::generic_container_screen_handler::create_shulker_box;
 use puffkin_inventory::player::player_inventory::PlayerInventory;
 use puffkin_inventory::screen_handler::{
     InventoryPlayer, ScreenHandlerFactory, SharedScreenHandler,
@@ -23,7 +25,10 @@ use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::text::TextComponent;
 
-struct ShulkerBoxScreenFactory(Arc<dyn Inventory>);
+struct ShulkerBoxScreenFactory {
+    inventory: Arc<dyn Inventory>,
+    loot_pending: bool,
+}
 
 impl ScreenHandlerFactory for ShulkerBoxScreenFactory {
     fn create_screen_handler(
@@ -32,7 +37,10 @@ impl ScreenHandlerFactory for ShulkerBoxScreenFactory {
         player_inventory: &Arc<PlayerInventory>,
         player: &dyn InventoryPlayer,
     ) -> Option<SharedScreenHandler> {
-        let handler = create_generic_9x3(sync_id, player_inventory, self.0.clone(), player);
+        if self.loot_pending && player.is_spectator() {
+            return None;
+        }
+        let handler = create_shulker_box(sync_id, player_inventory, self.inventory.clone(), player);
         let screen_handler_arc = Arc::new(Mutex::new(handler));
 
         Some(screen_handler_arc as SharedScreenHandler)
@@ -67,6 +75,16 @@ impl BlockBehaviour for ShulkerBoxBlock {
             return true;
         }
         false
+    }
+
+    fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) -> &'static BlockState {
+        // The dropped box holds the player's loot instead of the loot table.
+        if !args.player.has_infinite_materials()
+            && let Some(entity) = args.world.get_block_entity(args.position)
+        {
+            unpack_loot_table(args.world, entity.as_ref(), Some(args.player));
+        }
+        args.state
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
@@ -105,8 +123,13 @@ impl BlockBehaviour for ShulkerBoxBlock {
         args: GetScreenHandlerFactoryArgs<'_>,
     ) -> Option<Box<dyn ScreenHandlerFactory>> {
         let block_entity = args.world.get_block_entity(args.position)?;
+        let loot_pending =
+            unpack_loot_table_for_menu(args.world, block_entity.as_ref(), args.player);
         let inventory = block_entity.get_inventory()?;
-        Some(Box::new(ShulkerBoxScreenFactory(inventory)))
+        Some(Box::new(ShulkerBoxScreenFactory {
+            inventory,
+            loot_pending,
+        }))
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {

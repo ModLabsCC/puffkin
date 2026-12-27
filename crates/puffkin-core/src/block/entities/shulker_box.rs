@@ -7,15 +7,18 @@ use puffkin_data::sound::{Sound, SoundCategory};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
 use std::any::Any;
-use std::sync::RwLock;
+use std::sync::{RwLock, Weak};
 use std::{array::from_fn, sync::Arc};
 
 use crate::block::entities::BlockEntity;
 use crate::block::viewer::{ViewerCountListener, ViewerCountTracker, ViewerCountTrackerExt};
+use crate::world::loot::ContainerLoot;
 use crate::world::{BlockFlags, World};
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::{FacingExt, block_properties::ShulkerBoxProperties};
 use puffkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
+
+use super::pending_loot::PendingLoot;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AnimationStatus {
@@ -35,6 +38,7 @@ pub struct ShulkerBoxBlockEntity {
     // Viewer
     pub viewers: ViewerCountTracker,
     pub metadata: super::ContainerMetadata,
+    loot: PendingLoot,
 }
 
 impl BlockEntity for ShulkerBoxBlockEntity {
@@ -58,21 +62,26 @@ impl BlockEntity for ShulkerBoxBlockEntity {
             progress: AtomicCell::new(0.0),
             viewers: ViewerCountTracker::new(),
             metadata: super::ContainerMetadata::from_nbt(nbt),
+            loot: PendingLoot::from_nbt(nbt),
         };
 
-        puffkin_inventory::sync_read_items_from_nbt(
-            nbt,
-            shulker_box
-                .items
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        if !shulker_box.has_loot_table() {
+            puffkin_inventory::sync_read_items_from_nbt(
+                nbt,
+                shulker_box
+                    .items
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+        }
 
         shulker_box
     }
 
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        self.write_inventory_nbt(nbt, true);
+        if !self.loot.write_nbt(nbt) {
+            self.write_inventory_nbt(nbt, false);
+        }
         self.metadata.write_nbt(nbt);
     }
 
@@ -100,6 +109,7 @@ impl BlockEntity for ShulkerBoxBlockEntity {
 
     fn collect_item_components(&self, stack: &mut ItemStack) {
         self.metadata.collect_item_components(stack);
+        self.loot.collect_item_components(stack);
         let items = self
             .items
             .read()
@@ -118,6 +128,7 @@ impl BlockEntity for ShulkerBoxBlockEntity {
 
     fn apply_item_components(&self, stack: &ItemStack) {
         self.metadata.apply_item_components(stack);
+        self.loot.apply_item_components(stack);
         if let Some(container) = stack.get_data_component::<ContainerImpl>() {
             let mut items = self
                 .items
@@ -137,6 +148,24 @@ impl BlockEntity for ShulkerBoxBlockEntity {
         self.metadata.get_lock()
     }
 
+    fn set_world(&self, world: Weak<World>) {
+        self.loot.set_world(world);
+    }
+
+    fn loot_table_key(&self) -> Option<String> {
+        self.loot.key()
+    }
+
+    fn has_loot_table(&self) -> bool {
+        self.loot.is_pending()
+    }
+
+    fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {
+        if self.loot.unpack_into(&self.items, generate) {
+            self.mark_dirty();
+        }
+    }
+
     fn get_custom_name(&self) -> Option<puffkin_util::text::TextComponent> {
         self.metadata.get_custom_name()
     }
@@ -151,7 +180,9 @@ impl BlockEntity for ShulkerBoxBlockEntity {
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         let mut nbt = NbtCompound::new();
-        if let Ok(items) = self.items.try_read() {
+        if !self.has_loot_table()
+            && let Ok(items) = self.items.try_read()
+        {
             sync_write_items_to_nbt(items.as_slice(), &mut nbt);
         }
         Some(nbt)
@@ -223,6 +254,7 @@ impl ShulkerBoxBlockEntity {
             progress: AtomicCell::new(0.0),
             viewers: ViewerCountTracker::new(),
             metadata: super::ContainerMetadata::default(),
+            loot: PendingLoot::default(),
         }
     }
 
@@ -328,6 +360,7 @@ impl Inventory for ShulkerBoxBlockEntity {
     }
 
     fn is_empty(&self) -> bool {
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -336,6 +369,7 @@ impl Inventory for ShulkerBoxBlockEntity {
     }
 
     fn get_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let items = self
             .items
             .read()
@@ -344,6 +378,7 @@ impl Inventory for ShulkerBoxBlockEntity {
     }
 
     fn remove_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -354,6 +389,7 @@ impl Inventory for ShulkerBoxBlockEntity {
     }
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -368,6 +404,7 @@ impl Inventory for ShulkerBoxBlockEntity {
     }
 
     fn set_stack(&self, slot: usize, stack: ItemStack) {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -377,6 +414,7 @@ impl Inventory for ShulkerBoxBlockEntity {
     }
 
     fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
+        self.loot.unpack_on_access(self);
         puffkin_inventory::update_locked_stack(&self.items, slot, update)
     }
 

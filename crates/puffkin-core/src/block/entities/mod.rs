@@ -95,8 +95,6 @@ pub trait BlockEntity: Any + Send + Sync {
     /// Clears the pending loot-table key and runs `generate` with it and the seed.
     /// Implementations reserve the one-time unpack under the loot lock, release both chest locks
     /// before generation, then place into still-empty slots.
-    // TODO vanilla `RandomizableContainerBlockEntity`: shulker boxes, hoppers and crafters hold loot
-    // tables too. Chests, barrels, dispensers and droppers implement this.
     fn unpack_loot_table_with(&self, _generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {}
 
     /// Returns `true` if this block entity has a pending deferred loot table that has
@@ -845,6 +843,37 @@ mod test {
         }
         for name in ["sign", "banner", "shelf", "campfire"] {
             assert_eq!(sends_saved_tag(name), Some(true), "{name}");
+        }
+    }
+
+    #[test]
+    fn containers_keep_their_loot_table_until_they_are_opened() {
+        for name in [
+            "barrel",
+            "chest",
+            "crafter",
+            "dispenser",
+            "dropper",
+            "hopper",
+            "shulker_box",
+            "trapped_chest",
+        ] {
+            let mut saved = NbtCompound::new();
+            saved.put_string("id", format!("minecraft:{name}"));
+            for axis in ["x", "y", "z"] {
+                saved.put_int(axis, 0);
+            }
+            saved.put_string("LootTable", "minecraft:chests/simple_dungeon".to_string());
+            saved.put_long("LootTableSeed", 42);
+            let entity = block_entity_from_nbt(&saved).unwrap();
+            assert!(entity.has_loot_table(), "{name}");
+
+            let mut again = NbtCompound::new();
+            entity.write_internal(&mut again);
+            for key in ["LootTable", "LootTableSeed"] {
+                assert_eq!(again.get(key), saved.get(key), "{name}");
+            }
+            assert!(!again.has("Items"), "{name}");
         }
     }
 

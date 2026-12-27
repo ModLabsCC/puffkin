@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use puffkin_core::block::common::chests::unpack_loot_table_for_menu;
 use puffkin_core::block::common::redstone::block_receives_redstone_power;
 use puffkin_core::block::entities::hopper::HopperBlockEntity;
 use puffkin_core::block::{BlockBehaviour, NormalUseArgs, registry::BlockActionResult};
@@ -23,7 +24,10 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
 
-struct HopperBlockScreenFactory(Arc<dyn Inventory>);
+struct HopperBlockScreenFactory {
+    inventory: Arc<dyn Inventory>,
+    loot_pending: bool,
+}
 
 impl ScreenHandlerFactory for HopperBlockScreenFactory {
     fn create_screen_handler(
@@ -32,7 +36,11 @@ impl ScreenHandlerFactory for HopperBlockScreenFactory {
         player_inventory: &Arc<PlayerInventory>,
         player: &dyn InventoryPlayer,
     ) -> Option<SharedScreenHandler> {
-        let concrete_handler = create_hopper(sync_id, player_inventory, self.0.clone(), player);
+        if self.loot_pending && player.is_spectator() {
+            return None;
+        }
+        let concrete_handler =
+            create_hopper(sync_id, player_inventory, self.inventory.clone(), player);
         let concrete_arc = Arc::new(Mutex::new(concrete_handler));
 
         Some(concrete_arc as SharedScreenHandler)
@@ -79,8 +87,13 @@ impl BlockBehaviour for HopperBlock {
         args: GetScreenHandlerFactoryArgs<'_>,
     ) -> Option<Box<dyn ScreenHandlerFactory>> {
         let block_entity = args.world.get_block_entity(args.position)?;
+        let loot_pending =
+            unpack_loot_table_for_menu(args.world, block_entity.as_ref(), args.player);
         let inventory = block_entity.get_inventory()?;
-        Some(Box::new(HopperBlockScreenFactory(inventory)))
+        Some(Box::new(HopperBlockScreenFactory {
+            inventory,
+            loot_pending,
+        }))
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
