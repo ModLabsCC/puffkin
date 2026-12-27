@@ -10,8 +10,10 @@ use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockState, HorizontalFacingExt};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::{BlockAccessor, BlockFlags};
 
+use puffkin_core::block::common::redstone::{SIGNAL_MAX, get_strong_power, get_weak_power};
 use puffkin_core::block::registry::BlockActionResult;
 use puffkin_core::block::{
     BlockBehaviour, CanPlaceAtArgs, EmitsRedstonePowerArgs, GetRedstonePowerArgs,
@@ -19,8 +21,7 @@ use puffkin_core::block::{
     OnStateReplacedArgs, PlacedArgs, PrepareArgs, is_face_sturdy,
 };
 use puffkin_core::world::World;
-
-use super::get_redstone_power_no_dust;
+use puffkin_core::world::surroundings::Surroundings;
 
 type RedstoneWireProperties = RedstoneWireLikeProperties;
 
@@ -39,7 +40,8 @@ impl BlockBehaviour for RedstoneWireBlock {
     }
 
     fn placed(&self, args: PlacedArgs<'_>) {
-        update_power_strength(args.world, args.position, args.state_id);
+        let blocks = args.world.read_surroundings(args.position);
+        update_power_strength(args.world, args.position, args.state_id, &blocks);
 
         for direction in [BlockDirection::Up, BlockDirection::Down] {
             let neighbor_pos = args.position.offset(direction.to_offset());
@@ -56,7 +58,8 @@ impl BlockBehaviour for RedstoneWireBlock {
                 update_neighbors_at(args.world, &neighbor_pos, &Block::REDSTONE_WIRE);
             }
 
-            update_power_strength(args.world, args.position, args.old_state_id);
+            let blocks = args.world.read_surroundings(args.position);
+            update_power_strength(args.world, args.position, args.old_state_id, &blocks);
             update_neighbors_of_neighboring_wires(args.world, args.position);
         }
     }
@@ -182,9 +185,16 @@ impl BlockBehaviour for RedstoneWireBlock {
     }
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
-        if can_survive(args.world.as_ref(), args.position) {
-            let state_id = args.world.get_block_state_id(args.position);
-            update_power_strength(args.world, args.position, state_id);
+        let blocks = args.world.read_surroundings(args.position);
+        let below = blocks.get(BlockDirection::Down.to_offset());
+        if can_survive_on(
+            args.world.as_ref(),
+            &args.position.down(),
+            Block::from_state_id(below.id),
+            below,
+        ) {
+            let state_id = blocks.get(Vector3::default()).id;
+            update_power_strength(args.world, args.position, state_id, &blocks);
         } else {
             args.world
                 .break_block(args.position, None, BlockFlags::NOTIFY_ALL);
@@ -274,9 +284,14 @@ impl BlockBehaviour for RedstoneWireBlock {
 }
 
 /// Recalculates the power of the wire that has or, when it was just removed, had `state_id`.
-fn update_power_strength(world: &Arc<World>, pos: &BlockPos, state_id: BlockStateId) {
+fn update_power_strength(
+    world: &Arc<World>,
+    pos: &BlockPos,
+    state_id: BlockStateId,
+    blocks: &Surroundings,
+) {
     let mut wire = RedstoneWireProperties::from_state_id(state_id);
-    let target_strength = calculate_target_strength(world, pos);
+    let target_strength = calculate_target_strength(world, pos, blocks);
 
     if wire.power != target_strength {
         if world.get_block_state_id(pos) == state_id {
@@ -295,61 +310,72 @@ fn update_power_strength(world: &Arc<World>, pos: &BlockPos, state_id: BlockStat
     }
 }
 
-fn calculate_target_strength(world: &World, pos: &BlockPos) -> u8 {
-    let block_signal = get_block_signal(world, pos);
-    if block_signal == 15 {
-        return 15;
+fn calculate_target_strength(world: &World, pos: &BlockPos, blocks: &Surroundings) -> u8 {
+    let block_signal = get_block_signal(world, pos, blocks);
+    if block_signal == SIGNAL_MAX {
+        return SIGNAL_MAX;
     }
-    let wire_signal = get_incoming_wire_signal(world, pos);
-    block_signal.max(wire_signal)
+    block_signal.max(get_incoming_wire_signal(blocks))
 }
 
-fn get_block_signal(world: &World, pos: &BlockPos) -> u8 {
+/// The strongest signal around the wire, without what other wires give.
+fn get_block_signal(world: &World, pos: &BlockPos, blocks: &Surroundings) -> u8 {
     let mut max_signal = 0;
     for side in BlockDirection::all() {
-        let neighbor_pos = pos.offset(side.to_offset());
-        let (neighbor_block, neighbor_state) = world.get_block_and_state(&neighbor_pos);
-        let signal =
-            get_redstone_power_no_dust(neighbor_block, neighbor_state, world, neighbor_pos, side);
-        if signal == 15 {
-            return 15;
+        let neighbor = side.to_offset();
+        let state = blocks.get(neighbor);
+        let block = Block::from_state_id(state.id);
+        let neighbor_pos = pos.offset(neighbor);
+        let mut signal = get_weak_power(block, state, world, &neighbor_pos, side, false);
+        if state.is_solid_block() {
+            // A conductor passes on the strong power it gets from any side.
+            for source_side in BlockDirection::all() {
+                let source = neighbor.add(&source_side.to_offset());
+                let state = blocks.get(source);
+                let block = Block::from_state_id(state.id);
+                let source_pos = pos.offset(source);
+                signal = signal.max(get_strong_power(
+                    block,
+                    state,
+                    world,
+                    &source_pos,
+                    source_side,
+                    false,
+                ));
+            }
+        }
+        if signal == SIGNAL_MAX {
+            return SIGNAL_MAX;
         }
         max_signal = max_signal.max(signal);
     }
     max_signal
 }
 
-fn get_incoming_wire_signal(world: &World, pos: &BlockPos) -> u8 {
-    let mut max_wire_signal = 0;
-    let up_pos = pos.up();
-    let is_up_conductor = world.get_block_state(&up_pos).is_solid_block();
-
-    for direction in BlockDirection::horizontal() {
-        let neighbor_pos = pos.offset(direction.to_offset());
-        let (neighbor_block, neighbor_state) = world.get_block_and_state(&neighbor_pos);
-
-        // Same level
-        if neighbor_block == &Block::REDSTONE_WIRE {
-            let wire = RedstoneWireProperties::from_state_id(neighbor_state.id);
-            max_wire_signal = max_wire_signal.max(wire.power);
+fn get_incoming_wire_signal(blocks: &Surroundings) -> u8 {
+    let up = BlockDirection::Up.to_offset();
+    let down = BlockDirection::Down.to_offset();
+    let wire_power = |offset| {
+        let state = blocks.get(offset);
+        if Block::from_state_id(state.id) == &Block::REDSTONE_WIRE {
+            RedstoneWireProperties::from_state_id(state.id).power
+        } else {
+            0
         }
+    };
+    let is_up_conductor = blocks.get(up).is_solid_block();
 
-        // Wire UP: if pos.up() is not a solid conductor, and neighbor is a solid conductor
-        if !is_up_conductor && neighbor_state.is_solid_block() {
-            let neighbor_up_pos = neighbor_pos.up();
-            let (up_block, up_state) = world.get_block_and_state(&neighbor_up_pos);
-            if up_block == &Block::REDSTONE_WIRE {
-                let wire = RedstoneWireProperties::from_state_id(up_state.id);
-                max_wire_signal = max_wire_signal.max(wire.power);
-            }
-        } else if !neighbor_state.is_solid_block() {
-            // Wire DOWN: if neighbor is not a solid conductor
-            let neighbor_down_pos = neighbor_pos.down();
-            let (down_block, down_state) = world.get_block_and_state(&neighbor_down_pos);
-            if down_block == &Block::REDSTONE_WIRE {
-                let wire = RedstoneWireProperties::from_state_id(down_state.id);
-                max_wire_signal = max_wire_signal.max(wire.power);
-            }
+    let mut max_wire_signal = 0;
+    for direction in BlockDirection::horizontal() {
+        let neighbor = direction.to_offset();
+        max_wire_signal = max_wire_signal.max(wire_power(neighbor));
+
+        // A wire on top of a conductor reaches down when nothing solid is above this one, and a
+        // wire one step down reaches up past a block that is no conductor.
+        if !blocks.get(neighbor).is_solid_block() {
+            max_wire_signal = max_wire_signal.max(wire_power(neighbor.add(&down)));
+        } else if !is_up_conductor {
+            max_wire_signal = max_wire_signal.max(wire_power(neighbor.add(&up)));
         }
     }
 

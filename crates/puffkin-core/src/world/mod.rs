@@ -60,6 +60,7 @@ pub use spawner::{
     wandering_trader_spawner,
 };
 pub mod stopwatches;
+pub mod surroundings;
 
 use crate::block::RandomTickArgs;
 use crate::world::chunker::is_within_chebyshev_distance;
