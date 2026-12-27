@@ -3,6 +3,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, Ordering},
 };
 
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::block_properties::WheatLikeProperties;
 use puffkin_data::chunk::Biome;
@@ -25,10 +26,8 @@ use puffkin_util::math::yaw_towards;
 use puffkin_util::text::TextComponent;
 use puffkin_world::world::BlockFlags;
 
+use crate::ai::goal::climb_on_top_of_powder_snow::ClimbOnTopOfPowderSnowGoal;
 use crate::ai::goal::move_to_target_pos::{MoveToTargetPos, MoveToTargetPosGoal};
-use crate::ai::goal::{
-    climb_on_top_of_powder_snow::ClimbOnTopOfPowderSnowGoal, melee_attack::MeleeAttackGoal,
-};
 use puffkin_core::block::common::crop::MAX_AGE;
 use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};
 use puffkin_core::entity::ai::control::move_control::{MoveControl, Operation};

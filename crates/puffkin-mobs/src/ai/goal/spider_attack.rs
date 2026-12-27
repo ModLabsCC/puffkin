@@ -1,4 +1,4 @@
-use crate::ai::goal::melee_attack::MeleeAttackGoal;
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal};
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;

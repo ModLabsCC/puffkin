@@ -1,3 +1,4 @@
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use puffkin_data::tag::Taggable;
 use std::sync::{Arc, Weak};
@@ -10,8 +11,7 @@ use puffkin_data::item_stack::ItemStack;
 use puffkin_util::random::RandomSource;
 
 use crate::ai::goal::{
-    bow_attack::BowAttackGoal, flee_sun::FleeSunGoal, melee_attack::MeleeAttackGoal,
-    restrict_sun::RestrictSunGoal,
+    bow_attack::BowAttackGoal, flee_sun::FleeSunGoal, restrict_sun::RestrictSunGoal,
 };
 use puffkin_core::entity::{
     Entity,

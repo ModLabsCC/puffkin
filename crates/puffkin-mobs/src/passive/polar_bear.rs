@@ -3,6 +3,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, Ordering},
 };
 
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_data::BlockState;
 use puffkin_data::entity::EntityType;
 use puffkin_data::item_stack::ItemStack;
@@ -11,7 +12,7 @@ use puffkin_data::tag;
 use puffkin_util::math::position::BlockPos;
 
 use crate::ai::goal::{
-    melee_attack::MeleeAttackGoal, polar_bear_attack_players::PolarBearAttackPlayersGoal,
+    polar_bear_attack_players::PolarBearAttackPlayersGoal,
     reset_universal_anger::ResetUniversalAngerGoal,
 };
 use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};

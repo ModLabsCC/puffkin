@@ -3,6 +3,8 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering},
 };
 
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
+use puffkin_core::entity::mob::species_data::SpeciesData;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageType;
 use puffkin_data::entity::{EntityStatus, EntityType};
@@ -21,8 +23,8 @@ use crate::ai::{
     goal::{
         defend_village_target::DefendVillageTargetGoal,
         golem_random_stroll_in_village::golem_random_stroll_in_village,
-        melee_attack::MeleeAttackGoal, move_back_to_village::move_back_to_village,
-        move_towards_target::MoveTowardsTargetGoal, offer_flower::OfferFlowerGoal,
+        move_back_to_village::move_back_to_village, move_towards_target::MoveTowardsTargetGoal,
+        offer_flower::OfferFlowerGoal,
     },
 };
 use puffkin_core::enchantment::EnchantmentHelper;
@@ -164,6 +166,20 @@ impl NeutralMob for IronGolemEntity {
 }
 
 impl Mob for IronGolemEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::IronGolem {
+            player_created: self.is_player_created(),
+        })
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::IronGolem { player_created } = *data else {
+            return false;
+        };
+        self.set_player_created(player_created);
+        true
+    }
+
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {
         self.play_entity_sound(Sound::EntityIronGolemStep, 1.0, 1.0);
     }

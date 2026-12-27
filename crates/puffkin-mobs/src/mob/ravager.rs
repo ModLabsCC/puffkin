@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Weak};
 
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_data::BlockState;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageType;
@@ -15,7 +16,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::world::BlockFlags;
 
-use crate::ai::goal::{melee_attack::MeleeAttackGoal, pathfind_to_raid::PathfindToRaidGoal};
+use crate::ai::goal::pathfind_to_raid::PathfindToRaidGoal;
 use puffkin_core::entity::ageable::AgeableMob;
 use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};
 use puffkin_core::entity::ai::pathfinder::node::PathType;

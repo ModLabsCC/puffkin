@@ -4,10 +4,12 @@ use std::sync::{
 };
 
 use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::attributes::Modifier;
 use puffkin_core::entity::attributes::ModifierOperation;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
+use puffkin_core::entity::mob::species_data::SpeciesData;
 use puffkin_data::{BlockStateId, attributes::Attributes};
 
 use crossbeam::atomic::AtomicCell;
@@ -29,8 +31,8 @@ use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use puffkin_world::block::BlockStateCodec;
 
 use crate::ai::goal::{
-    chase_player::ChasePlayerGoal, melee_attack::MeleeAttackGoal, pick_up_block::PickUpBlockGoal,
-    place_block::PlaceBlockGoal, reset_universal_anger::ResetUniversalAngerGoal,
+    chase_player::ChasePlayerGoal, pick_up_block::PickUpBlockGoal, place_block::PlaceBlockGoal,
+    reset_universal_anger::ResetUniversalAngerGoal,
     teleport_towards_player::TeleportTowardsPlayerGoal,
 };
 use puffkin_core::entity::{
@@ -419,6 +421,26 @@ impl NeutralMob for EndermanEntity {
 }
 
 impl Mob for EndermanEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::Enderman {
+            carried_block: self.get_carried_block(),
+            creepy: self.is_creepy(),
+        })
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Enderman {
+            carried_block,
+            creepy,
+        } = *data
+        else {
+            return false;
+        };
+        self.set_carried_block(carried_block);
+        self.set_creepy(creepy);
+        true
+    }
+
     fn get_walk_target_value_in(
         &self,
         _pos: &puffkin_util::math::position::BlockPos,

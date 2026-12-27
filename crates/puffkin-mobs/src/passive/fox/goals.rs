@@ -20,11 +20,11 @@ use puffkin_util::random::RandomSource;
 use puffkin_world::world::BlockFlags;
 
 use super::{FoxEntity, as_fox};
-use crate::ai::goal::melee_attack::MeleeAttackGoal;
 use crate::ai::goal::move_to_target_pos::{MoveToTargetPos, MoveToTargetPosGoal};
 use crate::ai::goal::stroll_through_village::StrollThroughVillageGoal;
 use puffkin_core::entity::EntityBase;
 use puffkin_core::entity::ai::goal::breed::BreedGoal;
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::ai::goal::track_target::TrackTargetGoal;
 use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, ParentHandle, to_goal_ticks};
 use puffkin_core::entity::ai::pathfinder::NavigatorGoal;

@@ -1,4 +1,5 @@
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
+use puffkin_core::entity::mob::species_data::SpeciesData;
 use std::sync::{
     Arc, Weak,
     atomic::{AtomicU8, Ordering},
@@ -283,6 +284,22 @@ impl Sheep for SheepEntity {
 }
 
 impl Mob for SheepEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::Sheep {
+            color: self.get_color(),
+            sheared: self.is_sheared(),
+        })
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Sheep { color, sheared } = *data else {
+            return false;
+        };
+        self.set_color(color);
+        self.set_sheared(sheared);
+        true
+    }
+
     fn role(&self) -> Option<MobRole<'_>> {
         Some(MobRole::Sheep(self))
     }

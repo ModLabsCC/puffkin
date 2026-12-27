@@ -16,7 +16,7 @@ use puffkin_util::math::{RAD_TO_DEG, position::BlockPos, vector3::Vector3, wrap_
 use puffkin_world::generation::generator::structure_finder::find_nearest_structure_start_in_sets;
 
 use super::DolphinEntity;
-use crate::ai::goal::melee_attack::MeleeAttackGoal;
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::{
     Entity, EntityBase,
     ai::{

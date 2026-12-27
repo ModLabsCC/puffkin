@@ -4119,7 +4119,6 @@ dependencies = [
  "puffkin-data",
  "puffkin-inventory",
  "puffkin-macros",
- "puffkin-mobs",
  "puffkin-native-wit",
  "puffkin-nbt",
  "puffkin-plugin-bindings",
