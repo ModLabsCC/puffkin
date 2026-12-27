@@ -19,9 +19,12 @@ use puffkin_core::{
     world::World,
 };
 
-use super::abstract_redstone_gate::{RedstoneGateBlock, RedstoneGateBlockProperties};
+use super::{
+    abstract_redstone_gate::{RedstoneGateBlock, RedstoneGateBlockProperties},
+    repeater_row,
+};
 
-type RepeaterProperties = puffkin_data::block_properties::RepeaterLikeProperties;
+pub(super) type RepeaterProperties = puffkin_data::block_properties::RepeaterLikeProperties;
 
 #[puffkin_block("minecraft:repeater")]
 pub struct RepeaterBlock;
@@ -45,57 +48,8 @@ impl BlockBehaviour for RepeaterBlock {
     }
 
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
-        let (block, state) = args.world.get_block_and_state(args.position);
-        if self.is_locked(args.world, *args.position, state.id, block) {
-            return;
-        }
-        let mut props = RepeaterProperties::from_state_id(state.id);
-
-        let now_powered = props.powered;
-        let should_be_powered = self.has_power(args.world, *args.position, state, block);
-
-        // Vanilla's `DiodeBlock.tick` just does `setBlock(..., 2)`, which still calls the neighbor
-        // in front. Puffkin's `placed` only sets the block-type, so `update_target` below does it.
-        if now_powered && !should_be_powered {
-            props.powered = false;
-            args.world.set_block_state(
-                args.position,
-                props.to_state_id(block),
-                BlockFlags::NOTIFY_LISTENERS,
-            );
-            RedstoneGateBlock::update_target(
-                self,
-                args.world,
-                *args.position,
-                props.to_state_id(block),
-                block,
-            );
-        } else if !now_powered {
-            props.powered = true;
-            args.world.set_block_state(
-                args.position,
-                props.to_state_id(block),
-                BlockFlags::NOTIFY_LISTENERS,
-            );
-            if !should_be_powered {
-                args.world.schedule_block_tick(
-                    block,
-                    *args.position,
-                    RedstoneGateBlock::get_update_delay_internal(
-                        self,
-                        props.to_state_id(block),
-                        block,
-                    ),
-                    TickPriority::VeryHigh,
-                );
-            }
-            RedstoneGateBlock::update_target(
-                self,
-                args.world,
-                *args.position,
-                props.to_state_id(block),
-                block,
-            );
+        if !repeater_row::tick(self, args.world, *args.position, args.state_id) {
+            self.tick_normally(&args);
         }
     }
 
@@ -226,6 +180,61 @@ impl RedstoneGateBlock<RepeaterProperties> for RepeaterBlock {
 }
 
 impl RepeaterBlock {
+    pub(super) fn tick_normally(&self, args: &OnScheduledTickArgs<'_>) {
+        let (block, state) = args.world.get_block_and_state(args.position);
+        if self.is_locked(args.world, *args.position, state.id, block) {
+            return;
+        }
+        let mut props = RepeaterProperties::from_state_id(state.id);
+
+        let now_powered = props.powered;
+        let should_be_powered = self.has_power(args.world, *args.position, state, block);
+
+        // Vanilla's `DiodeBlock.tick` just does `setBlock(..., 2)`, which still calls the neighbor
+        // in front. Puffkin's `placed` only sets the block-type, so `update_target` below does it.
+        if now_powered && !should_be_powered {
+            props.powered = false;
+            args.world.set_block_state(
+                args.position,
+                props.to_state_id(block),
+                BlockFlags::NOTIFY_LISTENERS,
+            );
+            RedstoneGateBlock::update_target(
+                self,
+                args.world,
+                *args.position,
+                props.to_state_id(block),
+                block,
+            );
+        } else if !now_powered {
+            props.powered = true;
+            args.world.set_block_state(
+                args.position,
+                props.to_state_id(block),
+                BlockFlags::NOTIFY_LISTENERS,
+            );
+            if !should_be_powered {
+                args.world.schedule_block_tick(
+                    block,
+                    *args.position,
+                    RedstoneGateBlock::get_update_delay_internal(
+                        self,
+                        props.to_state_id(block),
+                        block,
+                    ),
+                    TickPriority::VeryHigh,
+                );
+            }
+            RedstoneGateBlock::update_target(
+                self,
+                args.world,
+                *args.position,
+                props.to_state_id(block),
+                block,
+            );
+        }
+    }
+
     fn on_use(
         &self,
         props: RepeaterProperties,

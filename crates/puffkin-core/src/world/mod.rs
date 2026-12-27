@@ -465,6 +465,8 @@ pub struct World {
     handling_tick: std::sync::atomic::AtomicBool,
     /// Block ticks of the running tick, for `will_block_tick_this_tick`.
     block_ticks_this_tick: std::sync::Mutex<BlockTicksThisTick>,
+    /// See [`World::neighbor_updates_observed`].
+    neighbor_updates_observed: std::sync::atomic::AtomicBool,
     /// A map of unsent block changes, keyed by block position.
     unsent_block_changes: std::sync::Mutex<BlockChanges>,
     spawning_chunks: std::sync::Mutex<SpawningChunks>,
@@ -736,6 +738,7 @@ impl World {
             synced_block_event_queue: std::sync::Mutex::new(RingSet::default()),
             handling_tick: std::sync::atomic::AtomicBool::new(false),
             block_ticks_this_tick: std::sync::Mutex::default(),
+            neighbor_updates_observed: std::sync::atomic::AtomicBool::new(false),
             unsent_block_changes: std::sync::Mutex::default(),
             spawning_chunks: std::sync::Mutex::default(),
             portal_poi: std::sync::Mutex::new(portal_poi),
@@ -3644,6 +3647,7 @@ impl World {
 
     /// Runs collected block ticks one at a time, in their order.
     fn run_block_ticks(self: &Arc<Self>, ticks: &mut Vec<OrderedTick<&'static Block>>) {
+        self.look_for_neighbor_update_listeners();
         self.lock_block_ticks_this_tick().start(ticks);
         loop {
             // The lock must be released before the tick runs.
@@ -7778,6 +7782,32 @@ impl World {
         } else {
             self.broadcast_to_chunk_except(chunk_pos, &[from.entity_uuid], &je_packet);
         }
+    }
+
+    /// `set_block_state` for a new state of the same block that only clients can tell from the old
+    /// one. Shape, light, point of interest and block entity stay, and no other block hears of it.
+    /// Returns false if another block is there by now.
+    pub fn set_block_look(&self, position: &BlockPos, block_state_id: BlockStateId) -> bool {
+        let (chunk_pos, relative) = position.chunk_and_chunk_relative_position();
+        let is_set = self.level.read_chunk_sync(&chunk_pos, |chunk| {
+            let y = usize::try_from(relative.y - chunk.section.min_y).ok()?;
+            chunk.section.set_block_if_no_heightmap_update(
+                relative.x as usize,
+                y,
+                relative.z as usize,
+                block_state_id,
+                |old| old.to_block_id() == block_state_id.to_block_id(),
+            )?;
+            if !chunk.is_dirty() {
+                chunk.mark_dirty(true);
+            }
+            Some(())
+        });
+        if is_set.flatten().is_none() {
+            return false;
+        }
+        self.register_block_change(*position, block_state_id);
+        true
     }
 
     pub fn set_block_state(

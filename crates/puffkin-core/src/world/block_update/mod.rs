@@ -11,7 +11,7 @@
 
 mod updater;
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use puffkin_data::fluid::Fluid;
 use puffkin_data::{Block, BlockDirection, BlockStateId, block_properties::is_air};
@@ -20,9 +20,28 @@ use puffkin_world::world::BlockFlags;
 
 use super::World;
 use crate::block::OnNeighborUpdateArgs;
-use crate::plugin::api::events::block::block_physics::BlockPhysicsEvent;
+use crate::plugin::api::events::{Payload, block::block_physics::BlockPhysicsEvent};
 
 impl World {
+    /// Whether a plugin listens to `BlockPhysicsEvent`, as of the start of the scheduled ticks.
+    /// Then no neighbour update may be skipped, not even one that does nothing.
+    pub fn neighbor_updates_observed(&self) -> bool {
+        self.neighbor_updates_observed.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn look_for_neighbor_update_listeners(&self) {
+        let observed = self.server.upgrade().is_some_and(|server| {
+            server
+                .plugin_manager
+                .handlers
+                .load()
+                .get(BlockPhysicsEvent::get_name_static())
+                .is_some_and(|handlers| !handlers.is_empty())
+        });
+        self.neighbor_updates_observed
+            .store(observed, Ordering::Relaxed);
+    }
+
     pub(super) fn update_block_neighbors(
         self: &Arc<Self>,
         position: &BlockPos,
