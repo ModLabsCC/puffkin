@@ -893,8 +893,9 @@ mod resource_with {
         impl FromResource for plugin::block_entity::BeaconBlockEntity {
             type Internal = Arc<beacon::BeaconBlockEntity>;
         }
+        // Beds have no block entity any more, so no plugin gets one of these.
         impl FromResource for plugin::block_entity::BedBlockEntity {
-            type Internal = Arc<bed::BedBlockEntity>;
+            type Internal = Arc<dyn BlockEntity>;
         }
         impl FromResource for plugin::block_entity::BeehiveBlockEntity {
             type Internal = Arc<beehive::BeehiveBlockEntity>;

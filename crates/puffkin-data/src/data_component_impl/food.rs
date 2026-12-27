@@ -625,16 +625,24 @@ pub struct PotionContentsImpl {
 }
 impl PotionContentsImpl {
     pub fn read_data(tag: &NbtTag) -> Option<Self> {
+        let potion_id = |name: &str| {
+            let name = name.strip_prefix("minecraft:").unwrap_or(name);
+            Potion::from_name(name).map(|potion| i32::from(potion.id))
+        };
+        // Vanilla's codec also takes only the name of the potion.
+        if let Some(name) = tag.extract_string() {
+            return Some(Self {
+                potion_id: Some(potion_id(name)?),
+                custom_color: None,
+                custom_effects: Vec::new(),
+                custom_name: None,
+            });
+        }
         let compound = tag.extract_compound()?;
         // Puffkin used to save the number of the potion.
-        let potion_id = if let Some(id) = compound.get_int("potion") {
-            Some(id)
-        } else if let Some(name) = compound.get_string("potion") {
-            let name = name.strip_prefix("minecraft:").unwrap_or(name);
-            Potion::from_name(name).map(|p| p.id as i32)
-        } else {
-            None
-        };
+        let potion_id = compound
+            .get_int("potion")
+            .or_else(|| compound.get_string("potion").and_then(potion_id));
         let custom_color = compound.get_int("custom_color");
         let custom_name = compound.get_string("custom_name").map(|s| s.to_string());
         let custom_effects = compound
@@ -761,7 +769,7 @@ mod tests {
     use super::{DataComponentImpl, PotionContentsImpl, PotionDurationScaleImpl};
     use crate::item::Item;
     use crate::potion::Potion;
-    use puffkin_nbt::compound::NbtCompound;
+    use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 
     #[test]
     fn potions_are_saved_by_name_and_old_numbers_still_load() {
@@ -774,6 +782,10 @@ mod tests {
         let mut named = NbtCompound::new();
         named.put_string("potion", "minecraft:weakness".to_owned());
         assert_eq!(contents.write_data(), named.into());
+
+        let short = NbtTag::String("weakness".into());
+        let contents = PotionContentsImpl::read_data(&short).expect("only the name");
+        assert_eq!(contents.potion_id, Some(weakness));
     }
 
     #[test]

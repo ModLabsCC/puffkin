@@ -1,7 +1,6 @@
 use puffkin_core::block::common::bed;
 use std::sync::Arc;
 
-use puffkin_core::block::entities::bed::BedBlockEntity;
 use puffkin_core::world::{Explosion, ExplosionInteraction};
 use puffkin_data::block_properties::BedPart;
 use puffkin_data::damage::DamageType;
@@ -18,7 +17,7 @@ use puffkin_world::world::BlockFlags;
 use puffkin_core::block::registry::BlockActionResult;
 use puffkin_core::block::{
     BlockBehaviour, BrokenArgs, CanPlaceAtArgs, GetStateForNeighborUpdateArgs, NormalUseArgs,
-    OnPlaceArgs, OnStateReplacedArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
+    OnPlaceArgs, OnStateReplacedArgs, PathComputationType, PlayerPlacedArgs,
 };
 use puffkin_core::entity::{Entity, EntityBase, player::Player};
 use puffkin_core::world::World;
@@ -88,11 +87,6 @@ impl BlockBehaviour for BedBlock {
         bed_props.part = BedPart::Foot;
 
         bed_props.to_state_id(args.block)
-    }
-
-    fn placed(&self, args: PlacedArgs<'_>) {
-        let bed_entity = BedBlockEntity::new(*args.position);
-        args.world.add_block_entity(Arc::new(bed_entity));
     }
 
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {

@@ -76,16 +76,20 @@ fn component_to_json(component: &TextComponent) -> Box<str> {
     Box::from(component.to_json_for_version(&CURRENT_MC_VERSION))
 }
 
-/// Converts a stored JSON message to NBT, writing parsed components as compounds.
+/// Converts a stored JSON message to NBT, plain text as a string like vanilla.
 ///
-/// Writing a simple literal back as a string tag would let an enabled sign promote
-/// saved client text into a component with click actions on the next load.
+/// `SignText::from_nbt_tag` reads JSON in a string of an enabled sign as a component. Client
+/// text that looks like JSON stays in a compound, so that it can't become a click action.
 fn json_message_to_nbt(message: &str) -> NbtTag {
     match write_sign_line(message) {
-        NbtTag::String(value) => NbtTag::Compound(
-            TextComponent::text(value.into_string())
-                .to_nbt_compound_for_version(&CURRENT_MC_VERSION),
-        ),
+        NbtTag::String(value) => {
+            let text = TextComponent::text(value.to_string());
+            if serde_json::from_str::<TextComponent>(&value).is_ok_and(|read| read != text) {
+                NbtTag::Compound(text.to_nbt_compound_for_version(&CURRENT_MC_VERSION))
+            } else {
+                NbtTag::String(value)
+            }
+        }
         tag => tag,
     }
 }
@@ -1276,6 +1280,27 @@ mod tests {
             plain_text(&reloaded.front_text.get_message(0, false)),
             crafted
         );
+    }
+
+    #[test]
+    fn plain_text_is_saved_as_a_string() {
+        let sign = SignBlockEntity::empty(BlockPos::new(1, 64, 2));
+        sign.front_text.set_client_messages(&[
+            Box::from("Hello"),
+            Box::from("12"),
+            Box::from("{not json"),
+            Box::from(""),
+        ]);
+
+        let mut nbt = NbtCompound::new();
+        sign.write_nbt(&mut nbt);
+        let messages = nbt
+            .get_compound("front_text")
+            .and_then(|text| text.get_list("messages"))
+            .unwrap();
+        for (message, expected) in messages.iter().zip(["Hello", "12", "{not json", ""]) {
+            assert_eq!(*message, NbtTag::String(expected.into()));
+        }
     }
 
     #[test]

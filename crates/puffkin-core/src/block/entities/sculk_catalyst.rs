@@ -1,11 +1,12 @@
 use super::BlockEntity;
-use puffkin_nbt::compound::NbtCompound;
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_util::math::position::BlockPos;
-use std::sync::Mutex;
 
 pub struct SculkCatalystBlockEntity {
     pub position: BlockPos,
-    pub decay_delay: Mutex<i32>,
+    /// Vanilla `SculkSpreader.cursors`, only kept so that a saved world doesn't lose them.
+    // TODO: Spread sculk where mobs die.
+    cursors: Vec<NbtTag>,
 }
 
 impl BlockEntity for SculkCatalystBlockEntity {
@@ -21,23 +22,28 @@ impl BlockEntity for SculkCatalystBlockEntity {
     where
         Self: Sized,
     {
-        let decay_delay = nbt.get_int("decay_delay").unwrap_or(0);
         Self {
             position,
-            decay_delay: Mutex::new(decay_delay),
+            cursors: nbt.get_list("cursors").unwrap_or_default().to_vec(),
         }
     }
 
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        if let Ok(decay_delay) = self.decay_delay.lock() {
-            nbt.put_int("decay_delay", *decay_delay);
-        }
+        nbt.put_list("cursors", self.cursors.clone());
     }
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         let mut nbt = NbtCompound::new();
-        nbt.put_int("decay_delay", *self.decay_delay.try_lock().ok()?);
+        self.write_nbt(&mut nbt);
         Some(nbt)
+    }
+
+    fn sends_saved_update_tag() -> bool {
+        false
+    }
+
+    fn update_packet_nbt(&self) -> Option<NbtCompound> {
+        None
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -51,7 +57,7 @@ impl SculkCatalystBlockEntity {
     pub const fn new(position: BlockPos) -> Self {
         Self {
             position,
-            decay_delay: Mutex::new(0),
+            cursors: Vec::new(),
         }
     }
 }

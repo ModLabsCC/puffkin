@@ -31,7 +31,6 @@ use crate::state::PluginHostState;
 use puffkin_core::block::entities::banner::BannerBlockEntity as InternalBannerBlockEntity;
 use puffkin_core::block::entities::barrel::BarrelBlockEntity as InternalBarrelBlockEntity;
 use puffkin_core::block::entities::beacon::BeaconBlockEntity as InternalBeaconBlockEntity;
-use puffkin_core::block::entities::bed::BedBlockEntity as InternalBedBlockEntity;
 use puffkin_core::block::entities::beehive::BeehiveBlockEntity as InternalBeehiveBlockEntity;
 use puffkin_core::block::entities::bell::BellBlockEntity as InternalBellBlockEntity;
 use puffkin_core::block::entities::blasting_furnace::BlastingFurnaceBlockEntity as InternalBlastingFurnaceBlockEntity;
@@ -374,7 +373,6 @@ impl WorldHostStateExt for PluginHostState {
             InternalBannerBlockEntity => BannerBlockEntity,
             InternalBarrelBlockEntity => BarrelBlockEntity,
             InternalBeaconBlockEntity => BeaconBlockEntity,
-            InternalBedBlockEntity => BedBlockEntity,
             InternalBeehiveBlockEntity => BeehiveBlockEntity,
             InternalBellBlockEntity => BellBlockEntity,
             InternalBlastingFurnaceBlockEntity => BlastingFurnaceBlockEntity,

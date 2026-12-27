@@ -35,8 +35,10 @@ fn uuids_from_nbt(nbt: &NbtCompound, key: &str) -> Vec<Uuid> {
         .unwrap_or_default()
 }
 
-fn uuids_to_nbt(uuids: &[Uuid]) -> Vec<NbtTag> {
-    uuids.iter().copied().map(NbtTag::uuid).collect()
+fn put_uuids(nbt: &mut NbtCompound, key: &str, uuids: &[Uuid]) {
+    if !uuids.is_empty() {
+        nbt.put_list(key, uuids.iter().copied().map(NbtTag::uuid).collect());
+    }
 }
 
 fn item_from_nbt(nbt: &NbtCompound, key: &str) -> ItemStack {
@@ -69,9 +71,7 @@ impl VaultConfig {
     fn from_nbt(nbt: &NbtCompound) -> Self {
         let default = Self::default();
         let config = Self {
-            loot_table: nbt
-                .get_string("loot_table")
-                .map_or(default.loot_table, str::to_owned),
+            loot_table: super::read_id(nbt, "loot_table").unwrap_or(default.loot_table),
             activation_range: nbt
                 .get_numeric_double("activation_range")
                 .unwrap_or(default.activation_range),
@@ -80,9 +80,7 @@ impl VaultConfig {
                 .unwrap_or(default.deactivation_range),
             // A config without a key accepts none. Only a missing config uses the trial key.
             key_item: item_from_nbt(nbt, "key_item"),
-            override_loot_table_to_display: nbt
-                .get_string("override_loot_table_to_display")
-                .map(str::to_owned),
+            override_loot_table_to_display: super::read_id(nbt, "override_loot_table_to_display"),
         };
         if config.activation_range > config.deactivation_range {
             Self::default()
@@ -92,10 +90,18 @@ impl VaultConfig {
     }
 
     fn to_nbt(&self) -> NbtCompound {
+        // Vanilla's codecs leave out what matches the default.
+        let default = Self::default();
         let mut nbt = NbtCompound::new();
-        nbt.put_string("loot_table", self.loot_table.clone());
-        nbt.put_double("activation_range", self.activation_range);
-        nbt.put_double("deactivation_range", self.deactivation_range);
+        if self.loot_table != default.loot_table {
+            nbt.put_string("loot_table", self.loot_table.clone());
+        }
+        if self.activation_range != default.activation_range {
+            nbt.put_double("activation_range", self.activation_range);
+        }
+        if self.deactivation_range != default.deactivation_range {
+            nbt.put_double("deactivation_range", self.deactivation_range);
+        }
         if let Some(key_item) = self.key_item.to_nbt() {
             nbt.put_compound("key_item", key_item);
         }
@@ -144,16 +150,22 @@ impl VaultServerData {
 
     fn to_nbt(&self) -> NbtCompound {
         let mut nbt = NbtCompound::new();
-        nbt.put_list("rewarded_players", uuids_to_nbt(&self.rewarded_players));
-        nbt.put_long("state_updating_resumes_at", self.state_updating_resumes_at);
-        nbt.put_list(
-            "items_to_eject",
-            self.items_to_eject
-                .iter()
-                .filter_map(|item| item.to_nbt().map(NbtTag::Compound))
-                .collect(),
-        );
-        nbt.put_int("total_ejections_needed", self.total_ejections_needed as i32);
+        put_uuids(&mut nbt, "rewarded_players", &self.rewarded_players);
+        if self.state_updating_resumes_at != 0 {
+            nbt.put_long("state_updating_resumes_at", self.state_updating_resumes_at);
+        }
+        if !self.items_to_eject.is_empty() {
+            nbt.put_list(
+                "items_to_eject",
+                self.items_to_eject
+                    .iter()
+                    .filter_map(|item| item.to_nbt().map(NbtTag::Compound))
+                    .collect(),
+            );
+        }
+        if self.total_ejections_needed != 0 {
+            nbt.put_int("total_ejections_needed", self.total_ejections_needed as i32);
+        }
         nbt
     }
 
@@ -206,8 +218,10 @@ impl VaultSharedData {
         if let Some(display_item) = self.display_item.to_nbt() {
             nbt.put_compound("display_item", display_item);
         }
-        nbt.put_list("connected_players", uuids_to_nbt(&self.connected_players));
-        nbt.put_double("connected_particles_range", self.connected_particles_range);
+        put_uuids(&mut nbt, "connected_players", &self.connected_players);
+        if self.connected_particles_range != VaultConfig::default().deactivation_range {
+            nbt.put_double("connected_particles_range", self.connected_particles_range);
+        }
         nbt
     }
 }

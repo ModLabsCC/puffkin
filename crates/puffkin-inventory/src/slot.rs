@@ -217,9 +217,10 @@ pub trait Slot: Send + Sync {
     fn insert_stack_count(&self, mut stack: ItemStack, count: u8) -> ItemStack {
         if !stack.is_empty() && self.can_insert(&stack) {
             let mut stack_self = self.get_stack();
-            let min_count = count
-                .min(stack.item_count)
-                .min(self.get_max_item_count_for_stack(&stack) - stack_self.item_count);
+            let min_count = count.min(stack.item_count).min(
+                self.get_max_item_count_for_stack(&stack)
+                    .saturating_sub(stack_self.item_count),
+            );
 
             if min_count != 0 {
                 if stack_self.is_empty() {
@@ -278,6 +279,46 @@ impl Slot for NormalSlot {
 
     fn set_id(&self, id: usize) {
         self.id.store(id as u8, Ordering::Relaxed);
+    }
+
+    fn mark_dirty(&self) {
+        self.inventory.mark_dirty();
+    }
+}
+
+/// A slot of a shulker box, which can't hold other shulker boxes.
+// ShulkerBoxSlot.java
+pub struct ShulkerBoxSlot {
+    inventory: Arc<dyn Inventory>,
+    index: usize,
+    id: AtomicU8,
+}
+
+impl ShulkerBoxSlot {
+    pub fn new(inventory: Arc<dyn Inventory>, index: usize) -> Self {
+        Self {
+            inventory,
+            index,
+            id: AtomicU8::new(0),
+        }
+    }
+}
+
+impl Slot for ShulkerBoxSlot {
+    fn get_inventory(&self) -> Arc<dyn Inventory> {
+        self.inventory.clone()
+    }
+
+    fn get_index(&self) -> usize {
+        self.index
+    }
+
+    fn set_id(&self, id: usize) {
+        self.id.store(id as u8, Ordering::Relaxed);
+    }
+
+    fn can_insert(&self, stack: &ItemStack) -> bool {
+        self.inventory.is_valid_slot_for(self.index, stack)
     }
 
     fn mark_dirty(&self) {

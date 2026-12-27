@@ -587,22 +587,23 @@ impl TemplatePool {
                 .unwrap_or(0)
         })
     }
+    /// Vanilla `getRandomTemplate`. An empty pool has no element and draws no random number.
     pub fn get_random_element(
         &self,
         random: &mut puffkin_util::random::RandomGenerator,
-    ) -> Arc<PoolElement> {
+    ) -> Option<Arc<PoolElement>> {
         let total_weight: u32 = self.elements.iter().map(|e| e.weight).sum();
         if total_weight == 0 {
-            return Arc::clone(&self.elements[0]);
+            return self.elements.first().cloned();
         }
         let mut r = random.next_bounded_i32(total_weight as i32) as u32;
         for element in &self.elements {
             if r < element.weight {
-                return Arc::clone(element);
+                return Some(Arc::clone(element));
             }
             r -= element.weight;
         }
-        Arc::clone(&self.elements[0])
+        self.elements.first().cloned()
     }
 
     #[must_use]
@@ -1178,6 +1179,23 @@ mod tests {
     use super::*;
     use crate::generation::structure::state::GenerationHeights;
     use puffkin_data::dimension::Dimension;
+
+    /// A data pack may define a pool without elements.
+    #[test]
+    fn an_empty_pool_has_no_random_element() {
+        use puffkin_util::random::{RandomGenerator, RandomImpl, legacy_rand::LegacyRand};
+
+        let pool = TemplatePool {
+            id: "test:empty".to_string(),
+            fallback: "minecraft:empty".to_string(),
+            elements: Vec::new(),
+            max_size: OnceLock::new(),
+        };
+        let random = || RandomGenerator::Legacy(LegacyRand::from_seed(1));
+        let mut used = random();
+        assert!(pool.get_random_element(&mut used).is_none());
+        assert_eq!(used.next_i64(), random().next_i64());
+    }
 
     #[test]
     fn pool_element_type_defaults_to_minecraft() {

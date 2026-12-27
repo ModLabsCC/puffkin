@@ -16,7 +16,7 @@ use puffkin_protocol::bedrock::client::CUpdateBlock;
 use puffkin_protocol::java::client::play::CBlockUpdate;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::resource_location::ToResourceLocation;
-use puffkin_world::generation::structure::template::{BlockStateResolver, PaletteEntry};
+use puffkin_world::block::BlockStateCodec;
 use puffkin_world::{
     clip::{ClipBlock, ClipContext, ClipFluid},
     world::BlockFlags,
@@ -39,20 +39,11 @@ const TIME_OUT_OF_WORLD: i32 = 100;
 /// Vanilla `FallingBlockEntity.tick`: drop after this many ticks while still falling.
 const TIME_MAX: i32 = 600;
 
-fn state_to_nbt(state_id: BlockStateId) -> NbtCompound {
-    let block = Block::from_state_id(state_id);
-    let properties = block
-        .properties(state_id)
-        .map(|props| props.to_props())
-        .unwrap_or_default();
-    PaletteEntry::with_properties(block.to_resource_location(), properties).to_nbt_compound()
-}
-
 /// Vanilla falls back to sand when `BlockState` is missing or unknown.
 fn state_from_nbt(nbt: &NbtCompound) -> BlockStateId {
     nbt.get("BlockState")
-        .and_then(BlockStateResolver::from_nbt)
-        .map_or(Block::SAND.default_state.id, |state| state.id)
+        .and_then(BlockStateCodec::state_from_nbt)
+        .unwrap_or(Block::SAND.default_state.id)
 }
 
 pub struct FallingEntity {
@@ -406,7 +397,10 @@ impl EntityBase for FallingEntity {
     }
 
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
-        nbt.put_compound("BlockState", state_to_nbt(self.block_state_id.load()));
+        nbt.put(
+            "BlockState",
+            BlockStateCodec::state_to_nbt(self.block_state_id.load()),
+        );
         nbt.put_int("Time", self.time.load(Ordering::Relaxed));
         nbt.put_bool("DropItem", self.drop_item.load(Ordering::Relaxed));
         nbt.put_bool("HurtEntities", self.hurt_entities.load(Ordering::Relaxed));
@@ -505,30 +499,9 @@ impl EntityBase for FallingEntity {
 
 #[cfg(test)]
 mod tests {
-    use super::{state_from_nbt, state_to_nbt};
+    use super::state_from_nbt;
     use puffkin_data::Block;
-    use puffkin_data::block_properties::Facing;
     use puffkin_nbt::compound::NbtCompound;
-
-    fn wrapped(state: puffkin_data::BlockStateId) -> NbtCompound {
-        let mut nbt = NbtCompound::new();
-        nbt.put_compound("BlockState", state_to_nbt(state));
-        nbt
-    }
-
-    #[test]
-    fn plain_state_round_trips() {
-        let state = Block::GRAVEL.default_state.id;
-        assert_eq!(state_from_nbt(&wrapped(state)), state);
-    }
-
-    #[test]
-    fn state_with_properties_round_trips() {
-        let state = Block::REPEATER
-            .from_properties(&[puffkin_data::Property::Facing(Facing::South)])
-            .to_state_id(&Block::REPEATER);
-        assert_eq!(state_from_nbt(&wrapped(state)), state);
-    }
 
     #[test]
     fn missing_or_unknown_state_is_sand() {

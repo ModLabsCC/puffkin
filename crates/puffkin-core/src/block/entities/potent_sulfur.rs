@@ -55,10 +55,7 @@ impl BlockEntity for PotentSulfurBlockEntity {
     }
 
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        let countdown = self.waiting_countdown.load(Ordering::Relaxed);
-        if countdown != -1 {
-            nbt.put_int("countdown", countdown);
-        }
+        nbt.put_int("countdown", self.waiting_countdown.load(Ordering::Relaxed));
     }
 
     fn is_ticking(&self) -> bool {
@@ -225,13 +222,12 @@ impl PotentSulfurBlockEntity {
         if world.get_world_age() % 20 != 0 {
             return;
         }
+        let Some(source) = Self::find_noxious_gas_source_block(world, self.position) else {
+            return;
+        };
         let mut countdown = self.waiting_countdown.load(Ordering::Relaxed);
         if countdown <= 0 {
-            let water_blocks = Self::find_noxious_gas_source_block(world, self.position)
-                .map_or(ALLOWED_WATER_BLOCKS_ABOVE, |source| {
-                    source.0.y - self.position.0.y - 1
-                })
-                .max(1);
+            let water_blocks = source.0.y - self.position.0.y - 1;
             let seed = world.level.seed.0 ^ (COUNTDOWN_SALT as u64);
             let mut rng = Xoroshiro::from_seed(seed).next_splitter().split_pos(
                 self.position.0.x,
@@ -246,7 +242,9 @@ impl PotentSulfurBlockEntity {
             };
         }
 
-        countdown -= 1;
+        if countdown > 0 {
+            countdown -= 1;
+        }
         self.waiting_countdown.store(countdown, Ordering::Relaxed);
 
         if countdown == 0 {
@@ -263,16 +261,12 @@ impl PotentSulfurBlockEntity {
     }
 
     fn tick_erupting(world: &Arc<World>, pos: BlockPos) {
-        let water_blocks = Self::find_noxious_gas_source_block(world, pos)
-            .map_or(ALLOWED_WATER_BLOCKS_ABOVE, |source| {
-                source.0.y - pos.0.y - 1
-            })
-            .max(1);
+        let Some(source) = Self::find_noxious_gas_source_block(world, pos) else {
+            return;
+        };
+        let water_blocks = source.0.y - pos.0.y - 1;
         let max_height = 6 * water_blocks;
         let geyser_force_height = Self::get_unobstructed_block_count(world, pos.up(), max_height);
-        if geyser_force_height <= 0 {
-            return;
-        }
         Self::launch_entities(world, pos.up(), geyser_force_height, water_blocks);
     }
 
@@ -282,14 +276,11 @@ impl PotentSulfurBlockEntity {
         geyser_force_height: i32,
         water_blocks: i32,
     ) {
-        let min = bottom.0.to_f64();
-        let area = BoundingBox::new(
-            min,
-            Vector3::new(
-                min.x + 1.0,
-                min.y + f64::from(geyser_force_height),
-                min.z + 1.0,
-            ),
+        // Without water, vanilla's `expandTowards` goes one block down.
+        let area = BoundingBox::from_block(&bottom).expand_towards(
+            0.0,
+            f64::from(geyser_force_height - 1),
+            0.0,
         );
         let max_vertical_push =
             f64::from(GEYSER_MAX_VERTICAL_PUSH_FORCE_BASE) + f64::from(water_blocks) * 0.1;

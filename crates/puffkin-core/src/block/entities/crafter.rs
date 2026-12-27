@@ -1,6 +1,7 @@
 use crate::block::entities::BlockEntity;
 use crate::block::entities::BlockEntityChanges;
 use crate::world::World;
+use crate::world::loot::ContainerLoot;
 use puffkin_data::Block;
 use puffkin_data::block_properties::CrafterLikeProperties;
 use puffkin_data::item_stack::ItemStack;
@@ -15,8 +16,10 @@ use puffkin_world::world::BlockFlags;
 use std::any::Any;
 use std::array::from_fn;
 use std::sync::Arc;
-use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{RwLock, Weak};
+
+use super::pending_loot::PendingLoot;
 
 pub struct CrafterBlockEntity {
     pub position: BlockPos,
@@ -26,15 +29,14 @@ pub struct CrafterBlockEntity {
     pub triggered: AtomicBool,
     pub changes: BlockEntityChanges,
     pub metadata: super::ContainerMetadata,
+    loot: PendingLoot,
 }
 
 impl BlockEntity for CrafterBlockEntity {
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        let items = self
-            .items
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        sync_write_items_to_nbt(items.as_slice(), nbt);
+        if !self.loot.write_nbt(nbt) {
+            self.write_inventory_nbt(nbt, true);
+        }
         nbt.put_int(
             "crafting_ticks_remaining",
             self.crafting_ticks_remaining.load(Ordering::Relaxed),
@@ -74,15 +76,18 @@ impl BlockEntity for CrafterBlockEntity {
             ),
             changes: BlockEntityChanges::new(),
             metadata: super::ContainerMetadata::from_nbt(nbt),
+            loot: PendingLoot::from_nbt(nbt),
         };
 
-        sync_read_items_from_nbt(
-            nbt,
-            crafter
-                .items
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
+        if !crafter.has_loot_table() {
+            sync_read_items_from_nbt(
+                nbt,
+                crafter
+                    .items
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+        }
 
         if let Some(NbtTag::IntArray(disabled)) = nbt.get("disabled_slots") {
             let disabled_array = crafter
@@ -144,7 +149,9 @@ impl BlockEntity for CrafterBlockEntity {
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         let mut nbt = NbtCompound::new();
-        if let Ok(items) = self.items.try_read() {
+        if !self.has_loot_table()
+            && let Ok(items) = self.items.try_read()
+        {
             sync_write_items_to_nbt(items.as_slice(), &mut nbt);
         }
         nbt.put_int(
@@ -202,6 +209,7 @@ impl BlockEntity for CrafterBlockEntity {
 
     fn apply_item_components(&self, stack: &ItemStack) {
         self.metadata.apply_item_components(stack);
+        self.loot.apply_item_components(stack);
         let mut items = self
             .items
             .write()
@@ -211,6 +219,7 @@ impl BlockEntity for CrafterBlockEntity {
 
     fn collect_pick_item_components(&self, stack: &mut ItemStack) {
         self.metadata.collect_item_components(stack);
+        self.loot.collect_item_components(stack);
         let items = self
             .items
             .read()
@@ -220,6 +229,24 @@ impl BlockEntity for CrafterBlockEntity {
 
     fn get_lock(&self) -> Option<puffkin_data::data_component_impl::LockImpl> {
         self.metadata.get_lock()
+    }
+
+    fn set_world(&self, world: Weak<World>) {
+        self.loot.set_world(world);
+    }
+
+    fn loot_table_key(&self) -> Option<String> {
+        self.loot.key()
+    }
+
+    fn has_loot_table(&self) -> bool {
+        self.loot.is_pending()
+    }
+
+    fn unpack_loot_table_with(&self, generate: &mut dyn FnMut(String, i64) -> ContainerLoot) {
+        if self.loot.unpack_into(&self.items, generate) {
+            self.mark_dirty();
+        }
     }
 
     fn get_custom_name(&self) -> Option<puffkin_util::text::TextComponent> {
@@ -245,6 +272,7 @@ impl CrafterBlockEntity {
             triggered: AtomicBool::new(false),
             changes: BlockEntityChanges::new(),
             metadata: super::ContainerMetadata::default(),
+            loot: PendingLoot::default(),
         }
     }
 
@@ -345,7 +373,9 @@ impl Inventory for CrafterBlockEntity {
         items[slot].clone()
     }
 
+    // Vanilla `CrafterBlockEntity` overrides `isEmpty` and `getItem`, which don't unpack the loot.
     fn remove_stack(&self, slot: usize) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -356,6 +386,7 @@ impl Inventory for CrafterBlockEntity {
     }
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack {
+        self.loot.unpack_on_access(self);
         let mut items = self
             .items
             .write()
@@ -370,6 +401,7 @@ impl Inventory for CrafterBlockEntity {
     }
 
     fn set_stack(&self, slot: usize, stack: ItemStack) {
+        self.loot.unpack_on_access(self);
         if self.is_slot_disabled(slot) {
             self.set_slot_state(slot, true);
         }
@@ -382,6 +414,7 @@ impl Inventory for CrafterBlockEntity {
     }
 
     fn update_stack(&self, slot: usize, update: &mut dyn FnMut(&mut ItemStack) -> bool) -> bool {
+        self.loot.unpack_on_access(self);
         let changed = puffkin_inventory::update_locked_stack(&self.items, slot, update);
         // Like `set_stack`, a write re-enables the slot.
         if changed && self.is_slot_disabled(slot) {

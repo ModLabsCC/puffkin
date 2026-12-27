@@ -1,11 +1,13 @@
 use super::BlockEntity;
+use puffkin_data::data_component_impl::{CustomNameImpl, DataComponentImpl};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::text::TextComponent;
 use std::sync::Mutex;
 
 pub struct EnchantingTableBlockEntity {
     pub position: BlockPos,
-    pub custom_name: Mutex<Option<String>>,
+    pub custom_name: Mutex<Option<TextComponent>>,
 }
 
 impl BlockEntity for EnchantingTableBlockEntity {
@@ -21,7 +23,10 @@ impl BlockEntity for EnchantingTableBlockEntity {
     where
         Self: Sized,
     {
-        let custom_name = nbt.get_string("CustomName").map(ToString::to_string);
+        let custom_name = nbt
+            .get("CustomName")
+            .and_then(CustomNameImpl::read_data)
+            .map(|component| component.name);
         Self {
             position,
             custom_name: Mutex::new(custom_name),
@@ -29,20 +34,14 @@ impl BlockEntity for EnchantingTableBlockEntity {
     }
 
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        if let Ok(name) = self.custom_name.lock()
-            && let Some(name) = name.as_ref()
-        {
-            nbt.put_string("CustomName", name.clone());
+        if let Some(name) = self.get_custom_name() {
+            nbt.put("CustomName", CustomNameImpl { name }.write_data());
         }
     }
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         let mut nbt = NbtCompound::new();
-        if let Ok(name) = self.custom_name.try_lock()
-            && let Some(ref name) = *name
-        {
-            nbt.put_string("CustomName", name.clone());
-        }
+        self.write_nbt(&mut nbt);
         Some(nbt)
     }
 
@@ -50,7 +49,7 @@ impl BlockEntity for EnchantingTableBlockEntity {
         &self,
         _state_id: puffkin_data::BlockStateId,
     ) -> Option<NbtCompound> {
-        let custom_name = self.custom_name.try_lock().ok().and_then(|g| g.clone());
+        let custom_name = self.get_custom_name().map(TextComponent::get_text);
         Some(
             super::bedrock::BedrockBlockActorBuilder::new("EnchantTable", self.position)
                 .movable(false)
@@ -65,33 +64,26 @@ impl BlockEntity for EnchantingTableBlockEntity {
     }
 
     fn collect_item_components(&self, stack: &mut puffkin_data::item_stack::ItemStack) {
-        if let Ok(name) = self.custom_name.lock()
-            && let Some(name) = name.as_ref()
-        {
-            stack.set_data_component(puffkin_data::data_component_impl::CustomNameImpl {
-                name: puffkin_util::text::TextComponent::text(name.clone()),
-            });
+        if let Some(name) = self.get_custom_name() {
+            stack.set_data_component(CustomNameImpl { name });
         }
     }
 
     fn apply_item_components(&self, stack: &puffkin_data::item_stack::ItemStack) {
-        if let Some(custom_name) =
-            stack.get_data_component::<puffkin_data::data_component_impl::CustomNameImpl>()
-        {
+        if let Some(custom_name) = stack.get_data_component::<CustomNameImpl>() {
             *self
                 .custom_name
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                Some(custom_name.name.clone().get_text());
+                Some(custom_name.name.clone());
         }
     }
 
-    fn get_custom_name(&self) -> Option<puffkin_util::text::TextComponent> {
+    fn get_custom_name(&self) -> Option<TextComponent> {
         self.custom_name
             .lock()
-            .ok()
-            .and_then(|g| g.clone())
-            .map(puffkin_util::text::TextComponent::text)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 }
 

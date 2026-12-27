@@ -18,7 +18,7 @@ use puffkin_world::world::BlockFlags;
 use tracing::info;
 
 use puffkin_core::block::entities::test_instance_block::{
-    TestInstanceBlockBlockEntity, TestInstanceRotation,
+    TestInstanceBlockBlockEntity, TestInstanceData, TestInstanceRotation,
 };
 use puffkin_core::command::CommandSender;
 use puffkin_core::command::CommandSource;
@@ -300,23 +300,13 @@ impl CommandExecutor for RunPlacedExecutor {
             else {
                 continue;
             };
-            let (test_id, rotation, ignore_entities) = {
-                let data = controller
-                    .data
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let data = data.as_ref();
-                (
-                    data.and_then(|data| data.get_string("test"))
-                        .map(str::to_owned),
-                    data.and_then(|data| data.get_string("rotation"))
-                        .and_then(TestInstanceRotation::from_serialized_name)
-                        .unwrap_or_default(),
-                    data.and_then(|data| data.get_bool("ignore_entities"))
-                        .unwrap_or(false),
-                )
-            };
-            let Some(test_id) = test_id else {
+            let TestInstanceData {
+                test: Some(test_id),
+                rotation,
+                ignore_entities,
+                ..
+            } = controller.read_data()
+            else {
                 continue;
             };
             if context
@@ -394,15 +384,7 @@ impl CommandExecutor for ResetExecutor {
                         entity
                             .as_any()
                             .downcast_ref::<TestInstanceBlockBlockEntity>()
-                            .and_then(|controller| {
-                                controller
-                                    .data
-                                    .lock()
-                                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                    .as_ref()
-                                    .and_then(|data| data.get_string("test"))
-                                    .map(str::to_owned)
-                            })
+                            .and_then(|controller| controller.read_data().test)
                     })
                     .is_some_and(|id| {
                         context
@@ -500,24 +482,12 @@ impl CommandExecutor for LocateExecutor {
                 else {
                     continue;
                 };
-                let data = controller
-                    .data
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let Some(test_id) = data.as_ref().and_then(|data| data.get_string("test")) else {
-                    continue;
-                };
-                if !selected.contains(test_id) {
+                let data = controller.read_data();
+                if !data.test.is_some_and(|test| selected.contains(&test)) {
                     continue;
                 }
-                let rotation = data
-                    .as_ref()
-                    .and_then(|data| data.get_string("rotation"))
-                    .and_then(TestInstanceRotation::from_serialized_name)
-                    .unwrap_or_default();
-                drop(data);
 
-                let (dx, dz, yaw) = match rotation {
+                let (dx, dz, yaw) = match data.rotation {
                     TestInstanceRotation::None => (0, -3, 0),
                     TestInstanceRotation::Clockwise90 => (3, 0, 90),
                     TestInstanceRotation::Clockwise180 => (0, 3, 180),
@@ -943,22 +913,16 @@ impl CommandExecutor for PosExecutor {
             .as_any()
             .downcast_ref::<TestInstanceBlockBlockEntity>()
             .ok_or_else(|| TEST_INSTANCE_NOT_FOUND.create_without_context())?;
-        let test_name = controller
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-            .and_then(|data| data.get_string("test"))
-            .map_or_else(
-                || {
-                    TextComponent::translate_cross(
-                        "test_instance_block.invalid_test",
-                        "test_instance_block.invalid_test",
-                        [],
-                    )
-                },
-                |name| TextComponent::text(name.to_string()),
-            );
+        let test_name = controller.read_data().test.map_or_else(
+            || {
+                TextComponent::translate_cross(
+                    "test_instance_block.invalid_test",
+                    "test_instance_block.invalid_test",
+                    [],
+                )
+            },
+            TextComponent::text,
+        );
         let relative = BlockPos::new(
             target.0.x - origin.0.x,
             target.0.y - origin.0.y,

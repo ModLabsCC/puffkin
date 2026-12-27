@@ -41,24 +41,10 @@ fn toggle_door(player: &Player, world: &Arc<World>, block_pos: &BlockPos) {
     let mut door_props = doors::DoorProperties::from_state_id(block_state);
     door_props.open = !door_props.open;
 
-    let other_half = match door_props.half {
-        DoubleBlockHalf::Upper => BlockDirection::Down,
-        DoubleBlockHalf::Lower => BlockDirection::Up,
-    };
-    let other_pos = block_pos.offset(other_half.to_offset());
-
-    let (other_block, other_state_id) = world.get_block_and_state_id(&other_pos);
-    let mut other_door_props = doors::DoorProperties::from_state_id(other_state_id);
-    other_door_props.open = door_props.open;
-
+    // The other half, if there is one, follows in `get_state_for_neighbor_update`.
     world.set_block_state(
         block_pos,
         door_props.to_state_id(block),
-        BlockFlags::NOTIFY_LISTENERS,
-    );
-    world.set_block_state(
-        &other_pos,
-        other_door_props.to_state_id(other_block),
         BlockFlags::NOTIFY_LISTENERS,
     );
 

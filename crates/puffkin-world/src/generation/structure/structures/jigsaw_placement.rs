@@ -605,7 +605,7 @@ impl JigsawPlacement {
         let actual_start_pool_id = pool_alias_lookup.lookup(start_pool_id, &mut context.random);
         let pool = TemplatePool::discover(actual_start_pool_id)?;
         let center_rotation = Rotation::from_index(context.random.next_bounded_i32(4) as u8);
-        let center_element = pool.get_random_element(&mut context.random);
+        let center_element = pool.get_random_element(&mut context.random)?;
         if center_element.is_empty() {
             return None;
         }

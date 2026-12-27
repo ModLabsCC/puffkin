@@ -36,7 +36,6 @@ WORLD_ASPECTS = set(ASPECTS[: ASPECTS.index("target")]) - {"ticks"}
 SLOW = ("mob_928_natural_spawn", "mob_natural_spawn")
 EXACT = 10**9
 UUID = re.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-NO_COMPONENTS = '"components":{},'
 
 
 def f64(bits):
@@ -216,8 +215,7 @@ def compare(vanilla, ours, prepared=-1):
                 missing, extra = [x for x in a if x not in b][:2], [x for x in b if x not in a][:2]
                 note("ticks", tick, f"{kind}: missing {missing}, extra {extra}")
         if "block_entities" in g:
-            # Only one side writes an empty list of components, which loads the same.
-            want, have = ([e.replace(NO_COMPONENTS, "") for e in f["block_entities"]] for f in (g, o))
+            want, have = g["block_entities"], o["block_entities"]
             missing, extra = [e for e in want if e not in have], [e for e in have if e not in want]
             if missing or extra:
                 note("block_entities", tick, f"missing {missing[:2]}, extra {extra[:2]}")
