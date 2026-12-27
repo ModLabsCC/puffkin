@@ -143,6 +143,24 @@ impl TextComponentBase {
                     compound.put_list("with", list);
                 }
             }
+            TextContent::AtlasSprite {
+                sprite,
+                atlas,
+                fallback,
+            } => {
+                if *version >= JavaMinecraftVersion::V_1_21_9 {
+                    if !is_default_atlas(atlas) {
+                        compound.put_string("atlas", atlas.to_string());
+                    }
+                    compound.put_string("sprite", sprite.to_string());
+                    if let Some(fallback) = fallback {
+                        compound.put("fallback", fallback.to_nbt_tag_for_version(version));
+                    }
+                } else {
+                    let text = sprite_text(atlas, sprite, fallback.as_deref(), Locale::EnUs);
+                    compound.put_string("text", text);
+                }
+            }
             TextContent::PlayerSprite { profile, hat } => {
                 if *version >= JavaMinecraftVersion::V_26_1 {
                     // Like vanilla: no `type`, the client finds the object by its
@@ -544,6 +562,27 @@ impl TextComponentBase {
                         .map(|w| w.to_json_value_for_version(version))
                         .collect();
                     map.insert("with".to_string(), serde_json::Value::Array(list));
+                }
+            }
+            TextContent::AtlasSprite {
+                sprite,
+                atlas,
+                fallback,
+            } => {
+                if *version >= JavaMinecraftVersion::V_1_21_9 {
+                    if !is_default_atlas(atlas) {
+                        map.insert("atlas".to_string(), atlas.to_string().into());
+                    }
+                    map.insert("sprite".to_string(), sprite.to_string().into());
+                    if let Some(fallback) = fallback {
+                        map.insert(
+                            "fallback".to_string(),
+                            fallback.to_json_value_for_version(version),
+                        );
+                    }
+                } else {
+                    let text = sprite_text(atlas, sprite, fallback.as_deref(), Locale::EnUs);
+                    map.insert("text".to_string(), text.into());
                 }
             }
             TextContent::PlayerSprite { profile, hat } => {
@@ -1032,6 +1071,11 @@ impl TextComponentBase {
             TextContent::Score { .. } | TextContent::Nbt { .. } => String::new(),
             TextContent::Keybind { keybind } => keybind.into_owned(),
             TextContent::Custom { key, with, .. } => translation_to_pretty(key, Locale::EnUs, with),
+            TextContent::AtlasSprite {
+                ref sprite,
+                ref atlas,
+                ref fallback,
+            } => sprite_text(atlas, sprite, fallback.as_deref(), Locale::EnUs),
             TextContent::PlayerSprite { ref profile, .. } => profile
                 .0
                 .get_string("name")
@@ -1100,6 +1144,16 @@ impl TextComponentBase {
             TextContent::Custom { key, .. } => {
                 let _ = write!(text, "%{key}");
             }
+            TextContent::AtlasSprite {
+                sprite,
+                atlas,
+                fallback,
+            } => text.push_str(&sprite_text(
+                atlas,
+                sprite,
+                fallback.as_deref(),
+                Locale::EnUs,
+            )),
             TextContent::PlayerSprite { profile, .. } => {
                 if let Some(name) = profile.0.get_string("name") {
                     text.push_str(name);
@@ -1197,6 +1251,11 @@ impl TextComponentBase {
             TextContent::Custom { key, with, .. } => {
                 text.push_str(&get_translation_text(key.clone(), locale, with.clone()));
             }
+            TextContent::AtlasSprite {
+                sprite,
+                atlas,
+                fallback,
+            } => text.push_str(&sprite_text(atlas, sprite, fallback.as_deref(), locale)),
             TextContent::PlayerSprite { profile, .. } => {
                 if let Some(name) = profile.0.get_string("name") {
                     text.push_str(name);
@@ -1241,6 +1300,11 @@ impl TextComponentBase {
             TextContent::Score { .. } | TextContent::Nbt { .. } => String::new(),
             TextContent::Keybind { keybind } => keybind.into_owned(),
             TextContent::Custom { key, with, .. } => get_translation_text(key, locale, with),
+            TextContent::AtlasSprite {
+                sprite,
+                atlas,
+                fallback,
+            } => sprite_text(&atlas, &sprite, fallback.as_deref(), locale),
             TextContent::PlayerSprite { profile, .. } => profile
                 .0
                 .get_string("name")
@@ -2294,6 +2358,20 @@ pub enum TextContent {
         /// Substitution parameters for the translation.
         with: Vec<TextComponentBase>,
     },
+    /// A sprite of a texture atlas: vanilla's `object` component with `object: "atlas"`.
+    /// Clients before 1.21.9 get its name as text instead.
+    AtlasSprite {
+        sprite: Identifier,
+        #[serde(default = "default_atlas", skip_serializing_if = "is_default_atlas")]
+        atlas: Identifier,
+        /// Shown where the sprite can't be drawn.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "short_form::separator"
+        )]
+        fallback: Option<Box<TextComponentBase>>,
+    },
     /// A player's head: vanilla's `object` component with `object: "player"`.
     /// Clients before 26.1 get the player's name as text instead.
     PlayerSprite {
@@ -2303,6 +2381,43 @@ pub enum TextContent {
         #[serde(default = "default_hat", deserialize_with = "bool_or_byte")]
         hat: bool,
     },
+}
+
+/// Vanilla's `AtlasSprite.DEFAULT_ATLAS`.
+pub const DEFAULT_ATLAS: Identifier = Identifier::vanilla_static("blocks");
+
+const fn default_atlas() -> Identifier {
+    DEFAULT_ATLAS
+}
+
+fn is_default_atlas(atlas: &Identifier) -> bool {
+    *atlas == DEFAULT_ATLAS
+}
+
+/// The text of a sprite without a fallback of its own: vanilla's `AtlasSprite.defaultFallback`.
+#[must_use]
+pub fn default_sprite_fallback(atlas: &Identifier, sprite: &Identifier) -> String {
+    let short_name = |id: &Identifier| {
+        id.is_vanilla_then()
+            .map_or_else(|| id.to_string(), ToString::to_string)
+    };
+    if is_default_atlas(atlas) {
+        format!("[{}]", short_name(sprite))
+    } else {
+        format!("[{}@{}]", short_name(sprite), short_name(atlas))
+    }
+}
+
+fn sprite_text(
+    atlas: &Identifier,
+    sprite: &Identifier,
+    fallback: Option<&TextComponentBase>,
+    locale: Locale,
+) -> String {
+    fallback.map_or_else(
+        || default_sprite_fallback(atlas, sprite),
+        |fallback| fallback.clone().get_text(locale),
+    )
 }
 
 /// The score a [`TextContent::Score`] displays.
@@ -2576,6 +2691,62 @@ mod test {
             let nbt = component.to_nbt_compound_for_version(&JavaMinecraftVersion::V_26_4);
             let from_nbt = TextComponent::from_nbt(&puffkin_nbt::tag::NbtTag::Compound(nbt));
             assert_eq!(from_nbt, component);
+        }
+    }
+
+    /// The bytes follow vanilla 26.4.1's `ObjectContents` and `AtlasSprite` codecs,
+    /// which leave out the default atlas and the `object` field.
+    #[test]
+    fn atlas_sprite_reads_vanilla_json_and_writes_vanilla_nbt() {
+        let default_atlas = b"\x0a\x08\x00\x06sprite\x00\x1eminecraft:block/amethyst_block\x00";
+        for json in [
+            r#"{"type":"object","object":"atlas","atlas":"minecraft:blocks","sprite":"block/amethyst_block"}"#,
+            r#"{"object":"atlas","atlas":"blocks","sprite":"minecraft:block/amethyst_block"}"#,
+            r#"{"sprite":"block/amethyst_block"}"#,
+        ] {
+            let sprite: TextComponent = serde_json::from_str(json).unwrap();
+            assert_eq!(&*sprite.encode(), default_atlas, "{json}");
+        }
+
+        let gui: TextComponent =
+            serde_json::from_str(r#"{"atlas":"gui","sprite":"icon/ping_5"}"#).unwrap();
+        let mut vanilla = puffkin_nbt::NbtCompound::new();
+        vanilla.put_string("atlas", "minecraft:gui".to_string());
+        vanilla.put_string("sprite", "minecraft:icon/ping_5".to_string());
+        assert_eq!(gui.0.to_nbt_compound(), vanilla);
+    }
+
+    #[test]
+    fn atlas_sprite_keeps_its_atlas_fallback_and_style() {
+        let json = r#"{"atlas":"my:icons","sprite":"my:gem","fallback":{"text":"gem","color":"red"},"color":"blue","extra":["!"]}"#;
+        let sprite: TextComponent = serde_json::from_str(json).unwrap();
+        let back: TextComponent =
+            serde_json::from_str(&serde_json::to_string(&sprite).unwrap()).unwrap();
+        assert_eq!(back, sprite);
+        let nbt = puffkin_nbt::tag::NbtTag::Compound(sprite.0.to_nbt_compound());
+        assert_eq!(TextComponent::from_nbt(&nbt), sprite);
+        let value = sprite
+            .0
+            .to_json_value_for_version(&JavaMinecraftVersion::V_26_4);
+        assert_eq!(value["fallback"]["text"], "gem");
+        assert_eq!(value["atlas"], "my:icons");
+        assert_eq!(sprite.get_text(), "gem!");
+    }
+
+    #[test]
+    fn atlas_sprites_without_a_fallback_have_vanillas_text() {
+        for (json, text) in [
+            (r#"{"sprite":"block/stone"}"#, "[block/stone]"),
+            (r#"{"sprite":"my:gem"}"#, "[my:gem]"),
+            (r#"{"atlas":"gui","sprite":"hud/heart"}"#, "[hud/heart@gui]"),
+        ] {
+            let sprite: TextComponent = serde_json::from_str(json).unwrap();
+            let old = sprite.to_nbt_compound_for_version(&JavaMinecraftVersion::V_1_21_7);
+            assert_eq!(old.get_string("text"), Some(text));
+            assert_eq!(sprite.get_text(), text);
+        }
+        for json in [r#"{"sprite":"A b"}"#, r#"{"sprite":"a","atlas":"A"}"#] {
+            assert!(serde_json::from_str::<TextComponent>(json).is_err());
         }
     }
 

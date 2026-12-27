@@ -1312,4 +1312,34 @@ mod tests {
         world.level.shutdown().await;
         Ok(())
     }
+
+    #[tokio::test]
+    async fn a_sprite_text_survives_saving() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = crate::test_support::world(&folder);
+        let text = TextDisplayEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::TEXT_DISPLAY,
+        ));
+        let mut sprite = NbtCompound::new();
+        sprite.put_string("object", "atlas".to_owned());
+        sprite.put_string("atlas", "minecraft:items".to_owned());
+        sprite.put_string("sprite", "item/apple".to_owned());
+        let mut nbt = NbtCompound::new();
+        nbt.put_compound("text", sprite);
+        nbt.put_string("billboard", "vertical".to_owned());
+        text.read_custom_nbt(&nbt);
+        let mut saved = NbtCompound::new();
+        text.write_custom_nbt(&mut saved);
+        let saved_text = saved.get_compound("text").ok_or("The sprite is lost")?;
+        assert_eq!(saved_text.get_string("atlas"), Some("minecraft:items"));
+        assert_eq!(
+            saved_text.get_string("sprite"),
+            Some("minecraft:item/apple")
+        );
+        assert_eq!(saved.get_string("billboard"), Some("vertical"));
+        world.level.shutdown().await;
+        Ok(())
+    }
 }
