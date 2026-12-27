@@ -3677,6 +3677,10 @@ impl<T: Mob + Send + 'static> EntityBase for T {
         Some(self)
     }
 
+    fn into_mob(self: Arc<Self>) -> Option<Arc<dyn Mob>> {
+        Some(self)
+    }
+
     fn on_remove(&self, _reason: crate::entity::RemovalReason) {
         if let Some(cube) = self.as_cube_mob() {
             cube_mob::split_on_removal(cube);

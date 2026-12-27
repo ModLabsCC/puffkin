@@ -355,12 +355,13 @@ impl HostMob for PluginHostState {
                     );
                 }
                 crate::puffkin::plugin::world::BuiltinAiGoal::LookAtPlayer(range) => {
+                    let Some(mob) = entity.clone().into_mob() else {
+                        return Ok(());
+                    };
                     mob_entity.add_goal(
                         priority,
                         puffkin_core::entity::ai::goal::look_at_entity::LookAtEntityGoal::new(
-                            std::sync::Weak::<puffkin_mobs::mob::zombie::zombie::ZombieEntity>::new(
-                            )
-                                as std::sync::Weak<dyn puffkin_core::entity::mob::Mob>,
+                            Arc::downgrade(&mob),
                             &puffkin_data::entity::EntityType::PLAYER,
                             range,
                             0.02,
