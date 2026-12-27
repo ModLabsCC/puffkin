@@ -1,40 +1,48 @@
+// Temporary: compares Vanilla with the newest Puffkin every night. benchmarks/servers.md says how.
+// Delete this branch and Jenkins removes the job.
 pipeline {
     agent { label 'hetzner-node-2' }
 
+    parameters {
+        // The first one is what runs every night.
+        choice(name: 'TESTS', choices: [
+            'basic', 'all',
+            'startup', 'empty', 'players', 'chunks', 'tnt',
+            'animals', 'far_animals', 'monsters', 'villagers', 'redstone', 'items',
+        ], description: 'basic: startup, empty, players, chunks and tnt, about 13 minutes. all: every test, about half an hour. Or only one of them.')
+    }
+
     options {
         timestamps()
-        skipDefaultCheckout(true)
         disableConcurrentBuilds()
-        buildDiscarder(logRotator(numToKeepStr: '15', artifactNumToKeepStr: '5'))
-        timeout(time: 60, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '60'))
     }
 
     triggers {
-        pollSCM('H/5 * * * *')
+        cron('TZ=Europe/Berlin\nH 4 * * *')
     }
 
     stages {
-        stage('Build and test') {
+        stage('Compare servers') {
+            // A push only updates the form above.
             when {
-                expression {
-                    if (env.CHANGE_ID) {
-                        // Only pull requests from this repository may run on this build node.
-                        return !env.CHANGE_FORK && env.CHANGE_TARGET == 'main'
+                not {
+                    anyOf {
+                        triggeredBy 'BranchEventCause'
+                        triggeredBy 'BranchIndexingCause'
                     }
-                    return !env.BRANCH_NAME || env.BRANCH_NAME == 'main'
                 }
             }
             steps {
-                deleteDir()
-                checkout scm
-                sh './ci/jenkins-build.sh'
+                sh 'rm -rf target/testbench'
+                // Not in the options, because there the time in the queue counts as well.
+                timeout(time: params.TESTS == 'all' ? 60 : 30, unit: 'MINUTES') {
+                    sh './ci/testbench.sh'
+                }
             }
             post {
                 always {
-                    junit testResults: 'target/jenkins/junit.xml', allowEmptyResults: false
-                }
-                success {
-                    archiveArtifacts artifacts: 'target/jenkins/puffkin-X64-Linux,target/jenkins/puffkin-X64-Linux.sha256,target/jenkins/status.json', fingerprint: true
+                    archiveArtifacts artifacts: 'target/testbench/servers.json', allowEmptyArchive: true
                 }
             }
         }
