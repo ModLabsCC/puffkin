@@ -114,6 +114,7 @@ impl DensityVolume {
         self.step_block_x == 1 && self.step_block_y == 1 && self.step_block_z == 1
     }
 
+    #[inline]
     const fn contains_block_relative(
         &self,
         relative_x: i32,
@@ -131,6 +132,7 @@ impl DensityVolume {
             && relative_z.rem_euclid(self.step_block_z) == 0
     }
 
+    #[inline]
     #[must_use]
     pub const fn index_of_block(&self, block_x: i32, block_y: i32, block_z: i32) -> Option<usize> {
         let relative_x = block_x - self.min_block_x;
