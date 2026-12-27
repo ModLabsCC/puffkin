@@ -844,38 +844,55 @@ pub trait ScreenHandler: Send + Sync {
         action_type: SlotActionType,
         player: &dyn InventoryPlayer,
     ) {
-        if action_type == SlotActionType::PickupAll && button == 0 {
-            let behavior = self.get_behaviour_mut();
+        if action_type == SlotActionType::PickupAll {
+            let behavior = self.get_behaviour();
+            let Some(clicked) = usize::try_from(slot_index)
+                .ok()
+                .and_then(|index| behavior.slots.get(index))
+            else {
+                return;
+            };
             let mut cursor_stack = behavior
                 .cursor_stack
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let mut to_pick_up = cursor_stack.get_max_stack_size() - cursor_stack.item_count;
+            if cursor_stack.is_empty()
+                || !clicked.get_stack().is_empty() && clicked.can_take_items(player)
+            {
+                return;
+            }
 
-            for (index, slot) in behavior.slots.iter().enumerate() {
-                if to_pick_up == 0 {
-                    break;
+            let max_count = cursor_stack.get_max_stack_size();
+            let slots_count = behavior.slots.len();
+            // Full stacks are only taken when the others don't fill the cursor.
+            for take_full_stacks in [false, true] {
+                for index in 0..slots_count {
+                    if cursor_stack.item_count >= max_count {
+                        return;
+                    }
+                    let index = if button == 0 {
+                        index
+                    } else {
+                        slots_count - 1 - index
+                    };
+                    let slot = &behavior.slots[index];
+                    let stack = slot.get_stack();
+                    if stack.is_empty()
+                        || !can_quick_replace(&stack, &cursor_stack)
+                        || !slot.can_take_items(player)
+                        || !slot.can_take_for_pick_all()
+                        || !behavior.can_grab_from_slot(index)
+                        || !take_full_stacks && stack.item_count == max_count
+                    {
+                        continue;
+                    }
+                    let taken = slot.safe_take(
+                        stack.item_count,
+                        max_count - cursor_stack.item_count,
+                        player,
+                    );
+                    cursor_stack.increment(taken.item_count);
                 }
-
-                let item_stack = slot.get_cloned_stack();
-                if !item_stack.are_items_and_components_equal(&cursor_stack) {
-                    continue;
-                }
-
-                if !slot.can_take_for_pick_all()
-                    || !behavior.can_grab_from_slot(index)
-                    || !slot.allow_modification(player)
-                {
-                    continue;
-                }
-
-                let taken_stack = slot.safe_take(
-                    item_stack.item_count.min(to_pick_up),
-                    cursor_stack.get_max_stack_size() - cursor_stack.item_count,
-                    player,
-                );
-                to_pick_up -= taken_stack.item_count;
-                cursor_stack.increment(taken_stack.item_count);
             }
         } else if action_type == SlotActionType::QuickCraft {
             let drag_type = button & 3;
@@ -897,9 +914,11 @@ pub trait ScreenHandler: Send + Sync {
                 let stack = slot.get_stack();
                 if behaviour.can_put_in_slot(slot_index as usize)
                     && !cursor_stack.is_empty()
+                    && can_quick_replace(&stack, &cursor_stack)
                     && slot.can_insert(&cursor_stack)
-                    && (stack.are_items_and_components_equal(&cursor_stack) || stack.is_empty())
-                    && slot.get_max_item_count_for_stack(&cursor_stack) > stack.item_count
+                    && (drag_button == 2
+                        || usize::from(cursor_stack.item_count) > behaviour.drag_slots.len())
+                    && !behaviour.drag_slots.contains(&(slot_index as u32))
                 {
                     behaviour.drag_slots.push(slot_index as u32);
                 }
@@ -913,6 +932,7 @@ pub trait ScreenHandler: Send + Sync {
                     return;
                 }
                 if drag_button == 2 && !player.has_infinite_materials() {
+                    behaviour.drag_slots.clear();
                     return; // Only creative
                 }
 
@@ -920,56 +940,40 @@ pub trait ScreenHandler: Send + Sync {
                     .cursor_stack
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let initial_count = cursor_stack.item_count;
                 let slots_count = behaviour.drag_slots.len();
-                for slot_index in &behaviour.drag_slots {
-                    let Some(slot) = behaviour.slots.get(*slot_index as usize).cloned() else {
+                let source_max = cursor_stack.get_max_stack_size();
+                let place_count = match drag_button {
+                    0 => usize::from(cursor_stack.item_count) / slots_count,
+                    1 => 1,
+                    _ => usize::from(source_max),
+                };
+                let mut remaining = i32::from(cursor_stack.item_count);
+                for &slot_index in &behaviour.drag_slots {
+                    let slot_index = slot_index as usize;
+                    let Some(slot) = behaviour.slots.get(slot_index) else {
                         continue;
                     };
                     let stack = slot.get_stack();
-
-                    if behaviour.can_put_in_slot(*slot_index as usize)
-                        && (stack.are_items_and_components_equal(&cursor_stack) || stack.is_empty())
+                    if can_quick_replace(&stack, &cursor_stack)
                         && slot.can_insert(&cursor_stack)
+                        && (drag_button == 2 || usize::from(cursor_stack.item_count) >= slots_count)
+                        && behaviour.can_put_in_slot(slot_index)
                     {
-                        let mut inserting_count = match drag_button {
-                            0 => (initial_count as usize)
-                                .checked_div(slots_count)
-                                .map_or(0, |c| c as u8),
-                            1 => 1,
-                            2 => {
-                                cursor_stack.item_count = cursor_stack.get_max_stack_size();
-                                cursor_stack.item_count
-                            }
-                            _ => 0,
-                        };
-                        inserting_count = inserting_count
-                            .min(
-                                slot.get_max_item_count_for_stack(&cursor_stack)
-                                    .saturating_sub(stack.item_count),
-                            )
-                            .min(cursor_stack.item_count);
-                        if inserting_count > 0 {
-                            let mut new_stack = stack;
-                            if new_stack.is_empty() {
-                                new_stack = cursor_stack.copy_with_count(0);
-                            }
-                            new_stack.increment(inserting_count);
-                            slot.set_stack(new_stack);
-                            if drag_button != 2 {
-                                cursor_stack.decrement(inserting_count);
-                            }
-                            if cursor_stack.is_empty() {
-                                *cursor_stack = ItemStack::EMPTY.clone();
-                                break;
-                            }
-                        }
+                        // An oversized stack in the slot is cut to the limit, the cursor gets the rest.
+                        let max = source_max.min(slot.get_max_item_count_for_stack(&cursor_stack));
+                        let count = (place_count + usize::from(stack.item_count))
+                            .min(usize::from(max)) as u8;
+                        remaining -= i32::from(count) - i32::from(stack.item_count);
+                        slot.set_stack(cursor_stack.copy_with_count(count));
                     }
                 }
 
-                if drag_button == 2 {
-                    *cursor_stack = ItemStack::EMPTY.clone();
-                }
+                *cursor_stack = if remaining > 0 {
+                    cursor_stack.copy_with_count(remaining.min(i32::from(u8::MAX)) as u8)
+                } else {
+                    ItemStack::EMPTY.clone()
+                };
+                drop(cursor_stack);
                 behaviour.drag_slots.clear();
             }
         } else if action_type == SlotActionType::Throw {
@@ -1416,6 +1420,13 @@ pub trait ScreenHandler: Send + Sync {
     }
 }
 
+/// Vanilla `AbstractContainerMenu.canItemQuickReplace`, ignoring how many items are carried.
+fn can_quick_replace(stack: &ItemStack, carried: &ItemStack) -> bool {
+    stack.is_empty()
+        || stack.are_items_and_components_equal(carried)
+            && stack.item_count <= carried.get_max_stack_size()
+}
+
 pub trait ScreenHandlerListener: Send + Sync {
     fn on_slot_update(
         &self,
@@ -1538,6 +1549,8 @@ impl ScreenHandlerBehaviour {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity_equipment::EntityEquipment;
+    use puffkin_data::item::Item;
     use std::sync::atomic::AtomicI32;
 
     #[test]
@@ -1566,5 +1579,158 @@ mod tests {
         menu.enable_sync();
         menu.send_content_updates();
         assert_eq!(menu.get_behaviour().tracked_property_values, [1]);
+    }
+
+    struct TestPlayer(Arc<PlayerInventory>);
+
+    impl TestPlayer {
+        fn new() -> Self {
+            Self(Arc::new(PlayerInventory::new(
+                Arc::new(Mutex::new(EntityEquipment::new())),
+                Arc::new(rustc_hash::FxHashMap::default()),
+            )))
+        }
+    }
+
+    impl InventoryPlayer for TestPlayer {
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+        fn drop_item(&self, _item: ItemStack, _retain_ownership: bool) {}
+        fn get_inventory(&self) -> Arc<PlayerInventory> {
+            self.0.clone()
+        }
+        fn has_infinite_materials(&self) -> bool {
+            false
+        }
+        fn is_creative(&self) -> bool {
+            false
+        }
+        fn experience_level(&self) -> i32 {
+            0
+        }
+        fn add_experience_levels(&self, _levels: i32) {}
+        fn enchantment_seed(&self) -> i32 {
+            0
+        }
+        fn set_enchantment_seed(&self, _seed: i32) {}
+        fn enqueue_inventory_packet(
+            &self,
+            _packet: &CSetContainerContent,
+            _window_type: Option<WindowType>,
+        ) {
+        }
+        fn enqueue_slot_packet(
+            &self,
+            _packet: &CSetContainerSlot,
+            _window_type: Option<WindowType>,
+            _total_slots: usize,
+        ) {
+        }
+        fn enqueue_cursor_packet(&self, _packet: &CSetCursorItem) {}
+        fn enqueue_property_packet(
+            &self,
+            _packet: &CSetContainerProperty,
+            _window_type: Option<WindowType>,
+        ) {
+        }
+        fn enqueue_slot_set_packet(&self, _packet: &CSetPlayerInventory) {}
+        fn enqueue_set_held_item_packet(&self, _packet: &CSetSelectedSlot) {}
+        fn enqueue_equipment_change(&self, _slot: &EquipmentSlot, _stack: &ItemStack) {}
+        fn award_experience(&self, _amount: i32) {}
+        fn increment_stat(&self, _category: StatisticCategory, _stat_id: i32, _amount: i32) {}
+        fn play_block_sound(&self, _sound: Sound, _pitch: f32) {}
+    }
+
+    /// A chest menu with `slots` in its first slots and `cursor` on the cursor.
+    fn chest_menu(
+        slots: &[ItemStack],
+        cursor: ItemStack,
+    ) -> (
+        crate::generic_container_screen_handler::GenericContainerScreenHandler,
+        Arc<crate::SimpleInventory>,
+        TestPlayer,
+    ) {
+        let player = TestPlayer::new();
+        let chest = Arc::new(crate::SimpleInventory::new(27));
+        for (index, stack) in slots.iter().enumerate() {
+            chest.set_stack(index, stack.clone());
+        }
+        let menu = crate::generic_container_screen_handler::create_generic_9x3(
+            1,
+            &player.0,
+            chest.clone(),
+            &player,
+        );
+        *menu.get_behaviour().cursor_stack.lock().unwrap() = cursor;
+        (menu, chest, player)
+    }
+
+    /// `/item` and loot tables can make stacks above the limit of an item.
+    #[test]
+    fn dragging_over_a_stack_above_its_limit_leaves_the_stack() {
+        let swords = ItemStack::new(3, &Item::IRON_SWORD);
+        let (mut menu, chest, player) = chest_menu(std::slice::from_ref(&swords), swords.clone());
+        for (slot, button) in [(-999, 0), (0, 1), (1, 1), (2, 1), (-999, 2)] {
+            menu.on_slot_click(slot, button, SlotActionType::QuickCraft, &player);
+        }
+        let counts: Vec<_> = (0..4)
+            .map(|slot| chest.get_stack(slot).item_count)
+            .collect();
+        assert_eq!(counts, [3, 1, 1, 0]);
+        let cursor = menu.get_behaviour().cursor_stack.lock().unwrap().item_count;
+        assert_eq!(cursor, 1);
+    }
+
+    #[test]
+    fn a_cursor_above_the_limit_picks_up_nothing() {
+        let swords = ItemStack::new(3, &Item::IRON_SWORD);
+        let (mut menu, chest, player) = chest_menu(std::slice::from_ref(&swords), swords.clone());
+        menu.on_slot_click(1, 0, SlotActionType::PickupAll, &player);
+        assert_eq!(chest.get_stack(0).item_count, 3);
+        let cursor = menu.get_behaviour().cursor_stack.lock().unwrap().item_count;
+        assert_eq!(cursor, 3);
+    }
+
+    #[test]
+    fn shift_clicking_moves_between_a_hopper_and_the_player() {
+        let player = TestPlayer::new();
+        let hopper = Arc::new(crate::SimpleInventory::new(5));
+        let mut menu = crate::generic_container_screen_handler::create_hopper(
+            1,
+            &player.0,
+            hopper.clone(),
+            &player,
+        );
+        let first_player_slot = 5;
+        let dirt = ItemStack::new(3, &Item::DIRT);
+        menu.get_behaviour().slots[first_player_slot].set_stack(dirt);
+
+        menu.on_slot_click(
+            first_player_slot as i32,
+            0,
+            SlotActionType::QuickMove,
+            &player,
+        );
+        assert_eq!(hopper.get_stack(0).item_count, 3);
+
+        menu.on_slot_click(0, 0, SlotActionType::QuickMove, &player);
+        assert_eq!(hopper.get_stack(0).item_count, 0);
+        let last = menu.get_behaviour().slots.last().unwrap().get_stack();
+        assert_eq!(last.item_count, 3);
+    }
+
+    /// Vanilla `PICKUP_ALL` leaves full stacks for a second pass.
+    #[test]
+    fn double_clicking_collects_full_stacks_last() {
+        let dirt = |count| ItemStack::new(count, &Item::DIRT);
+        let (mut menu, chest, player) = chest_menu(&[dirt(64), dirt(10), dirt(20)], dirt(1));
+        menu.on_slot_click(5, 0, SlotActionType::PickupAll, &player);
+        let counts: Vec<_> = (0..3)
+            .map(|slot| chest.get_stack(slot).item_count)
+            .collect();
+        assert_eq!(counts, [31, 0, 0]);
+        let cursor = menu.get_behaviour().cursor_stack.lock().unwrap().item_count;
+        assert_eq!(cursor, 64);
     }
 }
