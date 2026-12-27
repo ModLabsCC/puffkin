@@ -32,27 +32,39 @@ Use the existing navigation and controls to move, look and jump. Do not add a se
 
 #### Entity island reach
 
-Entity islands let the server tick independent groups of entities in parallel while keeping entities within each group in list order. To form those groups, the scheduler needs bounds on what each entity can read or change during its turn. Missing an interaction can put dependent entities on different threads; reporting too much can merge groups that could have run independently. The implementation is in [`world::entity_islands`](crates/puffkin-core/src/world/entities/entity_islands.rs).
+Entities tick on several threads, with the same result as ticking them one after another in list order. For that, each entity waits for every earlier one that it can affect or that can affect it. Before a tick, the scheduler collects what each entity can read or change ([`entity_islands.rs`](crates/puffkin-core/src/world/entities/entity_islands.rs)) and puts them in order ([`tick_graph.rs`](crates/puffkin-core/src/world/entities/tick_graph.rs)). If an interaction is missing, two entities that depend on each other can tick at the same time. If a report covers too much, entities wait without a reason, and a crowd of them ticks on one thread again.
 
-An *audited reach* uses bounds derived from the mob's reviewed behavior. Mobs without one use a broader conservative estimate. New AI can use that fallback until its access patterns have been checked.
+An *audited reach* uses bounds derived from the mob's reviewed behavior. Mobs without one use a broader conservative estimate, in which they can change everything around them. New AI can use that fallback until its access patterns have been checked. Debug builds log a warning when an entity reaches another one that its report leaves out.
 
 For goals, [`Goal::tick_reach()`](crates/puffkin-core/src/entity/ai/goal/mod.rs) returns a `GoalReach` describing access during the upcoming entity tick. Include searches and reads, not just writes or attacks. Include callbacks that may run when an inactive goal starts or an active goal stops, as well as its normal `tick` callback.
 
 | `GoalReach` field | What it must cover |
 | --- | --- |
-| `entities` | Distance from the mob's body within which it may search, read or affect other entities. |
-| `players` | The corresponding distance for players. |
-| `speed` | The highest speed modifier the goal may pass to navigation. |
+| `entities` | Distance from the mob's body within which it may change other entities. |
+| `searches` | Distances within which it only looks for entities, with the types it looks for. |
+| `hunts` | The same as multiples of the mob's follow range. |
+| `players` | Distance within which it looks for players. |
+| `speed`, `leap` | The highest speed modifier the goal may pass to navigation, and the speed it can jump off with. |
+| `blocks` | Distance within which it reads blocks, besides looking for a path. |
 | `changes_blocks` | Whether it may change blocks during the tick. This does not describe an arbitrary distant write location. |
-| `links` | Entity and player IDs it may access regardless of distance, including retained references. |
+| `attacks` | Whether it can hit a target that is in melee range and in sight. |
+| `strikes_back`, `alerts_others` | Whether it goes after whoever hurts it, and whether others of its type do so too. |
+| `links` | Entity and player IDs it may change regardless of distance, including retained references. |
+| `watched` | Entity and player IDs it may only read regardless of distance. |
+
+Several entities can read the same one at the same time, but whoever changes it has to wait for all of them. So report a read as a read. The exception is the velocity of an entity: others can push it while it is read. A goal that needs the velocity of another entity has to report it as a change.
 
 Calculate the report from existing state. Reporting reach must not consume randomness, select targets, advance timers, invoke goal callbacks or change the world.
 
 Leave `tick_reach()` returning `None` if the goal's reach has not been audited. The selector checks every registered goal, including inactive ones; a `None` result makes the mob use the conservative fallback. An empty `GoalReach` means no additional access, not unknown access.
 
-Return true from `Mob::has_audited_tick()` only after checking the species' own tick code against [`MobEntity::audited_reach`](crates/puffkin-core/src/entity/mob/mod.rs). That includes custom AI and Brain callbacks, movement, block reads and writes, spawns and remote interactions. Check it again when those behaviors change. Implementing `GoalReach` only covers the goal's contribution.
+Most goals of a mob are idle most of the time. If a goal reaches the same as long as it does not run, return that from `Goal::idle_reach()`, so that the scheduler has to work it out only once per mob. Use `IdleReach::unless()` if it reaches further in a certain state of the mob, like while it has a target. The goal is asked as usual then. When you change `tick_reach()`, check that `idle_reach()` still fits.
 
-`MobEntity::audited_reach` includes common movement and active-route information. If a new behavior can access state outside those bounds, extend the calculation before marking it audited. The conservative fallback also has finite margins. Effects outside them, such as long-range explosions, teleports or chained block updates, need explicit dependency or global reach handling. Setting `changes_blocks` alone does not describe a distant write location.
+Return true from `Mob::has_audited_tick()` only after checking the species' own tick code against [`MobEntity::audited_reach`](crates/puffkin-core/src/entity/mob/mod.rs). That includes custom AI and Brain callbacks, movement, block reads and writes, spawns and remote interactions. Check it again when those behaviors change. Implementing `GoalReach` only covers the goal's contribution. `Mob::custom_ai_reach()` adds what a brain or other AI of the species can reach.
+
+`MobEntity::audited_reach` includes common movement and active-route information. If a new behavior can access state outside those bounds, extend the calculation before marking it audited. The conservative fallback also has finite margins. Effects outside them, such as long-range explosions, teleports or chained block updates, need explicit dependency or global reach handling. An effect that reaches too far to plan for, like calling zombie reinforcements, can run after all entities with `tick_graph::postpone()` if nothing else in the tick depends on it. Setting `changes_blocks` alone does not describe a distant write location.
+
+An audited mob also uses the conservative fallback in a tick in which it can hit its target. `Mob::prey()` says whom a mob attacks then, so that the scheduler doesn't expect it to throw everybody around it.
 
 #### State ownership and queries
 

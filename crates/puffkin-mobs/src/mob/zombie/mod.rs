@@ -32,6 +32,7 @@ use puffkin_core::entity::{
 use puffkin_core::plugin::api::events::entity::entity_target::TargetReason;
 use puffkin_core::world::World;
 use puffkin_core::world::natural_spawner::is_spawn_position_ok;
+use puffkin_core::world::tick_graph::postpone;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::entity::EntityType;
@@ -61,6 +62,13 @@ const ZOMBIE_HUNTS: &[Hunt] = &[
     Hunt::new(3, TargetMatch::Type(&EntityType::IRON_GOLEM), true),
     hunting::baby_turtles(5, true),
 ];
+
+const ZOMBIE_PREY: TargetMatch = TargetMatch::AnyOf(&[
+    &EntityType::VILLAGER,
+    &EntityType::WANDERING_TRADER,
+    &EntityType::IRON_GOLEM,
+    &EntityType::TURTLE,
+]);
 
 const SPEED_MODIFIER_BABY_ID: &str = "minecraft:baby";
 const SPEED_MODIFIER_BABY: f64 = 0.5;
@@ -227,6 +235,12 @@ impl ZombieEntityBase {
     #[must_use]
     pub fn is_freezing_converting(&self) -> bool {
         self.freezing.is_converting()
+    }
+
+    /// Conversions replace the mob, everything else in a zombie's tick is audited.
+    #[must_use]
+    pub fn has_audited_tick(&self) -> bool {
+        !self.is_under_water_converting() && !self.is_freezing_converting()
     }
 
     fn converts_in_water(&self) -> bool {
@@ -450,18 +464,6 @@ impl ZombieEntityBase {
         }
     }
 
-    /// Hard difficulty can call reinforcements from up to 40 blocks away when hurt.
-    #[must_use]
-    pub fn has_global_tick_reach(&self) -> bool {
-        let world = self.mob_entity.living_entity.entity.world.load();
-        world.level_info.load().difficulty == Difficulty::Hard
-            && self
-                .mob_entity
-                .living_entity
-                .get_attribute_value(&Attributes::SPAWN_REINFORCEMENTS)
-                > 0.0
-    }
-
     pub fn summon_reinforcements(&self, mob: &dyn Mob, attacker: Option<&dyn EntityBase>) {
         let entity = &self.mob_entity.living_entity.entity;
         let world = entity.world.load_full();
@@ -487,81 +489,14 @@ impl ZombieEntityBase {
             return;
         }
 
-        let origin = entity.block_pos.load();
-        let entity_type = entity.entity_type;
-        let reinforcement = from_type(entity_type, entity.pos.load(), &world, Uuid::new_v4());
-        let Some(reinforcement_mob) = reinforcement.get_mob() else {
+        let Some(zombie) = world.get_entity_by_id(entity.entity_id) else {
             return;
         };
-        let can_spawn_in_liquids = entity_type == &EntityType::DROWNED;
-        let offset = || {
-            random.next_inbetween_i32(REINFORCEMENT_RANGE_MIN, REINFORCEMENT_RANGE_MAX)
-                * random.next_inbetween_i32(-1, 1)
-        };
-        for _ in 0..REINFORCEMENT_ATTEMPTS {
-            let spawn_pos = BlockPos::new(
-                origin.0.x + offset(),
-                origin.0.y + offset(),
-                origin.0.z + offset(),
-            );
-            if !is_spawn_position_ok(&world, &spawn_pos, entity_type)
-                || !check_spawn_rules(
-                    entity_type,
-                    &world,
-                    &spawn_pos,
-                    world.is_thundering(),
-                    EntitySpawnReason::Reinforcement,
-                )
-            {
-                continue;
+        postpone(move || {
+            if let Some(mob) = zombie.get_mob() {
+                spawn_reinforcement(mob, target);
             }
-            let spawn_vec = spawn_pos.0.to_f64();
-            let reinforcement_entity = reinforcement.get_entity();
-            reinforcement_entity.set_pos(spawn_vec);
-            let bounds = reinforcement_entity.bounding_box.load();
-            if world.has_nearby_alive_player(spawn_vec, REINFORCEMENT_PLAYER_DISTANCE)
-                || !world.is_unobstructed(reinforcement_entity)
-                || !world.no_collision(reinforcement.as_ref(), bounds)
-                || (!can_spawn_in_liquids && world.contains_any_liquid(bounds))
-            {
-                continue;
-            }
-            reinforcement_mob.set_mob_target(Some(target), TargetReason::Unknown);
-            finalize_spawn(
-                &reinforcement,
-                &world,
-                EntitySpawnReason::Reinforcement,
-                None,
-            );
-            world.spawn_entity(reinforcement.clone());
-            self.mob_entity.living_entity.update_attribute(
-                &Attributes::SPAWN_REINFORCEMENTS,
-                |attribute| {
-                    let existing = attribute
-                        .modifiers
-                        .iter()
-                        .find(|modifier| modifier.id == REINFORCEMENT_CALLER_CHARGE_ID)
-                        .map_or(0.0, |modifier| modifier.amount);
-                    attribute.remove_modifier(REINFORCEMENT_CALLER_CHARGE_ID);
-                    attribute.add_or_replace_permanent_modifier(Modifier {
-                        id: REINFORCEMENT_CALLER_CHARGE_ID.to_string(),
-                        amount: existing - REINFORCEMENT_CHARGE,
-                        operation: ModifierOperation::Add,
-                    });
-                },
-            );
-            reinforcement_mob
-                .get_mob_entity()
-                .living_entity
-                .update_attribute(&Attributes::SPAWN_REINFORCEMENTS, |attribute| {
-                    attribute.add_or_replace_permanent_modifier(Modifier {
-                        id: REINFORCEMENT_CALLEE_CHARGE_ID.to_string(),
-                        amount: -f64::from(REINFORCEMENT_CHARGE as f32),
-                        operation: ModifierOperation::Add,
-                    });
-                });
-            break;
-        }
+        });
     }
 
     /// Melee hit with an empty hand while burning can set the target on fire.
@@ -641,6 +576,86 @@ impl ZombieEntityBase {
         if self.converts_when_freezing() {
             self.freezing.read_nbt(entity, nbt);
         }
+    }
+}
+
+/// Lets another zombie appear up to 40 blocks away.
+fn spawn_reinforcement(mob: &dyn Mob, target: Arc<dyn EntityBase>) {
+    let living = &mob.get_mob_entity().living_entity;
+    let entity = &living.entity;
+    let world = entity.world.load_full();
+    let random = mob.get_random();
+    let origin = entity.block_pos.load();
+    let entity_type = entity.entity_type;
+    let reinforcement = from_type(entity_type, entity.pos.load(), &world, Uuid::new_v4());
+    let Some(reinforcement_mob) = reinforcement.get_mob() else {
+        return;
+    };
+    let can_spawn_in_liquids = entity_type == &EntityType::DROWNED;
+    let offset = || {
+        random.next_inbetween_i32(REINFORCEMENT_RANGE_MIN, REINFORCEMENT_RANGE_MAX)
+            * random.next_inbetween_i32(-1, 1)
+    };
+    for _ in 0..REINFORCEMENT_ATTEMPTS {
+        let spawn_pos = BlockPos::new(
+            origin.0.x + offset(),
+            origin.0.y + offset(),
+            origin.0.z + offset(),
+        );
+        if !is_spawn_position_ok(&world, &spawn_pos, entity_type)
+            || !check_spawn_rules(
+                entity_type,
+                &world,
+                &spawn_pos,
+                world.is_thundering(),
+                EntitySpawnReason::Reinforcement,
+            )
+        {
+            continue;
+        }
+        let spawn_vec = spawn_pos.0.to_f64();
+        let reinforcement_entity = reinforcement.get_entity();
+        reinforcement_entity.set_pos(spawn_vec);
+        let bounds = reinforcement_entity.bounding_box.load();
+        if world.has_nearby_alive_player(spawn_vec, REINFORCEMENT_PLAYER_DISTANCE)
+            || !world.is_unobstructed(reinforcement_entity)
+            || !world.no_collision(reinforcement.as_ref(), bounds)
+            || (!can_spawn_in_liquids && world.contains_any_liquid(bounds))
+        {
+            continue;
+        }
+        reinforcement_mob.set_mob_target(Some(target), TargetReason::Unknown);
+        finalize_spawn(
+            &reinforcement,
+            &world,
+            EntitySpawnReason::Reinforcement,
+            None,
+        );
+        world.spawn_entity(reinforcement.clone());
+        living.update_attribute(&Attributes::SPAWN_REINFORCEMENTS, |attribute| {
+            let existing = attribute
+                .modifiers
+                .iter()
+                .find(|modifier| modifier.id == REINFORCEMENT_CALLER_CHARGE_ID)
+                .map_or(0.0, |modifier| modifier.amount);
+            attribute.remove_modifier(REINFORCEMENT_CALLER_CHARGE_ID);
+            attribute.add_or_replace_permanent_modifier(Modifier {
+                id: REINFORCEMENT_CALLER_CHARGE_ID.to_string(),
+                amount: existing - REINFORCEMENT_CHARGE,
+                operation: ModifierOperation::Add,
+            });
+        });
+        reinforcement_mob
+            .get_mob_entity()
+            .living_entity
+            .update_attribute(&Attributes::SPAWN_REINFORCEMENTS, |attribute| {
+                attribute.add_or_replace_permanent_modifier(Modifier {
+                    id: REINFORCEMENT_CALLEE_CHARGE_ID.to_string(),
+                    amount: -f64::from(REINFORCEMENT_CHARGE as f32),
+                    operation: ModifierOperation::Add,
+                });
+            });
+        break;
     }
 }
 
@@ -813,10 +828,6 @@ macro_rules! zombie_mob_hooks {
 
         fn killed_entity(&self, killed: &dyn puffkin_core::entity::EntityBase) -> bool {
             self.$base.killed_entity(self, killed)
-        }
-
-        fn has_global_tick_reach(&self) -> bool {
-            self.$base.has_global_tick_reach()
         }
 
         fn on_offspring_spawned_from_egg(

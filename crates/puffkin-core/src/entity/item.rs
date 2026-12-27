@@ -679,15 +679,23 @@ impl EntityBase for ItemEntity {
             .expand(horizontal, vertical, horizontal);
         super::mob::game_event_listener_links(&world, false, &moved, &mut links);
         let mut reach = AuditedReach {
+            id: entity.entity_id,
+            entity_type: entity.entity_type,
             bounding_box: entity.bounding_box.load(),
             motion: (horizontal, vertical),
             entities: MERGE_DISTANCE,
+            only_pushes: false,
+            searches: Vec::new(),
             players: 0.0,
             block_reads: 1.0,
             route: None,
             changes_blocks: false,
             global: false,
             links,
+            watched: Vec::new(),
+            strikes_back: false,
+            alerts_others: false,
+            when_hurt: None,
         };
         reach.scan_contact_blocks(&world);
         Some(reach)

@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use puffkin_data::Block;
 use puffkin_data::tag::{self, Taggable};
 
-use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
 use puffkin_core::entity::mob::Mob;
 
 #[derive(Default)]
@@ -12,6 +12,10 @@ pub struct ClimbOnTopOfPowderSnowGoal;
 impl Goal for ClimbOnTopOfPowderSnowGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach::default())
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach::default()))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

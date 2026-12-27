@@ -23,7 +23,7 @@ pub struct LevelConfig {
     #[serde(default = "default_autosave_ticks")]
     #[toml(default = Self::default().autosave_ticks)]
     pub autosave_ticks: u64,
-    /// Margins for ticking entities in parallel islands.
+    /// Margins for ticking entities in parallel.
     #[serde(default)]
     #[toml(default = Self::default().entity_islands)]
     pub entity_islands: EntityIslandsConfig,
@@ -35,7 +35,7 @@ pub struct LevelConfig {
     // TODO: More options
 }
 
-/// Safety margins for ticking entities in parallel islands. Lower values tick more entities in
+/// Safety margins for ticking entities in parallel. Lower values tick more entities in
 /// parallel but can let interactions run out of tick order.
 #[derive(Deserialize, Serialize, Clone, Copy, toml_spanner::Toml)]
 #[serde(default)]

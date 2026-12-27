@@ -124,7 +124,8 @@ fn chunks_of_box(context: Context, min: Vector3<i32>, max: Vector3<i32>) -> Vec<
 }
 
 fn broadcast(player: &Player, message: &str) {
-    if let Some(server) = player.world().server.upgrade() {
+    let server = player.world().server.upgrade();
+    if let Some(server) = server {
         let message = TextComponent::text(message.to_string());
         server.for_each_player(|player| player.send_system_message(&message));
     }

@@ -65,6 +65,10 @@ impl EndermiteEntity {
 }
 
 impl Mob for EndermiteEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn mob_play_step_sound(&self, _pos: &BlockPos, _state: &BlockState) {
         self.play_entity_sound(Sound::EntityEndermiteStep, 0.15, 1.0);
     }

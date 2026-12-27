@@ -10,7 +10,7 @@ use puffkin_util::{Difficulty, Hand};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use puffkin_core::entity::ai::goal::{Controls, Goal};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
 use puffkin_core::entity::ai::pathfinder::NavigatorGoal;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
@@ -254,6 +254,21 @@ impl BowAttackGoal {
 }
 
 impl Goal for BowAttackGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        // It only looks at the target, and the arrow appears at the mob itself.
+        Some(GoalReach {
+            speed: self.speed,
+            ..GoalReach::default()
+        })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach {
+            speed: self.speed,
+            ..GoalReach::default()
+        }))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         if !Self::is_holding_bow(mob) {
             self.equipment = None;

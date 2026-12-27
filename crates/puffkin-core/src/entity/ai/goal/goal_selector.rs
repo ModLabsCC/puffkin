@@ -1,8 +1,9 @@
-use crate::entity::ai::goal::{Controls, Goal, GoalReach, PrioritizedGoal};
+use crate::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach, MobState, PrioritizedGoal};
 use crate::entity::mob::Mob;
 use crossbeam::atomic::AtomicCell;
 use std::any::TypeId;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::ops::Deref;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -14,9 +15,16 @@ enum BorrowKind {
 struct GoalSlot {
     value: Option<PrioritizedGoal>,
     borrowed: Option<BorrowKind>,
+    /// Threads that wait for the goal to come back.
+    waiting: u32,
 }
 
+/// Mark of the goals that found no free one. It stays set.
+const SHARED_MARK: u64 = 1 << 63;
+
 struct RegisteredGoal {
+    /// Bit in [`GoalSelector::running`].
+    mark: u64,
     type_id: TypeId,
     priority: u8,
     registered: AtomicBool,
@@ -40,13 +48,30 @@ impl Drop for BorrowedGoal<'_> {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         slot.value = self.value.take();
         slot.borrowed = None;
-        self.entry.available.notify_all();
+        // On Linux this is a system call even if nobody waits, and every goal comes by here
+        // several times per tick.
+        if slot.waiting > 0 {
+            self.entry.available.notify_all();
+        }
     }
 }
 
 impl RegisteredGoal {
     fn is_running(&self) -> bool {
         self.registered.load(Relaxed) && self.running.load(Relaxed)
+    }
+
+    fn wait_until_available<'a>(
+        &self,
+        mut slot: MutexGuard<'a, GoalSlot>,
+    ) -> MutexGuard<'a, GoalSlot> {
+        slot.waiting += 1;
+        slot = self
+            .available
+            .wait(slot)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.waiting -= 1;
+        slot
     }
 
     fn borrow(&self, kind: BorrowKind) -> Option<BorrowedGoal<'_>> {
@@ -65,10 +90,7 @@ impl RegisteredGoal {
             if kind == BorrowKind::Reach {
                 return None;
             }
-            slot = self
-                .available
-                .wait(slot)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            slot = self.wait_until_available(slot);
         }
         if !self.registered.load(Relaxed) {
             return None;
@@ -92,10 +114,7 @@ impl RegisteredGoal {
                 Some(BorrowKind::Callback) => return,
                 // Reporting must not invoke gameplay callbacks, including stop.
                 Some(BorrowKind::Reach) => {
-                    slot = self
-                        .available
-                        .wait(slot)
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    slot = self.wait_until_available(slot);
                 }
                 None => break,
             }
@@ -108,6 +127,30 @@ impl RegisteredGoal {
     }
 }
 
+/// A goal, next to the mark that saves looking at it.
+#[derive(Clone)]
+struct Registration {
+    mark: u64,
+    goal: Arc<RegisteredGoal>,
+}
+
+impl Deref for Registration {
+    type Target = Arc<RegisteredGoal>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.goal
+    }
+}
+
+/// What the goals can reach while they do not run.
+struct IdleGoals {
+    reach: GoalReach,
+    /// Goals that have to be asked if the mob is in such a state.
+    unless: Vec<(MobState, u64)>,
+    /// Goals that always have to be asked.
+    asked: u64,
+}
+
 #[derive(Default)]
 struct GoalRegistry {
     goals_by_control: [Option<Arc<RegisteredGoal>>; 4],
@@ -115,11 +158,37 @@ struct GoalRegistry {
         clippy::rc_buffer,
         reason = "Arc::make_mut grows and retains registrations in place."
     )]
-    goals: Arc<Vec<Arc<RegisteredGoal>>>,
+    goals: Arc<Vec<Registration>>,
+    /// `None` until somebody needs it for the current goals.
+    idle: Option<IdleGoals>,
+    next_mark: u32,
     disabled_controls: Arc<AtomicCell<Controls>>,
 }
 
 impl GoalRegistry {
+    /// `None` if a goal is busy.
+    fn idle_goals(&mut self) -> Option<&IdleGoals> {
+        if self.idle.is_none() {
+            let mut idle = IdleGoals {
+                reach: GoalReach::default(),
+                unless: Vec::new(),
+                asked: 0,
+            };
+            for entry in self.goals.iter() {
+                let borrowed = entry.borrow(BorrowKind::Reach)?;
+                match borrowed.value.as_ref()?.idle_reach() {
+                    Some(IdleReach { reach, unless }) => {
+                        idle.reach.add(reach);
+                        idle.unless.extend(unless.map(|state| (state, entry.mark)));
+                    }
+                    None => idle.asked |= entry.mark,
+                }
+            }
+            self.idle = Some(idle);
+        }
+        self.idle.as_ref()
+    }
+
     fn release_controls(&mut self, keep: impl Fn(&RegisteredGoal) -> bool) {
         for owner in &mut self.goals_by_control {
             if owner.as_ref().is_some_and(|entry| !keep(entry)) {
@@ -132,6 +201,8 @@ impl GoalRegistry {
 /// Owns registrations and completes lifecycle callbacks outside the registry lock.
 #[derive(Default)]
 pub struct GoalSelector {
+    /// Marks of the goals that may run. Most goals do not, and looking at each one takes long.
+    running: AtomicU64,
     registry: Mutex<GoalRegistry>,
     execution: Mutex<()>,
 }
@@ -139,7 +210,15 @@ pub struct GoalSelector {
 impl GoalSelector {
     pub fn add_goal<G: Goal + 'static>(&self, priority: u8, goal: Box<G>) {
         let goal = PrioritizedGoal::new(TypeId::of::<G>(), priority, goal);
-        Arc::make_mut(&mut Self::lock(self).goals).push(Arc::new(RegisteredGoal {
+        let mut registry = Self::lock(self);
+        let mark = 1u64.checked_shl(registry.next_mark).unwrap_or(SHARED_MARK);
+        if mark == SHARED_MARK {
+            self.running.fetch_or(mark, Relaxed);
+        }
+        registry.next_mark = registry.next_mark.saturating_add(1);
+        registry.idle = None;
+        let goal = Arc::new(RegisteredGoal {
+            mark,
             type_id: goal.type_id,
             priority,
             registered: AtomicBool::new(true),
@@ -148,9 +227,28 @@ impl GoalSelector {
             goal: Mutex::new(GoalSlot {
                 value: Some(goal),
                 borrowed: None,
+                waiting: 0,
             }),
             available: Condvar::new(),
-        }));
+        });
+        Arc::make_mut(&mut registry.goals).push(Registration { mark, goal });
+    }
+
+    /// Whether `entry` may run. Only looks at the goal if so.
+    fn may_run(&self, entry: &Registration) -> bool {
+        self.running.load(Relaxed) & entry.mark != 0 && entry.is_running()
+    }
+
+    fn set_running(&self, entry: &RegisteredGoal, running: bool) {
+        if entry.running.load(Relaxed) == running {
+            return;
+        }
+        entry.running.store(running, Relaxed);
+        if running {
+            self.running.fetch_or(entry.mark, Relaxed);
+        } else if entry.mark != SHARED_MARK {
+            self.running.fetch_and(!entry.mark, Relaxed);
+        }
     }
 
     pub fn remove_goal<G: Goal + 'static>(&self, mob: &dyn Mob) {
@@ -174,14 +272,15 @@ impl GoalSelector {
         mut matches: impl FnMut(&RegisteredGoal) -> bool,
     ) -> Vec<Arc<RegisteredGoal>> {
         let mut registry = Self::lock(self);
+        registry.idle = None;
         let mut retired = Vec::new();
         Arc::make_mut(&mut registry.goals).retain(|entry| {
             if !matches(entry) {
                 return true;
             }
             entry.registered.store(false, Relaxed);
-            entry.running.store(false, Relaxed);
-            retired.push(entry.clone());
+            self.set_running(entry, false);
+            retired.push(entry.goal.clone());
             false
         });
         registry.release_controls(|entry| entry.registered.load(Relaxed));
@@ -205,13 +304,29 @@ impl GoalSelector {
         clippy::rc_buffer,
         reason = "Snapshots share the growable registration list."
     )]
-    fn snapshot(selector: &Self) -> Arc<Vec<Arc<RegisteredGoal>>> {
+    fn snapshot(selector: &Self) -> Arc<Vec<Registration>> {
         Self::lock(selector).goals.clone()
     }
 
     /// Adds the reach of every registered goal; `None` if one is unaudited or busy.
     pub fn tick_reach(selector: &Self, mob: &dyn Mob, reach: &mut GoalReach) -> Option<()> {
-        for entry in Self::snapshot(selector).iter() {
+        let asked: Vec<_> = {
+            let mut registry = Self::lock(selector);
+            let idle = registry.idle_goals()?;
+            reach.add(idle.reach.clone());
+            let asked = idle
+                .unless
+                .iter()
+                .filter(|(state, _)| state(mob))
+                .fold(idle.asked, |asked, (_, mark)| asked | mark)
+                | selector.running.load(Relaxed);
+            let asked = registry
+                .goals
+                .iter()
+                .filter(|entry| entry.mark & asked != 0);
+            asked.map(|entry| entry.goal.clone()).collect()
+        };
+        for entry in asked {
             if !entry.registered.load(Relaxed) {
                 continue;
             }
@@ -266,11 +381,11 @@ impl GoalSelector {
         let result = if eligible {
             borrowed.value.as_mut().map(|goal| {
                 if let Some(running) = running {
-                    entry.running.store(running, Relaxed);
+                    selector.set_running(entry, running);
                 }
                 let result = callback(goal);
                 entry.controls.store(goal.controls());
-                entry.running.store(goal.running, Relaxed);
+                selector.set_running(entry, goal.running);
                 result
             })
         } else {
@@ -286,6 +401,24 @@ impl GoalSelector {
     }
 
     fn can_replace_all(selector: &Self, entry: &RegisteredGoal, mob: &dyn Mob) -> bool {
+        {
+            let state = Self::lock(selector);
+            if !Self::candidate(entry, state.disabled_controls.load()) {
+                return false;
+            }
+            let controls = entry.controls.load();
+            let mut owners = Controls::ITER
+                .into_iter()
+                .filter(|control| controls.get(*control))
+                .filter_map(|control| state.goals_by_control[control.idx()].as_ref())
+                .peekable();
+            if owners.peek().is_none() {
+                return true;
+            }
+            if owners.any(|owner| owner.priority <= entry.priority) {
+                return false;
+            }
+        }
         for control in Controls::ITER {
             let owner = {
                 let state = Self::lock(selector);
@@ -327,7 +460,7 @@ impl GoalSelector {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let entries = Self::snapshot(selector);
         for entry in entries.iter() {
-            if entry.is_running()
+            if selector.may_run(entry)
                 && (Self::uses_any(entry.controls.load(), disabled.load())
                     || Self::call(selector, entry, mob, None, |goal| goal.should_continue(mob))
                         == Some(false))
@@ -367,7 +500,7 @@ impl GoalSelector {
                 if Self::candidate(entry, state.disabled_controls.load()) {
                     for control in Controls::ITER {
                         if entry.controls.load().get(control) {
-                            state.goals_by_control[control.idx()] = Some(entry.clone());
+                            state.goals_by_control[control.idx()] = Some(entry.goal.clone());
                         }
                     }
                     true
@@ -391,9 +524,12 @@ impl GoalSelector {
     }
 
     fn tick_running(selector: &Self, mob: &dyn Mob, tick_all: bool) {
+        if selector.running.load(Relaxed) == 0 {
+            return;
+        }
         let entries = Self::snapshot(selector);
         for entry in entries.iter() {
-            if entry.is_running() {
+            if selector.may_run(entry) {
                 Self::call(selector, entry, mob, None, |goal| {
                     if goal.running && (tick_all || goal.should_run_every_tick()) {
                         goal.tick(mob);
@@ -436,10 +572,16 @@ impl GoalSelector {
 mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+    use puffkin_data::attributes::Attributes;
     use puffkin_data::entity::EntityType;
+    use puffkin_data::item::Item;
     use puffkin_util::math::vector3::Vector3;
 
     use super::*;
+    use crate::entity::ai::goal::{
+        breed::BreedGoal, escape_danger::EscapeDangerGoal, follow_parent::FollowParentGoal,
+        revenge::RevengeGoal, swim::SwimGoal, tempt::TemptGoal, wander_around::WanderAroundGoal,
+    };
     use crate::entity::{Entity, mob::MobEntity};
     use crate::test_support::{HANG_TIMEOUT, world};
     use crate::world::World;
@@ -937,6 +1079,104 @@ mod tests {
         assert_eq!(counts.stops.load(Ordering::Relaxed), 1);
         assert_eq!(replacement.starts.load(Ordering::Relaxed), 1);
         assert_eq!(replacement.ticks.load(Ordering::Relaxed), 1);
+        Ok(())
+    }
+
+    type Change = fn(&MobEntity);
+
+    /// The reports of idle goals must not depend on whether the planner asks the goals.
+    #[tokio::test]
+    async fn idle_goals_report_the_same_without_being_asked()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let (world, mob) = probe(&folder);
+        let goals: [Box<dyn Goal>; 7] = [
+            Box::new(SwimGoal::default()),
+            EscapeDangerGoal::new(2.0),
+            BreedGoal::new(1.5),
+            Box::new(TemptGoal::new(1.25, &[&Item::WHEAT], false)),
+            Box::new(FollowParentGoal::new(1.75)),
+            Box::new(WanderAroundGoal::new(1.0)),
+            Box::new(RevengeGoal::new(true)),
+        ];
+        let states: [(&str, Change); 5] = [
+            ("calm", |_| {}),
+            ("baby", |mob| {
+                mob.living_entity.entity.age.store(-100, Ordering::Relaxed);
+            }),
+            ("burning", |mob| {
+                mob.living_entity
+                    .entity
+                    .fire_ticks
+                    .store(20, Ordering::Relaxed);
+            }),
+            ("in love", |mob| {
+                mob.living_entity.entity.age.store(0, Ordering::Relaxed);
+                mob.love_ticks.store(600, Ordering::Relaxed);
+            }),
+            ("widely tempted", |mob| {
+                mob.living_entity
+                    .set_attribute_base(&Attributes::TEMPT_RANGE, 20.0);
+            }),
+        ];
+        for (state, enter) in states {
+            enter(&mob.0);
+            for (index, goal) in goals.iter().enumerate() {
+                let idle = goal.idle_reach().ok_or("no idle reach")?;
+                if idle.unless.is_some_and(|state| state(&mob)) {
+                    continue;
+                }
+                let asked = goal.tick_reach(&mob, false).ok_or("unaudited")?;
+                assert_eq!(
+                    format!("{:?}", idle.reach),
+                    format!("{asked:?}"),
+                    "goal {index} of a mob that is {state}"
+                );
+            }
+        }
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    /// Only goals that run or need the state of the mob are asked.
+    #[tokio::test]
+    async fn running_goals_are_asked_for_their_reach() -> Result<(), Box<dyn std::error::Error>> {
+        struct Reporting;
+        impl Goal for Reporting {
+            fn can_start(&mut self, _mob: &dyn Mob) -> bool {
+                true
+            }
+            fn tick_reach(&self, _mob: &dyn Mob, running: bool) -> Option<GoalReach> {
+                Some(GoalReach {
+                    entities: if running { 3.0 } else { 0.0 },
+                    ..GoalReach::default()
+                })
+            }
+            fn idle_reach(&self) -> Option<IdleReach> {
+                Some(IdleReach::always(GoalReach::default()))
+            }
+        }
+        let folder = tempfile::tempdir()?;
+        let (world, mob) = probe(&folder);
+        let entities = || {
+            let mut reach = GoalReach::default();
+            GoalSelector::tick_reach(&mob.0.goals_selector, &mob, &mut reach)?;
+            Some(reach.entities)
+        };
+        mob.0.add_goal(0, Reporting);
+        assert_eq!(entities(), Some(0.0));
+        GoalSelector::tick(&mob.0.goals_selector, &mob);
+        assert_eq!(entities(), Some(3.0));
+        mob.0.goals_selector.remove_goal::<Reporting>(&mob);
+        assert_eq!(entities(), Some(0.0));
+        // More goals over time than there are marks.
+        for _ in 0..70 {
+            mob.0.add_goal(0, Reporting);
+            GoalSelector::tick(&mob.0.goals_selector, &mob);
+            assert_eq!(entities(), Some(3.0));
+            mob.0.goals_selector.remove_goal::<Reporting>(&mob);
+        }
+        world.level.shutdown().await;
         Ok(())
     }
 }

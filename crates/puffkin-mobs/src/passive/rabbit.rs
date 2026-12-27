@@ -365,6 +365,10 @@ impl Animal for RabbitEntity {
 }
 
 impl Mob for RabbitEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::Type(&EntityType::WOLF))
+    }
+
     fn get_ambient_sound(&self) -> Option<Sound> {
         Some(Sound::EntityRabbitAmbient)
     }

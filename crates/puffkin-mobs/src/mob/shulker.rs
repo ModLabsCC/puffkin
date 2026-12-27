@@ -555,6 +555,10 @@ impl Mob for ShulkerEntity {
         false
     }
 
+    fn mob_may_be_collidable(&self) -> bool {
+        true
+    }
+
     fn mob_is_collidable(&self, _entity: Option<&dyn EntityBase>) -> bool {
         self.mob_entity.living_entity.is_alive()
     }

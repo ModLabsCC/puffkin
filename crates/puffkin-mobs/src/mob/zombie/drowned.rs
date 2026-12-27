@@ -50,6 +50,14 @@ const DROWNED_HUNTS: &[Hunt] = &[
     hunting::baby_turtles(5, true),
 ];
 
+const DROWNED_PREY: TargetMatch = TargetMatch::AnyOf(&[
+    &EntityType::VILLAGER,
+    &EntityType::WANDERING_TRADER,
+    &EntityType::IRON_GOLEM,
+    &EntityType::AXOLOTL,
+    &EntityType::TURTLE,
+]);
+
 pub const NAUTILUS_SHELL_CHANCE: f32 = 0.03;
 const ZOMBIE_NAUTILUS_JOCKEY_CHANCE: f32 = 0.5;
 const TRIDENT_ROLL: f32 = 0.9;
@@ -237,6 +245,10 @@ impl RangedAttackMob for DrownedEntity {
 }
 
 impl Mob for DrownedEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(DROWNED_PREY)
+    }
+
     crate::zombie_mob_hooks!(entity);
 
     fn wants_to_pick_up(

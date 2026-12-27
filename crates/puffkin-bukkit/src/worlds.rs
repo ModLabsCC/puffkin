@@ -268,7 +268,8 @@ impl api::WorldsGlobal for GameServer {
     ) -> Result<()> {
         let sent = Particles::new(particles)?;
         let range = effects::particle_range(particles);
-        for player in listeners(&*self.world(world)?, particles.pos, to, range) {
+        let world = self.world(world)?;
+        for player in listeners(&world, particles.pos, to, range) {
             sent.send(&player);
         }
         Ok(())
@@ -283,7 +284,8 @@ impl api::WorldsGlobal for GameServer {
     ) -> Result<()> {
         let packet = effects::sound(sound)?;
         let range = effects::sound_range(sound);
-        for player in listeners(&*self.world(world)?, sound.pos, to, range) {
+        let world = self.world(world)?;
+        for player in listeners(&world, sound.pos, to, range) {
             player.try_send_client_packet(&packet);
         }
         Ok(())

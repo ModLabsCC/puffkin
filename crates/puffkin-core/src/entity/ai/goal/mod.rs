@@ -1,5 +1,7 @@
+use crate::entity::EntityBase;
+use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::mob::Mob;
-use std::{any::TypeId, ops::BitOr, ptr};
+use std::{any::TypeId, ops::BitOr, ptr, sync::Weak};
 
 pub mod active_target;
 pub mod avoid_entity;
@@ -71,28 +73,107 @@ pub trait Goal: Send + Sync {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         None
     }
+
+    /// [`Self::tick_reach`] while the goal does not run, or `None` if that depends on the state of
+    /// the goal. Most goals of most mobs are idle, and asking each one takes long.
+    fn idle_reach(&self) -> Option<IdleReach> {
+        None
+    }
+}
+
+/// A state that a mob can be in. Must not use the goal selectors.
+pub type MobState = fn(&dyn Mob) -> bool;
+
+/// What a goal can touch while it does not run.
+pub struct IdleReach {
+    pub reach: GoalReach,
+    /// In this state the goal may reach further, so it has to be asked.
+    pub unless: Option<MobState>,
+}
+
+impl IdleReach {
+    #[must_use]
+    pub const fn always(reach: GoalReach) -> Self {
+        Self {
+            reach,
+            unless: None,
+        }
+    }
+
+    #[must_use]
+    pub const fn unless(state: MobState, reach: GoalReach) -> Self {
+        Self {
+            reach,
+            unless: Some(state),
+        }
+    }
 }
 
 /// What a goal can touch in one tick, as distances from the mob's body.
 #[derive(Clone, Default, Debug)]
 pub struct GoalReach {
+    /// Within this it can change entities.
     pub entities: f64,
+    /// Within these it only looks for entities. Not covered: reading their velocity.
+    pub searches: Vec<(f64, TargetMatch)>,
+    /// The same for searches within this many times the mob's follow range.
+    pub hunts: Vec<(f64, TargetMatch)>,
+    /// Within this it looks for players.
     pub players: f64,
     /// Highest speed modifier it passes to navigation.
     pub speed: f64,
+    /// Speed it can jump off with.
+    pub leap: f64,
+    /// Within this it reads blocks, besides looking for a path.
+    pub blocks: f64,
     pub changes_blocks: bool,
-    /// Entities and players touched at any distance.
+    /// It can hit a target that is in melee range and in sight.
+    pub attacks: bool,
+    /// It goes after whoever hurts it.
+    pub strikes_back: bool,
+    /// And so do others of its type.
+    pub alerts_others: bool,
+    /// Entities and players it can change at any distance.
     pub links: Vec<i32>,
+    /// Entities and players it can read at any distance.
+    pub watched: Vec<i32>,
 }
 
 impl GoalReach {
     pub fn add(&mut self, other: Self) {
         self.entities = self.entities.max(other.entities);
+        for (own, added) in [
+            (&mut self.searches, other.searches),
+            (&mut self.hunts, other.hunts),
+        ] {
+            for (distance, types) in added {
+                match own.iter_mut().find(|(_, known)| *known == types) {
+                    Some((known, _)) => *known = known.max(distance),
+                    None => own.push((distance, types)),
+                }
+            }
+        }
         self.players = self.players.max(other.players);
         self.speed = self.speed.max(other.speed);
+        self.leap = self.leap.max(other.leap);
+        self.blocks = self.blocks.max(other.blocks);
         self.changes_blocks |= other.changes_blocks;
+        self.attacks |= other.attacks;
+        self.strikes_back |= other.strikes_back;
+        self.alerts_others |= other.alerts_others;
         self.links.extend(other.links);
+        self.watched.extend(other.watched);
     }
+}
+
+/// The one entity or player a goal keeps an eye on.
+#[must_use]
+pub fn watched(target: Option<&Weak<dyn EntityBase>>) -> Vec<i32> {
+    target
+        .and_then(Weak::upgrade)
+        .map(|target| target.get_entity().entity_id)
+        .into_iter()
+        .collect()
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -227,6 +308,10 @@ impl Goal for PrioritizedGoal {
 
     fn tick_reach(&self, mob: &dyn Mob, running: bool) -> Option<GoalReach> {
         self.goal.tick_reach(mob, running)
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        self.goal.idle_reach()
     }
 }
 

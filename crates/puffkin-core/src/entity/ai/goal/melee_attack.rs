@@ -140,16 +140,19 @@ impl MeleeAttackGoal {
 }
 
 impl Goal for MeleeAttackGoal {
-    fn tick_reach(&self, mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
-        let links = mob
-            .get_mob_entity()
-            .get_target()
-            .map(|target| target.get_entity().entity_id)
-            .into_iter()
-            .collect();
+    fn tick_reach(&self, mob: &dyn Mob, running: bool) -> Option<GoalReach> {
+        // What a custom check does is up to the species.
+        if self.check.is_some() {
+            return None;
+        }
+        let since_last_check =
+            mob.get_entity().world.load().get_world_age() - self.last_update_time;
+        // A goal that starts again in the same tick attacks without a cooldown.
+        let attacks =
+            (running && self.cooldown <= 1) || since_last_check >= COOLDOWN_BETWEEN_CAN_USE_CHECKS;
         Some(GoalReach {
             speed: self.speed,
-            links,
+            attacks,
             ..GoalReach::default()
         })
     }

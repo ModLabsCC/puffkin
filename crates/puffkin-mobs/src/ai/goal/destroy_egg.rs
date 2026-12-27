@@ -1,6 +1,6 @@
 use crate::ai::goal::move_to_target_pos::MoveToTargetPos;
 use crate::ai::goal::step_and_destroy_block::{StepAndDestroyBlockGoal, Stepping};
-use puffkin_core::entity::ai::goal::{Controls, Goal, ParentHandle};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach, ParentHandle};
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::world::World;
 use puffkin_data::Block;
@@ -36,6 +36,14 @@ impl DestroyEggGoal {
 }
 
 impl Goal for DestroyEggGoal {
+    fn tick_reach(&self, mob: &dyn Mob, running: bool) -> Option<GoalReach> {
+        self.step_and_destroy_block_goal.tick_reach(mob, running)
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        self.step_and_destroy_block_goal.idle_reach()
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.step_and_destroy_block_goal.can_start(mob)
     }

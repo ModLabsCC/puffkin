@@ -21,6 +21,7 @@ use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::{
     Entity, EntityBase, GearDamage,
     ageable::{AgeableData, AgeableMob, DEFAULT_BABY_SPAWN_CHANCE},
@@ -234,6 +235,10 @@ impl Animal for HorseEntity {
 }
 
 impl Mob for HorseEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     puffkin_core::abstract_horse_mob_hooks!();
 
     fn mob_hurt_gear_slots(&self, gear: GearDamage) -> &'static [EquipmentSlot] {

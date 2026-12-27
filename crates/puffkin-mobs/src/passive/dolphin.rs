@@ -173,6 +173,10 @@ impl CustomSound for DolphinEntity {
 }
 
 impl Mob for DolphinEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn has_global_tick_reach(&self) -> bool {
         let entity = self.get_entity();
         entity.has_vehicle() || entity.has_passengers() || entity.is_leashed()
@@ -439,7 +443,7 @@ mod tests {
     fn conservative_body(
         dolphin: &DolphinEntity,
     ) -> Result<puffkin_util::math::boundingbox::BoundingBox, Box<dyn std::error::Error>> {
-        let puffkin_core::world::entity_islands::EntityReach::Conservative(reach) =
+        let puffkin_core::world::entity_islands::EntityReach::Unaudited(unaudited) =
             puffkin_core::world::entity_islands::EntityReach::of(
                 dolphin,
                 &puffkin_config::world::EntityIslandsConfig::default(),
@@ -447,7 +451,7 @@ mod tests {
         else {
             return Err("dolphin unexpectedly has audited reach".into());
         };
-        Ok(reach.body)
+        Ok(unaudited.reach.body)
     }
 
     #[tokio::test]

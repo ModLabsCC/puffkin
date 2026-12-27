@@ -513,6 +513,10 @@ impl Mob for HappyGhastEntity {
         puffkin_core::entity::dismount_helper::vehicle_top(self.get_entity())
     }
 
+    fn mob_may_be_collidable(&self) -> bool {
+        true
+    }
+
     fn mob_is_collidable(&self, entity: Option<&dyn EntityBase>) -> bool {
         if self.is_baby() || !self.mob_entity.living_entity.is_alive() {
             return false;

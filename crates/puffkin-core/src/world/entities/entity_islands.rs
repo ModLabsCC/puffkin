@@ -1,25 +1,38 @@
-//! Splits a tick's entities into islands that touch disjoint state. Each island ticks in list
-//! order on its own thread, which gives the same result as ticking the whole list in order.
+//! What each entity can read or change in a tick. [`TickGraph`](super::tick_graph::TickGraph)
+//! uses it to find entities that can tick at the same time.
 
-use std::collections::VecDeque;
-
-#[cfg(debug_assertions)]
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
-use puffkin_data::{Block, attributes::Attributes, entity::EntityType, tag, tag::Taggable};
+use puffkin_data::{
+    Block,
+    attributes::Attributes,
+    data_component_impl::{EquipmentSlot, KineticWeaponImpl},
+    entity::EntityType,
+    tag,
+    tag::Taggable,
+};
 use puffkin_util::math::{
     boundingbox::BoundingBox, get_section_cord, position::BlockPos, vector2::Vector2,
     vector3::Vector3,
 };
-use rustc_hash::FxHashMap;
+use rayon::prelude::*;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use puffkin_config::world::EntityIslandsConfig;
 use puffkin_world::chunk::CHUNK_WIDTH;
 
+use super::tick_graph::Buffers;
 use crate::block::common::redstone::SIGNAL_MAX;
+use crate::entity::ai::brain::sensing::ITEM_SEARCH_RANGE;
+use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::{
-    DelayedLeash, EntityBase, projectile::wind_charge::WindChargeEntity, tnt::TNTEntity,
-    vehicle::minecart::AbstractMinecart, velocity_transfer::PUSH_STRENGTH,
+    DelayedLeash, EntityBase,
+    mob::MobEntity,
+    projectile::wind_charge::WindChargeEntity,
+    tnt::TNTEntity,
+    vehicle::{boat::BoatEntity, minecart::AbstractMinecart},
+    velocity_transfer::PUSH_STRENGTH,
 };
 use crate::plugin::api::events::block::block_physics::BlockPhysicsEvent;
 use crate::plugin::api::events::{
@@ -45,6 +58,19 @@ const CELL_SIZE: f64 = 16.0;
 const SMALL_CELL_SIZE: f64 = 4.0;
 const MIN_COLUMN_DENSITY: usize = 32;
 
+/// Distance around its path within which a vehicle picks somebody up, with a margin for whoever
+/// moves there before its turn.
+const PICKUP_REACH: f64 = 2.0;
+
+/// Distance within which a mob hits, with the steps that it and its prey take first. Also covers
+/// how far it gets by itself, like into a bed.
+const STRIKE_REACH: f64 = 6.0;
+
+/// Pushes that the search for threats allows for beforehand.
+const EXPECTED_PUSHES: usize = 16;
+/// Entities compared to all unaudited ones by one job.
+const COMPARED_TOGETHER: usize = 128;
+
 /// Largest speed one `Entity.push` adds.
 const PUSH_SPEED: f64 = PUSH_STRENGTH * std::f64::consts::SQRT_2;
 
@@ -59,78 +85,109 @@ const MAX_CONTACT_SECTIONS: i64 = 64;
 const MAX_CONTACT_BLOCKS: usize = 4096;
 
 // Cell operations and candidate visits allowed in each planning phase.
-const MAX_PLANNING_WORK: usize = 262_144;
+const MIN_PLANNING_WORK: usize = 262_144;
+const PLANNING_WORK_PER_ENTITY: usize = 256;
+/// Boxes compared one by one for each unit of planning work.
+const BOXES_PER_WORK: usize = 8;
 
-struct PlanningBudget {
+pub(super) struct PlanningBudget {
+    allowed: usize,
     remaining: usize,
 }
 
 impl Default for PlanningBudget {
     fn default() -> Self {
-        Self {
-            remaining: MAX_PLANNING_WORK,
-        }
+        Self::for_entities(0)
     }
 }
 
 impl PlanningBudget {
-    fn spend(&mut self, work: usize) -> Option<()> {
+    pub(super) fn for_entities(count: usize) -> Self {
+        let allowed = MIN_PLANNING_WORK.max(count * PLANNING_WORK_PER_ENTITY);
+        Self {
+            allowed,
+            remaining: allowed,
+        }
+    }
+
+    pub(super) fn spend(&mut self, work: usize) -> Option<()> {
         self.remaining = self.remaining.checked_sub(work)?;
         Some(())
     }
 
-    fn cells(
-        &mut self,
-        area: &BoundingBox,
-        size: f64,
-    ) -> Option<[std::ops::RangeInclusive<i32>; 2]> {
-        // Block reads intentionally span all Y levels.
-        if area.min.y.is_nan() || area.max.y.is_nan() || area.min.y > area.max.y {
-            return None;
-        }
-        let x = cells_of(area.min.x, area.max.x, size)?;
-        let z = cells_of(area.min.z, area.max.z, size)?;
-        self.spend(cell_count(&x)?.checked_mul(cell_count(&z)?)?)?;
-        Some([x, z])
+    pub(super) const fn spent(&self) -> usize {
+        self.allowed - self.remaining
+    }
+
+    fn cells(&mut self, area: &BoundingBox, size: f64) -> Option<[RangeInclusive<i32>; 2]> {
+        let (cells, count) = covered_cells(area, size)?;
+        self.spend(count)?;
+        Some(cells)
     }
 }
 
+/// The columns of cells that `area` touches, and how many there are.
+fn covered_cells(area: &BoundingBox, size: f64) -> Option<([RangeInclusive<i32>; 2], usize)> {
+    // Block reads intentionally span all Y levels.
+    if area.min.y.is_nan() || area.max.y.is_nan() || area.min.y > area.max.y {
+        return None;
+    }
+    let x = cells_of(area.min.x, area.max.x, size)?;
+    let z = cells_of(area.min.z, area.max.z, size)?;
+    let count = cell_count(&x)?.checked_mul(cell_count(&z)?)?;
+    Some(([x, z], count))
+}
+
 const MIN_PARALLEL_ENTITIES: usize = 16;
-const SERIAL_PROBE_INTERVAL: u8 = 20;
+/// Ticks until the next plan after a useless one. The interval doubles with every further one.
+const SERIAL_PROBE_INTERVAL: u32 = 20;
+const MAX_SERIAL_PROBE_INTERVAL: u32 = 320;
+/// Plan again at once if at least one in this many entities came or left.
+const CHANGED_SHARE_DIVISOR: usize = 8;
 const PARALLEL_SHARE_DIVISOR: usize = 4;
 
 #[derive(Default)]
 pub(in crate::world) struct Schedule {
+    /// Entities at the last plan.
     entity_count: usize,
-    ticks_until_probe: u8,
+    ticks_until_probe: u32,
+    probe_interval: u32,
+    /// Kept, because allocating and touching new memory takes longer than using it.
+    pub(in crate::world) buffers: Buffers,
 }
 
 impl Schedule {
     pub(in crate::world) const fn should_plan(&mut self, entity_count: usize) -> bool {
-        if self.entity_count != entity_count {
-            self.entity_count = entity_count;
-            self.ticks_until_probe = 0;
-        }
         if entity_count < MIN_PARALLEL_ENTITIES {
             return false;
         }
-        if self.ticks_until_probe > 0 {
+        let changed = self.entity_count.abs_diff(entity_count) * CHANGED_SHARE_DIVISOR;
+        if changed >= entity_count {
+            self.probe_interval = 0;
+        } else if self.ticks_until_probe > 0 {
             self.ticks_until_probe -= 1;
             return false;
         }
+        self.entity_count = entity_count;
         true
     }
 
-    pub(in crate::world) const fn record_plan(&mut self, largest_island: usize) -> bool {
-        // A dominant island leaves too little parallel work to pay for planning.
+    pub(in crate::world) fn record_plan(&mut self, longest_chain: usize) -> bool {
+        // A dominant chain leaves too little parallel work to pay for planning.
         let parallel =
-            largest_island < self.entity_count - self.entity_count / PARALLEL_SHARE_DIVISOR;
+            longest_chain < self.entity_count - self.entity_count / PARALLEL_SHARE_DIVISOR;
         // Only the serial preference is cached; parallel ticks always use a fresh plan.
-        self.ticks_until_probe = if parallel {
-            0
+        if parallel {
+            self.probe_interval = 0;
+            self.ticks_until_probe = 0;
         } else {
-            SERIAL_PROBE_INTERVAL - 1
-        };
+            self.probe_interval = if self.probe_interval == 0 {
+                SERIAL_PROBE_INTERVAL
+            } else {
+                (self.probe_interval * 2).min(MAX_SERIAL_PROBE_INTERVAL)
+            };
+            self.ticks_until_probe = self.probe_interval - 1;
+        }
         parallel
     }
 }
@@ -170,21 +227,37 @@ pub struct PassiveBlockWrites {
     pub notification_radius: f64,
 }
 
+/// Entities a tick looks for and reads, all but their velocity, but does not change.
+#[derive(Clone, Debug)]
+pub struct EntitySearch {
+    pub area: BoundingBox,
+    pub types: TargetMatch,
+}
+
 /// What one entity can read or change next tick.
 #[derive(Clone, Debug)]
 pub struct TickReach {
+    /// Type that searches find it by, or `None` if it may also spawn others or turn into them.
+    pub entity_type: Option<&'static EntityType>,
     /// Space it can occupy during the tick.
     pub body: BoundingBox,
-    /// Touches entities whose body overlaps this.
+    /// Can change entities whose body overlaps this.
     pub entities: BoundingBox,
-    /// Touches players whose body overlaps this.
+    /// Whether it only pushes those away.
+    pub only_pushes: bool,
+    pub searches: Vec<EntitySearch>,
+    /// Can change players whose body overlaps this.
     pub players: BoundingBox,
+    /// Can read players whose body overlaps this.
+    pub visible_players: BoundingBox,
     pub block_reads: BoundingBox,
     pub block_writes: Option<BoundingBox>,
     /// Can act anywhere in the world.
     pub global: bool,
-    /// Entities and players touched at any distance.
+    /// Entities and players it can change at any distance.
     pub links: Vec<i32>,
+    /// Entities and players it can read at any distance, all but their velocity.
+    pub watched: Vec<i32>,
 }
 
 impl TickReach {
@@ -194,24 +267,60 @@ impl TickReach {
         let body = bounding_box.expand(radius, radius, radius);
         let block_writes = body.expand(BLOCK_UPDATE_REACH, BLOCK_UPDATE_REACH, BLOCK_UPDATE_REACH);
         Self {
+            entity_type: None,
             body,
             entities: body,
+            only_pushes: false,
+            searches: Vec::new(),
             players: body,
+            visible_players: body,
             block_reads: block_writes,
             block_writes: Some(block_writes),
             global: false,
             links,
+            watched: Vec::new(),
         }
+    }
+
+    /// Adds the reach of somebody who ticks in the same turn.
+    fn include(&mut self, other: &Self) {
+        self.entity_type = None;
+        for (own, added) in [
+            (&mut self.body, &other.body),
+            (&mut self.entities, &other.entities),
+            (&mut self.players, &other.players),
+            (&mut self.visible_players, &other.visible_players),
+            (&mut self.block_reads, &other.block_reads),
+        ] {
+            *own = union(own, added);
+        }
+        self.block_writes = match (&self.block_writes, &other.block_writes) {
+            (Some(own), Some(added)) => Some(union(own, added)),
+            (own, added) => own.or(*added),
+        };
+        self.only_pushes &= other.only_pushes;
+        self.searches.extend(other.searches.iter().cloned());
+        self.global |= other.global;
+        self.links.extend(&other.links);
+        self.watched.extend(&other.watched);
     }
 }
 
 /// Reach of an audited entity, as distances from its body.
 #[derive(Clone, Debug)]
 pub struct AuditedReach {
+    pub id: i32,
+    pub entity_type: &'static EntityType,
     pub bounding_box: BoundingBox,
     /// Horizontal and vertical distance it can move by itself.
     pub motion: (f64, f64),
+    /// Distance within which it can change entities.
     pub entities: f64,
+    /// Whether it only pushes those away.
+    pub only_pushes: bool,
+    /// Distances within which it only looks for entities.
+    pub searches: Vec<(f64, TargetMatch)>,
+    /// Distance within which it looks for players.
     pub players: f64,
     pub block_reads: f64,
     /// Area where block changes make it recompute its path.
@@ -219,6 +328,37 @@ pub struct AuditedReach {
     pub changes_blocks: bool,
     pub global: bool,
     pub links: Vec<i32>,
+    pub watched: Vec<i32>,
+    /// Whether it goes after an entity that hurts it before its turn.
+    pub strikes_back: bool,
+    /// Whether others of its type then do so too.
+    pub alerts_others: bool,
+    /// What it can reach then.
+    pub when_hurt: Option<Box<UnauditedReach>>,
+}
+
+/// Reach of an entity whose tick nobody audited, or that fights.
+#[derive(Clone, Debug)]
+pub struct UnauditedReach {
+    pub id: i32,
+    pub entity_type: &'static EntityType,
+    pub reach: TickReach,
+    /// Types it hurts or throws, besides those it is [linked](links_of) to. `None` for all.
+    pub prey: Option<TargetMatch>,
+    /// Where it can do that.
+    pub strikes: BoundingBox,
+    /// Whether others of its type also go after an entity that hurts it.
+    pub alerts_others: bool,
+}
+
+impl UnauditedReach {
+    /// Whether it can hurt or throw somebody who stays within `body` before their turn.
+    fn threatens(&self, id: i32, entity_type: &'static EntityType, body: &BoundingBox) -> bool {
+        overlaps(&self.reach.entities, body)
+            && (self.reach.links.contains(&id)
+                || (self.prey.is_none_or(|prey| prey.matches(entity_type))
+                    && overlaps(&self.strikes, body)))
+    }
 }
 
 impl AuditedReach {
@@ -306,15 +446,23 @@ fn changes_on_contact(block: &Block) -> bool {
         .any(|candidate| candidate.id == block.id)
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Nearly all entities are audited, and boxing each one takes time in every tick."
+)]
 pub enum EntityReach {
     Audited(AuditedReach),
-    Conservative(TickReach),
+    Unaudited(Box<UnauditedReach>),
 }
 
+/// Which blocks an entity can change.
 #[derive(Clone, Copy)]
 pub(crate) enum BlockWriteCheck {
-    Unconditional,
-    /// Contact callbacks anywhere in the reach body.
+    /// It can place any block.
+    Anything,
+    /// It never places blocks that change on contact.
+    NoContactBlocks,
+    /// It only triggers blocks that change on contact, anywhere in its reach body.
     Contact,
 }
 
@@ -325,10 +473,10 @@ impl EntityReach {
             Self::Audited(audited) if !audited.changes_blocks => BlockWriteCheck::Contact,
             // Chest carts change blocks only through contact callbacks along their move. Knockback
             // before their turn isn't clamped vertically, so the whole body counts.
-            Self::Conservative(reach)
+            Self::Unaudited(unaudited)
                 if entity.get_entity().entity_type == &EntityType::CHEST_MINECART
                     && entity.cast_any().is::<AbstractMinecart>()
-                    && reach.links.is_empty() =>
+                    && unaudited.reach.links.is_empty() =>
             {
                 let world = entity.get_entity().world.load();
                 if world
@@ -336,19 +484,67 @@ impl EntityReach {
                     .upgrade()
                     .is_some_and(|server| server.plugin_manager.has_handlers::<PacketSentEvent>())
                 {
-                    return BlockWriteCheck::Unconditional;
+                    return BlockWriteCheck::Anything;
                 }
                 BlockWriteCheck::Contact
             }
-            _ => BlockWriteCheck::Unconditional,
+            Self::Unaudited(unaudited) if unaudited.prey.is_none() => BlockWriteCheck::Anything,
+            _ => BlockWriteCheck::NoContactBlocks,
         }
     }
 
     #[must_use]
     pub fn of(entity: &dyn EntityBase, config: &EntityIslandsConfig) -> Self {
-        if let Some(reach) = entity.audited_reach() {
-            return Self::Audited(reach);
+        let Some(mut reach) = entity.audited_reach() else {
+            return Self::Unaudited(Box::new(Self::unaudited(entity, config)));
+        };
+        if reach.strikes_back {
+            reach.when_hurt = Some(Box::new(UnauditedReach {
+                alerts_others: reach.alerts_others,
+                ..Self::unaudited(entity, config)
+            }));
         }
+        Self::Audited(reach)
+    }
+
+    fn unaudited(entity: &dyn EntityBase, config: &EntityIslandsConfig) -> UnauditedReach {
+        let base = entity.get_entity();
+        let mut reach = Self::conservative(entity, config);
+        let hunter = entity
+            .get_mob()
+            .and_then(|mob| mob.prey().map(|prey| (mob, prey)));
+        let steps = base.bounding_box.load().expand_all(
+            base.velocity.load().length()
+                + hunter.map_or(0.0, |(mob, _)| mob.additional_tick_movement())
+                + STRIKE_REACH,
+        );
+        if hunter.is_some_and(|(mob, _)| !mob.may_teleport())
+            && !base.has_vehicle()
+            && !base.has_passengers()
+        {
+            reach.body = steps;
+        }
+        // Some weapons hit more than the one they are used on.
+        let prey = hunter
+            .filter(|(mob, _)| !holds_special_weapon(mob.get_mob_entity()))
+            .map(|(_, prey)| prey);
+        let strikes = if prey.is_some() {
+            steps
+        } else {
+            reach.entities
+        };
+        UnauditedReach {
+            id: base.entity_id,
+            entity_type: base.entity_type,
+            reach,
+            prey,
+            strikes,
+            alerts_others: true,
+        }
+    }
+
+    /// Everything around an entity whose tick is not audited.
+    fn conservative(entity: &dyn EntityBase, config: &EntityIslandsConfig) -> TickReach {
         let base = entity.get_entity();
         let minecart = entity.cast_any().downcast_ref::<AbstractMinecart>();
         // A cart clamps its own track and horizontal speed, so pushes before its turn can't
@@ -367,13 +563,19 @@ impl EntityReach {
                 .and_then(AbstractMinecart::explosion_reach)
                 .unwrap_or(0.0),
         );
-        let radius = movement
-            + margin
+        let mut radius = margin
             + entity.get_living_entity().map_or(0.0, |living| {
                 living
                     .get_attribute_value(&Attributes::FOLLOW_RANGE)
                     .max(0.0)
             });
+        if entity
+            .get_mob()
+            .is_some_and(|mob| mob.get_mob_entity().has_brain())
+        {
+            radius = radius.max(ITEM_SEARCH_RANGE);
+        }
+        radius += movement;
         let mut reach =
             TickReach::conservative(&base.bounding_box.load(), radius, links_of(entity));
         if let Some(mob) = entity.get_mob() {
@@ -402,13 +604,55 @@ impl EntityReach {
                 .downcast_ref::<TNTEntity>()
                 .is_some_and(TNTEntity::is_about_to_explode)
             || minecart.is_some_and(AbstractMinecart::may_explode_next_tick);
-        Self::Conservative(reach)
+        reach
     }
+
+    /// The reach of an entity that others can move by `extra` before its turn.
+    fn grown(self, extra: f64) -> TickReach {
+        match self {
+            Self::Audited(audited) => finish(audited, extra),
+            Self::Unaudited(unaudited) => {
+                let mut reach = unaudited.reach;
+                reach.body = reach.body.expand_all(extra);
+                reach
+            }
+        }
+    }
+
+    const fn is_global(&self) -> bool {
+        match self {
+            Self::Audited(reach) => reach.global,
+            Self::Unaudited(unaudited) => unaudited.reach.global,
+        }
+    }
+}
+
+fn holds_special_weapon(mob: &MobEntity) -> bool {
+    let equipment = mob
+        .living_entity
+        .entity_equipment
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let weapon = equipment.get(&EquipmentSlot::MAIN_HAND);
+    weapon.has_enchantments() || weapon.get_data_component::<KineticWeaponImpl>().is_some()
 }
 
 /// Vehicle, passengers, leash holder, owner, target and recent attackers.
 #[must_use]
 pub fn links_of(entity: &dyn EntityBase) -> Vec<i32> {
+    let mut links = links_without_target(entity);
+    if let Some(target) = entity
+        .get_mob()
+        .and_then(|mob| mob.get_mob_entity().get_target())
+    {
+        links.push(target.get_entity().entity_id);
+    }
+    links
+}
+
+/// [`links_of`] for a mob that cannot reach its target in this tick.
+#[must_use]
+pub(crate) fn links_without_target(entity: &dyn EntityBase) -> Vec<i32> {
     let base = entity.get_entity();
     let mut links: Vec<i32> = base
         .passengers
@@ -464,9 +708,6 @@ pub fn links_of(entity: &dyn EntityBase) -> Vec<i32> {
     }
     if let Some(mob) = entity.get_mob() {
         links.extend(mob.tick_links());
-        if let Some(target) = mob.get_mob_entity().get_target() {
-            links.push(target.get_entity().entity_id);
-        }
     }
     if let Some(living) = entity.get_living_entity() {
         // Kill credit on death.
@@ -479,59 +720,210 @@ pub fn links_of(entity: &dyn EntityBase) -> Vec<i32> {
 /// Turns reports into reaches.
 ///
 /// Audited bodies grow by the pushes they can receive, and by
-/// `knockback_reach` within reach of an unaudited entity.
+/// `knockback_reach` within reach of an entity that can hurt or throw them.
 /// Returns `None` when the tick needs serial execution or planning exceeds its budget.
 #[must_use]
-pub fn resolve(reports: Vec<EntityReach>, config: &EntityIslandsConfig) -> Option<Vec<TickReach>> {
-    if reports.iter().any(|report| match report {
-        EntityReach::Audited(reach) => reach.global,
-        EntityReach::Conservative(reach) => reach.global,
-    }) {
+pub fn resolve(
+    mut reports: Vec<EntityReach>,
+    config: &EntityIslandsConfig,
+) -> Option<Vec<TickReach>> {
+    if reports.iter().any(EntityReach::is_global) {
         return None;
     }
-    let mut budget = PlanningBudget::default();
+    let mut budget = PlanningBudget::for_entities(reports.len());
     budget.spend(reports.len())?;
+    expect_revenge(&mut reports, config, &mut budget)?;
+
+    let unaudited: Vec<_> = reports
+        .iter()
+        .filter_map(|report| match report {
+            EntityReach::Audited(_) => None,
+            EntityReach::Unaudited(unaudited) => Some(unaudited),
+        })
+        .collect();
+    budget.spend(unaudited.len() * reports.len() / BOXES_PER_WORK)?;
+    let is_threat_to = |id: i32, entity_type: &'static EntityType, body: &BoundingBox| {
+        unaudited
+            .iter()
+            .any(|other| other.id != id && other.threatens(id, entity_type, body))
+    };
+    let threatened = |audited: &AuditedReach, pushes: usize| {
+        let probe = grown_body(
+            audited,
+            pushes as f64 * PUSH_SPEED + config.knockback_reach.max(PUSH_SLACK),
+        );
+        is_threat_to(audited.id, audited.entity_type, &probe)
+    };
+    // Pushes by unaudited entities, and whether one of those is a threat.
+    let exposed: Vec<_> = reports
+        .par_iter()
+        .with_min_len(COMPARED_TOGETHER)
+        .map(|report| {
+            let audited = match report {
+                EntityReach::Audited(audited) => audited,
+                EntityReach::Unaudited(unaudited) => {
+                    let body = &unaudited.reach.body;
+                    return (0, is_threat_to(unaudited.id, unaudited.entity_type, body));
+                }
+            };
+            let pushes = unaudited
+                .iter()
+                .filter(|other| overlaps(&other.reach.body, &audited.bounding_box))
+                .count();
+            (pushes, threatened(audited, pushes + EXPECTED_PUSHES))
+        })
+        .collect();
+
     let mut pushers = Grid::default();
-    let mut threats = Grid::default();
-    for report in &reports {
-        if let EntityReach::Conservative(reach) = report {
-            pushers.insert(pushers.boxes.len(), reach.body, &mut budget)?;
-            threats.insert(threats.boxes.len(), reach.entities, &mut budget)?;
-        }
-    }
     let mut query = Query::new(reports.len());
-    let mut reaches = Vec::with_capacity(reports.len());
-    for report in reports {
-        match report {
-            EntityReach::Conservative(reach) => reaches.push(reach),
-            EntityReach::Audited(audited) => {
-                let mut count = 0;
-                pushers.for_each_overlapping(
-                    &mut query,
-                    &audited.bounding_box,
-                    &mut budget,
-                    |_| count += 1,
-                )?;
-                let pushes = PUSH_SPEED * count as f64;
-                let probe = grown_body(&audited, pushes + config.knockback_reach.max(PUSH_SLACK));
-                let mut threatened = false;
-                threats
-                    .for_each_overlapping(&mut query, &probe, &mut budget, |_| threatened = true)?;
-                let extra = pushes
-                    + if threatened {
-                        config.knockback_reach
-                    } else {
-                        0.0
-                    };
-                let reach = finish(audited, extra);
-                // Travel precedes pushing. Later audited turns can only change this body's
-                // velocity for the next tick, so they do not grow its current movement bound.
-                pushers.insert(pushers.boxes.len(), reach.body, &mut budget)?;
-                reaches.push(reach);
+    let mut growth = Vec::with_capacity(reports.len());
+    for (report, (mut pushes, mut is_threatened)) in reports.iter().zip(exposed) {
+        if let EntityReach::Audited(audited) = report {
+            let mut expected = pushes + EXPECTED_PUSHES;
+            pushers.for_each_overlapping(&mut query, &audited.bounding_box, &mut budget, |_| {
+                pushes += 1;
+            })?;
+            while pushes > expected && !is_threatened {
+                expected = pushes;
+                is_threatened = threatened(audited, pushes);
+            }
+        }
+        let mut extra = pushes as f64 * PUSH_SPEED;
+        if is_threatened {
+            extra += config.knockback_reach;
+        }
+        if let EntityReach::Audited(audited) = report {
+            // Travel precedes pushing. Later audited turns can only change this body's
+            // velocity for the next tick, so they do not grow its current movement bound.
+            let body = grown_body(audited, extra);
+            pushers.insert(pushers.boxes.len(), body, &mut budget)?;
+        }
+        growth.push(extra);
+    }
+    let reaches = reports.into_iter().zip(growth);
+    Some(reaches.map(|(report, extra)| report.grown(extra)).collect())
+}
+
+/// Vehicles tick whoever rides them in their own turn, also somebody they pick up in it.
+pub(crate) fn include_riders(
+    world: &World,
+    tickable: &[&Arc<dyn EntityBase>],
+    reaches: &mut [TickReach],
+) {
+    let mut slots = None;
+    for (slot, vehicle) in tickable.iter().enumerate() {
+        // Nobody rides an audited entity.
+        if reaches[slot].entity_type.is_some() {
+            continue;
+        }
+        let base = vehicle.get_entity();
+        let mut riders: Vec<Arc<dyn EntityBase>> = Vec::new();
+        if picks_up_riders(vehicle.as_ref()) {
+            let distance = base.velocity.load().length() + PICKUP_REACH;
+            riders = world.get_entities_at_box(&base.bounding_box.load().expand_all(distance));
+        } else if !base.has_passengers() {
+            continue;
+        }
+        let slots = slots.get_or_insert_with(|| {
+            let ids = tickable.iter().map(|entity| entity.get_entity().entity_id);
+            ids.zip(0..).collect::<FxHashMap<i32, usize>>()
+        });
+        riders.push((*vehicle).clone());
+        let mut included = FxHashSet::default();
+        while let Some(rider) = riders.pop() {
+            let rider = rider.get_entity();
+            if !included.insert(rider.entity_id) {
+                continue;
+            }
+            riders.extend(
+                rider
+                    .passengers
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .iter()
+                    .cloned(),
+            );
+            if let Some(&rider) = slots.get(&rider.entity_id)
+                && rider != slot
+            {
+                let reach = reaches[rider].clone();
+                reaches[slot].include(&reach);
             }
         }
     }
-    Some(reaches)
+}
+
+fn picks_up_riders(entity: &dyn EntityBase) -> bool {
+    entity.get_entity().entity_type == &EntityType::MINECART || entity.cast_any().is::<BoatEntity>()
+}
+
+/// Finds the entities that can be hurt before their turn. They strike back in it and tell others
+/// of their kind, who then have a target that they did not report.
+fn expect_revenge(
+    reports: &mut [EntityReach],
+    config: &EntityIslandsConfig,
+    budget: &mut PlanningBudget,
+) -> Option<()> {
+    let strikes_back = |report: &EntityReach| match report {
+        EntityReach::Audited(audited) => audited.when_hurt.is_some(),
+        EntityReach::Unaudited(unaudited) => unaudited.prey.is_some(),
+    };
+    let mut unhurt: Vec<usize> = Vec::new();
+    let mut threats: Vec<usize> = Vec::new();
+    for (slot, report) in reports.iter().enumerate() {
+        if strikes_back(report) {
+            unhurt.push(slot);
+        }
+        if matches!(report, EntityReach::Unaudited(_)) {
+            threats.push(slot);
+        }
+    }
+    let margin = config.knockback_reach.max(PUSH_SLACK);
+    while let Some(slot) = threats.pop() {
+        budget.spend(unhurt.len() / BOXES_PER_WORK + 1)?;
+        let EntityReach::Unaudited(threat) = &reports[slot] else {
+            continue;
+        };
+        let hurt: Vec<_> = unhurt
+            .extract_if(.., |other| match &reports[*other] {
+                EntityReach::Audited(audited) => {
+                    let body = grown_body(audited, margin);
+                    threat.threatens(audited.id, audited.entity_type, &body)
+                }
+                EntityReach::Unaudited(unaudited) => {
+                    *other != slot
+                        && threat.threatens(unaudited.id, unaudited.entity_type, &unaudited.strikes)
+                }
+            })
+            .collect();
+        for victim in hurt {
+            if let EntityReach::Audited(audited) = &mut reports[victim]
+                && let Some(when_hurt) = audited.when_hurt.take()
+            {
+                reports[victim] = EntityReach::Unaudited(when_hurt);
+                threats.push(victim);
+            }
+            let EntityReach::Unaudited(victim) = &reports[victim] else {
+                continue;
+            };
+            if !victim.alerts_others {
+                continue;
+            }
+            let (kind, told) = (victim.entity_type, victim.reach.entities);
+            budget.spend(reports.len() / BOXES_PER_WORK + 1)?;
+            for (other, report) in reports.iter_mut().enumerate() {
+                if let EntityReach::Audited(audited) = report
+                    && audited.entity_type == kind
+                    && overlaps(&told, &grown_body(audited, margin))
+                    && let Some(when_hurt) = audited.when_hurt.take()
+                {
+                    *report = EntityReach::Unaudited(when_hurt);
+                    threats.push(other);
+                }
+            }
+        }
+    }
+    Some(())
 }
 
 /// Removes contact-write fallbacks that no writer can make necessary.
@@ -544,24 +936,16 @@ pub(crate) fn prune_block_writes(
     if reaches.iter().any(|reach| reach.global) {
         return Some(());
     }
-    let mut budget = PlanningBudget::default();
+    let mut budget = PlanningBudget::for_entities(reaches.len());
     budget.spend(reaches.len())?;
     let mut candidates = Vec::new();
     let mut contacts = Grid::default();
     let mut sections = FxHashMap::default();
-    let mut active: Vec<bool> = reaches
-        .iter()
-        .map(|reach| reach.block_writes.is_some())
-        .collect();
     for (slot, reach) in reaches.iter().enumerate() {
-        if !active[slot] {
+        if reach.block_writes.is_none() || !matches!(checks[slot], BlockWriteCheck::Contact) {
             continue;
         }
-        let contact = match checks[slot] {
-            BlockWriteCheck::Unconditional => continue,
-            BlockWriteCheck::Contact => reach.body,
-        };
-        let area = contact.expand_towards(0.0, -1.0, 0.0);
+        let area = reach.body.expand_towards(0.0, -1.0, 0.0);
         let contact = BoundingBox::new(
             area.min_block_pos().0.to_f64(),
             area.max_block_pos().0.to_f64() + Vector3::new(1.0, 1.0, 1.0),
@@ -569,42 +953,28 @@ pub(crate) fn prune_block_writes(
         if contact_may_change_blocks(world, &contact, &mut sections) {
             continue;
         }
-        active[slot] = false;
         contacts.insert(candidates.len(), contact, &mut budget)?;
         candidates.push(slot);
     }
     if candidates.is_empty() {
         return Some(());
     }
-    let mut pending: VecDeque<_> = active
+    // Whoever touches a block that changes on contact never makes a new one out of it.
+    let placed = reaches
         .iter()
-        .enumerate()
-        .filter_map(|(slot, active)| active.then_some(slot))
-        .collect();
+        .zip(checks)
+        .filter(|(_, check)| matches!(check, BlockWriteCheck::Anything))
+        .filter_map(|(reach, _)| reach.block_writes.as_ref());
+    let passive = passive_writes.iter().map(|(_, writes)| &writes.blocks);
     let mut query = Query::new(candidates.len());
-    for (_, writes) in passive_writes {
-        contacts.for_each_overlapping(&mut query, &writes.blocks, &mut budget, |candidate| {
-            let slot = candidates[candidate];
-            if !active[slot] {
-                active[slot] = true;
-                pending.push_back(slot);
-            }
+    let mut needed = vec![false; candidates.len()];
+    for area in placed.chain(passive) {
+        contacts.for_each_overlapping(&mut query, area, &mut budget, |candidate| {
+            needed[candidate] = true;
         })?;
     }
-    while let Some(slot) = pending.pop_front() {
-        let Some(writes) = reaches[slot].block_writes else {
-            continue;
-        };
-        contacts.for_each_overlapping(&mut query, &writes, &mut budget, |candidate| {
-            let slot = candidates[candidate];
-            if !active[slot] {
-                active[slot] = true;
-                pending.push_back(slot);
-            }
-        })?;
-    }
-    for slot in candidates {
-        if !active[slot] {
+    for (slot, needed) in candidates.into_iter().zip(needed) {
+        if !needed {
             reaches[slot].block_writes = None;
         }
     }
@@ -700,12 +1070,6 @@ fn grown_body(audited: &AuditedReach, extra: f64) -> BoundingBox {
 fn finish(audited: AuditedReach, extra: f64) -> TickReach {
     let body = grown_body(&audited, extra);
     let around = |distance: f64| body.expand(distance, distance, distance);
-    // Player pickup range in `World::tick`.
-    let players = body.expand(
-        audited.players.max(1.0),
-        audited.players.max(0.5),
-        audited.players.max(1.0),
-    );
     let changes_blocks = audited.changes_blocks || extra > SCAN_SLACK;
     let block_writes = changes_blocks.then(|| around(BLOCK_UPDATE_REACH));
     let mut block_reads = around(if changes_blocks {
@@ -713,20 +1077,33 @@ fn finish(audited: AuditedReach, extra: f64) -> TickReach {
     } else {
         audited.block_reads
     });
-    if let Some(route) = audited.route {
-        block_reads = union(&block_reads, &route);
+    if let Some(route) = &audited.route {
+        block_reads = union(&block_reads, route);
     }
     // Searches follow water columns down to the bottom of the world.
     block_reads.min.y = f64::NEG_INFINITY;
     block_reads.max.y = f64::INFINITY;
     TickReach {
+        entity_type: Some(audited.entity_type),
         body,
         entities: around(audited.entities),
-        players,
+        only_pushes: audited.only_pushes,
+        searches: audited
+            .searches
+            .iter()
+            .map(|(distance, types)| EntitySearch {
+                area: around(*distance),
+                types: *types,
+            })
+            .collect(),
+        // Player pickup range in `World::tick`.
+        players: body.expand(1.0, 0.5, 1.0),
+        visible_players: around(audited.players),
         block_reads,
         block_writes,
         global: audited.global,
         links: audited.links,
+        watched: audited.watched,
     }
 }
 
@@ -745,214 +1122,8 @@ const fn union(a: &BoundingBox, b: &BoundingBox) -> BoundingBox {
     )
 }
 
-pub struct Islands {
-    /// Node indices in list order.
-    pub islands: Vec<Vec<usize>>,
-    #[cfg(debug_assertions)]
-    pub island_of: Arc<IslandMap>,
-}
-
-/// Island of each entity and player.
-pub type IslandMap = FxHashMap<i32, usize>;
-
-/// Splits `nodes` (ticking entities in list order) into islands. Idle entities and players only
-/// connect islands.
-/// Returns `None` when the tick needs serial execution or planning exceeds its budget.
-#[must_use]
-pub fn partition(
-    nodes: &[(i32, TickReach)],
-    idle_entities: &[(i32, BoundingBox)],
-    players: &[(i32, BoundingBox)],
-) -> Option<Islands> {
-    partition_with_passive_writes(nodes, idle_entities, players, &[])
-}
-
-#[expect(
-    clippy::too_many_lines,
-    reason = "the partition shares one budget across its spatial passes"
-)]
-pub(crate) fn partition_with_passive_writes(
-    nodes: &[(i32, TickReach)],
-    idle_entities: &[(i32, BoundingBox)],
-    players: &[(i32, BoundingBox)],
-    passive_writes: &[(i32, PassiveBlockWrites)],
-) -> Option<Islands> {
-    if nodes.iter().any(|(_, reach)| reach.global) {
-        return None;
-    }
-    let mut budget = PlanningBudget::default();
-    budget.spend(nodes.len())?;
-    budget.spend(idle_entities.len())?;
-    budget.spend(players.len())?;
-
-    let mut sets = DisjointSets::new(nodes.len() + idle_entities.len() + players.len());
-    let mut slots: FxHashMap<i32, usize> = FxHashMap::default();
-    let bodies = nodes
-        .iter()
-        .map(|(id, reach)| (*id, reach.body))
-        .chain(idle_entities.iter().copied());
-    let mut entity_grid = Grid::default();
-    for (slot, (id, body)) in bodies.enumerate() {
-        slots.insert(id, slot);
-        entity_grid.insert(slot, body, &mut budget)?;
-    }
-    let first_player = nodes.len() + idle_entities.len();
-    for (offset, (id, _)) in players.iter().enumerate() {
-        slots.insert(*id, first_player + offset);
-    }
-
-    let mut query = Query::new(sets.len());
-    for (slot, (_, reach)) in nodes.iter().enumerate() {
-        entity_grid.union_overlapping(&mut sets, &mut query, slot, &reach.entities, &mut budget)?;
-        budget.spend(players.len())?;
-        for (offset, (_, body)) in players.iter().enumerate() {
-            if overlaps(&reach.players, body) {
-                sets.union(slot, first_player + offset);
-            }
-        }
-        budget.spend(reach.links.len())?;
-        for link in &reach.links {
-            let other = *slots.entry(*link).or_insert_with(|| sets.push());
-            sets.union(slot, other);
-        }
-    }
-
-    let writers: Vec<_> = nodes
-        .iter()
-        .enumerate()
-        .filter_map(|(slot, (_, reach))| reach.block_writes.map(|writes| (slot, writes)))
-        .collect();
-    if !writers.is_empty() || !passive_writes.is_empty() {
-        let mut block_grid = Grid::default();
-        for (slot, (_, reach)) in nodes.iter().enumerate() {
-            block_grid.insert(slot, reach.block_reads, &mut budget)?;
-        }
-        let mut query = Query::new(sets.len());
-        for (slot, writes) in writers {
-            block_grid.union_overlapping(&mut sets, &mut query, slot, &writes, &mut budget)?;
-        }
-        // Anyone who can hit the owner is already joined to its slot, even for an idle owner.
-        let mut passive_grid = Grid::default();
-        let mut owners = Vec::with_capacity(passive_writes.len());
-        let mut passive_query = Query::new(passive_writes.len());
-        for (id, writes) in passive_writes {
-            let slot = *slots.get(id)?;
-            block_grid.union_overlapping(
-                &mut sets,
-                &mut query,
-                slot,
-                &writes.blocks,
-                &mut budget,
-            )?;
-            entity_grid.union_overlapping(
-                &mut sets,
-                &mut query,
-                slot,
-                &writes.blocks,
-                &mut budget,
-            )?;
-            let notifications = entity_grid
-                .boxes
-                .get(slot)?
-                .expand_all(writes.notification_radius);
-            entity_grid.union_overlapping(
-                &mut sets,
-                &mut query,
-                slot,
-                &notifications,
-                &mut budget,
-            )?;
-            passive_grid.for_each_overlapping(
-                &mut passive_query,
-                &writes.blocks,
-                &mut budget,
-                |other| {
-                    sets.union(slot, owners[other]);
-                },
-            )?;
-            passive_grid.insert(owners.len(), writes.blocks, &mut budget)?;
-            owners.push(slot);
-        }
-    }
-
-    let mut island_of_root: FxHashMap<usize, usize> = FxHashMap::default();
-    let mut islands: Vec<Vec<usize>> = Vec::new();
-    for slot in 0..nodes.len() {
-        let root = sets.find(slot);
-        let island = *island_of_root.entry(root).or_insert_with(|| {
-            islands.push(Vec::new());
-            islands.len() - 1
-        });
-        islands[island].push(slot);
-    }
-    #[cfg(debug_assertions)]
-    let island_of = slots
-        .into_iter()
-        .filter_map(|(id, slot)| {
-            island_of_root
-                .get(&sets.find(slot))
-                .map(|island| (id, *island))
-        })
-        .collect();
-    Some(Islands {
-        islands,
-        #[cfg(debug_assertions)]
-        island_of: Arc::new(island_of),
-    })
-}
-
-#[cfg(debug_assertions)]
-thread_local! {
-    static TICKING: std::cell::RefCell<Option<(i32, Arc<IslandMap>)>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-#[cfg(debug_assertions)]
-static REPORTED_ESCAPES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-/// Marks `entity_id` as ticking on this thread until [`leave`].
-#[cfg(debug_assertions)]
-pub fn enter(islands: &Islands, entity_id: i32) {
-    TICKING.set(Some((entity_id, islands.island_of.clone())));
-}
-
-#[cfg(debug_assertions)]
-pub fn leave() {
-    TICKING.set(None);
-}
-
-/// Warns in debug builds when the ticking entity reaches `entity_id` in another island.
-#[cfg_attr(
-    not(debug_assertions),
-    expect(
-        clippy::missing_const_for_fn,
-        reason = "The debug implementation accesses thread-local state"
-    )
-)]
-pub fn check_reached(entity_id: i32) {
-    #[cfg(debug_assertions)]
-    {
-        let escaped = TICKING.with_borrow(|ticking| {
-            ticking.as_ref().and_then(|(ticking, island_of)| {
-                let own = island_of.get(ticking)?;
-                let other = island_of.get(&entity_id)?;
-                (own != other).then_some(*ticking)
-            })
-        });
-        if let Some(ticking) = escaped
-            && REPORTED_ESCAPES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 20
-        {
-            tracing::warn!(
-                "Entity {ticking} reached entity {entity_id} outside its tick island; its tick reach is too small"
-            );
-        }
-    }
-    #[cfg(not(debug_assertions))]
-    let _ = entity_id;
-}
-
 /// Touching faces count as overlapping.
-fn overlaps(a: &BoundingBox, b: &BoundingBox) -> bool {
+pub(super) fn overlaps(a: &BoundingBox, b: &BoundingBox) -> bool {
     a.min.x <= b.max.x
         && a.max.x >= b.min.x
         && a.min.y <= b.max.y
@@ -961,14 +1132,14 @@ fn overlaps(a: &BoundingBox, b: &BoundingBox) -> bool {
         && a.max.z >= b.min.z
 }
 
-fn cells_of(min: f64, max: f64, size: f64) -> Option<std::ops::RangeInclusive<i32>> {
+fn cells_of(min: f64, max: f64, size: f64) -> Option<RangeInclusive<i32>> {
     if !min.is_finite() || !max.is_finite() || min > max {
         return None;
     }
     Some(((min / size).floor() as i32)..=((max / size).floor() as i32))
 }
 
-fn cell_count(range: &std::ops::RangeInclusive<i32>) -> Option<usize> {
+fn cell_count(range: &RangeInclusive<i32>) -> Option<usize> {
     usize::try_from(i64::from(*range.end()) - i64::from(*range.start()) + 1).ok()
 }
 
@@ -976,13 +1147,11 @@ struct Cell {
     members: Vec<usize>,
     lowest_top: f64,
     highest_bottom: f64,
-    /// Every member is already in one set.
-    merged: bool,
 }
 
 /// Boxes bucketed by column. Slots are inserted in order from zero.
 #[derive(Default)]
-struct Grid {
+pub(super) struct Grid {
     refined: bool,
     small_cells: FxHashMap<(i32, i32), Cell>,
     cells: FxHashMap<(i32, i32), Cell>,
@@ -990,7 +1159,15 @@ struct Grid {
 }
 
 impl Grid {
-    fn insert(
+    pub(super) const fn len(&self) -> usize {
+        self.boxes.len()
+    }
+
+    pub(super) fn area_of(&self, slot: usize) -> Option<&BoundingBox> {
+        self.boxes.get(slot)
+    }
+
+    pub(super) fn insert(
         &mut self,
         slot: usize,
         area: BoundingBox,
@@ -1034,7 +1211,6 @@ impl Grid {
                     members: Vec::new(),
                     lowest_top: f64::INFINITY,
                     highest_bottom: f64::NEG_INFINITY,
-                    merged: false,
                 });
                 cell.members.push(slot);
                 cell.lowest_top = cell.lowest_top.min(area.max.y);
@@ -1044,13 +1220,24 @@ impl Grid {
         Some(())
     }
 
-    fn for_each_overlapping(
+    pub(super) fn for_each_overlapping(
         &self,
         query: &mut Query,
         area: &BoundingBox,
         budget: &mut PlanningBudget,
         mut visit: impl FnMut(usize),
     ) -> Option<()> {
+        // Mobs look for players so far away that comparing the few there are takes less.
+        let comparisons = self.boxes.len() / BOXES_PER_WORK + 1;
+        if comparisons <= covered_cells(area, CELL_SIZE)?.1 {
+            budget.spend(comparisons)?;
+            for (member, other) in self.boxes.iter().enumerate() {
+                if overlaps(area, other) {
+                    visit(member);
+                }
+            }
+            return Some(());
+        }
         query.next();
         for (cells, size) in [
             (&self.small_cells, SMALL_CELL_SIZE),
@@ -1075,71 +1262,16 @@ impl Grid {
         }
         Some(())
     }
-
-    fn union_overlapping(
-        &mut self,
-        sets: &mut DisjointSets,
-        query: &mut Query,
-        slot: usize,
-        area: &BoundingBox,
-        budget: &mut PlanningBudget,
-    ) -> Option<()> {
-        query.next();
-        for (cells, size) in [
-            (&mut self.small_cells, SMALL_CELL_SIZE),
-            (&mut self.cells, CELL_SIZE),
-        ] {
-            if cells.is_empty() {
-                continue;
-            }
-            let [xs, zs] = budget.cells(area, size)?;
-            for x in xs {
-                for z in zs.clone() {
-                    let Some(cell) = cells.get_mut(&(x, z)) else {
-                        continue;
-                    };
-                    let (min_x, min_z) = (f64::from(x) * size, f64::from(z) * size);
-                    // `area` spans the column and every member's height, so all members overlap it.
-                    let covered = area.min.x <= min_x
-                        && area.max.x >= min_x + size
-                        && area.min.z <= min_z
-                        && area.max.z >= min_z + size
-                        && area.min.y <= cell.lowest_top
-                        && area.max.y >= cell.highest_bottom;
-                    if covered {
-                        if cell.merged {
-                            budget.spend(1)?;
-                            sets.union(slot, cell.members[0]);
-                        } else {
-                            budget.spend(cell.members.len())?;
-                            for &member in &cell.members {
-                                sets.union(slot, member);
-                            }
-                            cell.merged = true;
-                        }
-                        continue;
-                    }
-                    budget.spend(cell.members.len())?;
-                    for &member in &cell.members {
-                        if query.visit(member) && overlaps(area, &self.boxes[member]) {
-                            sets.union(slot, member);
-                        }
-                    }
-                }
-            }
-        }
-        Some(())
-    }
 }
 
 /// Visits each member once per query.
-struct Query {
+pub(super) struct Query {
     stamps: Vec<u32>,
     current: u32,
 }
 
 impl Query {
-    fn new(len: usize) -> Self {
+    pub(super) fn new(len: usize) -> Self {
         Self {
             stamps: vec![0; len],
             current: 0,
@@ -1158,46 +1290,9 @@ impl Query {
     }
 }
 
-struct DisjointSets {
-    parent: Vec<usize>,
-}
-
-impl DisjointSets {
-    fn new(len: usize) -> Self {
-        Self {
-            parent: (0..len).collect(),
-        }
-    }
-
-    const fn len(&self) -> usize {
-        self.parent.len()
-    }
-
-    fn push(&mut self) -> usize {
-        self.parent.push(self.parent.len());
-        self.parent.len() - 1
-    }
-
-    fn find(&mut self, mut index: usize) -> usize {
-        while self.parent[index] != index {
-            self.parent[index] = self.parent[self.parent[index]];
-            index = self.parent[index];
-        }
-        index
-    }
-
-    fn union(&mut self, a: usize, b: usize) {
-        let a = self.find(a);
-        let b = self.find(b);
-        if a != b {
-            // Keep the lower index as root so it does not depend on union order.
-            self.parent[a.max(b)] = a.min(b);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::tick_graph::tests::{cube, in_order, node};
     use super::*;
     use crate::Server;
     use crate::test_support;
@@ -1207,7 +1302,7 @@ mod tests {
         world::BlockFlags,
     };
     use puffkin_data::dimension::Dimension;
-    use std::sync::{Arc, Mutex, PoisonError, atomic::Ordering::Relaxed};
+    use std::sync::{Mutex, PoisonError, atomic::Ordering::Relaxed};
     use std::thread::{self, ThreadId};
 
     struct IgnoreEvent;
@@ -1357,6 +1452,119 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn riders_tick_once_while_the_others_tick_in_parallel()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let spawn = |kind, index| {
+            let chunk = force_separated_chunk(&world, index);
+            // The seats of the boat have to be in this chunk too.
+            let position = Vector3::new(f64::from(chunk.x * 16) + 8.0, 100.0, 8.0);
+            let entity = from_type(kind, position, &world, uuid::Uuid::new_v4());
+            world.add_entity_silent(entity.clone());
+            entity
+        };
+        for index in 1..MIN_PARALLEL_ENTITIES {
+            spawn(&EntityType::ARMOR_STAND, index);
+        }
+        // One rider is listed before its vehicle and one after it.
+        let first = spawn(&EntityType::ARMOR_STAND, 0);
+        let boat = spawn(&EntityType::OAK_BOAT, 0);
+        let second = spawn(&EntityType::ARMOR_STAND, 0);
+        for rider in [&first, &second] {
+            assert!(
+                boat.get_entity()
+                    .add_passenger(boat.clone(), (*rider).clone())
+            );
+        }
+
+        world.tick(&server);
+        let ticks_until_probe = world
+            .island_schedule
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .ticks_until_probe;
+        assert_eq!(ticks_until_probe, 0, "riders should not stop the others");
+        for entity in [&first, &boat, &second] {
+            assert_eq!(entity.get_entity().tick_count.load(Relaxed), 1);
+        }
+        server.stop();
+        server.shutdown().await;
+        Ok(())
+    }
+
+    fn unaudited(entity_type: &'static EntityType, x: f64, range: f64) -> UnauditedReach {
+        let reach = TickReach::conservative(&cube(x, 1.0), range, Vec::new());
+        UnauditedReach {
+            id: 0,
+            entity_type,
+            strikes: reach.entities,
+            reach,
+            prey: None,
+            alerts_others: true,
+        }
+    }
+
+    #[test]
+    fn hurt_avengers_become_threats_and_alert_their_kind() {
+        let avenger = |x: f64, alerts_others: bool| {
+            EntityReach::Audited(AuditedReach {
+                entity_type: &EntityType::ZOMBIE,
+                strikes_back: true,
+                alerts_others,
+                when_hurt: Some(Box::new(UnauditedReach {
+                    alerts_others,
+                    prey: Some(TargetMatch::NOBODY),
+                    strikes: cube(x, 3.0),
+                    ..unaudited(&EntityType::ZOMBIE, x, 32.0)
+                })),
+                ..audited_reach(x)
+            })
+        };
+        let widened = |alerts_others| {
+            // The first is in reach of the attacker, and the second in earshot of the first.
+            let reports = vec![
+                EntityReach::Unaudited(unaudited(&EntityType::BLAZE, 0.0, 32.0).into()),
+                avenger(30.0, alerts_others),
+                avenger(60.0, alerts_others),
+                avenger(200.0, alerts_others),
+                audited(60.0),
+            ];
+            resolve(reports, &EntityIslandsConfig::default())
+                .unwrap_or_default()
+                .iter()
+                .map(|reach| reach.entity_type.is_none())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(widened(true), [true, true, true, false, false]);
+        assert_eq!(widened(false), [true, true, false, false, false]);
+    }
+
+    #[test]
+    fn hunters_only_throw_their_prey() -> Result<(), &'static str> {
+        let hunter = |prey| {
+            EntityReach::Unaudited(Box::new(UnauditedReach {
+                prey: Some(prey),
+                strikes: cube(0.0, 6.0),
+                ..unaudited(&EntityType::WOLF, 0.0, 32.0)
+            }))
+        };
+        let body = |prey, x: f64| {
+            let reports = vec![hunter(prey), audited(x)];
+            let reaches = resolve(reports, &EntityIslandsConfig::default())
+                .ok_or("unexpected serial fallback")?;
+            Ok::<_, &'static str>(reaches[1].body.max.x - x)
+        };
+        let pig = TargetMatch::Type(&EntityType::PIG);
+        let thrown = body(pig, 3.0)?;
+        assert!(thrown > body(TargetMatch::Type(&EntityType::SHEEP), 3.0)?);
+        // Too far away to be hit in this tick.
+        assert!(thrown > body(pig, 24.0)?);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn packet_observers_use_the_world_entity_tick_gate()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
@@ -1402,67 +1610,27 @@ mod tests {
     }
 
     #[test]
-    fn serial_schedule_retries_after_twenty_ticks_or_a_count_change() {
+    fn useless_plans_get_rarer_until_enough_entities_change() {
+        fn ticks_until_plan(schedule: &mut Schedule, entity_count: usize) -> usize {
+            (1..=MAX_SERIAL_PROBE_INTERVAL as usize)
+                .find(|_| schedule.should_plan(entity_count))
+                .unwrap_or_default()
+        }
+
         let mut schedule = Schedule::default();
         assert!(!schedule.should_plan(1));
         assert!(schedule.should_plan(64));
         assert!(!schedule.record_plan(64));
-        for _ in 0..19 {
-            assert!(!schedule.should_plan(64));
+        for ticks in [20, 40, 80, 160, 320, 320] {
+            assert_eq!(ticks_until_plan(&mut schedule, 65), ticks);
+            assert!(!schedule.record_plan(49));
         }
-        assert!(schedule.should_plan(64));
-        assert!(!schedule.record_plan(48));
-        assert!(!schedule.should_plan(64));
-        assert!(schedule.should_plan(65));
-        assert!(!schedule.record_plan(49));
-        assert!(!schedule.should_plan(65));
-        assert!(schedule.should_plan(66));
-        assert!(schedule.record_plan(32));
-        assert!(schedule.should_plan(66));
-        assert!(schedule.should_plan(66));
+        assert!(schedule.should_plan(75));
+        assert!(!schedule.record_plan(75));
+        assert_eq!(ticks_until_plan(&mut schedule, 75), 20);
+        assert!(schedule.record_plan(55));
+        assert!(schedule.should_plan(75));
         assert!(!schedule.should_plan(1));
-        assert!(!schedule.should_plan(1));
-        assert!(schedule.should_plan(65));
-        assert!(schedule.record_plan(48));
-        assert!(schedule.should_plan(65));
-    }
-
-    #[expect(
-        clippy::expect_used,
-        reason = "Ordinary fixtures must fit the planning budget."
-    )]
-    fn islands(
-        nodes: &[(i32, TickReach)],
-        idle_entities: &[(i32, BoundingBox)],
-        players: &[(i32, BoundingBox)],
-    ) -> Vec<Vec<usize>> {
-        partition(nodes, idle_entities, players)
-            .expect("ordinary fixture exceeded the planning budget")
-            .islands
-    }
-
-    fn cube(x: f64, size: f64) -> BoundingBox {
-        BoundingBox::new(
-            Vector3::new(x, 64.0, 0.0),
-            Vector3::new(x + size, 64.0 + size, size),
-        )
-    }
-
-    fn node(id: i32, x: f64, range: f64) -> (i32, TickReach) {
-        let body = cube(x, 1.0);
-        let area = body.expand(range, range, range);
-        (
-            id,
-            TickReach {
-                body,
-                entities: area,
-                players: area,
-                block_reads: body,
-                block_writes: None,
-                global: false,
-                links: Vec::new(),
-            },
-        )
     }
 
     #[test]
@@ -1515,130 +1683,6 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn partition_matches_pairwise_connected_components() {
-        use rand::{RngExt, SeedableRng, rngs::StdRng};
-
-        fn bounds(random: &mut StdRng) -> BoundingBox {
-            let min = Vector3::new(
-                f64::from(random.random_range(-16..16)) * 4.0,
-                f64::from(random.random_range(-4..4)) * 16.0,
-                f64::from(random.random_range(-16..16)) * 4.0,
-            );
-            let size = [0.25, 4.0, 4.25, 16.0, 32.0][random.random_range(0..5)];
-            BoundingBox::new(min, min + Vector3::new(size, 2.0, size))
-        }
-
-        let mut random = StdRng::seed_from_u64(42);
-        for _ in 0..32 {
-            let nodes: Vec<_> = (0..64)
-                .map(|id| {
-                    let body = if id < 48 {
-                        let min = Vector3::new(
-                            f64::from(id % 6) * 0.5,
-                            f64::from(id / 24) * 16.0,
-                            f64::from(id / 6) * 0.5,
-                        );
-                        BoundingBox::new(min, min + Vector3::new(0.25, 2.0, 0.25))
-                    } else {
-                        bounds(&mut random)
-                    };
-                    let mut reads = bounds(&mut random);
-                    reads.min.y = f64::NEG_INFINITY;
-                    reads.max.y = f64::INFINITY;
-                    (
-                        id,
-                        TickReach {
-                            body,
-                            entities: body.expand(0.5, 0.5, 0.5),
-                            players: body.expand(4.0, 4.0, 4.0),
-                            block_reads: reads,
-                            block_writes: (id % 4 == 0).then(|| bounds(&mut random)),
-                            global: false,
-                            links: if id % 7 == 0 { vec![1000] } else { Vec::new() },
-                        },
-                    )
-                })
-                .collect();
-            let idle: Vec<_> = (100..104).map(|id| (id, bounds(&mut random))).collect();
-            let players: Vec<_> = (200..203).map(|id| (id, bounds(&mut random))).collect();
-            let bodies: Vec<_> = nodes
-                .iter()
-                .map(|(id, reach)| (*id, reach.body))
-                .chain(idle.iter().copied())
-                .chain(players.iter().copied())
-                .collect();
-            // The extra vertex represents an external link shared by several nodes.
-            let mut edges = vec![vec![false; bodies.len() + 1]; bodies.len() + 1];
-            for (slot, (_, reach)) in nodes.iter().enumerate() {
-                for (other, (_, body)) in bodies.iter().enumerate() {
-                    let area = if other < nodes.len() + idle.len() {
-                        &reach.entities
-                    } else {
-                        &reach.players
-                    };
-                    if overlaps(area, body) {
-                        edges[slot][other] = true;
-                        edges[other][slot] = true;
-                    }
-                }
-                if !reach.links.is_empty() {
-                    edges[slot][bodies.len()] = true;
-                    edges[bodies.len()][slot] = true;
-                }
-                if let Some(writes) = reach.block_writes {
-                    for (other, (_, reader)) in nodes.iter().enumerate() {
-                        if overlaps(&writes, &reader.block_reads) {
-                            edges[slot][other] = true;
-                            edges[other][slot] = true;
-                        }
-                    }
-                }
-            }
-            let mut visited = vec![false; edges.len()];
-            let mut expected = Vec::new();
-            for start in 0..nodes.len() {
-                if visited[start] {
-                    continue;
-                }
-                let mut pending = VecDeque::from([start]);
-                let mut component = Vec::new();
-                visited[start] = true;
-                while let Some(slot) = pending.pop_front() {
-                    if slot < nodes.len() {
-                        component.push(slot);
-                    }
-                    for (other, connected) in edges[slot].iter().enumerate() {
-                        if *connected && !visited[other] {
-                            visited[other] = true;
-                            pending.push_back(other);
-                        }
-                    }
-                }
-                component.sort_unstable();
-                expected.push(component);
-            }
-            assert_eq!(islands(&nodes, &idle, &players), expected);
-        }
-    }
-
-    #[test]
-    fn entities_out_of_reach_tick_apart_in_original_order() {
-        let nodes = [
-            node(10, 0.0, 0.5),
-            node(11, 100.0, 0.5),
-            node(12, 1.5, 0.5),
-            node(13, 200.0, 0.5),
-        ];
-        assert_eq!(islands(&nodes, &[], &[]), [vec![0, 2], vec![1], vec![3]]);
-    }
-
-    #[test]
-    fn one_sided_reach_joins_both_entities() {
-        let nodes = [node(10, 0.0, 30.0), node(11, 25.0, 0.0)];
-        assert_eq!(islands(&nodes, &[], &[]), [vec![0, 1]]);
-    }
-
     #[tokio::test]
     async fn detonating_tnt_preserves_world_tick_order() -> Result<(), Box<dyn std::error::Error>> {
         use crate::entity::{Entity, tnt::TNTEntity};
@@ -1672,80 +1716,9 @@ mod tests {
                 node(-1, 150.0, 0.0),
                 node(-2, 400.0, 0.0),
             ];
-            assert_eq!(islands(&nodes, &[], &[]), [vec![0], vec![1], vec![2]]);
+            assert_eq!(in_order(&nodes, &[], &[]), []);
         }
         world.level.shutdown().await;
-        Ok(())
-    }
-
-    #[test]
-    fn cells_covered_by_a_large_reach_still_respect_height() {
-        let mut low = node(10, 0.0, 0.0);
-        low.1.body = BoundingBox::new(Vector3::new(1.0, 0.0, 1.0), Vector3::new(2.0, 1.0, 2.0));
-        let mut wide = node(11, 40.0, 0.0);
-        wide.1.entities = BoundingBox::new(
-            Vector3::new(-64.0, 60.0, -64.0),
-            Vector3::new(64.0, 70.0, 64.0),
-        );
-        assert_eq!(islands(&[low, wide], &[], &[]), [vec![0], vec![1]]);
-    }
-
-    #[test]
-    fn idle_entities_players_and_links_bridge_islands() {
-        let nodes = [node(10, 0.0, 1.0), node(11, 4.0, 1.0)];
-        assert_eq!(islands(&nodes, &[], &[]), [vec![0], vec![1]]);
-        assert_eq!(islands(&nodes, &[(20, cube(2.0, 1.0))], &[]), [vec![0, 1]]);
-        assert_eq!(islands(&nodes, &[], &[(30, cube(2.0, 1.0))]), [vec![0, 1]]);
-        let mut linked = nodes;
-        linked[0].1.links.push(40);
-        linked[1].1.links.push(40);
-        assert_eq!(islands(&linked, &[], &[]), [vec![0, 1]]);
-    }
-
-    #[test]
-    fn block_changes_join_entities_reading_those_blocks() {
-        let mut nodes = [node(10, 0.0, 0.0), node(11, 30.0, 0.0)];
-        assert_eq!(islands(&nodes, &[], &[]), [vec![0], vec![1]]);
-        nodes[0].1.block_writes = Some(nodes[0].1.body.expand(17.0, 17.0, 17.0));
-        nodes[1].1.block_reads = nodes[1].1.body.expand(10.0, 10.0, 10.0);
-        assert_eq!(islands(&nodes, &[], &[]), [vec![0], vec![1]]);
-        nodes[1].1.block_reads = nodes[1].1.body.expand(15.0, 15.0, 15.0);
-        assert_eq!(islands(&nodes, &[], &[]), [vec![0, 1]]);
-    }
-
-    #[test]
-    fn a_global_entity_serializes_the_tick() {
-        let mut nodes = [node(10, 0.0, 0.0), node(11, 300.0, 0.0)];
-        nodes[1].1.global = true;
-        assert!(partition(&nodes, &[], &[]).is_none());
-    }
-
-    #[test]
-    fn passive_block_writes_join_attackers_to_remote_readers_and_writers()
-    -> Result<(), &'static str> {
-        let nodes = [
-            node(10, 1.0, 1.0),
-            node(11, 100.0, 0.0),
-            node(12, 500.0, 0.0),
-            node(13, 900.0, 1.0),
-        ];
-        let idle = [(20, cube(0.0, 1.0)), (21, cube(901.0, 1.0))];
-        let writes = [(20, cube(100.0, 2.0)), (21, cube(102.0, 1.0))].map(|(id, blocks)| {
-            (
-                id,
-                PassiveBlockWrites {
-                    blocks,
-                    notification_radius: 0.0,
-                },
-            )
-        });
-        assert_eq!(
-            islands(&nodes, &idle, &[]),
-            [vec![0], vec![1], vec![2], vec![3]]
-        );
-        let planned = partition_with_passive_writes(&nodes, &idle, &[], &writes)
-            .ok_or("ordinary writes exceed the budget")?;
-        assert_eq!(planned.islands, [vec![0, 1, 3], vec![2]]);
         Ok(())
     }
 
@@ -1754,17 +1727,29 @@ mod tests {
     }
 
     fn audited(x: f64) -> EntityReach {
-        EntityReach::Audited(AuditedReach {
+        EntityReach::Audited(audited_reach(x))
+    }
+
+    fn audited_reach(x: f64) -> AuditedReach {
+        AuditedReach {
+            id: 1,
+            entity_type: &EntityType::PIG,
             bounding_box: cube(x, 1.0),
             motion: (0.25, 0.5),
             entities: 0.0,
+            only_pushes: false,
+            searches: Vec::new(),
             players: 0.0,
             block_reads: 0.0,
             route: None,
             changes_blocks: false,
             global: false,
             links: Vec::new(),
-        })
+            watched: Vec::new(),
+            strikes_back: false,
+            alerts_others: false,
+            when_hurt: None,
+        }
     }
 
     #[tokio::test]
@@ -1772,9 +1757,7 @@ mod tests {
     {
         let folder = tempfile::tempdir()?;
         let world = crate::test_support::world(&folder);
-        let EntityReach::Audited(mut reach) = audited(0.0) else {
-            return Err("expected audited reach".into());
-        };
+        let mut reach = audited_reach(0.0);
         for motion in [8.0, f64::INFINITY, f64::NAN] {
             reach.motion = (motion, motion);
             reach.global = false;
@@ -1793,7 +1776,7 @@ mod tests {
     }
 
     #[test]
-    fn broad_queries_exhaust_the_budget_without_clipping_the_query() -> Result<(), &'static str> {
+    fn broad_queries_find_everything_within_the_budget() -> Result<(), &'static str> {
         let mut grid = Grid::default();
         let mut budget = PlanningBudget::default();
         for slot in 0..64 {
@@ -1805,11 +1788,13 @@ mod tests {
         assert!(grid.refined);
         let mut query = Query::new(65);
         let area = cube(0.0, 1.0).expand(1000.0, 0.0, 1000.0);
+        let spent = budget.spent();
         let mut found = Vec::new();
         grid.for_each_overlapping(&mut query, &area, &mut budget, |slot| found.push(slot))
-            .ok_or("first query refused")?;
-        found.sort_unstable();
+            .ok_or("query refused")?;
         assert_eq!(found, (0..65).collect::<Vec<_>>());
+        assert!(budget.spent() - spent < 65, "empty cells must not count");
+        budget.remaining = 0;
         assert!(
             grid.for_each_overlapping(&mut query, &area, &mut budget, |_| {})
                 .is_none()
@@ -1817,25 +1802,8 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn oversized_and_nonfinite_partition_bounds_request_serial_ticking() {
-        for bound in [1.0e20, f64::INFINITY, f64::NAN] {
-            let mut nodes = [node(0, 0.0, 0.0), node(1, 20.0, 0.0)];
-            nodes[0].1.entities = nodes[0].1.entities.expand(bound, 0.0, bound);
-            assert!(partition(&nodes, &[], &[]).is_none());
-            nodes[0].1.entities = nodes[0].1.body;
-            nodes[0].1.block_reads = nodes[0].1.body.expand(bound, 0.0, bound);
-            nodes[1].1.block_writes = Some(nodes[1].1.body);
-            assert!(partition(&nodes, &[], &[]).is_none());
-        }
-        let nodes: Vec<_> = (0..2000)
-            .map(|id| node(id, f64::from(id) * 4.0, 0.5))
-            .collect();
-        assert!(partition(&nodes, &[], &[]).is_some());
-    }
-
     #[tokio::test]
-    async fn oversized_write_queries_leave_pruning_results_unused()
+    async fn unbounded_write_queries_leave_pruning_results_unused()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
         let world = crate::test_support::world(&folder);
@@ -1845,12 +1813,12 @@ mod tests {
         );
         let mut reaches = vec![node(0, 1.0, 0.0).1, node(1, 32.0, 0.0).1];
         reaches[0].block_writes = Some(reaches[0].body);
-        reaches[1].block_writes = Some(reaches[1].body.expand(10_000.0, 0.0, 10_000.0));
+        reaches[1].block_writes = Some(reaches[1].body.expand(f64::INFINITY, 0.0, f64::INFINITY));
         assert!(
             prune_block_writes(
                 &world,
                 &mut reaches,
-                &[BlockWriteCheck::Contact, BlockWriteCheck::Unconditional],
+                &[BlockWriteCheck::Contact, BlockWriteCheck::Anything],
                 &[],
             )
             .is_none()
@@ -1879,8 +1847,7 @@ mod tests {
 
     #[test]
     fn unaudited_neighbours_can_throw_audited_entities_around() -> Result<(), &'static str> {
-        let zombie =
-            EntityReach::Conservative(TickReach::conservative(&cube(10.0, 1.0), 10.0, Vec::new()));
+        let zombie = EntityReach::Unaudited(unaudited(&EntityType::ZOMBIE, 10.0, 10.0).into());
         let reaches = resolve(
             vec![audited(0.0), zombie, audited(40.0)],
             &EntityIslandsConfig::default(),
@@ -1898,8 +1865,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn contact_writers_propagate_through_a_reverse_ordered_chain()
-    -> Result<(), Box<dyn std::error::Error>> {
+    async fn only_placed_blocks_keep_contact_writes() -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
         let world = crate::test_support::world(&folder);
         for x in 0..=4 {
@@ -1908,37 +1874,36 @@ mod tests {
                 puffkin_world::chunk::ChunkData::empty_sync(x, 0),
             );
         }
-        let mut reaches: Vec<_> = [30.0, 20.0, 10.0, 60.0]
+        // Everybody writes where the one before is.
+        let mut reaches: Vec<_> = [10.0, 20.0, 30.0, 40.0, 50.0]
             .into_iter()
-            .map(|x| node(0, x, 0.0).1)
+            .map(|x| {
+                let mut reach = node(0, x, 0.0).1;
+                reach.block_writes = Some(cube(x - 10.0, 1.0));
+                reach
+            })
             .collect();
-        // The seed reaches the second candidate, whose writes reach the first.
-        reaches[0].block_writes = Some(cube(30.0, 1.0));
-        reaches[1].block_writes = Some(cube(30.0, 1.0));
-        reaches[2].block_writes = Some(cube(20.0, 1.0));
-        reaches[3].block_writes = Some(cube(60.0, 1.0));
-        let body = reaches[3].body;
-        let reads = reaches[3].block_reads;
+        let (body, reads) = (reaches[1].body, reaches[1].block_reads);
         prune_block_writes(
             &world,
             &mut reaches,
             &[
                 BlockWriteCheck::Contact,
                 BlockWriteCheck::Contact,
-                BlockWriteCheck::Unconditional,
+                BlockWriteCheck::NoContactBlocks,
                 BlockWriteCheck::Contact,
+                BlockWriteCheck::Anything,
             ],
             &[],
         )
         .ok_or("unexpected pruning budget exhaustion")?;
-        assert!(
-            reaches[..3]
-                .iter()
-                .all(|reach| reach.block_writes.is_some())
-        );
-        assert!(reaches[3].block_writes.is_none());
-        assert_box(&reaches[3].body, &body);
-        assert_box(&reaches[3].block_reads, &reads);
+        let writes: Vec<_> = reaches
+            .iter()
+            .map(|reach| reach.block_writes.is_some())
+            .collect();
+        assert_eq!(writes, [false, false, true, true, true]);
+        assert_box(&reaches[1].body, &body);
+        assert_box(&reaches[1].block_reads, &reads);
         world.level.shutdown().await;
         Ok(())
     }
@@ -2034,10 +1999,10 @@ mod tests {
         );
         assert!(matches!(
             EntityReach::of(&custom, &config).block_write_check(&custom),
-            BlockWriteCheck::Unconditional
+            BlockWriteCheck::Anything
         ));
         let report = EntityReach::of(&cart, &config);
-        assert!(matches!(report, EntityReach::Conservative(_)));
+        assert!(matches!(report, EntityReach::Unaudited(_)));
         let check = report.block_write_check(&cart);
         let mut reader = node(1, 8.0, 0.0).1;
         reader.body =
@@ -2049,28 +2014,23 @@ mod tests {
         reader.block_reads.max.y = f64::INFINITY;
         let mut original = resolve(vec![report], &config).ok_or("unexpected serial fallback")?;
         original.push(reader);
-        let partitioned = |reaches: &[TickReach]| {
+        let waiting = |reaches: &[TickReach]| {
             let nodes: Vec<_> = reaches
                 .iter()
                 .cloned()
                 .enumerate()
                 .map(|(id, reach)| (id as i32, reach))
                 .collect();
-            islands(&nodes, &[], &[])
+            in_order(&nodes, &[], &[])
         };
-        assert_eq!(partitioned(&original), [vec![0, 1]]);
+        assert_eq!(waiting(&original), [(0, 1)]);
         let prune = |reaches: &mut [TickReach]| {
-            prune_block_writes(
-                &world,
-                reaches,
-                &[check, BlockWriteCheck::Unconditional],
-                &[],
-            )
-            .ok_or("unexpected pruning budget exhaustion")
+            prune_block_writes(&world, reaches, &[check, BlockWriteCheck::Anything], &[])
+                .ok_or("unexpected pruning budget exhaustion")
         };
         let mut reaches = original.clone();
         prune(&mut reaches)?;
-        assert_eq!(partitioned(&reaches), [vec![0], vec![1]]);
+        assert_eq!(waiting(&reaches), []);
         assert_box(&reaches[0].body, &original[0].body);
         assert_box(&reaches[0].entities, &original[0].entities);
         assert_box(&reaches[0].block_reads, &original[0].block_reads);
@@ -2078,7 +2038,7 @@ mod tests {
         chunk.set_block_absolute_y(8, 39, 8, Block::DETECTOR_RAIL.default_state.id);
         let mut reaches = original.clone();
         prune(&mut reaches)?;
-        assert_eq!(partitioned(&reaches), [vec![0, 1]]);
+        assert_eq!(waiting(&reaches), [(0, 1)]);
 
         chunk.set_block_absolute_y(8, 39, 8, Block::AIR.default_state.id);
         let mut reaches = original.clone();
@@ -2088,11 +2048,7 @@ mod tests {
         prune_block_writes(
             &world,
             &mut reaches,
-            &[
-                check,
-                BlockWriteCheck::Unconditional,
-                BlockWriteCheck::Unconditional,
-            ],
+            &[check, BlockWriteCheck::Anything, BlockWriteCheck::Anything],
             &[],
         )
         .ok_or("unexpected pruning budget exhaustion")?;

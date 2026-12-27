@@ -1,4 +1,5 @@
-use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::cell::RefCell;
+use std::sync::{Arc, Mutex, Weak};
 
 use puffkin_data::entity::EntityType;
 use puffkin_util::math::boundingbox::BoundingBox;
@@ -11,6 +12,7 @@ use crate::entity::EntityBase;
 use crate::entity::marker::MarkerEntity;
 use crate::entity::mob::has_game_event_listener;
 use crate::entity::player::Player;
+use crossbeam::sync::ShardedLock;
 
 type PlayerRegistry = Vec<Arc<Player>>;
 type Cell = [i32; 3];
@@ -63,6 +65,55 @@ impl CellRange {
     }
 }
 
+/// Whether an entity listed in the cells of `listed` can also be found at `next`. Staying in a
+/// cell it has left costs less than a new entry whenever it crosses a border.
+fn still_covers(listed: Option<CellRange>, next: Option<CellRange>) -> bool {
+    match (listed, next) {
+        (Some(listed), Some(next)) => listed.contains(next.min) && listed.contains(next.max),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+thread_local! {
+    /// Reused by every query, so that searching does not allocate.
+    static FOUND: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Passes `query` the slots that `search` finds, in registry order.
+fn with_found<T>(search: impl FnOnce(&mut Vec<usize>), query: impl FnOnce(&[usize]) -> T) -> T {
+    FOUND.with_borrow_mut(|slots| {
+        slots.clear();
+        search(slots);
+        // An entity can span several cells.
+        slots.sort_unstable();
+        slots.dedup();
+        query(slots)
+    })
+}
+
+/// Collects the members of `cells` in `range` that `accept` lets through.
+fn search_cells(
+    cells: &FxHashMap<Cell, Vec<usize>>,
+    range: CellRange,
+    accept: impl Fn(&usize) -> bool,
+    slots: &mut Vec<usize>,
+) {
+    if range.count() <= cells.len() as u64 {
+        for cell in range.cells() {
+            if let Some(members) = cells.get(&cell) {
+                slots.extend(members.iter().copied().filter(&accept));
+            }
+        }
+    } else {
+        for (&cell, members) in cells {
+            if range.contains(cell) {
+                slots.extend(members.iter().copied().filter(&accept));
+            }
+        }
+    }
+}
+
 /// Non-player entities by key. Keys grow with registry order: a push appends one, a removal
 /// leaves a hole, so key order is registry order and a spawn or removal updates the index in
 /// place instead of rebuilding it. Any other change to the registry rebuilds it.
@@ -83,6 +134,10 @@ struct Index {
     /// Copy of each entity's bounds, so exact tests skip the entity itself.
     bounds: Vec<WideCell<BoundingBox>>,
     types: Vec<&'static EntityType>,
+    /// Entities of each type by its id, in list order.
+    by_type: FxHashMap<u16, Vec<usize>>,
+    /// Entities that can block the way of others, in list order.
+    collidable: Vec<usize>,
     /// Mobs with game event listeners, in list order.
     listeners: Vec<usize>,
     /// Mobs, in list order.
@@ -110,7 +165,9 @@ impl Index {
         self.cells.clear();
         self.oversized.clear();
         self.types.clear();
+        self.by_type.clear();
         self.bounds.clear();
+        self.collidable.clear();
         self.listeners.clear();
         self.mobs.clear();
         self.parts.clear();
@@ -143,6 +200,13 @@ impl Index {
         self.ids.push(entity.entity_id);
         self.entity_uuids.push(entity.entity_uuid);
         self.types.push(entity.entity_type);
+        self.by_type
+            .entry(entity.entity_type.id)
+            .or_default()
+            .push(key);
+        if registered.may_be_collidable() {
+            self.collidable.push(key);
+        }
         if let Some(mob) = registered.get_mob() {
             self.mobs.push(key);
             if has_game_event_listener(mob) {
@@ -177,7 +241,11 @@ impl Index {
         }
         self.unlink(key, self.ranges[key]);
         self.ranges[key] = None;
-        for list in [&mut self.listeners, &mut self.mobs] {
+        let same_type = self.by_type.get_mut(&self.types[key].id);
+        for list in [&mut self.collidable, &mut self.listeners, &mut self.mobs]
+            .into_iter()
+            .chain(same_type)
+        {
             if let Ok(position) = list.binary_search(&key) {
                 list.remove(position);
             }
@@ -228,7 +296,7 @@ impl Index {
         self.bounds[slot].store(*area);
         let next = Self::entity_range(area);
         let previous = self.ranges[slot];
-        if previous == next {
+        if still_covers(previous, next) {
             return;
         }
         self.unlink(slot, previous);
@@ -244,49 +312,31 @@ impl Index {
         self.entities[slot].upgrade()
     }
 
+    /// Entities at `area` that `matches` accepts by their slot, in registry order.
     fn intersecting(
         &self,
         area: &BoundingBox,
-        matches: impl Fn(&'static EntityType) -> bool,
+        matches: impl Fn(usize) -> bool,
     ) -> Vec<Arc<dyn EntityBase>> {
-        self.candidates(area, matches)
-            .into_iter()
-            .filter(|&slot| self.intersects(slot, area))
-            .filter_map(|slot| self.entity(slot))
-            .collect()
+        let accept = |slot: &usize| matches(*slot) && self.intersects(*slot, area);
+        self.found(|slots| {
+            if let Some(range) = CellRange::of(area) {
+                slots.extend(self.oversized.iter().copied().filter(&accept));
+                search_cells(&self.cells, range, accept, slots);
+            } else {
+                let alive = (0..self.types.len()).filter(|slot| self.alive[*slot]);
+                slots.extend(alive.filter(&accept));
+            }
+        })
     }
 
-    /// Slots in registry order whose type passes `matches` and whose cells touch `area`.
-    fn candidates(
-        &self,
-        area: &BoundingBox,
-        matches: impl Fn(&'static EntityType) -> bool,
-    ) -> Vec<usize> {
-        let matches = |slot: &usize| matches(self.types[*slot]);
-        let Some(range) = CellRange::of(area) else {
-            return (0..self.types.len())
-                .filter(|slot| self.alive[*slot])
-                .filter(matches)
-                .collect();
-        };
-        let mut slots: Vec<usize> = self.oversized.iter().copied().filter(matches).collect();
-        if range.count() <= self.cells.len() as u64 {
-            for cell in range.cells() {
-                if let Some(members) = self.cells.get(&cell) {
-                    slots.extend(members.iter().copied().filter(matches));
-                }
-            }
-        } else {
-            for (&cell, members) in &self.cells {
-                if range.contains(cell) {
-                    slots.extend(members.iter().copied().filter(matches));
-                }
-            }
-        }
-        // Keep the registry order, including entities spanning several cells.
-        slots.sort_unstable();
-        slots.dedup();
-        slots
+    /// Entities whose slots `search` finds, in registry order.
+    fn found(&self, search: impl FnOnce(&mut Vec<usize>)) -> Vec<Arc<dyn EntityBase>> {
+        with_found(search, |slots| {
+            let mut entities = Vec::with_capacity(slots.len());
+            entities.extend(slots.iter().filter_map(|&slot| self.entity(slot)));
+            entities
+        })
     }
 }
 
@@ -343,7 +393,7 @@ impl PlayerIndex {
         self.bounds[slot].store(*area);
         let next = Index::entity_range(area);
         let previous = self.ranges[slot];
-        if previous == next {
+        if still_covers(previous, next) {
             return;
         }
         if let Some(previous) = previous {
@@ -368,27 +418,20 @@ impl PlayerIndex {
         area.intersects(&self.bounds[slot].load())
     }
 
-    fn candidates(&self, area: &BoundingBox) -> Vec<usize> {
-        let Some(range) = CellRange::of(area) else {
-            return (0..self.bounds.len()).collect();
-        };
-        let mut slots: Vec<usize> = self.oversized.clone();
-        if range.count() <= self.cells.len() as u64 {
-            for cell in range.cells() {
-                if let Some(members) = self.cells.get(&cell) {
-                    slots.extend(members.iter().copied());
+    /// Players of `registry` at `area`, in registry order.
+    fn intersecting(&self, registry: &PlayerRegistry, area: &BoundingBox) -> Vec<Arc<Player>> {
+        let accept = |slot: &usize| self.intersects(*slot, area);
+        with_found(
+            |slots| {
+                if let Some(range) = CellRange::of(area) {
+                    slots.extend(self.oversized.iter().copied().filter(&accept));
+                    search_cells(&self.cells, range, accept, slots);
+                } else {
+                    slots.extend((0..self.bounds.len()).filter(&accept));
                 }
-            }
-        } else {
-            for (&cell, members) in &self.cells {
-                if range.contains(cell) {
-                    slots.extend(members.iter().copied());
-                }
-            }
-        }
-        slots.sort_unstable();
-        slots.dedup();
-        slots
+            },
+            |slots| slots.iter().map(|&slot| registry[slot].clone()).collect(),
+        )
     }
 }
 
@@ -410,8 +453,9 @@ impl Drop for PendingUuidGuard<'_> {
 /// Live broad phase for the world's non-player entity queries.
 #[derive(Default)]
 pub struct EntityIndex {
-    inner: RwLock<Index>,
-    players: RwLock<PlayerIndex>,
+    // Many threads search at the same time and few entities enter another cell.
+    inner: ShardedLock<Index>,
+    players: ShardedLock<PlayerIndex>,
     pending_uuids: Mutex<FxHashSet<Uuid>>,
 }
 
@@ -482,22 +526,29 @@ impl EntityIndex {
         query(&index)
     }
 
-    pub fn query(
+    pub fn query(&self, list: &EntityList, area: &BoundingBox) -> Vec<Arc<dyn EntityBase>> {
+        self.with_index(list, |index| {
+            let mut entities = index.intersecting(area, |_| true);
+            let parts = index.parts.iter().filter_map(|(_, part)| part.upgrade());
+            entities.extend(
+                parts.filter(|part| part.get_entity().bounding_box.load().intersects(area)),
+            );
+            entities
+        })
+    }
+
+    /// Like [`Self::query`], limited to entities that can block the way of others.
+    pub fn query_collidable(
         &self,
         list: &EntityList,
-        area: BoundingBox,
-    ) -> impl Iterator<Item = Arc<dyn EntityBase>> + use<> {
-        let (entities, parts) = self.with_index(list, |index| {
-            let entities = index.intersecting(&area, |_| true);
-            let parts: Vec<_> = index
-                .parts
-                .iter()
-                .filter_map(|(_, part)| part.upgrade())
-                .filter(|part| part.get_entity().bounding_box.load().intersects(&area))
-                .collect();
-            (entities, parts)
-        });
-        entities.into_iter().chain(parts)
+        area: &BoundingBox,
+    ) -> Vec<Arc<dyn EntityBase>> {
+        self.with_index(list, |index| {
+            if index.collidable.is_empty() {
+                return Vec::new();
+            }
+            index.intersecting(area, |slot| index.collidable.binary_search(&slot).is_ok())
+        })
     }
 
     pub(in crate::world) fn part_by_id(
@@ -516,27 +567,42 @@ impl EntityIndex {
 
     /// Like [`Self::query`], limited to entity types that pass `matches`. It runs under the
     /// index lock, so it must not read the world.
-    pub fn query_types<F: Fn(&'static EntityType) -> bool>(
+    pub fn query_types(
         &self,
         list: &EntityList,
-        area: BoundingBox,
-        matches: F,
-    ) -> impl Iterator<Item = Arc<dyn EntityBase>> + use<F> {
-        self.with_index(list, |index| index.intersecting(&area, matches))
-            .into_iter()
+        area: &BoundingBox,
+        matches: impl Fn(&'static EntityType) -> bool,
+    ) -> Vec<Arc<dyn EntityBase>> {
+        self.with_index(list, |index| {
+            let members = || {
+                index.by_type.values().filter(|members| {
+                    members
+                        .first()
+                        .is_some_and(|&slot| matches(index.types[slot]))
+                })
+            };
+            // Mobs look for a few types in a large area.
+            let cells = CellRange::of(area).map_or(u64::MAX, CellRange::count);
+            let count: usize = members().map(Vec::len).sum();
+            if count as u64 <= cells.min(index.cells.len() as u64) {
+                index.found(|slots| {
+                    for members in members() {
+                        let found = members.iter().copied();
+                        slots.extend(found.filter(|&slot| index.intersects(slot, area)));
+                    }
+                })
+            } else {
+                index.intersecting(area, |slot| matches(index.types[slot]))
+            }
+        })
     }
 
     pub fn query_players(
         &self,
-        registry: Arc<PlayerRegistry>,
-        area: BoundingBox,
-    ) -> impl Iterator<Item = Arc<Player>> + use<> {
-        let slots = self.with_players(&registry, |index| {
-            let mut slots = index.candidates(&area);
-            slots.retain(|&slot| index.intersects(slot, &area));
-            slots
-        });
-        slots.into_iter().map(move |slot| registry[slot].clone())
+        registry: &Arc<PlayerRegistry>,
+        area: &BoundingBox,
+    ) -> Vec<Arc<Player>> {
+        self.with_players(registry, |index| index.intersecting(registry, area))
     }
 
     /// Mobs with game event listeners whose body overlaps `area`, in list order.
@@ -653,7 +719,7 @@ impl EntityIndex {
                 bounds.store(area);
                 return;
             }
-            Some(&slot) if index.ranges[slot] == next => {
+            Some(&slot) if still_covers(index.ranges[slot], next) => {
                 index.bounds[slot].store(area);
                 bounds.store(area);
                 return;
@@ -685,7 +751,7 @@ impl EntityIndex {
                 bounds.store(area);
                 return;
             }
-            Some(&slot) if index.ranges[slot] == next => {
+            Some(&slot) if still_covers(index.ranges[slot], next) => {
                 index.bounds[slot].store(area);
                 bounds.store(area);
                 return;

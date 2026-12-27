@@ -870,6 +870,11 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         false
     }
 
+    /// Whether [`Self::is_collidable`] can ever return true. Nobody else is asked for it.
+    fn may_be_collidable(&self) -> bool {
+        false
+    }
+
     fn get_pick_result(&self) -> Option<ItemStack> {
         use puffkin_data::entity::{entity_from_egg, spawn_egg_ids};
         use puffkin_data::item::Item;
@@ -1913,8 +1918,7 @@ pub fn ride_tick(entity: &dyn EntityBase) {
     }
 }
 
-/// Vanilla `rideTick` for every rider of a root vehicle, top-down once all entities have
-/// ticked, so riders in other tick islands never race their vehicle.
+/// Vanilla `rideTick` for every rider of a vehicle, top-down.
 pub fn ride_tick_riders(vehicle: &dyn EntityBase) {
     let passengers = vehicle
         .get_entity()
@@ -3258,7 +3262,7 @@ impl Entity {
         caller: &dyn EntityBase,
     ) -> Vec<BoundingBox> {
         let mut collisions = Vec::new();
-        for entity in self.world.load().get_all_at_box(test_area) {
+        for entity in self.world.load().get_collidable_at_box(test_area) {
             let other = entity.get_entity();
             if other.entity_id != self.entity_id
                 && !entity.is_spectator()
