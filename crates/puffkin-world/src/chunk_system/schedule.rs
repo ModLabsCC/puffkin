@@ -265,16 +265,15 @@ impl GenerationSchedule {
         stage: StagedChunkEnum,
     ) -> TaskPriority {
         let stage_radius = match stage {
-            StagedChunkEnum::Full => 0,
-            StagedChunkEnum::Spawn => 1,
-            StagedChunkEnum::Lighting => 2,
-            StagedChunkEnum::Features => 3,
+            StagedChunkEnum::Full | StagedChunkEnum::Spawn => 0,
+            StagedChunkEnum::Lighting => 1,
+            StagedChunkEnum::Features => 2,
             StagedChunkEnum::Carvers
             | StagedChunkEnum::Surface
             | StagedChunkEnum::Noise
             | StagedChunkEnum::StructureReferences
-            | StagedChunkEnum::StructureStart => 4,
-            StagedChunkEnum::Biomes | StagedChunkEnum::Empty | StagedChunkEnum::None => 5,
+            | StagedChunkEnum::StructureStart => 3,
+            StagedChunkEnum::Biomes | StagedChunkEnum::Empty | StagedChunkEnum::None => 4,
         };
         let rev_stage = u8::MAX - (stage as u8);
         let base_level = *last_level.get(&pos).unwrap_or(&ChunkLoading::MAX_LEVEL);
@@ -1385,9 +1384,12 @@ impl GenerationSchedule {
             RecvChunk::Generation(data) => {
                 let mut dx = 0;
                 let mut dy = 0;
+                let finished_stage =
+                    StagedChunkEnum::from(data.chunks[data.chunks.len() / 2].get_stage_id());
                 for chunk in data.chunks {
                     let new_pos = ChunkPos::new(data.x + dx, data.z + dy);
                     match chunk {
+                        Chunk::Level(_) if finished_stage.leaves_complete_neighbors() => {}
                         Chunk::Level(chunk) => {
                             let mut holder =
                                 self.chunk_map.remove(&new_pos).expect("holder exists");
@@ -1887,6 +1889,12 @@ impl GenerationSchedule {
                                 let new_pos = node.pos.add_raw(dx, dy);
                                 let holder =
                                     self.chunk_map.get_mut(&new_pos).expect("holder exists");
+                                if node.stage.leaves_complete_neighbors()
+                                    && let Some(Chunk::Level(chunk)) = &holder.chunk
+                                {
+                                    cache.chunks.push(Chunk::Level(chunk.clone()));
+                                    continue;
+                                }
                                 let mut tmp = None;
                                 swap(&mut tmp, &mut holder.chunk);
                                 let Some(tmp) = tmp else {

@@ -2593,7 +2593,7 @@ impl GenerationCache for ProtoChunk {
 }
 
 /// The position in the data of an entity.
-fn entity_position(nbt: &NbtCompound) -> Option<BlockPos> {
+pub(crate) fn entity_position(nbt: &NbtCompound) -> Option<BlockPos> {
     let pos = nbt.get_list("Pos")?;
     let coordinate = |index: usize| Some(pos.get(index)?.extract_double()?.floor() as i32);
     Some(BlockPos::new(

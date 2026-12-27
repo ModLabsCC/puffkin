@@ -109,14 +109,12 @@ impl StagedChunkEnum {
         if level <= 43 {
             Self::Full
         } else if level <= 44 {
-            Self::Spawn
-        } else if level <= 45 {
             Self::Lighting
-        } else if level <= 46 {
+        } else if level <= 45 {
             Self::Features
-        } else if level <= 47 {
+        } else if level <= 46 {
             Self::Carvers
-        } else if level <= 48 {
+        } else if level <= 47 {
             Self::Surface
         } else {
             Self::None
@@ -127,13 +125,12 @@ impl StagedChunkEnum {
     pub const COUNT: usize = Self::Full as usize + 1;
     pub const FULL_DEPENDENCIES: &'static [Self] = &[
         Self::Full,
-        Self::Spawn,
         Self::Lighting,
         Self::Features,
         Self::Carvers,
         Self::Biomes,
     ];
-    pub const FULL_RADIUS: i32 = 5;
+    pub const FULL_RADIUS: i32 = 4;
     #[must_use]
     pub const fn get_direct_radius(self) -> i32 {
         // self exclude
@@ -156,6 +153,12 @@ impl StagedChunkEnum {
             Self::Features | Self::Lighting | Self::Spawn => 1,
             _ => 0,
         }
+    }
+    /// Whether the stage changes nothing in complete neighbors. They stay in their holders
+    /// meanwhile, so that saving and unloading don't miss them.
+    #[must_use]
+    pub const fn leaves_complete_neighbors(self) -> bool {
+        matches!(self, Self::Spawn)
     }
     #[must_use]
     pub const fn get_direct_dependencies(self) -> &'static [Self] {
@@ -181,7 +184,9 @@ impl StagedChunkEnum {
             Self::Features => &[Self::Carvers, Self::Carvers],
             Self::Lighting => &[Self::Features, Self::Features],
             Self::Spawn => &[Self::Lighting, Self::Lighting],
-            Self::Full => &[Self::Spawn, Self::Spawn],
+            // Light from a neighbour can still arrive until that one is lit. Mobs stay in their
+            // own chunk, so theirs don't matter.
+            Self::Full => &[Self::Spawn, Self::Lighting],
             _ => panic!(),
         }
     }
@@ -434,5 +439,25 @@ mod tests {
             StagedChunkEnum::Surface.get_direct_dependencies(),
             &[StagedChunkEnum::Noise, StagedChunkEnum::Biomes]
         );
+    }
+
+    /// Every ring of chunks that a full one needs costs about a tenth of the generation of a view.
+    #[test]
+    fn full_chunks_need_the_listed_rings_and_no_more() {
+        let mut rings = vec![StagedChunkEnum::Full];
+        let mut ring = 0;
+        while ring < rings.len() {
+            for stage in 2..=rings[ring] as u8 {
+                let stage = StagedChunkEnum::from(stage);
+                let dependencies = stage.get_direct_dependencies();
+                for radius in 1..=stage.get_direct_radius() as usize {
+                    rings.resize(rings.len().max(ring + radius + 1), StagedChunkEnum::None);
+                    rings[ring + radius] = rings[ring + radius].max(dependencies[radius]);
+                }
+            }
+            ring += 1;
+        }
+        assert_eq!(rings, StagedChunkEnum::FULL_DEPENDENCIES);
+        assert_eq!(rings.len(), StagedChunkEnum::FULL_RADIUS as usize + 1);
     }
 }

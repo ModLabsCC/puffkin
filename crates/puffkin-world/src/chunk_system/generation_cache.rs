@@ -4,7 +4,7 @@ use crate::chunk::ChunkHeightmapType;
 use crate::generation::biome_coords;
 use crate::generation::generator;
 use crate::generation::height_limit::HeightLimitView;
-use crate::generation::proto_chunk::GenerationCache;
+use crate::generation::proto_chunk::{GenerationCache, entity_position};
 use crate::world::{BlockAccessor, WorldPortalExt};
 use puffkin_config::lighting::LightingEngineConfig;
 use puffkin_data::biome::Biome;
@@ -376,6 +376,21 @@ impl GenerationCache for Cache {
             Chunk::Proto(data) => {
                 data.add_block_entity(nbt);
             }
+        }
+    }
+
+    fn add_entity(&mut self, entity: NbtCompound) {
+        let Some(pos) = entity_position(&entity) else {
+            return;
+        };
+        let (dx, dz) = ((pos.0.x >> 4) - self.x, (pos.0.z >> 4) - self.z);
+        if dx < 0 || dz < 0 || dx >= self.size || dz >= self.size {
+            return;
+        }
+        match &mut self.chunks[(dx * self.size + dz) as usize] {
+            Chunk::Proto(chunk) => chunk.entities.push(entity),
+            // Complete chunks take entities from the world, which gets those of the center.
+            Chunk::Level(_) => self.get_center_chunk_mut().entities.push(entity),
         }
     }
 
@@ -865,9 +880,15 @@ impl Cache {
 
 #[cfg(test)]
 mod tests {
-    use super::{Chunk, SurfaceBiomeNeighborhood};
+    use super::{Cache, Chunk, SurfaceBiomeNeighborhood};
+    use crate::ProtoChunk;
     use crate::chunk::ChunkData;
+    use crate::generation::get_world_gen;
+    use crate::generation::proto_chunk::GenerationCache;
     use puffkin_data::biome::Biome;
+    use puffkin_data::dimension::Dimension;
+    use puffkin_nbt::compound::NbtCompound;
+    use puffkin_util::world_seed::Seed;
 
     #[test]
     fn surface_biome_snapshot_copies_level_chunk_palettes() {
@@ -881,5 +902,27 @@ mod tests {
             Some(Biome::DESERT.id)
         );
         assert_eq!(neighborhood.get_biome_id(13 * 4, -16, -4 * 4), None);
+    }
+
+    #[test]
+    fn entities_of_complete_neighbors_stay_with_the_center() {
+        let generator = get_world_gen(Seed(0), Dimension::OVERWORLD);
+        let mut cache = Cache::new(-1, -1, 3);
+        for x in -1..=1 {
+            for z in -1..=1 {
+                cache.chunks.push(if (x, z) == (1, 0) {
+                    Chunk::Level(ChunkData::empty_sync(x, z))
+                } else {
+                    Chunk::Proto(Box::new(ProtoChunk::new(x, z, &generator)))
+                });
+            }
+        }
+        for x in [-8.5, 8.5, 24.5, 40.5] {
+            let mut entity = NbtCompound::new();
+            entity.put_list("Pos", vec![x.into(), 64.0.into(), 8.5.into()]);
+            cache.add_entity(entity);
+        }
+        let entities = [1, 4].map(|index| cache.chunks[index].get_proto_chunk_mut().entities.len());
+        assert_eq!(entities, [1, 2]);
     }
 }
