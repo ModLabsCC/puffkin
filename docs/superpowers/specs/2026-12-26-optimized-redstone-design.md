@@ -1,6 +1,6 @@
 # Optimized redstone and a redstone tick rate
 
-Status: directions decided on 2026-12-26, nothing is built in Puffkin yet. Work starts on 2026-12-27. Names, numbers and details marked as proposed can still change. Figures are from that day, on commit `e0858e920`.
+Status: directions decided on 2026-12-26, work started on 2026-12-27. Step 1 of the [order of work](#order-of-work) is done. Names, numbers and details marked as proposed can still change.
 
 ## Intent
 
@@ -32,7 +32,7 @@ Proposed names:
 
 ## Where we stand
 
-256 torch clocks, no players, release build without LTO, average per game tick. The two circuits are the same in both servers.
+256 torch clocks, no players, release build without LTO, average per game tick, on commit `e0858e920`. The two circuits are the same in both servers.
 
 | | 15 dust and 1 repeater each | 20 repeaters and 4 dust each |
 | --- | --- | --- |
@@ -44,9 +44,20 @@ Proposed names:
 MCHPRS supports far fewer blocks and no mobs, so this is not a contest between equals. What the numbers say about Puffkin:
 
 - **Dust.** Each dust block that changes causes 42 neighbour updates, and the power of a line settles block by block. That is about 73,000 neighbour updates and 580,000 block reads per tick in the first circuit.
-- **Light.** Flipping torches cost 2.5 to 3 ms per tick in both circuits. With `lighting = "dark"` the second one drops from about 3.8 to 1.4 ms. Why it is that much has not been looked into.
+- **Light.** It took 2.5 to 3 ms per tick in both circuits, but part of that was the shadow of the test floor, which was still spreading. The scenes below wait until that is over.
 - **Block reads.** Keeping the last chunks at hand saves about 15% on its own.
 - **Order.** Solving a network at once changes the order of updates. One of 366 GameTests fails because of it, every time: `redstone_parity_t_flip_flop_dropper_hopper`.
+
+The same circuits are now the workloads `dust` and `repeaters` of [`puffkin-perf`](../../../PROFILING.md#automated-runs). They run a real server with 4 players, and the clocks don't all switch in the same tick. On commit `31e8b0c08`, average per game tick in two runs each:
+
+| | `dust` | `repeaters` |
+| --- | --- | --- |
+| Whole tick | 20.7 and 20.9 ms | 4.4 ms |
+| Scheduled ticks, which is the redstone | 15.9 and 16.1 ms | 1.3 ms |
+| Light | 2.2 and 2.3 ms | 0.7 ms |
+
+- In `dust`, about two thirds of the redstone time goes into block reads, and most of that into finding and locking the chunk.
+- One torch that turns on or off changes the light of up to 377 blocks. The sky light around it is checked as well, although it can't change.
 
 ## Design
 

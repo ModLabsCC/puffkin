@@ -22,6 +22,9 @@ const MOBS: usize = 300;
 const MOB_TYPES: [&str; 6] = ["cow", "sheep", "pig", "husk", "spider", "villager"];
 const CLOCKS: i32 = 256;
 const HOPPERS: usize = 512;
+/// Torch clocks next to each other in the `dust` and `repeaters` scenes.
+const CLOCKS_PER_ROW: i32 = 8;
+const CLOCK_DEPTH: i32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,6 +39,10 @@ pub enum Workload {
     Mobs,
     /// Observer clocks and hoppers.
     Redstone,
+    /// Torch clocks that are mostly dust.
+    Dust,
+    /// Torch clocks that are mostly repeaters.
+    Repeaters,
 }
 
 impl Workload {
@@ -44,7 +51,7 @@ impl Workload {
             Self::Idle => 5,
             Self::Explore => 8,
             Self::Crowd => 50,
-            Self::Mobs | Self::Redstone => 4,
+            Self::Mobs | Self::Redstone | Self::Dust | Self::Repeaters => 4,
         }
     }
 
@@ -53,7 +60,9 @@ impl Workload {
             Self::Idle => Movement::Stand,
             // 10 blocks per second, like sprint-flying in creative.
             Self::Explore => Movement::Fly(0.5),
-            Self::Crowd | Self::Mobs | Self::Redstone => Movement::Circle,
+            Self::Crowd | Self::Mobs | Self::Redstone | Self::Dust | Self::Repeaters => {
+                Movement::Circle
+            }
         }
     }
 
@@ -64,7 +73,7 @@ impl Workload {
             Self::Idle | Self::Crowd => {
                 (ORIGIN + bot % 10 * 2, FLIGHT_HEIGHT, ORIGIN + bot / 10 * 2)
             }
-            Self::Mobs | Self::Redstone => (
+            Self::Mobs | Self::Redstone | Self::Dust | Self::Repeaters => (
                 // Circles stay inside one chunk, so no terrain is sent during the run.
                 ORIGIN + ARENA_SIZE / 2 + 4 + bot % 2 * 8,
                 FLOOR + 10,
@@ -73,8 +82,9 @@ impl Workload {
         }
     }
 
-    /// Console commands that build the scene once the area is loaded.
-    pub fn setup(self) -> Vec<String> {
+    /// Console commands that build the scene once the area is loaded, in steps that are sent one
+    /// game tick apart.
+    pub fn setup(self) -> Vec<Vec<String>> {
         let mut commands = Vec::new();
         let end = ORIGIN + ARENA_SIZE - 1;
         match self {
@@ -112,8 +122,10 @@ impl Workload {
                     ));
                 }
             }
+            Self::Dust => return torch_clocks(7, dust_loop),
+            Self::Repeaters => return torch_clocks(11, repeater_loop),
         }
-        commands
+        vec![commands]
     }
 
     /// Checks that the scene existed while the server was measured.
@@ -139,10 +151,88 @@ impl Workload {
                 Some(format!("only {block_entities} of {HOPPERS} hoppers exist"))
             }
             // A running clock always has a block tick waiting.
-            Self::Redstone if scheduled < CLOCKS as usize / 2 => Some(format!(
-                "only {scheduled} block ticks were waiting, so the {CLOCKS} clocks did not run"
-            )),
+            Self::Redstone | Self::Dust | Self::Repeaters if scheduled < CLOCKS as usize / 2 => {
+                Some(format!(
+                    "only {scheduled} block ticks were waiting, so the {CLOCKS} clocks did not run"
+                ))
+            }
             _ => None,
         }
     }
+}
+
+/// Builds one loop, copies it, and lights the torch of one row after the other. Clocks that all
+/// switch in the same tick would leave the ticks between them empty.
+fn torch_clocks(end: i32, wiring: fn(i32, i32) -> Vec<String>) -> Vec<Vec<String>> {
+    let (x, y, z) = (ORIGIN, FLOOR + 1, ORIGIN);
+    let width = end + 2;
+    let mut build = vec![
+        format!("fill {x} {FLOOR} {z} {} {FLOOR} {} stone", x + end, z + 2),
+        format!("setblock {x} {y} {z} stone"),
+    ];
+    build.extend(wiring(x, z));
+    let clone = |columns: i32, rows: i32, to_x: i32, to_z: i32| {
+        format!(
+            "clone {x} {FLOOR} {z} {} {y} {} {to_x} {FLOOR} {to_z}",
+            x + columns * width - 1,
+            z + rows * CLOCK_DEPTH - 1
+        )
+    };
+    let rows = CLOCKS / CLOCKS_PER_ROW;
+    let doublings = |count: i32| (0..count.ilog2()).map(|step| 1 << step);
+    build
+        .extend(doublings(CLOCKS_PER_ROW).map(|columns| clone(columns, 1, x + columns * width, z)));
+    build
+        .extend(doublings(rows).map(|rows| clone(CLOCKS_PER_ROW, rows, x, z + rows * CLOCK_DEPTH)));
+
+    let mut steps = vec![build];
+    steps.extend((0..rows).map(|row| {
+        (0..CLOCKS_PER_ROW)
+            .map(|column| {
+                format!(
+                    "setblock {} {y} {} redstone_wall_torch[facing=east]",
+                    x + column * width + 1,
+                    z + row * CLOCK_DEPTH
+                )
+            })
+            .collect()
+    }));
+    steps
+}
+
+/// From the torch along the first row, back along the third and into the block of the torch.
+fn dust_loop(x: i32, z: i32) -> Vec<String> {
+    let y = FLOOR + 1;
+    vec![
+        format!("setblock {x} {y} {} repeater[facing=south,delay=2]", z + 1),
+        format!("fill {} {y} {z} {} {y} {z} redstone_wire", x + 2, x + 7),
+        format!("setblock {} {y} {} redstone_wire", x + 7, z + 1),
+        format!(
+            "fill {x} {y} {} {} {y} {} redstone_wire",
+            z + 2,
+            x + 7,
+            z + 2
+        ),
+    ]
+}
+
+/// The same way as [`dust_loop`] with repeaters instead of most of the dust.
+fn repeater_loop(x: i32, z: i32) -> Vec<String> {
+    let y = FLOOR + 1;
+    let (end, back) = (x + 11, z + 2);
+    vec![
+        format!("setblock {x} {y} {} repeater[facing=south]", z + 1),
+        format!(
+            "fill {} {y} {z} {} {y} {z} repeater[facing=west]",
+            x + 2,
+            end - 1
+        ),
+        format!(
+            "fill {} {y} {back} {} {y} {back} repeater[facing=east]",
+            x + 1,
+            end - 1
+        ),
+        format!("fill {end} {y} {z} {end} {y} {back} redstone_wire"),
+        format!("setblock {x} {y} {back} redstone_wire"),
+    ]
 }
