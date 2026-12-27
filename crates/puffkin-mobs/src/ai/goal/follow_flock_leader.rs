@@ -1,5 +1,9 @@
-use puffkin_core::entity::ai::goal::{Goal, to_goal_ticks};
+use puffkin_core::entity::ai::goal::{Goal, GoalReach, to_goal_ticks};
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::Mob;
+use puffkin_core::entity::passive::abstract_schooling_fish::{
+    LEADER_SEARCH_RANGE, SCHOOL_SEARCH_RANGE,
+};
 
 const INTERVAL_TICKS: i32 = 200;
 const START_TICK_VARIATION: i32 = 20;
@@ -28,6 +32,22 @@ impl FollowFlockLeaderGoal {
 }
 
 impl Goal for FollowFlockLeaderGoal {
+    fn tick_reach(&self, mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        let own_type = TargetMatch::Type(mob.get_entity().entity_type);
+        Some(GoalReach {
+            // It makes the others in its new school follow the leader.
+            entities: if self.next_start_tick <= 0 {
+                SCHOOL_SEARCH_RANGE
+            } else {
+                0.0
+            },
+            // Another fish can do the same with this one before its turn.
+            searches: vec![(LEADER_SEARCH_RANGE, own_type)],
+            speed: 1.0,
+            ..GoalReach::default()
+        })
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         let Some(fish) = mob.as_schooling_fish() else {
             return false;

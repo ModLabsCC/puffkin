@@ -1,4 +1,5 @@
-use crate::mob::zombie::ZombieEntityBase;
+use crate::mob::zombie::{ZOMBIE_PREY, ZombieEntityBase};
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
 use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
@@ -47,7 +48,15 @@ impl Mob for ZombieEntity {
         true
     }
 
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(ZOMBIE_PREY)
+    }
+
     crate::zombie_mob_hooks!(entity);
+
+    fn has_audited_tick(&self) -> bool {
+        self.entity.has_audited_tick()
+    }
 
     fn wants_to_pick_up(
         &self,

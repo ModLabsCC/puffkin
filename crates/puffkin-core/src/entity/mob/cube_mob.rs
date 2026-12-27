@@ -18,7 +18,7 @@ use crate::entity::{
     ageable::DEFAULT_BABY_SPAWN_CHANCE,
     ai::behavior::hunting::{self, Hunt},
     ai::control::{Control, MoveControlTrait, move_control::MoveControl},
-    ai::goal::{Goal, to_goal_ticks},
+    ai::goal::{Goal, GoalReach, to_goal_ticks},
     ai::target_match::TargetMatch,
     mob::{
         Mob, MobEntity, conversion,
@@ -29,6 +29,7 @@ use crate::entity::{
 };
 use crate::plugin::api::events::entity::slime_split::SlimeSplitEvent;
 
+const FLOAT_SPEED: f64 = 1.2;
 const MIN_SIZE: i32 = 1;
 const MAX_SIZE: i32 = 127;
 
@@ -511,6 +512,13 @@ impl CubeMobFloatGoal {
 }
 
 impl Goal for CubeMobFloatGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        Some(GoalReach {
+            speed: FLOAT_SPEED,
+            ..GoalReach::default()
+        })
+    }
+
     fn can_start(&mut self, _mob: &dyn Mob) -> bool {
         let Some(cube) = self.cube.upgrade() else {
             return false;
@@ -529,7 +537,7 @@ impl Goal for CubeMobFloatGoal {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .jump();
         }
-        cube.cube_data().speed_modifier.store(Some(1.2));
+        cube.cube_data().speed_modifier.store(Some(FLOAT_SPEED));
     }
 
     fn should_run_every_tick(&self) -> bool {
@@ -557,6 +565,15 @@ impl CubeMobAttackGoal {
 }
 
 impl Goal for CubeMobAttackGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        // Touching a player or an iron golem is what hurts, see `deal_damage`.
+        let cube = self.cube.upgrade()?;
+        Some(GoalReach {
+            attacks: cube.can_deal_damage(),
+            ..GoalReach::default()
+        })
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         mob.get_mob_entity()
             .get_target()
@@ -617,6 +634,10 @@ impl CubeMobRandomDirectionGoal {
 }
 
 impl Goal for CubeMobRandomDirectionGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        Some(GoalReach::default())
+    }
+
     fn can_start(&mut self, _mob: &dyn Mob) -> bool {
         let Some(cube) = self.cube.upgrade() else {
             return false;
@@ -663,6 +684,13 @@ impl CubeMobKeepOnJumpingGoal {
 }
 
 impl Goal for CubeMobKeepOnJumpingGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        Some(GoalReach {
+            speed: 1.0,
+            ..GoalReach::default()
+        })
+    }
+
     fn can_start(&mut self, _mob: &dyn Mob) -> bool {
         let Some(cube) = self.cube.upgrade() else {
             return false;
