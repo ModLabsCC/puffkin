@@ -37,7 +37,7 @@ use crate::server::Server;
 use crate::{play_java_connection, serve_java_connection, stop_server};
 
 /// Version of the [`Handover`] layout. Raise it whenever a type in it changes: a server only
-/// hands over to an executable with the same version.
+/// hands over to an executable with the same version. New fields with a default are fine.
 const HANDOVER_VERSION: u32 = 1;
 /// Names the descriptor of the hand-over file to the next process.
 const HANDOVER_VAR: &str = "PUFFKIN_HOT_RESTART_FD";
@@ -471,7 +471,7 @@ pub(crate) fn resume_players(server: &Arc<Server>, tasks: &TaskTracker, next_cli
     let same_configuration = handover.configuration == configuration_fingerprint(server);
     if !same_configuration {
         info!(
-            "Registries, tags, worlds or the resource pack changed; players load the world again"
+            "Registries, tags, worlds or resource pack settings changed; players load the world again"
         );
     }
     for mut player in handover.players {
@@ -526,11 +526,26 @@ async fn resume_player(
     mut pending: PendingConnection,
     profile: GameProfile,
     config: PlayerConfig,
-    session: Option<Box<PlaySession>>,
+    mut session: Option<Box<PlaySession>>,
 ) {
     // Plugins load a player's data in this event, and this process has not fired it yet.
     if !pending.pre_login(&server, &profile).await {
         return;
+    }
+    let resource_packs = server
+        .java_resource_packs(
+            CURRENT_MC_VERSION,
+            &pending.server_address,
+            pending.server_port,
+        )
+        .await;
+    let resource_packs = resource_packs.iter().map(|pack| pack.id);
+    if session.is_some() && !resource_packs.eq(pending.resource_packs.iter().copied()) {
+        info!(
+            "The resource packs changed; {} loads the world again",
+            profile.name
+        );
+        session = None;
     }
     if session.is_some() {
         pending.resumed = session;

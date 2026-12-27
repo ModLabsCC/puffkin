@@ -13,15 +13,15 @@ use puffkin_protocol::{
     ClientPacket, ConnectionState, PacketDecodeError, RawPacket, ServerPacket,
     codec::var_int::VarInt,
     java::{
-        client::config::CConfigDisconnect,
+        client::config::{CConfigDisconnect, CConfigKeepAlive},
         client::login::CLoginDisconnect,
         client::play::CPlayDisconnect,
-        packet_decoder::TCPNetworkDecoder,
+        packet_decoder::{DecryptionReader, TCPNetworkDecoder},
         packet_encoder::TCPNetworkEncoder,
         server::config::{
-            SAcceptCodeOfConduct, SAcknowledgeFinishConfig, SClientInformationConfig,
-            SConfigCookieResponse, SConfigPong, SConfigResourcePack, SKeepAlive, SKnownPacks,
-            SPluginMessage,
+            ResourcePackResponseResult, SAcceptCodeOfConduct, SAcknowledgeFinishConfig,
+            SClientInformationConfig, SConfigCookieResponse, SConfigPong, SConfigResourcePack,
+            SKeepAlive, SKnownPacks, SPluginMessage,
         },
     },
     packet::MultiVersionJavaPacket,
@@ -29,7 +29,7 @@ use puffkin_protocol::{
 };
 use puffkin_util::{Hand, text::TextComponent, version::JavaMinecraftVersion};
 use tokio::{
-    io::{BufReader, BufWriter},
+    io::{AsyncBufReadExt, BufReader, BufWriter},
     net::TcpStream,
 };
 use tokio_util::sync::CancellationToken;
@@ -52,7 +52,10 @@ use crate::{
     },
 };
 
-use super::{JavaClient, JavaReadHalf, JavaWriteHalf, hand_over::PlaySession};
+use super::{
+    JavaClient, JavaReadHalf, JavaWriteHalf, hand_over::PlaySession,
+    resource_packs::ResourcePackFolder,
+};
 
 const BRAND_CHANNEL_PREFIX: &str = "minecraft:brand";
 
@@ -65,6 +68,11 @@ const BRAND_CHANNEL_PREFIX: &str = "minecraft:brand";
 /// server. The timer covers silence rather than the whole handshake: it is reset
 /// on every packet, so a slow but progressing login is never cut off.
 const HANDSHAKE_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// `ServerCommonPacketListenerImpl.LATENCY_CHECK_INTERVAL`. In the configuration phase a client
+/// can be silent for long, such as while it downloads a resource pack, and it leaves after 30
+/// seconds without data itself.
+const LATENCY_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
 
 pub struct PendingConnection {
     pub id: u64,
@@ -97,6 +105,10 @@ pub struct PendingConnection {
     pub pending_stream_keys: Option<StreamKeys>,
     /// Compression announced to the client, switched on at login acknowledgement.
     pub requested_compression: Option<CompressionInfo>,
+    /// The resource packs the client was told to load.
+    pub resource_packs: Vec<Uuid>,
+    /// Those of them it has not finished with yet.
+    pub awaited_resource_packs: Vec<Uuid>,
     /// Whether the known packs exchange was started. It runs once, like a vanilla config task.
     pub known_packs_started: bool,
     /// Whether `CKnownPacks` was sent and its answer is still awaited.
@@ -165,6 +177,8 @@ impl PendingConnection {
             packet_limiter,
             login_started: false,
             login_success_sent: false,
+            resource_packs: Vec::new(),
+            awaited_resource_packs: Vec::new(),
             known_packs_started: false,
             awaiting_known_packs: false,
             finish_config_sent: false,
@@ -222,20 +236,29 @@ impl PendingConnection {
 
     pub async fn get_packet(&mut self) -> Option<RawPacket> {
         let close_token = self.close_token.clone();
-        let packet_result = tokio::select! {
-            () = close_token.cancelled() => {
-                debug!("Canceling pending connection packet processing");
-                return None;
-            },
-            () = tokio::time::sleep(HANDSHAKE_IDLE_TIMEOUT) => {
-                debug!(
-                    "Client {} sent nothing for {}s before finishing login, dropping it",
-                    self.id,
-                    HANDSHAKE_IDLE_TIMEOUT.as_secs()
-                );
-                return None;
-            },
-            res = self.network_reader.get_raw_packet() => res,
+        let idle_timeout = tokio::time::sleep(HANDSHAKE_IDLE_TIMEOUT);
+        tokio::pin!(idle_timeout);
+        let packet_result = loop {
+            tokio::select! {
+                () = close_token.cancelled() => {
+                    debug!("Canceling pending connection packet processing");
+                    return None;
+                },
+                () = &mut idle_timeout => {
+                    debug!(
+                        "Client {} sent nothing for {}s before finishing login, dropping it",
+                        self.id,
+                        HANDSHAKE_IDLE_TIMEOUT.as_secs()
+                    );
+                    return None;
+                },
+                () = tokio::time::sleep(LATENCY_CHECK_INTERVAL),
+                    if self.connection_state.load() == ConnectionState::Config =>
+                {
+                    self.send_packet_now(&CConfigKeepAlive::new(0)).await;
+                },
+                res = self.network_reader.get_raw_packet() => break res,
+            }
         };
 
         match packet_result {
@@ -542,13 +565,38 @@ impl PendingConnection {
         }
     }
 
+    /// Answers a client that sends an HTTP request instead of a handshake, which is how clients
+    /// download resource packs. `false` if it is a normal connection.
+    async fn serve_resource_packs(&mut self, folder: &ResourcePackFolder) -> bool {
+        let Some(DecryptionReader::None(reader)) = self.network_reader.reader_mut() else {
+            return false;
+        };
+        match tokio::time::timeout(HANDSHAKE_IDLE_TIMEOUT, reader.fill_buf()).await {
+            // In a handshake the second byte is the packet ID, which is 0
+            Ok(Ok(start)) if start.starts_with(b"GET ") => {}
+            Ok(_) => return false,
+            Err(_) => {
+                self.close();
+                return false;
+            }
+        }
+        folder
+            .serve(tokio::io::join(reader, self.network_writer.writer_mut()))
+            .await;
+        true
+    }
+
     pub async fn handle_login_sequence(&mut self, server: &Arc<Server>) -> PacketHandlerResult {
-        if self.connection_state.load() == ConnectionState::HandShake
-            && server.advanced_config.networking.proxy.enabled
-            && server.advanced_config.networking.proxy.haproxy.enabled
-            && !self.read_haproxy_header().await
-        {
-            return PacketHandlerResult::Stop;
+        if self.connection_state.load() == ConnectionState::HandShake {
+            let proxy = &server.advanced_config.networking.proxy;
+            if proxy.enabled && proxy.haproxy.enabled && !self.read_haproxy_header().await {
+                return PacketHandlerResult::Stop;
+            }
+            if let Some(folder) = server.resource_packs.get()
+                && self.serve_resource_packs(folder).await
+            {
+                return PacketHandlerResult::Stop;
+            }
         }
 
         while let Some(packet) = self.get_packet().await {
@@ -872,42 +920,34 @@ impl PendingConnection {
         server: &Server,
         packet: SConfigResourcePack,
     ) {
-        let resource_config = &server.advanced_config.resource_pack.java;
-        if resource_config.enabled {
-            use puffkin_protocol::java::server::config::ResourcePackResponseResult;
-            match packet.response_result() {
-                ResourcePackResponseResult::Downloaded
-                | ResourcePackResponseResult::DownloadSuccess
-                | ResourcePackResponseResult::Discarded
-                | ResourcePackResponseResult::Unknown(_) => {
-                    self.start_known_packs(server).await;
-                }
-                ResourcePackResponseResult::Accepted => {}
-                ResourcePackResponseResult::Declined => {
-                    if resource_config.force {
-                        self.kick(TextComponent::text("Required resource pack was declined"))
-                            .await;
-                    } else {
-                        self.start_known_packs(server).await;
-                    }
-                }
-                ResourcePackResponseResult::DownloadFail => {
-                    if resource_config.force {
-                        self.kick(TextComponent::text("Failed to download resource pack"))
-                            .await;
-                    } else {
-                        self.start_known_packs(server).await;
-                    }
-                }
-                ResourcePackResponseResult::InvalidUrl => {
-                    self.kick(TextComponent::text("Invalid resource pack URL"))
-                        .await;
-                }
-                ResourcePackResponseResult::ReloadFailed => {
-                    self.kick(TextComponent::text("Failed to reload resource pack"))
-                        .await;
-                }
-            }
+        // Clients before 1.20.3 only get one pack and do not say which one they mean
+        let Some(index) = self
+            .awaited_resource_packs
+            .iter()
+            .position(|id| packet.uuid.is_nil() || *id == packet.uuid)
+        else {
+            return;
+        };
+        let failure = match packet.response_result() {
+            // The client goes on with the pack and answers again
+            ResourcePackResponseResult::Accepted | ResourcePackResponseResult::Downloaded => return,
+            ResourcePackResponseResult::DownloadSuccess
+            | ResourcePackResponseResult::Discarded
+            | ResourcePackResponseResult::Unknown(_) => None,
+            ResourcePackResponseResult::Declined => Some("Required resource pack was declined"),
+            ResourcePackResponseResult::DownloadFail => Some("Failed to download resource pack"),
+            ResourcePackResponseResult::InvalidUrl => Some("Invalid resource pack URL"),
+            ResourcePackResponseResult::ReloadFailed => Some("Failed to reload resource pack"),
+        };
+        if let Some(reason) = failure
+            && server.advanced_config.resource_pack.java.force
+        {
+            self.kick(TextComponent::text(reason)).await;
+            return;
+        }
+        self.awaited_resource_packs.swap_remove(index);
+        if self.awaited_resource_packs.is_empty() {
+            self.start_known_packs(server).await;
         }
     }
 

@@ -49,6 +49,10 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
         }
     }
 
+    pub const fn writer_mut(&mut self) -> &mut W {
+        &mut self.writer
+    }
+
     /// Continues the stream that `state` was taken from.
     pub fn restore(&mut self, state: &EncoderState) -> Result<(), PacketEncodeError> {
         if let Some(CipherState { key, iv }) = &state.cipher {

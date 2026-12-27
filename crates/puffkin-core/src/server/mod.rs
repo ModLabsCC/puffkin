@@ -8,7 +8,7 @@ use crate::entity::player::CustomScoreboard;
 use crate::entity::player::simulated_player::SimulatedPlayer;
 use crate::item::registry::ItemRegistry;
 use crate::net::authentication::fetch_mojang_public_keys;
-use crate::net::java::JavaClient;
+use crate::net::java::{JavaClient, resource_packs::ResourcePackFolder};
 use crate::net::{ClientPlatform, DisconnectReason, EncryptionError, GameProfile, PlayerConfig};
 use crate::plugin::PluginManager;
 use crate::plugin::loader::PluginLoader;
@@ -238,6 +238,8 @@ pub struct Server {
     sessions: std::sync::Mutex<FxHashMap<uuid::Uuid, String>>,
     /// Set while voice chat is running.
     pub voice_chat: std::sync::OnceLock<Arc<crate::net::voice_chat::VoiceChat>>,
+    /// Set on a standalone server, which Java clients can reach over HTTP.
+    pub resource_packs: std::sync::OnceLock<ResourcePackFolder>,
 
     // world stuff which maybe should be put into a struct
     pub level_info: Arc<ArcSwap<LevelData>>,
@@ -471,6 +473,7 @@ impl Server {
             level_info,
             management_hub,
             voice_chat: std::sync::OnceLock::new(),
+            resource_packs: std::sync::OnceLock::new(),
         };
         let server = Arc::new(server);
 

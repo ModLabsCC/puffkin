@@ -4,15 +4,28 @@ use bytes::Bytes;
 use puffkin_config::{AdvancedConfiguration, BasicConfiguration};
 use puffkin_protocol::{
     ClientPacket, RawPacket, ServerPacket,
-    java::{client::login::CSetCompression, packet_decoder::TCPNetworkDecoder},
+    codec::var_int::VarInt,
+    java::{
+        client::{config::CConfigKeepAlive, login::CSetCompression},
+        packet_decoder::TCPNetworkDecoder,
+        packet_encoder::TCPNetworkEncoder,
+        server::config::{SConfigResourcePack, SKeepAlive},
+    },
     packet::MultiVersionJavaPacket,
 };
 use puffkin_util::version::JavaMinecraftVersion;
 use rsa::{Pkcs1v15Encrypt, RsaPublicKey, pkcs8::DecodePublicKey};
 use tokio::io::DuplexStream;
+use uuid::Uuid;
 
 use super::*;
-use crate::{data::VanillaData, net::PacketRateLimiter};
+use crate::{
+    data::VanillaData,
+    net::{
+        PacketRateLimiter,
+        java::{JavaClient, resource_packs::ResourcePackFolder},
+    },
+};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -211,5 +224,98 @@ async fn current_clients_get_the_key_exchange() -> TestResult {
     for world in server.worlds.load().iter() {
         world.level.shutdown().await;
     }
+    Ok(())
+}
+
+/// The client loads the packs one after another and reports each one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn joining_waits_for_every_resource_pack() -> TestResult {
+    const ACCEPTED: i32 = 3;
+    const DOWNLOADED: i32 = 4;
+    const SUCCESSFULLY_LOADED: i32 = 0;
+
+    let folder = tempfile::tempdir()?;
+    let packs = tempfile::tempdir()?;
+    for name in ["a.zip", "b.zip"] {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(packs.path().join(name))?);
+        zip.start_file("pack.mcmeta", zip::write::SimpleFileOptions::default())?;
+        std::io::Write::write_all(&mut zip, br#"{"pack":{}}"#)?;
+        zip.finish()?;
+    }
+    let server = crate::test_support::server(&folder).await?;
+    let resource_packs = ResourcePackFolder::new(packs.path().to_path_buf());
+    assert!(server.resource_packs.set(resource_packs).is_ok());
+
+    for (version, count) in [
+        (CURRENT_MC_VERSION, 2),
+        // Has no pack IDs and room for one pack
+        (JavaMinecraftVersion::V_1_20_2, 1),
+    ] {
+        let (mut connection, mut client) = login_connection(&server, version);
+        tokio::spawn(async move { while client.get_raw_packet().await.is_ok() {} });
+        connection.login_success_sent = true;
+        connection.handle_login_acknowledged(&server).await;
+        let ids = connection.awaited_resource_packs.clone();
+        assert_eq!(ids.len(), count);
+        for id in ids {
+            for result in [ACCEPTED, DOWNLOADED, SUCCESSFULLY_LOADED] {
+                assert!(!connection.known_packs_started);
+                let response = SConfigResourcePack {
+                    uuid: if count == 1 { Uuid::nil() } else { id },
+                    result: VarInt(result),
+                };
+                connection
+                    .handle_resource_pack_response(&server, response)
+                    .await;
+            }
+        }
+        assert!(connection.known_packs_started);
+    }
+
+    for world in server.worlds.load().iter() {
+        world.level.shutdown().await;
+    }
+    Ok(())
+}
+
+/// Clients leave after 30 seconds without data, and large packs take longer than that.
+#[tokio::test(start_paused = true)]
+async fn silent_clients_are_kept_alive_while_they_answer() -> TestResult {
+    let (transport, peer) = tokio::io::duplex(1 << 16);
+    let (read, write) = tokio::io::split(transport);
+    let mut connection = PendingConnection::from_transport(
+        Box::new(read),
+        Box::new(write),
+        (Ipv4Addr::LOCALHOST, 0).into(),
+        0,
+        PacketRateLimiter::new(false, 0.0, 0.0),
+        std::sync::Weak::new(),
+    );
+    connection.connection_state.store(ConnectionState::Config);
+    let (read, write) = tokio::io::split(peer);
+    let mut client = TCPNetworkDecoder::new(read);
+    let mut answers = TCPNetworkEncoder::new(write);
+
+    let start = tokio::time::Instant::now();
+    for _ in 0..3 {
+        let answer = async {
+            let packet =
+                tokio::time::timeout(Duration::from_secs(20), client.get_raw_packet()).await??;
+            assert_eq!(packet.id, CConfigKeepAlive::to_id(CURRENT_MC_VERSION));
+            let mut answer = Vec::new();
+            let keep_alive = SKeepAlive { keep_alive_id: 0 };
+            JavaClient::write_packet_for_version(&keep_alive, CURRENT_MC_VERSION, &mut answer)?;
+            answers.write_packet(answer.into()).await?;
+            answers.flush().await?;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+        let (packet, answered) = tokio::join!(connection.get_packet(), answer);
+        answered?;
+        assert!(packet.is_some_and(|packet| packet.id == SKeepAlive::to_id(CURRENT_MC_VERSION)));
+    }
+    assert_eq!(start.elapsed(), Duration::from_secs(45));
+
+    assert!(connection.get_packet().await.is_none());
+    assert_eq!(start.elapsed(), Duration::from_secs(75));
     Ok(())
 }

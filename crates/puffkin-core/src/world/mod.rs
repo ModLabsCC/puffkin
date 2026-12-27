@@ -5714,6 +5714,10 @@ impl World {
         // A resumed client still shows the weather of the previous process.
         self.send_weather(player, session.is_some());
 
+        if client.version.load() < JavaMinecraftVersion::V_1_20_2 {
+            client.send_resource_pack(server).await;
+        }
+
         let player_bossbars = server
             .bossbars
             .lock()
