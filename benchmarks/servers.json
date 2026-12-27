@@ -164,22 +164,13 @@
         ],
         "redstone": [
           {
-            "mspt": 11.4,
-            "p95": 48.7,
-            "cores": 0.289,
-            "mib": 2424.9,
-            "tps": 20,
+            "mspt": 12.2,
+            "p95": 52.8,
+            "cores": 0.331,
+            "mib": 2831.2,
+            "tps": 20.0,
             "entities": 0,
-            "noise": 0.163
-          },
-          {
-            "mspt": 11.6,
-            "p95": 50.0,
-            "cores": 0.3,
-            "mib": 2230.8,
-            "tps": 20,
-            "entities": 0,
-            "noise": 0.196
+            "noise": 0.184
           }
         ],
         "items": [
@@ -353,22 +344,13 @@
         ],
         "redstone": [
           {
-            "mspt": 15.38,
-            "p95": 66.9,
-            "cores": 0.325,
-            "mib": 209.0,
+            "mspt": 2.81,
+            "p95": 6.38,
+            "cores": 0.076,
+            "mib": 206.3,
             "tps": 20,
             "entities": 0,
-            "noise": 0.169
-          },
-          {
-            "mspt": 15.22,
-            "p95": 66.83,
-            "cores": 0.332,
-            "mib": 210.7,
-            "tps": 20,
-            "entities": 0,
-            "noise": 0.175
+            "noise": 0.187
           }
         ],
         "items": [
@@ -405,7 +387,7 @@
       "measured": "2026-12-27",
       "minecraft": "26.4.1",
       "version": "0.3.0+26.4.1-26.70",
-      "commit": "fcad6e2"
+      "commit": "0284fad"
     }
   },
   "machine": "AMD Ryzen 9 7950X3D 16-Core Processor"

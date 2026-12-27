@@ -23,7 +23,7 @@ Choose `--cpus` so that each one is a core of its own (`lscpu -e`). The test pla
 ## The rules
 
 - Every server gets four cores. On the node, the server and the players have 10 GiB of memory together. Java servers run as `java -Xmx6G -jar server.jar nogui`. The launchers unpack themselves once before the first test.
-- Settings stay as they come, apart from the seed (42), a view and simulation distance of 10, creative mode, flying, easy difficulty, 300 slots, and no accounts, whitelist or spawn protection.
+- Settings stay as they come, apart from the seed (42), a view and simulation distance of 10, creative mode, flying, easy difficulty, 300 slots, and no accounts, whitelist or spawn protection. Puffkin also gets `mode = "optimized"` for redstone, because Puffcube sets that for every server unless the owner turns it off. The redstone test fails if that mode is off, or if its redstone does not run at 20 ticks a second like in vanilla.
 - Every test starts the server in a new folder with a new world.
 - [`puffkin-bench-bots`](../tools/puffkin-bench-bots) plays the players. It speaks the protocol of 26.3 and 26.4 and shares no code with Puffkin. Folia and BlazeFolia are at 26.3.
 - `noise` in servers.json is how much of the server's four cores other programs used during the test, with 1 for all of them. A test waits until that is below a limit (`--noise`), which is 0.25 on the node because other services run there all the time. All tests together wait at most 5 minutes. A test that was disturbed runs once more, and the quieter one counts.

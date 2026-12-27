@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -90,6 +91,31 @@ class SummaryTests(unittest.TestCase):
             ("11:17:43  INFO     ▄ ▄███       Puffkin 0.3.0+26.4.1-26.70", "0.3.0+26.4.1-26.70"),
         ):
             self.assertEqual(servers.VERSION.search(line)[1], version)
+
+
+class RedstoneTests(unittest.TestCase):
+    def test_puffkin_runs_redstone_as_on_puffcube(self):
+        with tempfile.TemporaryDirectory() as work:
+            for engine, mode in (("puffkin", "optimized"), ("pumpkin", None)):
+                folder = servers.make_folder(SimpleNamespace(work=Path(work), port=1), engine, engine)
+                settings = tomllib.loads((folder / f"{engine}.toml").read_text())
+                self.assertEqual(settings.get("world", {}).get("redstone", {}).get("mode"), mode)
+
+    def test_puffkin_only_counts_if_it_is_optimized_and_as_fast_as_vanilla(self):
+        packets = iter(range(0, 1000, 50))
+        bots = SimpleNamespace(ask=lambda _: {"packets": next(packets)})
+        for engine, said, works in (
+            ("vanilla", "", True),
+            ("puffkin", "Game rule puffkin:redstone_tick_rate is currently set to 20\n", True),
+            ("puffkin", "Game rule puffkin:redstone_tick_rate is currently set to 200\n", False),
+            ("puffkin", "Incorrect argument for command\n...redstone_tick_rate<--[HERE]\n", False),
+        ):
+            server = SimpleNamespace(engine=engine, bots=bots, answer=lambda _, said=said: said)
+            with self.subTest(said), mock.patch("time.sleep"):
+                if works:
+                    servers.check_redstone(server)
+                else:
+                    self.assertRaises(servers.Problem, servers.check_redstone, server)
 
 
 class SceneTests(unittest.TestCase):
