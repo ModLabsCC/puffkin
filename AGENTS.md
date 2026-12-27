@@ -81,7 +81,7 @@ Every new feature has to aim for a high parity score, and so does every change t
 1. **Before you write code,** look up the vanilla classes you port in the report. It lists the scenarios that run them.
 2. **Run those scenarios** with `tools/parity/soulshale.py` on the starting commit and on your change. `run --details` shows the first difference of each one, `repeat` compares two builds.
 3. **Fix what differs.** Aim for a match in every tick on the "Everything" level, not only on "Gameplay". A scenario that matched before must still match.
-4. **No scenario runs the code?** Write one in Soulshale's format and record it on vanilla. Never take the expected values from Puffkin.
+4. **No scenario runs the code?** Add one to `tools/parity/situations`, and vanilla records what has to happen. Never take the expected values from Puffkin.
 5. **In the PR,** give the number of matching scenarios before and after, and name every one that still differs with the reason.
 
 Only leave out parity where Puffkin differs on purpose. Say so in the PR.
