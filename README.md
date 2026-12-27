@@ -47,10 +47,22 @@ On Linux, `/restart` or `SIGUSR2` replaces the running server with the executabl
 - The process ID stays the same, so containers and service managers do not notice. With Docker, replace the executable and run `docker kill --signal USR2 <container>` instead of restarting the container.
 - `/stop`, `SIGTERM` and stopping the container still disconnect everyone.
 - Vanilla clients give up after 30 seconds without data, so the save and the start together have to be faster than that. The log shows how long players were paused.
-- Players go through a loading screen if registries, tags, worlds or the resource pack changed, if they are dead, or if a plugin sent them raw packets.
+- Players go through a loading screen if registries, tags, worlds or resource packs changed, if they are dead, or if a plugin sent them raw packets.
 - Open containers close, and the item on the cursor returns to the inventory. The editor of [Axiom](#axiom) closes too, but keeps its history and clipboard.
 - Bedrock players, players on an older Java version and players who are still logging in have to join again. Voice chat reconnects by itself, but its groups are gone.
 - The server refuses and keeps running if the new executable is missing or cannot take over from this one.
+
+## Resource packs
+
+Put resource packs for Java players as `.zip` files into `resource_packs/`, next to `puffkin.toml`. Players are asked to download them when they join. No web server is needed.
+
+- With several packs, a pack goes on top of those whose file names sort before it. Names like `1-base.zip` and `2-seasonal.zip` make the order clear. Clients before 1.20.3 can only have one server pack and get the top one. Clients before 1.8 get none.
+- New, changed and removed files count from the next player who joins. No restart is needed.
+- A client that cannot use one of the packs drops all of them. The server therefore leaves out files without a readable `pack.mcmeta` at the top level of the zip file and packs over 250 MiB, and says so in the log.
+- `force` and `prompt_message` under `[resource_pack.java]` in `puffkin.toml` apply to all packs. The pack in `url` still works and is below those in the folder.
+- Clients download over HTTP from the Java port, at the address they joined with. Anyone who can reach the port and knows a file name can download the pack.
+- Set `folder_url` if clients cannot reach the server like that, for example behind Velocity, BungeeCord or protection that only lets Minecraft through. It is the address of a web server with the same files, or of a proxy to the Java port. A pack `my.zip` is then downloaded from `<folder_url>/my.zip`.
+- Packs for Bedrock players are in the same folder but still have to be listed under `[resource_pack.bedrock]`.
 
 ## Voice chat
 

@@ -84,22 +84,22 @@ impl PendingConnection {
         }
 
         let resource_config = &server.advanced_config.resource_pack.java;
-        if resource_config.enabled {
-            let uuid = Uuid::new_v3(&uuid::Uuid::NAMESPACE_DNS, resource_config.url.as_bytes());
-            let resource_pack = CConfigAddResourcePack::new(
-                &uuid,
-                &resource_config.url,
-                &resource_config.sha1,
+        let resource_packs = server
+            .java_resource_packs(self.version.load(), &self.server_address, self.server_port)
+            .await;
+        for pack in resource_packs {
+            self.send_packet_now(&CConfigAddResourcePack::new(
+                &pack.id,
+                &pack.url,
+                &pack.sha1,
                 resource_config.force,
-                if resource_config.prompt_message.is_empty() {
-                    None
-                } else {
-                    Some(TextComponent::text(resource_config.prompt_message.clone()))
-                },
-            );
-
-            self.send_packet_now(&resource_pack).await;
-        } else {
+                resource_config.prompt(),
+            ))
+            .await;
+            self.awaited_resource_packs.push(pack.id);
+        }
+        self.resource_packs.clone_from(&self.awaited_resource_packs);
+        if self.awaited_resource_packs.is_empty() {
             self.start_known_packs(server).await;
         }
         debug!("login acknowledged");

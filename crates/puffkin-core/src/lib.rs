@@ -21,7 +21,7 @@ use crate::net::bedrock::{
     nethernet::{IceSocket, NetherNetListener, load_or_create_identity_key},
 };
 use crate::net::java::JavaClient;
-use crate::net::java::pending::PendingConnection;
+use crate::net::java::{pending::PendingConnection, resource_packs::ResourcePackFolder};
 use crate::net::{
     ClientPlatform, DisconnectReason, GameProfile, PacketHandlerResult, PacketRateLimiter,
     PlayerConfig,
@@ -376,6 +376,12 @@ impl PuffkinServer {
         };
 
         let ice_socket = Self::bind_bedrock_ice(&server).await?;
+
+        if standalone && tcp_listener.is_some() {
+            let _ = server.resource_packs.set(ResourcePackFolder::open());
+            let task_server = server.clone();
+            server.spawn_task(async move { task_server.prepare_resource_packs().await });
+        }
 
         let management = server.advanced_config.networking.management.clone();
 

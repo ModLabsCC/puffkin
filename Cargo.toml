@@ -416,6 +416,7 @@ wasmtime-wasi-http = { version = "51.0.1", default-features = false, features = 
 
 # needed for interacting with wasmtime-wasi-http - keep in sync
 hyper = { version = "^1.13", default-features = false }
+hyper-util = { version = "0.1.22", default-features = false }
 axum = { version = "0.8.9", default-features = false, features = [
     "http1",
     "tokio",
