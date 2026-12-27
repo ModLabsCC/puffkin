@@ -976,8 +976,11 @@ impl ProtoChunk {
 
     /// The part of vanilla's `WorldGenRegion.setBlock` that keeps the block entities up to date.
     fn update_block_entity(&mut self, pos: BlockPos, old: BlockStateId, new: BlockStateId) {
+        if old.to_block_id() == new.to_block_id() {
+            return;
+        }
         let (old, new) = (old.to_block(), new.to_block());
-        if old == new {
+        if !old.has_block_entity() && !new.has_block_entity() {
             return;
         }
         let new = new_block_entity(pos.0, new);
@@ -1403,6 +1406,55 @@ impl ProtoChunk {
         self.update_height_map_column(hm_index, local_x, local_y, local_z, y as i16, block_state);
     }
 
+    /// Sets the blocks of a column from `top_y` down to `bottom_y`, which must be inside of the
+    /// world. The result is that of [`Self::set_block_state`] if the blocks were air, or if they
+    /// were solid and [`Self::keeps_height_maps`] holds for the new one.
+    pub(crate) fn fill_column(
+        &mut self,
+        x: i32,
+        z: i32,
+        bottom_y: i32,
+        top_y: i32,
+        block_state: &BlockState,
+    ) {
+        debug_assert!(bottom_y <= top_y);
+        let (local_x, local_z) = (x & 15, z & 15);
+        let min_y = i32::from(self.bottom_y());
+        let (bottom, top) = (bottom_y - min_y, top_y - min_y);
+        if Self::local_pos_to_block_index(local_x, top, local_z) >= self.flat_block_map.len() {
+            self.reserve_block_section(top);
+        }
+        let mut section_top = top;
+        while section_top >= bottom {
+            let section_bottom = (section_top & !15).max(bottom);
+            if block_state.luminance > 0 {
+                self.emitter_sections.set((section_top >> 4) as usize);
+            }
+            let first = Self::local_pos_to_block_index(local_x, section_bottom, local_z);
+            let last = Self::local_pos_to_block_index(local_x, section_top, local_z);
+            for id in self.flat_block_map[first..=last]
+                .iter_mut()
+                .step_by(CHUNK_DIM as usize)
+            {
+                *id = block_state.id;
+            }
+            section_top = section_bottom - 1;
+        }
+        // Everything below the highest block of a run is covered by it in every height map.
+        let hm_index = Self::local_position_to_height_map_index(local_x, local_z);
+        self.update_height_map_column(hm_index, local_x, top, local_z, top_y as i16, block_state);
+    }
+
+    /// Whether [`Self::fill_column`] can put this block in place of solid ones.
+    pub(crate) fn keeps_height_maps(&self, block_state: &BlockState) -> bool {
+        let block = BlockId::from_state_id(block_state.id);
+        BLOCKS_MOTION.contains(block)
+            && BLOCKS_MOTION_NO_LEAVES.contains(block)
+            // Only the blocks of plugins' generators have any here.
+            && self.pending_block_entities.is_empty()
+            && self.feature_writes.is_none()
+    }
+
     #[inline]
     #[must_use]
     pub fn get_biome(&self, x: i32, y: i32, z: i32) -> &'static Biome {
@@ -1614,21 +1666,29 @@ impl ProtoChunk {
         } else {
             TerrainPass::Surface
         };
-        self.run_terrain_pass(generator, Some(surface_biomes), pass);
-        self.block_biome_ids = surface_biomes.single_biome().map_or_else(
-            || {
-                CachedChunkBiomeResolver::from_neighborhood(
-                    surface_biomes,
-                    i32::from(self.bottom_y()),
-                    self.height(),
-                    self.biome_mixer_seed,
-                )
-                .collect_biomes_in_palettes()
-            },
-            |biome| vec![biome],
+        let resolver = self.block_biome_resolver(surface_biomes);
+        self.run_terrain_pass(generator, Some(surface_biomes), resolver.as_ref(), pass);
+        self.block_biome_ids = resolver.map_or_else(
+            || surface_biomes.single_biome().into_iter().collect(),
+            |resolver| resolver.collect_biomes_in_palettes(),
         );
         self.carved = with_carvers;
         self.stage = StagedChunkEnum::Surface;
+    }
+
+    /// `None` if there is only one biome to resolve.
+    pub(crate) fn block_biome_resolver(
+        &self,
+        surface_biomes: &SurfaceBiomeNeighborhood,
+    ) -> Option<CachedChunkBiomeResolver> {
+        surface_biomes.single_biome().is_none().then(|| {
+            CachedChunkBiomeResolver::from_neighborhood(
+                surface_biomes,
+                i32::from(self.bottom_y()),
+                self.height(),
+                self.biome_mixer_seed,
+            )
+        })
     }
 
     /// Generators without a surface stage only have the biomes of the noise.
@@ -1643,7 +1703,7 @@ impl ProtoChunk {
     pub fn step_to_carvers(&mut self, generator: &super::generator::VanillaGenerator) {
         debug_assert_eq!(self.stage, StagedChunkEnum::Surface);
         if !self.carved {
-            self.run_terrain_pass(generator, None, TerrainPass::Carvers);
+            self.run_terrain_pass(generator, None, None, TerrainPass::Carvers);
         }
         self.surface_height_cache = FxHashMap::default();
         self.aquifer_sampler = None;
@@ -1657,6 +1717,7 @@ impl ProtoChunk {
         &mut self,
         generator: &super::generator::VanillaGenerator,
         surface_biomes: Option<&SurfaceBiomeNeighborhood>,
+        resolver: Option<&CachedChunkBiomeResolver>,
         pass: TerrainPass,
     ) {
         let generation_shape = &generator.settings.shape;
@@ -1673,6 +1734,7 @@ impl ProtoChunk {
         self.build_terrain(
             generator,
             surface_biomes,
+            resolver,
             &mut surface_height_estimate_sampler,
             pass,
         );
@@ -1761,29 +1823,51 @@ impl ProtoChunk {
             let block_z = volume.block_z(z);
             for x in 0..volume.size_x {
                 let block_x = volume.block_x(x);
+                // Most of a column is stone, so blocks are written a run at a time.
+                let mut run: Option<(&BlockState, i32)> = None;
+                let mut run_bottom = i32::MAX;
                 for y in (0..volume.size_y).rev() {
                     let block_y = volume.block_y(y);
                     let index = volume.index_unchecked(x, y, z);
-                    // Open sky is most of a chunk. Noise is the first stage to place blocks, so
-                    // the air is already there.
-                    if block_y > air_above_y && densities.density[index] <= 0.0 {
+                    let density = densities.density[index];
+                    let mut schedule_fluid_update = false;
+                    let block_state = if density > 0.0 && !densities.has_veins() {
+                        generator.default_block
+                    } else if density <= 0.0 && block_y > air_above_y {
+                        // Open sky is most of a chunk. Noise is the first stage to place blocks,
+                        // so the air is already there.
+                        continue;
+                    } else {
+                        let (block_state, is_fluid_unsettled) = noise_sampler
+                            .sample_block_state_with_fluid_update(
+                                ore_random_deriver,
+                                &Vector3::new(block_x, block_y, block_z),
+                                density,
+                                densities.vein_sample(index).as_ref(),
+                                surface_height_estimate_sampler,
+                            );
+                        schedule_fluid_update = is_fluid_unsettled;
+                        block_state.unwrap_or(generator.default_block)
+                    };
+                    if block_state.id == BlockStateId::AIR {
                         continue;
                     }
-                    let (block_state, schedule_fluid_update) = noise_sampler
-                        .sample_block_state_with_fluid_update(
-                            ore_random_deriver,
-                            &Vector3::new(block_x, block_y, block_z),
-                            densities.density[index],
-                            densities.vein_sample(index).as_ref(),
-                            surface_height_estimate_sampler,
-                        );
-                    let block_state = block_state.unwrap_or(generator.default_block);
-                    if block_state.id != BlockStateId::AIR {
-                        self.set_block_state(block_x, block_y, block_z, block_state);
-                        if schedule_fluid_update && block_state.is_liquid() {
-                            self.mark_for_post_processing(BlockPos::new(block_x, block_y, block_z));
-                        }
+                    if let Some((state, top)) = run
+                        && (state.id != block_state.id || block_y != run_bottom - 1)
+                    {
+                        self.fill_column(block_x, block_z, run_bottom, top, state);
+                        run = None;
                     }
+                    if run.is_none() {
+                        run = Some((block_state, block_y));
+                    }
+                    run_bottom = block_y;
+                    if schedule_fluid_update && block_state.is_liquid() {
+                        self.mark_for_post_processing(BlockPos::new(block_x, block_y, block_z));
+                    }
+                }
+                if let Some((state, top)) = run {
+                    self.fill_column(block_x, block_z, run_bottom, top, state);
                 }
             }
         }
@@ -1839,6 +1923,17 @@ impl ProtoChunk {
             y,
             z,
         )
+    }
+
+    pub(crate) fn blend_biome<B: Copy + PartialEq>(
+        &self,
+        x: i32,
+        y: i32,
+        z: i32,
+        biome_at: impl Fn(Vector3<i32>) -> B,
+    ) -> B {
+        let (bottom_y, height) = (self.bottom_y(), self.height());
+        biome::blend_biome(bottom_y, height, self.biome_mixer_seed, x, y, z, biome_at)
     }
 
     pub(crate) fn get_terrain_gen_biome_id_from_neighborhood(

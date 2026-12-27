@@ -26,7 +26,51 @@ pub struct CachedChunkBiomeResolver {
     min_quart_z: i32,
 }
 
+/// Where all biome cells around a block of a chunk agree, so that no distances decide its biome.
+pub(crate) struct UniformBiomes {
+    /// The biome and the lowest y it holds down to, for every layer of every column of cells.
+    runs: Box<[Option<(u8, i32)>]>,
+    layers: usize,
+    min_quart_y: i32,
+}
+
+impl UniformBiomes {
+    pub(crate) fn get(&self, x: i32, y: i32, z: i32) -> Option<(u8, i32)> {
+        let layer = usize::try_from(((y - 2) >> 2) - self.min_quart_y).ok()?;
+        if layer >= self.layers {
+            return None;
+        }
+        let cell = |block: i32| ((block & 15) + 2) as usize >> 2;
+        self.runs[(cell(x) * CELLS + cell(z)) * self.layers + layer]
+    }
+}
+
 impl CachedChunkBiomeResolver {
+    pub(crate) fn uniform_biomes(&self) -> UniformBiomes {
+        let layers = self.y_size - 1;
+        let mut runs = Vec::with_capacity(CELLS * CELLS * layers);
+        for quart_x in 0..CELLS {
+            for quart_z in 0..CELLS {
+                let mut below = None;
+                for layer in 0..layers {
+                    below = self.uniform_cell(quart_x, layer, quart_z).map(|biome| {
+                        let bottom_y = ((self.min_quart_y + layer as i32) << 2) + 2;
+                        match below {
+                            Some((biome_below, y)) if biome_below == biome => (biome, y),
+                            _ => (biome, bottom_y),
+                        }
+                    });
+                    runs.push(below);
+                }
+            }
+        }
+        UniformBiomes {
+            runs: runs.into_boxed_slice(),
+            layers,
+            min_quart_y: self.min_quart_y,
+        }
+    }
+
     // Vanilla reads the margin from neighbours that are at least at the noise biome status. A
     // neighbour that isn't loaded here is replaced by the chunk's own edge.
     #[must_use]

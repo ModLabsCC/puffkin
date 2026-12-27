@@ -45,6 +45,11 @@ pub struct ChunkDensities {
 
 impl ChunkDensities {
     #[must_use]
+    pub const fn has_veins(&self) -> bool {
+        self.veins.is_some()
+    }
+
+    #[must_use]
     pub fn vein_sample(&self, index: usize) -> Option<VeinSample> {
         self.veins.as_ref().map(|[toggle, ridged]| VeinSample {
             toggle: toggle[index],

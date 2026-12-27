@@ -215,6 +215,45 @@ impl BlockAccessor for Cache {
     }
 }
 
+impl Cache {
+    #[cold]
+    #[inline(never)]
+    fn report_illegal_read(&self, pos: &Vector3<i32>) {
+        debug!(
+            "illegal get_block_state {pos:?} cache pos ({}, {}) size {}",
+            self.x, self.z, self.size
+        );
+    }
+
+    fn biome_in_cell(&self, biome_pos: Vector3<i32>) -> &'static Biome {
+        let dx = (biome_pos.x >> 2) - self.x;
+        let dz = (biome_pos.z >> 2) - self.z;
+        let (dx, dz) = if dx < 0 || dz < 0 || dx >= self.size || dz >= self.size {
+            // Position is outside the cache — fall back to the centre chunk's biome
+            let mid = self.size / 2;
+            (mid, mid)
+        } else {
+            (dx, dz)
+        };
+        match &self.chunks[(dx * self.size + dz) as usize] {
+            Chunk::Level(data) => {
+                // Could this happen?
+                Biome::from_id(
+                    data.section
+                        .get_rough_biome_absolute_y(
+                            (biome_coords::to_block(biome_pos.x) & 15) as usize,
+                            biome_coords::to_block(biome_pos.y),
+                            (biome_coords::to_block(biome_pos.z) & 15) as usize,
+                        )
+                        .unwrap_or(0),
+                )
+                .unwrap_or(&Biome::PLAINS)
+            }
+            Chunk::Proto(data) => data.get_biome(biome_pos.x, biome_pos.y, biome_pos.z),
+        }
+    }
+}
+
 impl GenerationCache for Cache {
     fn get_chunk_mut(&mut self, chunk_x: i32, chunk_z: i32) -> Option<&mut ProtoChunk> {
         let dx = chunk_x - self.x;
@@ -272,17 +311,14 @@ impl GenerationCache for Cache {
         Fluid::fluid_state_of(GenerationCache::get_block_state(self, pos))
     }
 
+    #[inline]
     fn get_block_state(&self, pos: &Vector3<i32>) -> BlockStateId {
         let dx = (pos.x >> 4) - self.x;
         let dz = (pos.z >> 4) - self.z;
         // debug_assert!(dx < self.size && dz < self.size);
         // debug_assert!(dx >= 0 && dz >= 0);
         if !(dx < self.size && dz < self.size && dx >= 0 && dz >= 0) {
-            // breakpoint here
-            debug!(
-                "illegal get_block_state {pos:?} cache pos ({}, {}) size {}",
-                self.x, self.z, self.size
-            );
+            self.report_illegal_read(pos);
             return BlockStateId::AIR;
         }
         match &self.chunks[(dx * self.size + dz) as usize] {
@@ -462,32 +498,8 @@ impl GenerationCache for Cache {
         crate::lighting::engine::cache_block_light(self, pos)
     }
     fn get_biome_for_terrain_gen(&self, x: i32, y: i32, z: i32) -> &'static Biome {
-        let biome_pos = self.get_center_chunk().get_terrain_gen_biome_pos(x, y, z);
-        let dx = (biome_pos.x >> 2) - self.x;
-        let dz = (biome_pos.z >> 2) - self.z;
-        let (dx, dz) = if dx < 0 || dz < 0 || dx >= self.size || dz >= self.size {
-            // Position is outside the cache — fall back to the centre chunk's biome
-            let mid = self.size / 2;
-            (mid, mid)
-        } else {
-            (dx, dz)
-        };
-        match &self.chunks[(dx * self.size + dz) as usize] {
-            Chunk::Level(data) => {
-                // Could this happen?
-                Biome::from_id(
-                    data.section
-                        .get_rough_biome_absolute_y(
-                            (biome_coords::to_block(biome_pos.x) & 15) as usize,
-                            biome_coords::to_block(biome_pos.y),
-                            (biome_coords::to_block(biome_pos.z) & 15) as usize,
-                        )
-                        .unwrap_or(0),
-                )
-                .unwrap_or(&Biome::PLAINS)
-            }
-            Chunk::Proto(data) => data.get_biome(biome_pos.x, biome_pos.y, biome_pos.z),
-        }
+        self.get_center_chunk()
+            .blend_biome(x, y, z, |biome_pos| self.biome_in_cell(biome_pos))
     }
 
     fn get_blending_data(

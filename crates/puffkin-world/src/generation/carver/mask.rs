@@ -57,6 +57,26 @@ impl CarvingMask {
         (self.mask[u64_idx] >> bit_in_u64) & 1 != 0
     }
 
+    /// Whether anything of a column from `bottom_y` to `top_y` is carved.
+    #[must_use]
+    pub fn any_between(&self, x: usize, z: usize, bottom_y: i32, top_y: i32) -> bool {
+        let (bottom_y, top_y) = (bottom_y.max(self.min_y), top_y.min(self.max_y));
+        if bottom_y > top_y {
+            return false;
+        }
+        let column = (z + (x << 4)) * self.height;
+        let first = column + (bottom_y - self.min_y) as usize;
+        let last = column + (top_y - self.min_y) as usize;
+        self.mask[first / 64..=last / 64]
+            .iter()
+            .zip(first / 64..)
+            .any(|(&word, index)| {
+                let from = if index == first / 64 { first % 64 } else { 0 };
+                let to = if index == last / 64 { last % 64 } else { 63 };
+                word & (u64::MAX << from) & (u64::MAX >> (63 - to)) != 0
+            })
+    }
+
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.mask.iter().all(|&w| w == 0)
@@ -95,5 +115,13 @@ mod tests {
             .filter(|&(x, y, z)| mask.get(x, y, z))
             .collect();
         assert_eq!(set, vec![(0, 312, 0), (1, -63, 2)]);
+
+        assert!(mask.any_between(0, 0, 312, 312));
+        assert!(mask.any_between(0, 0, -64, 319));
+        assert!(!mask.any_between(0, 0, -64, 311));
+        assert!(!mask.any_between(0, 0, 313, 319));
+        assert!(mask.any_between(1, 2, -100, -63));
+        assert!(!mask.any_between(1, 2, -62, 312));
+        assert!(!mask.any_between(1, 1, -64, 319));
     }
 }
