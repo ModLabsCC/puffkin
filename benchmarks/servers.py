@@ -416,6 +416,13 @@ class Server:
         self.bots.stop()
 
 
+# What Puffcube sets for its servers. The redstone tick rate only exists in this mode.
+PUFFKIN = """
+[world.redstone]
+mode = "optimized"
+"""
+
+
 def make_folder(options, engine, name):
     folder = options.work / name
     shutil.rmtree(folder, ignore_errors=True)
@@ -423,7 +430,7 @@ def make_folder(options, engine, name):
     kind = SERVERS[engine][2]
     if kind == "pumpkin":
         text = PUMPKIN.format(port=options.port)
-        (folder / f"{engine}.toml").write_text(text)
+        (folder / f"{engine}.toml").write_text(text + PUFFKIN if engine == "puffkin" else text)
         return folder
     (folder / "eula.txt").write_text("eula=true\n")
     (folder / "server.properties").write_text(PROPERTIES.format(port=options.port))
@@ -571,6 +578,9 @@ def check_redstone(server):
     time.sleep(2)
     if server.bots.ask("stats")["packets"] - before < 40:
         raise Problem("the clocks do not run")
+    rate = "gamerule puffkin:redstone_tick_rate"
+    if server.engine == "puffkin" and not re.search(r"set to 20\b", server.answer(rate)):
+        raise Problem("redstone is not optimized, or not as fast as in vanilla")
 
 
 def players(server):
