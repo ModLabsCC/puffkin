@@ -27,8 +27,7 @@ use crate::{
 };
 use puffkin_core::entity::ai::goal::Goal;
 use puffkin_core::entity::mob::Mob as InternalMob;
-use puffkin_core::entity::mob::cube_mob::CubeMob;
-use puffkin_core::entity::passive::tamable::TamableAnimal;
+use puffkin_core::entity::mob::species_data::{PetData, SpeciesData};
 use puffkin_core::server::Server;
 
 #[must_use]
@@ -194,6 +193,86 @@ pub const fn from_wit_block_direction(dir: WitBlockDirection) -> puffkin_data::B
     }
 }
 
+fn to_wit_mob_data(data: SpeciesData) -> WitMobData {
+    match data {
+        SpeciesData::Sheep { color, sheared } => WitMobData::Sheep(WitSheepData {
+            color: to_wit_dye_color(color),
+            is_sheared: sheared,
+        }),
+        SpeciesData::Wolf(pet) => WitMobData::Wolf(WitWolfData {
+            is_tamed: pet.tame,
+            owner: pet.owner.map(|u| Uuid::to_wit(&u)),
+            is_sitting: pet.sitting,
+            collar_color: to_wit_dye_color(pet.collar_color),
+            is_angry: false,
+            is_begging: false,
+        }),
+        SpeciesData::Cat(pet) => WitMobData::Cat(WitCatData {
+            is_tamed: pet.tame,
+            owner: pet.owner.map(|u| Uuid::to_wit(&u)),
+            is_sitting: pet.sitting,
+            collar_color: to_wit_dye_color(pet.collar_color),
+        }),
+        SpeciesData::Villager {
+            profession,
+            level,
+            xp,
+        } => WitMobData::Villager(WitVillagerData {
+            profession: to_wit_villager_profession(profession),
+            level: level.clamp(0, 255) as u8,
+            experience: xp.max(0) as u32,
+        }),
+        SpeciesData::Creeper {
+            charged,
+            fuse,
+            ignited,
+            explosion_radius,
+        } => WitMobData::Creeper(WitCreeperData {
+            is_powered: charged,
+            fuse,
+            is_ignited: ignited,
+            explosion_radius: explosion_radius.clamp(0, 255) as u8,
+        }),
+        SpeciesData::Slime { size } => WitMobData::Slime(WitSlimeData { size }),
+        SpeciesData::Enderman {
+            carried_block,
+            creepy,
+        } => WitMobData::Enderman(WitEndermanData {
+            carried_block_state: carried_block.map(puffkin_data::BlockStateId::as_u16),
+            is_screaming: creepy,
+            is_staring: creepy,
+        }),
+        SpeciesData::IronGolem { player_created } => WitMobData::IronGolem(WitIronGolemData {
+            is_player_created: player_created,
+        }),
+        SpeciesData::Fox {
+            sitting,
+            sleeping,
+            crouching,
+        } => WitMobData::Fox(WitFoxData {
+            is_sitting: sitting,
+            is_sleeping: sleeping,
+            is_crouching: crouching,
+        }),
+        SpeciesData::Shulker {
+            attach_face,
+            raw_peek,
+            color,
+        } => WitMobData::Shulker(WitShulkerData {
+            attached_face: to_wit_block_direction(attach_face),
+            peek_amount: raw_peek,
+            color: color.map(to_wit_dye_color),
+        }),
+        SpeciesData::Zombie {
+            baby,
+            can_break_doors,
+        } => WitMobData::Zombie(WitZombieData {
+            is_baby: baby,
+            can_break_doors,
+        }),
+    }
+}
+
 pub struct CustomWasmGoal {
     pub plugin: Arc<WasmPlugin>,
     pub goal_id: u32,
@@ -348,19 +427,20 @@ impl HostMob for PluginHostState {
                 crate::puffkin::plugin::world::BuiltinAiGoal::MeleeAttack(speed) => {
                     mob_entity.add_goal(
                         priority,
-                        puffkin_mobs::ai::goal::melee_attack::MeleeAttackGoal::new(
+                        puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal::new(
                             f64::from(speed),
                             false,
                         ),
                     );
                 }
                 crate::puffkin::plugin::world::BuiltinAiGoal::LookAtPlayer(range) => {
+                    let Some(mob) = entity.clone().into_mob() else {
+                        return Ok(());
+                    };
                     mob_entity.add_goal(
                         priority,
                         puffkin_core::entity::ai::goal::look_at_entity::LookAtEntityGoal::new(
-                            std::sync::Weak::<puffkin_mobs::mob::zombie::zombie::ZombieEntity>::new(
-                            )
-                                as std::sync::Weak<dyn puffkin_core::entity::mob::Mob>,
+                            Arc::downgrade(&mob),
                             &puffkin_data::entity::EntityType::PLAYER,
                             range,
                             0.02,
@@ -607,107 +687,10 @@ impl HostMob for PluginHostState {
         Ok(())
     }
 
-    #[allow(clippy::too_many_lines)]
     fn get_mob_data(&mut self, this: Resource<WitMob>) -> wasmtime::Result<WitMobData> {
         let entity = self.get(&this)?;
-        let any = entity.cast_any();
-
-        if let Some(sheep) = any.downcast_ref::<puffkin_mobs::passive::sheep::SheepEntity>() {
-            return Ok(WitMobData::Sheep(WitSheepData {
-                color: to_wit_dye_color(sheep.get_color()),
-                is_sheared: sheep.is_sheared(),
-            }));
-        }
-
-        if let Some(wolf) = any.downcast_ref::<puffkin_mobs::passive::wolf::WolfEntity>() {
-            return Ok(WitMobData::Wolf(WitWolfData {
-                is_tamed: wolf.is_tame(),
-                owner: wolf.get_owner().map(|u| Uuid::to_wit(&u)),
-                is_sitting: wolf.is_in_sitting_pose(),
-                collar_color: to_wit_dye_color(wolf.get_collar_color()),
-                is_angry: false,
-                is_begging: false,
-            }));
-        }
-
-        if let Some(cat) = any.downcast_ref::<puffkin_mobs::passive::cat::CatEntity>() {
-            return Ok(WitMobData::Cat(WitCatData {
-                is_tamed: cat.is_tame(),
-                owner: cat.get_owner().map(|u| Uuid::to_wit(&u)),
-                is_sitting: cat.is_in_sitting_pose(),
-                collar_color: to_wit_dye_color(cat.get_collar_color()),
-            }));
-        }
-
-        if let Some(villager) =
-            any.downcast_ref::<puffkin_mobs::passive::villager::VillagerEntity>()
-        {
-            let data = *villager.villager_data.lock_ignore_poison();
-            return Ok(WitMobData::Villager(WitVillagerData {
-                profession: to_wit_villager_profession(data.profession.0),
-                level: (data.level.0).clamp(0, 255) as u8,
-                experience: villager
-                    .xp
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                    .max(0) as u32,
-            }));
-        }
-
-        if let Some(creeper) = any.downcast_ref::<puffkin_mobs::mob::creeper::CreeperEntity>() {
-            return Ok(WitMobData::Creeper(WitCreeperData {
-                is_powered: creeper.is_charged(),
-                fuse: creeper.get_fuse(),
-                is_ignited: creeper.is_ignited(),
-                explosion_radius: creeper.get_explosion_radius().clamp(0, 255) as u8,
-            }));
-        }
-
-        if let Some(slime) = any.downcast_ref::<puffkin_mobs::mob::slime::SlimeEntity>() {
-            return Ok(WitMobData::Slime(WitSlimeData {
-                size: slime.get_size(),
-            }));
-        }
-
-        if let Some(enderman) = any.downcast_ref::<puffkin_mobs::mob::enderman::EndermanEntity>() {
-            return Ok(WitMobData::Enderman(WitEndermanData {
-                carried_block_state: enderman
-                    .get_carried_block()
-                    .map(puffkin_data::BlockStateId::as_u16),
-                is_screaming: enderman.is_creepy(),
-                is_staring: enderman.is_creepy(),
-            }));
-        }
-
-        if let Some(iron_golem) =
-            any.downcast_ref::<puffkin_mobs::passive::iron_golem::IronGolemEntity>()
-        {
-            return Ok(WitMobData::IronGolem(WitIronGolemData {
-                is_player_created: iron_golem.is_player_created(),
-            }));
-        }
-
-        if let Some(fox) = any.downcast_ref::<puffkin_mobs::passive::fox::FoxEntity>() {
-            return Ok(WitMobData::Fox(WitFoxData {
-                is_sitting: fox.is_sitting(),
-                is_sleeping: fox.is_sleeping(),
-                is_crouching: fox.is_crouching(),
-            }));
-        }
-
-        if let Some(shulker) = any.downcast_ref::<puffkin_mobs::mob::shulker::ShulkerEntity>() {
-            return Ok(WitMobData::Shulker(WitShulkerData {
-                attached_face: to_wit_block_direction(shulker.get_attach_face()),
-                peek_amount: shulker.get_raw_peek(),
-                color: shulker.get_color().map(to_wit_dye_color),
-            }));
-        }
-
-        if let Some(zombie) = any.downcast_ref::<puffkin_mobs::mob::zombie::zombie::ZombieEntity>()
-        {
-            return Ok(WitMobData::Zombie(WitZombieData {
-                is_baby: zombie.is_baby(),
-                can_break_doors: zombie.can_break_doors(),
-            }));
+        if let Some(data) = entity.get_mob().and_then(InternalMob::species_data) {
+            return Ok(to_wit_mob_data(data));
         }
 
         if let Some(living) = entity.get_living_entity() {
@@ -722,143 +705,81 @@ impl HostMob for PluginHostState {
         Ok(WitMobData::Generic)
     }
 
-    #[allow(clippy::too_many_lines)]
     fn set_mob_data(&mut self, this: Resource<WitMob>, data: WitMobData) -> wasmtime::Result<bool> {
         let entity = self.get(&this)?;
-        let any = entity.cast_any();
-
-        match data {
-            WitMobData::Sheep(sheep_data) => {
-                if let Some(sheep) = any.downcast_ref::<puffkin_mobs::passive::sheep::SheepEntity>()
-                {
-                    sheep.set_color(from_wit_dye_color(sheep_data.color));
-                    sheep.set_sheared(sheep_data.is_sheared);
-                    return Ok(true);
-                }
-            }
-            WitMobData::Wolf(wolf_data) => {
-                if let Some(wolf) = any.downcast_ref::<puffkin_mobs::passive::wolf::WolfEntity>() {
-                    wolf.set_tame(wolf_data.is_tamed);
-                    wolf.set_owner(wolf_data.owner.map(|u| Uuid::from_wit(&u)));
-                    wolf.set_ordered_to_sit(wolf_data.is_sitting);
-                    wolf.set_in_sitting_pose(wolf_data.is_sitting);
-                    wolf.set_collar_color(from_wit_dye_color(wolf_data.collar_color));
-                    return Ok(true);
-                }
-            }
-            WitMobData::Cat(cat_data) => {
-                if let Some(cat) = any.downcast_ref::<puffkin_mobs::passive::cat::CatEntity>() {
-                    cat.set_tame(cat_data.is_tamed);
-                    cat.set_owner(cat_data.owner.map(|u| Uuid::from_wit(&u)));
-                    cat.set_ordered_to_sit(cat_data.is_sitting);
-                    cat.set_in_sitting_pose(cat_data.is_sitting);
-                    cat.set_collar_color(from_wit_dye_color(cat_data.collar_color));
-                    return Ok(true);
-                }
-            }
-            WitMobData::Villager(villager_data) => {
-                if let Some(villager) =
-                    any.downcast_ref::<puffkin_mobs::passive::villager::VillagerEntity>()
-                {
-                    {
-                        let mut vdata = villager.villager_data.lock_ignore_poison();
-                        vdata.profession = puffkin_protocol::codec::var_int::VarInt(
-                            from_wit_villager_profession(villager_data.profession) as i32,
-                        );
-                        vdata.level = puffkin_protocol::codec::var_int::VarInt(i32::from(
-                            villager_data.level,
-                        ));
-                    };
-                    villager.xp.store(
-                        villager_data.experience as i32,
-                        std::sync::atomic::Ordering::Relaxed,
-                    );
-                    return Ok(true);
-                }
-            }
-            WitMobData::Creeper(creeper_data) => {
-                if let Some(creeper) =
-                    any.downcast_ref::<puffkin_mobs::mob::creeper::CreeperEntity>()
-                {
-                    creeper.set_charged(creeper_data.is_powered);
-                    creeper.set_fuse(creeper_data.fuse);
-                    creeper.set_ignited(creeper_data.is_ignited);
-                    creeper.set_explosion_radius(i32::from(creeper_data.explosion_radius));
-                    return Ok(true);
-                }
-            }
-            WitMobData::Slime(slime_data) => {
-                if let Some(slime) = any.downcast_ref::<puffkin_mobs::mob::slime::SlimeEntity>() {
-                    slime.set_size(slime_data.size, false);
-                    return Ok(true);
-                }
-            }
-            WitMobData::Enderman(enderman_data) => {
-                if let Some(enderman) =
-                    any.downcast_ref::<puffkin_mobs::mob::enderman::EndermanEntity>()
-                {
-                    enderman.set_carried_block(
-                        enderman_data
-                            .carried_block_state
-                            .and_then(puffkin_data::BlockStateId::new),
-                    );
-                    enderman.set_creepy(enderman_data.is_screaming || enderman_data.is_staring);
-                    return Ok(true);
-                }
-            }
-            WitMobData::IronGolem(iron_golem_data) => {
-                if let Some(iron_golem) =
-                    any.downcast_ref::<puffkin_mobs::passive::iron_golem::IronGolemEntity>()
-                {
-                    iron_golem.set_player_created(iron_golem_data.is_player_created);
-                    return Ok(true);
-                }
-            }
-            WitMobData::Fox(fox_data) => {
-                if let Some(fox) = any.downcast_ref::<puffkin_mobs::passive::fox::FoxEntity>() {
-                    fox.set_sitting(fox_data.is_sitting);
-                    fox.set_sleeping(fox_data.is_sleeping);
-                    fox.set_crouching(fox_data.is_crouching);
-                    return Ok(true);
-                }
-            }
-            WitMobData::Shulker(shulker_data) => {
-                if let Some(shulker) =
-                    any.downcast_ref::<puffkin_mobs::mob::shulker::ShulkerEntity>()
-                {
-                    shulker.set_attach_face(from_wit_block_direction(shulker_data.attached_face));
-                    shulker.set_raw_peek(shulker_data.peek_amount);
-                    shulker.set_color(shulker_data.color.map(from_wit_dye_color));
-                    return Ok(true);
-                }
-            }
-            WitMobData::Zombie(zombie_data) => {
-                if let Some(zombie) =
-                    any.downcast_ref::<puffkin_mobs::mob::zombie::zombie::ZombieEntity>()
-                {
-                    zombie.set_baby(zombie_data.is_baby);
-                    zombie.set_can_break_doors(zombie_data.can_break_doors);
-                    return Ok(true);
-                }
-            }
-            WitMobData::Ageable(ageable_data) => {
-                if let Some(living) = entity.get_living_entity() {
-                    let age = if ageable_data.is_baby && ageable_data.age >= 0 {
-                        -24000
-                    } else {
-                        ageable_data.age
-                    };
-                    living
-                        .entity
-                        .age
-                        .store(age, std::sync::atomic::Ordering::Relaxed);
-                    return Ok(true);
-                }
+        let data = match data {
+            WitMobData::Sheep(sheep) => SpeciesData::Sheep {
+                color: from_wit_dye_color(sheep.color),
+                sheared: sheep.is_sheared,
+            },
+            WitMobData::Wolf(wolf) => SpeciesData::Wolf(PetData {
+                tame: wolf.is_tamed,
+                owner: wolf.owner.map(|u| Uuid::from_wit(&u)),
+                sitting: wolf.is_sitting,
+                collar_color: from_wit_dye_color(wolf.collar_color),
+            }),
+            WitMobData::Cat(cat) => SpeciesData::Cat(PetData {
+                tame: cat.is_tamed,
+                owner: cat.owner.map(|u| Uuid::from_wit(&u)),
+                sitting: cat.is_sitting,
+                collar_color: from_wit_dye_color(cat.collar_color),
+            }),
+            WitMobData::Villager(villager) => SpeciesData::Villager {
+                profession: from_wit_villager_profession(villager.profession) as i32,
+                level: i32::from(villager.level),
+                xp: villager.experience as i32,
+            },
+            WitMobData::Creeper(creeper) => SpeciesData::Creeper {
+                charged: creeper.is_powered,
+                fuse: creeper.fuse,
+                ignited: creeper.is_ignited,
+                explosion_radius: i32::from(creeper.explosion_radius),
+            },
+            WitMobData::Slime(slime) => SpeciesData::Slime { size: slime.size },
+            WitMobData::Enderman(enderman) => SpeciesData::Enderman {
+                carried_block: enderman
+                    .carried_block_state
+                    .and_then(puffkin_data::BlockStateId::new),
+                creepy: enderman.is_screaming || enderman.is_staring,
+            },
+            WitMobData::IronGolem(golem) => SpeciesData::IronGolem {
+                player_created: golem.is_player_created,
+            },
+            WitMobData::Fox(fox) => SpeciesData::Fox {
+                sitting: fox.is_sitting,
+                sleeping: fox.is_sleeping,
+                crouching: fox.is_crouching,
+            },
+            WitMobData::Shulker(shulker) => SpeciesData::Shulker {
+                attach_face: from_wit_block_direction(shulker.attached_face),
+                raw_peek: shulker.peek_amount,
+                color: shulker.color.map(from_wit_dye_color),
+            },
+            WitMobData::Zombie(zombie) => SpeciesData::Zombie {
+                baby: zombie.is_baby,
+                can_break_doors: zombie.can_break_doors,
+            },
+            WitMobData::Ageable(ageable) => {
+                let Some(living) = entity.get_living_entity() else {
+                    return Ok(false);
+                };
+                let age = if ageable.is_baby && ageable.age >= 0 {
+                    -24000
+                } else {
+                    ageable.age
+                };
+                living
+                    .entity
+                    .age
+                    .store(age, std::sync::atomic::Ordering::Relaxed);
+                return Ok(true);
             }
             WitMobData::Generic => return Ok(true),
-        }
+        };
 
-        Ok(false)
+        Ok(entity
+            .get_mob()
+            .is_some_and(|mob| mob.set_species_data(&data)))
     }
 
     fn set_freeze_ticks(&mut self, this: Resource<WitMob>, ticks: i32) -> wasmtime::Result<()> {

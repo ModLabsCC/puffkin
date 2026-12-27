@@ -1,8 +1,9 @@
-use crate::test_support::world;
-use puffkin_core::entity::Entity;
+use crate::test_support::{java_sound_recipient, server, world};
 use puffkin_core::entity::ai::goal::Goal;
 use puffkin_core::entity::ai::goal::look_at_entity::{LookAtEntityGoal, LookTargetSlot};
 use puffkin_core::entity::mob::Mob;
+use puffkin_core::entity::{Entity, EntityBase};
+use puffkin_data::dimension::Dimension;
 use puffkin_data::entity::EntityType;
 use puffkin_mobs::passive::cow::CowEntity;
 use puffkin_util::math::vector3::Vector3;
@@ -54,5 +55,30 @@ async fn a_target_set_through_the_slot_is_looked_at_and_cleared_again()
         "the cleared target was kept"
     );
     world.level.shutdown().await;
+    Ok(())
+}
+
+/// Plugins only have the entity when they add the goal.
+#[tokio::test]
+async fn a_goal_added_through_the_entity_finds_players() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = server(&folder).await?;
+    let world = server
+        .get_loaded_world(&Dimension::OVERWORLD)
+        .ok_or("no world")?;
+    let (player, _peer) = java_sound_recipient(&server, &world, "Target")?;
+    let pos = player.get_entity().pos.load();
+    let cow = CowEntity::new(Entity::new(
+        world,
+        pos.add_raw(2.0, 0.0, 0.0),
+        &EntityType::COW,
+    ));
+
+    let entity: Arc<dyn EntityBase> = cow.clone();
+    let mob = entity.into_mob().ok_or("a cow is a mob")?;
+    let mut goal =
+        LookAtEntityGoal::new(Arc::downgrade(&mob), &EntityType::PLAYER, 6.0, 1.0, false);
+    assert!(goal.can_start(cow.as_ref()));
+    server.shutdown().await;
     Ok(())
 }

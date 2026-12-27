@@ -1,0 +1,29 @@
+# Build cache
+
+Makes local builds faster. Run it once in every new clone or worktree, before the first build:
+
+```sh
+python tools/build-cache/build_cache.py
+```
+
+It does two things:
+
+- **Reuses earlier builds.** A shared checkout in `~/.cache/puffkin-build` is moved forward to the commit of `main` that yours is based on and built there. Then its results are copied into your `target` folder, so Cargo only compiles what you changed. The incremental data comes along, so that the first change to a large crate is fast as well.
+- **Checks on several threads.** It writes `.cargo/config.toml`, which makes Cargo start rustc and Clippy through `rustc_wrapper.rs`. Puffkin's crates are then checked on eight threads. The wrapper also makes the incremental data independent of the folder, so without it the copy is worth less.
+
+To prepare something other than the debug server, pass the Cargo command:
+
+```sh
+python tools/build-cache/build_cache.py clippy --locked --workspace --all-targets
+python tools/build-cache/build_cache.py build --locked --profile profiling -p puffkin
+```
+
+A profile that already has results in your `target` folder is left alone.
+
+## Good to know
+
+- Both compiler options are unstable, so the wrapper sets `RUSTC_BOOTSTRAP`. It skips optimized builds, so releases, benchmarks and performance comparisons are not affected. CI doesn't use any of this.
+- If the compiler crashes or hangs, delete `.cargo/config.toml` and build again before looking for a bug in the code.
+- Only one checkout can use the cache at a time. The others wait.
+- Cargo decides by file times what is up to date. The tool copies the times together with the results, and files that differ from the shared checkout count as new.
+- The cache needs about as much space as a `target` folder. It can be deleted at any time.

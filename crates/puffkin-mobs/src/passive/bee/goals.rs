@@ -42,7 +42,7 @@ const RESTRICTED_WANDER_DISTANCE_REDUCTION: i32 = 24;
 const GROW_CHANCE: i32 = 30;
 
 pub(super) fn register(bee: &BeeEntity) {
-    use crate::ai::goal::melee_attack::MeleeAttackGoal;
+    use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
     use puffkin_core::entity::ai::goal::{
         breed::BreedGoal, follow_parent::FollowParentGoal, swim::SwimGoal, tempt::TemptGoal,
     };

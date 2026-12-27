@@ -4,9 +4,11 @@ use std::sync::{
 };
 
 use crossbeam::atomic::AtomicCell;
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::ai::pathfinder::node::PathType;
 use puffkin_core::entity::crackiness::Crackiness;
 use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnGroupData, SpawnRuleLevel};
+use puffkin_core::entity::mob::species_data::{PetData, SpeciesData};
 use puffkin_data::BlockState;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component::DataComponent;
@@ -34,7 +36,7 @@ use puffkin_util::random::RandomSource;
 
 use crate::{
     ai::goal::{
-        beg::BegGoal, leap_at_target::LeapAtTargetGoal, melee_attack::MeleeAttackGoal,
+        beg::BegGoal, leap_at_target::LeapAtTargetGoal,
         owner_hurt_by_target::OwnerHurtByTargetGoal, owner_hurt_target::OwnerHurtTargetGoal,
         reset_universal_anger::ResetUniversalAngerGoal, sit_when_ordered_to::SitWhenOrderedToGoal,
     },
@@ -375,6 +377,22 @@ impl NeutralMob for WolfEntity {
 }
 
 impl Mob for WolfEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::Wolf(PetData::new(
+            self,
+            self.get_collar_color(),
+        )))
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Wolf(pet) = *data else {
+            return false;
+        };
+        pet.apply_to(self);
+        self.set_collar_color(pet.collar_color);
+        true
+    }
+
     fn finalize_spawn(
         &self,
         level: &dyn SpawnRuleLevel,

@@ -655,6 +655,10 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         None
     }
 
+    fn into_mob(self: Arc<Self>) -> Option<Arc<dyn mob::Mob>> {
+        None
+    }
+
     fn has_container_inventory(&self) -> bool {
         false
     }

@@ -1,4 +1,5 @@
 use puffkin_core::block::common::infested;
+use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
 use std::sync::{Arc, Weak};
 
@@ -13,9 +14,7 @@ use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use puffkin_util::resource_location::ToResourceLocation;
 use puffkin_world::world::BlockFlags;
 
-use crate::ai::goal::{
-    climb_on_top_of_powder_snow::ClimbOnTopOfPowderSnowGoal, melee_attack::MeleeAttackGoal,
-};
+use crate::ai::goal::climb_on_top_of_powder_snow::ClimbOnTopOfPowderSnowGoal;
 use puffkin_core::entity::ai::behavior::hunting::{self, Hunt};
 use puffkin_core::entity::ai::goal::{
     Controls, Goal, revenge::RevengeGoal, swim::SwimGoal, to_goal_ticks,

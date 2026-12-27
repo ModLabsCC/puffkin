@@ -20,6 +20,7 @@ use crate::entity::ai::goal::{
 use crate::entity::ai::sensing::Sensing;
 use crate::entity::living::prevents_armor_change;
 use crate::entity::mob::spawn::SpawnRuleLevel;
+use crate::entity::mob::species_data::SpeciesData;
 use crate::entity::player::Player;
 use crate::entity::predicate::EntityPredicate;
 use crate::entity::projectile::arrow::ArrowEntity;
@@ -70,6 +71,7 @@ pub mod raider;
 pub mod role;
 pub mod spawn;
 pub mod spawn_rules;
+pub mod species_data;
 pub mod sun_burn;
 pub mod warden_spawn_tracker;
 
@@ -3085,6 +3087,15 @@ pub trait Mob: EntityBase + Send + Sync {
         None
     }
 
+    fn species_data(&self) -> Option<SpeciesData> {
+        None
+    }
+
+    /// Returns `false` and changes nothing if the data is for another kind of mob.
+    fn set_species_data(&self, _data: &SpeciesData) -> bool {
+        false
+    }
+
     fn as_patrolling_monster(&self) -> Option<&dyn patrol::PatrollingMonster> {
         None
     }
@@ -3674,6 +3685,10 @@ impl<T: Mob + Send + 'static> EntityBase for T {
     }
 
     fn get_mob(&self) -> Option<&dyn Mob> {
+        Some(self)
+    }
+
+    fn into_mob(self: Arc<Self>) -> Option<Arc<dyn Mob>> {
         Some(self)
     }
 

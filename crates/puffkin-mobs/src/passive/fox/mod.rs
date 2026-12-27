@@ -6,6 +6,7 @@ use std::sync::{
 };
 
 use crossbeam::atomic::AtomicCell;
+use puffkin_core::entity::mob::species_data::SpeciesData;
 use puffkin_data::chunk::Biome;
 use puffkin_data::data_component::DataComponent;
 use puffkin_data::data_component_impl::{
@@ -552,6 +553,29 @@ impl Animal for FoxEntity {
 }
 
 impl Mob for FoxEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        Some(SpeciesData::Fox {
+            sitting: self.is_sitting(),
+            sleeping: self.is_sleeping(),
+            crouching: self.is_crouching(),
+        })
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Fox {
+            sitting,
+            sleeping,
+            crouching,
+        } = *data
+        else {
+            return false;
+        };
+        self.set_sitting(sitting);
+        self.set_sleeping(sleeping);
+        self.set_crouching(crouching);
+        true
+    }
+
     fn has_global_tick_reach(&self) -> bool {
         if self.ticks_since_eaten.load(Ordering::Relaxed) < MIN_TICKS_BEFORE_EAT {
             return false;

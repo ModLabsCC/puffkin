@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, Weak};
 use uuid::Uuid;
 
+use puffkin_core::entity::mob::species_data::SpeciesData;
 use puffkin_data::Enchantment;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::effect::StatusEffect;
@@ -1443,6 +1444,39 @@ impl AgeableMob for VillagerEntity {
 }
 
 impl Mob for VillagerEntity {
+    fn species_data(&self) -> Option<SpeciesData> {
+        let data = *self
+            .villager_data
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Some(SpeciesData::Villager {
+            profession: data.profession.0,
+            level: data.level.0,
+            xp: self.xp.load(Ordering::Relaxed),
+        })
+    }
+
+    fn set_species_data(&self, data: &SpeciesData) -> bool {
+        let SpeciesData::Villager {
+            profession,
+            level,
+            xp,
+        } = *data
+        else {
+            return false;
+        };
+        {
+            let mut villager_data = self
+                .villager_data
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            villager_data.profession = VarInt(profession);
+            villager_data.level = VarInt(level);
+        };
+        self.xp.store(xp, Ordering::Relaxed);
+        true
+    }
+
     fn is_sleeping_at(&self, bed_pos: BlockPos) -> bool {
         self.is_sleeping_at(bed_pos)
     }

@@ -10,6 +10,7 @@ pub mod follow_parent;
 pub mod goal_selector;
 pub mod look_around;
 pub mod look_at_entity;
+pub mod melee_attack;
 pub mod random_stand;
 pub mod random_swimming;
 pub mod revenge;

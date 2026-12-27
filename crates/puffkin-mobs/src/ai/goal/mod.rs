@@ -20,7 +20,6 @@ pub mod guardian_attack;
 pub mod interact;
 pub mod leap_at_target;
 pub mod llama_follow_caravan;
-pub mod melee_attack;
 pub mod move_back_to_village;
 pub mod move_through_village;
 pub mod move_to_target_pos;

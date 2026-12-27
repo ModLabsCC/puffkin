@@ -191,6 +191,8 @@ Preserve unrelated work. Keep changes focused and avoid incidental lockfile or g
 
 ## Checking your work
 
+In a new clone or worktree, run `python tools/build-cache/build_cache.py` before the first build. It copies the results of earlier builds, so that only your changes are compiled, and turns on multi-threaded checking. [Its README](tools/build-cache/README.md) has the details.
+
 For Rust changes, check the affected crates and their dependents locally. For documentation or metadata, validate links, examples and file formats as applicable.
 
 ```bash
