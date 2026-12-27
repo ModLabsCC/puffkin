@@ -26,7 +26,7 @@ import org.jacoco.cli.internal.core.internal.data.CRC64;
 import org.jacoco.cli.internal.core.tools.ExecFileLoader;
 
 /**
- * Lists for every line of vanilla which scenarios ran it.
+ * Lists for every line of vanilla that a server can run which scenarios ran it.
  *
  * <p>Usage: {@code CoverageReader <server.jar> <folder with <scenario>.exec> <out.json>}. Equal
  * sets of scenarios are written once, as hex numbers whose lowest bit is the first scenario.
@@ -42,7 +42,9 @@ public final class CoverageReader {
 
   public static void main(String[] args) throws Exception {
     Map<String, Type> types = new TreeMap<>();
+    ServerCode server;
     try (JarFile jar = new JarFile(args[0])) {
+      server = new ServerCode(jar);
       for (JarEntry entry : Collections.list(jar.entries())) {
         if (entry.getName().startsWith("net/minecraft/") && entry.getName().endsWith(".class")) {
           byte[] bytes = jar.getInputStream(entry).readAllBytes();
@@ -57,6 +59,15 @@ public final class CoverageReader {
       files = all.filter(file -> file.toString().endsWith(".exec")).sorted().toList();
     }
     IntStream.range(0, files.size()).parallel().forEach(i -> read(files.get(i), i, types));
+    types.forEach(
+        (name, type) -> {
+          type.methods().removeIf(method -> ServerCode.isForDevelopers(method.name()));
+          for (Method method : type.methods()) {
+            String signature = method.name() + method.desc();
+            method.lines().removeIf(
+                line -> line.scenarios().isEmpty() && !server.runs(name, signature, line.number()));
+          }
+        });
     write(Path.of(args[2]), files, types);
   }
 

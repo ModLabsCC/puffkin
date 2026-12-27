@@ -84,7 +84,10 @@ RULES = (
     ("blocks", "world/level/block/"),
     ("world generation", "world/level/levelgen/ world/level/biome/ data/worldgen/"),
     ("loot", "world/level/storage/loot/"),
-    ("storage & data fixing", "world/level/storage/ world/level/chunk/storage/ nbt/ util/datafix/"),
+    (
+        "storage & data fixing",
+        "world/level/storage/ world/level/chunk/storage/ world/level/chunk/UpgradeData nbt/ util/datafix/",
+    ),
     ("chunks, lighting & level loading", "world/level/chunk/ world/level/lighting/ server/level/"),
     ("commands", "commands/ server/commands/"),
     ("advancements & statistics", "advancements/ stats/"),
@@ -116,6 +119,19 @@ NOT_IN_GAME = tuple(
         "server/commands/ServerPackCommand",
         "server/commands/DebugConfigCommand",
         "world/level/block/entity/vault/VaultBlockEntity$Client",
+        # Profiler reports, player files from before 1.7.6 and names looked up at Mojang.
+        "server/commands/DebugCommand",
+        "server/commands/PerfCommand",
+        "server/commands/JfrCommand",
+        "world/level/block/state/SolidDebugger",
+        "server/packs/resources/ProfiledReloadInstance",
+        "server/players/CachedUserNameToIdResolver",
+        "server/players/OldUsersConverter",
+        # How a client writes numbers in its list of statistics.
+        "stats/StatFormatter",
+        # Which symbolic links the world folder may have.
+        "world/level/validation/PathAllowList",
+        "world/level/validation/DirectoryValidator",
     )
 )
 
