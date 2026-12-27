@@ -16,6 +16,10 @@ use puffkin_core::{block::BlockBehaviour, world::World};
 pub struct ObserverBlock;
 
 impl BlockBehaviour for ObserverBlock {
+    fn follows_redstone_tick_rate(&self) -> bool {
+        true
+    }
+
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         let mut props = ObserverLikeProperties::default(args.block);
         // Vanilla `getNearestLookingDirection`: the face looks where the player looks.

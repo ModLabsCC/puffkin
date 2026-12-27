@@ -81,6 +81,9 @@ pub struct LevelData {
     /// Game rules – persisted to `data/minecraft/game_rules.dat`.
     #[serde(skip_serializing, default)]
     pub game_rules: GameRuleRegistry,
+    /// Whether `puffkin:redstone_tick_rate` exists. The server decides that at every start.
+    #[serde(skip)]
+    pub has_redstone_tick_rate: bool,
 
     /// World generation settings – persisted to `data/minecraft/world_gen_settings.dat`.
     #[serde(skip_serializing, default)]
@@ -558,6 +561,7 @@ impl LevelData {
             time: 0,
             // fields now in data/minecraft/*.dat
             game_rules: GameRuleRegistry::default(),
+            has_redstone_tick_rate: false,
             world_gen_settings: WorldGenSettings::new(seed),
             day_time: 0,
             weather: data_files::WeatherData::default(),
@@ -602,6 +606,7 @@ impl LevelData {
     }
 
     /// Vanilla `GameRule.isEnabled`: rules whose features are off don't exist in this world.
+    /// They have no effect either, but keep their value.
     #[must_use]
     pub fn is_game_rule_enabled(&self, rule: &GameRule) -> bool {
         // TODO: extract `GameRule.requiredFeatures` instead of naming the one rule that has any.
@@ -609,6 +614,7 @@ impl LevelData {
             GameRule::MaxMinecartSpeed => {
                 self.is_feature_enabled(feature_flags::MINECART_IMPROVEMENTS)
             }
+            GameRule::RedstoneTickRate => self.has_redstone_tick_rate,
             _ => true,
         }
     }

@@ -136,9 +136,16 @@ pub fn register(dispatcher: &mut CommandDispatcher, registry: &PermissionRegistr
     let mut cmd = command("gamerule", DESCRIPTION).requires(PERMISSION);
     let rule_registry = GameRuleRegistry::default();
 
-    // Vanilla takes each rule by its name and by its namespaced id.
-    for rule in GameRule::all() {
-        for name in [rule.to_string(), format!("minecraft:{rule}")] {
+    // Vanilla takes each rule by its name and by its namespaced id. The name of an own rule
+    // already is the id.
+    let vanilla_rules = GameRule::all()
+        .iter()
+        .map(|rule| (rule, vec![rule.to_string(), format!("minecraft:{rule}")]));
+    let own_rules = GameRule::own()
+        .iter()
+        .map(|rule| (rule, vec![rule.to_string()]));
+    for (rule, names) in vanilla_rules.chain(own_rules) {
+        for name in names {
             let enabled_rule = rule.clone();
             // Vanilla only registers the rules this world's features enable.
             let rule_literal = literal(name)

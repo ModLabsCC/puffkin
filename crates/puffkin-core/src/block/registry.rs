@@ -738,6 +738,19 @@ impl BlockRegistry {
         }
     }
 
+    /// By block ID, which blocks follow `puffkin:redstone_tick_rate`.
+    #[must_use]
+    pub fn redstone_blocks(&self) -> Box<[bool]> {
+        self.block_indices
+            .iter()
+            .map(|&index| {
+                self.behaviours
+                    .get(usize::from(index))
+                    .is_some_and(|behaviour| behaviour.follows_redstone_tick_rate())
+            })
+            .collect()
+    }
+
     /// The type name (`DoorBlock`) of the behaviour that handles a block.
     #[must_use]
     pub fn behaviour_name(&self, block: BlockId) -> Option<&'static str> {

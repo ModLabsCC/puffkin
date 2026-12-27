@@ -27,6 +27,10 @@ use super::abstract_redstone_gate::{self, RedstoneGateBlock, RedstoneGateBlockPr
 pub struct ComparatorBlock;
 
 impl BlockBehaviour for ComparatorBlock {
+    fn follows_redstone_tick_rate(&self) -> bool {
+        true
+    }
+
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         RedstoneGateBlock::on_place(self, args.player, args.block)
     }

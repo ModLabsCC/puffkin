@@ -35,6 +35,10 @@ fn get_redstone_strength(hit_pos: &Vector3<f64>) -> u8 {
 pub struct TargetBlock;
 
 impl BlockBehaviour for TargetBlock {
+    fn follows_redstone_tick_rate(&self) -> bool {
+        true
+    }
+
     fn emits_redstone_power(&self, _args: EmitsRedstonePowerArgs<'_>) -> bool {
         true
     }

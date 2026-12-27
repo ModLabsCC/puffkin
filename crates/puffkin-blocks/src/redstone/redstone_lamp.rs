@@ -13,6 +13,10 @@ type RedstoneLampProperties = puffkin_data::block_properties::RedstoneOreLikePro
 pub struct RedstoneLamp;
 
 impl BlockBehaviour for RedstoneLamp {
+    fn follows_redstone_tick_rate(&self) -> bool {
+        true
+    }
+
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         let mut props = RedstoneLampProperties::default(args.block);
         props.lit = block_receives_redstone_power(args.world, args.position);

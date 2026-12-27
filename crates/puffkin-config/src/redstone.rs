@@ -8,6 +8,18 @@ pub struct RedstoneConfig {
     /// How redstone dust is worked out.
     #[toml(default = Self::default().mode)]
     pub mode: RedstoneMode,
+    /// Set by the start argument `--hide-redstone-tick-rate`, never by the file.
+    #[serde(skip)]
+    #[toml(skip)]
+    pub hide_tick_rate: bool,
+}
+
+impl RedstoneConfig {
+    /// Whether the game rule `puffkin:redstone_tick_rate` exists.
+    #[must_use]
+    pub fn has_tick_rate(&self) -> bool {
+        self.mode == RedstoneMode::Optimized && !self.hide_tick_rate
+    }
 }
 
 /// How redstone dust is worked out.

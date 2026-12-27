@@ -9,7 +9,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_world::chunk::ChunkHeightmapType;
 use puffkin_world::chunk::io::Dirtiable;
 use puffkin_world::world::BlockFlags;
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
 use crate::puffkin::plugin::common::Position as WitPosition;
@@ -85,8 +85,13 @@ use puffkin_core::world::explosion::ExplosionInteraction;
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
 
 pub(crate) fn from_wit_game_rule(rule: WitGameRule) -> GameRule {
-    // SAFETY: WIT GameRule and puffkin_data::game_rules::GameRule have identical variant order
-    unsafe { std::mem::transmute::<u8, GameRule>(rule as u8) }
+    // The WIT enum is sorted by name, but the server's follows the network IDs.
+    static BY_NAME: LazyLock<Vec<&GameRule>> = LazyLock::new(|| {
+        let mut rules: Vec<_> = GameRule::all().iter().collect();
+        rules.sort_by_key(ToString::to_string);
+        rules
+    });
+    BY_NAME[rule as usize].clone()
 }
 
 pub(crate) fn to_wit_game_rule_value(value: &GameRuleValue<i64, bool>) -> WitGameRuleValue {
@@ -3490,6 +3495,25 @@ pub(crate) fn from_wit_biome(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wit_game_rules_keep_their_meaning() {
+        for (wit, internal) in [
+            (WitGameRule::AdvanceTime, GameRule::AdvanceTime),
+            (
+                WitGameRule::CommandBlockOutput,
+                GameRule::CommandBlockOutput,
+            ),
+            (WitGameRule::SpawnMobs, GameRule::SpawnMobs),
+            (WitGameRule::SpawnerBlocksWork, GameRule::SpawnerBlocksWork),
+            (
+                WitGameRule::WaterSourceConversion,
+                GameRule::WaterSourceConversion,
+            ),
+        ] {
+            assert_eq!(from_wit_game_rule(wit), internal);
+        }
+    }
 
     #[test]
     fn wit_particle_ids_match_internal_particle_ids() {

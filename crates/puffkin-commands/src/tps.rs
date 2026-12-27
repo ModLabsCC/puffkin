@@ -6,6 +6,7 @@ use puffkin_core::command::argument_builder::{ArgumentBuilder, command};
 use puffkin_core::command::context::command_context::CommandContext;
 use puffkin_core::command::node::dispatcher::CommandDispatcher;
 use puffkin_core::command::node::{CommandExecutor, CommandExecutorResult};
+use puffkin_core::world::redstone::extra_steps::NORMAL_RATE;
 
 const DESCRIPTION: &str = "Displays the server TPS and MSPT.";
 const PERMISSION: &str = "puffkin:command.tps";
@@ -28,12 +29,23 @@ impl CommandExecutor for TpsExecutor {
         let mspt = server.get_mspt();
         let max_tps = f64::from(server.tick_rate_manager.tickrate());
         let tps = server.profiler.tps(&server.tick_rate_manager);
-        let tps_color = tps_color(tps, max_tps);
+        let color = tps_color(tps, max_tps);
 
-        let message = TextComponent::text("TPS: ")
-            .add_child(TextComponent::text(format!("{tps:.1}")).color_named(tps_color))
+        let mut message = TextComponent::text("TPS: ")
+            .add_child(TextComponent::text(format!("{tps:.1}")).color_named(color))
             .add_child(TextComponent::text(" MSPT: "))
-            .add_child(TextComponent::text(format!("{mspt:.2}ms")).color_named(tps_color));
+            .add_child(TextComponent::text(format!("{mspt:.2}ms")).color_named(color));
+
+        let world = context.source.world();
+        let redstone_rate = world.redstone_tick_rate();
+        if redstone_rate > NORMAL_RATE {
+            let reached = world.reached_redstone_tick_rate();
+            let color = tps_color(reached, redstone_rate as f64);
+            message = message
+                .add_child(TextComponent::text(" Redstone: "))
+                .add_child(TextComponent::text(format!("{reached:.1}")).color_named(color))
+                .add_child(TextComponent::text(format!(" of {redstone_rate}")));
+        }
 
         context.source.send_message(message);
 

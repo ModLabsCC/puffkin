@@ -99,12 +99,12 @@ Both improve every mode and must not change any result. Light changes of one tic
 
 ### A clock for redstone
 
-Scheduled ticks count from `tick_clock` in [level.rs](../../../crates/puffkin-world/src/level.rs). Optimized mode adds a second clock and a second queue in each chunk for redstone. A repeater then waits 2 redstone ticks, however long these are. Changing the rate needs no conversion of waiting ticks, and sand, leaves or bamboo keep the normal clock.
+Scheduled ticks count from `tick_clock` in [level.rs](../../../crates/puffkin-world/src/level.rs). Optimized mode adds `redstone_clock` and a second queue in each chunk for redstone. A repeater then waits 2 redstone ticks, however long these are. Changing the rate needs no conversion of waiting ticks, and sand, leaves or bamboo keep the normal clock.
 
 One world tick:
 
 1. The normal tick runs as today and counts as one redstone tick. Due ticks of both queues are merged in vanilla's order. At rate 20 the dust is therefore the only difference to vanilla mode.
-2. At higher rates, extra steps follow at the end. Each one advances the redstone clock, runs the due redstone ticks, then the block events, then moving pistons and hoppers.
+2. At higher rates, extra steps follow once every world had its normal tick, in [extra_steps.rs](../../../crates/puffkin-core/src/world/redstone/extra_steps.rs). Each one advances the redstone clock and runs the due redstone ticks. Step 5 adds the block events, moving pistons and hoppers.
 
 A counter gives the total number of steps in a tick, and the normal tick is the first of them. Each tick adds the rate to it and takes out 20 for every step. At 20 there is never an extra step, at 30 there is one in every second tick, and at 40 one in every tick. `/tick rate`, `/tick freeze` and `/tick step` keep working, because the counter follows the game tick.
 
@@ -131,19 +131,34 @@ These have to use the redstone clock, or they go wrong at higher rates:
 - The client animates a moving piston for two of its own ticks. If the server finishes earlier, it should send only the finished blocks and no animation. How that looks, and what happens to a player standing in front of the piston, needs a real client. The movement of players is client authoritative, so this is the riskiest part.
 - Entities move 20 times a second. A fast piston can push the same entity several times in between.
 - Droppers and dispensers can create many more items per second. There has to be a limit for entities.
-- Sounds play at most once per block and game tick.
 - With `fast_pistons_and_hoppers` off, contraptions that mix logic and pistons get out of step. The documentation has to say so. Switching it moves the waiting ticks of these blocks to the other queue.
 
 ### When the server cannot keep up
 
-The world tick is one thread, so twice the rate costs about twice as much. Extra steps only run while there is time left in the tick. Steps that do not fit are dropped, not saved for later. The first step always runs. Admins need to see the rate that was really reached.
+The world tick is one thread, so twice the rate costs about twice as much. Extra steps only run until 80% of the tick is over, counted from the start of the server's tick. Steps that do not fit are dropped, not saved for later. The first step always runs. `/tick sprint` has no limit, because it has no time to keep.
+
+While the rate is above 20, `/tps` also shows the rate that was reached on average in the last 100 ticks. The same sound plays at most once per block in the extra steps of a tick.
+
+Median length of a tick in the two scenes, each with 256 clocks. A tick may take 50 ms:
+
+| Rate | `dust` | `repeaters` |
+| --- | --- | --- |
+| 20 | 7.0 ms | 5.0 ms |
+| 40 | 7.7 ms | 6.1 ms |
+| 100 | 12.5 ms | 8.6 ms |
+| 200 | 17.7 ms | 10.0 ms |
+| 1000 | 39.2 ms, about 530 reached | 26.6 ms |
+
+The game kept 20 ticks per second. Light costs about the same at 1000 as at 100, because it only runs once per tick.
 
 ### Game rules that vanilla does not have
 
-- `assets/game_rules.json` comes from Mojang's jar and is checked against it. Puffkin's own rules need their own list in [game_rules.rs](../../../tools/puffkin-codegen/src/game_rules.rs).
-- `GameRule::all()` is in the order of vanilla's network IDs. Own rules must not get an ID, and must not be in `send_game_rule_values` or `SSetGameRule`.
-- `/gamerule`, the saved data and the management API put `minecraft:` in front of every rule today.
-- Whether a rule is hidden belongs in one place. `is_game_rule_enabled` already does this for feature flags.
+`puffkin:redstone_tick_rate` is the first one. It takes 20 to 1000, and `/gamerule` only knows it by its full ID.
+
+- `assets/game_rules.json` comes from Mojang's jar and is checked against it. Puffkin's own rules have their own list in [game_rules.rs](../../../tools/puffkin-codegen/src/game_rules.rs).
+- `GameRule::all()` is in the order of vanilla's network IDs and has only vanilla's rules. The others are in `GameRule::own()`. Clients and plugins don't get them, but the management API does.
+- They are saved in `data/puffkin/game_rules.dat`, so vanilla's file stays as vanilla writes it. A world that never changed one has no such file.
+- `is_game_rule_enabled` says whether a rule exists. The rate needs optimized mode, and the start argument `--hide-redstone-tick-rate` removes it. A hidden rule has no effect, but its value stays in the save.
 
 ### Saved worlds and plugins
 
@@ -153,7 +168,7 @@ The world tick is one thread, so twice the rate costs about twice as much. Extra
 ## Puffcube
 
 - The agent writes `mode = "optimized"` for every server once its node has the agent of 2026-12-26 or newer. Puffkin ignores that setting until it knows it. **Merging the mode into Puffkin's `main` then switches these nodes over**, because Puffcube takes every passing build. Run its end-to-end test with the build of the pull request first.
-- The start argument has to come after the Puffkin build that knows it. Until then every server would show a warning about it in its console.
+- The start argument `--hide-redstone-tick-rate` has to come after the Puffkin build that knows it. Until then every server would show a warning about it in its console.
 - Plans are not built yet. Until they are, every server gets the argument.
 - With Plus, the panel needs a field for the rate. Its list of game rules only knows yes and no.
 
@@ -174,5 +189,5 @@ Compiled circuits like in MCHPRS are left out on purpose. They only work for clo
 
 ## Open questions
 
-- What is the highest rate, and does Plus get a lower limit than a server of your own?
+- The highest rate is 1000 for now. Does Plus get a lower limit than a server of your own?
 - Can the owner of a Puffcube server switch back to vanilla mode? The agent rewrites the settings at every start, so this needs a switch in the panel.

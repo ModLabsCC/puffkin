@@ -27,6 +27,8 @@ pub struct RunOptions {
     pub view_distance: NonZero<u8>,
     /// Added to the server's `puffkin.toml`.
     pub config: String,
+    /// Console commands to run before the bots join.
+    pub commands: Vec<String>,
     /// Extra word for `/profiler start <seconds>`.
     pub mode: &'static str,
 }
@@ -78,8 +80,12 @@ async fn measure(
 ) -> Result<RunResult, String> {
     let mut server =
         Server::start(binary, folder, options.view_distance.get(), &options.config).await?;
-    for rule in RULES {
-        server.command(rule).await?;
+    for command in RULES
+        .iter()
+        .copied()
+        .chain(options.commands.iter().map(String::as_str))
+    {
+        server.command(command).await?;
     }
     let mut bots = Vec::with_capacity(options.bots);
     for index in 0..options.bots {

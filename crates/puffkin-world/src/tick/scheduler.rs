@@ -18,6 +18,10 @@
 //!   way uses `ExtremelyHigh`, for example.
 //! - `sub_tick_order`: the order ticks were scheduled in, one counter per level. It ties
 //!   ticks that have the same trigger tick and priority: first scheduled, first run.
+//! - Redstone clock: a second `now`, counted by `Level::redstone_clock`. In optimized
+//!   redstone mode, the ticks of some blocks count on it, see `Level::set_redstone_blocks`. It
+//!   grows with the level tick, and by one more for every extra redstone step
+//!   (`World::run_extra_redstone_steps` in puffkin-core).
 //! - Overdue tick: `trigger_tick < now`. This happens when the chunk stopped ticking for
 //!   a while. The tick runs as soon as the chunk ticks again.
 //! - Ticking chunk: vanilla `tickCheck`. The chunk is in block ticking range (an entity
@@ -28,14 +32,14 @@
 //! # Main parts
 //! - [`ChunkTickScheduler`]: the ticks of one chunk. Every chunk has two, one for blocks
 //!   and one for fluids. Inside one mutex it holds:
-//!   - `queue`: a min-heap of [`OrderedTick`]s, so the next due tick is always on top.
-//!     Sorted by `(trigger_tick, priority, sub_tick_order)`.
+//!   - `game` and `redstone`: the ticks of each clock, in a min-heap of [`OrderedTick`]s, so
+//!     the next due tick is always on top. Sorted by `(trigger_tick, priority,
+//!     sub_tick_order)`. Next to it `now`, the last tick of that clock this chunk has seen,
+//!     used to turn `trigger_tick` back into a delay when saving.
 //!   - `queued_ticks`: a set of `(position, type)`. Scheduling the same block twice
 //!     keeps only the first tick, like vanilla.
 //!   - `pending`: ticks loaded from disk. They don't have a `trigger_tick` yet and wait
 //!     here until the chunk comes into block ticking range.
-//!   - `now`: the last tick this chunk has seen, used to turn `trigger_tick` back into a
-//!     delay when saving.
 //! - `Level::scheduled_chunks`: the chunks that may have ticks. Each tick only visits
 //!   these, not every loaded chunk.
 //! - `TickData`: reused buffers holding the ticks due in the current tick.
@@ -54,20 +58,23 @@
 //! - [`ChunkTickScheduler::to_vec`]: the ticks to write to disk.
 //! - `Level::get_tick_data`: collects the due block ticks of the level, in vanilla order.
 //! - `Level::collect_fluid_ticks`: the same for fluid ticks, once the block ticks ran.
+//! - `Level::collect_redstone_ticks`: the block ticks of an extra redstone step.
 //! - `World::tick_chunks` (puffkin-core): runs them.
 //!
 //! # One game tick, step by step (`Level::get_tick_data`)
-//! 1. `now` goes up by one.
+//! 1. `now` goes up by one, for both clocks.
 //! 2. Every chunk in `scheduled_chunks` is visited, sorted by position so the result is
 //!    the same every run:
-//!    - Chunk is ticking: `due_head` first moves `pending` ticks into the heap. They
+//!    - Chunk is ticking: `due_head` first moves `pending` ticks into the heaps. They
 //!      get negative `sub_tick_order`s, so they run before ticks scheduled later. Then
 //!      it reports the first due tick without removing it.
 //!    - Chunk is in range, but its entities aren't live yet: `start_ticking` unpacks
 //!      `pending`, so the wait counts as delay, like vanilla `startTickingChunk`.
 //!    - Chunk is out of range: `advance_clock` only. Its ticks wait and become overdue.
 //! 3. `ChunkTickMerge` combines the ticks of all chunks like vanilla `drainContainers`.
-//!    Each chunk keeps its own order, and the chunks take turns by
+//!    Each chunk keeps its own order: of both heaps, the tick that is overdue for longer goes
+//!    first. As long as the clocks run at the same speed, that is the order of one heap. The
+//!    chunks take turns by
 //!    `(priority, sub_tick_order)` of their next tick. After 65,536 ticks the rest stay queued.
 //! 4. `World::tick_chunks` runs the block ticks one at a time (never in parallel; that
 //!    would break redstone timing). Then `Level::collect_fluid_ticks` does steps 2 and 3
@@ -113,38 +120,126 @@ use rustc_hash::FxHashSet;
 
 use crate::tick::{MAX_SCHEDULED_TICKS_PER_TICK, OrderedTick, ScheduledTick, TickPriority};
 
+/// What the delay of a tick counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TickClock {
+    Game,
+    Redstone,
+}
+
+/// The clocks that go on in a step, with the tick they are at.
+#[derive(Clone, Copy)]
+pub struct Clocks {
+    pub game: Option<i64>,
+    pub redstone: Option<i64>,
+}
+
+impl Clocks {
+    #[must_use]
+    pub const fn game(now: i64) -> Self {
+        Self {
+            game: Some(now),
+            redstone: None,
+        }
+    }
+}
+
 /// Scheduled ticks of one chunk, like vanilla `LevelChunkTicks`. See the module docs for the
 /// whole flow. Buffers keep their capacity when they drain.
 pub struct ChunkTickScheduler<T> {
     inner: Mutex<ChunkTickSchedulerInner<T>>,
 }
 
-struct ChunkTickSchedulerInner<T> {
-    queue: BinaryHeap<Reverse<OrderedTick<T>>>,
-    queued_ticks: FxHashSet<(BlockPos, T)>,
-    /// Loaded ticks waiting for the level tick, vanilla `LevelChunkTicks.pendingTicks`.
-    pending: Vec<ScheduledTick<T>>,
-    /// Level tick of the last schedule or step, used to save delays. Under the same lock
-    /// as the queue, so a save sees both from the same moment.
+/// The ticks that count on one clock.
+struct ClockQueue<T> {
+    ticks: BinaryHeap<Reverse<OrderedTick<T>>>,
+    /// Tick of the last schedule or step, used to save delays. Under the same lock as the
+    /// ticks, so a save sees both from the same moment.
     now: i64,
 }
 
+impl<T> Default for ClockQueue<T> {
+    fn default() -> Self {
+        Self {
+            ticks: BinaryHeap::new(),
+            now: 0,
+        }
+    }
+}
+
+impl<T> ClockQueue<T> {
+    fn push(&mut self, tick: &ScheduledTick<T>, now: i64, sub_tick_order: i64)
+    where
+        T: Copy,
+    {
+        self.ticks.push(Reverse(OrderedTick {
+            trigger_tick: now + i64::from(tick.delay),
+            priority: tick.priority,
+            sub_tick_order,
+            position: tick.position,
+            value: tick.value,
+        }));
+    }
+
+    /// Vanilla `DRAIN_ORDER` of the next tick if it is due. The first number says since when it
+    /// is overdue, below 0.
+    fn due(&self, now: Option<i64>) -> Option<(i64, TickPriority, i64)> {
+        let Reverse(head) = self.ticks.peek()?;
+        let overdue = head.trigger_tick - now?;
+        (overdue <= 0).then_some((overdue, head.priority, head.sub_tick_order))
+    }
+}
+
+struct ChunkTickSchedulerInner<T> {
+    game: ClockQueue<T>,
+    redstone: ClockQueue<T>,
+    queued_ticks: FxHashSet<(BlockPos, T)>,
+    /// Loaded ticks waiting for the level tick, vanilla `LevelChunkTicks.pendingTicks`.
+    pending: Vec<ScheduledTick<T>>,
+}
+
 impl<T: Copy> ChunkTickSchedulerInner<T> {
-    /// Vanilla `LevelChunkTicks.unpack`: loaded ticks run before new ones.
-    fn unpack(&mut self, now: i64) {
-        if self.pending.is_empty() {
+    const fn queue(&mut self, clock: TickClock) -> &mut ClockQueue<T> {
+        match clock {
+            TickClock::Game => &mut self.game,
+            TickClock::Redstone => &mut self.redstone,
+        }
+    }
+
+    const fn advance(&mut self, clocks: Clocks) {
+        if let Some(now) = clocks.game {
+            self.game.now = now;
+        }
+        if let Some(now) = clocks.redstone {
+            self.redstone.now = now;
+        }
+    }
+
+    /// Vanilla `LevelChunkTicks.unpack`: loaded ticks run before new ones. Their delay counts
+    /// from the tick before this one.
+    fn unpack(&mut self, clocks: Clocks, clock_of: impl Fn(T) -> TickClock) {
+        // Only a level tick starts them, not an extra redstone step.
+        if self.pending.is_empty() || clocks.game.is_none() {
             return;
         }
         let first = -(self.pending.len() as i64);
-        for (sub_tick_order, tick) in (first..).zip(self.pending.drain(..)) {
-            self.queue.push(Reverse(OrderedTick {
-                trigger_tick: now + i64::from(tick.delay),
-                priority: tick.priority,
-                sub_tick_order,
-                position: tick.position,
-                value: tick.value,
-            }));
+        for (sub_tick_order, tick) in (first..).zip(std::mem::take(&mut self.pending)) {
+            let queue = self.queue(clock_of(tick.value));
+            let now = queue.now - 1;
+            queue.push(&tick, now, sub_tick_order);
         }
+    }
+
+    /// The clock whose next tick runs first, and the order of this tick among other chunks.
+    fn next_due(&self, clocks: Clocks) -> Option<(TickClock, (TickPriority, i64))> {
+        let game = self.game.due(clocks.game);
+        let redstone = self.redstone.due(clocks.redstone);
+        let (clock, (_, priority, order)) = match (game, redstone) {
+            (Some(game), Some(redstone)) if redstone < game => (TickClock::Redstone, redstone),
+            (Some(game), _) => (TickClock::Game, game),
+            (None, redstone) => (TickClock::Redstone, redstone?),
+        };
+        Some((clock, (priority, order)))
     }
 }
 
@@ -155,32 +250,32 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub(crate) fn due_head(&self, now: i64) -> Option<(TickPriority, i64)> {
+    /// `clock_of` says which clock a loaded tick belongs to.
+    pub(crate) fn due_head(
+        &self,
+        clocks: Clocks,
+        clock_of: impl Fn(&'a T) -> TickClock,
+    ) -> Option<(TickPriority, i64)> {
         let mut inner = self.lock();
-        inner.now = now;
-        inner.unpack(now - 1);
-        let Reverse(head) = inner.queue.peek()?;
-        (head.trigger_tick <= now).then_some((head.priority, head.sub_tick_order))
+        inner.advance(clocks);
+        inner.unpack(clocks, clock_of);
+        inner.next_due(clocks).map(|(_, key)| key)
     }
 
     /// Vanilla `drainFromCurrentContainer` leaves unselected ticks scheduled for deduplication.
     pub(crate) fn drain_due(
         &self,
-        now: i64,
+        clocks: Clocks,
         next_best: Option<(TickPriority, i64)>,
         out: &mut Vec<OrderedTick<&'a T>>,
     ) -> Option<(TickPriority, i64)> {
         let mut inner = self.lock();
         while out.len() < MAX_SCHEDULED_TICKS_PER_TICK {
-            let Reverse(head) = inner.queue.peek()?;
-            if head.trigger_tick > now {
-                break;
-            }
-            let key = (head.priority, head.sub_tick_order);
+            let (clock, key) = inner.next_due(clocks)?;
             if next_best.is_some_and(|best| key > best) {
                 return Some(key);
             }
-            let Reverse(tick) = inner.queue.pop()?;
+            let Reverse(tick) = inner.queue(clock).ticks.pop()?;
             inner.queued_ticks.remove(&(tick.position, tick.value));
             out.push(tick);
         }
@@ -189,32 +284,39 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
 
     /// Vanilla `startTickingChunk` for a chunk that may not run its ticks yet: saved ticks
     /// start counting down, nothing runs. Returns whether ticks are left.
-    pub fn start_ticking(&self, now: i64) -> bool {
+    pub fn start_ticking(&self, clocks: Clocks, clock_of: impl Fn(&'a T) -> TickClock) -> bool {
         let mut inner = self.lock();
-        inner.now = now;
-        inner.unpack(now - 1);
+        inner.advance(clocks);
+        inner.unpack(clocks, clock_of);
         !inner.queued_ticks.is_empty()
     }
 
-    /// Advances the save clock of a chunk that doesn't tick, without running anything.
+    /// Advances the save clocks of a chunk that doesn't tick, without running anything.
     /// Returns whether ticks are left.
-    pub fn advance_clock(&self, now: i64) -> bool {
+    pub fn advance_clock(&self, clocks: Clocks) -> bool {
         let mut inner = self.lock();
-        inner.now = now;
+        inner.advance(clocks);
         !inner.queued_ticks.is_empty()
     }
 
     pub fn schedule_tick(&self, tick: &ScheduledTick<&'a T>, now: i64, sub_tick_order: i64) {
+        self.schedule_on(TickClock::Game, tick, now, sub_tick_order);
+    }
+
+    /// `now` is the tick that `clock` is at.
+    pub fn schedule_on(
+        &self,
+        clock: TickClock,
+        tick: &ScheduledTick<&'a T>,
+        now: i64,
+        sub_tick_order: i64,
+    ) {
         let mut inner = self.lock();
-        inner.now = inner.now.max(now);
-        if inner.queued_ticks.insert((tick.position, tick.value)) {
-            inner.queue.push(Reverse(OrderedTick {
-                trigger_tick: now + i64::from(tick.delay),
-                priority: tick.priority,
-                sub_tick_order,
-                position: tick.position,
-                value: tick.value,
-            }));
+        let is_new = inner.queued_ticks.insert((tick.position, tick.value));
+        let queue = inner.queue(clock);
+        queue.now = queue.now.max(now);
+        if is_new {
+            queue.push(tick, now, sub_tick_order);
         }
     }
 
@@ -233,9 +335,10 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
         };
 
         let mut inner = self.lock();
-        inner
-            .queue
-            .retain(|Reverse(tick)| !contains(&tick.position));
+        for clock in [TickClock::Game, TickClock::Redstone] {
+            let ticks = &mut inner.queue(clock).ticks;
+            ticks.retain(|Reverse(tick)| !contains(&tick.position));
+        }
         inner.pending.retain(|tick| !contains(&tick.position));
         inner
             .queued_ticks
@@ -255,12 +358,14 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
     #[must_use]
     pub fn to_vec(&self) -> Vec<ScheduledTick<&'a T>> {
         let inner = self.lock();
-        let now = inner.now;
-        let mut ticks: Vec<_> = inner.queue.iter().map(|Reverse(tick)| tick).collect();
-        ticks.sort_unstable_by_key(|tick| tick.sub_tick_order);
+        let mut ticks: Vec<_> = [&inner.game, &inner.redstone]
+            .into_iter()
+            .flat_map(|queue| queue.ticks.iter().map(|Reverse(tick)| (tick, queue.now)))
+            .collect();
+        ticks.sort_unstable_by_key(|(tick, _)| tick.sub_tick_order);
 
         let mut res = inner.pending.clone();
-        res.extend(ticks.into_iter().map(|tick| ScheduledTick {
+        res.extend(ticks.into_iter().map(|(tick, now)| ScheduledTick {
             // Like vanilla `SavedTick`: negative when overdue, so the trigger order survives.
             delay: (tick.trigger_tick - now).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
             priority: tick.priority,
@@ -293,10 +398,10 @@ impl<T> Default for ChunkTickScheduler<T> {
     fn default() -> Self {
         Self {
             inner: Mutex::new(ChunkTickSchedulerInner {
-                queue: BinaryHeap::new(),
+                game: ClockQueue::default(),
+                redstone: ClockQueue::default(),
                 queued_ticks: FxHashSet::default(),
                 pending: Vec::new(),
-                now: 0,
             }),
         }
     }
@@ -324,8 +429,9 @@ mod tests {
 
     fn step(scheduler: &ChunkTickScheduler<&'static u8>, now: i64) -> Vec<i32> {
         let mut out = Vec::new();
-        scheduler.due_head(now);
-        scheduler.drain_due(now, None, &mut out);
+        let clocks = Clocks::game(now);
+        scheduler.due_head(clocks, |_| TickClock::Game);
+        scheduler.drain_due(clocks, None, &mut out);
         out.iter().map(|t| t.position.0.x).collect()
     }
 
@@ -360,7 +466,7 @@ mod tests {
         scheduler.schedule_tick(&tick(1, 1, &A), 0, 0);
         scheduler.schedule_tick(&tick(2, 3, &A), 0, 1);
         scheduler.schedule_tick(&tick(3, 200, &A), 0, 2);
-        scheduler.advance_clock(50);
+        scheduler.advance_clock(Clocks::game(50));
         assert_eq!(step(&scheduler, 51), vec![1, 2]);
         assert_eq!(scheduler.to_vec()[0].delay, 149);
     }
@@ -385,7 +491,7 @@ mod tests {
         let saved = ChunkTickScheduler::default();
         saved.schedule_tick(&tick(1, 2, &A), 0, 0);
         let loaded: ChunkTickScheduler<_> = saved.to_vec().into_iter().collect();
-        assert!(loaded.advance_clock(10));
+        assert!(loaded.advance_clock(Clocks::game(10)));
         assert_eq!(loaded.to_vec()[0].delay, 2);
         assert!(step(&loaded, 11).is_empty());
         assert_eq!(step(&loaded, 12), vec![1]);
@@ -399,7 +505,7 @@ mod tests {
         let mut urgent = tick(2, 2, &A);
         urgent.priority = TickPriority::ExtremelyHigh;
         scheduler.schedule_tick(&urgent, 0, 1);
-        scheduler.advance_clock(1);
+        scheduler.advance_clock(Clocks::game(1));
         assert_eq!(step(&scheduler, 2), vec![1, 2]);
     }
 
@@ -418,6 +524,75 @@ mod tests {
             .map(|t| (t.position.0.x, t.delay))
             .collect();
         assert_eq!(order, vec![(1, 4), (2, 1)]);
+    }
+
+    /// Steps with `B` on the redstone clock.
+    fn step_both(
+        scheduler: &ChunkTickScheduler<&'static u8>,
+        game: Option<i64>,
+        redstone: i64,
+    ) -> Vec<i32> {
+        let clocks = Clocks {
+            game,
+            redstone: Some(redstone),
+        };
+        let clock_of = |value: &u8| {
+            if *value == B {
+                TickClock::Redstone
+            } else {
+                TickClock::Game
+            }
+        };
+        let mut out = Vec::new();
+        scheduler.due_head(clocks, clock_of);
+        scheduler.drain_due(clocks, None, &mut out);
+        out.iter().map(|t| t.position.0.x).collect()
+    }
+
+    #[test]
+    fn clocks_at_the_same_speed_keep_one_order() {
+        let scheduler = ChunkTickScheduler::default();
+        // The redstone clock is 100 ahead from extra steps in the past.
+        scheduler.schedule_tick(&tick(1, 2, &A), 0, 0);
+        scheduler.schedule_on(TickClock::Redstone, &tick(2, 2, &B), 100, 1);
+        scheduler.schedule_tick(&tick(3, 2, &A), 0, 2);
+        scheduler.schedule_on(TickClock::Redstone, &tick(4, 1, &B), 100, 3);
+        // An overdue tick runs first, whatever its clock.
+        scheduler.advance_clock(Clocks {
+            game: Some(1),
+            redstone: Some(101),
+        });
+        assert_eq!(step_both(&scheduler, Some(2), 102), vec![4, 1, 2, 3]);
+    }
+
+    #[test]
+    fn an_extra_step_only_runs_redstone() {
+        let scheduler = ChunkTickScheduler::default();
+        scheduler.schedule_tick(&tick(1, 1, &A), 0, 0);
+        scheduler.schedule_on(TickClock::Redstone, &tick(2, 2, &B), 0, 1);
+        assert!(step_both(&scheduler, None, 1).is_empty());
+        assert_eq!(step_both(&scheduler, None, 2), vec![2]);
+        assert_eq!(step_both(&scheduler, Some(1), 3), vec![1]);
+    }
+
+    #[test]
+    fn loaded_ticks_go_back_to_their_clock() {
+        let saved = ChunkTickScheduler::default();
+        saved.schedule_tick(&tick(1, 4, &A), 0, 0);
+        saved.schedule_on(TickClock::Redstone, &tick(2, 4, &B), 50, 1);
+        saved.advance_clock(Clocks {
+            game: Some(1),
+            redstone: Some(52),
+        });
+        let delays: Vec<_> = saved.to_vec().iter().map(|t| t.delay).collect();
+        assert_eq!(delays, [3, 2]);
+        let loaded: ChunkTickScheduler<_> = saved.to_vec().into_iter().collect();
+        // The extra step doesn't start them, the level tick does.
+        assert!(step_both(&loaded, None, 7).is_empty());
+        assert!(step_both(&loaded, Some(1), 8).is_empty());
+        assert_eq!(step_both(&loaded, None, 9), vec![2]);
+        assert!(step_both(&loaded, Some(2), 10).is_empty());
+        assert_eq!(step_both(&loaded, Some(3), 11), vec![1]);
     }
 
     #[test]

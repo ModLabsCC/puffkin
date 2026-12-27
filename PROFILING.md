@@ -52,6 +52,8 @@ The summary goes to stdout. `target/puffkin-perf/` gets `results.json`, the thre
 mode = "optimized"
 ```
 
+`--command` runs a console command before the bots join, for example `--command "gamerule puffkin:redstone_tick_rate 40"`.
+
 To find out whether a change helped, build both versions with the same profile and compare them:
 
 ```sh

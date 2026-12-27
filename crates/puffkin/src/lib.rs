@@ -57,6 +57,9 @@ pub struct DedicatedServerOptions {
     pub init_settings: bool,
     #[arg(long = "force-upgrade", alias = "forceUpgrade")]
     pub force_upgrade: bool,
+    /// Removes the game rule `puffkin:redstone_tick_rate`, so redstone runs at its normal speed.
+    #[arg(long = "hide-redstone-tick-rate")]
+    pub hide_redstone_tick_rate: bool,
 }
 
 fn parse_dedicated_args(
@@ -76,7 +79,11 @@ fn parse_dedicated_args(
                     known.extend(args.next_if(|value| !value.starts_with('-')));
                 }
             }
-            "--init-settings" | "--initSettings" | "--force-upgrade" | "--forceUpgrade" => {
+            "--init-settings"
+            | "--initSettings"
+            | "--force-upgrade"
+            | "--forceUpgrade"
+            | "--hide-redstone-tick-rate" => {
                 known.push(arg);
             }
             _ => warn_unknown(&arg),
@@ -123,6 +130,7 @@ mod tests {
             "anvil",
             "--unknown-option",
             "--initSettings",
+            "--hide-redstone-tick-rate",
         ];
         let mut reported = Vec::new();
         let command = parse_startup_command(args.into_iter().map(str::to_owned), |arg| {
@@ -133,6 +141,7 @@ mod tests {
             Ok(StartupCommand::DedicatedServer(options))
                 if options.convert_world.as_deref() == Some("anvil")
                     && options.init_settings
+                    && options.hide_redstone_tick_rate
         ));
         assert_eq!(reported, ["nogui", "--unknown-option"]);
     }

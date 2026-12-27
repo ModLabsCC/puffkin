@@ -17,7 +17,7 @@ use crate::{
     generation::{get_flat_world_gen, get_world_gen_with_settings},
     tick::{
         ChunkTickMerge, OrderedTick, ScheduledTick, TickPriority, order,
-        scheduler::ChunkTickScheduler,
+        scheduler::{ChunkTickScheduler, Clocks, TickClock},
     },
     world::WorldPortalExt,
 };
@@ -97,6 +97,10 @@ pub struct Level {
     schedule_tick_counts: AtomicU64,
     /// Level tick the scheduled ticks count from; advanced by `get_tick_data`.
     tick_clock: AtomicI64,
+    /// The same for the ticks of `redstone_blocks`. Extra redstone steps advance it as well.
+    redstone_clock: AtomicI64,
+    /// By block ID, which blocks follow the redstone clock. Not set in vanilla mode.
+    redstone_blocks: OnceLock<Box<[bool]>>,
 
     // Chunks that are paired with chunk watchers. When a chunk is no longer watched, it is removed
     // from the loaded chunks map and sent to the underlying ChunkIO
@@ -423,6 +427,8 @@ impl Level {
             entity_saver,
             schedule_tick_counts: AtomicU64::new(0),
             tick_clock: AtomicI64::new(0),
+            redstone_clock: AtomicI64::new(0),
+            redstone_blocks: OnceLock::new(),
             loaded_chunks: Arc::default(),
             io_lock: Arc::default(),
             loaded_chunk_changes: Arc::new(SegQueue::new()),
@@ -756,11 +762,32 @@ impl Level {
         });
     }
 
+    /// Puts the scheduled ticks of some blocks on the redstone clock, by block ID. Call it
+    /// before the first tick.
+    pub fn set_redstone_blocks(&self, blocks: Box<[bool]>) {
+        let _ = self.redstone_blocks.set(blocks);
+    }
+
+    fn clock_of(&self, block: &Block) -> TickClock {
+        match self.redstone_blocks.get() {
+            Some(blocks) if blocks[usize::from(block.id.as_u16())] => TickClock::Redstone,
+            _ => TickClock::Game,
+        }
+    }
+
+    /// The tick of the redstone clock. Differences between two times are in redstone ticks.
+    pub fn redstone_time(&self) -> i64 {
+        self.redstone_clock.load(Ordering::Relaxed)
+    }
+
     /// Advances the level tick and fills `ticks` (cleared first) with the due block ticks. The
     /// fluid ticks come from `collect_fluid_ticks` once the block ticks ran.
     pub fn get_tick_data(&self, ticks: &mut TickData, active_chunks: &FxHashSet<Vector2<i32>>) {
         ticks.clear();
-        self.tick_clock.fetch_add(1, Ordering::Relaxed);
+        let clocks = Clocks {
+            game: Some(self.tick_clock.fetch_add(1, Ordering::Relaxed) + 1),
+            redstone: Some(self.redstone_clock.fetch_add(1, Ordering::Relaxed) + 1),
+        };
         self.apply_entity_tick_updates(ticks);
 
         // Fluid ticks follow in `collect_fluid_ticks`.
@@ -769,14 +796,40 @@ impl Level {
             active_chunks,
             &mut ticks.chunks_waiting_for_entities,
             &ticks.scheduled_chunks,
+            clocks,
             // Vanilla packs both queues with the level time. The chunk can save while the
             // block ticks run, so the fluid clock must be current before fluid collection.
             |chunk, start_tick| {
-                if let Some(now) = start_tick {
-                    chunk.fluid_ticks.advance_clock(now);
+                if let Some(clocks) = start_tick {
+                    chunk.fluid_ticks.advance_clock(clocks);
                 }
                 &chunk.block_ticks
             },
+            |block| self.clock_of(block),
+            &mut ticks.block_ticks,
+            &mut ticks.merge,
+        );
+    }
+
+    /// Advances only the redstone clock and fills `ticks.block_ticks` with the ticks that are
+    /// due on it.
+    pub fn collect_redstone_ticks(
+        &self,
+        ticks: &mut TickData,
+        active_chunks: &FxHashSet<Vector2<i32>>,
+    ) {
+        ticks.block_ticks.clear();
+        self.snapshot_scheduled_chunks(ticks);
+        self.collect_due(
+            active_chunks,
+            &mut ticks.chunks_waiting_for_entities,
+            &ticks.scheduled_chunks,
+            Clocks {
+                game: None,
+                redstone: Some(self.redstone_clock.fetch_add(1, Ordering::Relaxed) + 1),
+            },
+            |chunk, _| &chunk.block_ticks,
+            |block| self.clock_of(block),
             &mut ticks.block_ticks,
             &mut ticks.merge,
         );
@@ -880,7 +933,9 @@ impl Level {
             active_chunks,
             &mut ticks.chunks_waiting_for_entities,
             &ticks.scheduled_chunks,
+            Clocks::game(self.tick_clock.load(Ordering::Relaxed)),
             |chunk, _| &chunk.fluid_ticks,
+            |_| TickClock::Game,
             &mut ticks.fluid_ticks,
             &mut ticks.merge,
         );
@@ -921,38 +976,40 @@ impl Level {
     /// Vanilla `LevelTicks.tick` for one queue type. A chunk starts counting down its saved
     /// ticks once it is in block ticking range (`startTickingChunk`), and runs due ticks only
     /// while its entities are live too (`tickCheck`); otherwise they wait and run overdue
-    /// later. `queue` receives the clock only on the first visit. `merge` orders ticks across chunks like
+    /// later. `queue` receives the clocks only on the first visit. `merge` orders ticks across chunks like
     /// `drainContainers`.
+    #[expect(clippy::too_many_arguments)]
     fn collect_due<T: Hash + Eq + 'static>(
         &self,
         active_chunks: &FxHashSet<Vector2<i32>>,
         waiting_for_entities: &mut Vec<Vector2<i32>>,
         chunks: &[Vector2<i32>],
-        queue: fn(&ChunkData, Option<i64>) -> &ChunkTickScheduler<&'static T>,
+        clocks: Clocks,
+        queue: fn(&ChunkData, Option<Clocks>) -> &ChunkTickScheduler<&'static T>,
+        clock_of: impl Fn(&'static T) -> TickClock,
         out: &mut Vec<OrderedTick<&'static T>>,
         merge: &mut ChunkTickMerge,
     ) {
-        let now = self.tick_clock.load(Ordering::Relaxed);
         let entity_ready = self.lock_entity_ready_chunks();
         for (index, &pos) in chunks.iter().enumerate() {
             let Some(chunk) = self.loaded_chunks.get(&pos) else {
                 continue;
             };
-            let queue = queue(chunk.value(), Some(now));
+            let queue = queue(chunk.value(), Some(clocks));
             if !Self::in_block_ticking_range(pos, active_chunks) {
-                queue.advance_clock(now);
+                queue.advance_clock(clocks);
             } else if entity_ready.contains(&pos) {
-                if let Some(head) = queue.due_head(now) {
+                if let Some(head) = queue.due_head(clocks, &clock_of) {
                     merge.push(index, head);
                 }
-            } else if queue.start_ticking(now) {
+            } else if queue.start_ticking(clocks, &clock_of) {
                 waiting_for_entities.push(pos);
             }
         }
         drop(entity_ready);
         merge.merge(out, |index, next, ticks| {
             let chunk = self.loaded_chunks.get(&chunks[index])?;
-            queue(chunk.value(), None).drain_due(now, next, ticks)
+            queue(chunk.value(), None).drain_due(clocks, next, ticks)
         });
     }
 
@@ -1726,7 +1783,12 @@ impl Level {
         persist: bool,
     ) {
         let tick_order = self.next_tick_order();
-        let now = self.tick_clock.load(Ordering::Relaxed);
+        let clock = self.clock_of(block);
+        let now = match clock {
+            TickClock::Game => &self.tick_clock,
+            TickClock::Redstone => &self.redstone_clock,
+        }
+        .load(Ordering::Relaxed);
         let scheduled_tick = ScheduledTick {
             delay,
             position: block_pos,
@@ -1739,7 +1801,7 @@ impl Level {
             .read_chunk_sync(&chunk_pos, |chunk| {
                 chunk
                     .block_ticks
-                    .schedule_tick(&scheduled_tick, now, tick_order);
+                    .schedule_on(clock, &scheduled_tick, now, tick_order);
                 if persist {
                     chunk.mark_dirty(true);
                 }

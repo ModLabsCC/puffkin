@@ -27,6 +27,10 @@ type RepeaterProperties = puffkin_data::block_properties::RepeaterLikeProperties
 pub struct RepeaterBlock;
 
 impl BlockBehaviour for RepeaterBlock {
+    fn follows_redstone_tick_rate(&self) -> bool {
+        true
+    }
+
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
         let state_id = RedstoneGateBlock::on_place(self, args.player, args.block);
 
