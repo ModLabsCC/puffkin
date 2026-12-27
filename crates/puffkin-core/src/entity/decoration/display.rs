@@ -4,18 +4,15 @@ use std::sync::{
     atomic::{AtomicI8, AtomicI32, AtomicU8, Ordering},
 };
 
-use puffkin_data::{Block, BlockStateId, damage::DamageType, item_stack::ItemStack};
+use puffkin_data::{BlockStateId, damage::DamageType, item_stack::ItemStack};
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
     codec::{item_stack_seralizer::ItemStackSerializer, var_int::VarInt},
     java::client::play::MetadataSerializer,
     ser::{NetworkWriteExt, WritingError},
 };
-use puffkin_util::{
-    math::vector3::Vector3, resource_location::ToResourceLocation, text::TextComponent,
-    version::JavaMinecraftVersion,
-};
-use puffkin_world::generation::structure::template::{BlockStateResolver, PaletteEntry};
+use puffkin_util::{math::vector3::Vector3, text::TextComponent, version::JavaMinecraftVersion};
+use puffkin_world::block::BlockStateCodec;
 
 use crate::{
     entity::{Entity, EntityBase, living::LivingEntity},
@@ -682,17 +679,7 @@ impl EntityBase for BlockDisplayEntity {
     fn write_custom_nbt(&self, nbt: &mut NbtCompound) {
         self.display.write_display_nbt(nbt);
         let id = display_state_id(self.get_block_state()).unwrap_or(BlockStateId::AIR);
-        let block = Block::from_state_id(id);
-        if id == block.default_state.id {
-            nbt.put_string("block_state", block.to_resource_location());
-        } else {
-            let properties = block
-                .properties(id)
-                .map(|props| props.to_props())
-                .unwrap_or_default();
-            let entry = PaletteEntry::with_properties(block.to_resource_location(), properties);
-            nbt.put_compound("block_state", entry.to_nbt_compound());
-        }
+        nbt.put("block_state", BlockStateCodec::state_to_nbt(id));
     }
 
     fn read_custom_nbt(&self, nbt: &NbtCompound) {
@@ -700,9 +687,7 @@ impl EntityBase for BlockDisplayEntity {
         let state = match nbt.get("block_state") {
             // Earlier Puffkin worlds stored the raw registry id.
             Some(NbtTag::Int(raw)) => display_state_id(*raw),
-            state => state
-                .and_then(BlockStateResolver::from_nbt)
-                .map(|state| state.id),
+            state => state.and_then(BlockStateCodec::state_from_nbt),
         }
         .unwrap_or(BlockStateId::AIR);
         self.block_state
@@ -1247,7 +1232,7 @@ impl EntityBase for TextDisplayEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use puffkin_data::entity::EntityType;
+    use puffkin_data::{Block, entity::EntityType};
 
     #[tokio::test]
     async fn legacy_displays_migrate_and_preserve_light_channels()

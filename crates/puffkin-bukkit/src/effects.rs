@@ -186,14 +186,7 @@ fn encode_option(
 }
 
 fn block_state(value: &NbtTag) -> Result<BlockStateId> {
-    let state = match value {
-        NbtTag::Compound(state) => BlockStateCodec::state_from_nbt(state),
-        NbtTag::String(name) => {
-            puffkin_data::Block::from_name(name).map(|block| block.default_state.id)
-        }
-        _ => None,
-    };
-    state.ok_or_else(|| Error::invalid("no such block state"))
+    BlockStateCodec::state_from_nbt(value).ok_or_else(|| Error::invalid("no such block state"))
 }
 
 /// A whole number, or a colour as a list of its parts from 0 to 1.
