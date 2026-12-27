@@ -29,7 +29,7 @@ use puffkin_protocol::codec::data_component::data_to_proto_sound;
 use puffkin_world::generation::generator::WorldGenerator;
 use puffkin_world::generation::proto_chunk::{GenerationCache, ProtoChunk};
 use puffkin_world::poi::{PoiStorage, SectionPos};
-use puffkin_world::tick::OrderedTick;
+use puffkin_world::tick::{OrderedTick, set::TickSet};
 use puffkin_world::world_info::data_files::{read_forced_chunks, read_raids, read_world_border};
 use rayon::prelude::*;
 use std::sync::atomic::Ordering::Relaxed;
@@ -381,7 +381,7 @@ struct BlockTicksThisTick {
     ticks: Vec<OrderedTick<&'static Block>>,
     next: usize,
     /// Ticks not run yet, built on the first query.
-    set: FxHashSet<(BlockPos, BlockId)>,
+    set: TickSet<BlockId>,
 }
 
 impl BlockTicksThisTick {
@@ -395,7 +395,7 @@ impl BlockTicksThisTick {
         let entry = (tick.position, tick.value);
         self.next += 1;
         if !self.set.is_empty() {
-            self.set.remove(&(entry.0, entry.1.id));
+            self.set.remove(&entry.0, entry.1.id);
         }
         Some(entry)
     }
@@ -408,11 +408,11 @@ impl BlockTicksThisTick {
 
     fn contains(&mut self, pos: BlockPos, block: BlockId) -> bool {
         if self.set.is_empty() && self.next < self.ticks.len() {
-            let remaining = &self.ticks[self.next..];
-            self.set
-                .extend(remaining.iter().map(|tick| (tick.position, tick.value.id)));
+            for tick in &self.ticks[self.next..] {
+                self.set.insert(&tick.position, tick.value.id);
+            }
         }
-        self.set.contains(&(pos, block))
+        self.set.contains(&pos, block)
     }
 }
 

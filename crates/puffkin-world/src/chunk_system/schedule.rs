@@ -19,7 +19,10 @@ use std::cmp::{Ordering, max};
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::mem::swap;
 use std::sync::Arc;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{
+    AtomicUsize,
+    Ordering::{Relaxed, Release},
+};
 use std::thread;
 use std::time::{Duration, Instant};
 use tracing::{debug, error, info, trace, warn};
@@ -100,6 +103,7 @@ pub struct GenerationSchedule {
 
     public_chunk_map: Arc<DashMap<Vector2<i32>, SyncChunk, FxBuildHasher>>,
     loaded_chunk_changes: Arc<crossbeam::queue::SegQueue<LoadedChunkChange>>,
+    removed_chunks: Arc<AtomicUsize>,
     chunk_map: HashMap<ChunkPos, ChunkHolder>,
     /// Chunks that nothing needs, and when to unload them.
     unload_chunks: HashMapType<ChunkPos, Instant>,
@@ -135,6 +139,8 @@ impl GenerationSchedule {
         if previous.is_none() {
             self.loaded_chunk_changes
                 .push(LoadedChunkChange::Loaded(pos));
+        } else {
+            self.removed_chunks.fetch_add(1, Release);
         }
         previous
     }
@@ -142,6 +148,7 @@ impl GenerationSchedule {
     fn unpublish_chunk(&self, pos: ChunkPos) -> Option<SyncChunk> {
         let removed = self.public_chunk_map.remove(&pos).map(|(_, chunk)| chunk);
         if removed.is_some() {
+            self.removed_chunks.fetch_add(1, Release);
             self.loaded_chunk_changes
                 .push(LoadedChunkChange::Unloaded(pos));
         }
@@ -205,6 +212,7 @@ impl GenerationSchedule {
                     send_level: level_channel,
                     public_chunk_map: level_sched.loaded_chunks.clone(),
                     loaded_chunk_changes: level_sched.loaded_chunk_changes.clone(),
+                    removed_chunks: level_sched.removed_chunks.clone(),
                     unload_chunks: HashMapType::default(),
                     waiting_for_chunks: HashSetType::default(),
                     blocked_stages: HashMapType::default(),

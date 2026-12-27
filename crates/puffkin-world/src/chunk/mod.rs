@@ -780,10 +780,6 @@ impl ChunkSections {
             .block_sections
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut random_tick_sections_guard = self
-            .random_tick_sections
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         if let Some(section) = sections.get_mut(section_index) {
             if !condition(section.get(relative_x, relative_y, relative_z)) {
@@ -791,9 +787,16 @@ impl ChunkSections {
             }
             let replaced_block_state_id =
                 section.set(relative_x, relative_y, relative_z, block_state_id);
-            if replaced_block_state_id == block_state_id {
+            let ticks_randomly = |state| has_random_ticks(state) || has_random_ticking_fluid(state);
+            if replaced_block_state_id == block_state_id
+                || !ticks_randomly(replaced_block_state_id) && !ticks_randomly(block_state_id)
+            {
                 return Some(replaced_block_state_id);
             }
+            let mut random_tick_sections_guard = self
+                .random_tick_sections
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
 
             if (has_random_ticks(block_state_id) || has_random_ticking_fluid(block_state_id))
                 && random_tick_sections_guard.is_none()

@@ -1,4 +1,4 @@
-use std::{cmp::Reverse, collections::BinaryHeap, str::FromStr};
+use std::{cmp::Reverse, collections::BinaryHeap, hash::Hash, str::FromStr};
 
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_util::{
@@ -8,6 +8,9 @@ use puffkin_util::{
 
 pub mod order;
 pub mod scheduler;
+pub mod set;
+
+use scheduler::{Clocks, LockedTicks};
 
 /// How fast the scheduled ticks of a block go.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -173,18 +176,16 @@ pub(crate) struct ChunkTickMerge {
 }
 
 impl ChunkTickMerge {
+    /// `chunk` is an index into the `chunks` of [`Self::merge`].
     pub(crate) fn push(&mut self, chunk: usize, (priority, order): (TickPriority, i64)) {
         self.heads.push(Reverse((priority, order, chunk)));
     }
 
-    pub(crate) fn merge<T>(
+    pub(crate) fn merge<T: Hash + Eq + Copy>(
         &mut self,
+        chunks: &mut [LockedTicks<'_, T>],
+        clocks: Clocks,
         ticks: &mut Vec<OrderedTick<T>>,
-        mut drain: impl FnMut(
-            usize,
-            Option<(TickPriority, i64)>,
-            &mut Vec<OrderedTick<T>>,
-        ) -> Option<(TickPriority, i64)>,
     ) {
         while ticks.len() < MAX_SCHEDULED_TICKS_PER_TICK {
             let Some(Reverse((_, _, chunk))) = self.heads.pop() else {
@@ -194,7 +195,7 @@ impl ChunkTickMerge {
                 .heads
                 .peek()
                 .map(|Reverse((priority, order, _))| (*priority, *order));
-            if let Some(head) = drain(chunk, next_best, ticks) {
+            if let Some(head) = chunks[chunk].drain_due(clocks, next_best, ticks) {
                 self.push(chunk, head);
             }
         }
@@ -207,7 +208,7 @@ const MAX_SCHEDULED_TICKS_PER_TICK: usize = 65_536;
 
 #[cfg(test)]
 mod tests {
-    use super::scheduler::{Clocks, TickClock};
+    use super::scheduler::TickClock;
     use super::*;
 
     fn tick(trigger_tick: i64, priority: TickPriority, sub_tick_order: i64) -> OrderedTick<i64> {
@@ -247,9 +248,8 @@ mod tests {
                 queue
             })
             .collect();
-        merge.merge(&mut ticks, |index, next, out| {
-            queues[index].drain_due(clocks, next, out)
-        });
+        let mut queues: Vec<_> = queues.iter().map(|queue| queue.lock_ticks()).collect();
+        merge.merge(&mut queues, clocks, &mut ticks);
         ticks.iter().map(|tick| *tick.value).collect()
     }
 
