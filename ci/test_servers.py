@@ -114,14 +114,20 @@ class SceneTests(unittest.TestCase):
 class TestbenchTests(unittest.TestCase):
     def test_the_node_runs_the_tests_it_should_on_both_servers(self):
         script = Path(__file__).with_name("testbench.sh").read_text()
+        choice = script[script.index("\nminutes="):script.index("\nesac") + len("\nesac")]
         words = script.split("/benchmarks/servers.py ")[1]
-        for wanted in ("startup empty players chunks tnt", "redstone"):
-            env = {} if wanted.startswith("startup") else {"TESTS": wanted}
-            shell = ["sh", "-c", f"vanilla=1; printf '%s\\n' {words}"]
+        basic = ["startup", "empty", "players", "chunks", "tnt"]
+        for env, wanted, minutes in (
+            ({}, basic, 20),
+            ({"TESTS": "basic"}, basic, 20),
+            ({"TESTS": "all"}, list(servers.SCENARIOS), 45),
+            ({"TESTS": "redstone"}, ["redstone"], 20),
+        ):
+            shell = ["sh", "-euc", f"{choice}\nvanilla=1; printf '%s\\n' {words}"]
             found = subprocess.run(shell, env=env, capture_output=True, text=True, check=True).stdout
-            with self.subTest(wanted), mock.patch("sys.argv", ["servers.py", *found.splitlines()]):
+            with self.subTest(env), mock.patch("sys.argv", ["servers.py", *found.splitlines()]):
                 options = servers.arguments()
-                self.assertEqual(options.scenarios, wanted.split())
+                self.assertEqual((options.scenarios, options.minutes), (wanted, minutes))
                 self.assertEqual(list(options.servers), ["vanilla", "puffkin"])
 
 

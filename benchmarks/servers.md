@@ -6,7 +6,7 @@ For now these are Vanilla and Puffkin. `servers.py` also knows Paper, Folia, Bla
 
 ## Run it
 
-[ci/testbench.sh](../ci/testbench.sh) runs everything in Docker on the Jenkins node, with the build of `main` that Puffcube gets. The Jenkins job `testbench` does that every night, but only with `startup`, `empty`, `players`, `chunks` and `tnt`, which takes about 13 minutes. To start it by hand, choose *Build with Parameters* there. That is also how to run the other tests. The job is temporary and only exists as long as the branch `testbench`, whose only difference to `main` is its Jenkinsfile.
+[ci/testbench.sh](../ci/testbench.sh) runs everything in Docker on the Jenkins node, with the build of `main` that Puffcube gets. The Jenkins job `testbench` does that every night, but only with the basic tests `startup`, `empty`, `players`, `chunks` and `tnt`, which takes about 13 minutes. To start it by hand, choose *Build with Parameters* there and pick `basic`, `all` or a single test from the list. `all` takes about half an hour, and no other build can run on the node in that time. The job is temporary and only exists as long as the branch `testbench`, whose only difference to `main` is its Jenkinsfile.
 
 The job keeps `servers.json`. Commit it here to put its numbers on the website, but look at `noise` and `problem` first.
 

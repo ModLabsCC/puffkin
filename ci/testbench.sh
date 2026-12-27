@@ -1,7 +1,14 @@
 #!/usr/bin/env sh
-# Compares Mojang's server with the newest Puffkin on the Jenkins node. Runs a few basic tests once,
-# or the TESTS in the environment, and writes the results to target/testbench/servers.json.
+# Compares Mojang's server with the newest Puffkin on the Jenkins node. Runs each of the TESTS once
+# and writes the results to target/testbench/servers.json. TESTS is basic, all or some names.
 set -eu
+
+# No test starts after that many minutes.
+minutes=20
+case "${TESTS:=basic}" in
+    basic) TESTS='startup empty players chunks tnt' ;;
+    all) TESTS='' minutes=45 ;;
+esac
 
 cd "$(dirname "$0")/.."
 cache="$HOME/.cache/puffkin-testbench"
@@ -52,5 +59,5 @@ docker run $limits --name puffkin-testbench --network none \
     puffkin-testbench python3 /benchmarks/servers.py --accept-eula \
     --bots /cache/target/release/puffkin-bench-bots --work /tmp/servers --out /out/servers.json \
     --cpus 8,9,10,11 --bot-cpus 4,5,6,7,12,13 --noise 0.25 \
-    --scenarios ${TESTS:-startup empty players chunks tnt} --rounds 1 --minutes 20 \
+    ${TESTS:+--scenarios $TESTS} --rounds 1 --minutes "$minutes" \
     "vanilla=/cache/vanilla-$vanilla.jar" puffkin=/cache/puffkin
