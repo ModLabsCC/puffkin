@@ -658,7 +658,7 @@ impl World {
         server: Weak<Server>,
     ) -> Self {
         if level.redstone_config.mode == RedstoneMode::Optimized {
-            level.set_redstone_blocks(block_registry.redstone_blocks());
+            level.set_tick_speeds(block_registry.tick_speeds());
         }
         let has_redstone_tick_rate = level.redstone_config.has_tick_rate();
         if level_info.load().has_redstone_tick_rate != has_redstone_tick_rate {
@@ -1950,6 +1950,10 @@ impl World {
 
     /// Vanilla `ServerLevel.runBlockEvents`.
     pub fn flush_synced_block_events(self: &Arc<Self>) {
+        self.run_block_events(false);
+    }
+
+    fn run_block_events(self: &Arc<Self>, in_extra_step: bool) {
         let active_chunks = self
             .active_chunks
             .read()
@@ -1976,15 +1980,27 @@ impl World {
                 continue;
             }
             let block = self.get_block(&event.pos);
-            if block.id != event.block
-                || !self.block_registry.on_synced_block_event(
+            if block.id != event.block {
+                continue;
+            }
+            let run = || {
+                self.block_registry.on_synced_block_event(
                     block,
                     self,
                     &event.pos,
                     event.r#type,
                     event.data,
                 )
-            {
+            };
+            let is_shown = if in_extra_step {
+                self.run_extra_block_event(event.pos, run)
+            } else {
+                if self.show_arrived_blocks_near(event.pos) {
+                    self.flush_block_updates();
+                }
+                run()
+            };
+            if !is_shown {
                 continue;
             }
             // Vanilla sends it to players within 64 blocks of the block corner, not to every
@@ -2875,12 +2891,22 @@ impl World {
         let in_ring = |chunk| {
             !active_chunks.contains(&chunk) && Level::in_block_ticking_range(chunk, active_chunks)
         };
-        block_entities.extend(
-            self.moving_blocks
-                .in_chunks(in_ring)
-                .iter()
-                .filter_map(|pos| self.get_live_block_entity(pos)),
-        );
+        block_entities.extend(self.live_moving_blocks(in_ring));
+        self.retain_tickable(&mut block_entities);
+        block_entities
+    }
+
+    fn live_moving_blocks(
+        &self,
+        in_chunk: impl Fn(Vector2<i32>) -> bool,
+    ) -> impl Iterator<Item = Arc<dyn BlockEntity>> {
+        self.moving_blocks
+            .in_chunks(in_chunk)
+            .into_iter()
+            .filter_map(|pos| self.get_live_block_entity(&pos))
+    }
+
+    fn retain_tickable(self: &Arc<Self>, block_entities: &mut Vec<Arc<dyn BlockEntity>>) {
         let border = self
             .worldborder
             .lock()
@@ -2904,7 +2930,6 @@ impl World {
                 false
             });
         }
-        block_entities
     }
 
     #[expect(clippy::too_many_lines)]
@@ -2928,6 +2953,7 @@ impl World {
         }
         let packet_elapsed = t_packets.elapsed();
         phase.switch(Phase::Environment);
+        self.level.set_fast_machines(self.has_fast_machines());
         // Vanilla `ServerLevel.tick` is handling the tick from its start through `runBlockEvents`.
         self.handling_tick.store(true, Ordering::Relaxed);
         self.update_active_chunks();
@@ -2944,6 +2970,8 @@ impl World {
         let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
         // After player packets and scheduled ticks, before entities, like vanilla: a block
         // placed by a packet is already there when an event queued last tick runs.
+        let age = self.get_world_age();
+        self.show_arrived_blocks(|_, until| until <= age);
         self.flush_block_updates();
         self.flush_synced_block_events();
         self.handling_tick.store(false, Ordering::Relaxed);
@@ -3114,42 +3142,7 @@ impl World {
         let block_entity_count = ticking_block_entities.len();
 
         let t_be = std::time::Instant::now();
-        // Snapshots keep chunk entries contiguous. Splitting a chunk across workers
-        // would race inventory transfers even when iteration order is stable.
-        let same_chunk = |a: &Arc<dyn BlockEntity>, b: &Arc<dyn BlockEntity>| {
-            a.get_position().chunk_position() == b.get_position().chunk_position()
-        };
-        let tick_batch = |batch: &[Arc<dyn BlockEntity>]| {
-            for be in batch {
-                if be.game_event_listener().is_none() {
-                    self.tick_block_entity(be);
-                }
-            }
-        };
-        if self.moving_blocks.is_empty() {
-            let batches: Vec<_> = ticking_block_entities.chunk_by(same_chunk).collect();
-            self.random.for_each(&batches, |batch| tick_batch(batch));
-        } else {
-            let other_block_entities: Vec<_> = ticking_block_entities
-                .iter()
-                .filter(|be| !MovingBlocks::is_moving_block(be.as_ref()))
-                .cloned()
-                .collect();
-            let batches: Vec<_> = other_block_entities.chunk_by(same_chunk).collect();
-            self.random.for_each(&batches, |batch| tick_batch(batch));
-            // Moving blocks push entities, so they tick one at a time like vanilla.
-            let moving_blocks = ticking_block_entities
-                .iter()
-                .filter(|be| MovingBlocks::is_moving_block(be.as_ref()));
-            self.moving_blocks.tick(self, moving_blocks.collect());
-        }
-        for be in &ticking_block_entities {
-            if be.game_event_listener().is_some() {
-                self.tick_block_entity(be);
-            }
-        }
-        // Drained after all ticks, so changes (hopper -> chest) land in the same tick.
-        self.flush_block_entities();
+        self.tick_block_entities(&ticking_block_entities);
         if self.level.chunk_save_hook.load().is_none() {
             self.attach_level_hooks();
         }
@@ -3211,6 +3204,46 @@ impl World {
                 block_entity_elapsed,
             );
         }
+    }
+
+    /// Ticks these block entities, and lets comparators see what changed.
+    fn tick_block_entities(self: &Arc<Self>, ticking_block_entities: &[Arc<dyn BlockEntity>]) {
+        // Snapshots keep chunk entries contiguous. Splitting a chunk across workers
+        // would race inventory transfers even when iteration order is stable.
+        let same_chunk = |a: &Arc<dyn BlockEntity>, b: &Arc<dyn BlockEntity>| {
+            a.get_position().chunk_position() == b.get_position().chunk_position()
+        };
+        let tick_batch = |batch: &[Arc<dyn BlockEntity>]| {
+            for be in batch {
+                if be.game_event_listener().is_none() {
+                    self.tick_block_entity(be);
+                }
+            }
+        };
+        if self.moving_blocks.is_empty() {
+            let batches: Vec<_> = ticking_block_entities.chunk_by(same_chunk).collect();
+            self.random.for_each(&batches, |batch| tick_batch(batch));
+        } else {
+            let other_block_entities: Vec<_> = ticking_block_entities
+                .iter()
+                .filter(|be| !MovingBlocks::is_moving_block(be.as_ref()))
+                .cloned()
+                .collect();
+            let batches: Vec<_> = other_block_entities.chunk_by(same_chunk).collect();
+            self.random.for_each(&batches, |batch| tick_batch(batch));
+            // Moving blocks push entities, so they tick one at a time like vanilla.
+            let moving_blocks = ticking_block_entities
+                .iter()
+                .filter(|be| MovingBlocks::is_moving_block(be.as_ref()));
+            self.moving_blocks.tick(self, moving_blocks.collect());
+        }
+        for be in ticking_block_entities {
+            if be.game_event_listener().is_some() {
+                self.tick_block_entity(be);
+            }
+        }
+        // Drained after all ticks, so changes (hopper -> chest) land in the same tick.
+        self.flush_block_entities();
     }
 
     fn tick_block_entity(self: &Arc<Self>, block_entity: &Arc<dyn BlockEntity>) {
@@ -3357,6 +3390,13 @@ impl World {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(position, block_state_id);
+    }
+
+    pub(crate) fn take_unsent_change(&self, position: &BlockPos) -> Option<BlockStateId> {
+        self.unsent_block_changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(position)
     }
 
     /// Queues block state changes for broadcast to nearby players.
@@ -7976,6 +8016,8 @@ impl World {
         let new_block = Block::from_state_id(block_state_id);
         let is_new_block = old_block != new_block;
         let block_moved = flags.contains(BlockFlags::MOVED);
+        let notify_listeners =
+            flags.contains(BlockFlags::NOTIFY_LISTENERS) || self.extra_steps.is_event_hidden();
 
         if let Some(entity) = change.outgoing_entity {
             if !flags.contains(BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK) {
@@ -7990,7 +8032,7 @@ impl World {
                 || (new_block.has_block_entity() && self.get_block_entity(position).is_some())
             {
                 // The nested write only saw the intermediate state, not the departing block entity.
-                if flags.contains(BlockFlags::NOTIFY_LISTENERS) {
+                if notify_listeners {
                     self.send_block_updated(position, replaced_block_state_id, current);
                 }
                 self.update_block_neighbors(position, replaced_block_state_id, current, flags);
@@ -8047,7 +8089,7 @@ impl World {
 
         // Level.java setBlock
         if self.get_block_state_id(position) == block_state_id {
-            if flags.contains(BlockFlags::NOTIFY_LISTENERS) {
+            if notify_listeners {
                 self.send_block_updated(position, replaced_block_state_id, block_state_id);
             }
 

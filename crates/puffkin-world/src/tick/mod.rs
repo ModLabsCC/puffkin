@@ -9,6 +9,16 @@ use puffkin_util::{
 pub mod order;
 pub mod scheduler;
 
+/// How fast the scheduled ticks of a block go.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TickSpeed {
+    #[default]
+    Game,
+    Redstone,
+    /// Like redstone, unless the game rule `puffkin:fast_pistons_and_hoppers` is off.
+    Machine,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Ord, PartialOrd)]
 #[repr(i32)]
 pub enum TickPriority {

@@ -14,15 +14,19 @@ enum RawGameRule {
 }
 
 /// The rules that vanilla doesn't have. They get no registry ID, so clients never see them.
-const OWN_RULES: [(&str, RawGameRule); 1] = [(
-    "puffkin:redstone_tick_rate",
-    // The time limit of `World::run_extra_redstone_steps` counts long before 1000.
-    RawGameRule::Int {
-        default: 20,
-        min: 20,
-        max: 1000,
-    },
-)];
+const OWN_RULES: [(&str, RawGameRule); 2] = [
+    (
+        "puffkin:redstone_tick_rate",
+        // The time limit of `World::run_extra_redstone_steps` counts long before 1000.
+        RawGameRule::Int {
+            default: 20,
+            min: 20,
+            max: 1000,
+        },
+    ),
+    // Whether pistons, hoppers, droppers, dispensers and crafters follow that rate.
+    ("puffkin:fast_pistons_and_hoppers", RawGameRule::Bool(true)),
+];
 
 /// Generates the `TokenStream` for the `GameRule` enum, `GameRuleRegistry` struct, and their
 /// accessor methods with proper default values and integer bounds for each rule.

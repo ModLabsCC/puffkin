@@ -16,7 +16,7 @@ use crate::{
     },
     generation::{get_flat_world_gen, get_world_gen_with_settings},
     tick::{
-        ChunkTickMerge, OrderedTick, ScheduledTick, TickPriority, order,
+        ChunkTickMerge, OrderedTick, ScheduledTick, TickPriority, TickSpeed, order,
         scheduler::{ChunkTickScheduler, Clocks, TickClock},
     },
     world::WorldPortalExt,
@@ -97,10 +97,12 @@ pub struct Level {
     schedule_tick_counts: AtomicU64,
     /// Level tick the scheduled ticks count from; advanced by `get_tick_data`.
     tick_clock: AtomicI64,
-    /// The same for the ticks of `redstone_blocks`. Extra redstone steps advance it as well.
+    /// The same for the ticks of redstone. Extra redstone steps advance it as well.
     redstone_clock: AtomicI64,
-    /// By block ID, which blocks follow the redstone clock. Not set in vanilla mode.
-    redstone_blocks: OnceLock<Box<[bool]>>,
+    /// By block ID. Not set in vanilla mode, where all blocks follow `tick_clock`.
+    tick_speeds: OnceLock<Box<[TickSpeed]>>,
+    /// Whether [`TickSpeed::Machine`] follows the redstone clock.
+    fast_machines: AtomicBool,
 
     // Chunks that are paired with chunk watchers. When a chunk is no longer watched, it is removed
     // from the loaded chunks map and sent to the underlying ChunkIO
@@ -428,7 +430,8 @@ impl Level {
             schedule_tick_counts: AtomicU64::new(0),
             tick_clock: AtomicI64::new(0),
             redstone_clock: AtomicI64::new(0),
-            redstone_blocks: OnceLock::new(),
+            tick_speeds: OnceLock::new(),
+            fast_machines: AtomicBool::new(false),
             loaded_chunks: Arc::default(),
             io_lock: Arc::default(),
             loaded_chunk_changes: Arc::new(SegQueue::new()),
@@ -764,14 +767,27 @@ impl Level {
 
     /// Puts the scheduled ticks of some blocks on the redstone clock, by block ID. Call it
     /// before the first tick.
-    pub fn set_redstone_blocks(&self, blocks: Box<[bool]>) {
-        let _ = self.redstone_blocks.set(blocks);
+    pub fn set_tick_speeds(&self, speeds: Box<[TickSpeed]>) {
+        let _ = self.tick_speeds.set(speeds);
+    }
+
+    /// Ticks that are already waiting keep their clock.
+    pub fn set_fast_machines(&self, fast: bool) {
+        self.fast_machines.store(fast, Ordering::Relaxed);
+    }
+
+    pub fn has_fast_machines(&self) -> bool {
+        self.fast_machines.load(Ordering::Relaxed)
     }
 
     fn clock_of(&self, block: &Block) -> TickClock {
-        match self.redstone_blocks.get() {
-            Some(blocks) if blocks[usize::from(block.id.as_u16())] => TickClock::Redstone,
-            _ => TickClock::Game,
+        let speed = self.tick_speeds.get().map_or(TickSpeed::Game, |speeds| {
+            speeds[usize::from(block.id.as_u16())]
+        });
+        match speed {
+            TickSpeed::Redstone => TickClock::Redstone,
+            TickSpeed::Machine if self.has_fast_machines() => TickClock::Redstone,
+            TickSpeed::Machine | TickSpeed::Game => TickClock::Game,
         }
     }
 

@@ -19,7 +19,7 @@
 //! - `sub_tick_order`: the order ticks were scheduled in, one counter per level. It ties
 //!   ticks that have the same trigger tick and priority: first scheduled, first run.
 //! - Redstone clock: a second `now`, counted by `Level::redstone_clock`. In optimized
-//!   redstone mode, the ticks of some blocks count on it, see `Level::set_redstone_blocks`. It
+//!   redstone mode, the ticks of some blocks count on it, see `Level::set_tick_speeds`. It
 //!   grows with the level tick, and by one more for every extra redstone step
 //!   (`World::run_extra_redstone_steps` in puffkin-core).
 //! - Overdue tick: `trigger_tick < now`. This happens when the chunk stopped ticking for

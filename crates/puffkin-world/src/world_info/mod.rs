@@ -614,7 +614,9 @@ impl LevelData {
             GameRule::MaxMinecartSpeed => {
                 self.is_feature_enabled(feature_flags::MINECART_IMPROVEMENTS)
             }
-            GameRule::RedstoneTickRate => self.has_redstone_tick_rate,
+            GameRule::RedstoneTickRate | GameRule::FastPistonsAndHoppers => {
+                self.has_redstone_tick_rate
+            }
             _ => true,
         }
     }

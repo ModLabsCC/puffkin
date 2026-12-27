@@ -2,7 +2,7 @@ use puffkin_data::Block;
 use puffkin_data::block_properties::TargetProperties;
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::vector3::Vector3;
-use puffkin_world::tick::TickPriority;
+use puffkin_world::tick::{TickPriority, TickSpeed};
 use puffkin_world::world::BlockFlags;
 
 use puffkin_core::block::{
@@ -35,8 +35,8 @@ fn get_redstone_strength(hit_pos: &Vector3<f64>) -> u8 {
 pub struct TargetBlock;
 
 impl BlockBehaviour for TargetBlock {
-    fn follows_redstone_tick_rate(&self) -> bool {
-        true
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Redstone
     }
 
     fn emits_redstone_power(&self, _args: EmitsRedstonePowerArgs<'_>) -> bool {

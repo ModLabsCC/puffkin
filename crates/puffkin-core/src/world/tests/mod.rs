@@ -770,6 +770,55 @@ async fn moving_block_takes_space_where_it_is_drawn() -> Result<(), Box<dyn std:
     Ok(())
 }
 
+/// A block that arrives early would push players aside who still ride on it.
+#[tokio::test]
+async fn clients_finish_their_animation_before_a_fast_block_arrives()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::world::PistonBlockEntity;
+    use puffkin_data::BlockDirection;
+    use puffkin_world::chunk::ChunkData;
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::test_support::world(&folder);
+    let pos = BlockPos::new(8, 64, 8);
+    let chunk_pos = pos.chunk_position();
+    let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
+    world.level.insert_loaded_chunk(chunk_pos, chunk);
+    let arrive = || {
+        world
+            .level
+            .set_block_state(&pos, Block::MOVING_PISTON.default_state.id);
+        let stone = Block::STONE.default_state;
+        world.add_moving_block(PistonBlockEntity::new(
+            pos,
+            stone,
+            BlockDirection::Up,
+            true,
+            false,
+        ));
+        for _ in 0..3 {
+            if let Some(moving) = world.get_block_entity(&pos) {
+                moving.tick(&world);
+            }
+        }
+        assert_eq!(world.get_block_state_id(&pos), stone.id);
+    };
+    let is_sent = || world.take_unsent_change(&pos).is_some();
+
+    arrive();
+    assert!(!is_sent(), "the animation takes two ticks");
+    assert!(!world.show_arrived_blocks(|_, until| until <= world.get_world_age() + 1));
+    assert!(world.show_arrived_blocks(|_, until| until <= world.get_world_age() + 2));
+    assert!(is_sent(), "the animation is over");
+
+    arrive();
+    assert!(!world.show_arrived_blocks_near(pos.up_height(15)));
+    assert!(world.show_arrived_blocks_near(pos.up_height(14)));
+    assert!(is_sent(), "a piston next to it needs to know it");
+    world.level.shutdown().await;
+    Ok(())
+}
+
 #[test]
 fn merge_entity_records_replaces_everything_in_a_live_chunk() {
     let stale = Uuid::from_u128(1);

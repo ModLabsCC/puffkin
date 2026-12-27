@@ -22,7 +22,7 @@ use puffkin_data::HorizontalFacingExt;
 use puffkin_data::block_properties::Facing;
 use puffkin_data::world::WorldEvent;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
+use puffkin_world::tick::{TickPriority, TickSpeed};
 use puffkin_world::world::BlockAccessor;
 use puffkin_world::world::BlockFlags;
 
@@ -101,8 +101,8 @@ impl BlockMetadata for RedstoneTorchBlock {
 }
 
 impl BlockBehaviour for RedstoneTorchBlock {
-    fn follows_redstone_tick_rate(&self) -> bool {
-        true
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Redstone
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {

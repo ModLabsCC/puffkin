@@ -34,6 +34,7 @@ use puffkin_inventory::Inventory;
 use puffkin_inventory::screen_handler::ScreenHandlerFactory;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_world::tick::TickSpeed;
 use puffkin_world::world::{BlockAccessor, BlockFlags, ShapeUpdateLevel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,9 +62,9 @@ pub fn block_item_stack(block: &Block) -> Option<ItemStack> {
 }
 
 pub trait BlockBehaviour: Send + Sync {
-    /// Whether the scheduled ticks of this block follow `puffkin:redstone_tick_rate`.
-    fn follows_redstone_tick_rate(&self) -> bool {
-        false
+    /// Whether the scheduled ticks of this block can follow `puffkin:redstone_tick_rate`.
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Game
     }
 
     fn is_valid_bonemeal_target(&self, _args: BonemealArgs<'_>) -> bool {

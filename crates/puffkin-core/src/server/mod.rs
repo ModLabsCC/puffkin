@@ -2361,6 +2361,8 @@ impl Server {
         let worlds = self.worlds.load();
 
         for world in worlds.iter() {
+            // Animations stand still too, so nothing would end them.
+            world.show_arrived_blocks(|_, _| true);
             world.flush_block_updates();
 
             let mut phase = scope::time(world.profiler_id, Phase::Packets);
