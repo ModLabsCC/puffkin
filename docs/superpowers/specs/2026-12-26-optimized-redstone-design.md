@@ -97,6 +97,27 @@ What differs from vanilla mode:
 
 Both improve every mode and must not change any result. Light changes of one tick are already collected, so extra redstone steps in the same tick should not multiply them.
 
+### Rows of repeaters
+
+Machines made of rows of repeaters are common in tests, and big ones cost far more than the circuits above. 59 layers with a repeater on almost every block, which clocks keep switching on and off, brought the server down to 8 ticks per second. About 41,000 repeaters switched in every tick.
+
+When a repeater switches, vanilla sends 12 updates to the blocks around it and around the one in front. In a row, only the update of the next repeater does something. [repeater_row.rs](../../../crates/puffkin-blocks/src/redstone/repeater_row.rs) reads the 20 blocks that decide this at once and leaves out the updates that do nothing. If one of the blocks is something it doesn't know, like dust, a comparator or an observer, the repeater goes the normal way. Results and order stay the same, so both modes use it. The test next to it compares both ways for 1,000 random setups.
+
+A plugin that listens to `BlockPhysicsEvent` has to hear of every update, so then all repeaters go the normal way.
+
+The rest of the time went into keeping track of things, which helps every machine:
+
+- A thread that runs scheduled ticks remembers the chunks it looked at instead of finding and locking each one for every block.
+- Scheduled ticks wait in groups with the same time and priority. A new one goes to the end of its group, where a heap had to move others.
+- The questions "is a tick waiting here" and "did this block change" are one bit per block instead of an entry in a hash table.
+
+Average length of a tick, with both servers running at the same time. Vanilla mode gives nearly the same numbers:
+
+| Machine | Before | After |
+| --- | --- | --- |
+| `machine` in `puffkin-perf`, about 238,000 repeaters | 49.8 ms | 13.9 ms |
+| The same with 112 instead of 64 blocks per side, about 740,000 repeaters | 117 and 123 ms, 8 ticks per second | 27 and 28 ms, 20 ticks per second |
+
 ### A clock for redstone
 
 Scheduled ticks count from `tick_clock` in [level.rs](../../../crates/puffkin-world/src/level.rs). Optimized mode adds `redstone_clock` and a second queue in each chunk for redstone. A repeater then waits 2 redstone ticks, however long these are. Changing the rate needs no conversion of waiting ticks, and sand, leaves or bamboo keep the normal clock.
@@ -194,4 +215,4 @@ With `fast_pistons_and_hoppers` off, `redstone` takes 5.9 ms at 100 and 17.8 ms 
 
 Each step is its own pull request. Steps 1 to 3 already help without the rest.
 
-Compiled circuits like in MCHPRS are left out on purpose. They only work for closed areas of supported blocks and have to be thrown away on every change. They are worth a design of their own if steps 2 to 5 are not fast enough for the rates people want.
+Compiled circuits like in MCHPRS are left out on purpose. They only work for closed areas of supported blocks and have to be thrown away on every change. In a machine where every block switches all the time, clients still need every change, so compiling saves less than the table at the top suggests. They are worth a design of their own if steps 2 to 5 and the [rows of repeaters](#rows-of-repeaters) are not fast enough for the rates people want.
