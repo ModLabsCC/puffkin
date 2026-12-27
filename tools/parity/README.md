@@ -109,19 +109,20 @@ has the main tables as text, `report.json` has everything. Pass
 [Minecraft EULA](https://aka.ms/MinecraftEULA), because the recording runs
 Mojang's server.
 
-With 32 threads the first run takes about 40 minutes and later ones, which keep
-vanilla's recordings, about 20. It needs 16 GB of free memory and 15 GB of disk
-space. Delete
-`target/parity/recorded` after changing the Java sources here or the
-Soulshale checkout. `--report-only` rebuilds the pages from the last results.
+With 32 threads the first run takes about three hours and later ones, which keep
+vanilla's recordings, about 90 minutes. It needs 16 GB of free memory and 20 GB
+of disk space. Delete `target/parity/recorded` after changing the Java sources
+here or the Soulshale checkout. `--report-only` rebuilds the pages from the last
+results.
 A run uses its own build of Puffkin, so it never touches the normal one.
 
 ### What it does
 
-1. **Records vanilla.** Soulshale's recorder runs its scenarios on Mojang's
-   server, and [JaCoCo](https://www.jacoco.org/jacoco/) notes the lines that
-   each one runs. The same server generates 117 small areas of all dimensions,
-   of superflat worlds and of worlds with a single biome.
+1. **Records vanilla.** Soulshale's recorder runs its scenarios and
+   [ours](#our-own-scenarios) on Mojang's server, and
+   [JaCoCo](https://www.jacoco.org/jacoco/) notes the lines that each one runs.
+   The same server generates 125 small areas of all dimensions, of superflat
+   worlds and of worlds with a single biome.
 2. **Checks the game data.** [The extractor](../extractor/README.md) compares
    `assets/` with the server jar.
 3. **Replays on Puffkin.** The scenarios run three times and are compared in
@@ -138,11 +139,50 @@ A run uses its own build of Puffkin, so it never touches the normal one.
 | Not runnable | Only scenarios that our runner cannot start run it. |
 | No scenario | No scenario runs it. |
 
-Lines that an empty server already runs don't count, and neither does the code
-for the network, storage and old save files. The switch at the top of the page
-chooses what has to match. "Gameplay" is blocks, block entities, light, items,
-health, inventories and which entities exist. "Everything" adds position,
-motion, head turns, targets, scheduled ticks and the rest of what we compare.
+Only code that can affect the game counts, so 100% is possible. These lines are
+left out, and the report doesn't list them:
+
+- What a dedicated server cannot run: code for the client, for tooltips and for
+  the data generators. [ServerCode](vanilla/ServerCode.java) follows every call
+  from the server's main method to find it. A line that a scenario runs always
+  stays.
+- What only developers see, like debug flags, crash reports and profiler
+  reports.
+- What an empty server already runs when it starts.
+- The network, storage and old save files.
+
+The switch at the top of the page chooses what has to match. "Gameplay" is
+blocks, block entities, light, items, health, inventories, which entities exist,
+scores, the command storage and the results and words of commands. "Everything"
+adds position, motion, head turns, targets, scheduled ticks, and the colors,
+hover texts and clicks in what commands say.
+
+### Our own scenarios
+
+Soulshale's scenarios don't run all of vanilla's code. We add more:
+
+- [generate.py](generate.py) makes them from vanilla's own lists: every kind of
+  block, every entity, item, menu, loot table, recipe and form of every command.
+  A Minecraft update brings its new content along.
+- [situations](situations) has the ones written by hand, for what no list leads
+  to, like a raid, a village at night or a fishing player.
+- [datapacks/parity](datapacks/parity) has what only data packs can use:
+  functions, rewards of advancements and terrain with every density function.
+
+Vanilla records what has to happen in all of them. When you change one, only
+that one is recorded again.
+
+To close a gap, look up a class with "No scenario" in the report and find out
+what makes the game call its methods. Then add a function to the file in
+`situations` that it fits. Prefer several small scenarios to a large one: the
+first difference hides everything after it.
+
+`soulshale.py` runs them too. Pass the folder of the report, and names if you
+don't want all of them:
+
+```sh
+python3 tools/parity/soulshale.py run --soulshale "$SOULSHALE" --ours target/parity --binary target/debug/examples/scenario_replay --out "$OUT" --details "situation_*"
+```
 
 ### How to read it
 
@@ -154,7 +194,6 @@ motion, head turns, targets, scheduled ticks and the rest of what we compare.
   run in few matching scenarios come first.
 - **The numbers vary a little.** A few scenarios, most of them with other
   dimensions or trial spawners, don't give the same result in every run.
-- **Some things are never compared:** what a command answers, advancements and
-  statistics, scoreboards and storage, who sleeps, packets, AI goals and paths,
-  random states and a player's velocity. Code for them can count as a
-  match and still be wrong.
+- **Some things are never compared:** advancements and statistics, teams and
+  boss bars, who sleeps, packets, AI goals and paths, random states and a
+  player's velocity. Code for them can count as a match and still be wrong.

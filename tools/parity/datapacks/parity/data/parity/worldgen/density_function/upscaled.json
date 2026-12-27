@@ -1,0 +1,470 @@
+{
+  "type": "minecraft:add",
+  "left": {
+    "type": "minecraft:add",
+    "left": {
+      "type": "minecraft:add",
+      "left": {
+        "type": "minecraft:add",
+        "left": {
+          "type": "minecraft:add",
+          "left": {
+            "type": "minecraft:add",
+            "left": {
+              "type": "minecraft:add",
+              "left": {
+                "type": "minecraft:add",
+                "left": {
+                  "type": "minecraft:add",
+                  "left": {
+                    "type": "minecraft:add",
+                    "left": {
+                      "type": "minecraft:add",
+                      "left": {
+                        "type": "minecraft:add",
+                        "left": {
+                          "type": "minecraft:clamp",
+                          "input": {
+                            "type": "minecraft:mul",
+                            "left": {
+                              "type": "minecraft:upscale",
+                              "input": {
+                                "type": "minecraft:cache",
+                                "input": {
+                                  "type": "minecraft:noise",
+                                  "noise": "parity:legacy",
+                                  "xz_scale": 1.0,
+                                  "y_scale": 1.0
+                                }
+                              },
+                              "x": {
+                                "mode": "nearest_neighbor",
+                                "cell_size": 4
+                              },
+                              "y": {
+                                "mode": "nearest_neighbor",
+                                "cell_size": 8
+                              },
+                              "z": {
+                                "mode": "nearest_neighbor",
+                                "cell_size": 4
+                              }
+                            },
+                            "right": 0.1
+                          },
+                          "min": -0.5,
+                          "max": 0.5
+                        },
+                        "right": {
+                          "type": "minecraft:clamp",
+                          "input": {
+                            "type": "minecraft:mul",
+                            "left": {
+                              "type": "minecraft:upscale",
+                              "input": {
+                                "type": "minecraft:cache",
+                                "input": {
+                                  "type": "minecraft:noise",
+                                  "noise": "parity:legacy",
+                                  "xz_scale": 1.0,
+                                  "y_scale": 1.0
+                                }
+                              },
+                              "x": {
+                                "mode": "interpolate_linear",
+                                "cell_size": 4
+                              },
+                              "y": {
+                                "mode": "interpolate_linear",
+                                "cell_size": 8
+                              },
+                              "z": {
+                                "mode": "interpolate_linear",
+                                "cell_size": 4
+                              }
+                            },
+                            "right": 0.1
+                          },
+                          "min": -0.5,
+                          "max": 0.5
+                        }
+                      },
+                      "right": {
+                        "type": "minecraft:clamp",
+                        "input": {
+                          "type": "minecraft:mul",
+                          "left": {
+                            "type": "minecraft:upscale",
+                            "input": {
+                              "type": "minecraft:cache",
+                              "input": {
+                                "type": "minecraft:noise",
+                                "noise": "parity:legacy",
+                                "xz_scale": 1.0,
+                                "y_scale": 1.0
+                              }
+                            },
+                            "x": {
+                              "mode": "interpolate_cosine",
+                              "cell_size": 4
+                            },
+                            "y": {
+                              "mode": "interpolate_cosine",
+                              "cell_size": 8
+                            },
+                            "z": {
+                              "mode": "interpolate_cosine",
+                              "cell_size": 4
+                            }
+                          },
+                          "right": 0.1
+                        },
+                        "min": -0.5,
+                        "max": 0.5
+                      }
+                    },
+                    "right": {
+                      "type": "minecraft:clamp",
+                      "input": {
+                        "type": "minecraft:mul",
+                        "left": {
+                          "type": "minecraft:upscale",
+                          "input": {
+                            "type": "minecraft:cache",
+                            "input": {
+                              "type": "minecraft:noise",
+                              "noise": "parity:legacy",
+                              "xz_scale": 1.0,
+                              "y_scale": 1.0
+                            }
+                          },
+                          "x": {
+                            "mode": "interpolate_cubic",
+                            "cell_size": 4
+                          },
+                          "y": {
+                            "mode": "interpolate_cubic",
+                            "cell_size": 8
+                          },
+                          "z": {
+                            "mode": "interpolate_cubic",
+                            "cell_size": 4
+                          }
+                        },
+                        "right": 0.1
+                      },
+                      "min": -0.5,
+                      "max": 0.5
+                    }
+                  },
+                  "right": {
+                    "type": "minecraft:clamp",
+                    "input": {
+                      "type": "minecraft:mul",
+                      "left": {
+                        "type": "minecraft:upscale",
+                        "input": {
+                          "type": "minecraft:cache",
+                          "input": {
+                            "type": "minecraft:noise",
+                            "noise": "parity:legacy",
+                            "xz_scale": 1.0,
+                            "y_scale": 1.0
+                          }
+                        },
+                        "x": {
+                          "mode": "b_spline_cubic",
+                          "cell_size": 4
+                        },
+                        "y": {
+                          "mode": "b_spline_cubic",
+                          "cell_size": 8
+                        },
+                        "z": {
+                          "mode": "b_spline_cubic",
+                          "cell_size": 4
+                        }
+                      },
+                      "right": 0.1
+                    },
+                    "min": -0.5,
+                    "max": 0.5
+                  }
+                },
+                "right": {
+                  "type": "minecraft:clamp",
+                  "input": {
+                    "type": "minecraft:mul",
+                    "left": {
+                      "type": "minecraft:upscale",
+                      "input": {
+                        "type": "minecraft:cache",
+                        "input": {
+                          "type": "minecraft:noise",
+                          "noise": "parity:plain",
+                          "xz_scale": 2.0,
+                          "y_scale": 0.5
+                        }
+                      },
+                      "x": {
+                        "mode": "nearest_neighbor",
+                        "cell_size": 4
+                      },
+                      "y": {
+                        "mode": "interpolate_linear",
+                        "cell_size": 4
+                      },
+                      "z": {
+                        "mode": "interpolate_cosine",
+                        "cell_size": 2
+                      }
+                    },
+                    "right": 0.1
+                  },
+                  "min": -0.5,
+                  "max": 0.5
+                }
+              },
+              "right": {
+                "type": "minecraft:clamp",
+                "input": {
+                  "type": "minecraft:mul",
+                  "left": {
+                    "type": "minecraft:upscale",
+                    "input": {
+                      "type": "minecraft:cache",
+                      "input": {
+                        "type": "minecraft:noise",
+                        "noise": "parity:plain",
+                        "xz_scale": 2.0,
+                        "y_scale": 0.5
+                      }
+                    },
+                    "x": {
+                      "mode": "interpolate_linear",
+                      "cell_size": 4
+                    },
+                    "y": {
+                      "mode": "interpolate_cosine",
+                      "cell_size": 4
+                    },
+                    "z": {
+                      "mode": "interpolate_cubic",
+                      "cell_size": 2
+                    }
+                  },
+                  "right": 0.1
+                },
+                "min": -0.5,
+                "max": 0.5
+              }
+            },
+            "right": {
+              "type": "minecraft:clamp",
+              "input": {
+                "type": "minecraft:mul",
+                "left": {
+                  "type": "minecraft:upscale",
+                  "input": {
+                    "type": "minecraft:cache",
+                    "input": {
+                      "type": "minecraft:noise",
+                      "noise": "parity:plain",
+                      "xz_scale": 2.0,
+                      "y_scale": 0.5
+                    }
+                  },
+                  "x": {
+                    "mode": "interpolate_cosine",
+                    "cell_size": 4
+                  },
+                  "y": {
+                    "mode": "interpolate_cubic",
+                    "cell_size": 4
+                  },
+                  "z": {
+                    "mode": "b_spline_cubic",
+                    "cell_size": 2
+                  }
+                },
+                "right": 0.1
+              },
+              "min": -0.5,
+              "max": 0.5
+            }
+          },
+          "right": {
+            "type": "minecraft:clamp",
+            "input": {
+              "type": "minecraft:mul",
+              "left": {
+                "type": "minecraft:upscale",
+                "input": {
+                  "type": "minecraft:cache",
+                  "input": {
+                    "type": "minecraft:noise",
+                    "noise": "parity:plain",
+                    "xz_scale": 2.0,
+                    "y_scale": 0.5
+                  }
+                },
+                "x": {
+                  "mode": "interpolate_cubic",
+                  "cell_size": 4
+                },
+                "y": {
+                  "mode": "b_spline_cubic",
+                  "cell_size": 4
+                },
+                "z": {
+                  "mode": "nearest_neighbor",
+                  "cell_size": 2
+                }
+              },
+              "right": 0.1
+            },
+            "min": -0.5,
+            "max": 0.5
+          }
+        },
+        "right": {
+          "type": "minecraft:clamp",
+          "input": {
+            "type": "minecraft:mul",
+            "left": {
+              "type": "minecraft:upscale",
+              "input": {
+                "type": "minecraft:cache",
+                "input": {
+                  "type": "minecraft:noise",
+                  "noise": "parity:plain",
+                  "xz_scale": 2.0,
+                  "y_scale": 0.5
+                }
+              },
+              "x": {
+                "mode": "b_spline_cubic",
+                "cell_size": 4
+              },
+              "y": {
+                "mode": "nearest_neighbor",
+                "cell_size": 4
+              },
+              "z": {
+                "mode": "interpolate_linear",
+                "cell_size": 2
+              }
+            },
+            "right": 0.1
+          },
+          "min": -0.5,
+          "max": 0.5
+        }
+      },
+      "right": {
+        "type": "minecraft:clamp",
+        "input": {
+          "type": "minecraft:mul",
+          "left": {
+            "type": "minecraft:upscale",
+            "input": {
+              "type": "minecraft:cache",
+              "input": {
+                "type": "minecraft:noise",
+                "noise": "parity:octaves",
+                "xz_scale": 0.7,
+                "y_scale": 1.5
+              }
+            },
+            "x": {
+              "mode": "interpolate_linear",
+              "cell_size": 1
+            },
+            "y": {
+              "mode": "interpolate_cubic",
+              "cell_size": 5
+            },
+            "z": {
+              "mode": "interpolate_linear",
+              "cell_size": 1
+            }
+          },
+          "right": 0.1
+        },
+        "min": -0.5,
+        "max": 0.5
+      }
+    },
+    "right": {
+      "type": "minecraft:clamp",
+      "input": {
+        "type": "minecraft:mul",
+        "left": {
+          "type": "minecraft:upscale",
+          "input": {
+            "type": "minecraft:cache",
+            "input": {
+              "type": "minecraft:noise",
+              "noise": "parity:octaves",
+              "xz_scale": 0.7,
+              "y_scale": 1.5
+            }
+          },
+          "x": {
+            "mode": "nearest_neighbor",
+            "cell_size": 3
+          },
+          "y": {
+            "mode": "nearest_neighbor",
+            "cell_size": 1
+          },
+          "z": {
+            "mode": "nearest_neighbor",
+            "cell_size": 3
+          }
+        },
+        "right": 0.1
+      },
+      "min": -0.5,
+      "max": 0.5
+    }
+  },
+  "right": {
+    "type": "minecraft:clamp",
+    "input": {
+      "type": "minecraft:mul",
+      "left": {
+        "type": "minecraft:upscale",
+        "input": {
+          "type": "minecraft:slice",
+          "axis": "y",
+          "coordinate": 0,
+          "input": {
+            "type": "minecraft:cache",
+            "input": {
+              "type": "minecraft:noise",
+              "noise": "parity:legacy",
+              "xz_scale": 1.0,
+              "y_scale": 1.0
+            }
+          }
+        },
+        "x": {
+          "mode": "interpolate_cosine",
+          "cell_size": 4
+        },
+        "y": {
+          "mode": "nearest_neighbor",
+          "cell_size": 64
+        },
+        "z": {
+          "mode": "interpolate_cosine",
+          "cell_size": 4
+        }
+      },
+      "right": 0.1
+    },
+    "min": -0.5,
+    "max": 0.5
+  }
+}

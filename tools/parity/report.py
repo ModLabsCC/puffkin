@@ -84,7 +84,10 @@ RULES = (
     ("blocks", "world/level/block/"),
     ("world generation", "world/level/levelgen/ world/level/biome/ data/worldgen/"),
     ("loot", "world/level/storage/loot/"),
-    ("storage & data fixing", "world/level/storage/ world/level/chunk/storage/ nbt/ util/datafix/"),
+    (
+        "storage & data fixing",
+        "world/level/storage/ world/level/chunk/storage/ world/level/chunk/UpgradeData nbt/ util/datafix/",
+    ),
     ("chunks, lighting & level loading", "world/level/chunk/ world/level/lighting/ server/level/"),
     ("commands", "commands/ server/commands/"),
     ("advancements & statistics", "advancements/ stats/"),
@@ -116,6 +119,19 @@ NOT_IN_GAME = tuple(
         "server/commands/ServerPackCommand",
         "server/commands/DebugConfigCommand",
         "world/level/block/entity/vault/VaultBlockEntity$Client",
+        # Profiler reports, player files from before 1.7.6 and names looked up at Mojang.
+        "server/commands/DebugCommand",
+        "server/commands/PerfCommand",
+        "server/commands/JfrCommand",
+        "world/level/block/state/SolidDebugger",
+        "server/packs/resources/ProfiledReloadInstance",
+        "server/players/CachedUserNameToIdResolver",
+        "server/players/OldUsersConverter",
+        # How a client writes numbers in its list of statistics.
+        "stats/StatFormatter",
+        # Which symbolic links the world folder may have.
+        "world/level/validation/PathAllowList",
+        "world/level/validation/DirectoryValidator",
     )
 )
 
@@ -137,12 +153,15 @@ def in_game(name):
     return not any(name == n or name.startswith(n + "$") for n in NOT_IN_GAME)
 
 
+LEFT_OUT = ("BootstrapContext", "ByteBuf;", "StreamCodec;")
+
+
 def counted(methods):
-    """Leaves out what a running server never uses."""
+    """Leaves out what a running server never uses and how packets are written."""
     datagen = any(m[0] == "bootstrap" and "BootstrapContext" in m[1] for m in methods)
     for method in methods:
         name, desc = method[:2]
-        if name in ("toString", "fillCrashReportCategory", "<clinit>") or "BootstrapContext" in desc:
+        if name in ("toString", "<clinit>") or any(word in desc for word in LEFT_OUT):
             continue
         if datagen and name.startswith("lambda$bootstrap$"):
             continue
@@ -151,15 +170,15 @@ def counted(methods):
 
 def verdict(job):
     """Compares every replay of one scenario with its recording."""
-    name, recording, traces = job
-    expected = json.loads(recording.read_text(encoding="utf-8"))
+    name, path, recording, traces = job
+    scenario, expected = (json.loads(p.read_text(encoding="utf-8")) for p in (path, recording))
     runs, errors = [], []
     for trace in traces:
         ours = json.loads(trace.read_text(encoding="utf-8"))
         if "error" in ours:
             errors.append(ours["error"])
         else:
-            runs.append(soulshale.compare(expected, ours))
+            runs.append(soulshale.compare(expected, ours, scenario.get("prepared", -1)))
     out = {"name": name, "ticks": len(expected["frames"]) - 1, "differences": []}
     if not runs:
         out["error"] = errors[0]
@@ -494,8 +513,13 @@ def build(work, puffkin, covered, folders, areas, repeat):
     """`folders` names the scenarios and where their files are."""
     traces = work / "traces"
     jobs = [
-        (name, work / "recorded" / f"{name}.json", [traces / str(i) / f"{name}.json" for i in range(repeat)])
-        for name in folders
+        (
+            name,
+            folder / f"{name}.json",
+            work / "recorded" / f"{name}.json",
+            [traces / str(i) / f"{name}.json" for i in range(repeat)],
+        )
+        for name, folder in folders.items()
         if (work / "recorded" / f"{name}.json").exists()
     ]
     with ProcessPoolExecutor(puffkin.jobs) as pool:

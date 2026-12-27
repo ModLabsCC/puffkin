@@ -1,0 +1,294 @@
+{
+  "type": "minecraft:add",
+  "left": {
+    "type": "minecraft:add",
+    "left": {
+      "type": "minecraft:add",
+      "left": {
+        "type": "minecraft:add",
+        "left": {
+          "type": "minecraft:add",
+          "left": {
+            "type": "minecraft:add",
+            "left": {
+              "type": "minecraft:add",
+              "left": {
+                "type": "minecraft:add",
+                "left": {
+                  "type": "minecraft:add",
+                  "left": {
+                    "type": "minecraft:add",
+                    "left": {
+                      "type": "minecraft:add",
+                      "left": {
+                        "type": "minecraft:add",
+                        "left": {
+                          "type": "minecraft:add",
+                          "left": {
+                            "type": "minecraft:clamp",
+                            "input": {
+                              "type": "minecraft:mul",
+                              "left": {
+                                "type": "minecraft:gradient",
+                                "axis": "x",
+                                "tiling": "clamp_to_edge",
+                                "from_coordinate": 0,
+                                "to_coordinate": 7,
+                                "from_value": -0.5,
+                                "to_value": 0.5
+                              },
+                              "right": 0.1
+                            },
+                            "min": -0.5,
+                            "max": 0.5
+                          },
+                          "right": {
+                            "type": "minecraft:clamp",
+                            "input": {
+                              "type": "minecraft:mul",
+                              "left": {
+                                "type": "minecraft:gradient",
+                                "axis": "x",
+                                "tiling": "repeat",
+                                "from_coordinate": 0,
+                                "to_coordinate": 7,
+                                "from_value": -0.5,
+                                "to_value": 0.5
+                              },
+                              "right": 0.1
+                            },
+                            "min": -0.5,
+                            "max": 0.5
+                          }
+                        },
+                        "right": {
+                          "type": "minecraft:clamp",
+                          "input": {
+                            "type": "minecraft:mul",
+                            "left": {
+                              "type": "minecraft:gradient",
+                              "axis": "x",
+                              "tiling": "mirrored_repeat",
+                              "from_coordinate": 0,
+                              "to_coordinate": 7,
+                              "from_value": -0.5,
+                              "to_value": 0.5
+                            },
+                            "right": 0.1
+                          },
+                          "min": -0.5,
+                          "max": 0.5
+                        }
+                      },
+                      "right": {
+                        "type": "minecraft:clamp",
+                        "input": {
+                          "type": "minecraft:mul",
+                          "left": {
+                            "type": "minecraft:gradient",
+                            "axis": "y",
+                            "tiling": "clamp_to_edge",
+                            "from_coordinate": 0,
+                            "to_coordinate": 24,
+                            "from_value": -0.5,
+                            "to_value": 0.5
+                          },
+                          "right": 0.1
+                        },
+                        "min": -0.5,
+                        "max": 0.5
+                      }
+                    },
+                    "right": {
+                      "type": "minecraft:clamp",
+                      "input": {
+                        "type": "minecraft:mul",
+                        "left": {
+                          "type": "minecraft:gradient",
+                          "axis": "y",
+                          "tiling": "repeat",
+                          "from_coordinate": 0,
+                          "to_coordinate": 24,
+                          "from_value": -0.5,
+                          "to_value": 0.5
+                        },
+                        "right": 0.1
+                      },
+                      "min": -0.5,
+                      "max": 0.5
+                    }
+                  },
+                  "right": {
+                    "type": "minecraft:clamp",
+                    "input": {
+                      "type": "minecraft:mul",
+                      "left": {
+                        "type": "minecraft:gradient",
+                        "axis": "y",
+                        "tiling": "mirrored_repeat",
+                        "from_coordinate": 0,
+                        "to_coordinate": 24,
+                        "from_value": -0.5,
+                        "to_value": 0.5
+                      },
+                      "right": 0.1
+                    },
+                    "min": -0.5,
+                    "max": 0.5
+                  }
+                },
+                "right": {
+                  "type": "minecraft:clamp",
+                  "input": {
+                    "type": "minecraft:mul",
+                    "left": {
+                      "type": "minecraft:gradient",
+                      "axis": "z",
+                      "tiling": "clamp_to_edge",
+                      "from_coordinate": 0,
+                      "to_coordinate": 12,
+                      "from_value": -0.5,
+                      "to_value": 0.5
+                    },
+                    "right": 0.1
+                  },
+                  "min": -0.5,
+                  "max": 0.5
+                }
+              },
+              "right": {
+                "type": "minecraft:clamp",
+                "input": {
+                  "type": "minecraft:mul",
+                  "left": {
+                    "type": "minecraft:gradient",
+                    "axis": "z",
+                    "tiling": "repeat",
+                    "from_coordinate": 0,
+                    "to_coordinate": 12,
+                    "from_value": -0.5,
+                    "to_value": 0.5
+                  },
+                  "right": 0.1
+                },
+                "min": -0.5,
+                "max": 0.5
+              }
+            },
+            "right": {
+              "type": "minecraft:clamp",
+              "input": {
+                "type": "minecraft:mul",
+                "left": {
+                  "type": "minecraft:gradient",
+                  "axis": "z",
+                  "tiling": "mirrored_repeat",
+                  "from_coordinate": 0,
+                  "to_coordinate": 12,
+                  "from_value": -0.5,
+                  "to_value": 0.5
+                },
+                "right": 0.1
+              },
+              "min": -0.5,
+              "max": 0.5
+            }
+          },
+          "right": {
+            "type": "minecraft:clamp",
+            "input": {
+              "type": "minecraft:mul",
+              "left": {
+                "type": "minecraft:distance_to_point",
+                "point": [
+                  8,
+                  20,
+                  8
+                ],
+                "metric": "euclidean"
+              },
+              "right": 0.1
+            },
+            "min": -0.5,
+            "max": 0.5
+          }
+        },
+        "right": {
+          "type": "minecraft:clamp",
+          "input": {
+            "type": "minecraft:mul",
+            "left": {
+              "type": "minecraft:distance_to_point",
+              "point": [
+                8,
+                20,
+                8
+              ],
+              "metric": "manhattan"
+            },
+            "right": 0.1
+          },
+          "min": -0.5,
+          "max": 0.5
+        }
+      },
+      "right": {
+        "type": "minecraft:clamp",
+        "input": {
+          "type": "minecraft:mul",
+          "left": {
+            "type": "minecraft:distance_to_point",
+            "point": [
+              8,
+              20,
+              8
+            ],
+            "metric": "chebyshev"
+          },
+          "right": 0.1
+        },
+        "min": -0.5,
+        "max": 0.5
+      }
+    },
+    "right": {
+      "type": "minecraft:clamp",
+      "input": {
+        "type": "minecraft:mul",
+        "left": {
+          "type": "minecraft:clamp",
+          "input": {
+            "type": "minecraft:mul",
+            "left": {
+              "type": "minecraft:distance_to_point",
+              "point": [
+                8,
+                20,
+                8
+              ],
+              "metric": "euclidean_squared"
+            },
+            "right": 0.01
+          },
+          "min": -0.5,
+          "max": 0.5
+        },
+        "right": 0.1
+      },
+      "min": -0.5,
+      "max": 0.5
+    }
+  },
+  "right": {
+    "type": "minecraft:clamp",
+    "input": {
+      "type": "minecraft:mul",
+      "left": {
+        "type": "minecraft:end_outer_islands"
+      },
+      "right": 0.1
+    },
+    "min": -0.5,
+    "max": 0.5
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "parent": "parity:rewards",
+  "display": {
+    "icon": {
+      "id": "minecraft:diamond"
+    },
+    "title": "diamond",
+    "description": "From the parity pack",
+    "frame": "challenge",
+    "hidden": true
+  },
+  "criteria": {
+    "holds_dirt": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:dirt"
+          }
+        ]
+      }
+    },
+    "holds_sand": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:sand"
+          }
+        ]
+      }
+    },
+    "never": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "holds_dirt",
+      "holds_sand"
+    ],
+    [
+      "never"
+    ]
+  ],
+  "rewards": {
+    "experience": 3
+  }
+}

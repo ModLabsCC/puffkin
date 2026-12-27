@@ -1,0 +1,27 @@
+{
+  "parent": "parity:root",
+  "display": {
+    "icon": {
+      "id": "minecraft:gold_ingot"
+    },
+    "title": "gold_ingot",
+    "description": "From the parity pack",
+    "frame": "goal"
+  },
+  "criteria": {
+    "never": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "rewards": {
+    "function": "parity:rewarded",
+    "loot": [
+      "parity:reward"
+    ],
+    "recipes": [
+      "minecraft:stick",
+      "minecraft:chest"
+    ],
+    "experience": 40
+  }
+}

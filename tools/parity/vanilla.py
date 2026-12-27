@@ -15,7 +15,9 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import generate
 import soulshale
+from situations import SITUATIONS
 
 SERVER_SHA1 = "20079a472e74225dc17f924ae69eb7710b372f58"
 SERVER_URL = f"https://piston-data.mojang.com/v1/objects/{SERVER_SHA1}/server.jar"
@@ -163,15 +165,33 @@ class Vanilla:
             list(pool.map(worker, range(jobs)))
         return failed
 
+    def write_scenarios(self, folder, recorded):
+        """Writes our scenarios and data packs. generate.py needs lists of what the game has."""
+        shutil.copytree(Path(__file__).with_name("datapacks"), self.work / "datapacks", dirs_exist_ok=True)
+        lists, commands = self.work / "lists.json", self.work / "commands/reports/commands.json"
+        if not lists.exists():
+            self.run("java", "-cp", self.classpath, "GameLists", lists)
+        if not commands.exists():
+            self.run(
+                "java",
+                "-cp",
+                self.classpath,
+                "net.minecraft.data.Main",
+                "--reports",
+                "--output",
+                self.work / "commands",
+            )
+        read = lambda path: json.loads(path.read_text(encoding="utf-8"))
+        generate.write(self.server, read(lists), read(commands), SITUATIONS, folder, recorded)
+
     def read(self, recorded, target):
         self.run("java", "-Xmx8g", "-cp", self.classpath, "CoverageReader", self.server, recorded, target)
 
 
-def scenario_files(root):
-    """Every scenario vanilla itself is the reference for."""
-    folder = soulshale.suite(root) / "scenarios"
-    files = []
-    for path in sorted(folder.glob("*.json")):
+def scenario_files(root, work):
+    """Every scenario vanilla itself is the reference for: Soulshale's and ours."""
+    files = sorted((work / "scenarios").glob("*.json"))
+    for path in sorted((soulshale.suite(root) / "scenarios").glob("*.json")):
         if json.loads(path.read_text(encoding="utf-8")).get("profile", "vanilla") == "vanilla":
             files.append(path)
     return files
@@ -189,7 +209,11 @@ def coverage(root, work, java_home, jar, jobs, areas):
     (work / "areas").mkdir(parents=True, exist_ok=True)
     idle = work / f"{IDLE}.json"
     idle.write_text(json.dumps(IDLE_SCENARIO), encoding="utf-8")
-    tasks = {path.stem: (path, out / path.name) for path in [idle, *scenario_files(root)]}
+    vanilla.write_scenarios(work / "scenarios", out)
+    tasks = {path.stem: (path, out / path.name) for path in [idle, *scenario_files(root, work)]}
+    print(
+        f"{len(tasks)} scenarios, {sum((out / f'{name}.exec').exists() for name in tasks)} already recorded", flush=True
+    )
     failed = vanilla.record(tasks, out, jobs)
     # Generating a world changes static state of the recorder, so no scenario runs after it.
     failed |= vanilla.record({area_name(area): (area, work / "areas") for area in areas}, out, jobs)

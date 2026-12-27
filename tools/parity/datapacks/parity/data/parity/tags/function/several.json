@@ -1,0 +1,11 @@
+{
+  "values": [
+    "parity:returns_five",
+    {
+      "id": "parity:missing",
+      "required": false
+    },
+    "parity:fails",
+    "parity:mark"
+  ]
+}

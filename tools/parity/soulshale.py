@@ -1,4 +1,4 @@
-"""Replays Soulshale's recorded vanilla scenarios on Puffkin and compares every tick.
+"""Replays recorded vanilla scenarios on Puffkin and compares every tick.
 
 See the section on Soulshale's scenarios in README.md.
 """
@@ -8,6 +8,7 @@ import collections
 import concurrent.futures
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -22,15 +23,19 @@ ASPECTS = (
     "items",
     "health",
     "player",
+    "answers",
+    "scores",
     "target",
     "position",
     "motion",
     "rotation",
+    "styles",
 )
-WORLD_ASPECTS = {"blocks", "block_entities", "light", "presence", "items", "health", "player"}
+WORLD_ASPECTS = set(ASPECTS[: ASPECTS.index("target")]) - {"ticks"}
 # Vanilla's natural spawning needs minutes of loaded chunks around a player.
 SLOW = ("mob_928_natural_spawn", "mob_natural_spawn")
 EXACT = 10**9
+UUID = re.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 NO_COMPONENTS = '"components":{},'
 
 
@@ -46,11 +51,16 @@ def suite(root):
     return root / "crates/soulshale-test"
 
 
-def scenario_names(root, only):
-    names = []
-    for path in sorted((suite(root) / "scenarios").glob("*.json")):
+def find_scenarios(args):
+    """The files of the wanted scenarios and their recordings by name, the longest first."""
+    sources = [(suite(args.soulshale) / "scenarios", suite(args.soulshale) / "goldens/scenarios")]
+    if args.ours:
+        sources.append((args.ours / "scenarios", args.ours / "recorded"))
+    found = []
+    only = args.names
+    for path, recording in [(p, folder / p.name) for files, folder in sources for p in sorted(files.glob("*.json"))]:
         name = path.stem
-        recorded = (suite(root) / "goldens/scenarios" / path.name).exists()
+        recorded = recording.exists()
         if only:
             wanted = any(name == o or (o.endswith("*") and name.startswith(o[:-1])) for o in only)
         else:
@@ -59,8 +69,8 @@ def scenario_names(root, only):
             continue
         scenario = json.loads(path.read_text(encoding="utf-8"))
         if "snapshot" not in scenario.get("world", {}):
-            names.append((scenario["ticks"], name))
-    return [name for _, name in sorted(names, reverse=True)]
+            found.append((scenario["ticks"], name, path, recording))
+    return {name: (path, recording) for _, name, path, recording in sorted(found, reverse=True)}
 
 
 def replay(binary, scenarios, out, name, limit, env=None):
@@ -77,12 +87,11 @@ def replay(binary, scenarios, out, name, limit, env=None):
         trace.write_text(json.dumps({"error": f"crashed: {code}"}), encoding="utf-8")
 
 
-def run(binary, root, out, only, jobs, limit):
+def run(binary, scenarios, out, args):
     out.mkdir(parents=True, exist_ok=True)
-    names = scenario_names(root, only)
-    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(lambda name: replay(binary, suite(root) / "scenarios", out, name, limit), names))
-    return names
+    one = lambda name: replay(binary, scenarios[name][0].parent, out, name, args.limit)
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        list(pool.map(one, scenarios))
 
 
 def frames(trace):
@@ -144,8 +153,52 @@ def expand(runs):
     return [value for i in range(0, len(runs), 2) for value in [runs[i + 1]] * runs[i]]
 
 
-def compare(vanilla, ours):
-    """The first difference of each aspect as {aspect: [tick, text]}."""
+def component(value):
+    """A text component in the same form, however it was written."""
+    if isinstance(value, list):
+        first = component(value[0])
+        return {**first, "extra": first.get("extra", []) + [component(child) for child in value[1:]]}
+    if not isinstance(value, dict):
+        return {"text": value if isinstance(value, str) else json.dumps(value)}
+    out = {}
+    for key, inner in value.items():
+        if key in ("with", "extra"):
+            inner = [component(child) for child in inner]
+        elif key == "hover_event" and inner.get("action") == "show_text":
+            inner = {**inner, "value": component(inner["value"])}
+        elif key == "hover_event" and "uuid" in inner:
+            inner = {**inner, "uuid": "random"}
+        elif key == "insertion" and UUID.fullmatch(inner):
+            inner = "random"
+        if inner != [] and key not in ("type", "fallback"):
+            out[key] = inner
+    return out
+
+
+def words(value):
+    """What a player reads in a component, with the names of translations in place of their text."""
+    parts = [words(child) for child in value.get("with", [])]
+    if value.get("translate") == "chat.square_brackets":
+        text = f"[{parts[0]}]"
+    elif "translate" in value:
+        text = value["translate"] + (f"({', '.join(parts)})" if parts else "")
+    else:
+        text = value.get("text") or "".join(str(value[key]) for key in ("keybind", "selector", "score") if key in value)
+    return text + "".join(words(child) for child in value.get("extra", []))
+
+
+def answers(frame):
+    """What commands said, as components."""
+    lines = frame.get("feedback", [])
+    return [component(json.loads(line[4:])) if line.startswith("msg ") else line for line in lines]
+
+
+def compare(vanilla, ours, prepared=-1):
+    """The first difference of each aspect as {aspect: [tick, text]}.
+
+    What commands say up to the tick `prepared` is left out. Many scenarios start with the same
+    commands, and one of them compares those.
+    """
     first = {}
 
     def note(aspect, tick, text):
@@ -168,6 +221,20 @@ def compare(vanilla, ours):
             missing, extra = [e for e in want if e not in have], [e for e in have if e not in want]
             if missing or extra:
                 note("block_entities", tick, f"missing {missing[:2]}, extra {extra[:2]}")
+        said = [answers(f) if tick > prepared else [] for f in (g, o)]
+        read = [[words(line) if isinstance(line, dict) else line for line in lines] for lines in said]
+        for aspect, (want, have) in (("answers", read), ("styles", said)):
+            if want != have:
+                shared = min(len(want), len(have))
+                wrong = next((i for i in range(shared) if want[i] != have[i]), shared)
+                asked = next((line for line in reversed(want[: wrong + 1]) if str(line).startswith("/")), "")
+                show = lambda lines: json.dumps(lines[wrong]) if wrong < len(lines) else "nothing"
+                note(aspect, tick, f"{asked}: expected {show(want)}, got {show(have)}")
+        if "scores" in g:
+            missing = [line for line in g["scores"] if line not in o["scores"]]
+            extra = [line for line in o["scores"] if line not in g["scores"]]
+            if missing or extra:
+                note("scores", tick, f"missing {missing[:2]}, extra {extra[:2]}")
         if "light" in g and g["light"] != o["light"]:
             pair = zip(expand(g["light"]), expand(o["light"]))
             changed = [(i, a, b) for i, (a, b) in enumerate(pair) if a != b]
@@ -203,15 +270,15 @@ def compare(vanilla, ours):
     return first
 
 
-def report(root, out, names):
+def report(scenarios, out):
     results = {}
-    for name in names:
+    for name, (path, recording) in scenarios.items():
         ours = json.loads((out / f"{name}.json").read_text(encoding="utf-8"))
         if "error" in ours:
             results[name] = {"error": ours["error"]}
             continue
-        recording = suite(root) / "goldens/scenarios" / f"{name}.json"
-        results[name] = compare(json.loads(recording.read_text(encoding="utf-8")), ours)
+        expected, scenario = (json.loads(p.read_text(encoding="utf-8")) for p in (recording, path))
+        results[name] = compare(expected, ours, scenario.get("prepared", -1))
     return results
 
 
@@ -227,12 +294,12 @@ def summary(results):
 def repeat(args):
     """Lists what is better or worse in every one of several runs, which random draws are not."""
     seen = collections.defaultdict(lambda: {"old": [], "new": []})
-    texts = {}
+    texts, scenarios = {}, find_scenarios(args)
     for side, binary in (("old", args.old), ("new", args.new)):
         for i in range(args.count):
             out = args.out / f"{side}-{i}"
-            names = run(binary, args.soulshale, out, args.names, args.jobs, args.limit)
-            for name, result in report(args.soulshale, out, names).items():
+            run(binary, scenarios, out, args)
+            for name, result in report(scenarios, out).items():
                 for aspect in ASPECTS if "error" not in result else ():
                     tick, text = result.get(aspect, (EXACT, ""))
                     seen[name, aspect][side].append(tick)
@@ -255,6 +322,7 @@ def main():
     for name in ("run", "repeat"):
         command = commands.add_parser(name)
         command.add_argument("--soulshale", type=Path, required=True, help="Soulshale checkout")
+        command.add_argument("--ours", type=Path, help="work folder of coverage.py, to add our own scenarios")
         command.add_argument("--out", type=Path, required=True, help="folder for the traces")
         command.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
         command.add_argument("--limit", type=int, default=120, help="seconds per scenario")
@@ -270,8 +338,9 @@ def main():
     if args.command == "repeat":
         repeat(args)
         return
-    names = run(args.binary, args.soulshale, args.out, args.names, args.jobs, args.limit)
-    results = report(args.soulshale, args.out, names)
+    scenarios = find_scenarios(args)
+    run(args.binary, scenarios, args.out, args)
+    results = report(scenarios, args.out)
     if args.details:
         for name, result in results.items():
             for aspect, value in result.items():
