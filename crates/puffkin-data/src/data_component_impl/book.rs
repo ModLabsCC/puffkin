@@ -1,4 +1,5 @@
 use crate::data_component_impl::DataComponentImpl;
+use crate::packet::CURRENT_MC_VERSION;
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::text::TextComponent;
@@ -30,8 +31,16 @@ fn text_tag(value: &str) -> NbtTag {
 
 fn text_component_tag(component: &TextComponent) -> NbtTag {
     let mut compound = NbtCompound::new();
-    compound.put("raw", NbtTag::Compound(component.0.to_nbt_compound()));
+    let raw = component.0.to_nbt_tag_for_version(&CURRENT_MC_VERSION);
+    compound.put("raw", raw);
     NbtTag::Compound(compound)
+}
+
+/// Vanilla leaves out an empty list of pages.
+fn put_pages(compound: &mut NbtCompound, pages: Vec<NbtTag>) {
+    if !pages.is_empty() {
+        compound.put_list("pages", pages);
+    }
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -56,8 +65,10 @@ impl WritableBookContentImpl {
 impl DataComponentImpl for WritableBookContentImpl {
     fn write_data(&self) -> NbtTag {
         let mut compound = NbtCompound::new();
-        let pages_tags: Vec<NbtTag> = self.pages.iter().map(|p| text_tag(p)).collect();
-        compound.put("pages", NbtTag::List(pages_tags));
+        put_pages(
+            &mut compound,
+            self.pages.iter().map(|p| text_tag(p)).collect(),
+        );
         NbtTag::Compound(compound)
     }
     default_impl!(WritableBookContent);
@@ -111,10 +122,16 @@ impl DataComponentImpl for WrittenBookContentImpl {
         let mut compound = NbtCompound::new();
         compound.put("title", text_tag(&self.title));
         compound.put_string("author", self.author.clone());
-        compound.put_int("generation", self.generation);
-        let pages_tags: Vec<NbtTag> = self.pages.iter().map(text_component_tag).collect();
-        compound.put("pages", NbtTag::List(pages_tags));
-        compound.put_bool("resolved", self.resolved);
+        if self.generation != 0 {
+            compound.put_int("generation", self.generation);
+        }
+        put_pages(
+            &mut compound,
+            self.pages.iter().map(text_component_tag).collect(),
+        );
+        if self.resolved {
+            compound.put_bool("resolved", true);
+        }
         NbtTag::Compound(compound)
     }
     default_impl!(WrittenBookContent);
@@ -234,23 +251,24 @@ mod tests {
     }
 
     #[test]
-    fn written_book_round_trip_keeps_pages() {
+    fn written_book_saves_the_same_fields_as_vanilla() {
+        let raw = |text: &str| compound(&[("raw", NbtTag::String(text.into()))]);
+        // Text that looks like a component stays text.
+        let json = r#"{"text":"click","click_event":{"action":"run_command"}}"#;
         let content = WrittenBookContentImpl {
             title: "Title".to_string(),
             author: "Author".to_string(),
-            generation: 1,
-            pages: vec![TextComponent::text("one"), TextComponent::text("two")],
-            resolved: true,
+            generation: 0,
+            pages: vec![TextComponent::text("one"), TextComponent::text(json)],
+            resolved: false,
         };
         let tag = content.write_data();
-        let written_compound = match &tag {
-            NbtTag::Compound(c) => c,
-            _ => panic!("expected a compound"),
-        };
-        assert!(matches!(
-            written_compound.get("title"),
-            Some(NbtTag::Compound(_))
-        ));
+        let expected = compound(&[
+            ("title", raw("Title")),
+            ("author", NbtTag::String("Author".into())),
+            ("pages", NbtTag::List(vec![raw("one"), raw(json)])),
+        ]);
+        assert_eq!(tag, expected);
         let read_back = WrittenBookContentImpl::read_data(&tag).unwrap();
         assert_eq!(read_back, content);
     }
