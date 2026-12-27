@@ -92,6 +92,7 @@ use crate::{
     server::Server,
 };
 use arc_swap::ArcSwap;
+use block_changes::{BlockChanges, SectionChanges};
 use border::Worldborder;
 use bytes::BufMut;
 use chunks::{
@@ -182,10 +183,7 @@ use puffkin_util::{
     Difficulty, HeightMap,
     math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
 };
-use puffkin_util::{
-    math::{position::chunk_section_from_pos, vector2::Vector2},
-    random::RandomSource,
-};
+use puffkin_util::{math::vector2::Vector2, random::RandomSource};
 use puffkin_world::world::{GetBlockError, ShapeUpdateLevel, WorldPortalExt};
 use puffkin_world::{
     CURRENT_BEDROCK_MC_VERSION, biome,
@@ -201,6 +199,7 @@ use rand::{RngExt, rng};
 use scoreboard::Scoreboard;
 use time::LevelTime;
 
+mod block_changes;
 pub mod border;
 pub mod bossbar;
 pub mod bulk_edit;
@@ -467,9 +466,8 @@ pub struct World {
     /// Block ticks of the running tick, for `will_block_tick_this_tick`.
     block_ticks_this_tick: std::sync::Mutex<BlockTicksThisTick>,
     /// A map of unsent block changes, keyed by block position.
-    unsent_block_changes: std::sync::Mutex<FxHashMap<BlockPos, BlockStateId>>,
+    unsent_block_changes: std::sync::Mutex<BlockChanges>,
     spawning_chunks: std::sync::Mutex<SpawningChunks>,
-    block_change_buffer: std::sync::Mutex<Vec<(BlockPos, BlockStateId)>>,
     /// Persisted vanilla POI storage for portals, test controllers, and other block POIs.
     pub portal_poi: std::sync::Mutex<portal::PortalPoiStorage>,
     pending_portal_teleports: crossbeam::queue::SegQueue<PendingPortalTeleport>,
@@ -738,8 +736,7 @@ impl World {
             synced_block_event_queue: std::sync::Mutex::new(RingSet::default()),
             handling_tick: std::sync::atomic::AtomicBool::new(false),
             block_ticks_this_tick: std::sync::Mutex::default(),
-            unsent_block_changes: std::sync::Mutex::new(FxHashMap::default()),
-            block_change_buffer: std::sync::Mutex::new(Vec::new()),
+            unsent_block_changes: std::sync::Mutex::default(),
             spawning_chunks: std::sync::Mutex::default(),
             portal_poi: std::sync::Mutex::new(portal_poi),
             pending_portal_teleports: crossbeam::queue::SegQueue::new(),
@@ -3387,87 +3384,59 @@ impl World {
     }
 
     pub fn register_block_change(&self, position: BlockPos, block_state_id: BlockStateId) {
+        self.lock_unsent_changes().insert(&position, block_state_id);
+    }
+
+    fn lock_unsent_changes(&self) -> std::sync::MutexGuard<'_, BlockChanges> {
         self.unsent_block_changes
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(position, block_state_id);
     }
 
     /// Vanilla sends a changed block as it is by then, also if it changed again without notice.
     fn update_unsent_change(&self, position: &BlockPos, block_state_id: BlockStateId) {
-        if let Some(unsent) = self
-            .unsent_block_changes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get_mut(position)
-        {
-            *unsent = block_state_id;
-        }
+        self.lock_unsent_changes().update(position, block_state_id);
     }
 
     pub(crate) fn take_unsent_change(&self, position: &BlockPos) -> Option<BlockStateId> {
-        self.unsent_block_changes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(position)
+        self.lock_unsent_changes().remove(position)
     }
 
     /// Queues block state changes for broadcast to nearby players.
     ///
     /// Call [`flush_block_updates`](Self::flush_block_updates) afterward to send the packets.
     pub fn queue_block_updates(&self, changes: &[(BlockPos, BlockStateId)]) {
-        let mut guard = self
-            .unsent_block_changes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = self.lock_unsent_changes();
         for (pos, state_id) in changes {
-            guard.insert(*pos, *state_id);
+            guard.insert(pos, *state_id);
         }
     }
 
     /// Sends the queued block changes, one packet per chunk section.
     pub fn flush_block_updates(&self) {
-        let mut changes = std::mem::take(
-            &mut *self
-                .block_change_buffer
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-        changes.extend(
-            self.unsent_block_changes
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .drain(),
-        );
+        let changes = self.lock_unsent_changes().take();
         let players = self.players.load();
         if !changes.is_empty() && !players.is_empty() {
-            self.send_block_changes(&players, &mut changes);
+            self.send_block_changes(&players, &changes);
         }
-        changes.clear();
-        *self
-            .block_change_buffer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = changes;
     }
 
     fn send_block_changes(
         &self,
         players: &[Arc<Player>],
-        changes: &mut [(BlockPos, BlockStateId)],
+        changes: &[(Vector3<i32>, Box<SectionChanges>)],
     ) {
-        let section_key = |(pos, _): &(BlockPos, BlockStateId)| {
-            let section = chunk_section_from_pos(pos);
-            (section.x, section.z, section.y)
-        };
-        changes.sort_unstable_by_key(section_key);
+        let mut updates = Vec::new();
         let has_bedrock = players
             .iter()
             .any(|player| matches!(player.client.as_ref(), ClientPlatform::Bedrock(_)));
 
         // TODO: only send packet to players who have the chunks loaded
         // TODO: Send light updates to update the wire directly next to a broken block
-        for updates in changes.chunk_by(|a, b| section_key(a) == section_key(b)) {
-            let section = chunk_section_from_pos(&updates[0].0);
+        for (section, changes) in changes {
+            updates.clear();
+            updates.extend(changes.iter(*section));
+            let updates = updates.as_slice();
             let chunk_pos = Vector2::new(section.x, section.z);
             let in_range = |player: &&Arc<Player>| {
                 player
