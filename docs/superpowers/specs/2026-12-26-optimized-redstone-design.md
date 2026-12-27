@@ -139,6 +139,18 @@ The world tick is one thread, so twice the rate costs about twice as much. Extra
 
 While the rate is above 20, `/tps` also shows the rate that was reached on average in the last 100 ticks. The same sound plays at most once per block in the extra steps of a tick.
 
+Median length of a tick in the two scenes, each with 256 clocks. A tick may take 50 ms:
+
+| Rate | `dust` | `repeaters` |
+| --- | --- | --- |
+| 20 | 7.0 ms | 5.0 ms |
+| 40 | 7.7 ms | 6.1 ms |
+| 100 | 12.5 ms | 8.6 ms |
+| 200 | 17.7 ms | 10.0 ms |
+| 1000 | 39.2 ms, about 530 reached | 26.6 ms |
+
+The game kept 20 ticks per second. Light costs about the same at 1000 as at 100, because it only runs once per tick.
+
 ### Game rules that vanilla does not have
 
 `puffkin:redstone_tick_rate` is the first one. It takes 20 to 1000, and `/gamerule` only knows it by its full ID.
@@ -177,5 +189,5 @@ Compiled circuits like in MCHPRS are left out on purpose. They only work for clo
 
 ## Open questions
 
-- What is the highest rate, and does Plus get a lower limit than a server of your own?
+- The highest rate is 1000 for now. Does Plus get a lower limit than a server of your own?
 - Can the owner of a Puffcube server switch back to vanilla mode? The agent rewrites the settings at every start, so this needs a switch in the panel.
