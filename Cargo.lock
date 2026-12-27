@@ -3762,8 +3762,6 @@ dependencies = [
  "phf",
  "puffkin-nbt",
  "puffkin-util",
- "reqwest",
- "rustls",
  "serde",
  "serde_json",
  "tracing",
