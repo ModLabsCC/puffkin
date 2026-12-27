@@ -1,6 +1,6 @@
 # Optimized redstone and a redstone tick rate
 
-Status: directions decided on 2026-12-26, work started on 2026-12-27. Steps 1 to 3 of the [order of work](#order-of-work) are done. Names, numbers and details marked as proposed can still change.
+Status: directions decided on 2026-12-26, work started on 2026-12-27. Steps 1 to 5 of the [order of work](#order-of-work) are done, and the start argument of step 6. Names, numbers and details marked as proposed can still change.
 
 ## Intent
 
@@ -104,7 +104,7 @@ Scheduled ticks count from `tick_clock` in [level.rs](../../../crates/puffkin-wo
 One world tick:
 
 1. The normal tick runs as today and counts as one redstone tick. Due ticks of both queues are merged in vanilla's order. At rate 20 the dust is therefore the only difference to vanilla mode.
-2. At higher rates, extra steps follow once every world had its normal tick, in [extra_steps.rs](../../../crates/puffkin-core/src/world/redstone/extra_steps.rs). Each one advances the redstone clock and runs the due redstone ticks. Step 5 adds the block events, moving pistons and hoppers.
+2. At higher rates, extra steps follow once every world had its normal tick, in [extra_steps.rs](../../../crates/puffkin-core/src/world/redstone/extra_steps.rs). Each one advances the redstone clock and runs the due redstone ticks. Unless `fast_pistons_and_hoppers` is off, it also runs block events, moving blocks and hoppers, in the order of a normal tick.
 
 A counter gives the total number of steps in a tick, and the normal tick is the first of them. Each tick adds the rate to it and takes out 20 for every step. At 20 there is never an extra step, at 30 there is one in every second tick, and at 40 one in every tick. `/tick rate`, `/tick freeze` and `/tick step` keep working, because the counter follows the game tick.
 
@@ -128,10 +128,18 @@ These have to use the redstone clock, or they go wrong at higher rates:
 
 ### Pistons and hoppers
 
-- The client animates a moving piston for two of its own ticks. If the server finishes earlier, it should send only the finished blocks and no animation. How that looks, and what happens to a player standing in front of the piston, needs a real client. The movement of players is client authoritative, so this is the riskiest part.
-- Entities move 20 times a second. A fast piston can push the same entity several times in between.
-- Droppers and dispensers can create many more items per second. There has to be a limit for entities.
-- With `fast_pistons_and_hoppers` off, contraptions that mix logic and pistons get out of step. The documentation has to say so. Switching it moves the waiting ticks of these blocks to the other queue.
+- **What clients see.** A client animates a moving block for two of its own ticks and works out itself which blocks a piston moves. In the extra steps of a tick, it hears of the first move of each piston. For all further ones it only gets the blocks as they are at the end of the tick. Before a client hears of a move, it gets every block that changed until then, because otherwise it would move the wrong ones.
+- **Players.** The client moves its own player, so it only gets pushed by the moves it knows. A block that arrives before the animation is over is held back until then, or until a piston within reach moves. Without this, a block that rises under a player pushes them off to the side.
+- **Entities** move 20 times a second. A fast piston can push the same one several times in between.
+- **Items.** Droppers and dispensers only drop what is in them, so there is no limit for entities. They empty faster, and that is all.
+- **Switched off.** With `fast_pistons_and_hoppers` off, contraptions that mix logic and pistons get out of step, because only the logic gets faster. A tick that already waits keeps its clock when the rule changes, and the next one uses the other clock.
+
+Tried with a real client at 40, 100, 400 and 1000, next to the same scene at 20:
+
+- Eight pistons on a repeater clock and on observer clocks, with single blocks, slime blocks and rows of twelve: after `/tick freeze`, the client has the same blocks as one that just loaded the chunks.
+- A push upwards looks the same at every rate, and the player rides along. On a lift that goes up and down all the time, they ride along at 40. From 100 on, it turns around before the animation is over, and they fall off.
+- A player in front of a piston or between a piston and walls gets pushed aside, never into a block.
+- When a piston moves more than once per tick, its blocks can be invisible for a tick. The client has no way to show that.
 
 ### When the server cannot keep up
 
@@ -168,8 +176,7 @@ The game kept 20 ticks per second. Light costs about the same at 1000 as at 100,
 ## Puffcube
 
 - The agent writes `mode = "optimized"` for every server once its node has the agent of 2026-12-26 or newer. Puffkin ignores that setting until it knows it. **Merging the mode into Puffkin's `main` then switches these nodes over**, because Puffcube takes every passing build. Run its end-to-end test with the build of the pull request first.
-- The start argument `--hide-redstone-tick-rate` has to come after the Puffkin build that knows it. Until then every server would show a warning about it in its console.
-- Plans are not built yet. Until they are, every server gets the argument.
+- The agent starts every server with `--hide-redstone-tick-rate`, because plans are not built yet. A Puffkin build that doesn't know the argument logs a warning and runs.
 - With Plus, the panel needs a field for the rate. Its list of game rules only knows yes and no.
 
 ## Order of work
