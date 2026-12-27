@@ -7630,22 +7630,18 @@ impl Entity {
             });
             self.velocity.store(Vector3::new(x, y, z));
         }
-        let rotation = nbt.get_list("Rotation").unwrap_or_default();
-        let [yaw, pitch] = [0, 1].map(|axis| {
-            let angle = rotation.get(axis).and_then(NbtTag::extract_float);
-            angle.unwrap_or(0.0)
-        });
+        // Vanilla's `Vec2.CODEC`: exactly two numbers of any type.
+        let (yaw, pitch) = match nbt.get_list("Rotation") {
+            Some([yaw, pitch]) => yaw.as_numeric_float().zip(pitch.as_numeric_float()),
+            _ => None,
+        }
+        .unwrap_or_default();
         if yaw.is_finite() && pitch.is_finite() {
-            // Vanilla keeps the turns of the head and body.
+            // Vanilla keeps the turns of the head and body. `last_sent_yaw` and the others
+            // stay, so that the tracker sends a rotation from `/data merge`.
             self.set_rotation(yaw % 360.0, pitch);
-            // TODO: use `puffkin_util::math::pack_degrees`.
-            let yaw_byte = (yaw * 256.0 / 360.0).rem_euclid(256.0) as u8;
-            let pitch_byte = (pitch * 256.0 / 360.0).rem_euclid(256.0) as u8;
-            self.last_sent_yaw.store(yaw_byte, Relaxed);
-            self.last_sent_pitch.store(pitch_byte, Relaxed);
             self.head_yaw.store(yaw);
             self.body_yaw.store(yaw);
-            self.last_sent_head_yaw.store(yaw_byte, Relaxed);
         }
     }
 
