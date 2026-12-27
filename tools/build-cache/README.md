@@ -26,4 +26,5 @@ A profile that already has results in your `target` folder is left alone.
 - If the compiler crashes or hangs, delete `.cargo/config.toml` and build again before looking for a bug in the code.
 - Only one checkout can use the cache at a time. The others wait.
 - Cargo decides by file times what is up to date. The tool copies the times together with the results, and files that differ from the shared checkout count as new.
-- The cache needs about as much space as a `target` folder. It can be deleted at any time.
+- The cache starts from zero when the compiler or `Cargo.lock` changes. Otherwise it would collect results that nobody needs any more, and copy them into every checkout.
+- It needs about as much space as a `target` folder and can be deleted at any time.
