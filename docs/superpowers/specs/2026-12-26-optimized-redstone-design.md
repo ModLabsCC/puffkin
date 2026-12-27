@@ -177,6 +177,8 @@ With `fast_pistons_and_hoppers` off, `redstone` takes 5.9 ms at 100 and 17.8 ms 
 
 - The agent writes `mode = "optimized"` for every server once its node has the agent of 2026-12-26 or newer. Puffkin ignores that setting until it knows it. **Merging the mode into Puffkin's `main` then switches these nodes over**, because Puffcube takes every passing build. Run its end-to-end test with the build of the pull request first.
 - The agent starts every server with `--hide-redstone-tick-rate`, because plans are not built yet. A Puffkin build that doesn't know the argument logs a warning and runs.
+- Owners can turn the optimized mode off in the panel, with the switch "Optimize redstone" on the page Settings. It is on by default. Turned off, the agent writes `mode = "vanilla"`, and the server has no tick rate to change either.
+- Plus gets a highest rate of 200. Whoever wants more can run Puffkin themselves, where the limit stays at 1000. Puffkin can only hide the rule so far, so this needs a start argument for the highest rate once plans are built.
 - With Plus, the panel needs a field for the rate. Its list of game rules only knows yes and no.
 
 ## Order of work
@@ -193,8 +195,3 @@ With `fast_pistons_and_hoppers` off, `redstone` takes 5.9 ms at 100 and 17.8 ms 
 Each step is its own pull request. Steps 1 to 3 already help without the rest.
 
 Compiled circuits like in MCHPRS are left out on purpose. They only work for closed areas of supported blocks and have to be thrown away on every change. They are worth a design of their own if steps 2 to 5 are not fast enough for the rates people want.
-
-## Open questions
-
-- The highest rate is 1000 for now. Does Plus get a lower limit than a server of your own?
-- Can the owner of a Puffcube server switch back to vanilla mode? The agent rewrites the settings at every start, so this needs a switch in the panel.
