@@ -61,12 +61,19 @@ auto_capture = false
 }
 
 impl Server {
-    pub async fn start(binary: &Path, folder: &Path, view_distance: u8) -> Result<Self, String> {
+    /// `extra_config` is added to the settings that every run uses.
+    pub async fn start(
+        binary: &Path,
+        folder: &Path,
+        view_distance: u8,
+        extra_config: &str,
+    ) -> Result<Self, String> {
         let port = TcpListener::bind("127.0.0.1:0")
             .and_then(|listener| listener.local_addr())
             .map_err(|error| format!("No free port: {error}"))?
             .port();
-        std::fs::write(folder.join("puffkin.toml"), config(port, view_distance))
+        let config = config(port, view_distance) + extra_config;
+        std::fs::write(folder.join("puffkin.toml"), config)
             .map_err(|error| format!("Could not write the server config: {error}"))?;
         let mut child = Command::new(binary)
             .current_dir(folder)

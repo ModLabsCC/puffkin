@@ -47,6 +47,7 @@ Read `AGENTS.md` and the `puffkin-contributing` skill first. This skill adds wha
 ## Redstone and moving blocks
 
 - Redstone power, comparator output and observers depend on exact update order. Port the update calls in vanilla's order and test chains, not single blocks.
+- Dust has two implementations: vanilla mode in `redstone_wire.rs` and optimized mode in `wire_network.rs`. Both have to give every dust the same power. Run the redstone GameTests in [both modes](../../../INTEGRATION_TESTING.md#regenerate-and-check).
 - Pistons move block states and block entities with special flags. Check that your block behaves correctly when moved, including drops and block entity data.
 
 ## Block entities

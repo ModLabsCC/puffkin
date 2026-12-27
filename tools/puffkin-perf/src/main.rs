@@ -66,6 +66,9 @@ struct Shared {
     warmup: u32,
     #[arg(long, default_value = "8")]
     view_distance: NonZero<u8>,
+    /// File with settings to add to the server's `puffkin.toml`.
+    #[arg(long)]
+    config: Option<PathBuf>,
     /// Folder for results.json, the reports and the server logs.
     #[arg(long, default_value = "target/puffkin-perf")]
     out: PathBuf,
@@ -92,15 +95,21 @@ impl Capture {
 }
 
 impl Shared {
-    fn options(&self, capture: Capture) -> RunOptions {
-        RunOptions {
+    fn options(&self, capture: Capture) -> Result<RunOptions, String> {
+        let config = match &self.config {
+            Some(file) => std::fs::read_to_string(file)
+                .map_err(|error| format!("Could not read {}: {error}", file.display()))?,
+            None => String::new(),
+        };
+        Ok(RunOptions {
             workload: self.workload,
             bots: self.bots.unwrap_or_else(|| self.workload.default_bots()),
             seconds: self.seconds,
             warmup: self.warmup,
             view_distance: self.view_distance,
+            config,
             mode: capture.command_word(),
-        }
+        })
     }
 }
 
@@ -170,7 +179,7 @@ async fn run_once(
     capture: Capture,
     shared: &Shared,
 ) -> Result<(String, bool), String> {
-    let result = run::run(&absolute(server)?, &shared.options(capture), &shared.out).await?;
+    let result = run::run(&absolute(server)?, &shared.options(capture)?, &shared.out).await?;
     save(&result, &shared.out)?;
     let mut text = std::fs::read_to_string(shared.out.join("report.md"))
         .map_err(|error| format!("Could not read the report: {error}"))?;
@@ -195,7 +204,7 @@ async fn compare_builds(
         return Err(format!("A comparison needs at least {MIN_PAIRS} runs"));
     }
     let (base, candidate) = (absolute(base)?, absolute(candidate)?);
-    let options = shared.options(Capture::Ticks);
+    let options = shared.options(Capture::Ticks)?;
     let mut pairs = Vec::with_capacity(runs);
     for pair in 0..runs {
         let folder = |build: &str| shared.out.join(format!("{build}-{pair}"));

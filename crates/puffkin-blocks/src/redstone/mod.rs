@@ -26,6 +26,7 @@ pub mod sculk_sensor;
 pub mod target_block;
 pub mod tripwire;
 pub mod tripwire_hook;
+mod wire_network;
 
 // abstract
 pub mod abstract_redstone_gate;

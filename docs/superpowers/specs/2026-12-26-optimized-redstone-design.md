@@ -1,6 +1,6 @@
 # Optimized redstone and a redstone tick rate
 
-Status: directions decided on 2026-12-26, work started on 2026-12-27. Steps 1 and 2 of the [order of work](#order-of-work) are done. Names, numbers and details marked as proposed can still change.
+Status: directions decided on 2026-12-26, work started on 2026-12-27. Steps 1 to 3 of the [order of work](#order-of-work) are done. Names, numbers and details marked as proposed can still change.
 
 ## Intent
 
@@ -78,6 +78,20 @@ In optimized mode, a dust block whose power changes starts one pass over its who
 4. Update the blocks around it, each once, in an order that does not depend on coordinates.
 
 [Alternate Current](https://github.com/SpaceWalkerRS/alternate-current) (MIT) works like this and is the reference for the order of step 4. The entry point is `update_power_strength` in [redstone_wire.rs](../../../crates/puffkin-blocks/src/redstone/redstone_wire.rs). Vanilla mode keeps the code that is there.
+
+This is built, in [wire_network.rs](../../../crates/puffkin-blocks/src/redstone/wire_network.rs). Compared with vanilla mode on the same build, two runs each on a quiet PC:
+
+| | `dust` | `repeaters` |
+| --- | --- | --- |
+| Scheduled ticks | 11.2 and 15.0 ms, now 1.4 and 1.7 ms | 1.2 ms, now 0.7 and 0.8 ms |
+| Whole tick, median | 16.7 and 21.7 ms, now 6.0 and 6.5 ms | 4.6 and 5.0 ms, now 4.5 and 4.6 ms |
+
+All 366 GameTests pass in both modes, and all recorded vanilla scenarios with dust have the same result. The T flip-flop that failed with the prototype works, because blocks next to a dust are now updated before those further away.
+
+What differs from vanilla mode:
+
+- The order in which the blocks around a network are updated. Vanilla's depends on the coordinates, so a circuit that relies on it can behave differently.
+- Blocks around a network get one update instead of up to dozens, and dust gets none from other dust of its network.
 
 ### Light and block reads
 
@@ -162,4 +176,3 @@ Compiled circuits like in MCHPRS are left out on purpose. They only work for clo
 
 - What is the highest rate, and does Plus get a lower limit than a server of your own?
 - Can the owner of a Puffcube server switch back to vanilla mode? The agent rewrites the settings at every start, so this needs a switch in the panel.
-- Can the new dust be ordered so that the T flip-flop with a dropper and a hopper still works?

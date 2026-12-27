@@ -25,6 +25,8 @@ pub struct RunOptions {
     pub seconds: u32,
     pub warmup: u32,
     pub view_distance: NonZero<u8>,
+    /// Added to the server's `puffkin.toml`.
+    pub config: String,
     /// Extra word for `/profiler start <seconds>`.
     pub mode: &'static str,
 }
@@ -74,7 +76,8 @@ async fn measure(
     folder: &Path,
     output: &Path,
 ) -> Result<RunResult, String> {
-    let mut server = Server::start(binary, folder, options.view_distance.get()).await?;
+    let mut server =
+        Server::start(binary, folder, options.view_distance.get(), &options.config).await?;
     for rule in RULES {
         server.command(rule).await?;
     }

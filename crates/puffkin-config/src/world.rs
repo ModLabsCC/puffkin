@@ -1,6 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::{chunk::ChunkConfig, lighting::LightingEngineConfig};
+use crate::{chunk::ChunkConfig, lighting::LightingEngineConfig, redstone::RedstoneConfig};
 
 /// Configuration for world and level-specific settings.
 ///
@@ -15,6 +15,10 @@ pub struct LevelConfig {
     #[serde(default)]
     #[toml(default = Self::default().lighting)]
     pub lighting: LightingEngineConfig,
+    /// Settings for redstone.
+    #[serde(default)]
+    #[toml(default = Self::default().redstone)]
+    pub redstone: RedstoneConfig,
     /// Number of ticks between autosave checks. If 0, autosave is disabled.
     #[serde(default = "default_autosave_ticks")]
     #[toml(default = Self::default().autosave_ticks)]
@@ -92,6 +96,7 @@ impl Default for LevelConfig {
         Self {
             chunk: ChunkConfig::default(),
             lighting: LightingEngineConfig::default(),
+            redstone: RedstoneConfig::default(),
             autosave_ticks: default_autosave_ticks(),
             entity_islands: EntityIslandsConfig::default(),
             chunk_io_threads: 0,

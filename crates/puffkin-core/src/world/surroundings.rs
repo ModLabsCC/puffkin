@@ -12,6 +12,7 @@ const SIDE: i32 = 2 * REACH + 1;
 
 /// The blocks up to two steps away from a position, itself included, as they were when they were
 /// read. Blocks that aren't loaded are air, as in [`World::get_block_state`].
+#[derive(Clone)]
 pub struct Surroundings {
     states: [BlockStateId; (SIDE * SIDE * SIDE) as usize],
 }
