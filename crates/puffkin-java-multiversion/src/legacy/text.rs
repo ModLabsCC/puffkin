@@ -6,7 +6,10 @@ use std::fmt::Write as _;
 use puffkin_datafix::text::{self as datafix_text, click_event_to_1_21_4, hover_event_to_1_21_4};
 use puffkin_nbt::{compound::NbtCompound, serializer::NbtWriteHelperJava, tag::NbtTag};
 use puffkin_util::{
-    text::{TextComponent, TextComponentBase, color::Color},
+    identifier::Identifier,
+    text::{
+        DEFAULT_ATLAS, TextComponent, TextComponentBase, color::Color, default_sprite_fallback,
+    },
     translation::{Locale, get_translation},
     version::JavaMinecraftVersion,
 };
@@ -158,14 +161,21 @@ fn object_to_text(tag: &mut NbtCompound) {
     if !is_object {
         return;
     }
-    let default = tag
-        .get_compound("player")
-        .map_or_else(String::new, |player| {
-            player.get_string("name").map_or_else(
-                || "[unknown player head]".to_string(),
-                |name| format!("[{name} head]"),
-            )
-        });
+    let identifier = |key| {
+        tag.get_string(key)
+            .and_then(|id| Identifier::parse(id).ok())
+    };
+    let default = match (tag.get_compound("player"), identifier("sprite")) {
+        (Some(player), _) => player.get_string("name").map_or_else(
+            || "[unknown player head]".to_string(),
+            |name| format!("[{name} head]"),
+        ),
+        (None, Some(sprite)) => {
+            let atlas = identifier("atlas").unwrap_or(DEFAULT_ATLAS);
+            default_sprite_fallback(&atlas, &sprite)
+        }
+        (None, None) => String::new(),
+    };
     let fallback = tag.child_tags.remove("fallback");
     for key in ["type", "object", "player", "hat", "sprite", "atlas"] {
         tag.child_tags.remove(key);
@@ -345,6 +355,24 @@ mod tests {
         assert_eq!(
             json(&banned, JavaMinecraftVersion::V_1_12_2)["translate"],
             "Banned %s: %s"
+        );
+    }
+
+    #[test]
+    fn sprites_are_text_before_1_21_9() {
+        let sprite = |json| serde_json::from_str::<TextComponent>(json).unwrap();
+        let gui = sprite(r#"{"atlas":"gui","sprite":"hud/heart","color":"red"}"#);
+        let new = json(&gui, JavaMinecraftVersion::V_1_21_9);
+        assert_eq!(new["sprite"], "minecraft:hud/heart");
+        let old = json(&gui, JavaMinecraftVersion::V_1_21_7);
+        assert_eq!(
+            old,
+            serde_json::json!({"text": "[hud/heart@gui]", "color": "red"})
+        );
+        let block = sprite(r#"{"sprite":"block/stone"}"#);
+        assert_eq!(
+            json(&block, JavaMinecraftVersion::V_1_21_7)["text"],
+            "[block/stone]"
         );
     }
 

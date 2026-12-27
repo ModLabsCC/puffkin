@@ -19,7 +19,6 @@ use puffkin_protocol::{
 use puffkin_util::text::TextComponent;
 use std::sync::Arc;
 use tracing::debug;
-use uuid::Uuid;
 
 use crate::{
     net::{

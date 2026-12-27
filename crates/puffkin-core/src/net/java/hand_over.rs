@@ -60,13 +60,16 @@ mod linux {
     use puffkin_protocol::{
         ConnectionState,
         java::{
-            client::play::CStartConfiguration, packet_decoder::DecoderState,
-            packet_encoder::EncoderState, server::play::SConfigurationAcknowledged,
+            client::{config::CConfigRemoveResourcePack, play::CStartConfiguration},
+            packet_decoder::DecoderState,
+            packet_encoder::EncoderState,
+            server::play::SConfigurationAcknowledged,
         },
         packet::MultiVersionJavaPacket,
     };
     use serde::{Deserialize, Serialize};
     use tokio::net::TcpStream;
+    use uuid::Uuid;
 
     use crate::net::PacketRateLimiter;
     use crate::net::java::{JavaClient, pending::PendingConnection};
@@ -79,6 +82,8 @@ mod linux {
         address: SocketAddr,
         server_address: String,
         server_port: u16,
+        #[serde(default)]
+        resource_packs: Vec<Uuid>,
         brand: Option<String>,
         decoder: DecoderState,
         encoder: EncoderState,
@@ -124,6 +129,7 @@ mod linux {
                 address: self.address,
                 server_address: self.server_address.clone(),
                 server_port: self.server_port,
+                resource_packs: self.resource_packs.clone(),
                 brand: self.brand.load().as_ref().clone(),
                 decoder,
                 encoder,
@@ -151,6 +157,7 @@ mod linux {
                 .map_err(|err| err.to_string())?;
             pending.server_address = connection.server_address;
             pending.server_port = connection.server_port;
+            pending.resource_packs = connection.resource_packs;
             pending.brand = connection.brand;
             pending.connection_state.store(ConnectionState::Play);
             Ok(pending)
@@ -163,6 +170,10 @@ mod linux {
             while let Some(packet) = self.get_packet().await {
                 if packet.id == SConfigurationAcknowledged::to_id(CURRENT_MC_VERSION) {
                     self.login_success_sent = true;
+                    self.connection_state.store(ConnectionState::Config);
+                    // The client keeps its packs, and the server may have others now
+                    self.send_packet_now(&CConfigRemoveResourcePack::new(None))
+                        .await;
                     self.handle_login_acknowledged(server).await;
                     return;
                 }
@@ -214,6 +225,7 @@ mod tests {
         pending.network_reader.set_encryption(&KEY, &KEY)?;
         pending.network_writer.set_encryption(&KEY, &KEY)?;
         pending.connection_state.store(ConnectionState::Play);
+        pending.resource_packs = vec![uuid::Uuid::from_u128(1)];
         to_server.write_packet(data(b"in 1")).await?;
         to_server.write_packet(data(b"in 2")).await?;
         to_server.flush().await?;
@@ -243,6 +255,7 @@ mod tests {
         let socket = socket.try_clone()?;
         let stream = TcpStream::from_std(std::net::TcpStream::from(socket))?;
         let mut resumed = PendingConnection::resume(connection, stream, 1, limiter(), Weak::new())?;
+        assert_eq!(resumed.resource_packs, [uuid::Uuid::from_u128(1)]);
         to_server.write_packet(data(b"in 3")).await?;
         to_server.flush().await?;
         for payload in [b"in 2", b"in 3"] {

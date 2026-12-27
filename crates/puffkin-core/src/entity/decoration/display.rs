@@ -1232,6 +1232,7 @@ impl EntityBase for TextDisplayEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::entity_tracker::TrackedEntity;
     use puffkin_command::{snbt::SnbtParser, string_reader::StringReader};
     use puffkin_data::{Block, entity::EntityType};
 
@@ -1382,6 +1383,70 @@ mod tests {
             display.write_display_nbt(&mut saved);
             assert!(!format!("{saved:?}").contains("-0.0"), "{saved:?}");
         }
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    /// `fixed` turns with the entity's yaw and pitch, `horizontal` with its yaw and
+    /// `vertical` with its pitch, so clients need the rotation from the data.
+    #[tokio::test]
+    async fn a_rotation_from_changed_data_is_still_sent() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = tempfile::tempdir()?;
+        let world = crate::test_support::world(&folder);
+        let text: Arc<dyn EntityBase> = TextDisplayEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::TEXT_DISPLAY,
+        ));
+        let tracked = TrackedEntity::new(text.clone(), 160, 3, false);
+        let base = text.get_entity();
+        let sent = || {
+            (
+                base.last_sent_yaw.load(Ordering::Relaxed),
+                base.last_sent_pitch.load(Ordering::Relaxed),
+                base.last_sent_head_yaw.load(Ordering::Relaxed),
+            )
+        };
+
+        // Vanilla's `Vec2.CODEC` takes any number.
+        let mut nbt = NbtCompound::new();
+        nbt.put_list("Rotation", vec![NbtTag::Int(90), NbtTag::Double(45.0)]);
+        text.read_nbt_non_mut(&nbt);
+        assert_eq!((base.yaw.load(), base.pitch.load()), (90.0, 45.0));
+        assert_eq!(sent(), (0, 0, 0));
+        tracked.send_changes(&world);
+        assert_eq!(sent(), (64, 32, 64));
+        world.level.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_sprite_text_survives_saving() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = crate::test_support::world(&folder);
+        let text = TextDisplayEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::TEXT_DISPLAY,
+        ));
+        let mut sprite = NbtCompound::new();
+        sprite.put_string("object", "atlas".to_owned());
+        sprite.put_string("atlas", "minecraft:items".to_owned());
+        sprite.put_string("sprite", "item/apple".to_owned());
+        let mut nbt = NbtCompound::new();
+        nbt.put_compound("text", sprite);
+        nbt.put_string("billboard", "vertical".to_owned());
+        text.read_custom_nbt(&nbt);
+        let mut saved = NbtCompound::new();
+        text.write_custom_nbt(&mut saved);
+        let saved_text = saved.get_compound("text").ok_or("The sprite is lost")?;
+        assert_eq!(saved_text.get_string("atlas"), Some("minecraft:items"));
+        assert_eq!(
+            saved_text.get_string("sprite"),
+            Some("minecraft:item/apple")
+        );
+        assert_eq!(saved.get_string("billboard"), Some("vertical"));
         world.level.shutdown().await;
         Ok(())
     }

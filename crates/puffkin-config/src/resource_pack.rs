@@ -1,3 +1,4 @@
+use puffkin_util::text::TextComponent;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -14,7 +15,8 @@ pub struct ResourcePackConfig {
     pub bedrock: BedrockResourcePackConfig,
 }
 
-/// Java-specific resource pack configuration (Single URL/Hash)
+/// Java-specific resource pack configuration. Players also get the packs in the `resource_packs`
+/// folder.
 #[derive(Deserialize, Serialize, Default, toml_spanner::Toml)]
 #[serde(default)]
 #[toml(ignore_unknown_fields, recoverable)]
@@ -34,6 +36,18 @@ pub struct JavaResourcePackConfig {
     /// Whether players are forced to accept the resource pack.
     #[toml(default = Self::default().force)]
     pub force: bool,
+    /// Where players download the packs in the `resource_packs` folder; leave blank to serve them
+    /// from the Java port.
+    #[toml(default = Self::default().folder_url)]
+    pub folder_url: String,
+}
+
+impl JavaResourcePackConfig {
+    /// The text shown to players when they are asked to accept the packs.
+    #[must_use]
+    pub fn prompt(&self) -> Option<TextComponent> {
+        (!self.prompt_message.is_empty()).then(|| TextComponent::text(self.prompt_message.clone()))
+    }
 }
 
 /// Bedrock-specific configuration (Supports multiple local/remote packs)
