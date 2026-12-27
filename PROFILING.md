@@ -45,7 +45,12 @@ On Windows the binary is `target/profiling/puffkin.exe`.
 | `dust` | 256 torch clocks with 15 dust and 1 repeater each |
 | `repeaters` | 256 torch clocks with 20 repeaters and 4 dust each |
 
-The summary goes to stdout. `target/puffkin-perf/` gets `results.json`, the three report files and the server log. Use `--out` to choose another folder.
+The summary goes to stdout. `target/puffkin-perf/` gets `results.json`, the three report files and the server log. Use `--out` to choose another folder, and `--config` for a file with more settings for the server's `puffkin.toml`. A file with these lines measures [optimized redstone](docs/superpowers/specs/2026-12-26-optimized-redstone-design.md):
+
+```toml
+[world.redstone]
+mode = "optimized"
+```
 
 To find out whether a change helped, build both versions with the same profile and compare them:
 
