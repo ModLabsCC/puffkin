@@ -1,4 +1,4 @@
-"""Prints PARITY.md and STATUS.md as JSON for https://puffcube.net/puffkin.
+"""Prints PARITY.md, STATUS.md and benchmarks/servers.json for https://puffcube.net/puffkin.
 
 It stops with an error if a table no longer looks as expected, so the website never shows a
 wrong number. Rename a heading or a column here too, and in Puffcube if a key changes.
@@ -7,6 +7,7 @@ wrong number. Rename a heading or a column here too, and in Puffcube if a key ch
 import json
 import re
 from pathlib import Path
+from statistics import median
 
 STATES = {"Works": "works", "Partly": "partly", "Untested": "untested", "No": "no"}
 
@@ -85,10 +86,36 @@ def read(parity, status):
     }
 
 
+def middle(runs):
+    """The median of each number, or the problem if most runs had one."""
+    good = [run for run in runs if "problem" not in run]
+    if len(good) * 2 <= len(runs):
+        return {"problem": next(run["problem"] for run in runs if "problem" in run)}
+    return {name: round(median(run[name] for run in good), 3) for name in good[0] if name != "noise"}
+
+
+def benchmarks(data):
+    """What benchmarks/servers.py measured on each server."""
+    return {
+        "machine": find(r"^(\S.*?)(?: \d+-Core Processor)?$", data["machine"]),
+        "servers": [
+            {
+                "id": name,
+                "version": find(r"^(\S.*)$", entry["version"]),
+                "minecraft": find(r"^(\d[\d.]*\d)$", entry["minecraft"]),
+                "measured": find(r"^(\d{4}-\d\d-\d\d)$", entry["measured"]),
+                "results": {scenario: middle(runs) for scenario, runs in entry["runs"].items()},
+            }
+            for name, entry in data["servers"].items()
+        ],
+    }
+
+
 def main():
     root = Path(__file__).resolve().parent.parent
     files = [(root / name).read_text(encoding="utf-8") for name in ("PARITY.md", "STATUS.md")]
-    return json.dumps(read(*files), indent=2)
+    measured = json.loads((root / "benchmarks/servers.json").read_text(encoding="utf-8"))
+    return json.dumps({**read(*files), "benchmarks": benchmarks(measured)}, indent=2)
 
 
 if __name__ == "__main__":

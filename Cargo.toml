@@ -41,6 +41,7 @@ members = [
     "crates/puffkin-wasm-link-player",
     "crates/puffkin-wasm-link-world",
     "crates/puffkin-world",
+    "tools/puffkin-bench-bots",
     "tools/puffkin-codegen",
     "tools/puffkin-fuzzer",
     "tools/puffkin-headless-client-bot",
