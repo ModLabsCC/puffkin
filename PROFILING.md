@@ -42,6 +42,8 @@ On Windows the binary is `target/profiling/puffkin.exe`.
 | `crowd` | 50 players who walk close together |
 | `mobs` | 300 mobs in a closed arena |
 | `redstone` | 256 observer clocks and 512 hoppers |
+| `dust` | 256 torch clocks with 15 dust and 1 repeater each |
+| `repeaters` | 256 torch clocks with 20 repeaters and 4 dust each |
 
 The summary goes to stdout. `target/puffkin-perf/` gets `results.json`, the three report files and the server log. Use `--out` to choose another folder.
 

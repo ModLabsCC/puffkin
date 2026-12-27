@@ -16,6 +16,7 @@ const VIEW_TIMEOUT: Duration = Duration::from_mins(1);
 /// How long a moving client may take to receive the rest of its view after it stops.
 const CATCH_UP_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
+const GAME_TICK: Duration = Duration::from_millis(50);
 const LISTED_PROBLEMS: usize = 10;
 
 pub struct RunOptions {
@@ -90,8 +91,11 @@ async fn measure(
     }
     wait_for_start_positions(&bots, options.workload).await?;
     wait_for_views(&bots, VIEW_TIMEOUT).await?;
-    for command in options.workload.setup() {
-        server.command(&command).await?;
+    for step in options.workload.setup() {
+        for command in step {
+            server.command(&command).await?;
+        }
+        sleep(GAME_TICK).await;
     }
     for bot in &bots {
         bot.start_moving();
