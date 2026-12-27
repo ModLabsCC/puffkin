@@ -1,12 +1,18 @@
-use super::LightEngine;
+use super::{BlockLightProvider, LightEngine, SkyLightProvider, proto_light};
 use crate::ProtoChunk;
 use crate::chunk::ChunkData;
 use crate::chunk::format::LightContainer;
 use crate::chunk_system::Chunk;
+use crate::chunk_system::chunk_state::StagedChunkEnum;
 use crate::chunk_system::generation_cache::Cache;
+use crate::generation::generator::{GeneratorInit, VanillaGenerator, WorldGenerator};
+use crate::generation::proto_chunk::GenerationCache;
 use puffkin_config::lighting::LightingEngineConfig;
 use puffkin_data::Block;
 use puffkin_data::dimension::Dimension;
+use puffkin_util::math::position::BlockPos;
+use puffkin_util::world_seed::Seed;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 const SURFACE: i32 = 60;
@@ -71,15 +77,15 @@ fn level_chunk(
     Arc::new(chunk)
 }
 
-fn proto_chunk(x: i32, z: i32) -> ProtoChunk {
-    use crate::generation::generator::{GeneratorInit, VanillaGenerator, WorldGenerator};
-    use puffkin_util::world_seed::Seed;
-
-    let world_gen = WorldGenerator::Noise(Arc::new(VanillaGenerator::new(
+fn world_generator() -> WorldGenerator {
+    WorldGenerator::Noise(Arc::new(VanillaGenerator::new(
         Seed(42),
         Dimension::OVERWORLD,
-    )));
-    ProtoChunk::new(x, z, &world_gen)
+    )))
+}
+
+fn proto_chunk(x: i32, z: i32) -> ProtoChunk {
+    ProtoChunk::new(x, z, &world_generator())
 }
 
 /// The worldgen pass has to light the already loaded chunks around the proto chunk it
@@ -134,6 +140,58 @@ fn the_worldgen_pass_lights_a_loaded_neighbour_chunk() {
         Block::GLOWSTONE.default_state.luminance - 1,
         "the light source did not propagate into the pocket beside it"
     );
+}
+
+/// Light that crosses into a chunk doesn't get lost when that chunk is lit later. Its own torch
+/// and the thin light below its leaves are darker than what comes from next door.
+#[test]
+fn chunks_are_lit_the_same_in_any_order() {
+    let world_gen = world_generator();
+    for order in [[0, 1], [1, 0]] {
+        let mut chunks: HashMap<(i32, i32), Chunk> = (-1..=2)
+            .flat_map(|x| (-1..=1).map(move |z| (x, z)))
+            .map(|(x, z)| {
+                let mut chunk = ProtoChunk::new(x, z, &world_gen);
+                match (x, z) {
+                    (0, 0) => chunk.set_block_state(15, 30, 5, Block::GLOWSTONE.default_state),
+                    (1, 0) => {
+                        chunk.set_block_state(1, 30, 5, Block::REDSTONE_TORCH.default_state);
+                        for column in 0..256 {
+                            let (local_x, local_z) = (column >> 4, column & 15);
+                            let roof = if local_x == 1 {
+                                &Block::OAK_LEAVES
+                            } else {
+                                &Block::STONE
+                            };
+                            chunk.set_block_state(local_x, SURFACE, local_z, roof.default_state);
+                        }
+                    }
+                    _ => {}
+                }
+                ((x, z), Chunk::Proto(Box::new(chunk)))
+            })
+            .collect();
+
+        for center_x in order {
+            let area: Vec<_> = (center_x - 1..=center_x + 1)
+                .flat_map(|x| (-1..=1).map(move |z| (x, z)))
+                .collect();
+            let mut cache = Cache::new(center_x - 1, -1, 3);
+            cache.chunks = area
+                .iter()
+                .filter_map(|pos| chunks.remove(pos))
+                .collect::<Vec<_>>();
+            LightEngine::new().initialize_light(&mut cache, &LightingEngineConfig::Default, true);
+            cache.get_center_chunk_mut().stage = StagedChunkEnum::Lighting;
+            chunks.extend(area.into_iter().zip(cache.chunks));
+        }
+
+        let lit = chunks[&(1, 0)].get_proto_chunk();
+        let torch = BlockPos::new(17, 30, 5);
+        assert_eq!(proto_light::<BlockLightProvider>(lit, &torch), 13);
+        let below_leaves = BlockPos::new(17, SURFACE - 10, 8);
+        assert_eq!(proto_light::<SkyLightProvider>(lit, &below_leaves), 13);
+    }
 }
 
 /// A lit neighbour's sky light already accounts for what reached it horizontally, which a

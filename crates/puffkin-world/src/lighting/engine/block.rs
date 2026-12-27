@@ -1,6 +1,6 @@
 //! Block light seeding for the worldgen pass.
 
-use super::{BlockLightPropagator, PropagationEntry};
+use super::{BlockLightPropagator, Directions, PropagationEntry, awaits_light, center_index};
 use crate::ProtoChunk;
 use crate::chunk::ChunkData;
 use crate::chunk::format::LightContainer;
@@ -47,7 +47,7 @@ impl BlockLightPropagator {
             self.queue.push_back(PropagationEntry {
                 pos: BlockPos(Vector3::new(col.x, y, col.z)),
                 level,
-                skip_direction: None,
+                directions: Directions::ALL,
             });
         }
     }
@@ -108,6 +108,8 @@ impl BlockLightPropagator {
         let center_x = cache.x + (cache.size / 2);
         let center_z = cache.z + (cache.size / 2);
 
+        let center_idx = center_index(cache);
+
         let start_x = center_x * 16 - 1;
         let start_z = center_z * 16 - 1;
         let end_x = start_x + 18;
@@ -135,6 +137,9 @@ impl BlockLightPropagator {
                     continue;
                 }
                 let chunk_idx = (rel_x * cache.size + rel_z) as usize;
+                if chunk_idx != center_idx && awaits_light(&cache.chunks[chunk_idx]) {
+                    continue;
+                }
                 let local_x = (x & 15) as usize;
                 let seeds = seeds[chunk_idx];
 

@@ -1,7 +1,7 @@
 //! Sky light for the worldgen pass: open sky above the surface, the descent below it, and
 //! the shadowed cells the flood starts from.
 
-use super::{PropagationEntry, SkyLightPropagator};
+use super::{Directions, PropagationEntry, SkyLightPropagator, awaits_light, center_index};
 use crate::ProtoChunk;
 use crate::chunk::ChunkHeightmapType;
 use crate::chunk::format::LightContainer;
@@ -134,7 +134,7 @@ impl SkyLightPropagator {
         }
 
         // The centre chunk sits at rim offsets 1..17, so its own columns are already in the table.
-        let center_idx = ((cache.size / 2) * cache.size + (cache.size / 2)) as usize;
+        let center_idx = center_index(cache);
         let center_tops = || {
             (1..17)
                 .flat_map(|lx: usize| (1..17).map(move |lz: usize| surface_heights[lx * 18 + lz]))
@@ -174,37 +174,24 @@ impl SkyLightPropagator {
         center_idx: usize,
     ) {
         for z in start_z..start_z + 18 {
-            let lz = (z - start_z) as usize;
+            let lz = z - start_z;
             for x in start_x..start_x + 18 {
-                let lx = (x - start_x) as usize;
-                let top_y = surface_heights[lx * 18 + lz];
-
-                let north_top = if lz > 0 {
-                    surface_heights[lx * 18 + (lz - 1)]
-                } else {
-                    top_y
+                let lx = x - start_x;
+                let top_y = surface_heights[(lx * 18 + lz) as usize];
+                let top_at = |lx: i32, lz: i32| {
+                    if (0..18).contains(&lx) && (0..18).contains(&lz) {
+                        surface_heights[(lx * 18 + lz) as usize]
+                    } else {
+                        top_y
+                    }
                 };
-                let south_top = if lz + 1 < 18 {
-                    surface_heights[lx * 18 + (lz + 1)]
-                } else {
-                    top_y
-                };
-                let west_top = if lx > 0 {
-                    surface_heights[(lx - 1) * 18 + lz]
-                } else {
-                    top_y
-                };
-                let east_top = if lx + 1 < 18 {
-                    surface_heights[(lx + 1) * 18 + lz]
-                } else {
-                    top_y
-                };
-
-                let max_check_y = top_y
-                    .max(north_top)
-                    .max(south_top)
-                    .max(west_top)
-                    .max(east_top);
+                let sides = [
+                    (BlockDirection::North, top_at(lx, lz - 1)),
+                    (BlockDirection::South, top_at(lx, lz + 1)),
+                    (BlockDirection::West, top_at(lx - 1, lz)),
+                    (BlockDirection::East, top_at(lx + 1, lz)),
+                ];
+                let max_check_y = sides.iter().fold(top_y, |max, (_, top)| max.max(*top));
 
                 // One chunk + one light guard for the column.
                 let rel_x = (x >> 4) - cache.x;
@@ -213,6 +200,13 @@ impl SkyLightPropagator {
                     continue;
                 }
                 let chunk_idx = (rel_x * cache.size + rel_z) as usize;
+                let is_center = chunk_idx == center_idx;
+                if !is_center && awaits_light(&cache.chunks[chunk_idx]) {
+                    continue;
+                }
+                // Light already lies as it should inside of the centre's columns and inside of
+                // a lit chunk.
+                let settled = is_center || cache.chunks[chunk_idx].is_lit();
                 let local_x = (x & 15) as usize;
                 let local_z = (z & 15) as usize;
 
@@ -246,7 +240,7 @@ impl SkyLightPropagator {
 
                     if light == 0 {
                         // Centre descent is monotonic; rim light from disk is not.
-                        if y <= top_y && chunk_idx == center_idx {
+                        if y <= top_y && is_center {
                             break;
                         }
                         continue;
@@ -254,18 +248,25 @@ impl SkyLightPropagator {
                     let pos = BlockPos(Vector3::new(x, y, z));
 
                     // Seed only if a taller neighbour shadows this Y.
-                    let below_neighbor =
-                        y < north_top || y < south_top || y < west_top || y < east_top;
-
-                    if below_neighbor {
-                        let skip_dir = (y >= top_y).then_some(BlockDirection::Up);
-
-                        self.queue.push_back(PropagationEntry {
-                            pos,
-                            level: light,
-                            skip_direction: skip_dir,
-                        });
+                    let shadowed = sides
+                        .iter()
+                        .filter(|(_, top)| y < *top)
+                        .fold(Directions::NONE, |shadowed, (dir, _)| shadowed.with(*dir));
+                    if shadowed == Directions::NONE {
+                        continue;
                     }
+                    let directions = if settled {
+                        shadowed
+                    } else if y >= top_y {
+                        Directions::ALL.without(BlockDirection::Up)
+                    } else {
+                        Directions::ALL
+                    };
+                    self.queue.push_back(PropagationEntry {
+                        pos,
+                        level: light,
+                        directions,
+                    });
                 }
             }
         }
@@ -308,7 +309,9 @@ impl SkyLightPropagator {
 
                 // A lit rim chunk already holds what reached it horizontally; the descent
                 // only knows this column and would overwrite that with a darker value.
-                if !is_center && cache.chunks[chunk_idx].is_lit() {
+                if !is_center
+                    && (cache.chunks[chunk_idx].is_lit() || awaits_light(&cache.chunks[chunk_idx]))
+                {
                     continue;
                 }
 
