@@ -283,6 +283,16 @@ impl TextComponent {
             TextContent::Custom { key, with, .. } => {
                 text.push_str(&get_translation_text(key.clone(), locale, with.clone()));
             }
+            TextContent::AtlasSprite {
+                sprite,
+                atlas,
+                fallback,
+            } => text.push_str(&super::sprite_text(
+                atlas,
+                sprite,
+                fallback.as_deref(),
+                locale,
+            )),
             TextContent::PlayerSprite { profile, .. } => {
                 if let Some(name) = profile.0.get_string("name") {
                     text.push_str(name);

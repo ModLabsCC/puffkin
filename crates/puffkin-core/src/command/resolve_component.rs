@@ -150,6 +150,15 @@ impl Resolver<'_> {
                 };
                 return Ok(append_all(values, &separator));
             }
+            TextContent::AtlasSprite {
+                sprite,
+                atlas,
+                fallback: Some(fallback),
+            } => TextContent::AtlasSprite {
+                sprite: sprite.clone(),
+                atlas: atlas.clone(),
+                fallback: Some(Box::new(self.resolve(fallback, depth)?)),
+            },
             content => content.clone(),
         };
         Ok(TextComponentBase {
