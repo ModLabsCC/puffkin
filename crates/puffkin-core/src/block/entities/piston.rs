@@ -46,6 +46,8 @@ pub struct PistonBlockEntity {
     pub last_ticked: AtomicI64,
     pub extending: bool,
     pub source: bool,
+    /// The game time when the animation of clients ends. `None` if they don't know of this move.
+    pub(crate) shown_until: Option<i64>,
 }
 
 impl PistonBlockEntity {
@@ -68,6 +70,7 @@ impl PistonBlockEntity {
             last_ticked: AtomicI64::new(0),
             extending,
             source,
+            shown_until: None,
         }
     }
 
@@ -442,7 +445,7 @@ impl BlockEntity for PistonBlockEntity {
 
     fn tick(&self, world: &Arc<World>) {
         self.last_ticked
-            .store(world.get_world_age(), Ordering::Relaxed);
+            .store(world.machine_time(), Ordering::Relaxed);
         let current_progress = self.current_progress.load();
         self.last_progress.store(current_progress);
         if current_progress >= 1.0 {
@@ -469,6 +472,9 @@ impl BlockEntity for PistonBlockEntity {
             if let Some(placed) = placed {
                 if survives {
                     world.update_neighbor(&pos, placed.to_block());
+                    if let Some(until) = self.shown_until {
+                        world.hold_arrived_block(pos, until);
+                    }
                 } else {
                     world.break_block_if_state(&pos, pushed, BlockFlags::NOTIFY_ALL, None);
                 }
@@ -495,6 +501,7 @@ impl BlockEntity for PistonBlockEntity {
             last_ticked: AtomicI64::new(0),
             extending: data.extending,
             source: data.source,
+            shown_until: None,
         }
     }
 

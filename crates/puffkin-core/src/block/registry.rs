@@ -19,6 +19,7 @@ use puffkin_inventory::screen_handler::ScreenHandlerFactory;
 use puffkin_util::math::boundingbox::BoundingBox;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_world::tick::TickSpeed;
 use puffkin_world::world::{BlockAccessor, BlockFlags, ShapeUpdateLevel};
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
@@ -738,15 +739,15 @@ impl BlockRegistry {
         }
     }
 
-    /// By block ID, which blocks follow `puffkin:redstone_tick_rate`.
+    /// By block ID.
     #[must_use]
-    pub fn redstone_blocks(&self) -> Box<[bool]> {
+    pub fn tick_speeds(&self) -> Box<[TickSpeed]> {
         self.block_indices
             .iter()
             .map(|&index| {
                 self.behaviours
                     .get(usize::from(index))
-                    .is_some_and(|behaviour| behaviour.follows_redstone_tick_rate())
+                    .map_or(TickSpeed::Game, |behaviour| behaviour.tick_speed())
             })
             .collect()
     }

@@ -8,7 +8,10 @@ use puffkin_core::entity::EntityBase;
 use puffkin_data::{Block, BlockStateId, FacingExt, block_properties::ObserverLikeProperties};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::{tick::TickPriority, world::BlockFlags};
+use puffkin_world::{
+    tick::{TickPriority, TickSpeed},
+    world::BlockFlags,
+};
 
 use puffkin_core::{block::BlockBehaviour, world::World};
 
@@ -16,8 +19,8 @@ use puffkin_core::{block::BlockBehaviour, world::World};
 pub struct ObserverBlock;
 
 impl BlockBehaviour for ObserverBlock {
-    fn follows_redstone_tick_rate(&self) -> bool {
-        true
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Redstone
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {

@@ -27,7 +27,7 @@ use puffkin_inventory::screen_handler::{
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::text::TextComponent;
-use puffkin_world::tick::TickPriority;
+use puffkin_world::tick::{TickPriority, TickSpeed};
 use puffkin_world::world::BlockFlags;
 
 struct DropperScreenFactory {
@@ -87,6 +87,10 @@ const fn to_data3d(facing: Facing) -> i32 {
 }
 
 impl BlockBehaviour for DropperBlock {
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Machine
+    }
+
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
         if let Some(factory) = self.get_screen_handler_factory(GetScreenHandlerFactoryArgs {
             server: args.server,

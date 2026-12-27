@@ -264,13 +264,13 @@ impl PistonBlock {
             .unwrap_or(BlockDirection::North)
             .to_facing();
 
-        world.add_block_entity(Arc::new(PistonBlockEntity::new(
+        world.add_moving_block(PistonBlockEntity::new(
             *pos,
             BlockState::from_id(props.to_state_id(block)),
             dir,
             false,
             true,
-        )));
+        ));
 
         world.update_neighbors_at(pos, &Block::MOVING_PISTON, None);
         world
@@ -380,7 +380,7 @@ pub fn try_move(world: &Arc<World>, block: &Block, block_pos: &BlockPos) {
                 };
                 if piston.extending
                     && (piston.last_progress.load() < 0.5
-                        || world.get_world_age() == piston.last_ticked.load(Ordering::Relaxed)
+                        || world.machine_time() == piston.last_ticked.load(Ordering::Relaxed)
                         || world.is_handling_tick())
                 {
                     r#type = TRIGGER_DROP;
@@ -464,13 +464,13 @@ fn move_piston(
         );
 
         if let Some(moved_state) = moved_block_states.get(moved_blocks.len() - 1 - index) {
-            world.add_block_entity(Arc::new(PistonBlockEntity::new(
+            world.add_moving_block(PistonBlockEntity::new(
                 target_pos,
                 moved_state,
                 dir.to_facing().to_block_direction(),
                 extend,
                 false,
-            )));
+            ));
         }
         affected_block_states.push(block_state);
     }
@@ -493,13 +493,13 @@ fn move_piston(
         let mut props = PistonHeadLikeProperties::default(&Block::PISTON_HEAD);
         props.facing = dir.to_facing();
         props.r#type = pistion_type;
-        world.add_block_entity(Arc::new(PistonBlockEntity::new(
+        world.add_moving_block(PistonBlockEntity::new(
             extended_pos,
             BlockState::from_id(props.to_state_id(&Block::PISTON_HEAD)),
             dir.to_facing().to_block_direction(),
             true,
             true,
-        )));
+        ));
     }
 
     let mut vacated: Vec<BlockPos> = moved_blocks

@@ -80,7 +80,7 @@ use puffkin_util::math::boundingbox::{BoundingBox, EntityDimensions};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::text::TextComponent;
-use puffkin_world::tick::TickPriority;
+use puffkin_world::tick::{TickPriority, TickSpeed};
 use puffkin_world::world::BlockFlags;
 
 struct DispenserScreenFactory {
@@ -179,6 +179,10 @@ fn is_water_bottle(stack: &ItemStack) -> bool {
 }
 
 impl BlockBehaviour for DispenserBlock {
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Machine
+    }
+
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
         if let Some(factory) = self.get_screen_handler_factory(GetScreenHandlerFactoryArgs {
             server: args.server,

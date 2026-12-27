@@ -63,6 +63,7 @@ pub enum GameRule {
     UniversalAnger,
     WaterSourceConversion,
     RedstoneTickRate,
+    FastPistonsAndHoppers,
 }
 impl GameRule {
     #[doc = r" Vanilla's rules by registry id."]
@@ -133,7 +134,7 @@ impl GameRule {
     #[doc = r" The rules that only Puffkin has. Their names include the namespace."]
     #[must_use]
     pub const fn own() -> &'static [Self] {
-        &[Self::RedstoneTickRate]
+        &[Self::RedstoneTickRate, Self::FastPistonsAndHoppers]
     }
     #[doc = r" Resolves a vanilla game rule registry id."]
     #[must_use]
@@ -229,6 +230,7 @@ impl fmt::Display for GameRule {
             Self::UniversalAnger => write!(f, "universal_anger"),
             Self::WaterSourceConversion => write!(f, "water_source_conversion"),
             Self::RedstoneTickRate => write!(f, "puffkin:redstone_tick_rate"),
+            Self::FastPistonsAndHoppers => write!(f, "puffkin:fast_pistons_and_hoppers"),
         }
     }
 }
@@ -474,6 +476,10 @@ pub struct GameRuleRegistry {
     #[serde(default = "default_redstone_tick_rate")]
     #[serde(with = "as_string")]
     pub redstone_tick_rate: i64,
+    #[serde(rename = "puffkin:fast_pistons_and_hoppers")]
+    #[serde(default = "default_fast_pistons_and_hoppers")]
+    #[serde(with = "as_string")]
+    pub fast_pistons_and_hoppers: bool,
 }
 pub enum GameRuleValue<I, B> {
     Int(I),
@@ -576,6 +582,7 @@ impl GameRuleRegistry {
             GameRule::UniversalAnger => GameRuleValue::Bool(&self.universal_anger),
             GameRule::WaterSourceConversion => GameRuleValue::Bool(&self.water_source_conversion),
             GameRule::RedstoneTickRate => GameRuleValue::Int(&self.redstone_tick_rate),
+            GameRule::FastPistonsAndHoppers => GameRuleValue::Bool(&self.fast_pistons_and_hoppers),
         }
     }
     pub fn get_mut(&mut self, rule: &GameRule) -> GameRuleValue<&mut i64, &mut bool> {
@@ -676,6 +683,9 @@ impl GameRuleRegistry {
                 GameRuleValue::Bool(&mut self.water_source_conversion)
             }
             GameRule::RedstoneTickRate => GameRuleValue::Int(&mut self.redstone_tick_rate),
+            GameRule::FastPistonsAndHoppers => {
+                GameRuleValue::Bool(&mut self.fast_pistons_and_hoppers)
+            }
         }
     }
 }
@@ -742,6 +752,7 @@ impl Default for GameRuleRegistry {
             universal_anger: false,
             water_source_conversion: true,
             redstone_tick_rate: 20i64,
+            fast_pistons_and_hoppers: true,
         }
     }
 }
@@ -924,6 +935,9 @@ fn default_water_source_conversion() -> bool {
 }
 fn default_redstone_tick_rate() -> i64 {
     GameRuleRegistry::default().redstone_tick_rate
+}
+fn default_fast_pistons_and_hoppers() -> bool {
+    GameRuleRegistry::default().fast_pistons_and_hoppers
 }
 mod as_string {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};

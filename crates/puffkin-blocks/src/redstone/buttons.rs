@@ -11,7 +11,7 @@ use puffkin_data::game_event::GameEvent;
 use puffkin_data::sound::SoundCategory;
 use puffkin_macros::puffkin_block_from_tag;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
+use puffkin_world::tick::{TickPriority, TickSpeed};
 use puffkin_world::world::BlockFlags;
 
 use crate::abstract_wall_mounting::WallMountedBlock;
@@ -56,8 +56,8 @@ fn arrow_on_button(
 pub struct ButtonBlock;
 
 impl BlockBehaviour for ButtonBlock {
-    fn follows_redstone_tick_rate(&self) -> bool {
-        true
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Redstone
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {

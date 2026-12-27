@@ -6,7 +6,7 @@ use puffkin_data::{
 };
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
-use puffkin_world::tick::TickPriority;
+use puffkin_world::tick::{TickPriority, TickSpeed};
 use puffkin_world::world::BlockFlags;
 
 use puffkin_core::{
@@ -27,8 +27,8 @@ type RepeaterProperties = puffkin_data::block_properties::RepeaterLikeProperties
 pub struct RepeaterBlock;
 
 impl BlockBehaviour for RepeaterBlock {
-    fn follows_redstone_tick_rate(&self) -> bool {
-        true
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Redstone
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {

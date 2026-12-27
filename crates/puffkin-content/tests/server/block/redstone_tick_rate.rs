@@ -4,9 +4,11 @@ use puffkin_config::redstone::{RedstoneConfig, RedstoneMode};
 use puffkin_content::CONTENT;
 use puffkin_core::{server::Server, world::World};
 use puffkin_data::block_properties::{
-    HorizontalFacing, RedstoneWallTorchProperties, RepeaterLikeProperties,
+    Facing, FacingHopper, HopperProperties, HorizontalFacing, PistonProperties,
+    RedstoneWallTorchProperties, RepeaterLikeProperties,
 };
-use puffkin_data::{Block, dimension::Dimension};
+use puffkin_data::item_stack::ItemStack;
+use puffkin_data::{Block, dimension::Dimension, item::Item};
 use puffkin_util::math::{position::BlockPos, vector2::Vector2};
 use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
@@ -23,6 +25,7 @@ async fn test_server(
     hide_tick_rate: bool,
     game_rate: f32,
     redstone_rate: i64,
+    fast_machines: bool,
 ) -> (Arc<Server>, Arc<World>) {
     let server = server_with(folder, CONTENT, |config| {
         config.world.redstone = RedstoneConfig {
@@ -38,6 +41,7 @@ async fn test_server(
     server.level_info.rcu(|info| {
         let mut info = (**info).clone();
         info.game_rules.redstone_tick_rate = redstone_rate;
+        info.game_rules.fast_pistons_and_hoppers = fast_machines;
         info
     });
 
@@ -76,20 +80,85 @@ fn repeater(facing: HorizontalFacing, delay: u8) -> puffkin_data::BlockStateId {
 async fn ticks_through_repeaters(hide_tick_rate: bool, game_rate: f32, redstone_rate: i64) -> u32 {
     const REPEATERS: i32 = 10;
     let folder = tempfile::tempdir().unwrap();
-    let (server, world) = test_server(&folder, hide_tick_rate, game_rate, redstone_rate).await;
+    let (server, world) =
+        test_server(&folder, hide_tick_rate, game_rate, redstone_rate, true).await;
     for x in 1..=REPEATERS {
         set_state(&world, x, FLOOR, 8, repeater(HorizontalFacing::West, 1));
     }
     place(&world, 0, FLOOR, 8, &Block::REDSTONE_BLOCK);
     let last = BlockPos::new(REPEATERS, FLOOR, 8);
+    let ticks = ticks_until(&server, || {
+        RepeaterLikeProperties::from_state_id(world.get_block_state_id(&last)).powered
+    });
+    server.shutdown().await;
+    ticks
+}
+
+fn ticks_until(server: &Arc<Server>, is_done: impl Fn() -> bool) -> u32 {
     let mut ticks = 0;
-    while !RepeaterLikeProperties::from_state_id(world.get_block_state_id(&last)).powered {
-        assert!(ticks < 100, "the signal never arrived");
+    while !is_done() {
+        assert!(ticks < 200, "it never happened");
         server.tick_worlds();
         ticks += 1;
     }
-    server.shutdown().await;
     ticks
+}
+
+/// How many game ticks machines need for: a piston that pushes a block, an item that goes
+/// through five hoppers, and a dropper that drops an item.
+async fn ticks_of_machines(redstone_rate: i64, fast_machines: bool) -> [u32; 3] {
+    let folder = tempfile::tempdir().unwrap();
+    let (server, world) =
+        test_server(&folder, false, SLOW_GAME, redstone_rate, fast_machines).await;
+
+    let mut piston = PistonProperties::default(&Block::PISTON);
+    piston.facing = Facing::East;
+    set_state(&world, 2, FLOOR, 2, piston.to_state_id(&Block::PISTON));
+    place(&world, 3, FLOOR, 2, &Block::STONE);
+    place(&world, 1, FLOOR, 2, &Block::REDSTONE_BLOCK);
+    let pushed = BlockPos::new(4, FLOOR, 2);
+    let push = ticks_until(&server, || world.get_block(&pushed) == &Block::STONE);
+
+    let mut hopper = HopperProperties::default(&Block::HOPPER);
+    hopper.facing = FacingHopper::East;
+    for x in 2..7 {
+        set_state(&world, x, FLOOR, 6, hopper.to_state_id(&Block::HOPPER));
+    }
+    place(&world, 7, FLOOR, 6, &Block::CHEST);
+    let put = |x, z, stack| {
+        let block_entity = world.get_block_entity(&BlockPos::new(x, FLOOR, z)).unwrap();
+        block_entity.get_inventory().unwrap().set_stack(0, stack);
+    };
+    let chest = world.get_block_entity(&BlockPos::new(7, FLOOR, 6)).unwrap();
+    put(2, 6, ItemStack::new(1, &Item::STONE));
+    let hoppers = ticks_until(&server, || {
+        !chest.clone().get_inventory().unwrap().is_empty()
+    });
+
+    place(&world, 2, FLOOR, 10, &Block::DROPPER);
+    put(2, 10, ItemStack::new(1, &Item::STONE));
+    let dropper = world
+        .get_block_entity(&BlockPos::new(2, FLOOR, 10))
+        .unwrap();
+    place(&world, 1, FLOOR, 10, &Block::REDSTONE_BLOCK);
+    let drop = ticks_until(&server, || {
+        dropper.clone().get_inventory().unwrap().is_empty()
+    });
+    server.shutdown().await;
+    [push, hoppers, drop]
+}
+
+#[tokio::test]
+async fn machines_follow_the_redstone_tick_rate_unless_turned_off() {
+    let normal = ticks_of_machines(20, true).await;
+    assert_eq!(normal, ticks_of_machines(20, false).await);
+    assert_eq!(normal, ticks_of_machines(80, false).await);
+    let fast = ticks_of_machines(80, true).await;
+    assert_eq!(
+        fast,
+        normal.map(|ticks| ticks.div_ceil(4)),
+        "normal is {normal:?}"
+    );
 }
 
 #[tokio::test]
@@ -114,7 +183,7 @@ async fn extra_redstone_steps_never_delay_the_game() {
 #[tokio::test]
 async fn torches_do_not_burn_out_at_a_higher_rate() {
     let folder = tempfile::tempdir().unwrap();
-    let (server, world) = test_server(&folder, false, SLOW_GAME, 40).await;
+    let (server, world) = test_server(&folder, false, SLOW_GAME, 40, true).await;
     for (x, z) in [(6, 7), (5, 7), (5, 6)] {
         place(&world, x, FLOOR, z, &Block::REDSTONE_WIRE);
     }

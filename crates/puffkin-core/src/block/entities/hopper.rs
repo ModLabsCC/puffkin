@@ -107,7 +107,7 @@ impl BlockEntity for HopperBlockEntity {
 
     fn tick(&self, world: &Arc<World>) {
         self.ticked_game_time
-            .store(world.get_world_age(), Ordering::Relaxed);
+            .store(world.machine_time(), Ordering::Relaxed);
         // The block entity outlives its block by a tick when another Rayon worker replaces it,
         // so guard like `trial_spawner.rs::tick` does. One snapshot for id and state: a second
         // read could already be the replacement, and the pair would not belong together.

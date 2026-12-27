@@ -1,7 +1,10 @@
 use puffkin_core::block::{OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs};
 use puffkin_data::BlockStateId;
 use puffkin_macros::puffkin_block;
-use puffkin_world::{tick::TickPriority, world::BlockFlags};
+use puffkin_world::{
+    tick::{TickPriority, TickSpeed},
+    world::BlockFlags,
+};
 
 use puffkin_core::block::BlockBehaviour;
 
@@ -13,8 +16,8 @@ type RedstoneLampProperties = puffkin_data::block_properties::RedstoneOreLikePro
 pub struct RedstoneLamp;
 
 impl BlockBehaviour for RedstoneLamp {
-    fn follows_redstone_tick_rate(&self) -> bool {
-        true
+    fn tick_speed(&self) -> TickSpeed {
+        TickSpeed::Redstone
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
