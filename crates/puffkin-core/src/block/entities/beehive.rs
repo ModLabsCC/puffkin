@@ -85,11 +85,19 @@ impl BlockEntity for BeehiveBlockEntity {
     where
         Self: Sized,
     {
-        let bees = nbt
+        let mut bees = nbt
             .get_list("bees")
             .or_else(|| nbt.get_list("Bees"))
             .map(<[_]>::to_vec)
             .unwrap_or_default();
+        for bee in &mut bees {
+            if let NbtTag::Compound(bee) = bee
+                && let Some(NbtTag::Compound(data)) = bee.child_tags.get_mut("entity_data")
+                && let Some(id) = super::read_id(data, "id")
+            {
+                data.put_string("id", id);
+            }
+        }
         let flower_pos = nbt
             .get_int_array("flower_pos")
             .and_then(|arr| (arr.len() == 3).then(|| BlockPos::new(arr[0], arr[1], arr[2])))

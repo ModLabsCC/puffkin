@@ -1,7 +1,7 @@
 use crate::block::common::dispenser;
 use rustc_hash::FxHashSet;
 use std::sync::{
-    Arc, Mutex, OnceLock, Weak,
+    Arc, LazyLock, Mutex, OnceLock, Weak,
     atomic::{AtomicBool, Ordering},
 };
 
@@ -382,7 +382,18 @@ impl TrialSpawnerConfig {
         cfg
     }
 
-    pub fn write_nbt(&self, nbt: &mut NbtCompound) {
+    /// Vanilla `DIRECT_CODEC` leaves out what matches the default.
+    fn to_nbt(&self) -> NbtCompound {
+        static DEFAULT: LazyLock<NbtCompound> =
+            LazyLock::new(|| TrialSpawnerConfig::default().to_full_nbt());
+        self.to_full_nbt()
+            .into_iter()
+            .filter(|(key, value)| DEFAULT.get(key) != Some(value))
+            .collect()
+    }
+
+    fn to_full_nbt(&self) -> NbtCompound {
+        let mut nbt = NbtCompound::new();
         nbt.put_int("spawn_range", self.spawn_range);
         nbt.put_float("total_mobs", self.total_mobs);
         nbt.put_float("simultaneous_mobs", self.simultaneous_mobs);
@@ -417,6 +428,7 @@ impl TrialSpawnerConfig {
         if let Some(drop) = &self.items_to_drop_when_ominous {
             nbt.put_string("items_to_drop_when_ominous", drop.clone());
         }
+        nbt
     }
 }
 
@@ -498,14 +510,19 @@ impl TrialSpawnerFullConfig {
             if let Some(key) = &config.registry_key {
                 nbt.put_string(name, key.clone());
             } else {
-                let mut tag = NbtCompound::new();
-                config.write_nbt(&mut tag);
-                nbt.put_compound(name, tag);
+                let tag = config.to_nbt();
+                if !tag.is_empty() {
+                    nbt.put_compound(name, tag);
+                }
             }
         }
 
-        nbt.put_int("target_cooldown_length", self.target_cooldown_length as i32);
-        nbt.put_int("required_player_range", self.required_player_range);
+        if self.target_cooldown_length != TrialSpawner::DEFAULT_TARGET_COOLDOWN_LENGTH {
+            nbt.put_int("target_cooldown_length", self.target_cooldown_length as i32);
+        }
+        if self.required_player_range != TrialSpawner::DEFAULT_PLAYER_SCAN_RANGE {
+            nbt.put_int("required_player_range", self.required_player_range);
+        }
     }
 }
 
@@ -632,9 +649,17 @@ impl TrialSpawnerStateData {
                 nbt.put_list(key, set.iter().copied().map(NbtTag::uuid).collect());
             }
         }
-        nbt.put_long("cooldown_ends_at", self.cooldown_ends_at);
-        nbt.put_long("next_mob_spawns_at", self.next_mob_spawns_at);
-        nbt.put_int("total_mobs_spawned", self.total_mobs_spawned);
+        for (key, time) in [
+            ("cooldown_ends_at", self.cooldown_ends_at),
+            ("next_mob_spawns_at", self.next_mob_spawns_at),
+        ] {
+            if time != 0 {
+                nbt.put_long(key, time);
+            }
+        }
+        if self.total_mobs_spawned != 0 {
+            nbt.put_int("total_mobs_spawned", self.total_mobs_spawned);
+        }
 
         if let Some(spawn_data) = &self.next_spawn_data {
             nbt.put_compound("spawn_data", spawn_data.to_nbt());
@@ -1591,9 +1616,9 @@ impl BlockEntity for TrialSpawnerBlockEntity {
             return true;
         };
         let data = &spawner.data;
-        saved.get_long("cooldown_ends_at") != Some(data.cooldown_ends_at)
-            || saved.get_long("next_mob_spawns_at") != Some(data.next_mob_spawns_at)
-            || saved.get_int("total_mobs_spawned") != Some(data.total_mobs_spawned)
+        saved.get_long("cooldown_ends_at").unwrap_or(0) != data.cooldown_ends_at
+            || saved.get_long("next_mob_spawns_at").unwrap_or(0) != data.next_mob_spawns_at
+            || saved.get_int("total_mobs_spawned").unwrap_or(0) != data.total_mobs_spawned
             || saved.get_list("registered_players").map_or(0, <[_]>::len)
                 != data.registered_players.len()
             || saved.get_list("current_mobs").map_or(0, <[_]>::len) != data.current_mobs.len()

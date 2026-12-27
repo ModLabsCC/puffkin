@@ -4,6 +4,7 @@ use puffkin_data::data_component_impl::{ContainerImpl, LockImpl};
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::{Block, block_properties::BLOCK_ENTITY_TYPES};
 use puffkin_nbt::compound::NbtCompound;
+use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
 
 use crate::world::World;
@@ -115,6 +116,10 @@ pub trait BlockEntity: Any + Send + Sync {
         nbt.put_int("y", position.0.y);
         nbt.put_int("z", position.0.z);
         self.write_nbt(nbt);
+        // Vanilla `saveWithoutMetadata` also writes it when it is empty.
+        if !nbt.has("components") {
+            nbt.put_compound("components", NbtCompound::new());
+        }
     }
     fn get_id(&self) -> u32 {
         let name = self
@@ -285,6 +290,12 @@ pub trait BlockEntity: Any + Send + Sync {
 
     /// Called when detached, including chunk unloads and replacements that suppress drops.
     fn set_removed(&self, _world: &World) {}
+}
+
+/// Vanilla `Identifier.CODEC`: adds a missing namespace and refuses invalid IDs.
+fn read_id(nbt: &NbtCompound, key: &str) -> Option<String> {
+    let id = Identifier::parse(nbt.get_string(key)?).ok()?;
+    Some(id.to_string())
 }
 
 fn block_entity_type_ids() -> &'static rustc_hash::FxHashMap<&'static str, u32> {
@@ -844,6 +855,103 @@ mod test {
         for name in ["sign", "banner", "shelf", "campfire"] {
             assert_eq!(sends_saved_tag(name), Some(true), "{name}");
         }
+    }
+
+    /// What vanilla 26.4 saves for each block right after it was placed, recorded with Soulshale
+    /// and without the position and the empty `components`.
+    const SAVED_BY_VANILLA: &[(&str, &str)] = &[
+        ("banner", "{}"),
+        ("barrel", "{Items:[]}"),
+        ("beacon", "{Levels:0}"),
+        ("beehive", "{bees:[]}"),
+        ("bell", "{}"),
+        ("blast_furnace", FURNACE),
+        (
+            "brewing_stand",
+            "{BrewTime:0,Fuel:0,Items:[],speed_multiplier:1.0f,total_brew_time:0,total_fuel:0}",
+        ),
+        ("brushable_block", "{}"),
+        ("calibrated_sculk_sensor", SCULK_SENSOR),
+        (
+            "campfire",
+            "{CookingTimes:[I;0,0,0,0],CookingTotalTimes:[I;0,0,0,0],Items:[]}",
+        ),
+        ("chest", "{Items:[]}"),
+        ("chiseled_bookshelf", "{Items:[],last_interacted_slot:-1}"),
+        ("comparator", "{OutputSignal:0}"),
+        ("conduit", "{}"),
+        ("copper_golem_statue", "{}"),
+        (
+            "crafter",
+            "{Items:[],crafting_ticks_remaining:0,disabled_slots:[I;],triggered:0}",
+        ),
+        ("creaking_heart", "{}"),
+        ("daylight_detector", "{}"),
+        ("decorated_pot", "{}"),
+        ("dispenser", "{Items:[]}"),
+        ("dropper", "{Items:[]}"),
+        ("enchanting_table", "{}"),
+        ("end_portal", "{}"),
+        ("ender_chest", "{}"),
+        ("furnace", FURNACE),
+        ("hanging_sign", SIGN),
+        (
+            "jigsaw",
+            "{final_state:'minecraft:air',joint:'rollable',name:'minecraft:empty',\
+             placement_priority:0,pool:'minecraft:empty',selection_priority:0,\
+             target:'minecraft:empty'}",
+        ),
+        ("jukebox", "{}"),
+        ("lectern", "{}"),
+        ("potent_sulfur", "{countdown:-1}"),
+        ("sculk_catalyst", "{cursors:[]}"),
+        ("sculk_sensor", SCULK_SENSOR),
+        (
+            "sculk_shrieker",
+            "{listener:{event_delay:0,selector:{tick:-1L}},warning_level:0}",
+        ),
+        ("shelf", "{Items:[],align_items_to_bottom:0b}"),
+        ("shulker_box", "{}"),
+        ("sign", SIGN),
+        ("skull", "{}"),
+        ("smoker", FURNACE),
+        (
+            "test_instance_block",
+            "{data:{ignore_entities:0b,rotation:'none',size:[I;0,0,0],status:'cleared'}}",
+        ),
+        ("trapped_chest", "{Items:[]}"),
+        ("trial_spawner", "{}"),
+        (
+            "vault",
+            "{config:{key_item:{count:1,id:'minecraft:trial_key'}},server_data:{},shared_data:{}}",
+        ),
+    ];
+    const FURNACE: &str = "{Items:[],RecipesUsed:{},cooking_time_spent:0,cooking_total_time:0,\
+                           lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}";
+    const SCULK_SENSOR: &str =
+        "{last_vibration_frequency:0,listener:{event_delay:0,selector:{tick:-1L}}}";
+    const SIGN: &str = "{back_text:{color:'black',has_glowing_text:0b,messages:['','','','']},\
+                        front_text:{color:'black',has_glowing_text:0b,messages:['','','','']},\
+                        is_waxed:0b}";
+
+    #[test]
+    fn placed_blocks_save_the_same_fields_as_vanilla() {
+        use puffkin_command::{snbt::SnbtParser, string_reader::StringReader};
+        use puffkin_nbt::tag::NbtTag;
+
+        let mut wrong = Vec::new();
+        for (name, expected) in SAVED_BY_VANILLA {
+            let id = BLOCK_ENTITY_TYPES.iter().position(|known| known == name);
+            let entity = create_block_entity(id.unwrap() as u16, BlockPos::ZERO).unwrap();
+            let mut nbt = NbtCompound::new();
+            entity.write_nbt(&mut nbt);
+            nbt.child_tags.remove("components");
+            let expected = SnbtParser::parse_for_commands(&mut StringReader::new(*expected));
+            if expected != Ok(NbtTag::Compound(nbt.clone())) {
+                wrong.push((name, nbt));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     #[test]

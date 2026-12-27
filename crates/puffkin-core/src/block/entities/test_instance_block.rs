@@ -328,7 +328,7 @@ pub const fn compute_start_corner(
 
 pub struct TestInstanceBlockBlockEntity {
     pub position: BlockPos,
-    pub data: Mutex<Option<NbtCompound>>,
+    pub data: Mutex<TestInstanceData>,
     pub errors: Mutex<Option<Vec<NbtTag>>>,
     pub changes: BlockEntityChanges,
 }
@@ -346,7 +346,10 @@ impl BlockEntity for TestInstanceBlockBlockEntity {
     where
         Self: Sized,
     {
-        let data = nbt.get_compound("data").cloned();
+        let data = nbt
+            .get_compound("data")
+            .map(TestInstanceData::from_nbt)
+            .unwrap_or_default();
         let errors = nbt.get_list("errors").map(<[_]>::to_vec);
         Self {
             position,
@@ -357,11 +360,7 @@ impl BlockEntity for TestInstanceBlockBlockEntity {
     }
 
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        if let Ok(data) = self.data.lock()
-            && let Some(d) = data.as_ref()
-        {
-            nbt.put_compound("data", d.clone());
-        }
+        nbt.put_compound("data", self.lock_data().to_nbt());
         if let Ok(errors) = self.errors.lock()
             && let Some(errs) = errors.as_ref()
             && !errs.is_empty()
@@ -372,10 +371,8 @@ impl BlockEntity for TestInstanceBlockBlockEntity {
 
     fn chunk_data_nbt(&self) -> Option<NbtCompound> {
         let mut nbt = NbtCompound::new();
-        if let Ok(data) = self.data.try_lock()
-            && let Some(ref d) = *data
-        {
-            nbt.put_compound("data", d.clone());
+        if let Ok(data) = self.data.try_lock() {
+            nbt.put_compound("data", data.to_nbt());
         }
         if let Ok(errors) = self.errors.try_lock()
             && let Some(ref errs) = *errors
@@ -399,10 +396,10 @@ impl TestInstanceBlockBlockEntity {
     pub const ID: &'static str = "minecraft:test_instance_block";
 
     #[must_use]
-    pub const fn new(position: BlockPos) -> Self {
+    pub fn new(position: BlockPos) -> Self {
         Self {
             position,
-            data: Mutex::new(None),
+            data: Mutex::new(TestInstanceData::default()),
             errors: Mutex::new(None),
             changes: BlockEntityChanges::new(),
         }
@@ -412,79 +409,48 @@ impl TestInstanceBlockBlockEntity {
         self.changes.mark_unsaved();
     }
 
-    #[must_use]
-    pub fn read_data(&self) -> TestInstanceData {
-        let guard = self
-            .data
+    fn lock_data(&self) -> std::sync::MutexGuard<'_, TestInstanceData> {
+        self.data
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard
-            .as_ref()
-            .map_or_else(TestInstanceData::default, TestInstanceData::from_nbt)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub fn set_data(&self, data: &TestInstanceData) {
-        *self
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(data.to_nbt());
+    #[must_use]
+    pub fn read_data(&self) -> TestInstanceData {
+        self.lock_data().clone()
+    }
+
+    pub fn set_data(&self, data: TestInstanceData) {
+        *self.lock_data() = data;
+        self.mark_dirty();
+    }
+
+    /// Vanilla `Data.withStatus` and `Data.withError`.
+    fn set_status(&self, status: TestInstanceStatus, error_message: Option<TextComponent>) {
+        let mut data = self.lock_data();
+        data.status = status;
+        data.error_message = error_message;
+        drop(data);
         self.mark_dirty();
     }
 
     pub fn set_cleared(&self) {
-        let mut data = self
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let data = data.get_or_insert_with(NbtCompound::new);
-        data.put_string(
-            "status",
-            TestInstanceStatus::Cleared.serialized_name().to_string(),
-        );
-        data.child_tags.remove("error_message");
-        self.mark_dirty();
+        self.set_status(TestInstanceStatus::Cleared, None);
     }
 
     pub fn set_running(&self) {
-        let mut data = self
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let data = data.get_or_insert_with(NbtCompound::new);
-        data.put_string(
-            "status",
-            TestInstanceStatus::Running.serialized_name().to_string(),
-        );
-        data.child_tags.remove("error_message");
-        self.mark_dirty();
+        self.set_status(TestInstanceStatus::Running, None);
     }
 
     pub fn set_success(&self) {
-        let mut data = self
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let data = data.get_or_insert_with(NbtCompound::new);
-        data.put_string(
-            "status",
-            TestInstanceStatus::Finished.serialized_name().to_string(),
-        );
-        data.child_tags.remove("error_message");
-        self.mark_dirty();
+        self.set_status(TestInstanceStatus::Finished, None);
     }
 
     pub fn set_error_message(&self, message: String) {
-        let mut data = self
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let data = data.get_or_insert_with(NbtCompound::new);
-        data.put_string(
-            "status",
-            TestInstanceStatus::Finished.serialized_name().to_string(),
+        self.set_status(
+            TestInstanceStatus::Finished,
+            Some(TextComponent::text(message)),
         );
-        data.put_string("error_message", message);
-        self.mark_dirty();
     }
 
     pub fn mark_error(&self, position: BlockPos, text: String) {

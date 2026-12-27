@@ -1,5 +1,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use puffkin_util::identifier::Identifier;
 
 impl JavaClient {
     pub fn handle_set_jigsaw_block(&self, player: &Arc<Player>, jigsaw: &SSetJigsawBlock<'_>) {
@@ -22,18 +23,23 @@ impl JavaClient {
                 return;
             };
 
+            let [Ok(name), Ok(target), Ok(pool)] =
+                [jigsaw.name, jigsaw.target, jigsaw.pool].map(Identifier::parse)
+            else {
+                return;
+            };
             *jigsaw_block
                 .name
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = jigsaw.name.to_string();
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = name.to_string();
             *jigsaw_block
                 .target
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = jigsaw.target.to_string();
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = target.to_string();
             *jigsaw_block
                 .pool
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = jigsaw.pool.to_string();
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = pool.to_string();
             *jigsaw_block
                 .final_state
                 .lock()

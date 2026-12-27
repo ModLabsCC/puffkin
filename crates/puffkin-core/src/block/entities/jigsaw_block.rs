@@ -103,21 +103,12 @@ impl BlockEntity for JigsawBlockEntity {
     where
         Self: Sized,
     {
-        let name = Mutex::new(
-            nbt.get_string(Self::NAME)
-                .unwrap_or(Self::EMPTY_ID)
-                .to_string(),
-        );
-        let target = Mutex::new(
-            nbt.get_string(Self::TARGET)
-                .unwrap_or(Self::EMPTY_ID)
-                .to_string(),
-        );
-        let pool = Mutex::new(
-            nbt.get_string(Self::POOL)
-                .unwrap_or(Self::EMPTY_ID)
-                .to_string(),
-        );
+        let id = |key| {
+            Mutex::new(super::read_id(nbt, key).unwrap_or_else(|| Self::EMPTY_ID.to_string()))
+        };
+        let name = id(Self::NAME);
+        let target = id(Self::TARGET);
+        let pool = id(Self::POOL);
         let final_state = Mutex::new(
             nbt.get_string(Self::FINAL_STATE)
                 .unwrap_or(Self::DEFAULT_FINAL_STATE)

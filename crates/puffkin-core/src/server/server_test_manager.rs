@@ -27,7 +27,9 @@ use crate::{
     block::entities::{
         BlockEntity, block_entity_from_nbt,
         test_block::TestBlockBlockEntity,
-        test_instance_block::{MAX_TEST_STRUCTURE_SIZE, TestInstanceBlockBlockEntity},
+        test_instance_block::{
+            MAX_TEST_STRUCTURE_SIZE, TestInstanceBlockBlockEntity, TestInstanceRotation,
+        },
     },
     command::CommandSource,
     entity::{
@@ -897,14 +899,11 @@ async fn clear_test_instance(
         ))
     })?;
     let (padding, sky_access) = {
-        let data = entity
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // Unknown tests may not have placed a ceiling, so preserve that layer.
-        data.as_ref()
-            .and_then(|data| data.get_string("test"))
-            .and_then(|test| server.datapack_manager.get_test_instance(test))
+        entity
+            .read_data()
+            .test
+            .and_then(|test| server.datapack_manager.get_test_instance(&test))
             .map_or((0, true), |test| (test.padding, test.sky_access))
     };
     let adapter = ServerGameTestWorld {
@@ -934,21 +933,9 @@ pub async fn reset_test_instance(
             "Block entity at {position} is not a test instance block"
         ))
     })?;
-    let (test_id, ignore_entities) = {
-        let data = entity
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        (
-            data.as_ref()
-                .and_then(|data| data.get_string("test"))
-                .map(str::to_owned),
-            data.as_ref()
-                .and_then(|data| data.get_bool("ignore_entities"))
-                .unwrap_or(false),
-        )
-    };
-    let definition = test_id
+    let data = entity.read_data();
+    let definition = data
+        .test
         .as_deref()
         .and_then(|id| server.datapack_manager.get_test_instance(id));
     let Some(definition) = definition else {
@@ -969,20 +956,14 @@ pub async fn reset_test_instance(
             &template,
             &placement,
             definition.padding,
-            ignore_entities,
+            data.ignore_entities,
         )
         .await?;
         Ok(true)
     }
     .await;
     if placed.is_ok() {
-        let mut data = entity
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        data.get_or_insert_with(NbtCompound::new)
-            .put_string("status", "cleared".to_string());
-        drop(data);
+        entity.set_cleared();
         let block_entity: Arc<dyn BlockEntity> = entity;
         world.update_block_entity(&block_entity);
     }
@@ -1003,34 +984,25 @@ pub fn test_instance_placement(
             "Block entity at {position} is not a test instance block"
         ))
     })?;
-    let data = entity
-        .data
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let data = data
-        .as_ref()
-        .ok_or_else(|| GameTestError::World(format!("Test instance at {position} has no data")))?;
-    let size: [i32; 3] = data
-        .get_int_array("size")
-        .and_then(|size| size.try_into().ok())
-        .ok_or_else(|| GameTestError::World(format!("Test instance at {position} has no size")))?;
+    let data = entity.read_data();
+    let size = data.size;
     if size.iter().any(|&axis| !(0..=256).contains(&axis)) {
         return Err(GameTestError::World(format!(
             "Test instance at {position} has invalid size"
         )));
     }
     let definition = data
-        .get_string("test")
-        .and_then(|test| server.datapack_manager.get_test_instance(test));
+        .test
+        .and_then(|test| server.datapack_manager.get_test_instance(&test));
     let padding = definition.as_ref().map_or(0, |test| test.padding);
     let base_rotation = definition
         .as_ref()
         .map_or(GameTestRotation::None, |test| test.rotation);
-    let controller_rotation = match data.get_string("rotation") {
-        Some("clockwise_90") => GameTestRotation::Clockwise90,
-        Some("180") => GameTestRotation::Clockwise180,
-        Some("counterclockwise_90") => GameTestRotation::Counterclockwise90,
-        _ => GameTestRotation::None,
+    let controller_rotation = match data.rotation {
+        TestInstanceRotation::None => GameTestRotation::None,
+        TestInstanceRotation::Clockwise90 => GameTestRotation::Clockwise90,
+        TestInstanceRotation::Clockwise180 => GameTestRotation::Clockwise180,
+        TestInstanceRotation::Counterclockwise90 => GameTestRotation::Counterclockwise90,
     };
     let rotation = base_rotation.then(controller_rotation);
     let rotated_size =
@@ -1703,7 +1675,7 @@ impl GameTestWorld for ServerGameTestWorld {
         let entity = self.test_instance_block_entity(position)?;
         let mut data = entity.read_data();
         data.size = size;
-        entity.set_data(&data);
+        entity.set_data(data);
         self.sync_block_entity(entity);
         Ok(())
     }

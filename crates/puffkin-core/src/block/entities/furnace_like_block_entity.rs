@@ -5,6 +5,9 @@ pub use puffkin_inventory::ExperienceContainer;
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_util::random::RandomSource;
 
+/// Vanilla `AbstractFurnaceBlockEntity.getTotalCookTime` of an item without a recipe.
+pub const DEFAULT_COOKING_TIME: u16 = 200;
+
 /// `FurnaceLikeProperties::handles_block_id` also matches `REDSTONE_WALL_TORCH`, which shares the
 /// same `lit`+`facing` property layout as the cooking blocks - so it can't be used to guard
 /// against a furnace/blast furnace/smoker entity outliving its block.
@@ -426,14 +429,14 @@ macro_rules! impl_inventory_for_cooking {
             /// Vanilla `AbstractFurnaceBlockEntity.setItem`: a different input item restarts cooking.
             fn on_stack_set(&self, slot: usize, is_same_item: bool, stack: &ItemStack) {
                 if slot == 0 && !is_same_item {
-                    if let Some(recipe) = puffkin_data::recipes::get_cooking_recipe_with_ingredient(
+                    let recipe = puffkin_data::recipes::get_cooking_recipe_with_ingredient(
                         stack.item,
                         $recipe_kind,
-                    ) {
-                        self.set_cooking_total_time(self.total_cook_time(recipe));
-                    } else {
-                        self.set_cooking_total_time(0);
-                    }
+                    );
+                    self.set_cooking_total_time(recipe.map_or(
+                        $crate::block::entities::furnace_like_block_entity::DEFAULT_COOKING_TIME,
+                        |recipe| self.total_cook_time(recipe),
+                    ));
                     self.set_cooking_time_spent(0);
                 }
             }
@@ -475,13 +478,27 @@ macro_rules! impl_block_entity_for_cooking {
                 }
             }
 
-            fn cooking_timers(&self) -> [(&'static str, i16); 4] {
+            fn cooking_timers(&self) -> [(&'static str, i32); 4] {
                 [
-                    ("cooking_total_time", self.get_cooking_total_time() as i16),
-                    ("cooking_time_spent", self.get_cooking_time_spent() as i16),
-                    ("lit_total_time", self.get_lit_total_time() as i16),
-                    ("lit_time_remaining", self.get_lit_time_remaining() as i16),
+                    ("cooking_total_time", self.get_cooking_total_time().into()),
+                    ("cooking_time_spent", self.get_cooking_time_spent().into()),
+                    ("lit_total_time", self.get_lit_total_time().into()),
+                    ("lit_time_remaining", self.get_lit_time_remaining().into()),
                 ]
+            }
+
+            /// Vanilla `RECIPES_USED_CODEC`: how often each recipe was used.
+            fn recipes_used_nbt(&self) -> puffkin_nbt::compound::NbtCompound {
+                let mut nbt = puffkin_nbt::compound::NbtCompound::new();
+                for (recipe_id, count) in self
+                    .recipes_used
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .iter()
+                {
+                    nbt.put_int(recipe_id, *count as i32);
+                }
+                nbt
             }
 
             pub(crate) fn cooking_timers_changed(
@@ -490,7 +507,7 @@ macro_rules! impl_block_entity_for_cooking {
             ) -> bool {
                 self.cooking_timers()
                     .into_iter()
-                    .any(|(name, value)| saved.get_short(name).unwrap_or(0) != value)
+                    .any(|(name, value)| saved.get_numeric_int(name).unwrap_or(0) != value)
             }
         }
 
@@ -696,22 +713,12 @@ macro_rules! impl_block_entity_for_cooking {
             where
                 Self: Sized,
             {
-                let cooking_total_time = AtomicU16::new(
-                    nbt.get_short("cooking_total_time")
-                        .map_or(0, |cooking_total_time| cooking_total_time as u16),
-                );
-                let cooking_time_spent = AtomicU16::new(
-                    nbt.get_short("cooking_time_spent")
-                        .map_or(0, |cooking_time_spent| cooking_time_spent as u16),
-                );
-                let lit_total_time = AtomicU16::new(
-                    nbt.get_short("lit_total_time")
-                        .map_or(0, |lit_total_time| lit_total_time as u16),
-                );
-                let lit_time_remaining = AtomicU16::new(
-                    nbt.get_short("lit_time_remaining")
-                        .map_or(0, |lit_time_remaining| lit_time_remaining as u16),
-                );
+                // Earlier Puffkin versions stored the timers as shorts.
+                let timer = |name| AtomicU16::new(nbt.get_numeric_int(name).unwrap_or(0) as u16);
+                let cooking_total_time = timer("cooking_total_time");
+                let cooking_time_spent = timer("cooking_time_spent");
+                let lit_total_time = timer("lit_total_time");
+                let lit_time_remaining = timer("lit_time_remaining");
                 let speed_multiplier_bits = AtomicU32::new(
                     nbt.get_numeric_float("speed_multiplier")
                         .unwrap_or(1.0)
@@ -746,34 +753,14 @@ macro_rules! impl_block_entity_for_cooking {
 
             fn write_nbt(&self, nbt: &mut puffkin_nbt::compound::NbtCompound) {
                 for (name, value) in self.cooking_timers() {
-                    nbt.put_short(name, value);
+                    nbt.put_int(name, value);
                 }
                 nbt.put_float(
                     "speed_multiplier",
                     f32::from_bits(self.speed_multiplier_bits.load(Ordering::Relaxed)),
                 );
 
-                // Save RecipesUsed in vanilla format (map of recipe ID -> craft count)
-                {
-                    let recipes = self
-                        .recipes_used
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if !recipes.is_empty() {
-                        let mut recipes_compound = puffkin_nbt::compound::NbtCompound::new();
-                        for (recipe_id, count) in recipes.iter() {
-                            recipes_compound.put(
-                                recipe_id.as_str(),
-                                puffkin_nbt::tag::NbtTag::Int(*count as i32),
-                            );
-                        }
-                        nbt.put(
-                            "RecipesUsed",
-                            puffkin_nbt::tag::NbtTag::Compound(recipes_compound),
-                        );
-                    }
-                }
-
+                nbt.put_compound("RecipesUsed", self.recipes_used_nbt());
                 self.write_inventory_nbt(nbt, true);
                 self.metadata.write_nbt(nbt);
             }
@@ -821,24 +808,10 @@ macro_rules! impl_block_entity_for_cooking {
             fn chunk_data_nbt(&self) -> Option<puffkin_nbt::compound::NbtCompound> {
                 let mut nbt = puffkin_nbt::compound::NbtCompound::new();
                 for (name, value) in self.cooking_timers() {
-                    nbt.put_short(name, value);
+                    nbt.put_int(name, value);
                 }
 
-                if let Ok(recipes) = self.recipes_used.lock() {
-                    if !recipes.is_empty() {
-                        let mut recipes_compound = puffkin_nbt::compound::NbtCompound::new();
-                        for (recipe_id, count) in recipes.iter() {
-                            recipes_compound.put(
-                                recipe_id.as_str(),
-                                puffkin_nbt::tag::NbtTag::Int(*count as i32),
-                            );
-                        }
-                        nbt.put(
-                            "RecipesUsed",
-                            puffkin_nbt::tag::NbtTag::Compound(recipes_compound),
-                        );
-                    }
-                }
+                nbt.put_compound("RecipesUsed", self.recipes_used_nbt());
 
                 if let Ok(guard) = self.items.try_read() {
                     puffkin_inventory::sync_write_items_to_nbt(&*guard, &mut nbt);

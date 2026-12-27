@@ -22,7 +22,7 @@ impl PendingLoot {
     /// Vanilla `tryLoadLootTable`.
     pub(super) fn from_nbt(nbt: &NbtCompound) -> Self {
         Self {
-            table: Mutex::new(nbt.get_string("LootTable").map(str::to_owned)),
+            table: Mutex::new(super::read_id(nbt, "LootTable")),
             seed: AtomicI64::new(nbt.get_long("LootTableSeed").unwrap_or(0)),
             world: RwLock::default(),
         }

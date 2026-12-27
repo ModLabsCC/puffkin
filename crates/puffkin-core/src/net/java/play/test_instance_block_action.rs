@@ -4,7 +4,6 @@ use puffkin_gametest::{
     GameTestBatchReport, GameTestDefinition, GameTestReporter, GameTestRetryOptions,
     GameTestStructureTemplate, TestType,
 };
-use puffkin_nbt::{NbtCompound, tag::NbtTag};
 use puffkin_protocol::java::client::play::CTestInstanceBlockStatus;
 use puffkin_protocol::java::server::play::TestInstanceBlockAction;
 use puffkin_util::text::color::NamedColor;
@@ -63,7 +62,7 @@ fn test_instance_description(test: &GameTestDefinition) -> TextComponent {
 }
 
 use crate::block::entities::test_instance_block::{
-    TestInstanceBlockBlockEntity, TestInstanceRotation, TestInstanceStatus,
+    TestInstanceBlockBlockEntity, TestInstanceData, TestInstanceRotation, TestInstanceStatus,
 };
 use crate::server::server_test_manager::{
     GameTestQueueEntry, enqueue_game_test, reset_test_instance, stop_game_tests,
@@ -172,13 +171,6 @@ impl JavaClient {
         if size.iter().any(|axis| !(0..=256).contains(axis)) {
             return;
         }
-        let mut data = NbtCompound::new();
-        if let Some(test) = packet.data.test {
-            data.put_string("test", test.to_string());
-        }
-        data.put("size", NbtTag::IntArray(size.to_vec()));
-        data.put_string("rotation", rotation.serialized_name().to_string());
-        data.put_bool("ignore_entities", packet.data.ignore_entities);
         let status = match packet.data.status {
             puffkin_protocol::java::server::play::TestInstanceBlockStatus::Cleared => {
                 TestInstanceStatus::Cleared
@@ -190,17 +182,14 @@ impl JavaClient {
                 TestInstanceStatus::Finished
             }
         };
-        data.put_string("status", status.serialized_name().to_string());
-        if let Some(error) = packet.data.error_message.as_ref() {
-            data.put(
-                "error_message",
-                error.to_nbt_tag_for_version(&puffkin_data::packet::CURRENT_MC_VERSION),
-            );
-        }
-        *controller
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(data);
+        controller.set_data(TestInstanceData {
+            test: packet.data.test.map(str::to_owned),
+            size,
+            rotation,
+            ignore_entities: packet.data.ignore_entities,
+            status,
+            error_message: packet.data.error_message.clone(),
+        });
         world.update_block_entity(&entity);
 
         let test_id = packet.data.test.map(str::to_owned);

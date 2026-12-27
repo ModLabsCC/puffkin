@@ -1334,11 +1334,8 @@ async fn block_entity_save_refreshes_changed_timers_and_custom_data()
 
     furnace.tick(&world);
     world.sync_block_entities_to_chunk(&chunk, false);
-    assert_eq!(
-        saved(furnace_pos)?.get_short("lit_time_remaining"),
-        Some(29)
-    );
-    assert_eq!(saved(furnace_pos)?.get_short("cooking_time_spent"), Some(1));
+    assert_eq!(saved(furnace_pos)?.get_int("lit_time_remaining"), Some(29));
+    assert_eq!(saved(furnace_pos)?.get_int("cooking_time_spent"), Some(1));
     chunk.mark_dirty(false);
 
     jukebox.tick(&world);

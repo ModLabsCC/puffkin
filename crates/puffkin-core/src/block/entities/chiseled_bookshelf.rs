@@ -19,7 +19,7 @@ use crate::{
     block::entities::BlockEntity,
     world::{BlockFlags, World},
 };
-use puffkin_inventory::{Clearable, Inventory, sync_write_items_to_nbt};
+use puffkin_inventory::{Clearable, Inventory};
 
 pub struct ChiseledBookshelfBlockEntity {
     pub position: BlockPos,
@@ -68,11 +68,7 @@ impl BlockEntity for ChiseledBookshelfBlockEntity {
     }
 
     fn write_nbt(&self, nbt: &mut NbtCompound) {
-        let items = self
-            .items
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        sync_write_items_to_nbt(items.as_slice(), nbt);
+        self.write_inventory_nbt(nbt, true);
         nbt.put_int(
             LAST_INTERACTED_SLOT,
             i32::from(self.last_interacted_slot.load(Ordering::Relaxed)),
