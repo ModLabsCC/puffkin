@@ -120,4 +120,5 @@ Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pump
 * **Puffkin Server**: Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
 * **Plugin API (`puffkin-plugin-api` & `puffkin-plugin-wit`)**: Dual-licensed under [MIT](crates/puffkin-plugin-api/LICENSE-MIT) OR [Apache-2.0](crates/puffkin-plugin-api/LICENSE-APACHE) for maximum flexibility when writing plugins.
 * **Axiom (`puffkin-axiom`)**: Based on [AxiomPaperPlugin](https://github.com/Moulberry/AxiomPaperPlugin) by Moulberry, licensed under [MIT](crates/puffkin-axiom/LICENSE-AXIOM).
+* **Optimized redstone (`wire_network.rs` in `puffkin-blocks`)**: Based on [Alternate Current](https://github.com/SpaceWalkerRS/alternate-current) by Space Walker, licensed under [MIT](crates/puffkin-blocks/LICENSE-ALTERNATE-CURRENT).
 * **Third-Party Assets & Data**: Bedrock mappings, protocol conversion data, and Minecraft assets are subject to their respective licenses and attribution terms. See [assets/NOTICE.md](assets/NOTICE.md) for full details.

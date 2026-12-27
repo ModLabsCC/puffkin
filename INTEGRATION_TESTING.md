@@ -149,6 +149,13 @@ cargo run --bin puffkin -- --tests --packs assets/tests/worldgen-datapacks
 
 You can also run `/test run puffkin:stone_example` in a server.
 
+Dust has a second implementation for [optimized redstone](docs/superpowers/specs/2026-12-26-optimized-redstone-design.md). After a change to redstone, run the tests in this mode as well. Add these lines to `puffkin.toml` in the folder where you start the server:
+
+```toml
+[world.redstone]
+mode = "optimized"
+```
+
 [GameTests before a push](AGENTS.md#gametests-before-a-push) explains which tests to run for a change.
 
 ## Frequently asked questions

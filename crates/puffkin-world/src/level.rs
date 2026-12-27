@@ -24,7 +24,10 @@ use crate::{
 use arc_swap::ArcSwap;
 use crossbeam::queue::SegQueue;
 use dashmap::{DashMap, Entry};
-use puffkin_config::{chunk::ChunkConfig, lighting::LightingEngineConfig, world::LevelConfig};
+use puffkin_config::{
+    chunk::ChunkConfig, lighting::LightingEngineConfig, redstone::RedstoneConfig,
+    world::LevelConfig,
+};
 use puffkin_data::biome::Biome;
 use puffkin_data::dimension::Dimension;
 use puffkin_data::{Block, BlockStateId, block_properties::has_random_ticks, fluid::Fluid};
@@ -88,6 +91,7 @@ pub struct Level {
     pub chunk_save_hook: ArcSwap<Option<Weak<dyn ChunkSaveHook>>>,
     pub level_folder: Arc<LevelFolder>,
     pub lighting_config: LightingEngineConfig,
+    pub redstone_config: RedstoneConfig,
 
     /// Counts the number of ticks that have been scheduled for this world
     schedule_tick_counts: AtomicU64,
@@ -413,6 +417,7 @@ impl Level {
             world_gen: ArcSwap::new(world_gen),
             level_folder,
             lighting_config: level_config.lighting,
+            redstone_config: level_config.redstone,
             light_engine: DynamicLightEngine::new(),
             chunk_saver,
             entity_saver,

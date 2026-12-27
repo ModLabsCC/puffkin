@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use puffkin_config::redstone::RedstoneMode;
 use puffkin_data::BlockStateId;
 use puffkin_data::block_properties::{
     EastRedstone, HorizontalFacing, NorthRedstone, ObserverLikeProperties,
@@ -23,6 +24,8 @@ use puffkin_core::block::{
 use puffkin_core::world::World;
 use puffkin_core::world::surroundings::Surroundings;
 
+use super::wire_network;
+
 type RedstoneWireProperties = RedstoneWireLikeProperties;
 
 #[puffkin_block("minecraft:redstone_wire")]
@@ -41,7 +44,7 @@ impl BlockBehaviour for RedstoneWireBlock {
 
     fn placed(&self, args: PlacedArgs<'_>) {
         let blocks = args.world.read_surroundings(args.position);
-        update_power_strength(args.world, args.position, args.state_id, &blocks);
+        update_power_strength(args.world, args.position, args.state_id, &blocks, true);
 
         for direction in [BlockDirection::Up, BlockDirection::Down] {
             let neighbor_pos = args.position.offset(direction.to_offset());
@@ -59,7 +62,7 @@ impl BlockBehaviour for RedstoneWireBlock {
             }
 
             let blocks = args.world.read_surroundings(args.position);
-            update_power_strength(args.world, args.position, args.old_state_id, &blocks);
+            update_power_strength(args.world, args.position, args.old_state_id, &blocks, false);
             update_neighbors_of_neighboring_wires(args.world, args.position);
         }
     }
@@ -194,7 +197,7 @@ impl BlockBehaviour for RedstoneWireBlock {
             below,
         ) {
             let state_id = blocks.get(Vector3::default()).id;
-            update_power_strength(args.world, args.position, state_id, &blocks);
+            update_power_strength(args.world, args.position, state_id, &blocks, false);
         } else {
             args.world
                 .break_block(args.position, None, BlockFlags::NOTIFY_ALL);
@@ -289,12 +292,17 @@ fn update_power_strength(
     pos: &BlockPos,
     state_id: BlockStateId,
     blocks: &Surroundings,
+    placed: bool,
 ) {
     let mut wire = RedstoneWireProperties::from_state_id(state_id);
     let target_strength = calculate_target_strength(world, pos, blocks);
 
     if wire.power != target_strength {
         if world.get_block_state_id(pos) == state_id {
+            if world.level.redstone_config.mode == RedstoneMode::Optimized {
+                wire_network::update(world, pos, state_id, blocks, placed);
+                return;
+            }
             wire.power = target_strength;
             let new_state_id = wire.to_state_id(&Block::REDSTONE_WIRE);
             world.set_block_state(pos, new_state_id, BlockFlags::NOTIFY_LISTENERS);
@@ -319,7 +327,7 @@ fn calculate_target_strength(world: &World, pos: &BlockPos, blocks: &Surrounding
 }
 
 /// The strongest signal around the wire, without what other wires give.
-fn get_block_signal(world: &World, pos: &BlockPos, blocks: &Surroundings) -> u8 {
+pub(super) fn get_block_signal(world: &World, pos: &BlockPos, blocks: &Surroundings) -> u8 {
     let mut max_signal = 0;
     for side in BlockDirection::all() {
         let neighbor = side.to_offset();

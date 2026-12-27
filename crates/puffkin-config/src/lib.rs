@@ -63,6 +63,8 @@ pub mod chunk;
 pub mod lighting;
 /// Operator permission level configuration options.
 pub mod op;
+/// Redstone configuration options.
+pub mod redstone;
 
 mod advancement;
 mod player_data;
@@ -825,6 +827,8 @@ type = "anvil"
 [world.chunk.compression]
 algorithm = "ZLib"
 level = 3
+[world.redstone]
+mode = "optimized"
 [world.entity_islands]
 unaudited_reach = -1.0
 knockback_reach = nan
