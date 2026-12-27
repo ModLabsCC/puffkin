@@ -146,7 +146,18 @@ CUSTOM_AREAS = [
     "biome_desert:1:13:6:8",
     "biome_lush_caves:1:0:0:4",
 ]
-AREAS += [*STRUCTURE_AREAS.values(), *BIOME_AREAS.values(), *CUSTOM_AREAS]
+# More structures that put random rooms together, for the rooms that the areas above lack.
+ROOM_AREAS = [
+    "biome_dark_forest:1:42:1:8",
+    "biome_dark_forest:2:8:33:8",
+    "biome_dark_forest:3:18:31:8",
+    "biome_dark_forest:4:45:33:8",
+    "biome_deep_ocean:1:10:21:4",
+    "biome_deep_ocean:2:18:8:4",
+    "biome_deep_ocean:4:15:-1:4",
+    "nether:1:-17:31:8",
+]
+AREAS += [*STRUCTURE_AREAS.values(), *BIOME_AREAS.values(), *CUSTOM_AREAS, *ROOM_AREAS]
 
 
 def log(text):
@@ -316,12 +327,13 @@ def main():
     work = args.work.resolve()
     traces, profiles = work / "traces", work / "profiles"
     puffkin = Puffkin(work / "target", args.jobs)
-    folders = {path.stem: path.parent for path in vanilla.scenario_files(args.soulshale)}
-    folders[vanilla.IDLE] = work
     covered = work / "vanilla-coverage.json"
     if not args.report_only:
-        log(f"vanilla: {len(folders)} scenarios and {len(AREAS)} generated areas, only what is not recorded yet")
+        log(f"vanilla: scenarios and {len(AREAS)} generated areas, only what is not recorded yet")
         covered = vanilla.coverage(args.soulshale, work, args.java_home, args.jar, args.recorders, AREAS)
+    folders = {path.stem: path.parent for path in vanilla.scenario_files(args.soulshale, work)}
+    folders[vanilla.IDLE] = work
+    if not args.report_only:
         log("data: comparing assets with vanilla's server")
         check_data(work, args.java_home, args.jar)
         log("puffkin: building")
