@@ -69,6 +69,9 @@ struct Shared {
     /// File with settings to add to the server's `puffkin.toml`.
     #[arg(long)]
     config: Option<PathBuf>,
+    /// Console command to run before the bots join. Can be given more than once.
+    #[arg(long = "command")]
+    commands: Vec<String>,
     /// Folder for results.json, the reports and the server logs.
     #[arg(long, default_value = "target/puffkin-perf")]
     out: PathBuf,
@@ -108,6 +111,7 @@ impl Shared {
             warmup: self.warmup,
             view_distance: self.view_distance,
             config,
+            commands: self.commands.clone(),
             mode: capture.command_word(),
         })
     }
