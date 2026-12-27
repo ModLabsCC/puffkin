@@ -1,6 +1,6 @@
 # Optimized redstone and a redstone tick rate
 
-Status: directions decided on 2026-12-26, work started on 2026-12-27. Step 1 of the [order of work](#order-of-work) is done. Names, numbers and details marked as proposed can still change.
+Status: directions decided on 2026-12-26, work started on 2026-12-27. Steps 1 and 2 of the [order of work](#order-of-work) are done. Names, numbers and details marked as proposed can still change.
 
 ## Intent
 
@@ -58,6 +58,13 @@ The same circuits are now the workloads `dust` and `repeaters` of [`puffkin-perf
 
 - In `dust`, about two thirds of the redstone time goes into block reads, and most of that into finding and locking the chunk.
 - One torch that turns on or off changes the light of up to 377 blocks. The sky light around it is checked as well, although it can't change.
+
+Step 2 made both cheaper without changing a result. Dust reads the 25 blocks around it at once instead of one by one, and the light engine locks a chunk once per step instead of for every block. Compared with commit `31e8b0c08`, with both servers running at the same time:
+
+| | `dust` | `repeaters` |
+| --- | --- | --- |
+| Scheduled ticks | 35 to 38% less | about 10% less |
+| Light | about 50% less | about 40% less |
 
 ## Design
 
