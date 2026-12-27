@@ -770,6 +770,30 @@ async fn moving_block_takes_space_where_it_is_drawn() -> Result<(), Box<dyn std:
     Ok(())
 }
 
+/// A sticky piston with a short pulse takes its head away and pulls a block there in one tick.
+/// Clients get the first change, so it must not tell them that nothing is there.
+#[tokio::test]
+async fn changed_block_is_sent_as_it_is_now() -> Result<(), Box<dyn std::error::Error>> {
+    use puffkin_world::{chunk::ChunkData, world::BlockFlags};
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::test_support::world(&folder);
+    let pos = BlockPos::new(8, 64, 8);
+    let chunk_pos = pos.chunk_position();
+    let chunk = ChunkData::empty_sync(chunk_pos.x, chunk_pos.y);
+    world.level.insert_loaded_chunk(chunk_pos, chunk);
+    let moving = Block::MOVING_PISTON.default_state.id;
+    let unnoticed = BlockFlags::UPDATE_KNOWN_SHAPE;
+
+    world.set_block_state(&pos, moving, unnoticed);
+    assert_eq!(world.take_unsent_change(&pos), None);
+    world.set_block_state(&pos, Block::AIR.default_state.id, BlockFlags::NOTIFY_ALL);
+    world.set_block_state(&pos, moving, unnoticed);
+    assert_eq!(world.take_unsent_change(&pos), Some(moving));
+    world.level.shutdown().await;
+    Ok(())
+}
+
 /// A block that arrives early would push players aside who still ride on it.
 #[tokio::test]
 async fn clients_finish_their_animation_before_a_fast_block_arrives()

@@ -3392,6 +3392,18 @@ impl World {
             .insert(position, block_state_id);
     }
 
+    /// Vanilla sends a changed block as it is by then, also if it changed again without notice.
+    fn update_unsent_change(&self, position: &BlockPos, block_state_id: BlockStateId) {
+        if let Some(unsent) = self
+            .unsent_block_changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_mut(position)
+        {
+            *unsent = block_state_id;
+        }
+    }
+
     pub(crate) fn take_unsent_change(&self, position: &BlockPos) -> Option<BlockStateId> {
         self.unsent_block_changes
             .lock()
@@ -8091,6 +8103,8 @@ impl World {
         if self.get_block_state_id(position) == block_state_id {
             if notify_listeners {
                 self.send_block_updated(position, replaced_block_state_id, block_state_id);
+            } else {
+                self.update_unsent_change(position, block_state_id);
             }
 
             self.update_block_neighbors(position, replaced_block_state_id, block_state_id, flags);
