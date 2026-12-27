@@ -50,6 +50,40 @@ STATUS = """# Status
 Measured on 2026-12-22. One short run each.
 """
 
+SERVERS = {
+    "machine": "AMD Ryzen 9 7950X3D 16-Core Processor",
+    "servers": {
+        "paper": {
+            "version": "26.4.1 build 91",
+            "minecraft": "26.4.1",
+            "measured": "2026-12-27",
+            "runs": {
+                "startup": [{"new_seconds": 9.0, "noise": 0.01}, {"new_seconds": 7.0, "noise": 0.02}, {"new_seconds": 8.5, "noise": 0.0}],
+                "tnt": [{"seconds": 11.0}, {"problem": "The server stopped"}, {"problem": "The server stopped"}],
+            },
+        }
+    }
+}
+
+
+class ServersTests(unittest.TestCase):
+    def test_names_the_processor_like_people_do(self):
+        self.assertEqual(status.benchmarks(SERVERS)["machine"], "AMD Ryzen 9 7950X3D")
+
+    def test_takes_the_middle_of_all_runs(self):
+        [paper] = status.benchmarks(SERVERS)["servers"]
+        self.assertEqual((paper["id"], paper["version"], paper["minecraft"], paper["measured"]), ("paper", "26.4.1 build 91", "26.4.1", "2026-12-27"))
+        self.assertEqual(paper["results"]["startup"], {"new_seconds": 8.5})
+
+    def test_a_server_that_mostly_fails_has_no_number(self):
+        [paper] = status.benchmarks(SERVERS)["servers"]
+        self.assertEqual(paper["results"]["tnt"], {"problem": "The server stopped"})
+
+    def test_refuses_a_server_without_a_date(self):
+        broken = {**SERVERS, "servers": {"paper": {**SERVERS["servers"]["paper"], "measured": ""}}}
+        with self.assertRaises(ValueError):
+            status.benchmarks(broken)
+
 
 class StatusTests(unittest.TestCase):
     def test_reads_both_files(self):
@@ -84,6 +118,7 @@ class StatusTests(unittest.TestCase):
         got = json.loads(status.main())
         self.assertGreater(got["parity"]["scenarios"]["matches"], 0)
         self.assertGreater(len(got["parity"]["categories"]), 10)
+        self.assertIn("puffkin", [server["id"] for server in got["benchmarks"]["servers"]])
 
 
 if __name__ == "__main__":
