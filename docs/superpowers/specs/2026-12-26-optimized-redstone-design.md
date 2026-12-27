@@ -147,26 +147,26 @@ The world tick is one thread, so twice the rate costs about twice as much. Extra
 
 While the rate is above 20, `/tps` also shows the rate that was reached on average in the last 100 ticks. The same sound plays at most once per block in the extra steps of a tick.
 
-Median length of a tick in the two scenes, each with 256 clocks. A tick may take 50 ms:
+Median length of a tick in three scenes. `dust` and `repeaters` have 256 clocks each, `redstone` has 256 observer clocks and 512 hoppers. A tick may take 50 ms:
 
-| Rate | `dust` | `repeaters` |
-| --- | --- | --- |
-| 20 | 7.0 ms | 5.0 ms |
-| 40 | 7.7 ms | 6.1 ms |
-| 100 | 12.5 ms | 8.6 ms |
-| 200 | 17.7 ms | 10.0 ms |
-| 1000 | 39.2 ms, about 530 reached | 26.6 ms |
+| Rate | `dust` | `repeaters` | `redstone` |
+| --- | --- | --- | --- |
+| 20 | 7.0 ms | 5.0 ms | 4.7 ms |
+| 40 | 7.7 ms | 6.1 ms | 5.4 ms |
+| 100 | 12.5 ms | 8.6 ms | 7.3 ms |
+| 200 | 17.7 ms | 10.0 ms | 10.8 ms |
+| 1000 | 39.2 ms, about 530 reached | 26.6 ms | 32.0 ms |
 
-The game kept 20 ticks per second. Light costs about the same at 1000 as at 100, because it only runs once per tick.
+With `fast_pistons_and_hoppers` off, `redstone` takes 5.9 ms at 100 and 17.8 ms at 1000. The game kept 20 ticks per second. Light costs about the same at 1000 as at 100, because it only runs once per tick.
 
 ### Game rules that vanilla does not have
 
-`puffkin:redstone_tick_rate` is the first one. It takes 20 to 1000, and `/gamerule` only knows it by its full ID.
+`puffkin:redstone_tick_rate` takes 20 to 1000, and `puffkin:fast_pistons_and_hoppers` is on or off. `/gamerule` only knows them by their full IDs.
 
 - `assets/game_rules.json` comes from Mojang's jar and is checked against it. Puffkin's own rules have their own list in [game_rules.rs](../../../tools/puffkin-codegen/src/game_rules.rs).
 - `GameRule::all()` is in the order of vanilla's network IDs and has only vanilla's rules. The others are in `GameRule::own()`. Clients and plugins don't get them, but the management API does.
 - They are saved in `data/puffkin/game_rules.dat`, so vanilla's file stays as vanilla writes it. A world that never changed one has no such file.
-- `is_game_rule_enabled` says whether a rule exists. The rate needs optimized mode, and the start argument `--hide-redstone-tick-rate` removes it. A hidden rule has no effect, but its value stays in the save.
+- `is_game_rule_enabled` says whether a rule exists. Both need optimized mode, and the start argument `--hide-redstone-tick-rate` removes them. A hidden rule has no effect, but its value stays in the save.
 
 ### Saved worlds and plugins
 
