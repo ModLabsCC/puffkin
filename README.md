@@ -131,6 +131,16 @@ Put Bukkit, Spigot or Paper plugin jars into `plugins/`. They run on the [Open B
 - All plugin code runs on one thread of its own, which is the main thread as far as plugins can tell. The tick waits for the events that plugins listen to and for the tasks they schedule.
 - Not every part of the API works yet. Structures, raids, loot tables, mob goals, maps, trading and anvil menus, dialogs, world creation, chunk events and recipes for furnaces and brewing stands do not. A plugin that asks for them gets an error in the log.
 
+## Schematics
+
+Operators can place files from Litematica (`.litematic`) and WorldEdit (`.schem`) without a mod or plugin. Put them into the folder `schematics` next to `puffkin.toml`. New files need no restart.
+
+- `/schematic list` shows all files, with a button for a preview. `/schematic preview <name>` shows one where you stand. Only you see it, and the world stays as it is until you place it.
+- The chat has buttons to place, move, turn and flip the preview. By default, the air of a schematic replaces blocks of the world too.
+- `/schematic paste <name> [<position>] [<rotation>] [<mirror>] [without_air]` places a file at once, also from the console. The position is the lowest corner. Containers keep their items, and farms continue where they were saved.
+- `/schematic undo` takes back the last paste, up to 10 times in a row until you leave.
+- The permission is `puffkin:command.schematic`. Files from before Minecraft 1.13 don't work, and Bedrock players see no preview.
+
 ## Axiom
 
 Players with the [Axiom](https://axiom.moulberry.com) mod can edit worlds without another plugin. The server part is built in and does the same as AxiomPaperPlugin 6.0.1. Remove that plugin if a server still has it.
