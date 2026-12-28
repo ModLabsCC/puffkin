@@ -18,6 +18,7 @@ mod comparators_extended;
 mod composter_and_cauldron;
 mod containers_and_commands;
 mod containers_and_hoppers_extended;
+mod custom_items;
 mod dispenser_utilities;
 mod dispensers_and_crafters;
 mod dispensers_and_droppers_extended;
@@ -134,6 +135,7 @@ pub fn ensure_builtin_test_functions_registered() {
         register_test_function("puffkin:vindicator_ignores_dropped_items", vindicator::test_vindicator_ignores_dropped_items);
         register_test_function("puffkin:wolf_armor", wolf::test_wolf_armor);
         register_test_function("puffkin:data_pack_enchantment", enchantments::test_data_pack_enchantment);
+        register_test_function("puffkin:data_pack_items", custom_items::test_data_pack_items);
         register_test_function("puffkin:shearing_tool_loot_and_item_events", sheep_shearing::test_shearing_tool_loot_and_item_events);
         register_test_function("puffkin:shears_max_vine_age_and_fire_item_events", sheep_shearing::test_shears_max_vine_age_and_fire_item_events);
         register_test_function("puffkin:sign_authorization_click_commands_and_applicators", sign_authorization::test_sign_authorization_click_commands_and_applicators);
