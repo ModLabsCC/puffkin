@@ -1,6 +1,7 @@
 use super::{Entity, EntityBase, living::LivingEntity, projectile::owner::EntityReference};
 use crate::server::Server;
 use crate::world::World;
+use crate::world::entity_islands::AuditedReach;
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::Block;
 use puffkin_data::entity::EntityType;
@@ -116,6 +117,13 @@ impl EntityBase for TNTEntity {
                 .clamp(0.0, 128.0),
         );
         self.owner.read_nbt(nbt, "owner");
+    }
+
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        if self.is_about_to_explode() {
+            return None;
+        }
+        AuditedReach::drifting(self, 0.0)
     }
 
     fn tick(&self, caller: &dyn EntityBase, _server: &Server) {

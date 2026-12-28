@@ -23,12 +23,13 @@ use puffkin_config::world::EntityIslandsConfig;
 use puffkin_world::chunk::CHUNK_WIDTH;
 
 use super::tick_graph::Buffers;
+use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
 use crate::block::common::redstone::SIGNAL_MAX;
 use crate::entity::ai::brain::sensing::ITEM_SEARCH_RANGE;
 use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::{
-    DelayedLeash, EntityBase,
-    mob::MobEntity,
+    DelayedLeash, EntityBase, max_fluid_push_speed,
+    mob::{MobEntity, game_event_listener_links},
     projectile::wind_charge::WindChargeEntity,
     tnt::TNTEntity,
     vehicle::{boat::BoatEntity, minecart::AbstractMinecart},
@@ -139,8 +140,9 @@ fn covered_cells(area: &BoundingBox, size: f64) -> Option<([RangeInclusive<i32>;
 }
 
 const MIN_PARALLEL_ENTITIES: usize = 16;
-/// Ticks until the next plan after a useless one. The interval doubles with every further one.
-const SERIAL_PROBE_INTERVAL: u32 = 20;
+/// Ticks until the next plan after a useless one. The interval doubles with every further one, so
+/// that a single explosion doesn't keep the next ticks serial.
+const SERIAL_PROBE_INTERVAL: u32 = 1;
 const MAX_SERIAL_PROBE_INTERVAL: u32 = 320;
 /// Plan again at once if at least one in this many entities came or left.
 const CHANGED_SHARE_DIVISOR: usize = 8;
@@ -357,6 +359,54 @@ impl UnauditedReach {
 }
 
 impl AuditedReach {
+    /// The reach of an entity that stays where it is and only changes itself. `None` if somebody
+    /// rides it, because riders tick in its turn.
+    #[must_use]
+    pub fn at_rest(entity: &dyn EntityBase) -> Option<Self> {
+        let base = entity.get_entity();
+        (!base.has_passengers()).then(|| Self {
+            id: base.entity_id,
+            entity_type: base.entity_type,
+            bounding_box: base.bounding_box.load(),
+            motion: (0.0, 0.0),
+            entities: 0.0,
+            only_pushes: false,
+            searches: Vec::new(),
+            players: 0.0,
+            block_reads: 1.0,
+            route: None,
+            changes_blocks: false,
+            global: false,
+            links: links_of(entity),
+            watched: Vec::new(),
+            strikes_back: false,
+            alerts_others: false,
+            when_hurt: None,
+        })
+    }
+
+    /// The reach of an entity that falls, floats and slides, but has no will of its own. Something
+    /// besides fluids can add `extra_speed` to it before it moves.
+    #[must_use]
+    pub fn drifting(entity: &dyn EntityBase, extra_speed: f64) -> Option<Self> {
+        let base = entity.get_entity();
+        let world = base.world.load();
+        let pushes = extra_speed + max_fluid_push_speed(world.dimension.fast_lava);
+        let velocity = base.velocity.load();
+        let horizontal = velocity.x.hypot(velocity.z) + pushes;
+        let vertical =
+            velocity.y.abs() + pushes + entity.get_gravity() + SURFACE_UPWARD_ACCELERATION;
+        let mut reach = Self {
+            motion: (horizontal, vertical),
+            ..Self::at_rest(entity)?
+        };
+        // Entering water splashes, wherever it ends up.
+        let moved = reach.bounding_box.expand(horizontal, vertical, horizontal);
+        game_event_listener_links(&world, false, &moved, &mut reach.links);
+        reach.scan_contact_blocks(&world);
+        Some(reach)
+    }
+
     /// Flags blocks it can touch that change or teleport on contact.
     pub fn scan_contact_blocks(&mut self, world: &World) {
         let area = self
@@ -1627,13 +1677,13 @@ mod tests {
         assert!(!schedule.should_plan(1));
         assert!(schedule.should_plan(64));
         assert!(!schedule.record_plan(64));
-        for ticks in [20, 40, 80, 160, 320, 320] {
+        for ticks in [1, 2, 4, 8, 16, 32, 64, 128, 256, 320, 320] {
             assert_eq!(ticks_until_plan(&mut schedule, 65), ticks);
             assert!(!schedule.record_plan(49));
         }
         assert!(schedule.should_plan(75));
         assert!(!schedule.record_plan(75));
-        assert_eq!(ticks_until_plan(&mut schedule, 75), 20);
+        assert_eq!(ticks_until_plan(&mut schedule, 75), 1);
         assert!(schedule.record_plan(55));
         assert!(schedule.should_plan(75));
         assert!(!schedule.should_plan(1));

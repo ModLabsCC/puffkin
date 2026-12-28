@@ -5,6 +5,7 @@ use crate::{
     entity::{Entity, EntityBase, living::LivingEntity},
     net::{bedrock::BedrockClient, java::JavaClient},
     server::Server,
+    world::entity_islands::AuditedReach,
 };
 use puffkin_data::damage::DamageType;
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -46,6 +47,10 @@ impl EntityBase for MarkerEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
             nbt.get_compound("data").cloned().unwrap_or_default();
+    }
+
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        AuditedReach::at_rest(self)
     }
 
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}
