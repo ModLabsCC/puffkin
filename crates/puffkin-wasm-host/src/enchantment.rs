@@ -143,7 +143,7 @@ fn item_names(items: HolderSet) -> String {
             let names: Vec<_> = ids
                 .iter()
                 .filter_map(|&id| Item::from_id(id))
-                .map(|item| format!("minecraft:{}", item.registry_key))
+                .map(Item::full_name)
                 .collect();
             names.join(",")
         }

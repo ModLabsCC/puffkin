@@ -1006,7 +1006,6 @@ impl Run {
         ticks.into_inner()
     }
 
-    #[expect(clippy::too_many_lines)]
     fn detail(&self, entity: &dyn EntityBase) -> Map<String, Value> {
         let base = entity.get_entity();
         let bits = |value: f32| json!(value.to_bits().cast_signed());
@@ -1019,10 +1018,7 @@ impl Run {
                 .get_item_stack()
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            out.insert(
-                "item".into(),
-                json!(format!("minecraft:{}", stack.item.registry_key)),
-            );
+            out.insert("item".into(), json!(stack.item.full_name()));
             out.insert("count".into(), json!(stack.item_count));
         }
         if let Some(player) = entity.get_player() {
@@ -1038,13 +1034,8 @@ impl Run {
                 let inventory: Vec<_> = INVENTORY_SLOTS
                     .filter_map(|slot| {
                         let stack = get_slot(player, slot);
-                        (!stack.is_empty()).then(|| {
-                            json!([
-                                slot,
-                                format!("minecraft:{}", stack.item.registry_key),
-                                stack.item_count
-                            ])
-                        })
+                        (!stack.is_empty())
+                            .then(|| json!([slot, stack.item.full_name(), stack.item_count]))
                     })
                     .collect();
                 out.insert("inv".into(), json!(inventory));
@@ -1056,10 +1047,7 @@ impl Run {
                     if stack.is_empty() {
                         json!(["minecraft:air", 0])
                     } else {
-                        json!([
-                            format!("minecraft:{}", stack.item.registry_key),
-                            stack.item_count
-                        ])
+                        json!([stack.item.full_name(), stack.item_count])
                     }
                 };
                 out.insert("food".into(), food);

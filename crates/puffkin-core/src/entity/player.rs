@@ -3407,8 +3407,9 @@ impl Player {
         let world = self.world();
         for pos in resync {
             if let Some(block_entity) = world.get_block_entity(&pos)
-                && let Some(nbt) = block_entity.update_packet_nbt()
+                && let Some(mut nbt) = block_entity.update_packet_nbt()
             {
+                puffkin_data::custom_item::show_block_entity(&mut nbt);
                 match puffkin_nbt::Nbt::from(nbt).try_write_unnamed() {
                     Ok(bytes) => {
                         client.try_send_packet(&CBlockEntityData::new(
@@ -4768,6 +4769,9 @@ impl Player {
                 stats_guard
                     .stats
                     .iter()
+                    .filter(|((category, stat), _)| {
+                        statistics::custom_item(*category, *stat).is_none()
+                    })
                     .map(|((category, stat), value)| Statistic {
                         category_id: VarInt(*category),
                         statistic_id: VarInt(*stat),
@@ -11527,7 +11531,7 @@ impl InventoryPlayer for Player {
     }
 
     fn on_recipe_crafted(&self, item: &puffkin_data::item_stack::ItemStack) {
-        self.on_recipe_crafted_by_id(&format!("minecraft:{}", item.item.registry_key));
+        self.on_recipe_crafted_by_id(&item.item.full_name());
     }
 
     fn on_recipe_crafted_by_id(&self, recipe_id: &str) {
