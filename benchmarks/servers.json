@@ -4,36 +4,16 @@
       "runs": {
         "startup": [
           {
-            "new_seconds": 7.22,
-            "again_seconds": 5.206,
-            "noise": 0.152
-          },
-          {
-            "new_seconds": 7.179,
-            "again_seconds": 5.178,
-            "noise": 0.143
-          },
-          {
-            "new_seconds": 7.001,
-            "again_seconds": 5.495,
-            "noise": 0.164
+            "new_seconds": 7.157,
+            "again_seconds": 5.316,
+            "noise": 0.159
           }
         ],
         "empty": [
           {
-            "mib": 748.0,
+            "mib": 752.4,
             "cores": 0.006,
-            "noise": 0.192
-          },
-          {
-            "mib": 756.0,
-            "cores": 0.005,
-            "noise": 0.186
-          },
-          {
-            "mib": 752.8,
-            "cores": 0.007,
-            "noise": 0.205
+            "noise": 0.197
           }
         ],
         "players": [
@@ -54,173 +34,106 @@
           {
             "problem": "a player got lost: Connection reset by peer (os error 104)",
             "noise": 0.157
+          },
+          {
+            "mspt": 98.5,
+            "p95": 260.4,
+            "cores": 2.114,
+            "mib": 2948.6,
+            "tps": 0,
+            "online": 200,
+            "moves": 84282,
+            "noise": 0.124
           }
         ],
         "chunks": [
           {
-            "warmup": 80.8,
+            "warmup": 80.7,
             "chunks": 3784,
-            "seconds": 47.9,
-            "cores": 2.77,
-            "per_second": 79.0,
-            "noise": 0.161
-          },
-          {
-            "warmup": 81.4,
-            "chunks": 3784,
-            "seconds": 47.47,
+            "seconds": 47.4,
             "cores": 2.8,
-            "per_second": 79.7,
-            "noise": 0.129
-          },
-          {
-            "warmup": 78.4,
-            "chunks": 3784,
-            "seconds": 48.49,
-            "cores": 2.8,
-            "per_second": 78.0,
-            "noise": 0.179
+            "per_second": 79.8,
+            "noise": 0.149
           }
         ],
         "animals": [
           {
-            "mspt": 41.7,
-            "p95": 45.2,
-            "cores": 0.91,
-            "mib": 1722.1,
-            "tps": 19.99,
+            "mspt": 44.3,
+            "p95": 49.9,
+            "cores": 1.015,
+            "mib": 1466.7,
+            "tps": 20.0,
             "entities": 4000,
-            "noise": 0.151
-          },
-          {
-            "mspt": 42.7,
-            "p95": 47.3,
-            "cores": 0.923,
-            "mib": 2797.4,
-            "tps": 20,
-            "entities": 4000,
-            "noise": 0.176
+            "noise": 0.161
           }
         ],
         "far_animals": [
           {
-            "mspt": 42.3,
-            "p95": 47.6,
-            "cores": 0.903,
-            "mib": 2398.0,
-            "tps": 20,
-            "entities": 5,
-            "noise": 0.169
-          },
-          {
-            "mspt": 42.6,
-            "p95": 51.5,
-            "cores": 0.955,
-            "mib": 1658.5,
-            "tps": 19.99,
-            "entities": 5,
-            "noise": 0.166
+            "mspt": 44.8,
+            "p95": 50.0,
+            "cores": 1.001,
+            "mib": 1655.2,
+            "tps": 19.72,
+            "entities": 6,
+            "noise": 0.203
           }
         ],
         "monsters": [
           {
-            "mspt": 26.4,
-            "p95": 35.3,
-            "cores": 0.631,
-            "mib": 1426.5,
-            "tps": 20,
+            "mspt": 25.6,
+            "p95": 33.0,
+            "cores": 0.598,
+            "mib": 1482.0,
+            "tps": 20.0,
             "entities": 2036,
-            "noise": 0.187
-          },
-          {
-            "mspt": 26.1,
-            "p95": 32.3,
-            "cores": 0.626,
-            "mib": 1461.3,
-            "tps": 20,
-            "entities": 2036,
-            "noise": 0.141
+            "noise": 0.212
           }
         ],
         "villagers": [
           {
-            "mspt": 15.1,
-            "p95": 18.9,
-            "cores": 0.355,
-            "mib": 1784.6,
-            "tps": 20,
-            "entities": 400,
-            "noise": 0.176
-          },
-          {
-            "mspt": 15.6,
-            "p95": 19.5,
-            "cores": 0.388,
-            "mib": 1478.6,
+            "mspt": 16.5,
+            "p95": 21.2,
+            "cores": 0.395,
+            "mib": 1471.8,
             "tps": 20.0,
             "entities": 400,
-            "noise": 0.188
+            "noise": 0.15
           }
         ],
         "redstone": [
           {
-            "mspt": 12.2,
-            "p95": 52.8,
-            "cores": 0.331,
-            "mib": 2831.2,
-            "tps": 20.0,
+            "mspt": 12.7,
+            "p95": 58.0,
+            "cores": 0.351,
+            "mib": 1324.2,
+            "tps": 19.99,
             "entities": 0,
-            "noise": 0.184
+            "noise": 0.193
           }
         ],
         "items": [
           {
-            "mspt": 10.7,
-            "p95": 14.9,
-            "cores": 0.285,
-            "mib": 1443.4,
-            "tps": 20,
-            "entities": 2000,
-            "noise": 0.172
-          },
-          {
-            "mspt": 11.1,
-            "p95": 14.8,
-            "cores": 0.278,
-            "mib": 1363.6,
+            "mspt": 10.0,
+            "p95": 13.3,
+            "cores": 0.265,
+            "mib": 1446.9,
             "tps": 20.0,
             "entities": 2000,
-            "noise": 0.182
+            "noise": 0.204
           }
         ],
         "tnt": [
           {
-            "seconds": 45.9,
+            "seconds": 39.81,
             "lit": 20001,
             "left": 0,
-            "longest_gap": 35.09,
-            "mib": 1410.3,
-            "noise": 0.176
-          },
-          {
-            "seconds": 41.85,
-            "lit": 20001,
-            "left": 0,
-            "longest_gap": 30.14,
-            "mib": 1339.2,
-            "noise": 0.195
-          },
-          {
-            "seconds": 60.88,
-            "lit": 20001,
-            "left": 0,
-            "longest_gap": 50.69,
-            "mib": 1146.2,
-            "noise": 0.225
+            "longest_gap": 25.43,
+            "mib": 1832.0,
+            "noise": 0.175
           }
         ]
       },
-      "measured": "2026-12-27",
+      "measured": "2026-12-28",
       "minecraft": "26.4.1",
       "version": "26.4.1"
     },
@@ -228,166 +141,121 @@
       "runs": {
         "startup": [
           {
-            "new_seconds": 0.387,
-            "again_seconds": 0.292,
-            "noise": 0.202
+            "new_seconds": 0.388,
+            "again_seconds": 0.229,
+            "noise": 0.118
           }
         ],
         "empty": [
           {
-            "mib": 126.2,
-            "cores": 0.009,
-            "noise": 0.219
+            "mib": 124.6,
+            "cores": 0.01,
+            "noise": 0.204
           }
         ],
         "players": [
           {
-            "mspt": 35.93,
-            "p95": 45.31,
-            "cores": 1.373,
-            "mib": 1059.5,
-            "tps": 19.99,
+            "mspt": 33.835,
+            "p95": 45.14,
+            "cores": 1.363,
+            "mib": 996.6,
+            "tps": 20,
             "online": 200,
-            "moves": 88225,
-            "noise": 0.147
+            "moves": 88208,
+            "noise": 0.163
           }
         ],
         "chunks": [
           {
-            "warmup": 268.8,
+            "warmup": 276.5,
             "chunks": 3784,
-            "seconds": 14.15,
-            "cores": 2.41,
-            "per_second": 267.4,
-            "noise": 0.188
+            "seconds": 14.11,
+            "cores": 2.35,
+            "per_second": 268.2,
+            "noise": 0.171
           }
         ],
         "animals": [
           {
-            "mspt": 39.97,
-            "p95": 44.51,
-            "cores": 0.844,
-            "mib": 284.9,
+            "mspt": 10.39,
+            "p95": 13.72,
+            "cores": 0.655,
+            "mib": 287.2,
             "tps": 20,
             "entities": 4000,
-            "noise": 0.186
-          },
-          {
-            "mspt": 39.78,
-            "p95": 44.76,
-            "cores": 0.862,
-            "mib": 282.7,
-            "tps": 20.0,
-            "entities": 4000,
-            "noise": 0.164
+            "noise": 0.153
           }
         ],
         "far_animals": [
           {
-            "mspt": 39.74,
-            "p95": 46.6,
-            "cores": 0.859,
-            "mib": 293.3,
-            "tps": 19.98,
-            "entities": 5,
-            "noise": 0.162
-          },
-          {
-            "mspt": 41.06,
-            "p95": 51.63,
-            "cores": 0.881,
-            "mib": 294.5,
-            "tps": 20,
+            "mspt": 9.45,
+            "p95": 12.66,
+            "cores": 0.583,
+            "mib": 305.7,
+            "tps": 20.0,
             "entities": 6,
-            "noise": 0.207
+            "noise": 0.193
           }
         ],
         "monsters": [
           {
-            "mspt": 29.79,
-            "p95": 34.18,
-            "cores": 0.633,
-            "mib": 274.7,
-            "tps": 20,
+            "mspt": 9.33,
+            "p95": 11.23,
+            "cores": 0.555,
+            "mib": 278.9,
+            "tps": 20.0,
             "entities": 2036,
-            "noise": 0.168
-          },
-          {
-            "mspt": 30.09,
-            "p95": 37.23,
-            "cores": 0.644,
-            "mib": 275.7,
-            "tps": 20,
-            "entities": 2036,
-            "noise": 0.19
+            "noise": 0.152
           }
         ],
         "villagers": [
           {
-            "mspt": 9.67,
-            "p95": 12.76,
-            "cores": 0.207,
-            "mib": 248.8,
-            "tps": 20.0,
+            "mspt": 7.05,
+            "p95": 8.65,
+            "cores": 0.149,
+            "mib": 252.1,
+            "tps": 20,
             "entities": 400,
-            "noise": 0.194
-          },
-          {
-            "mspt": 9.32,
-            "p95": 11.12,
-            "cores": 0.2,
-            "mib": 245.9,
-            "tps": 20.0,
-            "entities": 400,
-            "noise": 0.211
+            "noise": 0.225
           }
         ],
         "redstone": [
           {
-            "mspt": 2.81,
-            "p95": 6.38,
-            "cores": 0.076,
-            "mib": 206.3,
-            "tps": 20,
+            "mspt": 2.75,
+            "p95": 5.25,
+            "cores": 0.075,
+            "mib": 210.4,
+            "tps": 20.0,
             "entities": 0,
-            "noise": 0.187
+            "noise": 0.232
           }
         ],
         "items": [
           {
-            "mspt": 4.6,
-            "p95": 6.01,
-            "cores": 0.115,
-            "mib": 221.2,
-            "tps": 20,
-            "entities": 2000,
-            "noise": 0.2
-          },
-          {
-            "mspt": 4.33,
-            "p95": 5.56,
-            "cores": 0.111,
-            "mib": 216.9,
+            "mspt": 3.71,
+            "p95": 4.84,
+            "cores": 0.193,
+            "mib": 219.0,
             "tps": 20.0,
             "entities": 2000,
-            "noise": 0.202
+            "noise": 0.217
           }
         ],
         "tnt": [
           {
-            "seconds": 25.95,
+            "seconds": 24.04,
             "lit": 20001,
             "left": 0,
-            "longest_gap": 18.78,
-            "mib": 281.3,
-            "noise": 0.214
+            "longest_gap": 17.42,
+            "mib": 280.6,
+            "noise": 0.21
           }
         ]
       },
-      "measured": "2026-12-27",
+      "measured": "2026-12-28",
       "minecraft": "26.4.1",
       "version": "0.3.0+26.4.1-26.70",
-      "commit": "0284fad"
+      "commit": "b43c111"
     }
   },
   "machine": "AMD Ryzen 9 7950X3D 16-Core Processor"
