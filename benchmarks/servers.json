@@ -4,16 +4,16 @@
       "runs": {
         "startup": [
           {
-            "new_seconds": 7.157,
-            "again_seconds": 5.316,
-            "noise": 0.159
+            "new_seconds": 7.399,
+            "again_seconds": 5.54,
+            "noise": 0.161
           }
         ],
         "empty": [
           {
-            "mib": 752.4,
-            "cores": 0.006,
-            "noise": 0.197
+            "mib": 750.4,
+            "cores": 0.005,
+            "noise": 0.195
           }
         ],
         "players": [
@@ -44,16 +44,20 @@
             "online": 200,
             "moves": 84282,
             "noise": 0.124
+          },
+          {
+            "problem": "no tick times in 'nd brand is untouched\\n\\tType: Dedicated Server\\n[18:30:48] [Server thread/WARN]: bot00001 moved too quickly! 9.71617597585805,0.0,2.3802711361275115\\n[18:30:48] [Server Watchdog/ERROR]: This crash report has been saved to: /tmp/servers/vanilla-players/crash-reports/crash-2026-12-28_18.30.48-server.txt\\n'",
+            "noise": 0.145
           }
         ],
         "chunks": [
           {
-            "warmup": 80.7,
+            "warmup": 79.5,
             "chunks": 3784,
-            "seconds": 47.4,
-            "cores": 2.8,
-            "per_second": 79.8,
-            "noise": 0.149
+            "seconds": 49.91,
+            "cores": 2.75,
+            "per_second": 75.8,
+            "noise": 0.153
           }
         ],
         "animals": [
@@ -124,12 +128,12 @@
         ],
         "tnt": [
           {
-            "seconds": 39.81,
+            "seconds": 40.38,
             "lit": 20001,
             "left": 0,
-            "longest_gap": 25.43,
-            "mib": 1832.0,
-            "noise": 0.175
+            "longest_gap": 25.56,
+            "mib": 1354.9,
+            "noise": 0.181
           }
         ]
       },
@@ -141,38 +145,38 @@
       "runs": {
         "startup": [
           {
-            "new_seconds": 0.388,
-            "again_seconds": 0.229,
-            "noise": 0.118
+            "new_seconds": 0.342,
+            "again_seconds": 0.299,
+            "noise": 0.221
           }
         ],
         "empty": [
           {
-            "mib": 124.6,
-            "cores": 0.01,
-            "noise": 0.204
+            "mib": 92.1,
+            "cores": 0.007,
+            "noise": 0.227
           }
         ],
         "players": [
           {
-            "mspt": 33.835,
-            "p95": 45.14,
-            "cores": 1.363,
-            "mib": 996.6,
-            "tps": 20,
+            "mspt": 31.62,
+            "p95": 41.395,
+            "cores": 1.297,
+            "mib": 479.3,
+            "tps": 20.0,
             "online": 200,
-            "moves": 88208,
-            "noise": 0.163
+            "moves": 88125,
+            "noise": 0.151
           }
         ],
         "chunks": [
           {
-            "warmup": 276.5,
+            "warmup": 530.3,
             "chunks": 3784,
-            "seconds": 14.11,
-            "cores": 2.35,
-            "per_second": 268.2,
-            "noise": 0.171
+            "seconds": 6.88,
+            "cores": 3.68,
+            "per_second": 550.0,
+            "noise": 0.187
           }
         ],
         "animals": [
@@ -243,19 +247,19 @@
         ],
         "tnt": [
           {
-            "seconds": 24.04,
+            "seconds": 24.51,
             "lit": 20001,
             "left": 0,
-            "longest_gap": 17.42,
-            "mib": 280.6,
-            "noise": 0.21
+            "longest_gap": 17.39,
+            "mib": 221.0,
+            "noise": 0.204
           }
         ]
       },
       "measured": "2026-12-28",
       "minecraft": "26.4.1",
       "version": "0.3.0+26.4.1-26.70",
-      "commit": "b43c111"
+      "commit": "d6dae27"
     }
   },
   "machine": "AMD Ryzen 9 7950X3D 16-Core Processor"
