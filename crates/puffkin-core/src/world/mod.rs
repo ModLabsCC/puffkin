@@ -2931,7 +2931,9 @@ impl World {
         active_chunks: &FxHashSet<Vector2<i32>>,
     ) -> Vec<Arc<dyn BlockEntity>> {
         let mut block_entities =
-            Self::active_block_entities(&self.ticking_block_entities, active_chunks);
+            Self::active_block_entities(&self.ticking_block_entities, active_chunks, |entity| {
+                entity.has_work()
+            });
         let in_ring = |chunk| {
             !active_chunks.contains(&chunk) && Level::in_block_ticking_range(chunk, active_chunks)
         };
@@ -3155,6 +3157,7 @@ impl World {
             }
             order::set_entity_order(None);
         } else {
+            let _unloads = self.level.hold_unloads();
             for (index, entity) in tickable.iter().enumerate() {
                 if entity.get_entity().is_removed() {
                     continue;
@@ -3247,23 +3250,19 @@ impl World {
             a.get_position().chunk_position() == b.get_position().chunk_position()
         };
         let tick_batch = |batch: &[Arc<dyn BlockEntity>]| {
+            let _unloads = self.level.hold_unloads();
             for be in batch {
-                if be.game_event_listener().is_none() {
+                if be.game_event_listener().is_none() && !MovingBlocks::is_moving_block(be.as_ref())
+                {
                     self.tick_block_entity(be);
                 }
             }
         };
-        if self.moving_blocks.is_empty() {
-            let batches: Vec<_> = ticking_block_entities.chunk_by(same_chunk).collect();
-            self.random.for_each(&batches, |batch| tick_batch(batch));
-        } else {
-            let other_block_entities: Vec<_> = ticking_block_entities
-                .iter()
-                .filter(|be| !MovingBlocks::is_moving_block(be.as_ref()))
-                .cloned()
-                .collect();
-            let batches: Vec<_> = other_block_entities.chunk_by(same_chunk).collect();
-            self.random.for_each(&batches, |batch| tick_batch(batch));
+        let has_moving_blocks = !self.moving_blocks.is_empty();
+        let batches: Vec<_> = ticking_block_entities.chunk_by(same_chunk).collect();
+        self.random.for_each(&batches, |batch| tick_batch(batch));
+        let unloads = self.level.hold_unloads();
+        if has_moving_blocks {
             // Moving blocks push entities, so they tick one at a time like vanilla.
             let moving_blocks = ticking_block_entities
                 .iter()
@@ -3275,6 +3274,7 @@ impl World {
                 self.tick_block_entity(be);
             }
         }
+        drop(unloads);
         // Drained after all ticks, so changes (hopper -> chest) land in the same tick.
         self.flush_block_entities();
     }
@@ -9473,18 +9473,27 @@ impl World {
     fn active_block_entities(
         entities: &TickerLists,
         active_chunks: &FxHashSet<Vector2<i32>>,
+        wanted: impl Fn(&dyn BlockEntity) -> bool,
     ) -> Vec<Arc<dyn BlockEntity>> {
         let mut snapshot = Vec::new();
+        let mut add_from = |chunk: &ChunkTickers| {
+            snapshot.extend(
+                chunk
+                    .values()
+                    .filter(|entity| wanted(entity.as_ref()))
+                    .cloned(),
+            );
+        };
         if entities.len() < active_chunks.len() {
             for chunk in entities {
                 if active_chunks.contains(chunk.key()) {
-                    snapshot.extend(chunk.values().cloned());
+                    add_from(&chunk);
                 }
             }
         } else {
             for pos in active_chunks {
                 if let Some(chunk) = entities.get(pos) {
-                    snapshot.extend(chunk.values().cloned());
+                    add_from(&chunk);
                 }
             }
         }

@@ -83,6 +83,10 @@ impl BlockEntity for EnderChestBlockEntity {
         true
     }
 
+    fn has_work(&self) -> bool {
+        self.viewers.has_changed()
+    }
+
     fn tick(&self, world: &Arc<World>) {
         self.update_viewers(world);
     }

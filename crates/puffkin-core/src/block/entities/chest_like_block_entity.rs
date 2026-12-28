@@ -91,6 +91,10 @@ macro_rules! impl_block_entity_for_chest {
                 true
             }
 
+            fn has_work(&self) -> bool {
+                self.viewers.has_changed()
+            }
+
             fn tick(&self, world: &Arc<$crate::world::World>) {
                 self.update_viewers(world);
             }

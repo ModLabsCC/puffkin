@@ -83,6 +83,11 @@ pub trait BlockEntity: Any + Send + Sync {
     fn is_ticking(&self) -> bool {
         false
     }
+    /// Whether `tick` would do anything right now. Farms have thousands of closed chests and
+    /// idle furnaces.
+    fn has_work(&self) -> bool {
+        true
+    }
     fn tick(&self, _world: &Arc<World>) {}
     /// Reacts to a changed number of viewers: sounds, game events and the lid.
     fn update_viewers(&self, _world: &Arc<World>) {}

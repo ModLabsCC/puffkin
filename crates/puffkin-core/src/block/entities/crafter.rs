@@ -108,6 +108,10 @@ impl BlockEntity for CrafterBlockEntity {
         true
     }
 
+    fn has_work(&self) -> bool {
+        self.crafting_ticks_remaining.load(Ordering::Relaxed) > 0
+    }
+
     fn tick(&self, world: &Arc<World>) {
         let remaining = self.crafting_ticks_remaining.load(Ordering::Relaxed);
         if remaining > 0 {

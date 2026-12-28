@@ -1695,7 +1695,7 @@ async fn player_disconnect_releases_tickets_and_persists_chest_on_unload()
 /// Vanilla `LevelChunk.isTicking`: block entities outside the world border do not tick.
 #[tokio::test]
 async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::block::entities::ender_chest::EnderChestBlockEntity;
+    use crate::block::entities::hopper::HopperBlockEntity;
     use puffkin_world::chunk::ChunkData;
     use rustc_hash::FxHashSet;
 
@@ -1707,7 +1707,7 @@ async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn st
         .insert_loaded_chunk(chunk_pos, ChunkData::empty_sync(0, 0));
     let inside = BlockPos::new(1, 64, 1);
     for pos in [inside, BlockPos::new(8, 64, 1)] {
-        world.add_block_entity(Arc::new(EnderChestBlockEntity::new(pos)));
+        world.add_block_entity(Arc::new(HopperBlockEntity::new(pos)));
     }
     world
         .worldborder

@@ -520,6 +520,15 @@ macro_rules! impl_block_entity_for_cooking {
                 true
             }
 
+            fn has_work(&self) -> bool {
+                self.is_burning()
+                    || self.get_cooking_time_spent() > 0
+                    || self
+                        .items
+                        .try_read()
+                        .is_ok_and(|items| !items[0].is_empty() && !items[1].is_empty())
+            }
+
             #[expect(clippy::too_many_lines)]
             fn tick(
                 &self,

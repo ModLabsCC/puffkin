@@ -107,6 +107,10 @@ impl BlockEntity for BarrelBlockEntity {
         true
     }
 
+    fn has_work(&self) -> bool {
+        self.viewers.has_changed()
+    }
+
     fn set_world(&self, world: Weak<World>) {
         self.loot.set_world(world);
     }

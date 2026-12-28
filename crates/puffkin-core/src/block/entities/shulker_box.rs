@@ -89,6 +89,14 @@ impl BlockEntity for ShulkerBoxBlockEntity {
         true
     }
 
+    fn has_work(&self) -> bool {
+        self.viewers.has_changed()
+            || matches!(
+                self.animation.load(),
+                AnimationStatus::Opening | AnimationStatus::Closing
+            )
+    }
+
     fn tick(&self, world: &Arc<World>) {
         self.update_animation(world);
         self.update_viewers(world);
