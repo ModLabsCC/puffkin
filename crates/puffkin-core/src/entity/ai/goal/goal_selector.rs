@@ -127,10 +127,15 @@ impl RegisteredGoal {
     }
 }
 
-/// A goal, next to the mark that saves looking at it.
+/// A goal, next to what often tells that it has nothing to do. Reading the goals of thousands of
+/// mobs from memory takes longer than asking them.
 #[derive(Clone)]
 struct Registration {
     mark: u64,
+    start_condition: Option<MobState>,
+    priority: u8,
+    /// Its controls when it was registered. See [`GoalSelector::controls_vary`].
+    initial_controls: Controls,
     goal: Arc<RegisteredGoal>,
 }
 
@@ -162,7 +167,6 @@ struct GoalRegistry {
     /// `None` until somebody needs it for the current goals.
     idle: Option<IdleGoals>,
     next_mark: u32,
-    disabled_controls: Arc<AtomicCell<Controls>>,
 }
 
 impl GoalRegistry {
@@ -178,7 +182,7 @@ impl GoalRegistry {
                 let borrowed = entry.borrow(BorrowKind::Reach)?;
                 match borrowed.value.as_ref()?.idle_reach() {
                     Some(IdleReach { reach, unless }) => {
-                        idle.reach.add(reach);
+                        idle.reach.add(&reach);
                         idle.unless.extend(unless.map(|state| (state, entry.mark)));
                     }
                     None => idle.asked |= entry.mark,
@@ -198,11 +202,41 @@ impl GoalRegistry {
     }
 }
 
+/// Priority of the goal that owns each control, if any.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Owners(u64);
+
+impl Owners {
+    /// One more than the largest priority.
+    const BITS: usize = 16;
+
+    fn of(registry: &GoalRegistry) -> Self {
+        let owners = registry.goals_by_control.iter().enumerate();
+        Self(owners.fold(0, |owners, (index, owner)| {
+            let priority = owner
+                .as_ref()
+                .map_or(0, |owner| u64::from(owner.priority) + 1);
+            owners | priority << (index * Self::BITS)
+        }))
+    }
+
+    fn priority(self, control: Controls) -> Option<u8> {
+        ((self.0 >> (control.idx() * Self::BITS)) as u16)
+            .checked_sub(1)
+            .map(|priority| priority as u8)
+    }
+}
+
 /// Owns registrations and completes lifecycle callbacks outside the registry lock.
 #[derive(Default)]
 pub struct GoalSelector {
     /// Marks of the goals that may run. Most goals do not, and looking at each one takes long.
     running: AtomicU64,
+    /// [`Owners`] of the controls in the registry.
+    owners: AtomicU64,
+    disabled_controls: AtomicCell<Controls>,
+    /// Whether a goal has other controls than when it was registered.
+    controls_vary: AtomicBool,
     registry: Mutex<GoalRegistry>,
     execution: Mutex<()>,
 }
@@ -217,13 +251,14 @@ impl GoalSelector {
         }
         registry.next_mark = registry.next_mark.saturating_add(1);
         registry.idle = None;
+        let (start_condition, controls) = (goal.start_condition(), goal.controls());
         let goal = Arc::new(RegisteredGoal {
             mark,
             type_id: goal.type_id,
             priority,
             registered: AtomicBool::new(true),
             running: AtomicBool::new(false),
-            controls: AtomicCell::new(goal.controls()),
+            controls: AtomicCell::new(controls),
             goal: Mutex::new(GoalSlot {
                 value: Some(goal),
                 borrowed: None,
@@ -231,7 +266,13 @@ impl GoalSelector {
             }),
             available: Condvar::new(),
         });
-        Arc::make_mut(&mut registry.goals).push(Registration { mark, goal });
+        Arc::make_mut(&mut registry.goals).push(Registration {
+            mark,
+            start_condition,
+            priority,
+            initial_controls: controls,
+            goal,
+        });
     }
 
     /// Whether `entry` may run. Only looks at the goal if so.
@@ -283,8 +324,21 @@ impl GoalSelector {
             retired.push(entry.goal.clone());
             false
         });
-        registry.release_controls(|entry| entry.registered.load(Relaxed));
+        self.release_controls(&mut registry, |entry| entry.registered.load(Relaxed));
         retired
+    }
+
+    fn release_controls(
+        &self,
+        registry: &mut GoalRegistry,
+        keep: impl Fn(&RegisteredGoal) -> bool,
+    ) {
+        registry.release_controls(keep);
+        self.publish_owners(registry);
+    }
+
+    fn publish_owners(&self, registry: &GoalRegistry) {
+        self.owners.store(Owners::of(registry).0, Relaxed);
     }
 
     fn uses_any(controls: Controls, disabled: Controls) -> bool {
@@ -310,23 +364,22 @@ impl GoalSelector {
 
     /// Adds the reach of every registered goal; `None` if one is unaudited or busy.
     pub fn tick_reach(selector: &Self, mob: &dyn Mob, reach: &mut GoalReach) -> Option<()> {
-        let asked: Vec<_> = {
+        let (goals, asked) = {
             let mut registry = Self::lock(selector);
             let idle = registry.idle_goals()?;
-            reach.add(idle.reach.clone());
+            reach.add(&idle.reach);
             let asked = idle
                 .unless
                 .iter()
                 .filter(|(state, _)| state(mob))
                 .fold(idle.asked, |asked, (_, mark)| asked | mark)
                 | selector.running.load(Relaxed);
-            let asked = registry
-                .goals
-                .iter()
-                .filter(|entry| entry.mark & asked != 0);
-            asked.map(|entry| entry.goal.clone()).collect()
+            if asked == 0 {
+                return Some(());
+            }
+            (registry.goals.clone(), asked)
         };
-        for entry in asked {
+        for entry in goals.iter().filter(|entry| entry.mark & asked != 0) {
             if !entry.registered.load(Relaxed) {
                 continue;
             }
@@ -337,15 +390,15 @@ impl GoalSelector {
             if !entry.registered.load(Relaxed) {
                 return None;
             }
-            reach.add(report?);
+            reach.add(&report?);
         }
         Some(())
     }
 
-    fn candidate(entry: &RegisteredGoal, disabled: Controls) -> bool {
+    fn candidate(&self, entry: &RegisteredGoal) -> bool {
         entry.registered.load(Relaxed)
             && !entry.running.load(Relaxed)
-            && !Self::uses_any(entry.controls.load(), disabled)
+            && !Self::uses_any(entry.controls.load(), self.disabled_controls.load())
     }
 
     // Retiring a borrowed goal removes its registration immediately. Only that
@@ -367,7 +420,7 @@ impl GoalSelector {
             && match running {
                 Some(true) => {
                     let state = Self::lock(selector);
-                    Self::candidate(entry, state.disabled_controls.load())
+                    selector.candidate(entry)
                         && Controls::ITER.into_iter().all(|control| {
                             !entry.controls.load().get(control)
                                 || state.goals_by_control[control.idx()]
@@ -384,7 +437,11 @@ impl GoalSelector {
                     selector.set_running(entry, running);
                 }
                 let result = callback(goal);
-                entry.controls.store(goal.controls());
+                let controls = goal.controls();
+                if entry.controls.load() != controls {
+                    entry.controls.store(controls);
+                    selector.controls_vary.store(true, Relaxed);
+                }
                 selector.set_running(entry, goal.running);
                 result
             })
@@ -400,29 +457,31 @@ impl GoalSelector {
         result
     }
 
-    fn can_replace_all(selector: &Self, entry: &RegisteredGoal, mob: &dyn Mob) -> bool {
-        {
-            let state = Self::lock(selector);
-            if !Self::candidate(entry, state.disabled_controls.load()) {
-                return false;
-            }
-            let controls = entry.controls.load();
-            let mut owners = Controls::ITER
-                .into_iter()
-                .filter(|control| controls.get(*control))
-                .filter_map(|control| state.goals_by_control[control.idx()].as_ref())
-                .peekable();
-            if owners.peek().is_none() {
-                return true;
-            }
-            if owners.any(|owner| owner.priority <= entry.priority) {
-                return false;
-            }
+    fn can_replace_all(selector: &Self, entry: &Registration, mob: &dyn Mob) -> bool {
+        let controls = if selector.controls_vary.load(Relaxed) {
+            entry.controls.load()
+        } else {
+            entry.initial_controls
+        };
+        if Self::uses_any(controls, selector.disabled_controls.load()) {
+            return false;
+        }
+        let owners = Owners(selector.owners.load(Relaxed));
+        let mut owners = Controls::ITER
+            .into_iter()
+            .filter(|control| controls.get(*control))
+            .filter_map(|control| owners.priority(control))
+            .peekable();
+        if owners.peek().is_none() {
+            return selector.candidate(entry);
+        }
+        if owners.any(|owner| owner <= entry.priority) {
+            return false;
         }
         for control in Controls::ITER {
             let owner = {
                 let state = Self::lock(selector);
-                if !Self::candidate(entry, state.disabled_controls.load()) {
+                if !selector.candidate(entry) {
                     return false;
                 }
                 if !entry.controls.load().get(control) {
@@ -436,7 +495,7 @@ impl GoalSelector {
                 }
                 let can_stop = Self::call(selector, &owner, mob, None, |goal| goal.can_stop());
                 let state = Self::lock(selector);
-                if !Self::candidate(entry, state.disabled_controls.load()) {
+                if !selector.candidate(entry) {
                     return false;
                 }
                 if state.goals_by_control[control.idx()]
@@ -453,25 +512,33 @@ impl GoalSelector {
 
     /// Runs one selector pass. Scheduler entry points must not be called from callbacks.
     pub fn tick(selector: &Self, mob: &dyn Mob) {
-        let disabled = Self::lock(selector).disabled_controls.clone();
         let _execution = selector
             .execution
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let entries = Self::snapshot(selector);
-        for entry in entries.iter() {
-            if selector.may_run(entry)
-                && (Self::uses_any(entry.controls.load(), disabled.load())
-                    || Self::call(selector, entry, mob, None, |goal| goal.should_continue(mob))
-                        == Some(false))
-            {
-                Self::call(selector, entry, mob, Some(false), |goal| goal.stop(mob));
+        let mut entries = Self::snapshot(selector);
+        if selector.running.load(Relaxed) != 0 {
+            for entry in entries.iter() {
+                if selector.may_run(entry)
+                    && (Self::uses_any(entry.controls.load(), selector.disabled_controls.load())
+                        || Self::call(selector, entry, mob, None, |goal| goal.should_continue(mob))
+                            == Some(false))
+                {
+                    Self::call(selector, entry, mob, Some(false), |goal| goal.stop(mob));
+                }
             }
+            entries = Self::snapshot(selector);
         }
-        Self::lock(selector).release_controls(RegisteredGoal::is_running);
-        let entries = Self::snapshot(selector);
+        if Owners(selector.owners.load(Relaxed)) != Owners::default() {
+            let mut registry = Self::lock(selector);
+            selector.release_controls(&mut registry, RegisteredGoal::is_running);
+        }
         for entry in entries.iter() {
-            if !entry.registered.load(Relaxed) || entry.running.load(Relaxed) {
+            if selector.may_run(entry) {
+                continue;
+            }
+            if entry.start_condition.is_some_and(|starts| !starts(mob)) {
+                mob.get_mob_entity().process_navigation_updates();
                 continue;
             }
             if !Self::can_replace_all(selector, entry, mob)
@@ -483,7 +550,7 @@ impl GoalSelector {
             for control in Controls::ITER {
                 let owner = {
                     let state = Self::lock(selector);
-                    if !Self::candidate(entry, state.disabled_controls.load()) {
+                    if !selector.candidate(entry) {
                         break;
                     }
                     if !entry.controls.load().get(control) {
@@ -497,12 +564,13 @@ impl GoalSelector {
             }
             let can_start = {
                 let mut state = Self::lock(selector);
-                if Self::candidate(entry, state.disabled_controls.load()) {
+                if selector.candidate(entry) {
                     for control in Controls::ITER {
                         if entry.controls.load().get(control) {
                             state.goals_by_control[control.idx()] = Some(entry.goal.clone());
                         }
                     }
+                    selector.publish_owners(&state);
                     true
                 } else {
                     false
@@ -516,6 +584,9 @@ impl GoalSelector {
     }
 
     pub fn tick_goals(selector: &Self, mob: &dyn Mob, tick_all: bool) {
+        if selector.running.load(Relaxed) == 0 {
+            return;
+        }
         let _execution = selector
             .execution
             .lock()
@@ -562,10 +633,13 @@ impl GoalSelector {
     }
 
     pub fn set_control_enabled(&self, control: Controls, enabled: bool) {
-        let registry = Self::lock(self);
-        let mut disabled = registry.disabled_controls.load();
+        if self.disabled_controls.load().get(control) != enabled {
+            return;
+        }
+        let _registry = Self::lock(self);
+        let mut disabled = self.disabled_controls.load();
         disabled.set(control, !enabled);
-        registry.disabled_controls.store(disabled);
+        self.disabled_controls.store(disabled);
     }
 }
 #[cfg(test)]
@@ -1084,13 +1158,14 @@ mod tests {
 
     type Change = fn(&MobEntity);
 
-    /// The reports of idle goals must not depend on whether the planner asks the goals.
+    /// The reports of idle goals must not depend on whether the planner asks the goals, and goals
+    /// that are passed over must have nothing to do.
     #[tokio::test]
-    async fn idle_goals_report_the_same_without_being_asked()
-    -> Result<(), Box<dyn std::error::Error>> {
+    async fn idle_goals_act_the_same_without_being_asked() -> Result<(), Box<dyn std::error::Error>>
+    {
         let folder = tempfile::tempdir()?;
         let (world, mob) = probe(&folder);
-        let goals: [Box<dyn Goal>; 7] = [
+        let mut goals: [Box<dyn Goal>; 7] = [
             Box::new(SwimGoal::default()),
             EscapeDangerGoal::new(2.0),
             BreedGoal::new(1.5),
@@ -1121,7 +1196,15 @@ mod tests {
         ];
         for (state, enter) in states {
             enter(&mob.0);
-            for (index, goal) in goals.iter().enumerate() {
+            for (index, goal) in goals.iter_mut().enumerate() {
+                if goal.start_condition().is_some_and(|starts| !starts(&mob)) {
+                    let random = mob.get_random().state();
+                    assert!(
+                        !goal.can_start(&mob),
+                        "goal {index} of a mob that is {state}"
+                    );
+                    assert_eq!(mob.get_random().state(), random);
+                }
                 let idle = goal.idle_reach().ok_or("no idle reach")?;
                 if idle.unless.is_some_and(|state| state(&mob)) {
                     continue;
@@ -1135,6 +1218,40 @@ mod tests {
             }
         }
         world.level.shutdown().await;
+        Ok(())
+    }
+
+    /// A goal can use other controls each time, like the ones of vanilla's `setFlags`.
+    #[tokio::test]
+    async fn goals_that_change_their_controls_are_blocked_by_the_new_ones()
+    -> Result<(), Box<dyn std::error::Error>> {
+        struct Switching(Arc<Counts>, Controls);
+        impl Goal for Switching {
+            fn can_start(&mut self, _mob: &dyn Mob) -> bool {
+                self.1 = Controls::LOOK;
+                self.0.starts.fetch_add(1, Ordering::Relaxed) > 0
+            }
+            fn controls(&self) -> Controls {
+                self.1
+            }
+        }
+        let folder = tempfile::tempdir()?;
+        let (world, mob) = probe(&folder);
+        let asked = Arc::new(Counts::default());
+        let looker = CountGoal {
+            controls: Controls::LOOK,
+            ..count_goal(Arc::default())
+        };
+        mob.0.add_goal(1, Switching(asked.clone(), Controls::MOVE));
+        mob.0.add_goal(0, looker);
+        for _ in 0..3 {
+            GoalSelector::tick(&mob.0.goals_selector, &mob);
+        }
+        world.level.shutdown().await;
+
+        // Asked once with free controls, then somebody more important looks.
+        assert_eq!(asked.starts.load(Ordering::Relaxed), 1);
+        assert!(!mob.0.goals_selector.is_running::<Switching>());
         Ok(())
     }
 

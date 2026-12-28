@@ -34,6 +34,12 @@ pub trait Goal: Send + Sync {
         false
     }
 
+    /// A state without which [`Self::can_start`] returns `false` and does nothing else, not even
+    /// draw a random number. Saves asking the goal.
+    fn start_condition(&self) -> Option<MobState> {
+        None
+    }
+
     /// When it's started, how should it continue to run?
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
         self.can_start(mob)
@@ -140,13 +146,13 @@ pub struct GoalReach {
 }
 
 impl GoalReach {
-    pub fn add(&mut self, other: Self) {
+    pub fn add(&mut self, other: &Self) {
         self.entities = self.entities.max(other.entities);
         for (own, added) in [
-            (&mut self.searches, other.searches),
-            (&mut self.hunts, other.hunts),
+            (&mut self.searches, &other.searches),
+            (&mut self.hunts, &other.hunts),
         ] {
-            for (distance, types) in added {
+            for &(distance, types) in added {
                 match own.iter_mut().find(|(_, known)| *known == types) {
                     Some((known, _)) => *known = known.max(distance),
                     None => own.push((distance, types)),
@@ -161,8 +167,8 @@ impl GoalReach {
         self.attacks |= other.attacks;
         self.strikes_back |= other.strikes_back;
         self.alerts_others |= other.alerts_others;
-        self.links.extend(other.links);
-        self.watched.extend(other.watched);
+        self.links.extend(&other.links);
+        self.watched.extend(&other.watched);
     }
 }
 
@@ -266,6 +272,10 @@ impl PrioritizedGoal {
 impl Goal for PrioritizedGoal {
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.goal.can_start(mob)
+    }
+
+    fn start_condition(&self) -> Option<MobState> {
+        self.goal.start_condition()
     }
 
     fn should_continue(&mut self, mob: &dyn Mob) -> bool {
