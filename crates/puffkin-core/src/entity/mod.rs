@@ -107,6 +107,7 @@ pub mod marker;
 pub mod mob;
 pub mod ominous_item_spawner;
 pub mod passive;
+pub mod placement;
 pub mod player;
 pub mod projectile;
 pub mod projectile_deflection;

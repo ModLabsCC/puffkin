@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use puffkin_nbt::compound::NbtCompound;
+use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 
 pub mod client;
 pub mod file_fixes;
@@ -141,10 +141,27 @@ pub fn update_to_current(
     update(fix_type, nbt, from_version, CURRENT_DATA_VERSION, ctx)
 }
 
+/// Upgrades a palette of blocks, which other files store like chunks do.
+#[must_use]
+pub fn update_block_palette(palette: Vec<NbtTag>, from_version: i32) -> Vec<NbtTag> {
+    let mut block_states = NbtCompound::new();
+    block_states.put_list("palette", palette);
+    let mut section = NbtCompound::new();
+    section.put_compound("block_states", block_states);
+    let mut chunk = NbtCompound::new();
+    chunk.put_list("sections", vec![NbtTag::Compound(section)]);
+    let context = FixContext::default();
+    update_to_current(DataFixType::Chunk, &mut chunk, from_version, &context);
+    chunk
+        .get_list("sections")
+        .and_then(|sections| sections.first()?.extract_compound())
+        .and_then(|section| section.get_compound("block_states")?.get_list("palette"))
+        .unwrap_or_default()
+        .to_vec()
+}
+
 #[cfg(test)]
 mod tests {
-    use puffkin_nbt::tag::NbtTag;
-
     use super::*;
 
     #[test]
