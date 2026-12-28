@@ -3,9 +3,7 @@ use crate::attributes::Attributes;
 use crate::data_component_impl::EnchantmentsImpl;
 use crate::data_component_impl::Operation;
 use crate::item::Item;
-use crate::tag::DamageType as DamageTypeTag;
 use crate::tag::Enchantment as EnchantmentTag;
-use crate::tag::EntityType as EntityTypeTag;
 use crate::tag::Item as ItemTag;
 use crate::tag::{RegistryKey, Tag, Taggable};
 use puffkin_util::loot_table::{LootCondition, LootEntityTarget, LootPredicateValue};
@@ -34,12 +32,8 @@ static LOOT_PREDICATE_1: std::sync::LazyLock<LootPredicateValue> = std::sync::La
 static LOOT_PREDICATE_2: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
     LootPredicateValue::Object(
         [(
-            "minecraft:location".to_owned(),
-            LootPredicateValue::Object(
-                [("can_see_sky".to_owned(), LootPredicateValue::Bool(true))]
-                    .into_iter()
-                    .collect(),
-            ),
+            "minecraft:entity_type".to_owned(),
+            LootPredicateValue::String("#minecraft:sensitive_to_bane_of_arthropods".to_owned()),
         )]
         .into_iter()
         .collect(),
@@ -48,8 +42,12 @@ static LOOT_PREDICATE_2: std::sync::LazyLock<LootPredicateValue> = std::sync::La
 static LOOT_PREDICATE_3: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
     LootPredicateValue::Object(
         [(
-            "minecraft:entity_type".to_owned(),
-            LootPredicateValue::String("minecraft:trident".to_owned()),
+            "minecraft:location".to_owned(),
+            LootPredicateValue::Object(
+                [("can_see_sky".to_owned(), LootPredicateValue::Bool(true))]
+                    .into_iter()
+                    .collect(),
+            ),
         )]
         .into_iter()
         .collect(),
@@ -66,6 +64,16 @@ static LOOT_PREDICATE_4: std::sync::LazyLock<LootPredicateValue> = std::sync::La
     )
 });
 static LOOT_PREDICATE_5: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
+    LootPredicateValue::Object(
+        [(
+            "minecraft:entity_type".to_owned(),
+            LootPredicateValue::String("minecraft:trident".to_owned()),
+        )]
+        .into_iter()
+        .collect(),
+    )
+});
+static LOOT_PREDICATE_6: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
     LootPredicateValue::Object(
         [
             (
@@ -85,14 +93,14 @@ static LOOT_PREDICATE_5: std::sync::LazyLock<LootPredicateValue> = std::sync::La
         .collect(),
     )
 });
-static LOOT_PREDICATE_6: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
+static LOOT_PREDICATE_7: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
     LootPredicateValue::Object(
         [("is_direct".to_owned(), LootPredicateValue::Bool(true))]
             .into_iter()
             .collect(),
     )
 });
-static LOOT_PREDICATE_7: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
+static LOOT_PREDICATE_8: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
     LootPredicateValue::Object(
         [(
             "minecraft:flags".to_owned(),
@@ -106,7 +114,7 @@ static LOOT_PREDICATE_7: std::sync::LazyLock<LootPredicateValue> = std::sync::La
         .collect(),
     )
 });
-static LOOT_PREDICATE_8: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
+static LOOT_PREDICATE_9: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
     LootPredicateValue::Object(
         [(
             "minecraft:vehicle".to_owned(),
@@ -116,17 +124,40 @@ static LOOT_PREDICATE_8: std::sync::LazyLock<LootPredicateValue> = std::sync::La
         .collect(),
     )
 });
-static LOOT_PREDICATE_9: std::sync::LazyLock<LootPredicateValue> = std::sync::LazyLock::new(|| {
-    LootPredicateValue::Object(
-        [(
-            "minecraft:entity_type".to_owned(),
-            LootPredicateValue::String("minecraft:player".to_owned()),
-        )]
-        .into_iter()
-        .collect(),
-    )
-});
 static LOOT_PREDICATE_10: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| {
+        LootPredicateValue::Object(
+            [(
+                "minecraft:entity_type".to_owned(),
+                LootPredicateValue::String("#minecraft:sensitive_to_impaling".to_owned()),
+            )]
+            .into_iter()
+            .collect(),
+        )
+    });
+static LOOT_PREDICATE_11: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| {
+        LootPredicateValue::Object(
+            [(
+                "items".to_owned(),
+                LootPredicateValue::String("minecraft:arrow".to_owned()),
+            )]
+            .into_iter()
+            .collect(),
+        )
+    });
+static LOOT_PREDICATE_12: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| {
+        LootPredicateValue::Object(
+            [(
+                "minecraft:entity_type".to_owned(),
+                LootPredicateValue::String("minecraft:player".to_owned()),
+            )]
+            .into_iter()
+            .collect(),
+        )
+    });
+static LOOT_PREDICATE_13: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -137,7 +168,7 @@ static LOOT_PREDICATE_10: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_11: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_14: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -152,7 +183,7 @@ static LOOT_PREDICATE_11: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_12: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_15: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -167,7 +198,7 @@ static LOOT_PREDICATE_12: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_13: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_16: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -178,7 +209,7 @@ static LOOT_PREDICATE_13: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_14: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_17: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -198,7 +229,7 @@ static LOOT_PREDICATE_14: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_15: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_18: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -227,7 +258,40 @@ static LOOT_PREDICATE_15: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_16: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_19: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| {
+        LootPredicateValue::Object(
+            [(
+                "minecraft:entity_type".to_owned(),
+                LootPredicateValue::String("#minecraft:arrows".to_owned()),
+            )]
+            .into_iter()
+            .collect(),
+        )
+    });
+static LOOT_PREDICATE_20: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| {
+        LootPredicateValue::Object(
+            [(
+                "minecraft:entity_type".to_owned(),
+                LootPredicateValue::String("#minecraft:arrows".to_owned()),
+            )]
+            .into_iter()
+            .collect(),
+        )
+    });
+static LOOT_PREDICATE_21: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| {
+        LootPredicateValue::Object(
+            [(
+                "minecraft:entity_type".to_owned(),
+                LootPredicateValue::String("#minecraft:sensitive_to_smite".to_owned()),
+            )]
+            .into_iter()
+            .collect(),
+        )
+    });
+static LOOT_PREDICATE_22: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -238,7 +302,7 @@ static LOOT_PREDICATE_16: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_17: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_23: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -253,7 +317,7 @@ static LOOT_PREDICATE_17: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_18: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_24: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -280,7 +344,7 @@ static LOOT_PREDICATE_18: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_19: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_25: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [(
@@ -295,7 +359,7 @@ static LOOT_PREDICATE_19: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_20: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_26: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [
@@ -332,7 +396,7 @@ static LOOT_PREDICATE_20: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_21: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_27: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [
@@ -369,7 +433,7 @@ static LOOT_PREDICATE_21: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_22: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_28: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [
@@ -431,7 +495,7 @@ static LOOT_PREDICATE_22: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_23: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_29: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [
@@ -493,7 +557,29 @@ static LOOT_PREDICATE_23: std::sync::LazyLock<LootPredicateValue> =
             .collect(),
         )
     });
-static LOOT_PREDICATE_24: std::sync::LazyLock<LootPredicateValue> =
+static LOOT_PREDICATE_30: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| {
+        LootPredicateValue::Object(
+            [(
+                "items".to_owned(),
+                LootPredicateValue::String("#minecraft:enchantable/armor".to_owned()),
+            )]
+            .into_iter()
+            .collect(),
+        )
+    });
+static LOOT_PREDICATE_31: std::sync::LazyLock<LootPredicateValue> =
+    std::sync::LazyLock::new(|| {
+        LootPredicateValue::Object(
+            [(
+                "items".to_owned(),
+                LootPredicateValue::String("#minecraft:enchantable/armor".to_owned()),
+            )]
+            .into_iter()
+            .collect(),
+        )
+    });
+static LOOT_PREDICATE_32: std::sync::LazyLock<LootPredicateValue> =
     std::sync::LazyLock::new(|| {
         LootPredicateValue::Object(
             [
@@ -830,12 +916,27 @@ pub enum EnchantmentValueEffect {
 }
 impl EnchantmentValueEffect {
     #[must_use]
-    pub fn process(&self, level: i32, current_value: f32) -> f32 {
+    pub fn process(&self, level: i32, value: f32, random: &RandomSource) -> f32 {
         match self {
-            Self::Add(val) => current_value + val.calculate(level),
-            Self::Multiply(val) => current_value * val.calculate(level),
+            Self::Add(val) => value + val.calculate(level),
+            Self::Multiply(val) => value * val.calculate(level),
             Self::Set(val) => val.calculate(level),
-            Self::RemoveBinomial(_) | Self::Other => current_value,
+            Self::RemoveBinomial(chance) => {
+                let chance = chance.calculate(level);
+                let removed = value * chance;
+                let kept = value * (1.0 - chance);
+                let removed = if value > 128.0 && removed >= 20.0 && kept >= 20.0 {
+                    let deviation = f64::from(removed * (1.0 - chance)).sqrt();
+                    let removed = f64::from(removed).floor() + random.next_gaussian() * deviation;
+                    (removed.round() as i32).clamp(0, value as i32)
+                } else {
+                    (0..value.ceil() as i32)
+                        .filter(|_| random.next_f32() < chance)
+                        .count() as i32
+                };
+                value - removed as f32
+            }
+            Self::Other => value,
         }
     }
 }
@@ -852,6 +953,7 @@ pub struct EnchantmentEffects {
     pub knockback: &'static [ConditionalEffect<EnchantmentValueEffect>],
     pub armor_effectiveness: &'static [ConditionalEffect<EnchantmentValueEffect>],
     pub damage_protection: &'static [ConditionalEffect<EnchantmentValueEffect>],
+    pub damage_immunity: &'static [ConditionalEffect<()>],
     pub hit_block: &'static [ConditionalEffect<EnchantmentEntityEffect>],
     pub item_damage: &'static [ConditionalEffect<EnchantmentValueEffect>],
     pub equipment_drops: &'static [TargetedConditionalEffect<EnchantmentValueEffect>],
@@ -1026,6 +1128,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1106,11 +1209,15 @@ impl Enchantment {
                     base: 2.5f32,
                     per_level_above_first: 2.5f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::EntityProperties {
+                    target: LootEntityTarget::This,
+                    predicate: &LOOT_PREDICATE_2,
+                }),
             }],
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1162,6 +1269,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1217,8 +1325,18 @@ impl Enchantment {
                     base: 2f32,
                     per_level_above_first: 2f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::AllOf(&[
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:is_explosion",
+                        expected: true,
+                    },
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:bypasses_invulnerability",
+                        expected: false,
+                    },
+                ])),
             }],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1284,6 +1402,7 @@ impl Enchantment {
                 requirements: None,
             }],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1346,11 +1465,11 @@ impl Enchantment {
                     },
                     LootCondition::EntityProperties {
                         target: LootEntityTarget::This,
-                        predicate: &LOOT_PREDICATE_2,
+                        predicate: &LOOT_PREDICATE_3,
                     },
                     LootCondition::EntityProperties {
                         target: LootEntityTarget::DirectAttacker,
-                        predicate: &LOOT_PREDICATE_3,
+                        predicate: &LOOT_PREDICATE_4,
                     },
                 ])),
             }],
@@ -1363,6 +1482,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[ConditionalEffect {
                 effect: EnchantmentEntityEffect::AllOf(&[
                     EnchantmentEntityEffect::SummonEntity {
@@ -1382,11 +1502,11 @@ impl Enchantment {
                     },
                     LootCondition::EntityProperties {
                         target: LootEntityTarget::This,
-                        predicate: &LOOT_PREDICATE_4,
+                        predicate: &LOOT_PREDICATE_5,
                     },
                     LootCondition::LocationCheck {
                         offset: [0i32, 0i32, 0i32],
-                        predicate: &LOOT_PREDICATE_5,
+                        predicate: &LOOT_PREDICATE_6,
                     },
                 ])),
             }],
@@ -1440,6 +1560,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1497,6 +1618,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1556,6 +1678,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1616,8 +1739,18 @@ impl Enchantment {
                     base: 3f32,
                     per_level_above_first: 3f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::AllOf(&[
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:is_fall",
+                        expected: true,
+                    },
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:bypasses_invulnerability",
+                        expected: false,
+                    },
+                ])),
             }],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1668,7 +1801,7 @@ impl Enchantment {
                         per_level_above_first: 4f32,
                     },
                 },
-                requirements: Some(LootCondition::DamageSourceProperties(&LOOT_PREDICATE_6)),
+                requirements: Some(LootCondition::DamageSourceProperties(&LOOT_PREDICATE_7)),
             }],
             post_piercing_attack: &[],
             projectile_count: &[],
@@ -1679,6 +1812,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1734,8 +1868,18 @@ impl Enchantment {
                     base: 2f32,
                     per_level_above_first: 2f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::AllOf(&[
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:is_fire",
+                        expected: true,
+                    },
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:bypasses_invulnerability",
+                        expected: false,
+                    },
+                ])),
             }],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1800,6 +1944,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1851,6 +1996,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1902,6 +2048,19 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[ConditionalEffect {
+                effect: (),
+                requirements: Some(LootCondition::AllOf(&[
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:burn_from_stepping",
+                        expected: true,
+                    },
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:bypasses_invulnerability",
+                        expected: false,
+                    },
+                ])),
+            }],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -1950,11 +2109,11 @@ impl Enchantment {
                 requirements: Some(LootCondition::AllOf(&[
                     LootCondition::EntityProperties {
                         target: LootEntityTarget::This,
-                        predicate: &LOOT_PREDICATE_7,
+                        predicate: &LOOT_PREDICATE_8,
                     },
                     LootCondition::Inverted(&LootCondition::EntityProperties {
                         target: LootEntityTarget::This,
-                        predicate: &LOOT_PREDICATE_8,
+                        predicate: &LOOT_PREDICATE_9,
                     }),
                 ])),
             }],
@@ -1997,11 +2156,15 @@ impl Enchantment {
                     base: 2.5f32,
                     per_level_above_first: 2.5f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::EntityProperties {
+                    target: LootEntityTarget::This,
+                    predicate: &LOOT_PREDICATE_10,
+                }),
             }],
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2050,12 +2213,13 @@ impl Enchantment {
             projectile_piercing: &[],
             ammo_use: &[ConditionalEffect {
                 effect: EnchantmentValueEffect::Set(LevelBasedValue::Constant(0f32)),
-                requirements: None,
+                requirements: Some(LootCondition::MatchTool(&LOOT_PREDICATE_11)),
             }],
             damage: &[],
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2113,6 +2277,7 @@ impl Enchantment {
             }],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2164,6 +2329,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[TargetedConditionalEffect {
@@ -2175,7 +2341,7 @@ impl Enchantment {
                 }),
                 requirements: Some(LootCondition::EntityProperties {
                     target: LootEntityTarget::Attacker,
-                    predicate: &LOOT_PREDICATE_9,
+                    predicate: &LOOT_PREDICATE_12,
                 }),
             }],
             fishing_time_reduction: &[],
@@ -2226,6 +2392,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2283,6 +2450,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2365,28 +2533,28 @@ impl Enchantment {
                 requirements: Some(LootCondition::AllOf(&[
                     LootCondition::Inverted(&LootCondition::EntityProperties {
                         target: LootEntityTarget::This,
-                        predicate: &LOOT_PREDICATE_10,
+                        predicate: &LOOT_PREDICATE_13,
                     }),
                     LootCondition::EntityProperties {
                         target: LootEntityTarget::This,
-                        predicate: &LOOT_PREDICATE_11,
+                        predicate: &LOOT_PREDICATE_14,
                     },
                     LootCondition::EntityProperties {
                         target: LootEntityTarget::This,
-                        predicate: &LOOT_PREDICATE_12,
+                        predicate: &LOOT_PREDICATE_15,
                     },
                     LootCondition::AnyOf(&[
                         LootCondition::Inverted(&LootCondition::EntityProperties {
                             target: LootEntityTarget::This,
-                            predicate: &LOOT_PREDICATE_13,
+                            predicate: &LOOT_PREDICATE_16,
                         }),
                         LootCondition::EntityProperties {
                             target: LootEntityTarget::This,
-                            predicate: &LOOT_PREDICATE_14,
+                            predicate: &LOOT_PREDICATE_17,
                         },
                         LootCondition::EntityProperties {
                             target: LootEntityTarget::This,
-                            predicate: &LOOT_PREDICATE_15,
+                            predicate: &LOOT_PREDICATE_18,
                         },
                     ]),
                 ])),
@@ -2399,6 +2567,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2450,6 +2619,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2507,6 +2677,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2573,6 +2744,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2630,6 +2802,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2682,11 +2855,15 @@ impl Enchantment {
                     base: 1f32,
                     per_level_above_first: 0.5f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::EntityProperties {
+                    target: LootEntityTarget::DirectAttacker,
+                    predicate: &LOOT_PREDICATE_19,
+                }),
             }],
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2742,8 +2919,18 @@ impl Enchantment {
                     base: 2f32,
                     per_level_above_first: 2f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::AllOf(&[
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:is_projectile",
+                        expected: true,
+                    },
+                    LootCondition::DamageSourceTag {
+                        tag: "minecraft:bypasses_invulnerability",
+                        expected: false,
+                    },
+                ])),
             }],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2799,8 +2986,12 @@ impl Enchantment {
                     base: 1f32,
                     per_level_above_first: 1f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::DamageSourceTag {
+                    tag: "minecraft:bypasses_invulnerability",
+                    expected: false,
+                }),
             }],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2854,10 +3045,14 @@ impl Enchantment {
                     base: 1f32,
                     per_level_above_first: 1f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::EntityProperties {
+                    target: LootEntityTarget::DirectAttacker,
+                    predicate: &LOOT_PREDICATE_20,
+                }),
             }],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2912,6 +3107,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -2966,6 +3162,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3025,6 +3222,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3087,6 +3285,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3138,6 +3337,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3193,11 +3393,15 @@ impl Enchantment {
                     base: 2.5f32,
                     per_level_above_first: 2.5f32,
                 }),
-                requirements: None,
+                requirements: Some(LootCondition::EntityProperties {
+                    target: LootEntityTarget::This,
+                    predicate: &LOOT_PREDICATE_21,
+                }),
             }],
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3249,6 +3453,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3283,23 +3488,23 @@ impl Enchantment {
                     requirements: Some(LootCondition::AllOf(&[
                         LootCondition::Inverted(&LootCondition::EntityProperties {
                             target: LootEntityTarget::This,
-                            predicate: &LOOT_PREDICATE_16,
+                            predicate: &LOOT_PREDICATE_22,
                         }),
                         LootCondition::AnyOf(&[
                             LootCondition::AllOf(&[
                                 LootCondition::EnchantmentActiveCheck { active: true },
                                 LootCondition::EntityProperties {
                                     target: LootEntityTarget::This,
-                                    predicate: &LOOT_PREDICATE_17,
+                                    predicate: &LOOT_PREDICATE_23,
                                 },
                                 LootCondition::AnyOf(&[
                                     LootCondition::EntityProperties {
                                         target: LootEntityTarget::This,
-                                        predicate: &LOOT_PREDICATE_18,
+                                        predicate: &LOOT_PREDICATE_24,
                                     },
                                     LootCondition::EntityProperties {
                                         target: LootEntityTarget::This,
-                                        predicate: &LOOT_PREDICATE_19,
+                                        predicate: &LOOT_PREDICATE_25,
                                     },
                                 ]),
                             ]),
@@ -3307,7 +3512,7 @@ impl Enchantment {
                                 LootCondition::EnchantmentActiveCheck { active: false },
                                 LootCondition::EntityProperties {
                                     target: LootEntityTarget::This,
-                                    predicate: &LOOT_PREDICATE_20,
+                                    predicate: &LOOT_PREDICATE_26,
                                 },
                             ]),
                         ]),
@@ -3324,7 +3529,7 @@ impl Enchantment {
                         },
                         LootCondition::EntityProperties {
                             target: LootEntityTarget::This,
-                            predicate: &LOOT_PREDICATE_21,
+                            predicate: &LOOT_PREDICATE_27,
                         },
                     ])),
                 },
@@ -3357,7 +3562,7 @@ impl Enchantment {
                     },
                     requirements: Some(LootCondition::EntityProperties {
                         target: LootEntityTarget::This,
-                        predicate: &LOOT_PREDICATE_22,
+                        predicate: &LOOT_PREDICATE_28,
                     }),
                 },
                 ConditionalEffect {
@@ -3376,7 +3581,7 @@ impl Enchantment {
                         LootCondition::RandomChance { chance: 0.35f32 },
                         LootCondition::EntityProperties {
                             target: LootEntityTarget::This,
-                            predicate: &LOOT_PREDICATE_23,
+                            predicate: &LOOT_PREDICATE_29,
                         },
                     ])),
                 },
@@ -3418,6 +3623,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3483,6 +3689,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3559,6 +3766,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3610,6 +3818,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[
                 ConditionalEffect {
@@ -3623,7 +3832,7 @@ impl Enchantment {
                             per_level_above_first: 5f32,
                         },
                     }),
-                    requirements: None,
+                    requirements: Some(LootCondition::MatchTool(&LOOT_PREDICATE_30)),
                 },
                 ConditionalEffect {
                     effect: EnchantmentValueEffect::RemoveBinomial(LevelBasedValue::Fraction {
@@ -3636,7 +3845,9 @@ impl Enchantment {
                             per_level_above_first: 1f32,
                         },
                     }),
-                    requirements: None,
+                    requirements: Some(LootCondition::Inverted(&LootCondition::MatchTool(
+                        &LOOT_PREDICATE_31,
+                    ))),
                 },
             ],
             equipment_drops: &[],
@@ -3688,6 +3899,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3755,7 +3967,7 @@ impl Enchantment {
                 },
                 requirements: Some(LootCondition::EntityProperties {
                     target: LootEntityTarget::DirectAttacker,
-                    predicate: &LOOT_PREDICATE_24,
+                    predicate: &LOOT_PREDICATE_32,
                 }),
             }],
             post_piercing_attack: &[],
@@ -3767,6 +3979,7 @@ impl Enchantment {
             knockback: &[],
             armor_effectiveness: &[],
             damage_protection: &[],
+            damage_immunity: &[],
             hit_block: &[],
             item_damage: &[],
             equipment_drops: &[],
@@ -3944,250 +4157,19 @@ impl Enchantment {
         }
         ret
     }
-    pub fn modify_damage_protection(&self, level: i32, protection: &mut f32) {
-        for effect in self.effects.damage_protection {
-            *protection = effect.effect.process(level, *protection);
-        }
-    }
-    pub fn modify_damage(&self, level: i32, amount: &mut f64) {
-        for effect in self.effects.damage {
-            *amount = f64::from(effect.effect.process(level, *amount as f32));
-        }
-    }
-    pub fn modify_fall_based_damage(&self, level: i32, amount: &mut f64) {
-        for effect in self.effects.smash_damage_per_fallen_block {
-            *amount = f64::from(effect.effect.process(level, *amount as f32));
-        }
-    }
-    pub fn modify_knockback(&self, level: i32, amount: &mut f32) {
-        for effect in self.effects.knockback {
-            *amount = effect.effect.process(level, *amount);
-        }
-    }
-    pub fn modify_armor_effectiveness(&self, level: i32, amount: &mut f32) {
-        for effect in self.effects.armor_effectiveness {
-            *amount = effect.effect.process(level, *amount);
-        }
-    }
-    pub fn modify_durability_change(&self, level: i32, change: &mut f32) {
-        for effect in self.effects.item_damage {
-            *change = effect.effect.process(level, *change);
-        }
-    }
-    pub fn modify_ammo_count(&self, level: i32, change: &mut f32) {
-        for effect in self.effects.ammo_use {
-            *change = effect.effect.process(level, *change);
-        }
-    }
-    pub fn modify_piercing_count(&self, level: i32, count: &mut f32) {
-        for effect in self.effects.projectile_piercing {
-            *count = effect.effect.process(level, *count);
-        }
-    }
-    pub fn modify_block_experience(&self, level: i32, count: &mut f32) {
-        for effect in self.effects.block_experience {
-            *count = effect.effect.process(level, *count);
-        }
-    }
-    pub fn modify_mob_experience(&self, level: i32, experience: &mut f32) {
-        for effect in self.effects.mob_experience {
-            *experience = effect.effect.process(level, *experience);
-        }
-    }
-    pub fn modify_durability_to_repair_from_xp(&self, level: i32, change: &mut f32) {
-        for effect in self.effects.repair_with_xp {
-            *change = effect.effect.process(level, *change);
-        }
-    }
-    pub fn modify_trident_return_to_owner_acceleration(&self, level: i32, count: &mut f32) {
-        for effect in self.effects.trident_return_acceleration {
-            *count = effect.effect.process(level, *count);
-        }
-    }
-    pub fn modify_trident_spin_attack_strength(&self, level: i32, strength: &mut f32) {
-        if let Some(effect) = &self.effects.trident_spin_attack_strength {
-            *strength = effect.process(level, *strength);
-        }
-    }
-    pub fn modify_fishing_time_reduction(&self, level: i32, time_reduction: &mut f32) {
-        for effect in self.effects.fishing_time_reduction {
-            *time_reduction = effect.effect.process(level, *time_reduction);
-        }
-    }
-    pub fn modify_fishing_luck_bonus(&self, level: i32, luck: &mut f32) {
-        for effect in self.effects.fishing_luck_bonus {
-            *luck = effect.effect.process(level, *luck);
-        }
-    }
-    pub fn modify_projectile_count(&self, level: i32, count: &mut f32) {
-        for effect in self.effects.projectile_count {
-            *count = effect.effect.process(level, *count);
-        }
-    }
-    pub fn modify_projectile_spread(&self, level: i32, angle: &mut f32) {
-        for effect in self.effects.projectile_spread {
-            *angle = effect.effect.process(level, *angle);
-        }
-    }
-    pub fn modify_crossbow_charge_time(&self, level: i32, time: &mut f32) {
-        if let Some(effect) = &self.effects.crossbow_charge_time {
-            *time = effect.process(level, *time);
-        }
-    }
-    pub fn get_projectile_spawned_effects(
-        &self,
-    ) -> &'static [ConditionalEffect<EnchantmentEntityEffect>] {
-        self.effects.projectile_spawned
-    }
-    pub fn get_location_changed_effects(
-        &self,
-    ) -> &'static [ConditionalEffect<EnchantmentEntityEffect>] {
-        self.effects.location_changed
-    }
     pub fn get_post_attack_effects(
         &self,
     ) -> &'static [TargetedConditionalEffect<EnchantmentEntityEffect>] {
         self.effects.post_attack
-    }
-    pub fn modify_damage_against(
-        &self,
-        level: i32,
-        damage: &mut f64,
-        victim_type: Option<&crate::entity::EntityType>,
-    ) {
-        let is_applicable = if self == &Self::SHARPNESS {
-            true
-        } else if self == &Self::SMITE {
-            victim_type.is_some_and(|t| t.has_tag(&EntityTypeTag::MINECRAFT_SENSITIVE_TO_SMITE))
-        } else if self == &Self::BANE_OF_ARTHROPODS {
-            victim_type.is_some_and(|t| {
-                t.has_tag(&EntityTypeTag::MINECRAFT_SENSITIVE_TO_BANE_OF_ARTHROPODS)
-            })
-        } else if self == &Self::IMPALING {
-            victim_type.is_some_and(|t| t.has_tag(&EntityTypeTag::MINECRAFT_SENSITIVE_TO_IMPALING))
-        } else {
-            false
-        };
-        if is_applicable {
-            self.modify_damage(level, damage);
-        }
-    }
-    pub fn modify_damage_protection_against(
-        &self,
-        level: i32,
-        damage_type: &crate::damage::DamageType,
-        protection: &mut f32,
-    ) {
-        let is_applicable = if self == &Self::PROTECTION {
-            !damage_type.has_tag(&DamageTypeTag::MINECRAFT_BYPASSES_INVULNERABILITY)
-                && damage_type != &crate::damage::DamageType::STARVE
-                && damage_type != &crate::damage::DamageType::GENERIC_KILL
-                && damage_type != &crate::damage::DamageType::OUT_OF_WORLD
-        } else if self == &Self::FIRE_PROTECTION {
-            damage_type.has_tag(&DamageTypeTag::MINECRAFT_IS_FIRE)
-        } else if self == &Self::BLAST_PROTECTION {
-            damage_type.has_tag(&DamageTypeTag::MINECRAFT_IS_EXPLOSION)
-        } else if self == &Self::PROJECTILE_PROTECTION {
-            damage_type.has_tag(&DamageTypeTag::MINECRAFT_IS_PROJECTILE)
-        } else if self == &Self::FEATHER_FALLING {
-            damage_type.has_tag(&DamageTypeTag::MINECRAFT_IS_FALL)
-        } else {
-            false
-        };
-        if is_applicable {
-            self.modify_damage_protection(level, protection);
-        }
-    }
-    #[doc = r" Rolls for one point of damage, vanilla `RemoveBinomial.process`."]
-    pub fn modify_durability_damage(
-        &self,
-        level: i32,
-        is_armor: bool,
-        damage: &mut f32,
-        random: &RandomSource,
-    ) {
-        if self == &Self::UNBREAKING {
-            let effect = if is_armor {
-                self.effects.item_damage.first()
-            } else {
-                self.effects
-                    .item_damage
-                    .get(1)
-                    .or_else(|| self.effects.item_damage.first())
-            };
-            if let Some(effect) = effect
-                && let EnchantmentValueEffect::RemoveBinomial(chance) = &effect.effect
-                && random.next_f32() < chance.calculate(level)
-            {
-                *damage = 0.0;
-            }
-        } else {
-            self.modify_durability_change(level, damage);
-        }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn sharpness_damage() {
-        let mut dmg = 0.0;
-        Enchantment::SHARPNESS.modify_damage_against(1, &mut dmg, None);
-        assert_eq!(dmg, 1.0);
-        let mut dmg5 = 0.0;
-        Enchantment::SHARPNESS.modify_damage_against(5, &mut dmg5, None);
-        assert_eq!(dmg5, 3.0);
-    }
-    #[test]
-    fn smite_damage() {
-        let mut dmg = 0.0;
-        Enchantment::SMITE.modify_damage_against(
-            1,
-            &mut dmg,
-            Some(&crate::entity::EntityType::ZOMBIE),
-        );
-        assert_eq!(dmg, 2.5);
-        let mut dmg_pig = 0.0;
-        Enchantment::SMITE.modify_damage_against(
-            1,
-            &mut dmg_pig,
-            Some(&crate::entity::EntityType::PIG),
-        );
-        assert_eq!(dmg_pig, 0.0);
-    }
-    #[test]
-    fn protection_absorb() {
-        let mut prot = 0.0;
-        Enchantment::PROTECTION.modify_damage_protection_against(
-            4,
-            &crate::damage::DamageType::GENERIC,
-            &mut prot,
-        );
-        assert_eq!(prot, 4.0);
-        let mut fire_prot = 0.0;
-        Enchantment::FIRE_PROTECTION.modify_damage_protection_against(
-            4,
-            &crate::damage::DamageType::IN_FIRE,
-            &mut fire_prot,
-        );
-        assert_eq!(fire_prot, 8.0);
-    }
-    #[test]
     fn primary_items() {
         assert!(Enchantment::SHARPNESS.primary_items.is_some());
         assert!(Enchantment::SHARPNESS.is_primary_item(&crate::item::Item::DIAMOND_SWORD));
         assert!(!Enchantment::SHARPNESS.is_primary_item(&crate::item::Item::BOOK));
-    }
-    #[test]
-    fn knockback() {
-        let mut kb = 0.0;
-        Enchantment::KNOCKBACK.modify_knockback(2, &mut kb);
-        assert_eq!(kb, 2.0);
-    }
-    #[test]
-    fn breach_armor_effectiveness() {
-        let mut eff = 1.0;
-        Enchantment::BREACH.modify_armor_effectiveness(4, &mut eff);
-        assert!((eff - 0.4).abs() < 1e-5);
     }
 }

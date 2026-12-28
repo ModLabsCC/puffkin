@@ -1,6 +1,7 @@
 use crate::block::common::anvil;
 use crate::block::common::bed;
 use crate::block::registry::BlockActionResult;
+use crate::world::loot::LootContextParameters;
 use crate::world::portal::TeleportTransition;
 pub mod advancement;
 pub mod bedrock_skin;
@@ -24,6 +25,7 @@ use std::sync::atomic::{
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use crate::enchantment::EnchantmentHelper;
 use crate::entity::ai::brain::memory::codec::{block_pos_from_tag, block_pos_to_tag};
 use crate::entity::block_effects::passes_through;
 use crate::entity::passive::abstract_horse::player_jump_pending_scale;
@@ -1851,23 +1853,26 @@ impl Player {
                 .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32
         };
 
-        let mut extra_ench_damage = 0.0;
-        let mut knockback_level = 0u32;
-
-        {
-            let stack = &item_stack;
-            knockback_level +=
-                crate::enchantment::EnchantmentHelper::modify_melee_knockback(stack, 0.0) as u32;
-            if let Some(enchantments) = stack.get_data_component::<EnchantmentsImpl>() {
-                for (enchantment, level) in enchantments.enchantment.iter() {
-                    enchantment.modify_damage_against(
-                        *level,
-                        &mut extra_ench_damage,
-                        Some(victim_entity.entity_type),
-                    );
-                }
-            }
-        }
+        let is_mace_smash = item_stack.item.id == puffkin_data::item::Item::MACE.id
+            && can_smash_attack(&self.living_entity);
+        let damage_type = if is_mace_smash {
+            DamageType::MACE_SMASH
+        } else {
+            item_stack
+                .get_data_component::<puffkin_data::data_component_impl::DamageTypeImpl>()
+                .map_or(DamageType::PLAYER_ATTACK, |dt| dt.damage_type)
+        };
+        let params = LootContextParameters::for_damage(
+            &world,
+            victim.as_ref(),
+            damage_type,
+            Some(self),
+            Some(self),
+        );
+        let enchantment_damage =
+            EnchantmentHelper::modify_value(&item_stack, base_damage, &params, |effects| {
+                effects.damage
+            }) - base_damage;
 
         let is_bedrock = matches!(self.client.as_ref(), ClientPlatform::Bedrock(_));
         if !is_bedrock && self.cannot_attack_with_item(&item_stack, server.basic_config.tps) {
@@ -1890,19 +1895,15 @@ impl Player {
         let pos = victim_entity.pos.load();
         let attack_type = AttackType::new(self, victim.as_ref(), attack_strength_scale);
 
-        let is_mace_smash = item_stack.item.id == puffkin_data::item::Item::MACE.id
-            && can_smash_attack(&self.living_entity);
         // Vanilla adds the weapon's damage bonus before the critical hit multiplier.
         if is_mace_smash {
             let fall_distance = self.living_entity.entity.fall_distance.load();
-            let mut smash_bonus_per_block = 0.0f64;
-            if let Some(enchantments) = item_stack.get_data_component::<EnchantmentsImpl>() {
-                for (enchantment, level) in enchantments.enchantment.iter() {
-                    enchantment.modify_fall_based_damage(*level, &mut smash_bonus_per_block);
-                }
-            }
+            let bonus_per_block =
+                EnchantmentHelper::modify_value(&item_stack, 0.0, &params, |effects| {
+                    effects.smash_damage_per_fallen_block
+                });
             damage += (mace_smash_damage_bonus(fall_distance)
-                + smash_bonus_per_block * fall_distance) as f32;
+                + f64::from(bonus_per_block) * fall_distance) as f32;
         }
 
         if matches!(attack_type, AttackType::Critical) {
@@ -1910,17 +1911,10 @@ impl Player {
         }
 
         let base_damage = damage;
-        let magic_boost = attack_strength_scale * extra_ench_damage as f32;
+        let magic_boost = attack_strength_scale * enchantment_damage;
         damage = (damage + magic_boost).max(0.0);
 
         let old_movement = victim_entity.velocity.load();
-        let damage_type = if is_mace_smash {
-            DamageType::MACE_SMASH
-        } else {
-            item_stack
-                .get_data_component::<puffkin_data::data_component_impl::DamageTypeImpl>()
-                .map_or(DamageType::PLAYER_ATTACK, |dt| dt.damage_type)
-        };
         if !victim.damage_with_context(
             victim.as_ref(),
             damage,
@@ -2019,11 +2013,14 @@ impl Player {
         }
 
         // handle_knockback halves the strength, including the sprint bonus.
-        let knockback_strength = f64::from(knockback_level)
-            + self
-                .living_entity
-                .get_attribute_value(&Attributes::ATTACK_KNOCKBACK)
-            + f64::from(u8::from(matches!(attack_type, AttackType::Knockback)));
+        let knockback = self
+            .living_entity
+            .get_attribute_value(&Attributes::ATTACK_KNOCKBACK) as f32;
+        let knockback_strength = f64::from(
+            EnchantmentHelper::modify_value(&item_stack, knockback, &params, |effects| {
+                effects.knockback
+            }) + f32::from(u8::from(matches!(attack_type, AttackType::Knockback))),
+        );
         if config.knockback && knockback_strength > 0.0 {
             if victim.get_living_entity().is_some() {
                 combat::handle_knockback(
@@ -8419,11 +8416,12 @@ impl Player {
                 .next_index(candidates.len());
             let (slot_index, equipment_slot, mut stack) = candidates.swap_remove(idx);
 
-            let to_repair =
-                crate::enchantment::EnchantmentHelper::modify_durability_to_repair_from_xp(
-                    &stack, xp as f32,
-                )
-                .max(0.0) as i32;
+            let world = self.world();
+            let params = LootContextParameters::for_item(&world, &stack);
+            let to_repair = EnchantmentHelper::modify_value(&stack, xp as f32, &params, |effects| {
+                effects.repair_with_xp
+            })
+            .max(0.0) as i32;
             let repair = to_repair.min(stack.get_damage());
             if repair <= 0 {
                 return 0;
@@ -10478,7 +10476,7 @@ impl EntityBase for Player {
             .read_nbt(nbt);
     }
 
-    fn get_experience_reward(&self, _killer: Option<&dyn EntityBase>) -> u32 {
+    fn get_base_experience_reward(&self) -> u32 {
         // vanilla: min(level * 7, 100)
         let level = self.experience_level.load(Ordering::Relaxed);
         level.saturating_mul(7).clamp(0, 100) as u32

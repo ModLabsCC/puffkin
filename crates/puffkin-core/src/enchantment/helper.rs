@@ -7,20 +7,20 @@ use crate::entity::player::Player;
 use crate::entity::projectile::arrow::ArrowEntity;
 use crate::entity::{Entity, EntityBase};
 use crate::world::World;
-use crate::world::loot::LootContextParameters;
+use crate::world::loot::{LootContextParameters, level_random};
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::{EnchantmentsImpl, EquipmentSlot, Operation};
 use puffkin_data::enchantment::{
-    Enchantment, EnchantmentEntityEffect, EnchantmentTarget, LevelBasedValue,
+    ConditionalEffect, Enchantment, EnchantmentEffects, EnchantmentEntityEffect, EnchantmentTarget,
+    EnchantmentValueEffect, LevelBasedValue,
 };
-use puffkin_data::entity::EntityType;
-use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
-use puffkin_data::tag::{self, Tag, Taggable};
+use puffkin_data::tag::{Tag, Taggable};
 use puffkin_inventory::Inventory;
 use puffkin_util::loot_table::LootCondition;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
+use puffkin_util::random::RandomSource;
 
 pub type ActiveLocationEffectKey = (EquipmentSlot, u8, usize);
 
@@ -90,6 +90,161 @@ impl EnchantmentHelper {
         }
     }
 
+    /// Iterates through the enchantments that work in the slot their item is in, matching vanilla
+    /// `runIterationOnEquipment`.
+    fn run_iteration_on_equipment(
+        living: &LivingEntity,
+        player: Option<&Player>,
+        mut visitor: impl FnMut(&'static Enchantment, i32, &EquipmentSlot),
+    ) {
+        for (slot, stack) in Self::enchanted_stacks(living, player) {
+            Self::run_iteration_on_item(&stack, |enchantment, level| {
+                if Self::works_in(enchantment, &slot) {
+                    visitor(enchantment, level, &slot);
+                }
+            });
+        }
+    }
+
+    fn works_in(enchantment: &Enchantment, slot: &EquipmentSlot) -> bool {
+        enchantment
+            .slots
+            .iter()
+            .any(|group| attribute_modifier_slot_matches(group, slot))
+    }
+
+    /// Changes `value` by the effects that `effects` picks from the enchantments on `stack`.
+    #[must_use]
+    pub fn modify_value(
+        stack: &ItemStack,
+        value: f32,
+        params: &LootContextParameters<'_>,
+        effects: impl Fn(
+            &'static EnchantmentEffects,
+        ) -> &'static [ConditionalEffect<EnchantmentValueEffect>],
+    ) -> f32 {
+        let mut value = value;
+        Self::run_iteration_on_item(stack, |enchantment, level| {
+            value = Self::apply_value_effects(effects(&enchantment.effects), level, value, params);
+        });
+        value
+    }
+
+    /// [`Self::modify_value`] with the enchantments on everything `holder` wears and holds.
+    #[must_use]
+    pub fn modify_value_by_equipment(
+        holder: &dyn EntityBase,
+        value: f32,
+        params: &LootContextParameters<'_>,
+        effects: impl Fn(
+            &'static EnchantmentEffects,
+        ) -> &'static [ConditionalEffect<EnchantmentValueEffect>],
+    ) -> f32 {
+        let mut value = value;
+        if let Some(living) = holder.get_living_entity() {
+            Self::run_iteration_on_equipment(
+                living,
+                holder.get_player(),
+                |enchantment, level, _| {
+                    value = Self::apply_value_effects(
+                        effects(&enchantment.effects),
+                        level,
+                        value,
+                        params,
+                    );
+                },
+            );
+        }
+        value
+    }
+
+    fn apply_value_effects(
+        effects: &[ConditionalEffect<EnchantmentValueEffect>],
+        level: i32,
+        value: f32,
+        params: &LootContextParameters<'_>,
+    ) -> f32 {
+        effects.iter().fold(value, |value, effect| {
+            if Self::requirements_match(effect.requirements, params, level) {
+                Self::process_value(&effect.effect, level, value, params)
+            } else {
+                value
+            }
+        })
+    }
+
+    /// Vanilla rolls with the entity the effect is about, or else with the level.
+    fn process_value(
+        effect: &EnchantmentValueEffect,
+        level: i32,
+        value: f32,
+        params: &LootContextParameters<'_>,
+    ) -> f32 {
+        let roll = |random: &RandomSource| effect.process(level, value, random);
+        params.this_entity.map_or_else(
+            || roll(&level_random(params)),
+            |entity| roll(&entity.get_entity().random),
+        )
+    }
+
+    /// Whether an enchantment on the victim keeps the damage in `params` off it.
+    #[must_use]
+    pub fn is_immune_to_damage(
+        victim: &dyn EntityBase,
+        params: &LootContextParameters<'_>,
+    ) -> bool {
+        let mut immune = false;
+        if let Some(living) = victim.get_living_entity() {
+            Self::run_iteration_on_equipment(
+                living,
+                victim.get_player(),
+                |enchantment, level, _| {
+                    immune = immune
+                        || enchantment.effects.damage_immunity.iter().any(|effect| {
+                            Self::requirements_match(effect.requirements, params, level)
+                        });
+                },
+            );
+        }
+        immune
+    }
+
+    /// The chance of a mob to drop a piece of its equipment when `attacker` killed it with the
+    /// blow in `params`.
+    #[must_use]
+    pub fn equipment_drop_chance(
+        attacker: &dyn EntityBase,
+        params: &LootContextParameters<'_>,
+        chance: f32,
+    ) -> f32 {
+        let Some(living) = attacker.get_living_entity() else {
+            return chance;
+        };
+        // Vanilla hands the attacker over in place of the victim.
+        let params = LootContextParameters {
+            this_entity: Some(attacker),
+            position: Some(attacker.get_entity().pos.load()),
+            ..params.clone()
+        };
+        let mut chance = chance;
+        for enchanted in [EnchantmentTarget::Victim, EnchantmentTarget::Attacker] {
+            Self::run_iteration_on_equipment(
+                living,
+                attacker.get_player(),
+                |enchantment, level, _| {
+                    for effect in enchantment.effects.equipment_drops {
+                        if effect.enchanted == Some(enchanted)
+                            && Self::requirements_match(effect.requirements, &params, level)
+                        {
+                            chance = Self::process_value(&effect.effect, level, chance, &params);
+                        }
+                    }
+                },
+            );
+        }
+        chance
+    }
+
     /// Whether any enchantment on the item is in `tag`.
     #[must_use]
     pub fn has_tag(item_stack: &ItemStack, tag: &'static Tag) -> bool {
@@ -107,8 +262,12 @@ impl EnchantmentHelper {
         arrow: Option<&ArrowEntity>,
     ) {
         let world = projectile_entity.world.load_full();
+        let params = LootContextParameters::for_entity(&world, projectile_entity);
         Self::run_iteration_on_item(weapon, |enchantment, level| {
             for conditional_effect in enchantment.effects.projectile_spawned {
+                if !Self::requirements_match(conditional_effect.requirements, &params, level) {
+                    continue;
+                }
                 conditional_effect.effect.apply(
                     &world,
                     level,
@@ -184,13 +343,18 @@ impl EnchantmentHelper {
         );
     }
 
-    pub(crate) fn equipped_stacks(
+    fn enchanted_stacks(
         living: &LivingEntity,
         player: Option<&Player>,
     ) -> Vec<(EquipmentSlot, ItemStack)> {
         let mut stacks = Vec::new();
         Self::visit_equipped_stacks(living, player, |slot, stack| {
-            stacks.push((slot.clone(), stack.clone()));
+            if stack
+                .get_data_component::<EnchantmentsImpl>()
+                .is_some_and(|enchantments| !enchantments.enchantment.is_empty())
+            {
+                stacks.push((slot.clone(), stack.clone()));
+            }
         });
         // Vanilla visits `EquipmentSlot.VALUES`, which decides whose effects draw first.
         stacks.sort_by_key(|(slot, _)| slot.discriminant());
@@ -319,28 +483,15 @@ impl EnchantmentHelper {
         direct_entity: Option<&dyn EntityBase>,
         damage_type: DamageType,
     ) {
-        let victim_entity = victim.get_entity();
-        let params = LootContextParameters {
-            world: Some(world.as_ref()),
-            this_entity: Some(victim),
-            killer_entity: attacker,
-            direct_killer_entity: direct_entity,
-            position: Some(victim_entity.pos.load()),
-            damage_type: Some(damage_type),
-            ..Default::default()
-        };
+        let params =
+            LootContextParameters::for_damage(world, victim, damage_type, direct_entity, attacker);
 
         if let Some(living) = victim.get_living_entity() {
-            let owner = world.get_player_by_id(victim_entity.entity_id);
-            for (slot, stack) in Self::equipped_stacks(living, owner.as_deref()) {
-                Self::run_iteration_on_item(&stack, |enchantment, level| {
-                    if !enchantment
-                        .slots
-                        .iter()
-                        .any(|group| attribute_modifier_slot_matches(group, &slot))
-                    {
-                        return;
-                    }
+            let owner = world.get_player_by_id(victim.get_entity().entity_id);
+            Self::run_iteration_on_equipment(
+                living,
+                owner.as_deref(),
+                |enchantment, level, slot| {
                     for targeted_effect in enchantment.get_post_attack_effects() {
                         if targeted_effect.enchanted != Some(EnchantmentTarget::Victim)
                             || !Self::requirements_match(
@@ -364,12 +515,12 @@ impl EnchantmentHelper {
                                 owner.as_ref(),
                                 target,
                                 victim,
-                                &slot,
+                                slot,
                             );
                         }
                     }
-                });
-            }
+                },
+            );
         }
 
         if let Some(weapon) = weapon
@@ -377,11 +528,7 @@ impl EnchantmentHelper {
         {
             let owner = world.get_player_by_id(attacker.get_entity().entity_id);
             Self::run_iteration_on_item(weapon, |enchantment, level| {
-                if !enchantment
-                    .slots
-                    .iter()
-                    .any(|group| attribute_modifier_slot_matches(group, &EquipmentSlot::MAIN_HAND))
-                {
+                if !Self::works_in(enchantment, &EquipmentSlot::MAIN_HAND) {
                     return;
                 }
                 for targeted_effect in enchantment.get_post_attack_effects() {
@@ -411,84 +558,6 @@ impl EnchantmentHelper {
         }
     }
 
-    /// Computes projectile spread angle using data-driven projectile spread effects.
-    #[must_use]
-    pub fn process_projectile_spread(weapon: &ItemStack, base_spread: f32) -> f32 {
-        let mut spread = base_spread;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_projectile_spread(*level, &mut spread);
-            }
-        }
-        spread
-    }
-
-    /// Computes projectile count using data-driven projectile count effects.
-    #[must_use]
-    pub fn process_projectile_count(weapon: &ItemStack, base_count: usize) -> usize {
-        let mut count = base_count as f32;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_projectile_count(*level, &mut count);
-            }
-        }
-        count as usize
-    }
-
-    /// Computes projectile piercing level using data-driven piercing effects.
-    #[must_use]
-    pub fn process_projectile_piercing(weapon: &ItemStack, base_piercing: u8) -> u8 {
-        let mut piercing = f32::from(base_piercing);
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_piercing_count(*level, &mut piercing);
-            }
-        }
-        piercing as u8
-    }
-
-    /// Computes ammo use using data-driven ammo use effects (e.g. Infinity).
-    #[must_use]
-    pub fn process_ammo_use(weapon: &ItemStack, projectile: &ItemStack, base_ammo: i32) -> i32 {
-        let mut ammo = base_ammo as f32;
-        if projectile.item.id == Item::ARROW.id
-            && let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>()
-        {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_ammo_count(*level, &mut ammo);
-            }
-        }
-        ammo as i32
-    }
-
-    /// Modifies damage using data-driven damage effects (e.g. Power / Sharpness).
-    #[must_use]
-    pub fn modify_damage(weapon: &ItemStack, base_damage: f64) -> f64 {
-        let mut damage = base_damage;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_damage(*level, &mut damage);
-            }
-        }
-        damage
-    }
-
-    /// Modifies damage against a specific target type (e.g. Impaling, Smite, Bane of Arthropods, Sharpness).
-    #[must_use]
-    pub fn modify_damage_against(
-        weapon: &ItemStack,
-        base_damage: f64,
-        victim_type: Option<&'static EntityType>,
-    ) -> f64 {
-        let mut damage = base_damage;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_damage_against(*level, &mut damage, victim_type);
-            }
-        }
-        damage
-    }
-
     /// Applies post-attack enchantment effects for a thrown trident hitting `victim`.
     pub fn on_trident_post_attack(
         world: &Arc<World>,
@@ -508,175 +577,42 @@ impl EnchantmentHelper {
         );
     }
 
-    /// Modifies smash / fall-based damage using data-driven effects (e.g. Density).
+    /// Seconds to charge the crossbow.
     #[must_use]
-    pub fn modify_fall_based_damage(weapon: &ItemStack, base_damage: f64) -> f64 {
-        let mut damage = base_damage;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_fall_based_damage(*level, &mut damage);
-            }
-        }
-        damage
-    }
-
-    /// Modifies knockback using data-driven knockback effects (e.g. Punch / Knockback).
-    #[must_use]
-    pub fn modify_knockback(weapon: &ItemStack, base_knockback: f32) -> f32 {
-        let mut knockback = base_knockback;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_knockback(*level, &mut knockback);
-            }
-        }
-        knockback
+    pub fn crossbow_charge_time(crossbow: &ItemStack, seconds: f32) -> f32 {
+        Self::modify_unfiltered(crossbow, seconds, |effects| {
+            effects.crossbow_charge_time.as_ref()
+        })
+        .max(0.0)
     }
 
     #[must_use]
-    pub fn modify_melee_knockback(weapon: &ItemStack, base_knockback: f32) -> f32 {
-        let mut knockback = base_knockback;
-        Self::run_iteration_on_item(weapon, |enchantment, level| {
-            if *enchantment != Enchantment::PUNCH {
-                enchantment.modify_knockback(level, &mut knockback);
+    pub fn trident_spin_attack_strength(trident: &ItemStack) -> f32 {
+        Self::modify_unfiltered(trident, 0.0, |effects| {
+            effects.trident_spin_attack_strength.as_ref()
+        })
+    }
+
+    fn modify_unfiltered(
+        stack: &ItemStack,
+        value: f32,
+        effect: impl Fn(&'static EnchantmentEffects) -> Option<&'static EnchantmentValueEffect>,
+    ) -> f32 {
+        let mut value = value;
+        Self::run_iteration_on_item(stack, |enchantment, level| {
+            if let Some(effect) = effect(&enchantment.effects) {
+                value =
+                    Self::process_value(effect, level, value, &LootContextParameters::default());
             }
         });
-        knockback
-    }
-
-    /// Modifies armor effectiveness using data-driven effects (e.g. Breach).
-    #[must_use]
-    pub fn modify_armor_effectiveness(weapon: &ItemStack, base_effectiveness: f32) -> f32 {
-        let mut effectiveness = base_effectiveness;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_armor_effectiveness(*level, &mut effectiveness);
-            }
-        }
-        effectiveness
-    }
-
-    /// Modifies crossbow charge time using data-driven charge time effects (e.g. Quick Charge).
-    #[must_use]
-    pub fn modify_crossbow_charge_time(weapon: &ItemStack, base_ticks: i32) -> i32 {
-        let mut charge_time = base_ticks as f32;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                let mut change_sec = 0.0f32;
-                enchantment.modify_crossbow_charge_time(*level, &mut change_sec);
-                charge_time += change_sec * 20.0;
-            }
-        }
-        (charge_time as i32).max(0)
-    }
-
-    /// Modifies block experience using data-driven block experience effects (e.g. Fortune).
-    #[must_use]
-    pub fn modify_block_experience(tool: &ItemStack, base_xp: i32) -> i32 {
-        let mut xp = base_xp as f32;
-        if let Some(enchantments) = tool.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_block_experience(*level, &mut xp);
-            }
-        }
-        (xp as i32).max(0)
-    }
-
-    /// Modifies mob experience using data-driven mob experience effects (e.g. Looting).
-    #[must_use]
-    pub fn modify_mob_experience(weapon: &ItemStack, base_xp: i32) -> i32 {
-        let mut xp = base_xp as f32;
-        if let Some(enchantments) = weapon.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_mob_experience(*level, &mut xp);
-            }
-        }
-        (xp as i32).max(0)
-    }
-
-    /// Modifies durability to repair from experience using data-driven effects (e.g. Mending).
-    #[must_use]
-    pub fn modify_durability_to_repair_from_xp(item: &ItemStack, base_repair: f32) -> f32 {
-        let mut repair = base_repair;
-        if let Some(enchantments) = item.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_durability_to_repair_from_xp(*level, &mut repair);
-            }
-        }
-        repair
-    }
-
-    /// Modifies trident return acceleration using data-driven effects (e.g. Loyalty).
-    #[must_use]
-    pub fn modify_trident_return_acceleration(trident: &ItemStack, base_accel: f32) -> f32 {
-        let mut accel = base_accel;
-        if let Some(enchantments) = trident.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_trident_return_to_owner_acceleration(*level, &mut accel);
-            }
-        }
-        accel
-    }
-
-    /// Modifies trident spin attack strength using data-driven effects (e.g. Riptide).
-    #[must_use]
-    pub fn modify_trident_spin_attack_strength(trident: &ItemStack, base_strength: f32) -> f32 {
-        let mut strength = base_strength;
-        if let Some(enchantments) = trident.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_trident_spin_attack_strength(*level, &mut strength);
-            }
-        }
-        strength
-    }
-
-    /// Modifies fishing time reduction using data-driven effects (e.g. Lure).
-    #[must_use]
-    pub fn modify_fishing_time_reduction(rod: &ItemStack, base_reduction: f32) -> f32 {
-        let mut reduction = base_reduction;
-        if let Some(enchantments) = rod.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_fishing_time_reduction(*level, &mut reduction);
-            }
-        }
-        reduction
-    }
-
-    /// Modifies fishing luck bonus using data-driven effects (e.g. Luck of the Sea).
-    #[must_use]
-    pub fn modify_fishing_luck_bonus(rod: &ItemStack, base_luck: f32) -> f32 {
-        let mut luck = base_luck;
-        if let Some(enchantments) = rod.get_data_component::<EnchantmentsImpl>() {
-            for (enchantment, level) in enchantments.enchantment.iter() {
-                enchantment.modify_fishing_luck_bonus(*level, &mut luck);
-            }
-        }
-        luck
-    }
-
-    /// Modifies damage protection across equipped armor items.
-    #[must_use]
-    pub fn modify_damage_protection<'a>(
-        armor_items: impl IntoIterator<Item = &'a ItemStack>,
-        base_protection: f32,
-    ) -> f32 {
-        let mut protection = base_protection;
-        for item in armor_items {
-            if let Some(enchantments) = item.get_data_component::<EnchantmentsImpl>() {
-                for (enchantment, level) in enchantments.enchantment.iter() {
-                    for effect in enchantment.effects.damage_protection {
-                        protection = effect.effect.process(*level, protection);
-                    }
-                }
-            }
-        }
-        protection
+        value
     }
 
     pub fn run_location_changed_effects(caller: &dyn EntityBase) {
         let Some(living) = caller.get_living_entity() else {
             return;
         };
-        for (slot, stack) in Self::equipped_stacks(living, caller.get_player()) {
+        for (slot, stack) in Self::enchanted_stacks(living, caller.get_player()) {
             Self::run_location_changed_effects_in_slot(caller, living, &slot, &stack);
         }
     }
@@ -705,39 +641,26 @@ impl EnchantmentHelper {
         if !has_tick_effects {
             return;
         }
-        let entity = caller.get_entity();
-        for (slot, stack) in Self::equipped_stacks(living, caller.get_player()) {
-            Self::run_iteration_on_item(&stack, |enchantment, level| {
-                if enchantment.effects.tick.is_empty()
-                    || !enchantment
-                        .slots
-                        .iter()
-                        .any(|modifier_slot| attribute_modifier_slot_matches(modifier_slot, &slot))
-                {
-                    return;
-                }
-                let world = entity.world.load_full();
+        let world = caller.get_entity().world.load_full();
+        Self::run_iteration_on_equipment(
+            living,
+            caller.get_player(),
+            |enchantment, level, slot| {
                 for conditional in enchantment.effects.tick {
-                    let params = LootContextParameters {
-                        world: Some(&world),
-                        this_entity: Some(caller),
-                        position: Some(entity.pos.load()),
-                        enchantment_level: Some(level),
-                        ..Default::default()
-                    };
+                    let params = LootContextParameters::for_entity(&world, caller);
                     if Self::requirements_match(conditional.requirements, &params, level) {
                         Self::apply_location_effect(
                             &conditional.effect,
                             caller,
                             living,
-                            &slot,
+                            slot,
                             level,
                             false,
                         );
                     }
                 }
-            });
-        }
+            },
+        );
     }
 
     pub fn stop_stale_location_effects(caller: &dyn EntityBase, living: &LivingEntity) {
@@ -838,18 +761,12 @@ impl EnchantmentHelper {
         if enchantment.effects.location_changed.is_empty() {
             return;
         }
-        if !enchantment
-            .slots
-            .iter()
-            .any(|modifier_slot| attribute_modifier_slot_matches(modifier_slot, slot))
-        {
+        if !Self::works_in(enchantment, slot) {
             Self::stop_location_effects(living, slot, |key, _| key.1 == enchantment.id);
             return;
         }
 
-        let entity = caller.get_entity();
-        let world = entity.world.load_full();
-        let position = entity.pos.load();
+        let world = caller.get_entity().world.load_full();
         for (index, conditional) in enchantment.effects.location_changed.iter().enumerate() {
             let key = (slot.clone(), enchantment.id, index);
             let was_active = living
@@ -858,12 +775,8 @@ impl EnchantmentHelper {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .contains_key(&key);
             let params = LootContextParameters {
-                world: Some(&world),
-                this_entity: Some(caller),
-                position: Some(position),
-                enchantment_level: Some(level),
                 enchantment_active: Some(was_active),
-                ..Default::default()
+                ..LootContextParameters::for_entity(&world, caller)
             };
             if Self::requirements_match(conditional.requirements, &params, level) {
                 if !was_active {
@@ -978,25 +891,13 @@ impl EnchantmentHelper {
     pub fn on_post_piercing_attack(caller: &dyn EntityBase, living: &LivingEntity) {
         let slot = EquipmentSlot::MAIN_HAND;
         let stack = Self::equipped_stack(living, caller.get_player(), &slot);
-        let entity = caller.get_entity();
-        let world = entity.world.load_full();
-        let position = entity.pos.load();
+        let world = caller.get_entity().world.load_full();
+        let params = LootContextParameters::for_entity(&world, caller);
         Self::run_iteration_on_item(&stack, |enchantment, level| {
-            if !enchantment
-                .slots
-                .iter()
-                .any(|modifier_slot| attribute_modifier_slot_matches(modifier_slot, &slot))
-            {
+            if !Self::works_in(enchantment, &slot) {
                 return;
             }
             for conditional in enchantment.effects.post_piercing_attack {
-                let params = LootContextParameters {
-                    world: Some(&world),
-                    this_entity: Some(caller),
-                    position: Some(position),
-                    enchantment_level: Some(level),
-                    ..Default::default()
-                };
                 if Self::requirements_match(conditional.requirements, &params, level) {
                     Self::apply_location_effect(
                         &conditional.effect,
@@ -1035,29 +936,15 @@ impl EnchantmentHelper {
                 .z
                 .clamp(bz + CLAMP_EPSILON, bz + 1.0 - CLAMP_EPSILON),
         );
-        let clamped_block_pos = BlockPos::floored_v(compensated_pos);
+        let params = LootContextParameters {
+            position: Some(compensated_pos),
+            block_state: Some(world.get_block_state(block_pos)),
+            ..LootContextParameters::for_entity(world, projectile_entity)
+        };
 
         Self::run_iteration_on_item(weapon, |enchantment, level| {
             for conditional_effect in enchantment.effects.hit_block {
-                if *enchantment == Enchantment::CHANNELING {
-                    // Vanilla gates channeling's `hit_block` effect on trident entity type and
-                    // thunderstorm / lightning-rod / sky visibility conditions.
-                    if projectile_entity.entity_type == &EntityType::TRIDENT
-                        && world.is_thundering()
-                        && world
-                            .get_block(&clamped_block_pos)
-                            .has_tag(&tag::Block::MINECRAFT_LIGHTNING_RODS)
-                        && world.can_see_sky(&clamped_block_pos)
-                    {
-                        conditional_effect.effect.apply(
-                            world,
-                            level,
-                            owner,
-                            Some(projectile_entity),
-                            compensated_pos,
-                        );
-                    }
-                } else {
+                if Self::requirements_match(conditional_effect.requirements, &params, level) {
                     conditional_effect.effect.apply(
                         world,
                         level,

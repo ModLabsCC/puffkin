@@ -1,7 +1,7 @@
 use crate::damage::DamageType;
 use crate::data_component::DataComponent;
 use crate::data_component_impl::{
-    BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
+    self, BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
     DataComponentImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, IDSet,
     InteractAnimationImpl, MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity,
     RarityImpl, StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl,
@@ -15,6 +15,7 @@ use crate::{Block, Enchantment};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::GameMode;
+use puffkin_util::loot_table::LootCondition;
 use puffkin_util::random::RandomSource;
 use std::borrow::Cow;
 use std::cmp::{max, min};
@@ -484,26 +485,47 @@ impl ItemStack {
         repaired
     }
 
-    /// Core logic: apply Unbreaking chance with precomputed armor category and level.
-    /// Extracted for use in damage_item where these values are hoisted outside the loop.
-    /// Private to prevent incorrect usage; only call through damage_item.
-    fn should_apply_durability_damage_with(
-        is_armor: bool,
-        unbreaking_level: i32,
-        random: &RandomSource,
-    ) -> bool {
-        if unbreaking_level <= 0 {
-            return true;
+    /// Vanilla `EnchantmentHelper.processDurabilityChange`.
+    fn process_durability_change(&self, amount: i32, random: &RandomSource) -> i32 {
+        let Some(enchantments) = self.get_data_component::<EnchantmentsImpl>() else {
+            return amount;
+        };
+        let mut change = amount as f32;
+        for (enchantment, level) in enchantments.enchantment.iter() {
+            for effect in enchantment.effects.item_damage {
+                if effect
+                    .requirements
+                    .is_none_or(|condition| self.meets(condition, *level, random))
+                {
+                    change = effect.effect.process(*level, change, random);
+                }
+            }
         }
+        change as i32
+    }
 
-        let mut damage = 1.0f32;
-        Enchantment::UNBREAKING.modify_durability_damage(
-            unbreaking_level,
-            is_armor,
-            &mut damage,
-            random,
-        );
-        damage > 0.0
+    /// Checks a condition of an enchantment effect that is about the item.
+    // TODO: weather, time and predicate references are allowed too, but need the world.
+    fn meets(&self, condition: LootCondition, level: i32, random: &RandomSource) -> bool {
+        match condition {
+            LootCondition::None => true,
+            LootCondition::MatchTool(predicate) => {
+                data_component_impl::item_predicate::matches_json(predicate, self)
+            }
+            LootCondition::RandomChance { chance } => random.next_f32() < chance,
+            LootCondition::RandomChanceWithEnchantmentLevel {
+                base,
+                per_level_above_first,
+            } => random.next_f32() < base + per_level_above_first * (level - 1) as f32,
+            LootCondition::AllOf(terms) => {
+                terms.iter().all(|term| self.meets(*term, level, random))
+            }
+            LootCondition::AnyOf(terms) => {
+                terms.iter().any(|term| self.meets(*term, level, random))
+            }
+            LootCondition::Inverted(term) => !self.meets(*term, level, random),
+            _ => false,
+        }
     }
 
     fn compute_durability_damage_applied(
@@ -520,18 +542,7 @@ impl ItemStack {
             return None;
         }
 
-        // Hoist armor check and enchantment level outside loop to avoid repeated lookups.
-        let is_armor = self.is_armor();
-        let unbreaking_level = self.get_enchantment_level(&Enchantment::UNBREAKING);
-        let mut applied = 0;
-        // TODO: Short-circuit once applied >= (max_damage - current_damage) to avoid
-        // iterating the full amount for high-damage hits on high-durability items.
-        for _ in 0..amount {
-            if Self::should_apply_durability_damage_with(is_armor, unbreaking_level, random) {
-                applied += 1;
-            }
-        }
-
+        let applied = self.process_durability_change(amount, random);
         (applied > 0).then_some((applied, max_damage))
     }
 

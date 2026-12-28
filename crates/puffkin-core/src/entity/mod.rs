@@ -1692,10 +1692,6 @@ pub trait EntityBase: Send + Sync + std::any::Any {
         }
     }
 
-    fn get_experience_reward(&self, _killer: Option<&dyn EntityBase>) -> u32 {
-        0
-    }
-
     fn should_drop_loot(&self) -> bool {
         self.get_living_entity()
             .is_none_or(LivingEntity::should_drop_loot)

@@ -8,6 +8,7 @@ use puffkin_core::entity::player::Player;
 use puffkin_core::entity::projectile::arrow::ArrowEntity;
 use puffkin_core::item::projectile_weapon::ProjectileWeaponItem;
 use puffkin_core::item::{ItemBehaviour, ItemMetadata};
+use puffkin_data::data_component_impl::IntangibleProjectileImpl;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::{Sound, SoundCategory};
@@ -97,34 +98,25 @@ impl BowItem {
                 stack.copy_with_count(1)
             },
         );
-        let infinite_projectile = projectile.item.id == Item::ARROW.id;
 
         // Calculate power and fire
         let power = bow::get_power_for_time(use_ticks);
         let is_creative = gamemode == GameMode::Creative;
 
-        // Check for Infinity enchantment
-        let has_infinity = weapon
-            .get_data_component::<puffkin_data::data_component_impl::EnchantmentsImpl>()
-            .is_some_and(|enchantments| {
-                enchantments
-                    .enchantment
-                    .iter()
-                    .any(|(e, _)| **e == puffkin_data::Enchantment::INFINITY)
-            });
-
-        let fired_projectiles = ProjectileWeaponItem::draw(weapon, &projectile, is_creative);
-        if fired_projectiles.is_empty() {
+        let fired_projectiles =
+            ProjectileWeaponItem::draw(player, weapon, &projectile, is_creative);
+        let Some(first) = fired_projectiles.first() else {
             return;
-        }
+        };
+        let used_ammo = first
+            .get_data_component::<IntangibleProjectileImpl>()
+            .is_none();
 
         let is_crit = (power - 1.0).abs() < f32::EPSILON;
         Self::shoot(player, weapon, &fired_projectiles, power, 1.0, is_crit);
 
-        // Consume arrow (if not creative and no Infinity)
         if let Some(slot) = arrow_slot
-            && !is_creative
-            && !(has_infinity && infinite_projectile)
+            && used_ammo
         {
             player.consume_arrow(slot);
         }

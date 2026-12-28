@@ -33,6 +33,7 @@ use uuid::Uuid;
 use super::experience_orb::ExperienceOrbEntity;
 use super::resting::RestingPlace;
 use super::{Entity, EntityBase, GearDamage, NBTStorageInit};
+use crate::enchantment::EnchantmentHelper;
 use crate::entity::NBTStorage;
 use crate::entity::attributes::Modifier;
 use crate::entity::attributes::ModifierOperation;
@@ -66,7 +67,7 @@ use puffkin_data::entity::{EntityPose, EntityStatus, EntityType};
 use puffkin_data::game_rules::{GameRule, GameRuleValue};
 use puffkin_data::item_stack::{DamageResult, ItemStack};
 use puffkin_data::sound::SoundCategory;
-use puffkin_data::{Block, BlockState, Enchantment};
+use puffkin_data::{Block, BlockState};
 use puffkin_data::{damage::DamageType, sound::Sound};
 use puffkin_inventory::entity_equipment::EntityEquipment;
 use puffkin_nbt::compound::NbtCompound;
@@ -3312,27 +3313,12 @@ impl LivingEntity {
             } else {
                 world.send_entity_status(&self.entity, EntityStatus::Death, ActorEventID::Death);
             }
-            let looting_level;
-            let tool = if let Some(cause_ent) = cause {
-                if let Some(player) = cause_ent
-                    .cast_any()
-                    .downcast_ref::<crate::entity::player::Player>()
-                {
-                    let hand_stack = player
-                        .inventory()
-                        .get_stack_in_hand(puffkin_util::Hand::Right);
-                    looting_level = hand_stack
-                        .get_enchantment_level(&Enchantment::LOOTING)
-                        .max(0) as u32;
-                    (!hand_stack.is_empty()).then(|| hand_stack.clone())
-                } else {
-                    looting_level = 0;
-                    None
-                }
-            } else {
-                looting_level = 0;
-                None
-            };
+            let tool = cause.and_then(EntityBase::get_player).and_then(|player| {
+                let stack = player
+                    .inventory()
+                    .get_stack_in_hand(puffkin_util::Hand::Right);
+                (!stack.is_empty()).then_some(stack)
+            });
 
             let is_raining = world.is_raining();
             let is_thundering = world.is_thundering();
@@ -3382,7 +3368,7 @@ impl LivingEntity {
             }
             if should_drop_loot && dyn_self.get_player().is_none() {
                 let held_back = watched.as_mut().map(|(_, event)| &mut event.drops);
-                self.drop_equipment(looting_level, has_player_kill, held_back);
+                self.drop_equipment(&params, has_player_kill, held_back);
             }
 
             // Award experience
@@ -3391,7 +3377,16 @@ impl LivingEntity {
                 && world.level_info.load().game_rules.mob_drops
                 && dyn_self.should_drop_experience()
             {
-                let amount = dyn_self.get_experience_reward(killer);
+                let mut amount = dyn_self.get_base_experience_reward();
+                if let Some(killer) = killer {
+                    let params = LootContextParameters::for_entity(&world, dyn_self.as_ref());
+                    amount = EnchantmentHelper::modify_value_by_equipment(
+                        killer,
+                        amount as f32,
+                        &params,
+                        |effects| effects.mob_experience,
+                    ) as u32;
+                }
                 if let Some((_, event)) = &mut watched {
                     event.dropped_exp = amount as i32;
                 } else if amount > 0 {
@@ -3456,7 +3451,7 @@ impl LivingEntity {
     /// Vanilla `Mob.dropCustomDeathLoot`. `held_back` collects the stacks instead of dropping them.
     fn drop_equipment(
         &self,
-        looting_level: u32,
+        params: &LootContextParameters<'_>,
         killed_by_player: bool,
         mut held_back: Option<&mut Vec<ItemStack>>,
     ) {
@@ -3474,9 +3469,9 @@ impl LivingEntity {
             }
             // A chance above 1.0 marks a guaranteed, undamaged drop.
             let preserved = chance > 1.0;
-            // Vanilla approximation: EnchantmentHelper.processEquipmentDropChance
-            // adds lootingLevel * 0.01 to the per-slot equipment drop chance.
-            chance += looting_level as f32 * 0.01;
+            if let Some(attacker) = params.killer_entity {
+                chance = EnchantmentHelper::equipment_drop_chance(attacker, params, chance);
+            }
             let mut item = {
                 let mut equipment = self
                     .entity_equipment
@@ -4684,6 +4679,7 @@ impl LivingEntity {
         damage: f32,
         damage_type: &DamageType,
         source: Option<&dyn EntityBase>,
+        cause: Option<&dyn EntityBase>,
     ) -> f32 {
         if damage_type.has_tag(&tag::DamageType::MINECRAFT_BYPASSES_ARMOR) {
             return damage;
@@ -4699,7 +4695,9 @@ impl LivingEntity {
 
         let weapon = source_weapon_item(source);
 
-        CombatRules::get_damage_after_absorb(damage, armor, toughness, weapon.as_ref())
+        let world = self.entity.world.load();
+        let params = LootContextParameters::for_damage(&world, caller, *damage_type, source, cause);
+        CombatRules::get_damage_after_absorb(damage, armor, toughness, weapon.as_ref(), &params)
     }
 
     /// Calculates damage after magic/resistance/enchantment reduction, mirroring vanilla `LivingEntity.getDamageAfterMagicAbsorb`.
@@ -4708,6 +4706,7 @@ impl LivingEntity {
         mut damage: f32,
         damage_type: &DamageType,
         caller: &dyn EntityBase,
+        source: Option<&dyn EntityBase>,
         cause: Option<&dyn EntityBase>,
     ) -> f32 {
         if damage_type.has_tag(&tag::DamageType::MINECRAFT_BYPASSES_EFFECTS) {
@@ -4750,32 +4749,14 @@ impl LivingEntity {
             return damage;
         }
 
-        let mut epf = 0.0f32;
-        {
-            let equipment_lock = self
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            for slot in [
-                EquipmentSlot::HEAD,
-                EquipmentSlot::CHEST,
-                EquipmentSlot::LEGS,
-                EquipmentSlot::FEET,
-                EquipmentSlot::BODY,
-            ] {
-                if let Some(stack) = equipment_lock.equipment.get(&slot)
-                    && !stack.is_empty()
-                    && let Some(enchantments) = stack.get_data_component::<EnchantmentsImpl>()
-                {
-                    for (enchantment, level) in enchantments.enchantment.iter() {
-                        enchantment.modify_damage_protection_against(*level, damage_type, &mut epf);
-                    }
-                }
-            }
-        }
-
-        if epf > 0.0 {
-            damage = CombatRules::get_damage_after_magic_absorb(damage, epf);
+        let world = self.entity.world.load();
+        let params = LootContextParameters::for_damage(&world, caller, *damage_type, source, cause);
+        let protection =
+            EnchantmentHelper::modify_value_by_equipment(caller, 0.0, &params, |effects| {
+                effects.damage_protection
+            });
+        if protection > 0.0 {
+            damage = CombatRules::get_damage_after_magic_absorb(damage, protection);
         }
 
         damage
@@ -4886,6 +4867,11 @@ impl LivingEntity {
             || self.health.load() <= 0.0
             || self.dead.load(Relaxed)
         {
+            return false;
+        }
+        let world = self.entity.world.load();
+        let params = LootContextParameters::for_damage(&world, caller, damage_type, source, cause);
+        if EnchantmentHelper::is_immune_to_damage(caller, &params) {
             return false;
         }
         let Some(mut amount) =
@@ -5121,11 +5107,12 @@ impl LivingEntity {
     ) {
         let world = self.entity.world.load();
         let damage_after_armor =
-            self.get_damage_after_armor_absorb(caller, damage, &damage_type, source);
+            self.get_damage_after_armor_absorb(caller, damage, &damage_type, source, cause);
         let effective_amount = self.get_damage_after_magic_absorb(
             damage_after_armor,
             &damage_type,
             caller,
+            source,
             cause.or(source),
         );
         let damage_amount = effective_amount.max(0.0);
@@ -7609,14 +7596,17 @@ mod player_wall_tests {
 #[cfg(test)]
 mod equipment_enchantment_tests {
     use puffkin_data::{
-        Enchantment, attributes::Attributes, data_component_impl::EquipmentSlot,
-        dimension::Dimension, item::Item, item_stack::ItemStack,
+        Enchantment, attributes::Attributes, damage::DamageType,
+        data_component_impl::EquipmentSlot, dimension::Dimension, entity::EntityType, item::Item,
+        item_stack::ItemStack,
     };
 
     use crate::enchantment::EnchantmentHelper;
     use crate::entity::EntityBase;
     use crate::test_support::{java_sound_recipient, server};
+    use crate::world::loot::LootContextParameters;
     use puffkin_inventory::Inventory;
+    use puffkin_util::math::vector3::Vector3;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -7696,11 +7686,84 @@ mod equipment_enchantment_tests {
         Ok(())
     }
 
-    #[test]
-    fn punch_does_not_add_melee_knockback() {
-        let mut bow = ItemStack::new(1, &Item::BOW);
-        bow.enchant(&Enchantment::PUNCH, 2);
-        assert_eq!(EnchantmentHelper::modify_melee_knockback(&bow, 0.0), 0.0);
-        assert!(EnchantmentHelper::modify_knockback(&bow, 0.0) > 0.0);
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn enchantment_values_follow_their_requirements() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let server = server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let spawn = |kind| {
+            let position = Vector3::new(0.0, 100.0, 0.0);
+            crate::entity::r#type::from_type(kind, position, &world, uuid::Uuid::new_v4())
+        };
+        let zombie = spawn(&EntityType::ZOMBIE);
+        let guardian = spawn(&EntityType::GUARDIAN);
+        let arrow = spawn(&EntityType::ARROW);
+        let enchanted = |item, enchantment, level| {
+            let mut stack = ItemStack::new(1, item);
+            stack.enchant(enchantment, level);
+            stack
+        };
+        let damage = |enchantment, victim: &dyn EntityBase, source: &dyn EntityBase| {
+            let params = LootContextParameters::for_damage(
+                &world,
+                victim,
+                DamageType::MOB_ATTACK,
+                Some(source),
+                Some(zombie.as_ref()),
+            );
+            let stack = enchanted(&Item::BOW, enchantment, 2);
+            let damage = EnchantmentHelper::modify_value(&stack, 1.0, &params, |e| e.damage);
+            let knockback = EnchantmentHelper::modify_value(&stack, 0.0, &params, |e| e.knockback);
+            (damage, knockback)
+        };
+        let (zombie, guardian, arrow) = (zombie.as_ref(), guardian.as_ref(), arrow.as_ref());
+        for (enchantment, victim, source, expected) in [
+            (&Enchantment::SHARPNESS, guardian, zombie, (2.5, 0.0)),
+            (&Enchantment::SMITE, zombie, zombie, (6.0, 0.0)),
+            (&Enchantment::SMITE, guardian, zombie, (1.0, 0.0)),
+            (&Enchantment::IMPALING, guardian, zombie, (6.0, 0.0)),
+            (&Enchantment::IMPALING, zombie, zombie, (1.0, 0.0)),
+            (&Enchantment::POWER, zombie, arrow, (2.5, 0.0)),
+            (&Enchantment::POWER, zombie, guardian, (1.0, 0.0)),
+            (&Enchantment::PUNCH, zombie, arrow, (1.0, 2.0)),
+            (&Enchantment::PUNCH, zombie, guardian, (1.0, 0.0)),
+            (&Enchantment::KNOCKBACK, zombie, guardian, (1.0, 2.0)),
+        ] {
+            let name = enchantment.name;
+            assert_eq!(damage(enchantment, victim, source), expected, "{name}");
+        }
+
+        let (player, _peer) = java_sound_recipient(&server, &world, "ArmorTest")?;
+        let wear = |enchantment, level| {
+            let boots = enchanted(&Item::DIAMOND_BOOTS, enchantment, level);
+            let inventory = player.inventory();
+            let index = inventory.equipment_slot_index(&EquipmentSlot::FEET);
+            inventory.set_stack(index.ok_or("no slot for boots")?, boots);
+            Ok::<_, &str>(())
+        };
+        let protection = |damage_type| {
+            let params =
+                LootContextParameters::for_damage(&world, player.as_ref(), damage_type, None, None);
+            EnchantmentHelper::modify_value_by_equipment(player.as_ref(), 0.0, &params, |e| {
+                e.damage_protection
+            })
+        };
+        wear(&Enchantment::PROTECTION, 4)?;
+        assert_eq!(protection(DamageType::GENERIC), 4.0);
+        assert_eq!(protection(DamageType::OUT_OF_WORLD), 0.0);
+        wear(&Enchantment::FIRE_PROTECTION, 4)?;
+        assert_eq!(protection(DamageType::IN_FIRE), 8.0);
+        assert_eq!(protection(DamageType::GENERIC), 0.0);
+
+        wear(&Enchantment::FROST_WALKER, 1)?;
+        let immune = |damage_type| {
+            let params =
+                LootContextParameters::for_damage(&world, player.as_ref(), damage_type, None, None);
+            EnchantmentHelper::is_immune_to_damage(player.as_ref(), &params)
+        };
+        assert!(immune(DamageType::HOT_FLOOR));
+        assert!(immune(DamageType::CAMPFIRE));
+        assert!(!immune(DamageType::LAVA));
+        Ok(())
     }
 }

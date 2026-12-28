@@ -5,6 +5,7 @@ use puffkin_data::BlockStateId;
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomGenerator;
 
+use crate::enchantment::EnchantmentHelper;
 use crate::entity::block_effects::InsideBlockEffects;
 use crate::entity::experience_orb::ExperienceOrbEntity;
 use crate::entity::player::Player;
@@ -738,18 +739,16 @@ pub fn drop_rolled_loot(
         return;
     }
 
-    let has_silk_touch = params.tool.as_ref().is_some_and(|tool| {
-        puffkin_data::Enchantment::from_name("silk_touch")
-            .is_some_and(|e| tool.get_enchantment_level(e) > 0)
-    });
-
     if experience && let Some(experience) = &block.experience {
-        // Vanilla `tryDropExperience` rolls the amount before silk touch sets it to zero.
         let mut random = RandomGenerator::Shared(world.random().clone());
-        let amount = experience.experience.get(&mut random);
-        if !has_silk_touch {
-            pop_experience(world, pos, amount);
+        let mut amount = experience.experience.get(&mut random);
+        if let Some(tool) = &params.tool {
+            let params = LootContextParameters::for_item(world, tool);
+            amount = EnchantmentHelper::modify_value(tool, amount as f32, &params, |effects| {
+                effects.block_experience
+            }) as i32;
         }
+        pop_experience(world, pos, amount);
     }
 }
 

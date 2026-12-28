@@ -854,13 +854,20 @@ fn parse_conditional_entity_effects(
     val: Option<&serde_json::Value>,
     generator: &mut LootConditionGenerator,
 ) -> TokenStream {
+    parse_conditional_effects(val, generator, parse_entity_effect)
+}
+
+fn parse_conditional_effects(
+    val: Option<&serde_json::Value>,
+    generator: &mut LootConditionGenerator,
+    parse_effect: impl Fn(&serde_json::Value) -> TokenStream,
+) -> TokenStream {
     let effects: Vec<TokenStream> = val
         .and_then(|v| v.as_array())
         .map(|arr| {
             arr.iter()
                 .map(|item| {
-                    let eff = item.get("effect").unwrap_or(item);
-                    let eff_tokens = parse_entity_effect(eff);
+                    let eff_tokens = parse_effect(item.get("effect").unwrap_or(item));
                     let requirements = parse_requirements(item, generator);
                     quote! { ConditionalEffect { effect: #eff_tokens, requirements: #requirements } }
                 })
@@ -928,20 +935,11 @@ fn parse_targeted_conditional_entity_effects(
     quote! { &[#(#effects),*] }
 }
 
-fn parse_conditional_value_effects(val: Option<&serde_json::Value>) -> TokenStream {
-    let effects: Vec<TokenStream> = val
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .map(|item| {
-                    let eff = item.get("effect").unwrap_or(item);
-                    let eff_tokens = parse_value_effect(eff);
-                    quote! { ConditionalEffect { effect: #eff_tokens, requirements: None } }
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    quote! { &[#(#effects),*] }
+fn parse_conditional_value_effects(
+    val: Option<&serde_json::Value>,
+    generator: &mut LootConditionGenerator,
+) -> TokenStream {
+    parse_conditional_effects(val, generator, parse_value_effect)
 }
 
 fn parse_targeted_conditional_value_effects(
@@ -1224,43 +1222,82 @@ pub fn build() -> TokenStream {
             effects_map.get("minecraft:post_piercing_attack"),
             &mut requirements_generator,
         );
-        let projectile_count =
-            parse_conditional_value_effects(effects_map.get("minecraft:projectile_count"));
-        let projectile_spread =
-            parse_conditional_value_effects(effects_map.get("minecraft:projectile_spread"));
-        let projectile_piercing =
-            parse_conditional_value_effects(effects_map.get("minecraft:projectile_piercing"));
-        let ammo_use = parse_conditional_value_effects(effects_map.get("minecraft:ammo_use"));
-        let damage = parse_conditional_value_effects(effects_map.get("minecraft:damage"));
-        let knockback = parse_conditional_value_effects(effects_map.get("minecraft:knockback"));
-        let armor_effectiveness =
-            parse_conditional_value_effects(effects_map.get("minecraft:armor_effectiveness"));
-        let damage_protection =
-            parse_conditional_value_effects(effects_map.get("minecraft:damage_protection"));
+        let projectile_count = parse_conditional_value_effects(
+            effects_map.get("minecraft:projectile_count"),
+            &mut requirements_generator,
+        );
+        let projectile_spread = parse_conditional_value_effects(
+            effects_map.get("minecraft:projectile_spread"),
+            &mut requirements_generator,
+        );
+        let projectile_piercing = parse_conditional_value_effects(
+            effects_map.get("minecraft:projectile_piercing"),
+            &mut requirements_generator,
+        );
+        let ammo_use = parse_conditional_value_effects(
+            effects_map.get("minecraft:ammo_use"),
+            &mut requirements_generator,
+        );
+        let damage = parse_conditional_value_effects(
+            effects_map.get("minecraft:damage"),
+            &mut requirements_generator,
+        );
+        let knockback = parse_conditional_value_effects(
+            effects_map.get("minecraft:knockback"),
+            &mut requirements_generator,
+        );
+        let armor_effectiveness = parse_conditional_value_effects(
+            effects_map.get("minecraft:armor_effectiveness"),
+            &mut requirements_generator,
+        );
+        let damage_protection = parse_conditional_value_effects(
+            effects_map.get("minecraft:damage_protection"),
+            &mut requirements_generator,
+        );
+        let damage_immunity = parse_conditional_effects(
+            effects_map.get("minecraft:damage_immunity"),
+            &mut requirements_generator,
+            |_| quote! { () },
+        );
         let hit_block = parse_conditional_entity_effects(
             effects_map.get("minecraft:hit_block"),
             &mut requirements_generator,
         );
-        let item_damage = parse_conditional_value_effects(effects_map.get("minecraft:item_damage"));
+        let item_damage = parse_conditional_value_effects(
+            effects_map.get("minecraft:item_damage"),
+            &mut requirements_generator,
+        );
         let equipment_drops = parse_targeted_conditional_value_effects(
             effects_map.get("minecraft:equipment_drops"),
             &mut requirements_generator,
         );
-        let fishing_time_reduction =
-            parse_conditional_value_effects(effects_map.get("minecraft:fishing_time_reduction"));
-        let fishing_luck_bonus =
-            parse_conditional_value_effects(effects_map.get("minecraft:fishing_luck_bonus"));
-        let block_experience =
-            parse_conditional_value_effects(effects_map.get("minecraft:block_experience"));
-        let mob_experience =
-            parse_conditional_value_effects(effects_map.get("minecraft:mob_experience"));
-        let repair_with_xp =
-            parse_conditional_value_effects(effects_map.get("minecraft:repair_with_xp"));
+        let fishing_time_reduction = parse_conditional_value_effects(
+            effects_map.get("minecraft:fishing_time_reduction"),
+            &mut requirements_generator,
+        );
+        let fishing_luck_bonus = parse_conditional_value_effects(
+            effects_map.get("minecraft:fishing_luck_bonus"),
+            &mut requirements_generator,
+        );
+        let block_experience = parse_conditional_value_effects(
+            effects_map.get("minecraft:block_experience"),
+            &mut requirements_generator,
+        );
+        let mob_experience = parse_conditional_value_effects(
+            effects_map.get("minecraft:mob_experience"),
+            &mut requirements_generator,
+        );
+        let repair_with_xp = parse_conditional_value_effects(
+            effects_map.get("minecraft:repair_with_xp"),
+            &mut requirements_generator,
+        );
         let smash_damage_per_fallen_block = parse_conditional_value_effects(
             effects_map.get("minecraft:smash_damage_per_fallen_block"),
+            &mut requirements_generator,
         );
         let trident_return_acceleration = parse_conditional_value_effects(
             effects_map.get("minecraft:trident_return_acceleration"),
+            &mut requirements_generator,
         );
         let trident_spin_attack_strength =
             parse_optional_value_effect(effects_map.get("minecraft:trident_spin_attack_strength"));
@@ -1291,6 +1328,7 @@ pub fn build() -> TokenStream {
                 knockback: #knockback,
                 armor_effectiveness: #armor_effectiveness,
                 damage_protection: #damage_protection,
+                damage_immunity: #damage_immunity,
                 hit_block: #hit_block,
                 item_damage: #item_damage,
                 equipment_drops: #equipment_drops,
@@ -1395,8 +1433,6 @@ pub fn build() -> TokenStream {
         use crate::item::Item;
         use crate::tag::Enchantment as EnchantmentTag;
         use crate::tag::Item as ItemTag;
-        use crate::tag::DamageType as DamageTypeTag;
-        use crate::tag::EntityType as EntityTypeTag;
         use crate::tag::{RegistryKey, Tag, Taggable};
         use crate::attributes::Attributes;
         use crate::data_component_impl::EnchantmentsImpl;
@@ -1738,13 +1774,27 @@ pub fn build() -> TokenStream {
 
         impl EnchantmentValueEffect {
             #[must_use]
-            pub fn process(&self, level: i32, current_value: f32) -> f32 {
+            pub fn process(&self, level: i32, value: f32, random: &RandomSource) -> f32 {
                 match self {
-                    Self::Add(val) => current_value + val.calculate(level),
-                    Self::Multiply(val) => current_value * val.calculate(level),
+                    Self::Add(val) => value + val.calculate(level),
+                    Self::Multiply(val) => value * val.calculate(level),
                     Self::Set(val) => val.calculate(level),
-                    // Random, see `modify_durability_damage`.
-                    Self::RemoveBinomial(_) | Self::Other => current_value,
+                    Self::RemoveBinomial(chance) => {
+                        let chance = chance.calculate(level);
+                        let removed = value * chance;
+                        let kept = value * (1.0 - chance);
+                        let removed = if value > 128.0 && removed >= 20.0 && kept >= 20.0 {
+                            let deviation = f64::from(removed * (1.0 - chance)).sqrt();
+                            let removed = f64::from(removed).floor() + random.next_gaussian() * deviation;
+                            (removed.round() as i32).clamp(0, value as i32)
+                        } else {
+                            (0..value.ceil() as i32)
+                                .filter(|_| random.next_f32() < chance)
+                                .count() as i32
+                        };
+                        value - removed as f32
+                    }
+                    Self::Other => value,
                 }
             }
         }
@@ -1762,6 +1812,7 @@ pub fn build() -> TokenStream {
             pub knockback: &'static [ConditionalEffect<EnchantmentValueEffect>],
             pub armor_effectiveness: &'static [ConditionalEffect<EnchantmentValueEffect>],
             pub damage_protection: &'static [ConditionalEffect<EnchantmentValueEffect>],
+            pub damage_immunity: &'static [ConditionalEffect<()>],
             pub hit_block: &'static [ConditionalEffect<EnchantmentEntityEffect>],
             pub item_damage: &'static [ConditionalEffect<EnchantmentValueEffect>],
             pub equipment_drops: &'static [TargetedConditionalEffect<EnchantmentValueEffect>],
@@ -1936,202 +1987,10 @@ pub fn build() -> TokenStream {
                 ret
             }
 
-            pub fn modify_damage_protection(&self, level: i32, protection: &mut f32) {
-                for effect in self.effects.damage_protection {
-                    *protection = effect.effect.process(level, *protection);
-                }
-            }
-
-            pub fn modify_damage(&self, level: i32, amount: &mut f64) {
-                for effect in self.effects.damage {
-                    *amount = f64::from(effect.effect.process(level, *amount as f32));
-                }
-            }
-
-            pub fn modify_fall_based_damage(&self, level: i32, amount: &mut f64) {
-                for effect in self.effects.smash_damage_per_fallen_block {
-                    *amount = f64::from(effect.effect.process(level, *amount as f32));
-                }
-            }
-
-            pub fn modify_knockback(&self, level: i32, amount: &mut f32) {
-                for effect in self.effects.knockback {
-                    *amount = effect.effect.process(level, *amount);
-                }
-            }
-
-            pub fn modify_armor_effectiveness(&self, level: i32, amount: &mut f32) {
-                for effect in self.effects.armor_effectiveness {
-                    *amount = effect.effect.process(level, *amount);
-                }
-            }
-
-            pub fn modify_durability_change(&self, level: i32, change: &mut f32) {
-                for effect in self.effects.item_damage {
-                    *change = effect.effect.process(level, *change);
-                }
-            }
-
-            pub fn modify_ammo_count(&self, level: i32, change: &mut f32) {
-                for effect in self.effects.ammo_use {
-                    *change = effect.effect.process(level, *change);
-                }
-            }
-
-            pub fn modify_piercing_count(&self, level: i32, count: &mut f32) {
-                for effect in self.effects.projectile_piercing {
-                    *count = effect.effect.process(level, *count);
-                }
-            }
-
-            pub fn modify_block_experience(&self, level: i32, count: &mut f32) {
-                for effect in self.effects.block_experience {
-                    *count = effect.effect.process(level, *count);
-                }
-            }
-
-            pub fn modify_mob_experience(&self, level: i32, experience: &mut f32) {
-                for effect in self.effects.mob_experience {
-                    *experience = effect.effect.process(level, *experience);
-                }
-            }
-
-            pub fn modify_durability_to_repair_from_xp(&self, level: i32, change: &mut f32) {
-                for effect in self.effects.repair_with_xp {
-                    *change = effect.effect.process(level, *change);
-                }
-            }
-
-            pub fn modify_trident_return_to_owner_acceleration(&self, level: i32, count: &mut f32) {
-                for effect in self.effects.trident_return_acceleration {
-                    *count = effect.effect.process(level, *count);
-                }
-            }
-
-            pub fn modify_trident_spin_attack_strength(&self, level: i32, strength: &mut f32) {
-                if let Some(effect) = &self.effects.trident_spin_attack_strength {
-                    *strength = effect.process(level, *strength);
-                }
-            }
-
-            pub fn modify_fishing_time_reduction(&self, level: i32, time_reduction: &mut f32) {
-                for effect in self.effects.fishing_time_reduction {
-                    *time_reduction = effect.effect.process(level, *time_reduction);
-                }
-            }
-
-            pub fn modify_fishing_luck_bonus(&self, level: i32, luck: &mut f32) {
-                for effect in self.effects.fishing_luck_bonus {
-                    *luck = effect.effect.process(level, *luck);
-                }
-            }
-
-            pub fn modify_projectile_count(&self, level: i32, count: &mut f32) {
-                for effect in self.effects.projectile_count {
-                    *count = effect.effect.process(level, *count);
-                }
-            }
-
-            pub fn modify_projectile_spread(&self, level: i32, angle: &mut f32) {
-                for effect in self.effects.projectile_spread {
-                    *angle = effect.effect.process(level, *angle);
-                }
-            }
-
-            pub fn modify_crossbow_charge_time(&self, level: i32, time: &mut f32) {
-                if let Some(effect) = &self.effects.crossbow_charge_time {
-                    *time = effect.process(level, *time);
-                }
-            }
-
-            pub fn get_projectile_spawned_effects(&self) -> &'static [ConditionalEffect<EnchantmentEntityEffect>] {
-                self.effects.projectile_spawned
-            }
-
-            pub fn get_location_changed_effects(&self) -> &'static [ConditionalEffect<EnchantmentEntityEffect>] {
-                self.effects.location_changed
-            }
-
             pub fn get_post_attack_effects(
                 &self,
             ) -> &'static [TargetedConditionalEffect<EnchantmentEntityEffect>] {
                 self.effects.post_attack
-            }
-
-            pub fn modify_damage_against(
-                &self,
-                level: i32,
-                damage: &mut f64,
-                victim_type: Option<&crate::entity::EntityType>,
-            ) {
-                let is_applicable = if self == &Self::SHARPNESS {
-                    true
-                } else if self == &Self::SMITE {
-                    victim_type.is_some_and(|t| t.has_tag(&EntityTypeTag::MINECRAFT_SENSITIVE_TO_SMITE))
-                } else if self == &Self::BANE_OF_ARTHROPODS {
-                    victim_type.is_some_and(|t| t.has_tag(&EntityTypeTag::MINECRAFT_SENSITIVE_TO_BANE_OF_ARTHROPODS))
-                } else if self == &Self::IMPALING {
-                    victim_type.is_some_and(|t| t.has_tag(&EntityTypeTag::MINECRAFT_SENSITIVE_TO_IMPALING))
-                } else {
-                    false
-                };
-
-                if is_applicable {
-                    self.modify_damage(level, damage);
-                }
-            }
-
-            pub fn modify_damage_protection_against(
-                &self,
-                level: i32,
-                damage_type: &crate::damage::DamageType,
-                protection: &mut f32,
-            ) {
-                let is_applicable = if self == &Self::PROTECTION {
-                    !damage_type.has_tag(&DamageTypeTag::MINECRAFT_BYPASSES_INVULNERABILITY)
-                        && damage_type != &crate::damage::DamageType::STARVE
-                        && damage_type != &crate::damage::DamageType::GENERIC_KILL
-                        && damage_type != &crate::damage::DamageType::OUT_OF_WORLD
-                } else if self == &Self::FIRE_PROTECTION {
-                    damage_type.has_tag(&DamageTypeTag::MINECRAFT_IS_FIRE)
-                } else if self == &Self::BLAST_PROTECTION {
-                    damage_type.has_tag(&DamageTypeTag::MINECRAFT_IS_EXPLOSION)
-                } else if self == &Self::PROJECTILE_PROTECTION {
-                    damage_type.has_tag(&DamageTypeTag::MINECRAFT_IS_PROJECTILE)
-                } else if self == &Self::FEATHER_FALLING {
-                    damage_type.has_tag(&DamageTypeTag::MINECRAFT_IS_FALL)
-                } else {
-                    false
-                };
-
-                if is_applicable {
-                    self.modify_damage_protection(level, protection);
-                }
-            }
-
-            /// Rolls for one point of damage, vanilla `RemoveBinomial.process`.
-            pub fn modify_durability_damage(
-                &self,
-                level: i32,
-                is_armor: bool,
-                damage: &mut f32,
-                random: &RandomSource,
-            ) {
-                if self == &Self::UNBREAKING {
-                    let effect = if is_armor {
-                        self.effects.item_damage.first()
-                    } else {
-                        self.effects.item_damage.get(1).or_else(|| self.effects.item_damage.first())
-                    };
-                    if let Some(effect) = effect
-                        && let EnchantmentValueEffect::RemoveBinomial(chance) = &effect.effect
-                        && random.next_f32() < chance.calculate(level)
-                    {
-                        *damage = 0.0;
-                    }
-                } else {
-                    self.modify_durability_change(level, damage);
-                }
             }
         }
 
@@ -2140,54 +1999,10 @@ pub fn build() -> TokenStream {
             use super::*;
 
             #[test]
-            fn sharpness_damage() {
-                let mut dmg = 0.0;
-                Enchantment::SHARPNESS.modify_damage_against(1, &mut dmg, None);
-                assert_eq!(dmg, 1.0);
-                let mut dmg5 = 0.0;
-                Enchantment::SHARPNESS.modify_damage_against(5, &mut dmg5, None);
-                assert_eq!(dmg5, 3.0);
-            }
-
-            #[test]
-            fn smite_damage() {
-                let mut dmg = 0.0;
-                Enchantment::SMITE.modify_damage_against(1, &mut dmg, Some(&crate::entity::EntityType::ZOMBIE));
-                assert_eq!(dmg, 2.5);
-                let mut dmg_pig = 0.0;
-                Enchantment::SMITE.modify_damage_against(1, &mut dmg_pig, Some(&crate::entity::EntityType::PIG));
-                assert_eq!(dmg_pig, 0.0);
-            }
-
-            #[test]
-            fn protection_absorb() {
-                let mut prot = 0.0;
-                Enchantment::PROTECTION.modify_damage_protection_against(4, &crate::damage::DamageType::GENERIC, &mut prot);
-                assert_eq!(prot, 4.0);
-                let mut fire_prot = 0.0;
-                Enchantment::FIRE_PROTECTION.modify_damage_protection_against(4, &crate::damage::DamageType::IN_FIRE, &mut fire_prot);
-                assert_eq!(fire_prot, 8.0);
-            }
-
-            #[test]
             fn primary_items() {
                 assert!(Enchantment::SHARPNESS.primary_items.is_some());
                 assert!(Enchantment::SHARPNESS.is_primary_item(&crate::item::Item::DIAMOND_SWORD));
                 assert!(!Enchantment::SHARPNESS.is_primary_item(&crate::item::Item::BOOK));
-            }
-
-            #[test]
-            fn knockback() {
-                let mut kb = 0.0;
-                Enchantment::KNOCKBACK.modify_knockback(2, &mut kb);
-                assert_eq!(kb, 2.0);
-            }
-
-            #[test]
-            fn breach_armor_effectiveness() {
-                let mut eff = 1.0;
-                Enchantment::BREACH.modify_armor_effectiveness(4, &mut eff);
-                assert!((eff - 0.4).abs() < 1e-5);
             }
         }
     }
