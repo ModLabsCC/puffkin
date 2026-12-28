@@ -971,7 +971,7 @@ impl ChunkData {
                                     // Only a per-block chunk has `noise_biomes` beside `biomes`.
                                     has_block_biomes |= noise_biomes.is_some();
                                 }
-                                BiomePalette::Heterogeneous(_) => has_noise_only_section = true,
+                                _ => has_noise_only_section = true,
                             }
                             biome_palettes[index] = noise_biomes.unwrap_or(biomes);
                         }
@@ -982,7 +982,7 @@ impl ChunkData {
                                     block_biome_palettes[index] =
                                         SectionBiomePalette::Homogeneous(id);
                                 }
-                                BiomePalette::Heterogeneous(_) => has_noise_only_section = true,
+                                _ => has_noise_only_section = true,
                             }
                             biome_palettes[index] = biomes;
                         }
