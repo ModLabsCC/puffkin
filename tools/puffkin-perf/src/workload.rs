@@ -2,6 +2,7 @@
 
 use clap::ValueEnum;
 use puffkin_profiler::report::Report;
+use puffkin_util::math::vector3::Vector3;
 use serde::{Deserialize, Serialize};
 
 use crate::bots::Movement;
@@ -22,6 +23,11 @@ const MOBS: usize = 300;
 const MOB_TYPES: [&str; 6] = ["cow", "sheep", "pig", "husk", "spider", "villager"];
 const CLOCKS: i32 = 256;
 const HOPPERS: usize = 512;
+/// So that a farm with 128 layers fits.
+const FARM_FLOOR: i32 = 190;
+const FARMS_PER_ROW: i32 = 4;
+/// Between the corners of two farms.
+const FARM_SPACING: i32 = 112;
 /// Torch clocks next to each other in the `dust` and `repeaters` scenes.
 const CLOCKS_PER_ROW: i32 = 8;
 const CLOCK_DEPTH: i32 = 4;
@@ -49,6 +55,8 @@ pub enum Workload {
     Repeaters,
     /// One huge machine: torch towers that switch rows of repeaters in every layer.
     Machine,
+    /// The farms of `--schematic`, with one player at each.
+    Farm,
 }
 
 impl Workload {
@@ -58,6 +66,7 @@ impl Workload {
             Self::Explore => 8,
             Self::Crowd => 50,
             Self::Mobs | Self::Redstone | Self::Dust | Self::Repeaters | Self::Machine => 4,
+            Self::Farm => 1,
         }
     }
 
@@ -71,7 +80,8 @@ impl Workload {
             | Self::Redstone
             | Self::Dust
             | Self::Repeaters
-            | Self::Machine => Movement::Circle,
+            | Self::Machine
+            | Self::Farm => Movement::Circle,
         }
     }
 
@@ -94,6 +104,10 @@ impl Workload {
                 FLOOR + 10,
                 ORIGIN + ARENA_SIZE / 2 + 4 + bot / 2 * 8,
             ),
+            Self::Farm => {
+                let (x, z) = farm_corner(bot);
+                (x - 12, FLOOR + 10, z + 4)
+            }
         }
     }
 
@@ -103,7 +117,8 @@ impl Workload {
         let mut commands = Vec::new();
         let end = ORIGIN + ARENA_SIZE - 1;
         match self {
-            Self::Idle | Self::Explore | Self::Crowd => {}
+            // Farms come from files, see `paste_farms`.
+            Self::Idle | Self::Explore | Self::Crowd | Self::Farm => {}
             Self::Mobs => {
                 commands.push(format!(
                     "fill {ORIGIN} {FLOOR} {ORIGIN} {end} {} {end} stone hollow",
@@ -178,6 +193,25 @@ impl Workload {
             _ => None,
         }
     }
+}
+
+/// The lowest corner of a farm.
+const fn farm_corner(index: i32) -> (i32, i32) {
+    (
+        ORIGIN + index % FARMS_PER_ROW * FARM_SPACING,
+        ORIGIN + index / FARMS_PER_ROW * FARM_SPACING,
+    )
+}
+
+pub const fn farm_origin(index: usize) -> Vector3<i32> {
+    let (x, z) = farm_corner(index as i32);
+    Vector3::new(x, FARM_FLOOR, z)
+}
+
+/// The command that places a farm from the folder with the schematics.
+pub fn paste_farm(index: usize, name: &str) -> String {
+    let Vector3 { x, y, z } = farm_origin(index);
+    format!("schematic paste {name} {x} {y} {z}")
 }
 
 /// Clocks along one edge switch the lowest torches, which switch the ones above them. Every torch

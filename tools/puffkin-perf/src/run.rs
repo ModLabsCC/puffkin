@@ -5,16 +5,26 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use puffkin_profiler::report::Report;
+use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use serde::Serialize;
 use tokio::time::{Instant, sleep};
 
 use crate::bots::Bot;
 use crate::server::Server;
-use crate::workload::{RULES, Workload};
+use crate::workload::{self, RULES, Workload};
 
 const VIEW_TIMEOUT: Duration = Duration::from_mins(1);
 /// How long a moving client may take to receive the rest of its view after it stops.
 const CATCH_UP_TIMEOUT: Duration = Duration::from_secs(10);
+const PASTE_TIMEOUT: Duration = Duration::from_mins(1);
+/// Until a teleport or a used block had its effect.
+const SWITCH_DELAY: Duration = Duration::from_millis(500);
+const VOID_PACK: &str =
+    include_str!("../../../assets/tests/worldgen-datapacks/puffkin-void/pack.mcmeta");
+const VOID_OVERWORLD: &str = include_str!(
+    "../../../assets/tests/worldgen-datapacks/puffkin-void/data/minecraft/dimension/overworld.json"
+);
+const PASTED_LINE: &str = "Placed farm";
 const POLL: Duration = Duration::from_millis(100);
 const GAME_TICK: Duration = Duration::from_millis(50);
 const LISTED_PROBLEMS: usize = 10;
@@ -29,6 +39,10 @@ pub struct RunOptions {
     pub config: String,
     /// Console commands to run before the bots join.
     pub commands: Vec<String>,
+    /// Farms for [`Workload::Farm`]. Player after player gets the next one, then the first again.
+    pub schematics: Vec<PathBuf>,
+    /// Levers and buttons to use in every farm, from its lowest corner.
+    pub switches: Vec<Vector3<i32>>,
     /// Extra word for `/profiler start <seconds>`.
     pub mode: &'static str,
 }
@@ -78,6 +92,11 @@ async fn measure(
     folder: &Path,
     output: &Path,
 ) -> Result<RunResult, String> {
+    if options.workload == Workload::Farm {
+        copy_schematics(&options.schematics, folder)
+            .and_then(|()| write_void_pack(folder))
+            .map_err(|error| format!("Could not prepare the farms: {error}"))?;
+    }
     let mut server =
         Server::start(binary, folder, options.view_distance.get(), &options.config).await?;
     for command in RULES
@@ -105,6 +124,10 @@ async fn measure(
             server.command(&command).await?;
         }
         sleep(GAME_TICK).await;
+    }
+    if options.workload == Workload::Farm {
+        paste_farms(&mut server, options).await?;
+        use_switches(&mut server, &bots, &options.switches).await?;
     }
     for bot in &bots {
         bot.start_moving();
@@ -203,6 +226,79 @@ async fn wait_for_views(bots: &[Bot], limit: Duration) -> Result<(), String> {
             }
             sleep(POLL).await;
         }
+    }
+    Ok(())
+}
+
+/// Sends every player to the switches of their farm.
+async fn use_switches(
+    server: &mut Server,
+    bots: &[Bot],
+    switches: &[Vector3<i32>],
+) -> Result<(), String> {
+    for switch in switches {
+        let mut positions = Vec::with_capacity(bots.len());
+        for (index, bot) in bots.iter().enumerate() {
+            let position = workload::farm_origin(index) + *switch;
+            let Vector3 { x, y, z } = position;
+            server
+                .command(&format!("tp {} {x} {y} {z}", bot.name))
+                .await?;
+            positions.push(BlockPos(position));
+        }
+        sleep(SWITCH_DELAY).await;
+        for (bot, position) in bots.iter().zip(positions) {
+            bot.use_block(position);
+        }
+        sleep(SWITCH_DELAY).await;
+    }
+    for (index, bot) in bots.iter().enumerate() {
+        let (x, y, z) = Workload::Farm.start_position(index);
+        server
+            .command(&format!("tp {} {x} {y} {z}", bot.name))
+            .await?;
+    }
+    sleep(SWITCH_DELAY).await;
+    Ok(())
+}
+
+fn copy_schematics(files: &[PathBuf], folder: &Path) -> std::io::Result<()> {
+    let folder = folder.join("schematics");
+    std::fs::create_dir_all(&folder)?;
+    for (index, file) in files.iter().enumerate() {
+        let extension = file.extension().unwrap_or_default();
+        std::fs::copy(
+            file,
+            folder.join(schematic_name(index)).with_extension(extension),
+        )?;
+    }
+    Ok(())
+}
+
+/// Farms stand in an empty world, so that nothing else costs time.
+fn write_void_pack(folder: &Path) -> std::io::Result<()> {
+    let pack = folder.join("world/datapacks/puffkin-void");
+    let dimensions = pack.join("data/minecraft/dimension");
+    std::fs::create_dir_all(&dimensions)?;
+    std::fs::write(pack.join("pack.mcmeta"), VOID_PACK)?;
+    std::fs::write(dimensions.join("overworld.json"), VOID_OVERWORLD)
+}
+
+fn schematic_name(index: usize) -> String {
+    format!("farm{index}")
+}
+
+async fn paste_farms(server: &mut Server, options: &RunOptions) -> Result<(), String> {
+    for index in 0..options.bots {
+        let name = schematic_name(index % options.schematics.len().max(1));
+        server.command(&workload::paste_farm(index, &name)).await?;
+    }
+    let deadline = Instant::now() + PASTE_TIMEOUT;
+    while server.count_lines(PASTED_LINE) < options.bots {
+        if Instant::now() > deadline {
+            return Err("The farms were not placed in time".to_owned());
+        }
+        sleep(POLL).await;
     }
     Ok(())
 }
