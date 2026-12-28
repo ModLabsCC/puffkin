@@ -228,6 +228,10 @@ impl Mob for CreeperEntity {
         true
     }
 
+    fn has_audited_tick(&self) -> bool {
+        true
+    }
+
     fn cause_fall_damage(
         &self,
         caller: &dyn EntityBase,

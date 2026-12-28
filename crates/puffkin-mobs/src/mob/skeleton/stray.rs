@@ -6,7 +6,8 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 use std::sync::Arc;
 
-use crate::mob::skeleton::SkeletonEntityBase;
+use crate::mob::skeleton::{SKELETON_PREY, SkeletonEntityBase};
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::{
     Entity, EntityBase,
     mob::{
@@ -30,6 +31,14 @@ impl StraySkeletonEntity {
 }
 
 impl Mob for StraySkeletonEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(SKELETON_PREY)
+    }
+
+    fn has_audited_tick(&self) -> bool {
+        true
+    }
+
     fn get_ambient_sound(&self) -> Option<Sound> {
         self.get_entity().entity_type.ambient_sound
     }

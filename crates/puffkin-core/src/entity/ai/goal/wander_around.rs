@@ -1,4 +1,5 @@
-use super::{Controls, Goal, GoalReach, to_goal_ticks};
+use super::{Controls, Goal, GoalReach, IdleReach, to_goal_ticks};
+use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::ai::util::{default_random_pos, land_random_pos};
 use crate::entity::{ai::pathfinder::NavigatorGoal, mob::Mob};
 use puffkin_util::math::vector3::Vector3;
@@ -122,9 +123,23 @@ impl Goal for WanderAroundGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach {
             speed: self.speed,
-            entities: self.entity_reach,
+            searches: if self.entity_reach > 0.0 {
+                vec![(self.entity_reach, TargetMatch::Any)]
+            } else {
+                Vec::new()
+            },
             ..GoalReach::default()
         })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        if self.entity_reach > 0.0 {
+            return None;
+        }
+        Some(IdleReach::always(GoalReach {
+            speed: self.speed,
+            ..GoalReach::default()
+        }))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

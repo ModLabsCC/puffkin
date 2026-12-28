@@ -1,6 +1,6 @@
 use crate::ai::goal::move_to_target_pos::{MoveToTargetPos, MoveToTargetPosGoal};
 use puffkin_core::entity::ai::goal::ParentHandle;
-use puffkin_core::entity::ai::goal::{Controls, Goal, to_goal_ticks};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach, to_goal_ticks};
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::world::World;
 use puffkin_data::item::Item;
@@ -13,6 +13,9 @@ use puffkin_world::world::BlockFlags;
 use std::sync::Arc;
 
 const MAX_COOLDOWN: i32 = 20;
+/// Steps after which the block breaks.
+const STEPS_TO_BREAK: i32 = 60;
+const SEARCH_RANGE: i32 = 24;
 
 pub struct StepAndDestroyBlockGoal<S: Stepping, M: MoveToTargetPos> {
     pub stepping: ParentHandle<S>,
@@ -32,7 +35,7 @@ impl<S: Stepping, M: MoveToTargetPos> StepAndDestroyBlockGoal<S, M> {
         max_y_difference: i32,
     ) -> Self {
         let move_to_target_pos_goal =
-            MoveToTargetPosGoal::new(move_to_target_pos, speed, 24, max_y_difference);
+            MoveToTargetPosGoal::new(move_to_target_pos, speed, SEARCH_RANGE, max_y_difference);
 
         Self {
             stepping,
@@ -84,6 +87,25 @@ pub trait Stepping: Send + Sync {
 impl<S: Stepping + Send + Sync, M: MoveToTargetPos + Send + Sync> Goal
     for StepAndDestroyBlockGoal<S, M>
 {
+    fn tick_reach(&self, _mob: &dyn Mob, running: bool) -> Option<GoalReach> {
+        let goal = &self.move_to_target_pos_goal;
+        let searches = !running && goal.cooldown <= 0;
+        Some(GoalReach {
+            speed: if running || searches { goal.speed } else { 0.0 },
+            blocks: f64::from(SEARCH_RANGE),
+            changes_blocks: running && self.counter > STEPS_TO_BREAK,
+            ..GoalReach::default()
+        })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach {
+            speed: self.move_to_target_pos_goal.speed,
+            blocks: f64::from(SEARCH_RANGE),
+            ..GoalReach::default()
+        }))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         let world = mob.get_entity().world.load();
         let level_info = world.level_info.load();
@@ -168,7 +190,7 @@ impl<S: Stepping + Send + Sync, M: MoveToTargetPos + Send + Sync> Goal
             }
         }
 
-        if counter > 60 {
+        if counter > STEPS_TO_BREAK {
             // Replace with air, no drops.
             world.set_block_state(&tweak_pos, BlockStateId::AIR, BlockFlags::NOTIFY_ALL);
             world.spawn_particle(

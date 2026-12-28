@@ -289,18 +289,26 @@ impl EntityBase for ExperienceOrbEntity {
         let vertical =
             velocity.y.abs() + self.get_gravity() + SURFACE_UPWARD_ACCELERATION + fluid_push;
         let mut reach = AuditedReach {
+            id: entity.entity_id,
+            entity_type: entity.entity_type,
             bounding_box: entity.bounding_box.load(),
             motion: (
                 horizontal.max(bounce * std::f64::consts::SQRT_2) + super::MAX_PUSH_OUT_SPEED,
                 vertical.max(bounce) + super::MAX_PUSH_OUT_SPEED,
             ),
             entities: 0.0,
+            only_pushes: false,
+            searches: Vec::new(),
             players: 0.0,
             block_reads: 1.0,
             route: None,
             changes_blocks: false,
             global: false,
             links: entity_islands::links_of(self),
+            watched: Vec::new(),
+            strikes_back: false,
+            alerts_others: false,
+            when_hurt: None,
         };
         reach.scan_contact_blocks(&world);
         Some(reach)

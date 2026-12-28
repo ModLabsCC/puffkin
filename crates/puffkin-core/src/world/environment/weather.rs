@@ -1,8 +1,10 @@
 use crate::world::{World, dimension_has_weather};
 use puffkin_data::dimension::Dimension;
 use puffkin_protocol::java::client::play::{CGameEvent, GameEvent};
+use puffkin_util::published_mutex::Publish;
 use puffkin_util::random::RandomSource;
 use puffkin_world::world_info::{LevelData, data_files::WeatherData};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 // Weather timing constants
 const RAIN_DELAY_MIN: i32 = 12_000;
@@ -29,6 +31,22 @@ pub struct Weather {
     pub old_thunder_level: f32,
 
     pub weather_cycle_enabled: bool,
+}
+
+/// What the tick of nearly every entity asks for.
+#[derive(Default)]
+pub struct PublishedWeather {
+    pub raining: AtomicBool,
+    pub thundering: AtomicBool,
+}
+
+impl Publish for Weather {
+    type Published = PublishedWeather;
+
+    fn publish(&self, published: &PublishedWeather) {
+        published.raining.store(self.is_raining(), Relaxed);
+        published.thundering.store(self.is_thundering(), Relaxed);
+    }
 }
 
 impl Default for Weather {

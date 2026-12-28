@@ -4,7 +4,7 @@ use crate::entity::{
     EntityBase,
     ai::{
         control::fish_move_control::FishMoveControl,
-        goal::{Controls, Goal, random_swimming::RandomSwimmingGoal},
+        goal::{Controls, Goal, GoalReach, random_swimming::RandomSwimmingGoal},
         pathfinder::{Navigator, node::PathType},
     },
     mob::{Mob, MobEntity},
@@ -66,6 +66,15 @@ impl Default for FishSwimGoal {
 }
 
 impl Goal for FishSwimGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        Some(GoalReach {
+            speed: RANDOM_SWIM_SPEED,
+            // A fish on land flops.
+            leap: f64::from(FLOP_VERTICAL),
+            ..GoalReach::default()
+        })
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         mob.as_fish().is_some_and(AbstractFish::can_random_swim) && self.inner.can_start(mob)
     }
@@ -333,6 +342,14 @@ macro_rules! fish_mob_hooks {
 #[macro_export]
 macro_rules! schooling_fish_mob_hooks {
     () => {
+        fn has_audited_tick(&self) -> bool {
+            true
+        }
+
+        fn prey(&self) -> Option<$crate::entity::ai::target_match::TargetMatch> {
+            Some($crate::entity::ai::target_match::TargetMatch::NOBODY)
+        }
+
         fn as_schooling_fish(
             &self,
         ) -> Option<&dyn $crate::entity::passive::abstract_schooling_fish::AbstractSchoolingFish> {

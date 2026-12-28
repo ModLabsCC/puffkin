@@ -2,6 +2,7 @@
 //! rounding.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::ops::Mul;
 
 use super::vector3::Vector3;
 
@@ -53,15 +54,51 @@ pub fn rotate_axis(vector: Vector3<f32>, angle: f32, axis: Vector3<f32>) -> Vect
 }
 
 /// JOML's `Quaternionf`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quaternion {
-    x: f32,
-    y: f32,
-    z: f32,
-    w: f32,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub w: f32,
 }
 
 impl Quaternion {
+    pub const IDENTITY: Self = Self::new(0.0, 0.0, 0.0, 1.0);
+
+    #[must_use]
+    pub const fn new(x: f32, y: f32, z: f32, w: f32) -> Self {
+        Self { x, y, z, w }
+    }
+
+    /// `Quaternionf(AxisAngle4f)`. `AxisAngle4f` wraps the angle, but neither normalizes the axis.
+    #[must_use]
+    pub fn from_axis_angle(angle: f32, axis: Vector3<f32>) -> Self {
+        let angle = if angle < 0.0 {
+            TAU + angle % TAU
+        } else {
+            angle
+        } % TAU;
+        let (sin, cos) = sin_cos(angle * 0.5);
+        Self::new(axis.x * sin, axis.y * sin, axis.z * sin, cos)
+    }
+
+    #[must_use]
+    pub fn normalize(self) -> Self {
+        let Self { x, y, z, w } = self;
+        let inverse_norm = 1.0 / (x * x + (y * y + (z * z + w * w))).sqrt();
+        Self::new(
+            x * inverse_norm,
+            y * inverse_norm,
+            z * inverse_norm,
+            w * inverse_norm,
+        )
+    }
+
+    #[must_use]
+    pub fn conjugate(self) -> Self {
+        Self::new(-self.x, -self.y, -self.z, self.w)
+    }
+
     /// `setAngleAxis` with an angle of at most half a turn.
     #[must_use]
     pub fn from_angle_axis(angle: f32, axis: Vector3<f64>) -> Self {
@@ -130,6 +167,20 @@ impl Quaternion {
             .matrix()
             .map(|row| row.x * vector.x + (row.y * vector.y + row.z * vector.z));
         Vector3::new(x, y, z)
+    }
+}
+
+impl Mul for Quaternion {
+    type Output = Self;
+
+    fn mul(self, q: Self) -> Self {
+        let Self { x, y, z, w } = self;
+        Self::new(
+            w * q.x + (x * q.w + (y * q.z + -z * q.y)),
+            w * q.y + (-x * q.z + (y * q.w + z * q.x)),
+            w * q.z + (x * q.y + (-y * q.x + z * q.w)),
+            w * q.w + (-x * q.x + (-y * q.y + -z * q.z)),
+        )
     }
 }
 

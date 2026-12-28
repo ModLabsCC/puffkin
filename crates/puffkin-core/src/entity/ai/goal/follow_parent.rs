@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Weak};
 
-use super::{Controls, Goal, GoalReach, to_goal_ticks};
+use super::{Controls, Goal, GoalReach, IdleReach, to_goal_ticks};
 use crate::entity::ai::target_match::{SearchArea, TargetMatch};
 use crate::entity::{EntityBase, ai::pathfinder::NavigatorGoal, mob::Mob};
 
@@ -51,9 +51,16 @@ impl Goal for FollowParentGoal {
         let baby = mob.get_mob_entity().living_entity.entity.age.load(Relaxed) < 0;
         Some(GoalReach {
             // Adults bail out before searching.
-            entities: if baby { SEARCH_RADIUS } else { 0.0 },
+            searches: if baby {
+                vec![(
+                    SEARCH_RADIUS,
+                    TargetMatch::Type(mob.get_entity().entity_type),
+                )]
+            } else {
+                Vec::new()
+            },
             speed: if baby { self.speed } else { 0.0 },
-            links: self
+            watched: self
                 .parent
                 .as_ref()
                 .and_then(Weak::upgrade)
@@ -62,6 +69,14 @@ impl Goal for FollowParentGoal {
                 .collect(),
             ..GoalReach::default()
         })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        // Adults bail out before searching.
+        Some(IdleReach::unless(
+            |mob| mob.get_mob_entity().living_entity.entity.age.load(Relaxed) < 0,
+            GoalReach::default(),
+        ))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

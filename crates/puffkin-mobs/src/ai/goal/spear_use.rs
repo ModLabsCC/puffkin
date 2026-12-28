@@ -2,7 +2,7 @@ use puffkin_data::data_component_impl::{EquipmentSlot, KineticWeaponImpl};
 use puffkin_util::Hand;
 use puffkin_util::math::vector3::Vector3;
 
-use puffkin_core::entity::ai::goal::{Controls, Goal, to_goal_ticks};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach, to_goal_ticks};
 use puffkin_core::entity::ai::pathfinder::NavigatorGoal;
 use puffkin_core::entity::ai::util::land_random_pos;
 use puffkin_core::entity::mob::Mob;
@@ -118,6 +118,18 @@ impl SpearUseGoal {
 }
 
 impl Goal for SpearUseGoal {
+    fn tick_reach(&self, mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        // A charging spear hits everybody in its way.
+        Self::kinetic_weapon(mob).is_none().then(GoalReach::default)
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::unless(
+            |mob| Self::kinetic_weapon(mob).is_some(),
+            GoalReach::default(),
+        ))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         Self::able_to_attack(mob) && !Self::is_using_item(mob)
     }

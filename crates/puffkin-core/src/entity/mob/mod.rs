@@ -18,6 +18,7 @@ use crate::entity::ai::goal::{
     Controls, GoalReach, escape_danger::EscapeDangerGoal, goal_selector::GoalSelector,
 };
 use crate::entity::ai::sensing::Sensing;
+use crate::entity::ai::target_match::TargetMatch;
 use crate::entity::living::prevents_armor_change;
 use crate::entity::mob::spawn::SpawnRuleLevel;
 use crate::entity::mob::species_data::SpeciesData;
@@ -37,7 +38,9 @@ use crate::world::natural_spawner::is_valid_spawn_floor;
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::attributes::Attributes;
 use puffkin_data::damage::DamageType;
-use puffkin_data::data_component_impl::{AttackRangeImpl, EquipmentSlot, EquippableImpl};
+use puffkin_data::data_component_impl::{
+    AttackRangeImpl, EquipmentSlot, EquippableImpl, MobVisibilityImpl,
+};
 use puffkin_data::entity::EntityType;
 use puffkin_data::game_event::GameEvent;
 use puffkin_data::item::Item;
@@ -55,6 +58,8 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{length_2d, pitch_towards, wrap_degrees, yaw_towards};
 use puffkin_util::random::RandomSource;
 use puffkin_util::version::JavaMinecraftVersion;
+use puffkin_util::wide_cell::WideCell;
+use puffkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Weak};
@@ -145,7 +150,7 @@ pub struct MobEntity {
     brain_memory_clear_requested: AtomicBool,
     brain_refresh_requested: AtomicBool,
     removal_cleanup_done: AtomicBool,
-    pub position_target: AtomicCell<BlockPos>,
+    pub position_target: WideCell<BlockPos>,
     pub position_target_range: AtomicI32,
     /// Set while a leash holds the home, so dropping the leash clears it.
     was_leashed: AtomicBool,
@@ -160,6 +165,11 @@ pub struct MobEntity {
     pending_vehicle: std::sync::Mutex<Option<Arc<dyn EntityBase>>>,
     mob_flags: AtomicU8,
 }
+/// How far a victim can move before the attacker's turn.
+const VICTIM_MOTION: f64 = 1.0;
+/// How far the lines of sight are apart that decide whether a mob may see its victim.
+const SIGHT_SPREAD: f64 = 0.5;
+
 /// Vanilla `Mob.DEFAULT_ATTACK_REACH`: `Math.sqrt(2.04F) - 0.6F`, from floats
 const DEFAULT_ATTACK_REACH: f64 = 0.828_285_648_512_600_4;
 
@@ -353,7 +363,7 @@ impl MobEntity {
             brain_memory_clear_requested: AtomicBool::new(false),
             brain_refresh_requested: AtomicBool::new(false),
             removal_cleanup_done: AtomicBool::new(false),
-            position_target: AtomicCell::new(BlockPos::ZERO),
+            position_target: WideCell::new(BlockPos::ZERO),
             position_target_range: AtomicI32::new(-1),
             was_leashed: AtomicBool::new(false),
             love_ticks: AtomicI32::new(0),
@@ -766,6 +776,15 @@ impl MobEntity {
             && self
                 .brain_memory_clear_requested
                 .swap(false, Ordering::AcqRel)
+    }
+
+    /// Whether the species has a brain. A busy one counts as well.
+    pub(crate) fn has_brain(&self) -> bool {
+        match self.brain.try_lock() {
+            Ok(brain) => brain.is_some(),
+            Err(std::sync::TryLockError::Poisoned(brain)) => brain.into_inner().is_some(),
+            Err(std::sync::TryLockError::WouldBlock) => true,
+        }
     }
 
     /// Accesses the species' brain, building it on first use.
@@ -1784,31 +1803,12 @@ pub(crate) fn game_event_listener_links(
 impl MobEntity {
     /// What this mob can touch next tick, if its species and goals are audited.
     pub fn audited_reach(&self, mob: &dyn Mob) -> Option<AuditedReach> {
-        let living = &self.living_entity;
-        let entity = &living.entity;
-        // Effects, enchanted boots and attachments can act outside the audited movement path.
-        if !mob.has_audited_tick()
-            || !living
-                .active_effects
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .is_empty()
-            || !living
-                .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .get(&EquipmentSlot::FEET)
-                .is_empty()
-            || entity.has_vehicle()
-            || entity.has_passengers()
-            || entity.is_leashed()
-        {
+        if !mob.has_audited_tick() || self.acts_beyond_audit() {
             return None;
         }
-
-        let mut goals = GoalReach::default();
-        GoalSelector::tick_reach(&self.goals_selector, mob, &mut goals)?;
-        GoalSelector::tick_reach(&self.target_selector, mob, &mut goals)?;
+        let living = &self.living_entity;
+        let entity = &living.entity;
+        let mut goals = self.goal_reach(mob)?;
 
         let (route, path_length) = {
             let navigator = self
@@ -1846,11 +1846,13 @@ impl MobEntity {
         let spawns = mob.audited_spawn_distance();
         let horizontal = velocity.x.hypot(velocity.z)
             + acceleration
+            + goals.leap
             + fluid_push
             + spawns
             + super::COLLISION_QUERY_MARGIN;
         let vertical = velocity.y.abs()
             + f64::from(living.get_jump_velocity(1.0))
+            + goals.leap
             + living.get_attribute_value(&Attributes::GRAVITY)
             + SURFACE_UPWARD_ACCELERATION
             + fluid_push
@@ -1859,8 +1861,20 @@ impl MobEntity {
             + f64::from(Entity::max_up_step(mob))
             + super::COLLISION_QUERY_MARGIN;
 
-        let mut links = entity_islands::links_of(mob);
-        links.extend(goals.links);
+        let target = self.get_target();
+        if goals.attacks && self.may_hit(mob, target.as_deref(), &goals, (horizontal, vertical)) {
+            return None;
+        }
+        goals
+            .watched
+            .extend(target.map(|target| target.get_entity().entity_id));
+        if mob.can_pick_up_loot(None) {
+            let reach = mob.get_pickup_reach();
+            goals.entities = goals.entities.max(reach.x).max(reach.y).max(reach.z);
+        }
+
+        let mut links = entity_islands::links_without_target(mob);
+        links.append(&mut goals.links);
         let moved = entity
             .bounding_box
             .load()
@@ -1872,19 +1886,135 @@ impl MobEntity {
             &mut links,
         );
         let mut reach = AuditedReach {
+            id: entity.entity_id,
+            entity_type: entity.entity_type,
             bounding_box: entity.bounding_box.load(),
             motion: (horizontal, vertical),
             entities: goals.entities,
+            only_pushes: goals.entities == 0.0,
+            searches: goals.searches,
             players: goals.players,
             // Searches also check the nodes next to their furthest ones.
-            block_reads: path_length + 1.0,
+            block_reads: goals.blocks.max(path_length + 1.0),
             route,
             changes_blocks: goals.changes_blocks,
-            global: false,
+            global: mob.has_global_tick_reach(),
             links,
+            watched: goals.watched,
+            strikes_back: goals.strikes_back,
+            alerts_others: goals.alerts_others,
+            when_hurt: None,
         };
         reach.scan_contact_blocks(&world);
         Some(reach)
+    }
+
+    /// Effects, enchanted boots and attachments can act outside the audited movement path.
+    fn acts_beyond_audit(&self) -> bool {
+        let living = &self.living_entity;
+        let entity = &living.entity;
+        !living
+            .active_effects
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_empty()
+            || !living
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(&EquipmentSlot::FEET)
+                .is_empty()
+            || entity.has_vehicle()
+            || entity.has_passengers()
+            || entity.is_leashed()
+    }
+
+    /// What the goals and other AI can touch next tick, with the hunts as searches.
+    fn goal_reach(&self, mob: &dyn Mob) -> Option<GoalReach> {
+        let mut goals = GoalReach::default();
+        GoalSelector::tick_reach(&self.goals_selector, mob, &mut goals)?;
+        GoalSelector::tick_reach(&self.target_selector, mob, &mut goals)?;
+        mob.custom_ai_reach(&mut goals)?;
+        if !goals.hunts.is_empty() {
+            let follow_range = self
+                .living_entity
+                .get_attribute_value(&Attributes::FOLLOW_RANGE);
+            for (scale, types) in std::mem::take(&mut goals.hunts) {
+                let range = follow_range * scale;
+                if types.matches(&EntityType::PLAYER) {
+                    let visible = range * f64::from(MobVisibilityImpl::MAX_VISIBILITY);
+                    goals.players = goals.players.max(visible);
+                }
+                if !types.is_player() {
+                    goals.searches.push((range, types));
+                }
+            }
+        }
+        Some(goals)
+    }
+
+    /// Whether the target, or somebody who can become the target in the same tick, may come into
+    /// melee range and sight.
+    fn may_hit(
+        &self,
+        mob: &dyn Mob,
+        target: Option<&dyn EntityBase>,
+        goals: &GoalReach,
+        (horizontal, vertical): (f64, f64),
+    ) -> bool {
+        let (range, _) = melee_attack_range(self);
+        let area = mob
+            .get_attack_bounding_box(range)
+            .expand(horizontal, vertical, horizontal)
+            .expand_all(VICTIM_MOTION);
+        let in_reach = |victim: &dyn EntityBase| {
+            victim.get_entity().get_hitbox().intersects(&area) && self.may_see(victim.get_entity())
+        };
+        if target.is_some_and(in_reach) {
+            return true;
+        }
+        let world = self.living_entity.entity.world.load();
+        let hunted = |entity_type: &EntityType| {
+            goals
+                .searches
+                .iter()
+                .any(|(_, types)| types.matches(entity_type))
+        };
+        (goals.players > 0.0
+            && world
+                .get_players_at_box(&area)
+                .iter()
+                .any(|player| in_reach(player.as_ref())))
+            || world
+                .get_entities_of_type_at_box(&area, hunted)
+                .iter()
+                .any(|entity| in_reach(entity.as_ref()))
+    }
+
+    /// Whether the mob sees `victim` now, or if both move a bit to the side.
+    fn may_see(&self, victim: &Entity) -> bool {
+        let entity = &self.living_entity.entity;
+        let world = entity.world.load();
+        let (from, to) = (entity.get_eye_pos(), victim.get_eye_pos());
+        let line = to - from;
+        let length = length_2d(line.x, line.z);
+        let side = if length > 0.0 {
+            Vector3::new(-line.z, 0.0, line.x) * (SIGHT_SPREAD / length)
+        } else {
+            Vector3::default()
+        };
+        [Vector3::default(), side, side * -1.0]
+            .into_iter()
+            .any(|offset| {
+                world
+                    .clip(&ClipContext::new(
+                        from + offset,
+                        to + offset,
+                        ClipBlock::Collider,
+                        ClipFluid::None,
+                    ))
+                    .is_miss
+            })
     }
 }
 
@@ -1933,6 +2063,26 @@ pub trait Mob: EntityBase + Send + Sync {
 
     /// Whether the species' own tick code stays within the reach `MobEntity` computes.
     fn has_audited_tick(&self) -> bool {
+        false
+    }
+
+    /// Adds what the brain or other AI of the species can reach in the next tick to what its goals
+    /// can. `None` if that is unknown this time.
+    fn custom_ai_reach(&self, _reach: &mut GoalReach) -> Option<()> {
+        Some(())
+    }
+
+    /// Mobs that this one attacks by itself while its tick is not audited. Only for a mob whose tick
+    /// never hurts or throws anybody else than these, its target and its last attacker, that has to
+    /// be next to them for it, and that never places a block that changes on contact. It also gets
+    /// no further than its velocity, [`Self::additional_tick_movement`] and a few steps, unless it
+    /// [may teleport](Self::may_teleport).
+    fn prey(&self) -> Option<TargetMatch> {
+        None
+    }
+
+    /// Whether a mob with [prey](Self::prey) can teleport in its own tick.
+    fn may_teleport(&self) -> bool {
         false
     }
 
@@ -3609,6 +3759,11 @@ pub trait Mob: EntityBase + Send + Sync {
         false
     }
 
+    /// Whether [`Self::mob_is_collidable`] can ever return true.
+    fn mob_may_be_collidable(&self) -> bool {
+        false
+    }
+
     fn mob_max_passengers(&self) -> usize {
         1
     }
@@ -3712,6 +3867,10 @@ impl<T: Mob + Send + 'static> EntityBase for T {
 
     fn is_collidable(&self, entity: Option<&dyn EntityBase>) -> bool {
         self.mob_is_collidable(entity)
+    }
+
+    fn may_be_collidable(&self) -> bool {
+        self.mob_may_be_collidable()
     }
 
     fn max_passengers(&self) -> usize {

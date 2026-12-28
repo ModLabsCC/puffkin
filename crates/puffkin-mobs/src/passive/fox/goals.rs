@@ -916,7 +916,7 @@ impl SleepGoal {
 impl Goal for SleepGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach {
-            entities: 12.0,
+            searches: vec![(12.0, TargetMatch::Any)],
             players: 12.0,
             ..GoalReach::default()
         })
@@ -990,7 +990,7 @@ impl PerchAndSearchGoal {
 impl Goal for PerchAndSearchGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach {
-            entities: 12.0,
+            searches: vec![(12.0, TargetMatch::Any)],
             players: 12.0,
             ..GoalReach::default()
         })
@@ -1288,7 +1288,7 @@ impl FoxSearchForItemsGoal {
 impl Goal for FoxSearchForItemsGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach {
-            entities: 8.0,
+            searches: vec![(8.0, TargetMatch::Type(&EntityType::ITEM))],
             speed: Self::SPEED,
             ..GoalReach::default()
         })

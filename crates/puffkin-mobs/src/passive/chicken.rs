@@ -1,3 +1,4 @@
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use std::sync::{
     Arc, Weak,
@@ -208,6 +209,10 @@ impl Animal for ChickenEntity {
 }
 
 impl Mob for ChickenEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn mob_is_flapping(&self) -> bool {
         self.get_entity().fly_dist.load() > self.next_flap.load()
     }

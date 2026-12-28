@@ -1,3 +1,4 @@
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
 use puffkin_core::entity::mob::species_data::SpeciesData;
 use std::sync::{
@@ -298,6 +299,10 @@ impl Mob for SheepEntity {
         self.set_color(color);
         self.set_sheared(sheared);
         true
+    }
+
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
     }
 
     fn role(&self) -> Option<MobRole<'_>> {

@@ -223,6 +223,14 @@ pub(super) fn small_vehicle_attachment_point(
 }
 
 impl Mob for SpiderEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::Type(&EntityType::IRON_GOLEM))
+    }
+
+    fn has_audited_tick(&self) -> bool {
+        true
+    }
+
     fn get_ambient_sound(&self) -> Option<Sound> {
         Some(Sound::EntitySpiderAmbient)
     }

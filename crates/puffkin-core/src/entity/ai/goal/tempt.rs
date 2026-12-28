@@ -2,11 +2,13 @@ use std::sync::Arc;
 use std::sync::Weak;
 use std::sync::atomic::Ordering;
 
-use super::{Controls, Goal, GoalReach, to_goal_ticks};
+use super::{Controls, Goal, GoalReach, IdleReach, to_goal_ticks};
 use crate::entity::EntityBase;
 use crate::entity::ai::target_predicate::TargetPredicate;
 use crate::entity::mob::cube_mob::CubeMob;
-use crate::entity::{ai::pathfinder::NavigatorGoal, mob::Mob, player::Player};
+use crate::entity::{
+    ai::pathfinder::NavigatorGoal, living::LivingEntity, mob::Mob, player::Player,
+};
 use puffkin_data::attributes::Attributes;
 use puffkin_data::item::Item;
 use puffkin_data::tag::{Tag, Taggable};
@@ -28,6 +30,13 @@ pub enum TemptNavigation {
     Path,
     CubeMob(Weak<dyn CubeMob>),
     MoveControl,
+}
+
+fn is_near_player(living: &LivingEntity, range: f64) -> bool {
+    let world = living.entity.world.load();
+    !world
+        .get_nearby_players(living.entity.pos.load(), range)
+        .is_empty()
 }
 
 pub struct TemptGoal {
@@ -244,22 +253,13 @@ impl TemptGoal {
 
 impl Goal for TemptGoal {
     fn tick_reach(&self, mob: &dyn Mob, running: bool) -> Option<GoalReach> {
-        let mob_entity = mob.get_mob_entity();
-        let range = mob_entity
-            .living_entity
-            .get_attribute_value(&Attributes::TEMPT_RANGE);
-        let tempted = running
-            || !mob_entity
-                .living_entity
-                .entity
-                .world
-                .load()
-                .get_nearby_players(mob_entity.living_entity.entity.pos.load(), range)
-                .is_empty();
+        let living = &mob.get_mob_entity().living_entity;
+        let range = living.get_attribute_value(&Attributes::TEMPT_RANGE);
+        let tempted = running || is_near_player(living, range);
         Some(GoalReach {
             players: range,
             speed: if tempted { self.speed } else { 0.0 },
-            links: self
+            watched: self
                 .target_player
                 .as_ref()
                 .and_then(Weak::upgrade)
@@ -268,6 +268,20 @@ impl Goal for TemptGoal {
                 .collect(),
             ..GoalReach::default()
         })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::unless(
+            |mob| {
+                let living = &mob.get_mob_entity().living_entity;
+                let range = living.get_attribute_value(&Attributes::TEMPT_RANGE);
+                range > Attributes::TEMPT_RANGE.default_value || is_near_player(living, range)
+            },
+            GoalReach {
+                players: Attributes::TEMPT_RANGE.default_value,
+                ..GoalReach::default()
+            },
+        ))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

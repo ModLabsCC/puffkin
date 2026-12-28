@@ -8,7 +8,8 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 use std::sync::Arc;
 
-use crate::mob::zombie::ZombieEntityBase;
+use crate::mob::zombie::{ZOMBIE_PREY, ZombieEntityBase};
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::equipment::RegionalDifficulty;
 use puffkin_core::entity::{
     Entity, EntityBase,
@@ -40,7 +41,15 @@ const CAMEL_HUSK_JOCKEY_CHANCE: f32 = 0.1;
 const HUNGER_TICKS_PER_DIFFICULTY: i32 = 140;
 
 impl Mob for HuskEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(ZOMBIE_PREY)
+    }
+
     crate::zombie_mob_hooks!(entity);
+
+    fn has_audited_tick(&self) -> bool {
+        self.entity.has_audited_tick()
+    }
 
     fn finalize_spawn(
         &self,

@@ -1,4 +1,4 @@
-use super::{Controls, Goal, GoalReach};
+use super::{Controls, Goal, GoalReach, IdleReach};
 
 use crate::entity::EntityBase;
 use crate::entity::ai::target_match::{SearchArea, TargetMatch};
@@ -141,21 +141,31 @@ impl LookAtEntityGoal {
         }
         target_predicate
     }
-}
 
-impl Goal for LookAtEntityGoal {
-    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+    fn search_reach(&self) -> GoalReach {
         let range = f64::from(self.range);
         let looks_at_players = self.target_match.is_player();
-        Some(GoalReach {
-            entities: if looks_at_players { 0.0 } else { range },
+        GoalReach {
+            searches: if looks_at_players {
+                Vec::new()
+            } else {
+                vec![(range, self.target_match)]
+            },
             // The player search is unbounded, only the visibility-scaled range limits it.
             players: if looks_at_players {
                 range * f64::from(MobVisibilityImpl::MAX_VISIBILITY)
             } else {
                 0.0
             },
-            links: self
+            ..GoalReach::default()
+        }
+    }
+}
+
+impl Goal for LookAtEntityGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        Some(GoalReach {
+            watched: self
                 .target
                 .as_ref()
                 .and_then(Weak::upgrade)
@@ -163,8 +173,15 @@ impl Goal for LookAtEntityGoal {
                 .into_iter()
                 .chain(self.target_slot.as_ref().and_then(|slot| slot.pending_id()))
                 .collect(),
-            ..GoalReach::default()
+            ..self.search_reach()
         })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        if self.target_slot.is_some() {
+            return None;
+        }
+        Some(IdleReach::always(self.search_reach()))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

@@ -1,4 +1,6 @@
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::spawn::SpawnRuleLevel;
+use puffkin_data::entity::EntityType;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 
@@ -40,6 +42,14 @@ impl CaveSpiderEntity {
 }
 
 impl Mob for CaveSpiderEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::Type(&EntityType::IRON_GOLEM))
+    }
+
+    fn has_audited_tick(&self) -> bool {
+        true
+    }
+
     fn get_ambient_sound(&self) -> Option<Sound> {
         Some(Sound::EntitySpiderAmbient)
     }

@@ -628,6 +628,10 @@ impl WanderingTrader for WanderingTraderEntity {
 }
 
 impl Mob for WanderingTraderEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn role(&self) -> Option<MobRole<'_>> {
         Some(MobRole::WanderingTrader(self))
     }

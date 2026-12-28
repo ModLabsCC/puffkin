@@ -1,5 +1,5 @@
 use puffkin_core::entity::ageable::AgeableMob;
-use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
 use puffkin_core::entity::mob::Mob;
 use puffkin_data::Block;
 use puffkin_data::entity::EntityStatus;
@@ -40,6 +40,10 @@ impl Goal for EatGrassGoal {
             changes_blocks: running && (self.timer - 1).max(0) == self.get_tick_count(4),
             ..GoalReach::default()
         })
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach::default()))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

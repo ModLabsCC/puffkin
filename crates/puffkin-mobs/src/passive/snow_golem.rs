@@ -176,6 +176,10 @@ impl Shearable for SnowGolemEntity {
 }
 
 impl Mob for SnowGolemEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
+    }
+
     fn as_shearable(&self) -> Option<&dyn Shearable> {
         Some(self)
     }

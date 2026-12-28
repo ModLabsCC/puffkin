@@ -33,6 +33,7 @@ use puffkin_util::text::TextComponent;
 use puffkin_core::entity::ageable::{AgeableData, AgeableMob};
 use puffkin_core::entity::ai::brain::Brain;
 use puffkin_core::entity::ai::brain::memory::PackedMemories;
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::mob::conversion::{ConversionParams, convert_to};
 use puffkin_core::entity::mob::spawn::{EntitySpawnReason, SpawnRuleLevel};
 use puffkin_core::entity::player::Player;
@@ -1475,6 +1476,10 @@ impl Mob for VillagerEntity {
         };
         self.xp.store(xp, Ordering::Relaxed);
         true
+    }
+
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(TargetMatch::NOBODY)
     }
 
     fn is_sleeping_at(&self, bed_pos: BlockPos) -> bool {

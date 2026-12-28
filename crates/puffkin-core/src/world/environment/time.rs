@@ -1,7 +1,9 @@
 use puffkin_data::dimension::Dimension;
 use puffkin_protocol::{bedrock::client::set_time::CSetTime, java::client::play::CUpdateTime};
 
+use puffkin_util::published_mutex::Publish;
 use puffkin_world::world_info::LevelData;
+use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 
 use crate::world::World;
 
@@ -84,6 +86,22 @@ pub struct LevelTime {
     pub partial_tick: f32,
     pub rate: f32,
     pub paused: bool,
+}
+
+/// What entities and blocks ask for in every tick.
+#[derive(Default)]
+pub struct PublishedTime {
+    pub world_age: AtomicI64,
+    pub time_of_day: AtomicI64,
+}
+
+impl Publish for LevelTime {
+    type Published = PublishedTime;
+
+    fn publish(&self, published: &PublishedTime) {
+        published.world_age.store(self.world_age, Relaxed);
+        published.time_of_day.store(self.time_of_day, Relaxed);
+    }
 }
 
 impl Default for LevelTime {

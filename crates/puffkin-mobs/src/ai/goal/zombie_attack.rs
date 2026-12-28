@@ -1,4 +1,4 @@
-use puffkin_core::entity::ai::goal::{Controls, Goal};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach};
 
 use puffkin_core::entity::ai::goal::melee_attack::MeleeAttackGoal;
 use puffkin_core::entity::mob::Mob;
@@ -29,6 +29,10 @@ impl ZombieAttackGoal {
 }
 
 impl Goal for ZombieAttackGoal {
+    fn tick_reach(&self, mob: &dyn Mob, running: bool) -> Option<GoalReach> {
+        self.melee_attack_goal.tick_reach(mob, running)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.melee_attack_goal.can_start(mob)
     }

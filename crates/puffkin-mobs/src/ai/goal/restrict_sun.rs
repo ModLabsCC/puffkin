@@ -1,6 +1,6 @@
 use puffkin_data::data_component_impl::EquipmentSlot;
 
-use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
 use puffkin_core::entity::mob::Mob;
 
 /// Vanilla `RestrictSunGoal`: while it runs, ground paths stop short of sunlit blocks.
@@ -17,6 +17,10 @@ impl RestrictSunGoal {
 impl Goal for RestrictSunGoal {
     fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         Some(GoalReach::default())
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(GoalReach::default()))
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

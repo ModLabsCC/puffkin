@@ -7,13 +7,14 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_world::poi::Occupancy;
 
-use puffkin_core::entity::ai::goal::{Controls, Goal};
+use puffkin_core::entity::ai::goal::{Controls, Goal, GoalReach, IdleReach};
 use puffkin_core::entity::ai::pathfinder::path::Path;
 use puffkin_core::entity::ai::util::{default_random_pos, land_random_pos, random_pos::HALF_PI};
 use puffkin_core::entity::mob::Mob;
 use puffkin_core::world::World;
 
 const POI_SEARCH_RADIUS: i32 = 10;
+const WALK_DISTANCE: i32 = 15;
 const VILLAGE_SECTION_DISTANCE: i32 = 6;
 const MAX_VISITED: usize = 15;
 
@@ -74,6 +75,14 @@ impl MoveThroughVillageGoal {
         navigator.set_can_open_doors(true);
         path
     }
+
+    fn reach(&self) -> GoalReach {
+        GoalReach {
+            speed: self.speed_modifier,
+            blocks: f64::from(WALK_DISTANCE + POI_SEARCH_RADIUS),
+            ..GoalReach::default()
+        }
+    }
 }
 
 fn is_village_poi(poi_type: PoiType) -> bool {
@@ -81,6 +90,14 @@ fn is_village_poi(poi_type: PoiType) -> bool {
 }
 
 impl Goal for MoveThroughVillageGoal {
+    fn tick_reach(&self, _mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
+        Some(self.reach())
+    }
+
+    fn idle_reach(&self) -> Option<IdleReach> {
+        Some(IdleReach::always(self.reach()))
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         if !mob
             .get_mob_entity()
@@ -103,15 +120,17 @@ impl Goal for MoveThroughVillageGoal {
             return false;
         }
 
-        let Some(land_pos) = land_random_pos::get_pos_weighted(mob, 15, 7, |candidate| {
-            if !world.is_village(&candidate) {
-                return f64::NEG_INFINITY;
-            }
-            self.find_unvisited_poi(&world, candidate)
-                .map_or(f64::NEG_INFINITY, |poi| {
-                    -f64::from(poi.squared_distance(&pos))
-                })
-        }) else {
+        let Some(land_pos) =
+            land_random_pos::get_pos_weighted(mob, WALK_DISTANCE, 7, |candidate| {
+                if !world.is_village(&candidate) {
+                    return f64::NEG_INFINITY;
+                }
+                self.find_unvisited_poi(&world, candidate)
+                    .map_or(f64::NEG_INFINITY, |poi| {
+                        -f64::from(poi.squared_distance(&pos))
+                    })
+            })
+        else {
             return false;
         };
         let Some(poi_pos) = self.find_unvisited_poi(&world, BlockPos::floored_v(land_pos)) else {

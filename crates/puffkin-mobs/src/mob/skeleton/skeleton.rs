@@ -9,7 +9,8 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::random::RandomSource;
 use std::sync::Arc;
 
-use crate::mob::skeleton::SkeletonEntityBase;
+use crate::mob::skeleton::{SKELETON_PREY, SkeletonEntityBase};
+use puffkin_core::entity::ai::target_match::TargetMatch;
 use puffkin_core::entity::{
     Entity, EntityBase,
     mob::{
@@ -48,6 +49,14 @@ impl SkeletonEntity {
 }
 
 impl Mob for SkeletonEntity {
+    fn prey(&self) -> Option<TargetMatch> {
+        Some(SKELETON_PREY)
+    }
+
+    fn has_audited_tick(&self) -> bool {
+        !self.freezing.is_converting()
+    }
+
     /// Vanilla `Skeleton.tick` ticks the freezing tracker before the living entity tick.
     fn mob_tick(&self, _caller: &dyn EntityBase) {
         self.freezing.tick_conversion(
