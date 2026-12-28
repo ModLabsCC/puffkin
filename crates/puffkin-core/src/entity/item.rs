@@ -34,8 +34,7 @@ use std::sync::{
 };
 
 use super::{Entity, EntityBase, Teleported, living::LivingEntity, player::Player};
-use crate::block::common::bubble_column::SURFACE_UPWARD_ACCELERATION;
-use crate::world::entity_islands::{self, AuditedReach};
+use crate::world::entity_islands::AuditedReach;
 
 /// Vanilla `Entity.getAirDrag`.
 const AIR_DRAG: f32 = 0.98;
@@ -664,41 +663,10 @@ impl EntityBase for ItemEntity {
     }
 
     fn audited_reach(&self) -> Option<AuditedReach> {
-        let entity = &self.entity;
-        let world = entity.world.load();
-        let pushes =
-            super::MAX_PUSH_OUT_SPEED + super::max_fluid_push_speed(world.dimension.fast_lava);
-        let velocity = entity.velocity.load();
-        let horizontal = velocity.x.hypot(velocity.z) + pushes;
-        let vertical = velocity.y.abs() + pushes + self.get_gravity() + SURFACE_UPWARD_ACCELERATION;
-        let mut links = entity_islands::links_of(self);
-        // Entering water splashes, wherever the item ends up.
-        let moved = entity
-            .bounding_box
-            .load()
-            .expand(horizontal, vertical, horizontal);
-        super::mob::game_event_listener_links(&world, false, &moved, &mut links);
-        let mut reach = AuditedReach {
-            id: entity.entity_id,
-            entity_type: entity.entity_type,
-            bounding_box: entity.bounding_box.load(),
-            motion: (horizontal, vertical),
+        Some(AuditedReach {
             entities: MERGE_DISTANCE,
-            only_pushes: false,
-            searches: Vec::new(),
-            players: 0.0,
-            block_reads: 1.0,
-            route: None,
-            changes_blocks: false,
-            global: false,
-            links,
-            watched: Vec::new(),
-            strikes_back: false,
-            alerts_others: false,
-            when_hurt: None,
-        };
-        reach.scan_contact_blocks(&world);
-        Some(reach)
+            ..AuditedReach::drifting(self, super::MAX_PUSH_OUT_SPEED)?
+        })
     }
 
     fn tick(&self, caller: &dyn EntityBase, server: &Server) {

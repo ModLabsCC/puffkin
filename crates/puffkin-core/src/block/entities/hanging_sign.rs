@@ -107,6 +107,10 @@ impl BlockEntity for HangingSignBlockEntity {
         true
     }
 
+    fn has_work(&self) -> bool {
+        SignEntityRef::Hanging(self).is_being_edited()
+    }
+
     fn tick(&self, world: &Arc<World>) {
         drop(SignEntityRef::Hanging(self).editor(world));
     }

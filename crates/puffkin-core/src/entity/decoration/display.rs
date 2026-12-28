@@ -21,6 +21,7 @@ use puffkin_world::block::BlockStateCodec;
 use crate::{
     entity::{Entity, EntityBase, living::LivingEntity},
     server::Server,
+    world::entity_islands::AuditedReach,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -695,6 +696,10 @@ impl EntityBase for BlockDisplayEntity {
         self.init_data_tracker();
     }
 
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        AuditedReach::at_rest(self)
+    }
+
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}
 
     fn init_data_tracker(&self) {
@@ -848,6 +853,10 @@ impl EntityBase for ItemDisplayEntity {
         };
         self.item_display.store(mode, Ordering::Relaxed);
         self.init_data_tracker();
+    }
+
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        AuditedReach::at_rest(self)
     }
 
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}
@@ -1152,6 +1161,10 @@ impl EntityBase for TextDisplayEntity {
         }
         self.flags.store(flags, Ordering::Relaxed);
         self.init_data_tracker();
+    }
+
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        AuditedReach::at_rest(self)
     }
 
     fn tick(&self, _caller: &dyn EntityBase, _server: &Server) {}

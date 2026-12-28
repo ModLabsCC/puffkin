@@ -940,15 +940,15 @@ pub fn calculate_comparator_output(inventory: &dyn puffkin_inventory::Inventory)
     }
     let mut fill_sum = 0.0;
     let mut non_empty_count = 0;
-    for i in 0..size {
-        let stack = inventory.get_stack(i);
+    inventory.all_stacks(&mut |stack| {
         if !stack.is_empty() {
             let max_stack = stack.get_max_stack_size() as f32;
             let count = stack.item_count as f32;
             fill_sum += count / max_stack;
             non_empty_count += 1;
         }
-    }
+        true
+    });
     if non_empty_count == 0 {
         return 0;
     }

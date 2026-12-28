@@ -22,7 +22,6 @@ use living::LivingEntity;
 use player::Player;
 use projectile_deflection::ProjectileDeflection;
 use puffkin_data::BlockState;
-use puffkin_data::biome::Biome;
 use puffkin_data::block_state::PistonBehavior;
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::dimension::Dimension;
@@ -2089,9 +2088,6 @@ pub struct Entity {
     /// Vanilla `tickCount`: ticks since the entity was created.
     pub tick_count: AtomicI32,
 
-    pub current_biome: ArcSwap<&'static Biome>,
-    pub last_biome_update_pos: WideCell<BlockPos>,
-
     pub portal_cooldown: AtomicU32,
 
     pub portal_manager: std::sync::Mutex<Option<PortalProcessor>>,
@@ -2401,10 +2397,6 @@ impl Entity {
 
         let bounding_box_size = Self::type_dimensions(entity_type);
 
-        let current_biome = world
-            .level
-            .get_biome(&BlockPos::new(floor_x, floor_y, floor_z));
-
         let bounding_box = EntityBoundingBox::new(
             &world,
             entity_id,
@@ -2493,8 +2485,6 @@ impl Entity {
             last_crystal_sound_play_tick: AtomicI32::new(0),
             age: AtomicI32::new(0),
             tick_count: AtomicI32::new(0),
-            current_biome: ArcSwap::new(Arc::new(current_biome)),
-            last_biome_update_pos: WideCell::new(BlockPos::new(floor_x, floor_y, floor_z)),
             portal_cooldown: AtomicU32::new(0),
             portal_manager: std::sync::Mutex::new(None),
             custom_name: ArcSwap::new(Arc::new(None)),
@@ -2535,10 +2525,6 @@ impl Entity {
     /// Updates the world reference for this entity.
     /// Called when the entity changes dimensions (e.g., through a nether portal).
     pub fn set_world(&self, world: Arc<World>) {
-        let block_pos = self.block_pos.load();
-        let biome = world.level.get_biome(&block_pos);
-        self.current_biome.store(Arc::new(biome));
-        self.last_biome_update_pos.store(block_pos);
         self.bounding_box.set_index(&world.entity_index);
         self.world.store(world);
     }
@@ -2955,13 +2941,7 @@ impl Entity {
                 || floor_z != block_pos_vec.z
             {
                 let new_block_pos = Vector3::new(floor_x, floor_y, floor_z);
-                let new_bp = BlockPos(new_block_pos);
-                self.block_pos.store(new_bp);
-
-                let world = self.world.load();
-                let biome = world.level.get_biome(&new_bp);
-                self.current_biome.store(Arc::new(biome));
-                self.last_biome_update_pos.store(new_bp);
+                self.block_pos.store(BlockPos(new_block_pos));
 
                 let chunk_pos = self.chunk_pos.load();
                 if get_section_cord(floor_x) != chunk_pos.x

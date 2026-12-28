@@ -6,6 +6,7 @@ use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase, living::LivingEntity};
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::server::Server;
+use crate::world::entity_islands::AuditedReach;
 use crate::world::game_event::GameEventContext;
 use crate::world::{World, map::MapData};
 use crossbeam::atomic::AtomicCell;
@@ -661,6 +662,10 @@ impl EntityBase for ItemFrameEntity {
             self.entity.play_sound(self.get_remove_item_sound());
         }
         true
+    }
+
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        super::hanging_reach(self, &self.ticks_since_last_check)
     }
 
     fn tick(&self, caller: &dyn EntityBase, server: &Server) {

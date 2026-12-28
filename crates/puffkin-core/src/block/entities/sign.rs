@@ -408,6 +408,10 @@ impl BlockEntity for SignBlockEntity {
         true
     }
 
+    fn has_work(&self) -> bool {
+        SignEntityRef::Sign(self).is_being_edited()
+    }
+
     fn tick(&self, world: &Arc<World>) {
         drop(SignEntityRef::Sign(self).editor(world));
     }
@@ -675,6 +679,13 @@ impl<'a> SignEntityRef<'a> {
             *editor = None;
         }
         editor
+    }
+
+    pub(crate) fn is_being_edited(&self) -> bool {
+        self.currently_editing_player()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
     }
 
     pub fn other_player_is_editing(&self, world: &World, player: &Player) -> bool {

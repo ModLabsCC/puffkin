@@ -10,7 +10,7 @@ use crate::block::entities::{BlockEntity, BlockEntityChanges, block_entity_from_
 use crate::content::MobConstructor;
 use crate::world::redstone::moving_blocks::MovingBlocks;
 use crossbeam::channel::Receiver;
-use dashmap::DashMap;
+use dashmap::{DashMap, Entry};
 use indexmap::IndexMap;
 use puffkin_data::chunk::Biome;
 use puffkin_data::item::{BedrockItem, BedrockItemVersion};
@@ -223,6 +223,7 @@ use crate::entity::mob::spawn::{
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
 use crate::plugin::api::events::{Cancellable, Payload};
+use crate::plugin::{HandlerMap, has_handlers};
 use crate::world::natural_spawner::{SpawnRegion, SpawnState, spawn_for_chunk};
 use crate::world::players::player_touch::{pickup_body, touch_entities};
 use crate::world::tick_graph::{IdleEntity, TickGraph};
@@ -418,6 +419,7 @@ impl BlockTicksThisTick {
 }
 
 type ChunkTickers = IndexMap<BlockPos, Arc<dyn BlockEntity>, FxBuildHasher>;
+type TickerLists = DashMap<Vector2<i32>, ChunkTickers, FxBuildHasher>;
 
 #[repr(C)]
 pub struct World {
@@ -461,6 +463,9 @@ pub struct World {
     pub block_registry: Arc<BlockRegistry>,
     pub mob_constructor: MobConstructor,
     pub server: Weak<Server>,
+    /// Those of the server's plugin manager. Every hopper asks for them, and many threads that
+    /// upgrade `server` at once slow each other down.
+    plugin_handlers: Arc<ArcSwap<HandlerMap>>,
     /// Vanilla's `ObjectLinkedOpenHashSet<BlockEventData>`: FIFO, and an event equal to one
     /// still waiting is not queued twice.
     pub synced_block_event_queue: std::sync::Mutex<RingSet<BlockEvent, FxBuildHasher>>,
@@ -518,10 +523,14 @@ pub struct World {
     pub block_entities:
         DashMap<Vector2<i32>, FxHashMap<BlockPos, Arc<dyn BlockEntity>>, FxBuildHasher>,
     /// Vanilla ticks in registration order. Adjacent hoppers depend on that order.
-    ticking_block_entities: DashMap<Vector2<i32>, ChunkTickers, FxBuildHasher>,
+    ticking_block_entities: TickerLists,
+    /// The live block entities that listen to game events, which hardly any chunk has.
+    pub(crate) listening_block_entities: TickerLists,
     /// Positions of live block entities whose change flags were set; drained after the
     /// block entity tick.
     changed_block_entities: Arc<crate::block::entities::changes::ChangeQueue>,
+    /// Chunks whose saved block entities are older than the live ones.
+    outdated_block_entities: DashMap<Vector2<i32>, (), FxBuildHasher>,
     /// Moving blocks, for their tick order and collisions.
     pub moving_blocks: redstone::moving_blocks::MovingBlocks,
     extra_steps: redstone::extra_steps::ExtraSteps,
@@ -682,10 +691,14 @@ impl World {
         let poi_chunk_receiver = level.chunk_listener.add_global_chunk_listener();
         let custom_data = read_custom_data(&level);
 
-        let scoreboard = server.upgrade().map_or_else(Arc::default, |server| {
-            let _ = level.rt_handle.set(server.runtime.clone());
-            server.scoreboard.clone()
-        });
+        let (scoreboard, plugin_handlers) =
+            server.upgrade().map_or_else(Default::default, |server| {
+                let _ = level.rt_handle.set(server.runtime.clone());
+                (
+                    server.scoreboard.clone(),
+                    server.plugin_manager.handlers.clone(),
+                )
+            });
 
         let dimension_folder = &level.level_folder.dim_folder;
         // Several worlds can have the same dimension.
@@ -728,6 +741,7 @@ impl World {
             random: random::WorldRandom::default(),
             ignores_players: std::sync::atomic::AtomicBool::new(false),
             scoreboard,
+            plugin_handlers,
             worldborder: std::sync::Mutex::new(worldborder),
             level_time: PublishedMutex::new(level_time),
             dimension,
@@ -773,7 +787,9 @@ impl World {
             command_block_edit_lock: std::sync::Mutex::new(()),
             block_entities: DashMap::default(),
             ticking_block_entities: DashMap::default(),
+            listening_block_entities: DashMap::default(),
             changed_block_entities: Arc::default(),
+            outdated_block_entities: DashMap::default(),
             moving_blocks: redstone::moving_blocks::MovingBlocks::default(),
             extra_steps: redstone::extra_steps::ExtraSteps::default(),
             pending_block_entity_migrations: crossbeam::queue::SegQueue::new(),
@@ -1551,6 +1567,39 @@ impl World {
         }
     }
 
+    /// Notes that live block entities of a chunk changed. Farms change thousands per tick, so
+    /// they are only written when somebody needs the data: a save, or a player who gets the chunk.
+    fn outdate_saved_block_entities(&self, chunk: &ChunkData) {
+        self.outdated_block_entities
+            .insert(Vector2::new(chunk.x, chunk.z), ());
+        chunk.mark_dirty(true);
+    }
+
+    /// Writes the block entities of a chunk that changed since they were last written.
+    /// Call this before a chunk packet is made, which only sees the saved data.
+    pub fn refresh_saved_block_entities(&self, chunk: &ChunkData) {
+        let chunk_pos = Vector2::new(chunk.x, chunk.z);
+        // Held until they are written, so another player's packet waits for them.
+        let Entry::Occupied(outdated) = self.outdated_block_entities.entry(chunk_pos) else {
+            return;
+        };
+        let mut changed: Vec<Arc<dyn BlockEntity>> = self
+            .block_entities
+            .get(&chunk_pos)
+            .map(|live| live.values().cloned().collect())
+            .unwrap_or_default();
+        let saved = chunk
+            .pending_block_entities
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        changed.retain(|entity| entity.is_dirty() || !saved.contains_key(&entity.get_position()));
+        drop(saved);
+        if !changed.is_empty() {
+            self.write_block_entities_to_chunk(chunk, &changed);
+        }
+        outdated.remove();
+    }
+
     pub fn sync_block_entities_to_chunk(&self, chunk: &ChunkData, remove_from_world: bool) {
         let chunk_pos = Vector2::new(chunk.x, chunk.z);
         let mut block_entities: Vec<Arc<dyn BlockEntity>> = {
@@ -1586,6 +1635,7 @@ impl World {
             self.write_block_entities_to_chunk(chunk, &block_entities);
         }
         if remove_from_world {
+            self.outdated_block_entities.remove(&chunk_pos);
             if let Some(mut live) = self.block_entities.get_mut(&chunk_pos) {
                 // A clean unload also makes saved listeners eligible for promotion again.
                 chunk
@@ -1600,9 +1650,7 @@ impl World {
                         return false;
                     }
                     live.remove(&pos);
-                    if entity.is_ticking() {
-                        self.untrack_ticking_block_entity(chunk_pos, &pos);
-                    }
+                    self.untrack_block_entity(chunk_pos, &pos, entity.as_ref());
                     true
                 });
                 drop(live);
@@ -2892,7 +2940,9 @@ impl World {
         active_chunks: &FxHashSet<Vector2<i32>>,
     ) -> Vec<Arc<dyn BlockEntity>> {
         let mut block_entities =
-            Self::active_block_entities(&self.ticking_block_entities, active_chunks);
+            Self::active_block_entities(&self.ticking_block_entities, active_chunks, |entity| {
+                entity.has_work()
+            });
         let in_ring = |chunk| {
             !active_chunks.contains(&chunk) && Level::in_block_ticking_range(chunk, active_chunks)
         };
@@ -3116,6 +3166,7 @@ impl World {
             }
             order::set_entity_order(None);
         } else {
+            let _unloads = self.level.hold_unloads();
             for (index, entity) in tickable.iter().enumerate() {
                 if entity.get_entity().is_removed() {
                     continue;
@@ -3208,23 +3259,19 @@ impl World {
             a.get_position().chunk_position() == b.get_position().chunk_position()
         };
         let tick_batch = |batch: &[Arc<dyn BlockEntity>]| {
+            let _unloads = self.level.hold_unloads();
             for be in batch {
-                if be.game_event_listener().is_none() {
+                if be.game_event_listener().is_none() && !MovingBlocks::is_moving_block(be.as_ref())
+                {
                     self.tick_block_entity(be);
                 }
             }
         };
-        if self.moving_blocks.is_empty() {
-            let batches: Vec<_> = ticking_block_entities.chunk_by(same_chunk).collect();
-            self.random.for_each(&batches, |batch| tick_batch(batch));
-        } else {
-            let other_block_entities: Vec<_> = ticking_block_entities
-                .iter()
-                .filter(|be| !MovingBlocks::is_moving_block(be.as_ref()))
-                .cloned()
-                .collect();
-            let batches: Vec<_> = other_block_entities.chunk_by(same_chunk).collect();
-            self.random.for_each(&batches, |batch| tick_batch(batch));
+        let has_moving_blocks = !self.moving_blocks.is_empty();
+        let batches: Vec<_> = ticking_block_entities.chunk_by(same_chunk).collect();
+        self.random.for_each(&batches, |batch| tick_batch(batch));
+        let unloads = self.level.hold_unloads();
+        if has_moving_blocks {
             // Moving blocks push entities, so they tick one at a time like vanilla.
             let moving_blocks = ticking_block_entities
                 .iter()
@@ -3236,6 +3283,7 @@ impl World {
                 self.tick_block_entity(be);
             }
         }
+        drop(unloads);
         // Drained after all ticks, so changes (hopper -> chest) land in the same tick.
         self.flush_block_entities();
     }
@@ -6590,12 +6638,17 @@ impl World {
             .inspect(|_| tick_graph::check_reached(id))
     }
 
+    /// Whether a plugin listens to the event.
+    pub(crate) fn is_observed<E: Payload + 'static>(&self) -> bool {
+        has_handlers::<E>(&self.plugin_handlers)
+    }
+
     /// Fires the event built by `event`, or returns `None` without building it when no plugin listens.
     pub fn plugin_event<E: Payload + 'static>(&self, event: impl FnOnce() -> E) -> Option<E> {
-        let server = self.server.upgrade()?;
-        if !server.plugin_manager.has_handlers::<E>() {
+        if !self.is_observed::<E>() {
             return None;
         }
+        let server = self.server.upgrade()?;
         Some(server.plugin_manager.fire_blocking(&server, event()))
     }
 
@@ -7963,10 +8016,12 @@ impl World {
                             let saved = pending.remove(position);
                             let removed =
                                 live.as_mut().and_then(|entities| entities.remove(position));
-                            if let Some(ref entity) = removed
-                                && entity.is_ticking()
-                            {
-                                self.untrack_ticking_block_entity(chunk_coordinate, position);
+                            if let Some(ref entity) = removed {
+                                self.untrack_block_entity(
+                                    chunk_coordinate,
+                                    position,
+                                    entity.as_ref(),
+                                );
                             }
                             drop(live);
                             if removed.is_some() {
@@ -7985,6 +8040,11 @@ impl World {
                 // Mark chunk dirty if it isn't already
                 if replaced_block_state_id != block_state_id && !chunk.is_dirty() {
                     chunk.mark_dirty(true);
+                }
+                if replaced_block_state_id != block_state_id
+                    && replaced_block_state_id.to_block().has_block_entity()
+                {
+                    self.count_block_entity_change(position);
                 }
                 Some(BlockChange {
                     previous: replaced_block_state_id,
@@ -9430,34 +9490,43 @@ impl World {
     }
 
     fn active_block_entities(
-        entities: &DashMap<Vector2<i32>, ChunkTickers, FxBuildHasher>,
+        entities: &TickerLists,
         active_chunks: &FxHashSet<Vector2<i32>>,
+        wanted: impl Fn(&dyn BlockEntity) -> bool,
     ) -> Vec<Arc<dyn BlockEntity>> {
         let mut snapshot = Vec::new();
+        let mut add_from = |chunk: &ChunkTickers| {
+            snapshot.extend(
+                chunk
+                    .values()
+                    .filter(|entity| wanted(entity.as_ref()))
+                    .cloned(),
+            );
+        };
         if entities.len() < active_chunks.len() {
             for chunk in entities {
                 if active_chunks.contains(chunk.key()) {
-                    snapshot.extend(chunk.values().cloned());
+                    add_from(&chunk);
                 }
             }
         } else {
             for pos in active_chunks {
                 if let Some(chunk) = entities.get(pos) {
-                    snapshot.extend(chunk.values().cloned());
+                    add_from(&chunk);
                 }
             }
         }
         snapshot
     }
 
-    /// Sends output-signal updates and persists the block entities changed since the last
+    /// Sends output-signal updates and has the block entities saved that changed since the last
     /// flush. Only queued entities are visited: vanilla `BlockEntity.setChanged` does this work
     /// for the changed entity only, right when it changes.
     fn flush_block_entities(self: &Arc<Self>) {
         /// Rounds before the rest waits for the next tick, in case callbacks keep changing
         /// each other.
         const MAX_ROUNDS: usize = 64;
-        let mut unsaved = Vec::new();
+        let mut outdated = FxHashSet::default();
         // A comparator callback can change another entity, so drain until nothing is queued.
         for _ in 0..MAX_ROUNDS {
             let mut batch: Vec<BlockPos> =
@@ -9479,7 +9548,7 @@ impl World {
                     continue;
                 };
                 if pending.unsaved {
-                    unsaved.push(be);
+                    outdated.insert(pos.chunk_position());
                 }
                 // Vanilla `BlockEntity.setChanged` -> `Level.updateNeighbourForOutputSignal`.
                 if pending.comparator
@@ -9489,25 +9558,9 @@ impl World {
                 }
             }
         }
-        unsaved.sort_unstable_by_key(|be| {
-            let pos = be.get_position();
-            (
-                pos.chunk_position().x,
-                pos.chunk_position().y,
-                pos.0.x,
-                pos.0.z,
-                pos.0.y,
-            )
-        });
-        unsaved.dedup_by(|a, b| Arc::ptr_eq(a, b));
-        // A callback can save an entity it changed.
-        unsaved.retain(|be| be.is_dirty());
-        for group in unsaved
-            .chunk_by(|a, b| a.get_position().chunk_position() == b.get_position().chunk_position())
-        {
-            let chunk_pos = group[0].get_position().chunk_position();
+        for chunk_pos in outdated {
             self.level.read_chunk_sync(&chunk_pos, |chunk| {
-                self.write_block_entities_to_chunk(chunk, group);
+                self.outdate_saved_block_entities(chunk);
             });
         }
     }
@@ -9801,7 +9854,7 @@ impl World {
             changes.attach(&self.changed_block_entities, *block_pos);
         }
         live.insert(*block_pos, entity.clone());
-        self.track_ticking_block_entity(chunk_pos, *block_pos, &entity);
+        self.track_block_entity(chunk_pos, *block_pos, &entity);
         // MovingBlocks::tick holds the order lock while it reads block_entities.
         drop(live);
         if MovingBlocks::is_moving_block(entity.as_ref()) {
@@ -9911,30 +9964,66 @@ impl World {
         Some(full_nbt)
     }
 
-    fn track_ticking_block_entity(
+    /// Lists a new live block entity where it belongs, in place of the one before it.
+    fn track_block_entity(
         &self,
         chunk_pos: Vector2<i32>,
         block_pos: BlockPos,
         block_entity: &Arc<dyn BlockEntity>,
     ) {
-        if block_entity.is_ticking() {
-            self.ticking_block_entities
-                .entry(chunk_pos)
-                .or_default()
-                .insert(block_pos, block_entity.clone());
-        } else {
-            self.untrack_ticking_block_entity(chunk_pos, &block_pos);
+        for (list, is_listed) in self.lists_of(block_entity.as_ref()) {
+            if is_listed {
+                list.entry(chunk_pos)
+                    .or_default()
+                    .insert(block_pos, block_entity.clone());
+            } else {
+                Self::remove_from_list(list, chunk_pos, &block_pos);
+            }
         }
     }
 
-    fn untrack_ticking_block_entity(&self, chunk_pos: Vector2<i32>, block_pos: &BlockPos) {
-        let removed = self
-            .ticking_block_entities
+    /// Tells whoever waits for the block entity at `position` that its block is another one.
+    pub(crate) fn count_block_entity_change(&self, position: &BlockPos) {
+        if let Some(live) = self.block_entities.get(&position.chunk_position())
+            && let Some(changes) = live.get(position).and_then(|entity| entity.changes())
+        {
+            changes.count_change();
+        }
+    }
+
+    fn untrack_block_entity(
+        &self,
+        chunk_pos: Vector2<i32>,
+        block_pos: &BlockPos,
+        block_entity: &dyn BlockEntity,
+    ) {
+        for (list, is_listed) in self.lists_of(block_entity) {
+            if is_listed {
+                Self::remove_from_list(list, chunk_pos, block_pos);
+            }
+        }
+        if let Some(changes) = block_entity.changes() {
+            changes.count_change();
+        }
+    }
+
+    /// The lists of live block entities by chunk, and whether this one is in them.
+    fn lists_of(&self, block_entity: &dyn BlockEntity) -> [(&TickerLists, bool); 2] {
+        [
+            (&self.ticking_block_entities, block_entity.is_ticking()),
+            (
+                &self.listening_block_entities,
+                block_entity.game_event_listener().is_some(),
+            ),
+        ]
+    }
+
+    fn remove_from_list(list: &TickerLists, chunk_pos: Vector2<i32>, block_pos: &BlockPos) {
+        let removed = list
             .get_mut(&chunk_pos)
-            .is_some_and(|mut live| live.shift_remove(block_pos).is_some());
+            .is_some_and(|mut listed| listed.shift_remove(block_pos).is_some());
         if removed {
-            self.ticking_block_entities
-                .remove_if(&chunk_pos, |_, entities| entities.is_empty());
+            list.remove_if(&chunk_pos, |_, listed| listed.is_empty());
         }
     }
 
@@ -9951,12 +10040,6 @@ impl World {
         }
         let block_pos = block_entity.get_position();
         let chunk_pos = block_pos.chunk_position();
-        let block_entity_nbt = block_entity.chunk_data_nbt();
-        let pending_nbt = Self::pending_block_entity_nbt(
-            block_entity.as_ref(),
-            block_pos,
-            block_entity_nbt.as_ref(),
-        );
 
         self.broadcast_block_entity_update(chunk_pos, block_pos, block_entity.as_ref());
 
@@ -9970,24 +10053,29 @@ impl World {
         // Track after the insert: the moving block tick drops tracked positions it can't find.
         let moving = MovingBlocks::is_moving_block(block_entity.as_ref());
         let mut live = self.block_entities.entry(chunk_pos).or_default();
-        self.track_ticking_block_entity(chunk_pos, block_pos, &block_entity);
+        self.track_block_entity(chunk_pos, block_pos, &block_entity);
         // Attached under the shard lock, so the flush finds the entity it queues.
         if let Some(changes) = block_entity.changes() {
             changes.attach(&self.changed_block_entities, block_pos);
         }
-        live.insert(block_pos, block_entity);
+        let replaced = live.insert(block_pos, block_entity);
         drop(live);
+        if let Some(changes) = replaced.as_ref().and_then(|replaced| replaced.changes()) {
+            changes.count_change();
+        }
         if moving {
             self.moving_blocks.track(block_pos);
         }
 
-        if let Some(full_nbt) = pending_nbt {
-            self.add_block_entity_nbt(block_pos, &full_nbt);
-        } else {
-            self.level.read_chunk_sync(&chunk_pos, |chunk| {
-                chunk.mark_dirty(true);
-            });
-        }
+        self.level.read_chunk_sync(&chunk_pos, |chunk| {
+            // What is saved belongs to the block entity that was here before.
+            chunk
+                .pending_block_entities
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&block_pos);
+            self.outdate_saved_block_entities(chunk);
+        });
     }
 
     pub fn add_block_entity_nbt(&self, block_pos: BlockPos, nbt: &NbtCompound) {
@@ -10031,8 +10119,8 @@ impl World {
                 .get_mut(&chunk_pos)
                 .and_then(|mut live| {
                     let removed = live.remove(block_pos);
-                    if removed.as_ref().is_some_and(|entity| entity.is_ticking()) {
-                        self.untrack_ticking_block_entity(chunk_pos, block_pos);
+                    if let Some(entity) = &removed {
+                        self.untrack_block_entity(chunk_pos, block_pos, entity.as_ref());
                     }
                     removed
                 });

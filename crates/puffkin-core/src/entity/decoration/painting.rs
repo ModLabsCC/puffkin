@@ -7,6 +7,7 @@ use crate::entity::{Entity, EntityBase, living::LivingEntity};
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::server::Server;
 use crate::world::World;
+use crate::world::entity_islands::AuditedReach;
 use puffkin_data::BlockDirection;
 use puffkin_data::damage::DamageType;
 use puffkin_data::entity::EntityType;
@@ -460,6 +461,10 @@ impl EntityBase for PaintingEntity {
             self.drop_painting(cause);
         }
         true
+    }
+
+    fn audited_reach(&self) -> Option<AuditedReach> {
+        super::hanging_reach(self, &self.ticks_since_last_check)
     }
 
     fn tick(&self, caller: &dyn EntityBase, server: &Server) {

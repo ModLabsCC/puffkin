@@ -50,11 +50,14 @@ use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
 use crate::net::ClientPlatform;
 use crate::net::java::JavaClient;
+use crate::net::java::tracked_batch::{MAX_BATCHED_PLAYERS, TrackedBatch};
 use crate::world::World;
 use crate::world::chunker::get_view_distance;
 
 /// Vanilla `ServerEntity.sendChanges`: framed maps are synced every 10 tracker ticks.
 const ITEM_FRAME_MAP_UPDATE_INTERVAL: u32 = 10;
+/// Entities whose changes one thread sends at once.
+const SENT_TOGETHER: usize = 64;
 
 /// Vanilla `VecDeltaCodec.encode`: Java `Math.round` on the 1/4096
 fn encode_pos(value: f64) -> i64 {
@@ -2212,14 +2215,20 @@ impl EntityTracker {
                 });
         }
 
-        tracked_entities.par_iter().for_each(|tracked| {
-            let _scope = tag.enter();
-            if tracked.entity.get_player().is_none() {
-                tracked.send_changes(world);
-            } else if tracked.entity.get_entity().synched_data.is_dirty() {
-                tracked.entity.get_entity().send_dirty_entity_data();
-            }
-        });
+        let collects = players.len() <= MAX_BATCHED_PLAYERS;
+        tracked_entities
+            .par_chunks(SENT_TOGETHER)
+            .for_each(|together| {
+                let _scope = tag.enter();
+                let _batch = collects.then(TrackedBatch::start);
+                for tracked in together {
+                    if tracked.entity.get_player().is_none() {
+                        tracked.send_changes(world);
+                    } else if tracked.entity.get_entity().synched_data.is_dirty() {
+                        tracked.entity.get_entity().send_dirty_entity_data();
+                    }
+                }
+            });
     }
 }
 

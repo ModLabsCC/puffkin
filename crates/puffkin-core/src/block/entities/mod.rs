@@ -83,6 +83,11 @@ pub trait BlockEntity: Any + Send + Sync {
     fn is_ticking(&self) -> bool {
         false
     }
+    /// Whether `tick` would do anything right now. Farms have thousands of closed chests and
+    /// idle furnaces.
+    fn has_work(&self) -> bool {
+        true
+    }
     fn tick(&self, _world: &Arc<World>) {}
     /// Reacts to a changed number of viewers: sounds, game events and the lid.
     fn update_viewers(&self, _world: &Arc<World>) {}
@@ -220,8 +225,15 @@ pub trait BlockEntity: Any + Send + Sync {
 
     fn set_world(&self, _world: std::sync::Weak<World>) {}
 
-    /// Runs instance-specific `BlockEntity.setChanged` effects after a live edit.
-    fn set_changed(&self, _world: &Arc<World>) {}
+    /// Vanilla `BlockEntity.setChanged` after a live edit.
+    fn set_changed(&self, world: &Arc<World>) {
+        if let Some(changes) = self.changes() {
+            changes.mark_unsaved();
+        }
+        // Not left to the flush: a comparator placed later in the tick must not notice it.
+        let position = self.get_position();
+        world.update_neighbour_for_output_signal(&position, world.get_block(&position));
+    }
 
     /// Runs post-load side effects matching vanilla `BlockEntity.loadAdditional` when NBT is
     /// applied to a live block entity in a world.

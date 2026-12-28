@@ -67,7 +67,9 @@ fn kill_with_damage(
 }
 
 use crate::entity::ai::brain::memory::codec::block_pos_to_tag;
+use crate::entity::mob::game_event_listener_links;
 use crate::world::World;
+use crate::world::entity_islands::AuditedReach;
 use puffkin_data::BlockDirection;
 use puffkin_data::block_properties::Axis;
 use puffkin_data::entity::EntityType;
@@ -151,6 +153,24 @@ fn support_check_due(ticks_since_last_check: &AtomicU8) -> bool {
     }
     ticks_since_last_check.store(0, Ordering::Relaxed);
     true
+}
+
+/// What a painting or item frame can touch next tick.
+fn hanging_reach(
+    entity: &dyn EntityBase,
+    ticks_since_last_check: &AtomicU8,
+) -> Option<AuditedReach> {
+    let mut reach = AuditedReach::at_rest(entity)?;
+    // Water flows around it with a splash, and `drop_item` notifies as far.
+    let world = entity.get_entity().world.load();
+    game_event_listener_links(&world, false, &reach.bounding_box, &mut reach.links);
+    if ticks_since_last_check.load(Ordering::Relaxed) >= CHECK_INTERVAL {
+        // `survives` looks at the blocks behind it and at others that hang there.
+        let distance = MAX_HANGING_HALF_EXTENT + 1.0;
+        reach.entities = distance;
+        reach.block_reads = distance;
+    }
+    Some(reach)
 }
 
 /// Vanilla `AABB.ofSize` for a painting or item frame of `width` by `height` centered on `center`.

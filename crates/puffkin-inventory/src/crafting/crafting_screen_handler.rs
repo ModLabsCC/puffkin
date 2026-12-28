@@ -227,11 +227,34 @@ fn apply_dyes_rgb(current: Option<&DyedColorImpl>, dyes: &[DyeColor]) -> DyedCol
     }
 }
 
+/// Vanilla `CraftingInput`: the stacks of a grid. They are read once for all recipes.
+struct CraftingInput {
+    width: usize,
+    height: usize,
+    stacks: Vec<ItemStack>,
+}
+
+impl CraftingInput {
+    fn new(inventory: &dyn RecipeInputInventory) -> Self {
+        Self {
+            width: inventory.get_width(),
+            height: inventory.get_height(),
+            stacks: (0..inventory.size())
+                .map(|slot| inventory.get_stack(slot))
+                .collect(),
+        }
+    }
+
+    fn get_stack(&self, slot: usize) -> &ItemStack {
+        &self.stacks[slot]
+    }
+}
+
 #[expect(clippy::too_many_lines)]
 fn match_special_recipe(
     special: &SpecialCraftingRecipe,
     count: usize,
-    inventory: &dyn RecipeInputInventory,
+    inventory: &CraftingInput,
 ) -> Option<RecipeResult> {
     match special {
         SpecialCraftingRecipe::Dye {
@@ -242,9 +265,9 @@ fn match_special_recipe(
             if count < 2 {
                 return None;
             }
-            let mut target_stack: Option<ItemStack> = None;
+            let mut target_stack: Option<&ItemStack> = None;
             let mut dyes = Vec::new();
-            for i in 0..inventory.size() {
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -268,7 +291,7 @@ fn match_special_recipe(
             }
             let new_color =
                 apply_dyes_rgb(target_stack.get_data_component::<DyedColorImpl>(), &dyes);
-            let mut out = create_transmuted_stack(result, &target_stack, 0);
+            let mut out = create_transmuted_stack(result, target_stack, 0);
             out.set_data_component(new_color);
             Some(RecipeResult::from_stack(out, None))
         }
@@ -277,7 +300,7 @@ fn match_special_recipe(
             material,
             result,
         } => {
-            if count != 9 || inventory.get_width() != 3 || inventory.get_height() != 3 {
+            if count != 9 || inventory.width != 3 || inventory.height != 3 {
                 return None;
             }
             for y in 0..3 {
@@ -308,9 +331,9 @@ fn match_special_recipe(
             if count != 2 {
                 return None;
             }
-            let mut banner_stack: Option<(ItemStack, DyeColor)> = None;
-            let mut target_stack: Option<ItemStack> = None;
-            for i in 0..inventory.size() {
+            let mut banner_stack: Option<(&ItemStack, DyeColor)> = None;
+            let mut target_stack: Option<&ItemStack> = None;
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -340,7 +363,7 @@ fn match_special_recipe(
             }
             let (banner_stack, base_color) = banner_stack?;
             let target_stack = target_stack?;
-            let mut out = create_transmuted_stack(result, &target_stack, 0);
+            let mut out = create_transmuted_stack(result, target_stack, 0);
             if let Some(patterns) = banner_stack.get_data_component::<BannerPatternsImpl>() {
                 out.set_data_component(patterns.clone());
             }
@@ -354,9 +377,9 @@ fn match_special_recipe(
                 return None;
             }
             let mut color: Option<DyeColor> = None;
-            let mut source_slot_and_stack: Option<(usize, ItemStack)> = None;
+            let mut source_slot_and_stack: Option<(usize, &ItemStack)> = None;
             let mut has_blank = false;
-            for i in 0..inventory.size() {
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -395,8 +418,8 @@ fn match_special_recipe(
             if !has_blank {
                 return None;
             }
-            let out = create_transmuted_stack(result, &source_stack, 0);
-            let mut remainders = vec![None; inventory.size()];
+            let out = create_transmuted_stack(result, source_stack, 0);
+            let mut remainders = vec![None; inventory.stacks.len()];
             remainders[source_idx] = Some(source_stack.copy_with_count(1));
             Some(RecipeResult::from_stack(out, Some(remainders)))
         }
@@ -409,10 +432,10 @@ fn match_special_recipe(
             if count < 2 {
                 return None;
             }
-            let mut source_slot_and_stack: Option<(usize, ItemStack, WrittenBookContentImpl)> =
+            let mut source_slot_and_stack: Option<(usize, &ItemStack, WrittenBookContentImpl)> =
                 None;
             let mut material_count: u8 = 0;
-            for i in 0..inventory.size() {
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -438,9 +461,9 @@ fn match_special_recipe(
             }
             content.generation += 1;
             let mut out =
-                create_transmuted_stack(result, &source_stack, material_count.saturating_sub(1));
+                create_transmuted_stack(result, source_stack, material_count.saturating_sub(1));
             out.set_data_component(content);
-            let mut remainders = vec![None; inventory.size()];
+            let mut remainders = vec![None; inventory.stacks.len()];
             remainders[source_idx] = Some(source_stack.copy_with_count(1));
             Some(RecipeResult::from_stack(out, Some(remainders)))
         }
@@ -460,7 +483,7 @@ fn match_special_recipe(
             let mut has_twinkle = false;
             let mut chosen_shape: Option<FireworkExplosionShape> = None;
             let mut colors = Vec::new();
-            for i in 0..inventory.size() {
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -517,9 +540,9 @@ fn match_special_recipe(
             if count < 2 {
                 return None;
             }
-            let mut target_stack: Option<ItemStack> = None;
+            let mut target_stack: Option<&ItemStack> = None;
             let mut fade_colors = Vec::new();
-            for i in 0..inventory.size() {
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -541,7 +564,7 @@ fn match_special_recipe(
             if fade_colors.is_empty() {
                 return None;
             }
-            let mut out = create_transmuted_stack(result, &target_stack, 0);
+            let mut out = create_transmuted_stack(result, target_stack, 0);
             let mut explosion = out
                 .get_data_component::<FireworkExplosionImpl>()
                 .cloned()
@@ -568,7 +591,7 @@ fn match_special_recipe(
             let mut has_shell = false;
             let mut fuel_count: i32 = 0;
             let mut explosions = Vec::new();
-            for i in 0..inventory.size() {
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -607,7 +630,7 @@ fn match_special_recipe(
             material,
             result,
         } => {
-            if count != 9 || inventory.get_width() != 3 || inventory.get_height() != 3 {
+            if count != 9 || inventory.width != 3 || inventory.height != 3 {
                 return None;
             }
             for y in 0..3 {
@@ -624,7 +647,7 @@ fn match_special_recipe(
             }
             let center = inventory.get_stack(4);
             center.get_data_component::<MapIdImpl>()?;
-            let mut out = create_transmuted_stack(result, &center, 0);
+            let mut out = create_transmuted_stack(result, center, 0);
             out.set_data_component(MapPostProcessingImpl {
                 processing: Some(MapPostProcessing::Scale),
             });
@@ -634,9 +657,9 @@ fn match_special_recipe(
             if count != 2 {
                 return None;
             }
-            let mut first: Option<ItemStack> = None;
-            let mut second: Option<ItemStack> = None;
-            for i in 0..inventory.size() {
+            let mut first: Option<&ItemStack> = None;
+            let mut second: Option<&ItemStack> = None;
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -673,7 +696,7 @@ fn match_special_recipe(
             });
 
             let mut curses: Vec<(&'static puffkin_data::Enchantment, i32)> = Vec::new();
-            for src in [&first, &second] {
+            for src in [first, second] {
                 if let Some(ench) = src.get_data_component::<EnchantmentsImpl>() {
                     for (e, lvl) in ench.enchantment.iter() {
                         if e.has_tag(&tag::Enchantment::MINECRAFT_CURSE) {
@@ -721,7 +744,7 @@ fn recipe_matches(
     top_x: usize,
     top_y: usize,
     count: usize,
-    inventory: &dyn RecipeInputInventory,
+    inventory: &CraftingInput,
 ) -> Option<RecipeResult> {
     match recipe {
         GenericRecipe::Vanilla(CraftingRecipeTypes::CraftingShaped {
@@ -752,8 +775,8 @@ fn recipe_matches(
             let mut matched = true;
             'outer: for (y, row_str) in pattern.iter().enumerate() {
                 for (x, current_key) in row_str.chars().enumerate() {
-                    let slot = inventory
-                        .get_stack((y + y_offset) * inventory.get_width() + (x + x_offset));
+                    let slot =
+                        inventory.get_stack((y + y_offset) * inventory.width + (x + x_offset));
                     if current_key == ' ' {
                         if !slot.is_empty() {
                             matched = false;
@@ -786,8 +809,7 @@ fn recipe_matches(
                             break 'outer;
                         };
                         let slot = inventory.get_stack(
-                            (y + y_offset) * inventory.get_height()
-                                + (x_offset + input_width - 1 - x),
+                            (y + y_offset) * inventory.width + (x_offset + input_width - 1 - x),
                         );
                         if current_key == ' ' {
                             if !slot.is_empty() {
@@ -826,7 +848,7 @@ fn recipe_matches(
                 return None;
             }
             let mut ingredient_used = vec![false; ingredients.len()];
-            'next_slot: for i in 0..inventory.size() {
+            'next_slot: for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue 'next_slot;
@@ -857,9 +879,9 @@ fn recipe_matches(
             if count < usize::from(min_mat) + 1 || count > usize::from(max_mat) + 1 {
                 return None;
             }
-            let mut found_input: Option<ItemStack> = None;
+            let mut found_input: Option<&ItemStack> = None;
             let mut mat_seen: u8 = 0;
-            for i in 0..inventory.size() {
+            for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue;
@@ -887,7 +909,7 @@ fn recipe_matches(
             } else {
                 0
             };
-            let out = create_transmuted_stack(result, &found_input, extra);
+            let out = create_transmuted_stack(result, found_input, extra);
             if out.is_empty()
                 || (out.item_count == 1 && found_input.are_items_and_components_equal(&out))
             {
@@ -896,12 +918,12 @@ fn recipe_matches(
             Some(RecipeResult::from_stack(out, None))
         }
         GenericRecipe::Vanilla(CraftingRecipeTypes::CraftingDecoratedPot { .. }) => {
-            if count != 4 || inventory.get_width() != 3 || inventory.get_height() != 3 {
+            if count != 4 || inventory.width != 3 || inventory.height != 3 {
                 return None;
             }
             let mut sherds = std::array::from_fn(|_| ItemStack::EMPTY.clone());
             for (idx, position) in (1..=7).step_by(2).enumerate() {
-                let mut slot = inventory.get_stack(position);
+                let slot = inventory.get_stack(position);
                 if slot.is_empty()
                     || (!slot
                         .item
@@ -912,8 +934,7 @@ fn recipe_matches(
                 {
                     return None;
                 }
-                slot.item_count = 1;
-                sherds[idx] = slot;
+                sherds[idx] = slot.copy_with_count(1);
             }
             Some(RecipeResult {
                 item_id: "minecraft:decorated_pot".to_string(),
@@ -952,8 +973,8 @@ fn recipe_matches(
             let mut matched = true;
             'outer: for (y, row_str) in pattern.iter().enumerate() {
                 for (x, current_key) in row_str.chars().enumerate() {
-                    let slot = inventory
-                        .get_stack((y + y_offset) * inventory.get_width() + (x + x_offset));
+                    let slot =
+                        inventory.get_stack((y + y_offset) * inventory.width + (x + x_offset));
                     if current_key == ' ' {
                         if !slot.is_empty() {
                             matched = false;
@@ -984,7 +1005,7 @@ fn recipe_matches(
                 return None;
             }
             let mut ingredient_used = vec![false; ingredients.len()];
-            'next_slot: for i in 0..inventory.size() {
+            'next_slot: for i in 0..inventory.stacks.len() {
                 let slot = inventory.get_stack(i);
                 if slot.is_empty() {
                     continue 'next_slot;
@@ -1007,16 +1028,15 @@ pub fn match_crafting_recipe(
     inventory: &dyn RecipeInputInventory,
     provider: Option<&dyn RecipeProvider>,
 ) -> Option<RecipeResult> {
+    let input = CraftingInput::new(inventory);
     let mut count: usize = 0;
-    let inventory_width = inventory.get_width();
     let mut top_x = 9;
     let mut top_y = 9;
     let mut bottom_x = 0;
     let mut bottom_y = 0;
-    for i in 0..inventory.size() {
-        let x = i % inventory_width;
-        let y = i / inventory_width;
-        let slot = inventory.get_stack(i);
+    for (i, slot) in input.stacks.iter().enumerate() {
+        let x = i % input.width;
+        let y = i / input.width;
         if !slot.is_empty() {
             top_x = top_x.min(x);
             top_y = top_y.min(y);
@@ -1039,7 +1059,7 @@ pub fn match_crafting_recipe(
             top_x,
             top_y,
             count,
-            inventory,
+            &input,
         ) {
             return Some(result);
         }
@@ -1056,7 +1076,7 @@ pub fn match_crafting_recipe(
                     top_x,
                     top_y,
                     count,
-                    inventory,
+                    &input,
                 )
             {
                 return Some(result);

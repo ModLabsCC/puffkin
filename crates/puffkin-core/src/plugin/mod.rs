@@ -279,6 +279,14 @@ where
 /// and the value is a vector of dynamic event handlers.
 pub type HandlerMap = HashMap<&'static str, Vec<Arc<dyn DynEventHandler>>>;
 
+/// Whether a plugin listens to the event.
+pub(crate) fn has_handlers<E: Payload + 'static>(handlers: &ArcSwap<HandlerMap>) -> bool {
+    handlers
+        .load()
+        .get(E::get_name_static())
+        .is_some_and(|handlers| !handlers.is_empty())
+}
+
 /// Inserts `handler` in call order: from `Lowest` to `Highest` priority, and in registration
 /// order within one priority.
 fn insert_handler(handlers: &mut Vec<Arc<dyn DynEventHandler>>, handler: Arc<dyn DynEventHandler>) {
@@ -2455,10 +2463,7 @@ impl PluginManager {
 
     #[must_use]
     pub fn has_handlers<E: Payload + 'static>(&self) -> bool {
-        self.handlers
-            .load()
-            .get(E::get_name_static())
-            .is_some_and(|handlers| !handlers.is_empty())
+        has_handlers::<E>(&self.handlers)
     }
 
     #[expect(

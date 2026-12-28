@@ -482,12 +482,15 @@ impl EntityIndex {
     }
 
     /// Runs `query` on an index that describes `list`, rebuilding it first if it does not.
+    ///
+    /// A spawn or removal changes the index before the version of the list, so the index can be
+    /// ahead for a moment.
     fn with_index<T>(&self, list: &EntityList, query: impl FnOnce(&Index) -> T) -> T {
         let index = self
             .inner
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if index.version == Some(list.version()) {
+        if index.version >= Some(list.version()) {
             return query(&index);
         }
         drop(index);
@@ -497,7 +500,7 @@ impl EntityIndex {
             .inner
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if index.version != Some(list.version()) {
+        if index.version < Some(list.version()) {
             index.rebuild(&registry, version);
         }
         query(&index)
@@ -987,6 +990,31 @@ mod incremental_tests {
         };
         world.spawn_entity(entity.clone());
         entity
+    }
+
+    /// The index changes before the version of the list does. Searches in between use it as it is.
+    #[tokio::test]
+    async fn a_search_during_a_spawn_does_not_rebuild_the_index()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let entity = |x| -> Arc<dyn EntityBase> {
+            let position = Vector3::new(x, 64.0, 0.0);
+            let entity = Entity::new(world.clone(), position, &EntityType::INTERACTION);
+            InteractionEntity::new(entity)
+        };
+        world.spawn_entity(entity(0.0));
+        let area = BoundingBox::new(Vector3::new(-9.0, 60.0, -9.0), Vector3::new(9.0, 70.0, 9.0));
+        assert_eq!(ids(&world.get_entities_at_box(&area)).len(), 1);
+        let rebuilds = world.entity_index.rebuilds();
+
+        let spawning = entity(1.0);
+        let version = world.entities.version();
+        world.entity_index.pushed(version, &spawning);
+        assert_eq!(ids(&world.get_entities_at_box(&area)).len(), 2);
+        assert_eq!(world.entity_index.rebuilds(), rebuilds);
+        world.level.shutdown().await;
+        Ok(())
     }
 
     /// Spawns and removals update the index in place: answers stay those of a linear scan,

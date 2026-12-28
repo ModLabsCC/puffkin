@@ -15,6 +15,13 @@ pub trait Inventory: Send + Sync + Clearable {
 
     fn get_stack(&self, slot: usize) -> ItemStack;
 
+    /// Whether `test` holds for every stack. It runs in slot order and stops at the first `false`.
+    ///
+    /// Inventories behind one lock override this, so that nothing is copied.
+    fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+        (0..self.size()).all(|slot| test(&self.get_stack(slot)))
+    }
+
     fn remove_stack(&self, slot: usize) -> ItemStack;
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack;
@@ -94,6 +101,14 @@ pub trait Inventory: Send + Sync + Clearable {
     }
 
     fn mark_dirty(&self) {}
+
+    /// A number that goes up with every change, also when the block changes or goes away. While
+    /// it stays the same, the same attempt to move an item has the same result.
+    ///
+    /// `None` if nobody counts, or if taking an item has an effect even when it is put back.
+    fn change_count(&self) -> Option<u32> {
+        None
+    }
 
     fn read_data(&self, nbt: &NbtCompound, stacks: &mut [ItemStack]) {
         sync_read_items_from_nbt(nbt, stacks);

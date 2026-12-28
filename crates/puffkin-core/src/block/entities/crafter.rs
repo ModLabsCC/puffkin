@@ -108,6 +108,10 @@ impl BlockEntity for CrafterBlockEntity {
         true
     }
 
+    fn has_work(&self) -> bool {
+        self.crafting_ticks_remaining.load(Ordering::Relaxed) > 0
+    }
+
     fn tick(&self, world: &Arc<World>) {
         let remaining = self.crafting_ticks_remaining.load(Ordering::Relaxed);
         if remaining > 0 {
@@ -373,6 +377,14 @@ impl Inventory for CrafterBlockEntity {
         items[slot].clone()
     }
 
+    fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+        self.items
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .all(test)
+    }
+
     // Vanilla `CrafterBlockEntity` overrides `isEmpty` and `getItem`, which don't unpack the loot.
     fn remove_stack(&self, slot: usize) -> ItemStack {
         self.loot.unpack_on_access(self);
@@ -464,6 +476,10 @@ impl Inventory for CrafterBlockEntity {
 
     fn mark_dirty(&self) {
         self.changes.mark_changed();
+    }
+
+    fn change_count(&self) -> Option<u32> {
+        Some(self.changes.count())
     }
 
     fn as_any(&self) -> &dyn Any {

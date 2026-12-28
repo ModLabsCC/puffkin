@@ -625,6 +625,7 @@ async fn comparator_callback_updates_and_saves_a_second_chest_in_the_same_flush(
     world.flush_block_entities();
 
     assert_eq!(second.get_stack(0).item_count, 5);
+    world.refresh_saved_block_entities(&chunk);
     let saved = chunk
         .pending_block_entities
         .lock()
@@ -694,10 +695,11 @@ async fn comparator_callbacks_revisit_chests_and_cycles_end()
         .first()
         .cloned()
         .ok_or("missing overworld")?;
+    let chunk = ChunkData::empty_sync(0, 0);
     world
         .level
         .loaded_chunks
-        .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        .insert(Vector2::new(0, 0), chunk.clone());
     let chests = [3, 10].map(|x| Arc::new(ChestBlockEntity::new(BlockPos::new(x, 64, 3))));
     let comparators = [4, 11].map(|x| BlockPos::new(x, 64, 3));
     let flags = BlockFlags::UPDATE_KNOWN_SHAPE | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK;
@@ -724,6 +726,7 @@ async fn comparator_callbacks_revisit_chests_and_cycles_end()
     handler.changes_left.store(usize::MAX, Relaxed);
     chests[0].mark_dirty();
     world.flush_block_entities();
+    world.refresh_saved_block_entities(&chunk);
     assert!(
         chests.iter().all(|chest| !chest.is_dirty()),
         "a cycle still saves"
@@ -1692,7 +1695,7 @@ async fn player_disconnect_releases_tickets_and_persists_chest_on_unload()
 /// Vanilla `LevelChunk.isTicking`: block entities outside the world border do not tick.
 #[tokio::test]
 async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::block::entities::ender_chest::EnderChestBlockEntity;
+    use crate::block::entities::hopper::HopperBlockEntity;
     use puffkin_world::chunk::ChunkData;
     use rustc_hash::FxHashSet;
 
@@ -1704,7 +1707,7 @@ async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn st
         .insert_loaded_chunk(chunk_pos, ChunkData::empty_sync(0, 0));
     let inside = BlockPos::new(1, 64, 1);
     for pos in [inside, BlockPos::new(8, 64, 1)] {
-        world.add_block_entity(Arc::new(EnderChestBlockEntity::new(pos)));
+        world.add_block_entity(Arc::new(HopperBlockEntity::new(pos)));
     }
     world
         .worldborder
