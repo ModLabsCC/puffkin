@@ -4,7 +4,7 @@ use puffkin_data::{
     damage::DamageType,
     effect::StatusEffect,
     game_event::GameEvent,
-    recipes::{CookingRecipeKind, get_cooking_recipe_with_ingredient},
+    recipes::CookingRecipeKind,
     tag::{self, Taggable},
     world::WorldEvent,
 };
@@ -12,6 +12,7 @@ use puffkin_macros::puffkin_block_from_tag;
 
 use puffkin_core::block::entities::campfire::CampfireBlockEntity;
 use puffkin_core::entity::projectile::may_interact;
+use puffkin_core::server::recipe::Cooking;
 use puffkin_core::{
     block::{
         BlockBehaviour, BlockIsReplacing, GetStateForNeighborUpdateArgs, OnEntityCollisionArgs,
@@ -29,7 +30,8 @@ impl BlockBehaviour for CampfireBlock {
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
         if let Some(block_entity) = args.world.get_block_entity(args.position)
             && let Some(campfire) = block_entity.as_any().downcast_ref::<CampfireBlockEntity>()
-            && let Some(recipe) = get_cooking_recipe_with_ingredient(
+            && let Some(recipe) = Cooking::find(
+                Some(args.world),
                 args.item_stack.item,
                 CookingRecipeKind::CampfireCooking,
             )
@@ -50,7 +52,7 @@ impl BlockBehaviour for CampfireBlock {
                     .unwrap_or_else(std::sync::PoisonError::into_inner) = 0;
                 *campfire.cooking_total_times[slot]
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = recipe.cookingtime;
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = recipe.time();
                 drop(stored);
 
                 args.player.increment_stat(

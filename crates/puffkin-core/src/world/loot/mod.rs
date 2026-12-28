@@ -1,10 +1,10 @@
-use crate::{entity::EntityBase, world::World};
+use crate::{entity::EntityBase, server::recipe::Cooking, world::World};
 use puffkin_data::BlockState;
 use puffkin_data::damage::DamageType;
 use puffkin_data::data_component_impl::EnchantmentsImpl;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
-use puffkin_data::recipes::{CookingRecipeKind, get_cooking_recipe_with_ingredient};
+use puffkin_data::recipes::CookingRecipeKind;
 use puffkin_data::tag::Taggable;
 use puffkin_util::identifier::Identifier;
 pub use puffkin_util::loot_table::{
@@ -141,24 +141,17 @@ fn direct_attacker_weapon_has_enchantment(params: &LootContextParameters, tag: &
         })
 }
 
-fn smelt(item: &'static Item, count: i32) -> (&'static Item, i32) {
-    let result =
-        get_cooking_recipe_with_ingredient(item, CookingRecipeKind::Smelting).and_then(|recipe| {
-            let id = recipe
-                .result
-                .id
-                .strip_prefix("minecraft:")
-                .unwrap_or(recipe.result.id);
-            Item::from_registry_key(id).map(|item| (item, recipe.result.count))
-        });
-    let Some((result, multiplier)) = result else {
+fn smelt(item: &Item, world: Option<&World>) -> Option<ItemStack> {
+    let result = Cooking::find(world, item, CookingRecipeKind::Smelting)
+        .map(|recipe| recipe.result())
+        .filter(|result| !result.is_empty());
+    if result.is_none() {
         tracing::warn!(
             "Couldn't smelt {} because there is no smelting recipe",
             item.registry_key
         );
-        return (item, count);
-    };
-    (result, count.saturating_mul(i32::from(multiplier)))
+    }
+    result
 }
 
 fn weather_matches(

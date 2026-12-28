@@ -608,9 +608,11 @@ impl Generator<'_, '_> {
                         if stack.count <= 0 {
                             continue;
                         }
-                        let (item, count) = smelt(stack.item, stack.count);
-                        stack.item = item;
-                        stack.count = count;
+                        if let Some(result) = smelt(stack.item, self.params.world) {
+                            stack.count = stack.count.saturating_mul(result.item_count.into());
+                            stack.item = result.item;
+                            stack.patch = result.patch;
+                        }
                     }
                     LootFunctionKind::SetStewEffect(effects) => {
                         if stack.item != &Item::SUSPICIOUS_STEW || effects.is_empty() {
