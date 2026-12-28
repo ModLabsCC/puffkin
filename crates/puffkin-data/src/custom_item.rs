@@ -1,0 +1,568 @@
+//! Items that data packs add.
+//!
+//! Java clients only know the vanilla items. They get the base of a custom item with the
+//! components that differ from it, and the name of the item in its custom data, which creative
+//! clients send back.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::{LazyLock, RwLock};
+
+use puffkin_nbt::compound::NbtCompound;
+use puffkin_nbt::tag::NbtTag;
+use puffkin_util::text::TextComponent;
+
+use crate::data_component::DataComponent;
+use crate::data_component_impl::{
+    BundleContentsImpl, ChargedProjectilesImpl, ContainerImpl, CustomDataImpl, DataComponentImpl,
+    ItemModelImpl, ItemNameImpl, LoreImpl, MaxDamageImpl, MaxStackSizeImpl, PotDecorationsImpl,
+    SulfurCubeContentImpl, UseCooldownImpl, UseRemainderImpl, get, get_mut,
+};
+use crate::item::Item;
+use crate::item_stack::ItemStack;
+
+/// The components of a stack that differ from its item. None for a removed one.
+pub type ComponentPatch = Vec<(DataComponent, Option<Box<dyn DataComponentImpl>>)>;
+
+/// What sets a custom item apart from the vanilla ones.
+pub struct CustomItem {
+    /// The vanilla item it works like and that clients show.
+    pub base: &'static Item,
+    /// The components that differ from those of the base.
+    patch: ComponentPatch,
+}
+
+/// The custom data that tells which custom item a client holds.
+const CLIENT_MARKER: &str = "puffkin:custom_item";
+
+/// The item that stands for one nothing defines (any more). Its custom data keeps that one under
+/// the same name, so that players get it back.
+const MISSING: &str = "puffkin:missing_item";
+pub const MISSING_ID: u16 = Item::BUILT_IN_COUNT;
+
+#[derive(Default)]
+struct Items {
+    by_id: Vec<&'static Item>,
+    by_name: HashMap<&'static str, &'static Item>,
+}
+
+impl Items {
+    fn add(
+        &mut self,
+        name: &str,
+        base: &'static Item,
+        mut patch: ComponentPatch,
+    ) -> Result<&'static Item, String> {
+        settle(name, base, &mut patch);
+        if let Some(item) = self.by_name.get(name).copied() {
+            let same = item
+                .custom
+                .is_some_and(|old| old.base == base && equal(&old.patch, &patch));
+            let changed = "it changed, which takes a restart of the server";
+            return same.then_some(item).ok_or_else(|| changed.to_owned());
+        }
+        let id = usize::from(Item::BUILT_IN_COUNT) + self.by_id.len();
+        let id = u16::try_from(id).map_err(|_| "there are too many items")?;
+        let name: &'static str = Box::leak(name.into());
+        let item: &'static Item = Box::leak(Box::new(define(id, name, base, patch)?));
+        self.by_id.push(item);
+        self.by_name.insert(name, item);
+        Ok(item)
+    }
+}
+
+static ITEMS: LazyLock<RwLock<Items>> = LazyLock::new(|| {
+    let lore = "The plugin or data pack of this item is missing. It comes back with it.";
+    let patch: ComponentPatch = vec![
+        (
+            DataComponent::ItemModel,
+            Some(Box::new(ItemModelImpl {
+                id: Cow::Borrowed("minecraft:barrier"),
+            })),
+        ),
+        (
+            DataComponent::Lore,
+            Some(Box::new(LoreImpl {
+                lines: vec![TextComponent::text(lore)],
+            })),
+        ),
+    ];
+    let mut items = Items::default();
+    items.add(MISSING, &Item::PAPER, patch).unwrap();
+    RwLock::new(items)
+});
+
+/// The stacks in a component.
+fn stacks_in(component: &mut dyn DataComponentImpl) -> Vec<&mut ItemStack> {
+    match component.get_self_enum() {
+        DataComponent::BundleContents => {
+            let contents = get_mut::<BundleContentsImpl>(component);
+            contents.items.iter_mut().collect()
+        }
+        DataComponent::Container => {
+            let container = get_mut::<ContainerImpl>(component);
+            container.items.iter_mut().map(|(_, stack)| stack).collect()
+        }
+        DataComponent::UseRemainder => {
+            let remainder = get_mut::<UseRemainderImpl>(component);
+            remainder.remainder.iter_mut().collect()
+        }
+        DataComponent::SulfurCubeContent => {
+            vec![&mut get_mut::<SulfurCubeContentImpl>(component).item]
+        }
+        DataComponent::PotDecorations => {
+            let pot = get_mut::<PotDecorationsImpl>(component);
+            let sides = [&mut pot.back, &mut pot.left, &mut pot.right, &mut pot.front];
+            sides.into_iter().flatten().collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn stacks_from_client(component: &mut dyn DataComponentImpl) {
+    if component.get_self_enum() == DataComponent::ChargedProjectiles {
+        for projectile in &mut get_mut::<ChargedProjectilesImpl>(component).projectiles {
+            if let Some(stack) = ItemStack::read_item_stack(projectile)
+                && let Some(stack) = stack.from_client().to_nbt()
+            {
+                *projectile = stack;
+            }
+        }
+    }
+    for stack in stacks_in(component) {
+        *stack = std::mem::replace(stack, ItemStack::EMPTY.clone()).from_client();
+    }
+}
+
+fn set(patch: &mut ComponentPatch, id: DataComponent, value: Option<Box<dyn DataComponentImpl>>) {
+    match patch.iter_mut().find(|(other, _)| *other == id) {
+        Some((_, old)) => *old = value,
+        None => patch.push((id, value)),
+    }
+}
+
+fn equal(a: &ComponentPatch, b: &ComponentPatch) -> bool {
+    a.len() == b.len()
+        && a.iter().all(|(id, value)| {
+            let other = b.iter().find(|(other, _)| other == id);
+            other.is_some_and(|(_, other)| match (value, other) {
+                (Some(value), Some(other)) => value.equal(other.as_ref()),
+                (value, other) => value.is_none() && other.is_none(),
+            })
+        })
+}
+
+/// Leaves only what differs from `base` in the `patch` of the item `name`.
+fn settle(name: &str, base: &'static Item, patch: &mut ComponentPatch) {
+    let of_base = |id| {
+        let component = base.components.iter().find(|(other, _)| *other == id);
+        component.map(|(_, value)| *value)
+    };
+    // Vanilla cools down by the vanilla item if there is no group.
+    let cooldown = match patch
+        .iter()
+        .find(|(id, _)| *id == DataComponent::UseCooldown)
+    {
+        Some((_, cooldown)) => cooldown.as_deref(),
+        None => of_base(DataComponent::UseCooldown),
+    };
+    if let Some(cooldown) = cooldown.map(get::<UseCooldownImpl>)
+        && cooldown.cooldown_group.is_none()
+    {
+        let cooldown = UseCooldownImpl::new(cooldown.seconds, Some(name.to_owned()));
+        set(patch, DataComponent::UseCooldown, Some(Box::new(cooldown)));
+    }
+    patch.retain(|(id, value)| match (value, of_base(*id)) {
+        (Some(value), Some(base)) => !value.equal(base),
+        (value, base) => value.is_some() || base.is_some(),
+    });
+}
+
+fn define(
+    id: u16,
+    name: &'static str,
+    base: &'static Item,
+    patch: ComponentPatch,
+) -> Result<Item, String> {
+    let unchanged = base.components.iter().copied();
+    let mut components: Vec<(DataComponent, &'static dyn DataComponentImpl)> = unchanged
+        .filter(|(id, _)| patch.iter().all(|(other, _)| other != id))
+        .collect();
+    for (id, value) in &patch {
+        if let Some(value) = value {
+            components.push((*id, Box::leak(value.clone())));
+        }
+    }
+    let component = |id| {
+        let component = components.iter().find(|(other, _)| *other == id);
+        component.map(|(_, value)| *value)
+    };
+    let wears_out = component(DataComponent::MaxDamage).is_some();
+    let stack_size = component(DataComponent::MaxStackSize).map(get::<MaxStackSizeImpl>);
+    if wears_out && stack_size.is_some_and(|value| value.size > 1) {
+        return Err("an item with max_damage needs a max_stack_size of 1".to_owned());
+    }
+    Ok(Item {
+        id,
+        registry_key: name,
+        crafting_remainder: base.crafting_remainder,
+        components: Box::leak(components.into()),
+        custom: Some(Box::leak(Box::new(CustomItem { base, patch }))),
+    })
+}
+
+/// Adds the item `name`, which is `base` with other components, for as long as the server runs.
+/// Adding the same one again changes nothing.
+pub fn add(
+    name: &str,
+    base: &'static Item,
+    patch: ComponentPatch,
+) -> Result<&'static Item, String> {
+    ITEMS.write().unwrap().add(name, base, patch)
+}
+
+pub(crate) fn by_id(id: u16) -> Option<&'static Item> {
+    let index = id.checked_sub(Item::BUILT_IN_COUNT)?;
+    ITEMS.read().unwrap().by_id.get(usize::from(index)).copied()
+}
+
+pub(crate) fn by_name(name: &str) -> Option<&'static Item> {
+    if !name.contains(':') {
+        return None;
+    }
+    ITEMS.read().unwrap().by_name.get(name).copied()
+}
+
+impl Item {
+    /// The vanilla item it works like. That is the item itself if it is a vanilla one.
+    #[must_use]
+    pub const fn base(&self) -> &Self {
+        match self.custom {
+            Some(custom) => custom.base,
+            None => self,
+        }
+    }
+
+    /// Whether players use it like the item `vanilla`.
+    #[must_use]
+    pub const fn works_like(&self, vanilla: &Self) -> bool {
+        self.base().id == vanilla.id
+    }
+
+    /// The name with its namespace.
+    #[must_use]
+    pub fn full_name(&self) -> Cow<'static, str> {
+        if self.custom.is_some() {
+            Cow::Borrowed(self.registry_key)
+        } else {
+            Cow::Owned(format!("minecraft:{}", self.registry_key))
+        }
+    }
+}
+
+impl ItemStack {
+    /// Whether this stands for an item that nothing defines.
+    #[must_use]
+    pub const fn is_missing(&self) -> bool {
+        self.item.id == MISSING_ID
+    }
+
+    /// Keeps a saved stack of an item that nothing defines.
+    pub(crate) fn missing(count: u8, name: &str, saved: &NbtCompound) -> Self {
+        let mut saved = saved.clone();
+        // Without the count and the slot, so that equal ones stack.
+        saved
+            .child_tags
+            .retain(|key, _| matches!(&**key, "id" | "components"));
+        let mut data = NbtCompound::new();
+        data.put_compound(MISSING, saved);
+        let mut stack = Self::new(count, by_id(MISSING_ID).unwrap());
+        stack.set_data_component(ItemNameImpl::Text(TextComponent::text(name.to_owned())));
+        stack.set_data_component(CustomDataImpl::new(data));
+        stack
+    }
+
+    /// The stack as it was saved while the item existed.
+    pub(crate) fn missing_original(&self) -> Option<NbtCompound> {
+        if !self.is_missing() {
+            return None;
+        }
+        self.custom_data_compound()?.get_compound(MISSING).cloned()
+    }
+
+    /// The stack as a client knows it, which has no custom items.
+    #[must_use]
+    pub fn for_client(&self) -> Cow<'_, Self> {
+        let Some(custom) = self.item.custom else {
+            return Cow::Borrowed(self);
+        };
+        let mut patch = custom.patch.clone();
+        for (id, value) in &self.patch {
+            set(&mut patch, *id, value.clone());
+        }
+        let mut stack = Self {
+            item_count: self.item_count,
+            item: custom.base,
+            patch,
+            uid: self.uid,
+        };
+        let mut data = stack.custom_data_compound().cloned().unwrap_or_default();
+        data.put_string(CLIENT_MARKER, self.item.registry_key.to_owned());
+        set(
+            &mut stack.patch,
+            DataComponent::CustomData,
+            Some(Box::new(CustomDataImpl::new(data))),
+        );
+        Cow::Owned(stack)
+    }
+
+    /// Undoes [`Self::for_client`] for a stack that comes from a client, and for those in it.
+    #[must_use]
+    pub fn from_client(mut self) -> Self {
+        for (_, value) in &mut self.patch {
+            if let Some(value) = value {
+                stacks_from_client(value.as_mut());
+            }
+        }
+        let Some(item) = self
+            .custom_data_compound()
+            .and_then(|data| by_name(data.get_string(CLIENT_MARKER)?))
+            .filter(|item| item.base() == self.item)
+        else {
+            return self;
+        };
+        let mut data = self.custom_data_compound().cloned().unwrap_or_default();
+        data.child_tags.remove(CLIENT_MARKER);
+        let data: Option<Box<dyn DataComponentImpl>> =
+            (!data.is_empty()).then(|| Box::new(CustomDataImpl::new(data)) as _);
+        set(&mut self.patch, DataComponent::CustomData, data);
+
+        let mut stack = Self::new_with_component(self.item_count, item, Vec::new());
+        for (id, value) in self.patch {
+            let is_default = match (&value, stack.get_data_component_by_id(id)) {
+                (Some(value), Some(default)) => value.equal(default),
+                (value, default) => value.is_none() && default.is_none(),
+            };
+            if !is_default {
+                stack.patch.push((id, value));
+            }
+        }
+        stack
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data_component_impl::{CustomNameImpl, FoodImpl, Rarity, RarityImpl};
+    use crate::item_stack::ItemStack;
+
+    fn boxed<T: DataComponentImpl + 'static>(value: T) -> Option<Box<dyn DataComponentImpl>> {
+        Some(Box::new(value))
+    }
+
+    fn name(text: &str) -> ItemNameImpl {
+        ItemNameImpl::Text(TextComponent::text(text.to_owned()))
+    }
+
+    /// An apple that cannot be eaten.
+    fn ruby(id: &str) -> &'static Item {
+        let patch = vec![
+            (DataComponent::ItemName, boxed(name("Ruby"))),
+            (
+                DataComponent::MaxStackSize,
+                boxed(MaxStackSizeImpl { size: 16 }),
+            ),
+            (DataComponent::Food, None),
+        ];
+        add(id, &Item::APPLE, patch).unwrap()
+    }
+
+    #[test]
+    fn is_its_base_with_other_components() {
+        let item = ruby("test:is_its_base");
+        assert_eq!(Item::from_registry_key("test:is_its_base"), Some(item));
+        assert_eq!(Item::from_id(item.id), Some(item));
+        assert_ne!(item, &Item::APPLE);
+        assert_eq!(item.base(), &Item::APPLE);
+        assert_eq!(item.full_name(), "test:is_its_base");
+        assert_eq!(Item::APPLE.full_name(), "minecraft:apple");
+
+        let stack = ItemStack::new(1, item);
+        assert_eq!(stack.get_max_stack_size(), 16);
+        assert_eq!(stack.translated_name(), name("Ruby").text());
+        assert!(stack.get_data_component::<FoodImpl>().is_none());
+        // The model is still the one of the base.
+        assert_eq!(
+            stack.get_data_component::<ItemModelImpl>(),
+            ItemStack::new(1, &Item::APPLE).get_data_component()
+        );
+    }
+
+    #[test]
+    fn needs_a_free_name_and_matching_components() {
+        let item = ruby("test:free_name");
+        assert_eq!(ruby("test:free_name").id, item.id);
+        assert!(add("test:free_name", &Item::APPLE, Vec::new()).is_err());
+        let sturdy = || {
+            vec![(
+                DataComponent::MaxDamage,
+                boxed(MaxDamageImpl { max_damage: 9 }),
+            )]
+        };
+        assert!(add("test:sturdy_apple", &Item::APPLE, sturdy()).is_err());
+        assert!(add("test:sturdy_sword", &Item::IRON_SWORD, sturdy()).is_ok());
+    }
+
+    #[test]
+    fn cools_down_on_its_own() {
+        let pearl = add("test:pearl", &Item::ENDER_PEARL, Vec::new()).unwrap();
+        let stack = ItemStack::new(1, pearl);
+        let cooldown = stack.get_use_cooldown().unwrap();
+        assert_eq!(cooldown.cooldown_group.as_deref(), Some("test:pearl"));
+        assert_eq!(cooldown.seconds, 1.0);
+    }
+
+    #[test]
+    fn clients_get_the_base_and_send_the_item_back() {
+        let item = ruby("test:round_trip");
+        let mut stack = ItemStack::new(5, item);
+        let shown = stack.for_client();
+        assert_eq!(shown.item, &Item::APPLE);
+        assert_eq!(shown.item_count, 5);
+        assert_eq!(shown.get_max_stack_size(), 16);
+        assert_eq!(shown.translated_name(), name("Ruby").text());
+        assert!(shown.get_data_component::<FoodImpl>().is_none());
+        assert!(shown.into_owned().from_client().are_equal(&stack));
+
+        // What the stack itself changes comes first, and comes back too.
+        stack.set_custom_name("Mine".to_owned());
+        stack.set_custom_data("test", "power", NbtTag::Int(3));
+        stack.set_data_component(name("Red Ruby"));
+        stack.remove_data_component(DataComponent::MaxStackSize);
+        let shown = stack.for_client();
+        assert_eq!(shown.translated_name(), TextComponent::text("Mine"));
+        assert_eq!(shown.get_data_component(), Some(&name("Red Ruby")));
+        assert_eq!(shown.get_custom_data("test", "power"), Some(NbtTag::Int(3)));
+        assert!(shown.into_owned().from_client().are_equal(&stack));
+    }
+
+    #[test]
+    fn clients_send_back_what_is_inside_of_others() {
+        let inside = || ItemStack::new(2, ruby("test:inside"));
+        let mut stack = ItemStack::new(1, &Item::CROSSBOW);
+        stack.set_data_component(BundleContentsImpl::new(vec![inside()]));
+        stack.set_data_component(ContainerImpl {
+            items: vec![(3, inside())],
+        });
+        stack.set_data_component(UseRemainderImpl {
+            remainder: Some(inside()),
+        });
+        stack.set_data_component(SulfurCubeContentImpl { item: inside() });
+        stack.set_data_component(PotDecorationsImpl {
+            back: Some(inside()),
+            left: None,
+            right: None,
+            front: Some(inside()),
+        });
+        stack.set_data_component(ChargedProjectilesImpl {
+            projectiles: vec![inside().to_nbt().unwrap()],
+        });
+        let mut shown = stack.clone();
+        for (_, value) in &mut shown.patch {
+            let value = value.as_mut().unwrap().as_mut();
+            for inner in stacks_in(value) {
+                *inner = inner.for_client().into_owned();
+            }
+            if let DataComponent::ChargedProjectiles = value.get_self_enum() {
+                for nbt in &mut get_mut::<ChargedProjectilesImpl>(value).projectiles {
+                    *nbt = inside().for_client().to_nbt().unwrap();
+                }
+            }
+        }
+        assert!(!shown.are_equal(&stack));
+        assert!(shown.from_client().are_equal(&stack));
+    }
+
+    #[test]
+    fn other_stacks_stay_the_same() {
+        let mut stack = ItemStack::new(1, &Item::APPLE);
+        stack.set_custom_name("Mine".to_owned());
+        assert!(matches!(stack.for_client(), Cow::Borrowed(_)));
+        assert!(stack.clone().from_client().are_equal(&stack));
+
+        // An unknown item, or one with another base.
+        for (id, base) in [
+            ("test:nothing", &Item::APPLE),
+            ("test:other_base", &Item::STICK),
+        ] {
+            if base == &Item::STICK {
+                ruby(id);
+            }
+            let mut data = NbtCompound::new();
+            data.put_string(CLIENT_MARKER, id.to_owned());
+            let mut stack = ItemStack::new(1, base);
+            stack.set_data_component(CustomDataImpl::new(data));
+            assert_eq!(stack.from_client().item, base);
+        }
+    }
+
+    #[test]
+    fn a_missing_item_is_kept_until_it_is_back() {
+        let mut stack = ItemStack::new(3, ruby("test:kept"));
+        stack.set_custom_name("Mine".to_owned());
+        let saved = stack.to_nbt().unwrap();
+        assert_eq!(saved.get_string("id"), Some("test:kept"));
+
+        // The same stack from a time when the item had another name.
+        let mut old = saved.clone();
+        old.put_string("id", "test:gone".to_owned());
+        let mut missing = ItemStack::read_item_stack(&old).unwrap();
+        assert!(missing.is_missing());
+        assert_eq!(missing.item_count, 3);
+        assert_eq!(missing.translated_name(), TextComponent::text("test:gone"));
+        assert_eq!(missing.to_nbt(), Some(old.clone()));
+
+        // From another slot.
+        let mut slot = old.clone();
+        slot.put_byte("Slot", 4);
+        let other = ItemStack::read_item_stack(&slot).unwrap();
+        assert!(other.are_items_and_components_equal(&missing));
+
+        // Through a creative client, and split.
+        missing = missing.for_client().into_owned().from_client();
+        let half = missing.split(1);
+        assert!(half.are_items_and_components_equal(&missing));
+        old.put_int("count", 1);
+        assert_eq!(half.to_nbt(), Some(old.clone()));
+
+        ruby("test:gone");
+        let back = ItemStack::read_item_stack(&half.to_nbt().unwrap()).unwrap();
+        assert_eq!(back.item.registry_key, "test:gone");
+        assert_eq!(back.translated_name(), TextComponent::text("Mine"));
+    }
+
+    #[test]
+    fn unknown_vanilla_items_are_no_missing_items() {
+        for id in ["minecraft:no_such_item", "no_such_item"] {
+            let mut nbt = NbtCompound::new();
+            nbt.put_string("id", id.to_owned());
+            assert!(ItemStack::read_item_stack(&nbt).is_none());
+        }
+    }
+
+    #[test]
+    fn templates_keep_custom_and_missing_items() {
+        let stack = ItemStack::new(1, ruby("test:template"));
+        let template = stack.write_item_stack_template();
+        let read = ItemStack::read_item_stack_template(&template).unwrap();
+        assert!(read.are_equal(&stack));
+
+        let mut nbt = NbtCompound::new();
+        nbt.put_string("id", "test:gone_template".to_owned());
+        let template = NbtTag::Compound(nbt);
+        let read = ItemStack::read_item_stack_template(&template).unwrap();
+        assert!(read.is_missing());
+        assert_eq!(read.write_item_stack_template(), template);
+    }
+}

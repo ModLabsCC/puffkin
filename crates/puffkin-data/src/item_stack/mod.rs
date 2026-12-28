@@ -943,7 +943,7 @@ impl ItemStack {
         }
         let level = min(level, MAX_ENCHANTMENT_LEVEL);
         // Vanilla `EnchantmentHelper.getComponentType`: enchanted books store their enchantments.
-        if self.item == &Item::ENCHANTED_BOOK {
+        if self.item.works_like(&Item::ENCHANTED_BOOK) {
             if let Some(data) = self.get_data_component_mut::<StoredEnchantmentsImpl>() {
                 upgrade_enchantment(data.enchantment.to_mut(), enchantment, level);
             }
@@ -1073,8 +1073,12 @@ impl ItemStack {
             );
             return None;
         }
+        if let Some(mut original) = self.missing_original() {
+            original.put_int("count", i32::from(self.item_count));
+            return Some(original);
+        }
         let mut compound = NbtCompound::new();
-        compound.put_string("id", format!("minecraft:{}", self.item.registry_key));
+        compound.put_string("id", self.item.full_name().into_owned());
         compound.put_int("count", i32::from(self.item_count));
 
         let mut tag = NbtCompound::new();
@@ -1103,13 +1107,19 @@ impl ItemStack {
         // Remove the "minecraft:" prefix if present
         let registry_key = full_id.strip_prefix("minecraft:").unwrap_or(full_id);
 
-        // Try to get item by registry key
-        let item = Item::from_registry_key(registry_key)?;
-
         // Vanilla `ItemStack.CODEC`: `count` defaults to 1 and must be within 1..=99.
         let count = u8::try_from(compound.get_numeric_int("count").unwrap_or(1))
             .ok()
             .filter(|count| (1..=MAX_NBT_COUNT).contains(count))?;
+
+        // Try to get item by registry key
+        let item = match Item::from_registry_key(registry_key) {
+            Some(item) => item,
+            None if registry_key.contains(':') => {
+                return Some(Self::missing(count, registry_key, compound));
+            }
+            None => return None,
+        };
 
         // Create the item stack
         let mut item_stack = Self::new(count, item);
@@ -1171,8 +1181,14 @@ impl ItemStack {
     /// Encodes a non-empty stack as vanilla `ItemStackTemplate.MAP_CODEC`.
     #[must_use]
     pub fn write_item_stack_template(&self) -> NbtTag {
+        if let Some(mut original) = self.missing_original() {
+            if self.item_count != 1 {
+                original.put_int("count", i32::from(self.item_count));
+            }
+            return NbtTag::Compound(original);
+        }
         let mut compound = NbtCompound::new();
-        compound.put_string("id", format!("minecraft:{}", self.item.registry_key));
+        compound.put_string("id", self.item.full_name().into_owned());
         if self.item_count != 1 {
             compound.put_int("count", i32::from(self.item_count));
         }

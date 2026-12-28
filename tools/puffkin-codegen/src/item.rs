@@ -2250,6 +2250,7 @@ pub fn build() -> TokenStream {
                 registry_key: #name,
                 crafting_remainder: #crafting_remainder,
                 components: &[#components_tokens],
+                custom: None,
             };
         });
 
@@ -2335,6 +2336,8 @@ pub fn build() -> TokenStream {
         });
     }
 
+    let item_count_lit = LitInt::new(&all_java_items.len().to_string(), Span::call_site());
+
     let mut bedrock_to_java_arms = TokenStream::new();
     let mut seen_bedrock_pairs = std::collections::HashSet::new();
 
@@ -2372,6 +2375,7 @@ pub fn build() -> TokenStream {
 
     quote! {
         #[allow(clippy::wildcard_imports, clippy::enum_glob_use, clippy::too_many_lines)]
+        use crate::custom_item::{self, CustomItem};
         use crate::data_component::DataComponent::*;
         use crate::data_component_impl::*;
         use crate::tag::{RegistryKey, Taggable};
@@ -2394,6 +2398,8 @@ pub fn build() -> TokenStream {
             pub registry_key: &'static str,
             pub crafting_remainder: Option<&'static Item>,
             pub components: &'static [(DataComponent, &'static dyn DataComponentImpl)],
+            /// Set if a data pack added the item.
+            pub custom: Option<&'static CustomItem>,
         }
 
         impl Eq for Item {}
@@ -2475,6 +2481,9 @@ pub fn build() -> TokenStream {
         impl Item {
             #constants
 
+            #[doc = "Custom items have the ids from here on."]
+            pub const BUILT_IN_COUNT: u16 = #item_count_lit;
+
             #[must_use]
             #[allow(deprecated)]
             pub fn translated_name(&self) -> TextComponent {
@@ -2499,16 +2508,16 @@ pub fn build() -> TokenStream {
                 let name = name.strip_prefix("minecraft:").unwrap_or(name);
                 match name {
                     #type_from_name
-                    _ => None
+                    _ => custom_item::by_name(name)
                 }
             }
 
             #[doc = "Try to parse an item from a raw id."]
             #[must_use]
-            pub const fn from_id(id: u16) -> Option<&'static Self> {
+            pub fn from_id(id: u16) -> Option<&'static Self> {
                 match id {
                     #type_from_raw_id_arms
-                    _ => None
+                    _ => custom_item::by_id(id)
                 }
             }
         }

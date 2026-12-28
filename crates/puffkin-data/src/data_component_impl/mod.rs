@@ -281,6 +281,7 @@ pub fn get_idset_hash<T: IDSetContent>(val: &IDSet<T>) -> u32 {
 }
 
 pub trait IDSetContent {
+    /// The id clients know it by.
     fn registry_id(&self) -> u16;
     fn to_string(&self) -> String;
     fn from_id(id: u16) -> Option<&'static Self>;
@@ -307,7 +308,7 @@ impl IDSetContent for Block {
 
 impl IDSetContent for crate::item::Item {
     fn registry_id(&self) -> u16 {
-        self.id
+        self.base().id
     }
 
     fn from_id(id: u16) -> Option<&'static Self> {

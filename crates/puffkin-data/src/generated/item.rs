@@ -1,12 +1,13 @@
 /* This file is generated. Do not edit manually. */
 use crate::Block;
 use crate::attributes::Attributes;
-use crate::data_component::DataComponent;
 #[allow(
     clippy::wildcard_imports,
     clippy::enum_glob_use,
     clippy::too_many_lines
 )]
+use crate::custom_item::{self, CustomItem};
+use crate::data_component::DataComponent;
 use crate::data_component::DataComponent::*;
 use crate::data_component_impl::IDSet::{IDs, Tag};
 use crate::data_component_impl::*;
@@ -24,6 +25,8 @@ pub struct Item {
     pub registry_key: &'static str,
     pub crafting_remainder: Option<&'static Item>,
     pub components: &'static [(DataComponent, &'static dyn DataComponentImpl)],
+    #[doc = r" Set if a data pack added the item."]
+    pub custom: Option<&'static CustomItem>,
 }
 impl Eq for Item {}
 impl Hash for Item {
@@ -161,6 +164,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_BOAT: Self = Self {
         id: 1006,
@@ -249,6 +253,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_BUTTON: Self = Self {
         id: 885,
@@ -333,6 +338,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_CHEST_BOAT: Self = Self {
         id: 1007,
@@ -424,6 +430,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_DOOR: Self = Self {
         id: 916,
@@ -505,6 +512,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_FENCE: Self = Self {
         id: 437,
@@ -586,6 +594,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_FENCE_GATE: Self = Self {
         id: 959,
@@ -670,6 +679,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_HANGING_SIGN: Self = Self {
         id: 1142,
@@ -782,6 +792,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_LEAVES: Self = Self {
         id: 231,
@@ -856,6 +867,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_LOG: Self = Self {
         id: 179,
@@ -937,6 +949,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_PLANKS: Self = Self {
         id: 79,
@@ -1021,6 +1034,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_PRESSURE_PLATE: Self = Self {
         id: 902,
@@ -1105,6 +1119,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_SAPLING: Self = Self {
         id: 93,
@@ -1190,6 +1205,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_SHELF: Self = Self {
         id: 389,
@@ -1272,6 +1288,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_SIGN: Self = Self {
         id: 1129,
@@ -1381,6 +1398,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_SLAB: Self = Self {
         id: 357,
@@ -1462,6 +1480,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_STAIRS: Self = Self {
         id: 536,
@@ -1546,6 +1565,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_TRAPDOOR: Self = Self {
         id: 938,
@@ -1630,6 +1650,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACACIA_WOOD: Self = Self {
         id: 219,
@@ -1711,6 +1732,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ACTIVATOR_RAIL: Self = Self {
         id: 971,
@@ -1784,6 +1806,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AIR: Self = Self {
         id: 0,
@@ -1854,6 +1877,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ALLAY_SPAWN_EGG: Self = Self {
         id: 1337,
@@ -1934,6 +1958,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ALLIUM: Self = Self {
         id: 316,
@@ -2005,6 +2030,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AMETHYST_BLOCK: Self = Self {
         id: 129,
@@ -2078,6 +2104,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AMETHYST_CLUSTER: Self = Self {
         id: 1596,
@@ -2151,6 +2178,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AMETHYST_SHARD: Self = Self {
         id: 1039,
@@ -2230,6 +2258,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ANCIENT_DEBRIS: Self = Self {
         id: 123,
@@ -2309,6 +2338,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ANDESITE: Self = Self {
         id: 6,
@@ -2379,6 +2409,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ANDESITE_SLAB: Self = Self {
         id: 838,
@@ -2452,6 +2483,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ANDESITE_STAIRS: Self = Self {
         id: 821,
@@ -2525,6 +2557,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ANDESITE_WALL: Self = Self {
         id: 558,
@@ -2598,6 +2631,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ANGLER_POTTERY_SHERD: Self = Self {
         id: 1626,
@@ -2677,6 +2711,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ANVIL: Self = Self {
         id: 570,
@@ -2747,6 +2782,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const APPLE: Self = Self {
         id: 1030,
@@ -2836,6 +2872,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ARCHER_POTTERY_SHERD: Self = Self {
         id: 1627,
@@ -2915,6 +2952,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ARMADILLO_SCUTE: Self = Self {
         id: 1026,
@@ -2988,6 +3026,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ARMADILLO_SPAWN_EGG: Self = Self {
         id: 1315,
@@ -3068,6 +3107,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ARMOR_STAND: Self = Self {
         id: 1430,
@@ -3138,6 +3178,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ARMS_UP_POTTERY_SHERD: Self = Self {
         id: 1628,
@@ -3217,6 +3258,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ARROW: Self = Self {
         id: 1032,
@@ -3287,6 +3329,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AXOLOTL_BUCKET: Self = Self {
         id: 1163,
@@ -3361,6 +3404,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AXOLOTL_SPAWN_EGG: Self = Self {
         id: 1325,
@@ -3441,6 +3485,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AZALEA: Self = Self {
         id: 254,
@@ -3523,6 +3568,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AZALEA_LEAVES: Self = Self {
         id: 239,
@@ -3597,6 +3643,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const AZURE_BLUET: Self = Self {
         id: 317,
@@ -3668,6 +3715,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAKED_POTATO: Self = Self {
         id: 1405,
@@ -3757,6 +3805,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO: Self = Self {
         id: 352,
@@ -3838,6 +3887,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_BLOCK: Self = Self {
         id: 189,
@@ -3919,6 +3969,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_BUTTON: Self = Self {
         id: 891,
@@ -4003,6 +4054,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_CHEST_RAFT: Self = Self {
         id: 1019,
@@ -4094,6 +4146,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_DOOR: Self = Self {
         id: 922,
@@ -4175,6 +4228,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_FENCE: Self = Self {
         id: 443,
@@ -4256,6 +4310,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_FENCE_GATE: Self = Self {
         id: 965,
@@ -4340,6 +4395,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_HANGING_SIGN: Self = Self {
         id: 1148,
@@ -4452,6 +4508,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_MOSAIC: Self = Self {
         id: 88,
@@ -4536,6 +4593,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_MOSAIC_SLAB: Self = Self {
         id: 364,
@@ -4620,6 +4678,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_MOSAIC_STAIRS: Self = Self {
         id: 543,
@@ -4704,6 +4763,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_PLANKS: Self = Self {
         id: 85,
@@ -4788,6 +4848,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_PRESSURE_PLATE: Self = Self {
         id: 908,
@@ -4872,6 +4933,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_RAFT: Self = Self {
         id: 1018,
@@ -4960,6 +5022,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_SHELF: Self = Self {
         id: 390,
@@ -5042,6 +5105,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_SIGN: Self = Self {
         id: 1135,
@@ -5151,6 +5215,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_SLAB: Self = Self {
         id: 363,
@@ -5232,6 +5297,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_STAIRS: Self = Self {
         id: 542,
@@ -5316,6 +5382,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAMBOO_TRAPDOOR: Self = Self {
         id: 944,
@@ -5400,6 +5467,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BARREL: Self = Self {
         id: 1532,
@@ -5482,6 +5550,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BARRIER: Self = Self {
         id: 594,
@@ -5552,6 +5621,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BASALT: Self = Self {
         id: 452,
@@ -5622,6 +5692,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BAT_SPAWN_EGG: Self = Self {
         id: 1316,
@@ -5699,6 +5770,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BEACON: Self = Self {
         id: 547,
@@ -5769,6 +5841,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BEDROCK: Self = Self {
         id: 99,
@@ -5839,6 +5912,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BEE_NEST: Self = Self {
         id: 1557,
@@ -5919,6 +5993,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BEE_SPAWN_EGG: Self = Self {
         id: 1317,
@@ -5996,6 +6071,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BEEF: Self = Self {
         id: 1284,
@@ -6084,6 +6160,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BEEHIVE: Self = Self {
         id: 1558,
@@ -6164,6 +6241,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BEETROOT: Self = Self {
         id: 1463,
@@ -6254,6 +6332,7 @@ impl Item {
             ),
             (VillagerFood, &VillagerFoodImpl { nutrition: 1 }),
         ],
+        custom: None,
     };
     pub const BEETROOT_SEEDS: Self = Self {
         id: 1464,
@@ -6328,6 +6407,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BEETROOT_SOUP: Self = Self {
         id: 1465,
@@ -6425,6 +6505,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BELL: Self = Self {
         id: 1540,
@@ -6495,6 +6576,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIG_DRIPLEAF: Self = Self {
         id: 350,
@@ -6566,6 +6648,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_BOAT: Self = Self {
         id: 1002,
@@ -6654,6 +6737,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_BUTTON: Self = Self {
         id: 883,
@@ -6735,6 +6819,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_CHEST_BOAT: Self = Self {
         id: 1003,
@@ -6826,6 +6911,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_DOOR: Self = Self {
         id: 914,
@@ -6907,6 +6993,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_FENCE: Self = Self {
         id: 435,
@@ -6988,6 +7075,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_FENCE_GATE: Self = Self {
         id: 957,
@@ -7072,6 +7160,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_HANGING_SIGN: Self = Self {
         id: 1140,
@@ -7184,6 +7273,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_LEAVES: Self = Self {
         id: 229,
@@ -7255,6 +7345,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_LOG: Self = Self {
         id: 177,
@@ -7336,6 +7427,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_PLANKS: Self = Self {
         id: 77,
@@ -7417,6 +7509,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_PRESSURE_PLATE: Self = Self {
         id: 900,
@@ -7501,6 +7594,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_SAPLING: Self = Self {
         id: 91,
@@ -7586,6 +7680,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_SHELF: Self = Self {
         id: 391,
@@ -7668,6 +7763,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_SIGN: Self = Self {
         id: 1127,
@@ -7777,6 +7873,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_SLAB: Self = Self {
         id: 355,
@@ -7858,6 +7955,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_STAIRS: Self = Self {
         id: 534,
@@ -7939,6 +8037,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_TRAPDOOR: Self = Self {
         id: 936,
@@ -8023,6 +8122,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BIRCH_WOOD: Self = Self {
         id: 217,
@@ -8104,6 +8204,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_BANNER: Self = Self {
         id: 1457,
@@ -8186,6 +8287,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_BED: Self = Self {
         id: 1258,
@@ -8256,6 +8358,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_BUNDLE: Self = Self {
         id: 1193,
@@ -8327,6 +8430,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_CANDLE: Self = Self {
         id: 1592,
@@ -8397,6 +8501,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_CARPET: Self = Self {
         id: 612,
@@ -8497,6 +8602,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_CONCRETE: Self = Self {
         id: 726,
@@ -8570,6 +8676,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_CONCRETE_POWDER: Self = Self {
         id: 774,
@@ -8643,6 +8750,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_CONCRETE_SLAB: Self = Self {
         id: 758,
@@ -8716,6 +8824,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_CONCRETE_STAIRS: Self = Self {
         id: 742,
@@ -8789,6 +8898,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_CUSHION: Self = Self {
         id: 1209,
@@ -8876,6 +8986,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_DYE: Self = Self {
         id: 1238,
@@ -8952,6 +9063,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_GLAZED_TERRACOTTA: Self = Self {
         id: 710,
@@ -9025,6 +9137,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_HARNESS: Self = Self {
         id: 988,
@@ -9111,6 +9224,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_SHULKER_BOX: Self = Self {
         id: 694,
@@ -9185,6 +9299,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_STAINED_GLASS: Self = Self {
         id: 642,
@@ -9258,6 +9373,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_STAINED_GLASS_PANE: Self = Self {
         id: 658,
@@ -9331,6 +9447,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_TERRACOTTA: Self = Self {
         id: 593,
@@ -9404,6 +9521,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_WOOL: Self = Self {
         id: 277,
@@ -9485,6 +9603,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_WOOL_SLAB: Self = Self {
         id: 309,
@@ -9569,6 +9688,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACK_WOOL_STAIRS: Self = Self {
         id: 293,
@@ -9653,6 +9773,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACKSTONE: Self = Self {
         id: 1563,
@@ -9723,6 +9844,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACKSTONE_SLAB: Self = Self {
         id: 1564,
@@ -9796,6 +9918,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACKSTONE_STAIRS: Self = Self {
         id: 1565,
@@ -9869,6 +9992,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLACKSTONE_WALL: Self = Self {
         id: 563,
@@ -9942,6 +10066,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLADE_POTTERY_SHERD: Self = Self {
         id: 1629,
@@ -10021,6 +10146,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLAST_FURNACE: Self = Self {
         id: 1534,
@@ -10095,6 +10221,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLAZE_POWDER: Self = Self {
         id: 1298,
@@ -10176,6 +10303,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLAZE_ROD: Self = Self {
         id: 1290,
@@ -10257,6 +10385,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLAZE_SPAWN_EGG: Self = Self {
         id: 1379,
@@ -10337,6 +10466,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_BANNER: Self = Self {
         id: 1453,
@@ -10419,6 +10549,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_BED: Self = Self {
         id: 1254,
@@ -10489,6 +10620,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_BUNDLE: Self = Self {
         id: 1189,
@@ -10560,6 +10692,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_CANDLE: Self = Self {
         id: 1588,
@@ -10630,6 +10763,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_CARPET: Self = Self {
         id: 608,
@@ -10730,6 +10864,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_CONCRETE: Self = Self {
         id: 722,
@@ -10803,6 +10938,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_CONCRETE_POWDER: Self = Self {
         id: 770,
@@ -10876,6 +11012,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_CONCRETE_SLAB: Self = Self {
         id: 754,
@@ -10949,6 +11086,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_CONCRETE_STAIRS: Self = Self {
         id: 738,
@@ -11022,6 +11160,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_CUSHION: Self = Self {
         id: 1205,
@@ -11109,6 +11248,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_DYE: Self = Self {
         id: 1234,
@@ -11185,6 +11325,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_EGG: Self = Self {
         id: 1173,
@@ -11261,6 +11402,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_GLAZED_TERRACOTTA: Self = Self {
         id: 706,
@@ -11334,6 +11476,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_HARNESS: Self = Self {
         id: 984,
@@ -11420,6 +11563,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_ICE: Self = Self {
         id: 808,
@@ -11490,6 +11634,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_ORCHID: Self = Self {
         id: 315,
@@ -11561,6 +11706,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_SHULKER_BOX: Self = Self {
         id: 690,
@@ -11635,6 +11781,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_STAINED_GLASS: Self = Self {
         id: 638,
@@ -11708,6 +11855,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_STAINED_GLASS_PANE: Self = Self {
         id: 654,
@@ -11781,6 +11929,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_TERRACOTTA: Self = Self {
         id: 589,
@@ -11854,6 +12003,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_WOOL: Self = Self {
         id: 273,
@@ -11935,6 +12085,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_WOOL_SLAB: Self = Self {
         id: 305,
@@ -12019,6 +12170,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BLUE_WOOL_STAIRS: Self = Self {
         id: 289,
@@ -12103,6 +12255,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BOGGED_SPAWN_EGG: Self = Self {
         id: 1347,
@@ -12183,6 +12336,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BOLT_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1625,
@@ -12256,6 +12410,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BONE: Self = Self {
         id: 1240,
@@ -12326,6 +12481,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BONE_BLOCK: Self = Self {
         id: 676,
@@ -12396,6 +12552,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BONE_MEAL: Self = Self {
         id: 1239,
@@ -12466,6 +12623,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BOOK: Self = Self {
         id: 1170,
@@ -12537,6 +12695,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BOOKSHELF: Self = Self {
         id: 402,
@@ -12618,6 +12777,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BORDURE_INDENTED_BANNER_PATTERN: Self = Self {
         id: 1529,
@@ -12697,6 +12857,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BOW: Self = Self {
         id: 1031,
@@ -12781,6 +12942,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BOWL: Self = Self {
         id: 1029,
@@ -12862,6 +13024,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRAIN_CORAL: Self = Self {
         id: 789,
@@ -12932,6 +13095,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRAIN_CORAL_BLOCK: Self = Self {
         id: 784,
@@ -13005,6 +13169,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRAIN_CORAL_FAN: Self = Self {
         id: 799,
@@ -13078,6 +13243,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BREAD: Self = Self {
         id: 1090,
@@ -13168,6 +13334,7 @@ impl Item {
             ),
             (VillagerFood, &VillagerFoodImpl { nutrition: 4 }),
         ],
+        custom: None,
     };
     pub const BREEZE_ROD: Self = Self {
         id: 1398,
@@ -13238,6 +13405,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BREEZE_SPAWN_EGG: Self = Self {
         id: 1364,
@@ -13318,6 +13486,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BREWER_POTTERY_SHERD: Self = Self {
         id: 1630,
@@ -13397,6 +13566,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BREWING_STAND: Self = Self {
         id: 1300,
@@ -13471,6 +13641,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRICK: Self = Self {
         id: 1166,
@@ -13541,6 +13712,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRICK_SLAB: Self = Self {
         id: 373,
@@ -13611,6 +13783,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRICK_STAIRS: Self = Self {
         id: 509,
@@ -13681,6 +13854,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRICK_WALL: Self = Self {
         id: 550,
@@ -13751,6 +13925,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRICKS: Self = Self {
         id: 388,
@@ -13821,6 +13996,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRITTLE_ICE: Self = Self {
         id: 809,
@@ -13891,6 +14067,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_BANNER: Self = Self {
         id: 1454,
@@ -13973,6 +14150,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_BED: Self = Self {
         id: 1255,
@@ -14043,6 +14221,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_BUNDLE: Self = Self {
         id: 1190,
@@ -14114,6 +14293,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_CANDLE: Self = Self {
         id: 1589,
@@ -14184,6 +14364,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_CARPET: Self = Self {
         id: 609,
@@ -14284,6 +14465,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_CONCRETE: Self = Self {
         id: 723,
@@ -14357,6 +14539,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_CONCRETE_POWDER: Self = Self {
         id: 771,
@@ -14430,6 +14613,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_CONCRETE_SLAB: Self = Self {
         id: 755,
@@ -14503,6 +14687,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_CONCRETE_STAIRS: Self = Self {
         id: 739,
@@ -14576,6 +14761,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_CUSHION: Self = Self {
         id: 1206,
@@ -14663,6 +14849,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_DYE: Self = Self {
         id: 1235,
@@ -14739,6 +14926,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_EGG: Self = Self {
         id: 1174,
@@ -14815,6 +15003,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_GLAZED_TERRACOTTA: Self = Self {
         id: 707,
@@ -14888,6 +15077,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_HARNESS: Self = Self {
         id: 985,
@@ -14974,6 +15164,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_MUSHROOM: Self = Self {
         id: 329,
@@ -15048,6 +15239,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_MUSHROOM_BLOCK: Self = Self {
         id: 477,
@@ -15122,6 +15314,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_SHULKER_BOX: Self = Self {
         id: 691,
@@ -15196,6 +15389,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_STAINED_GLASS: Self = Self {
         id: 639,
@@ -15269,6 +15463,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_STAINED_GLASS_PANE: Self = Self {
         id: 655,
@@ -15342,6 +15537,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_TERRACOTTA: Self = Self {
         id: 590,
@@ -15415,6 +15611,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_WOOL: Self = Self {
         id: 274,
@@ -15496,6 +15693,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_WOOL_SLAB: Self = Self {
         id: 306,
@@ -15580,6 +15778,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BROWN_WOOL_STAIRS: Self = Self {
         id: 290,
@@ -15664,6 +15863,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BRUSH: Self = Self {
         id: 1606,
@@ -15736,6 +15936,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BUBBLE_CORAL: Self = Self {
         id: 790,
@@ -15806,6 +16007,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BUBBLE_CORAL_BLOCK: Self = Self {
         id: 785,
@@ -15879,6 +16081,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BUBBLE_CORAL_FAN: Self = Self {
         id: 800,
@@ -15952,6 +16155,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BUCKET: Self = Self {
         id: 1151,
@@ -16022,6 +16226,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BUDDING_AMETHYST: Self = Self {
         id: 130,
@@ -16095,6 +16300,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BUNDLE: Self = Self {
         id: 1177,
@@ -16166,6 +16372,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BURIED_ANCIENT_CITY_MAP: Self = Self {
         id: 1274,
@@ -16240,6 +16447,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BURIED_MINESHAFT_MAP: Self = Self {
         id: 1275,
@@ -16314,6 +16522,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BURIED_TREASURE_MAP: Self = Self {
         id: 1273,
@@ -16388,6 +16597,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BURIED_TRIAL_CHAMBERS_MAP: Self = Self {
         id: 1265,
@@ -16462,6 +16672,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BURN_POTTERY_SHERD: Self = Self {
         id: 1631,
@@ -16541,6 +16752,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const BUSH: Self = Self {
         id: 252,
@@ -16612,6 +16824,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CACTUS: Self = Self {
         id: 429,
@@ -16683,6 +16896,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CACTUS_FLOWER: Self = Self {
         id: 430,
@@ -16757,6 +16971,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CAKE: Self = Self {
         id: 1242,
@@ -16828,6 +17043,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CALCITE: Self = Self {
         id: 11,
@@ -16898,6 +17114,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CALCITE_PILLAR: Self = Self {
         id: 12,
@@ -16971,6 +17188,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CALCITE_SLAB: Self = Self {
         id: 13,
@@ -17041,6 +17259,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CALCITE_STAIRS: Self = Self {
         id: 14,
@@ -17114,6 +17333,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CALCITE_WALL: Self = Self {
         id: 15,
@@ -17184,6 +17404,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CALIBRATED_SCULK_SENSOR: Self = Self {
         id: 873,
@@ -17257,6 +17478,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CAMEL_HUSK_SPAWN_EGG: Self = Self {
         id: 1348,
@@ -17337,6 +17559,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CAMEL_SPAWN_EGG: Self = Self {
         id: 1308,
@@ -17417,6 +17640,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CAMPFIRE: Self = Self {
         id: 1553,
@@ -17488,6 +17712,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CANDLE: Self = Self {
         id: 1576,
@@ -17558,6 +17783,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CARROT: Self = Self {
         id: 1403,
@@ -17648,6 +17874,7 @@ impl Item {
             ),
             (VillagerFood, &VillagerFoodImpl { nutrition: 1 }),
         ],
+        custom: None,
     };
     pub const CARROT_ON_A_STICK: Self = Self {
         id: 994,
@@ -17723,6 +17950,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CARTOGRAPHY_TABLE: Self = Self {
         id: 1535,
@@ -17807,6 +18035,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CARVED_PUMPKIN: Self = Self {
         id: 447,
@@ -17904,6 +18133,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CAT_SPAWN_EGG: Self = Self {
         id: 1312,
@@ -17981,6 +18211,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CAULDRON: Self = Self {
         id: 1301,
@@ -18051,6 +18282,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CAVE_SPIDER_SPAWN_EGG: Self = Self {
         id: 1362,
@@ -18131,6 +18363,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHAIN_COMMAND_BLOCK: Self = Self {
         id: 671,
@@ -18204,6 +18437,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHAINMAIL_BOOTS: Self = Self {
         id: 1102,
@@ -18319,6 +18553,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHAINMAIL_CHESTPLATE: Self = Self {
         id: 1100,
@@ -18434,6 +18669,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHAINMAIL_HELMET: Self = Self {
         id: 1099,
@@ -18549,6 +18785,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHAINMAIL_LEGGINGS: Self = Self {
         id: 1101,
@@ -18664,6 +18901,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHARCOAL: Self = Self {
         id: 1034,
@@ -18745,6 +18983,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_BOAT: Self = Self {
         id: 1008,
@@ -18833,6 +19072,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_BUTTON: Self = Self {
         id: 886,
@@ -18917,6 +19157,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_CHEST_BOAT: Self = Self {
         id: 1009,
@@ -19008,6 +19249,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_DOOR: Self = Self {
         id: 917,
@@ -19089,6 +19331,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_FENCE: Self = Self {
         id: 438,
@@ -19170,6 +19413,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_FENCE_GATE: Self = Self {
         id: 960,
@@ -19254,6 +19498,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_HANGING_SIGN: Self = Self {
         id: 1143,
@@ -19366,6 +19611,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_LEAVES: Self = Self {
         id: 232,
@@ -19440,6 +19686,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_LOG: Self = Self {
         id: 180,
@@ -19521,6 +19768,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_PLANKS: Self = Self {
         id: 80,
@@ -19605,6 +19853,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_PRESSURE_PLATE: Self = Self {
         id: 903,
@@ -19689,6 +19938,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_SAPLING: Self = Self {
         id: 94,
@@ -19774,6 +20024,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_SHELF: Self = Self {
         id: 392,
@@ -19856,6 +20107,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_SIGN: Self = Self {
         id: 1130,
@@ -19965,6 +20217,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_SLAB: Self = Self {
         id: 358,
@@ -20046,6 +20299,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_STAIRS: Self = Self {
         id: 537,
@@ -20130,6 +20384,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_TRAPDOOR: Self = Self {
         id: 939,
@@ -20214,6 +20469,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHERRY_WOOD: Self = Self {
         id: 220,
@@ -20295,6 +20551,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHEST: Self = Self {
         id: 416,
@@ -20377,6 +20634,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHEST_MINECART: Self = Self {
         id: 990,
@@ -20457,6 +20715,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHICKEN: Self = Self {
         id: 1286,
@@ -20555,6 +20814,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHICKEN_SPAWN_EGG: Self = Self {
         id: 1304,
@@ -20635,6 +20895,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHIPPED_ANVIL: Self = Self {
         id: 571,
@@ -20708,6 +20969,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_BOOKSHELF: Self = Self {
         id: 403,
@@ -20793,6 +21055,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_CINNABAR: Self = Self {
         id: 64,
@@ -20866,6 +21129,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_COPPER: Self = Self {
         id: 143,
@@ -20939,6 +21203,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_DEEPSLATE: Self = Self {
         id: 475,
@@ -21012,6 +21277,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_NETHER_BRICKS: Self = Self {
         id: 516,
@@ -21085,6 +21351,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_PACKED_ICE: Self = Self {
         id: 619,
@@ -21158,6 +21425,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_POLISHED_BLACKSTONE: Self = Self {
         id: 1570,
@@ -21231,6 +21499,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_QUARTZ_BLOCK: Self = Self {
         id: 573,
@@ -21304,6 +21573,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_RED_SANDSTONE: Self = Self {
         id: 667,
@@ -21377,6 +21647,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_RESIN_BRICKS: Self = Self {
         id: 508,
@@ -21450,6 +21721,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_SANDSTONE: Self = Self {
         id: 247,
@@ -21523,6 +21795,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_SOULSHALE: Self = Self {
         id: 523,
@@ -21596,6 +21869,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_STONE_BRICKS: Self = Self {
         id: 468,
@@ -21669,6 +21943,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_SULFUR: Self = Self {
         id: 51,
@@ -21742,6 +22017,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_TUFF: Self = Self {
         id: 28,
@@ -21815,6 +22091,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHISELED_TUFF_BRICKS: Self = Self {
         id: 37,
@@ -21888,6 +22165,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHORUS_FLOWER: Self = Self {
         id: 410,
@@ -21961,6 +22239,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHORUS_FRUIT: Self = Self {
         id: 1459,
@@ -22056,6 +22335,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CHORUS_PLANT: Self = Self {
         id: 409,
@@ -22126,6 +22406,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CINNABAR: Self = Self {
         id: 52,
@@ -22196,6 +22477,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CINNABAR_BRICK_SLAB: Self = Self {
         id: 61,
@@ -22269,6 +22551,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CINNABAR_BRICK_STAIRS: Self = Self {
         id: 62,
@@ -22342,6 +22625,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CINNABAR_BRICK_WALL: Self = Self {
         id: 63,
@@ -22415,6 +22699,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CINNABAR_BRICKS: Self = Self {
         id: 60,
@@ -22488,6 +22773,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CINNABAR_SLAB: Self = Self {
         id: 53,
@@ -22561,6 +22847,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CINNABAR_STAIRS: Self = Self {
         id: 54,
@@ -22634,6 +22921,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CINNABAR_WALL: Self = Self {
         id: 55,
@@ -22707,6 +22995,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CLAY: Self = Self {
         id: 431,
@@ -22777,6 +23066,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CLAY_BALL: Self = Self {
         id: 1167,
@@ -22847,6 +23137,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CLOCK: Self = Self {
         id: 1211,
@@ -22917,6 +23208,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CLOSED_EYEBLOSSOM: Self = Self {
         id: 313,
@@ -22991,6 +23283,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COAL: Self = Self {
         id: 1033,
@@ -23072,6 +23365,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COAL_BLOCK: Self = Self {
         id: 124,
@@ -23153,6 +23447,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COAL_ORE: Self = Self {
         id: 105,
@@ -23223,6 +23518,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COARSE_DIRT: Self = Self {
         id: 68,
@@ -23293,6 +23589,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COAST_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1610,
@@ -23366,6 +23663,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBBLED_DEEPSLATE: Self = Self {
         id: 9,
@@ -23439,6 +23737,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBBLED_DEEPSLATE_SLAB: Self = Self {
         id: 842,
@@ -23512,6 +23811,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBBLED_DEEPSLATE_STAIRS: Self = Self {
         id: 825,
@@ -23585,6 +23885,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBBLED_DEEPSLATE_WALL: Self = Self {
         id: 566,
@@ -23658,6 +23959,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBBLESTONE: Self = Self {
         id: 74,
@@ -23728,6 +24030,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBBLESTONE_SLAB: Self = Self {
         id: 372,
@@ -23801,6 +24104,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBBLESTONE_STAIRS: Self = Self {
         id: 421,
@@ -23874,6 +24178,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBBLESTONE_WALL: Self = Self {
         id: 548,
@@ -23947,6 +24252,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COBWEB: Self = Self {
         id: 249,
@@ -24017,6 +24323,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COCOA_BEANS: Self = Self {
         id: 1222,
@@ -24088,6 +24395,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COD: Self = Self {
         id: 1214,
@@ -24176,6 +24484,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COD_BUCKET: Self = Self {
         id: 1161,
@@ -24255,6 +24564,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COD_SPAWN_EGG: Self = Self {
         id: 1326,
@@ -24332,6 +24642,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COMMAND_BLOCK: Self = Self {
         id: 546,
@@ -24405,6 +24716,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COMMAND_BLOCK_MINECART: Self = Self {
         id: 1439,
@@ -24485,6 +24797,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COMPARATOR: Self = Self {
         id: 851,
@@ -24555,6 +24868,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COMPASS: Self = Self {
         id: 1175,
@@ -24625,6 +24939,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COMPOSTER: Self = Self {
         id: 1531,
@@ -24706,6 +25021,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CONDUIT: Self = Self {
         id: 810,
@@ -24776,6 +25092,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COOKED_BEEF: Self = Self {
         id: 1285,
@@ -24864,6 +25181,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COOKED_CHICKEN: Self = Self {
         id: 1287,
@@ -24955,6 +25273,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COOKED_COD: Self = Self {
         id: 1218,
@@ -25043,6 +25362,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COOKED_MUTTON: Self = Self {
         id: 1441,
@@ -25131,6 +25451,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COOKED_PORKCHOP: Self = Self {
         id: 1121,
@@ -25222,6 +25543,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COOKED_RABBIT: Self = Self {
         id: 1426,
@@ -25310,6 +25632,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COOKED_SALMON: Self = Self {
         id: 1219,
@@ -25398,6 +25721,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COOKIE: Self = Self {
         id: 1260,
@@ -25487,6 +25811,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_AXE: Self = Self {
         id: 1056,
@@ -25616,6 +25941,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_BARS: Self = Self {
         id: 481,
@@ -25686,6 +26012,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_BLOCK: Self = Self {
         id: 132,
@@ -25756,6 +26083,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_BOOTS: Self = Self {
         id: 1098,
@@ -25868,6 +26196,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_BULB: Self = Self {
         id: 1657,
@@ -25938,6 +26267,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_CHAIN: Self = Self {
         id: 490,
@@ -26008,6 +26338,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_CHEST: Self = Self {
         id: 1665,
@@ -26078,6 +26409,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_CHESTPLATE: Self = Self {
         id: 1096,
@@ -26193,6 +26525,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_DOOR: Self = Self {
         id: 925,
@@ -26263,6 +26596,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_GOLEM_SPAWN_EGG: Self = Self {
         id: 1341,
@@ -26343,6 +26677,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_GOLEM_STATUE: Self = Self {
         id: 1673,
@@ -26425,6 +26760,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_GRATE: Self = Self {
         id: 1649,
@@ -26495,6 +26831,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_HELMET: Self = Self {
         id: 1095,
@@ -26607,6 +26944,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_HOE: Self = Self {
         id: 1057,
@@ -26736,6 +27074,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_HORSE_ARMOR: Self = Self {
         id: 1431,
@@ -26842,6 +27181,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_INGOT: Self = Self {
         id: 1043,
@@ -26918,6 +27258,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_LANTERN: Self = Self {
         id: 1543,
@@ -26991,6 +27332,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_LEGGINGS: Self = Self {
         id: 1097,
@@ -27106,6 +27448,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_NAUTILUS_ARMOR: Self = Self {
         id: 1515,
@@ -27212,6 +27555,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_NUGGET: Self = Self {
         id: 1482,
@@ -27282,6 +27626,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_ORE: Self = Self {
         id: 109,
@@ -27352,6 +27697,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_PICKAXE: Self = Self {
         id: 1055,
@@ -27478,6 +27824,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_SHOVEL: Self = Self {
         id: 1054,
@@ -27607,6 +27954,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_SPEAR: Self = Self {
         id: 1474,
@@ -27766,6 +28114,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_SWORD: Self = Self {
         id: 1053,
@@ -27894,6 +28243,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_TORCH: Self = Self {
         id: 456,
@@ -27964,6 +28314,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COPPER_TRAPDOOR: Self = Self {
         id: 947,
@@ -28037,6 +28388,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CORNFLOWER: Self = Self {
         id: 323,
@@ -28108,6 +28460,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const COW_SPAWN_EGG: Self = Self {
         id: 1305,
@@ -28185,6 +28538,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRACKED_DEEPSLATE_BRICKS: Self = Self {
         id: 472,
@@ -28258,6 +28612,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRACKED_DEEPSLATE_TILES: Self = Self {
         id: 474,
@@ -28331,6 +28686,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRACKED_NETHER_BRICKS: Self = Self {
         id: 515,
@@ -28404,6 +28760,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRACKED_POLISHED_BLACKSTONE_BRICKS: Self = Self {
         id: 1574,
@@ -28477,6 +28834,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRACKED_STONE_BRICKS: Self = Self {
         id: 467,
@@ -28550,6 +28908,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRAFTER: Self = Self {
         id: 1261,
@@ -28621,6 +28980,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRAFTING_TABLE: Self = Self {
         id: 417,
@@ -28705,6 +29065,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CREAKING_HEART: Self = Self {
         id: 415,
@@ -28778,6 +29139,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CREAKING_SPAWN_EGG: Self = Self {
         id: 1365,
@@ -28858,6 +29220,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CREEPER_BANNER_PATTERN: Self = Self {
         id: 1521,
@@ -28937,6 +29300,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CREEPER_HEAD: Self = Self {
         id: 1413,
@@ -29039,6 +29403,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CREEPER_SPAWN_EGG: Self = Self {
         id: 1366,
@@ -29119,6 +29484,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_BUTTON: Self = Self {
         id: 892,
@@ -29192,6 +29558,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_DOOR: Self = Self {
         id: 923,
@@ -29262,6 +29629,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_FENCE: Self = Self {
         id: 444,
@@ -29335,6 +29703,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_FENCE_GATE: Self = Self {
         id: 966,
@@ -29408,6 +29777,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_FUNGUS: Self = Self {
         id: 332,
@@ -29482,6 +29852,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_HANGING_SIGN: Self = Self {
         id: 1149,
@@ -29583,6 +29954,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_HYPHAE: Self = Self {
         id: 225,
@@ -29656,6 +30028,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_NYLIUM: Self = Self {
         id: 72,
@@ -29729,6 +30102,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_PLANKS: Self = Self {
         id: 86,
@@ -29802,6 +30176,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_PRESSURE_PLATE: Self = Self {
         id: 909,
@@ -29875,6 +30250,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_ROOTS: Self = Self {
         id: 334,
@@ -29949,6 +30325,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_SHELF: Self = Self {
         id: 393,
@@ -30023,6 +30400,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_SIGN: Self = Self {
         id: 1136,
@@ -30121,6 +30499,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_SLAB: Self = Self {
         id: 365,
@@ -30191,6 +30570,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_STAIRS: Self = Self {
         id: 544,
@@ -30264,6 +30644,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_STEM: Self = Self {
         id: 187,
@@ -30334,6 +30715,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRIMSON_TRAPDOOR: Self = Self {
         id: 945,
@@ -30407,6 +30789,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CROSSBOW: Self = Self {
         id: 1517,
@@ -30497,6 +30880,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CRYING_OBSIDIAN: Self = Self {
         id: 1562,
@@ -30570,6 +30954,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CUT_COPPER: Self = Self {
         id: 151,
@@ -30640,6 +31025,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CUT_COPPER_SLAB: Self = Self {
         id: 167,
@@ -30713,6 +31099,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CUT_COPPER_STAIRS: Self = Self {
         id: 159,
@@ -30786,6 +31173,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CUT_RED_SANDSTONE: Self = Self {
         id: 668,
@@ -30859,6 +31247,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CUT_RED_SANDSTONE_SLAB: Self = Self {
         id: 379,
@@ -30932,6 +31321,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CUT_SANDSTONE: Self = Self {
         id: 248,
@@ -31005,6 +31395,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CUT_SANDSTONE_SLAB: Self = Self {
         id: 370,
@@ -31078,6 +31469,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_BANNER: Self = Self {
         id: 1451,
@@ -31160,6 +31552,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_BED: Self = Self {
         id: 1252,
@@ -31230,6 +31623,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_BUNDLE: Self = Self {
         id: 1187,
@@ -31301,6 +31695,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_CANDLE: Self = Self {
         id: 1586,
@@ -31371,6 +31766,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_CARPET: Self = Self {
         id: 606,
@@ -31471,6 +31867,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_CONCRETE: Self = Self {
         id: 720,
@@ -31544,6 +31941,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_CONCRETE_POWDER: Self = Self {
         id: 768,
@@ -31617,6 +32015,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_CONCRETE_SLAB: Self = Self {
         id: 752,
@@ -31690,6 +32089,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_CONCRETE_STAIRS: Self = Self {
         id: 736,
@@ -31763,6 +32163,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_CUSHION: Self = Self {
         id: 1203,
@@ -31850,6 +32251,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_DYE: Self = Self {
         id: 1232,
@@ -31926,6 +32328,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_GLAZED_TERRACOTTA: Self = Self {
         id: 704,
@@ -31999,6 +32402,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_HARNESS: Self = Self {
         id: 982,
@@ -32085,6 +32489,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_SHULKER_BOX: Self = Self {
         id: 688,
@@ -32159,6 +32564,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_STAINED_GLASS: Self = Self {
         id: 636,
@@ -32232,6 +32638,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_STAINED_GLASS_PANE: Self = Self {
         id: 652,
@@ -32305,6 +32712,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_TERRACOTTA: Self = Self {
         id: 587,
@@ -32378,6 +32786,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_WOOL: Self = Self {
         id: 271,
@@ -32459,6 +32868,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_WOOL_SLAB: Self = Self {
         id: 303,
@@ -32543,6 +32953,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const CYAN_WOOL_STAIRS: Self = Self {
         id: 287,
@@ -32627,6 +33038,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DAMAGED_ANVIL: Self = Self {
         id: 572,
@@ -32700,6 +33112,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DANDELION: Self = Self {
         id: 310,
@@ -32771,6 +33184,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DANGER_POTTERY_SHERD: Self = Self {
         id: 1632,
@@ -32850,6 +33264,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_BOAT: Self = Self {
         id: 1010,
@@ -32938,6 +33353,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_BUTTON: Self = Self {
         id: 887,
@@ -33022,6 +33438,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_CHEST_BOAT: Self = Self {
         id: 1011,
@@ -33113,6 +33530,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_DOOR: Self = Self {
         id: 918,
@@ -33197,6 +33615,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_FENCE: Self = Self {
         id: 439,
@@ -33281,6 +33700,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_FENCE_GATE: Self = Self {
         id: 961,
@@ -33365,6 +33785,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_HANGING_SIGN: Self = Self {
         id: 1144,
@@ -33477,6 +33898,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_LEAVES: Self = Self {
         id: 233,
@@ -33551,6 +33973,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_LOG: Self = Self {
         id: 182,
@@ -33632,6 +34055,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_PLANKS: Self = Self {
         id: 81,
@@ -33716,6 +34140,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_PRESSURE_PLATE: Self = Self {
         id: 904,
@@ -33800,6 +34225,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_SAPLING: Self = Self {
         id: 95,
@@ -33885,6 +34311,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_SHELF: Self = Self {
         id: 394,
@@ -33970,6 +34397,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_SIGN: Self = Self {
         id: 1131,
@@ -34082,6 +34510,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_SLAB: Self = Self {
         id: 359,
@@ -34166,6 +34595,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_STAIRS: Self = Self {
         id: 538,
@@ -34250,6 +34680,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_TRAPDOOR: Self = Self {
         id: 940,
@@ -34334,6 +34765,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_OAK_WOOD: Self = Self {
         id: 222,
@@ -34418,6 +34850,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_PRISMARINE: Self = Self {
         id: 661,
@@ -34491,6 +34924,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_PRISMARINE_SLAB: Self = Self {
         id: 383,
@@ -34564,6 +34998,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DARK_PRISMARINE_STAIRS: Self = Self {
         id: 664,
@@ -34637,6 +35072,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DAYLIGHT_DETECTOR: Self = Self {
         id: 871,
@@ -34721,6 +35157,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_BRAIN_CORAL: Self = Self {
         id: 793,
@@ -34794,6 +35231,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_BRAIN_CORAL_BLOCK: Self = Self {
         id: 779,
@@ -34867,6 +35305,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_BRAIN_CORAL_FAN: Self = Self {
         id: 804,
@@ -34940,6 +35379,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_BUBBLE_CORAL: Self = Self {
         id: 794,
@@ -35013,6 +35453,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_BUBBLE_CORAL_BLOCK: Self = Self {
         id: 780,
@@ -35086,6 +35527,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_BUBBLE_CORAL_FAN: Self = Self {
         id: 805,
@@ -35159,6 +35601,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_BUSH: Self = Self {
         id: 256,
@@ -35240,6 +35683,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_FIRE_CORAL: Self = Self {
         id: 795,
@@ -35313,6 +35757,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_FIRE_CORAL_BLOCK: Self = Self {
         id: 781,
@@ -35386,6 +35831,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_FIRE_CORAL_FAN: Self = Self {
         id: 806,
@@ -35459,6 +35905,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_HORN_CORAL: Self = Self {
         id: 796,
@@ -35532,6 +35979,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_HORN_CORAL_BLOCK: Self = Self {
         id: 782,
@@ -35605,6 +36053,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_HORN_CORAL_FAN: Self = Self {
         id: 807,
@@ -35678,6 +36127,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_TUBE_CORAL: Self = Self {
         id: 797,
@@ -35751,6 +36201,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_TUBE_CORAL_BLOCK: Self = Self {
         id: 778,
@@ -35824,6 +36275,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEAD_TUBE_CORAL_FAN: Self = Self {
         id: 803,
@@ -35897,6 +36349,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEBUG_STICK: Self = Self {
         id: 1484,
@@ -35972,6 +36425,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DECORATED_POT: Self = Self {
         id: 404,
@@ -36067,6 +36521,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE: Self = Self {
         id: 8,
@@ -36137,6 +36592,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_BRICK_SLAB: Self = Self {
         id: 844,
@@ -36210,6 +36666,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_BRICK_STAIRS: Self = Self {
         id: 827,
@@ -36283,6 +36740,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_BRICK_WALL: Self = Self {
         id: 568,
@@ -36356,6 +36814,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_BRICKS: Self = Self {
         id: 471,
@@ -36429,6 +36888,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_COAL_ORE: Self = Self {
         id: 106,
@@ -36502,6 +36962,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_COPPER_ORE: Self = Self {
         id: 110,
@@ -36575,6 +37036,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_DIAMOND_ORE: Self = Self {
         id: 120,
@@ -36648,6 +37110,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_EMERALD_ORE: Self = Self {
         id: 116,
@@ -36721,6 +37184,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_GOLD_ORE: Self = Self {
         id: 112,
@@ -36794,6 +37258,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_IRON_ORE: Self = Self {
         id: 108,
@@ -36867,6 +37332,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_LAPIS_ORE: Self = Self {
         id: 118,
@@ -36940,6 +37406,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_REDSTONE_ORE: Self = Self {
         id: 114,
@@ -37013,6 +37480,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_TILE_SLAB: Self = Self {
         id: 845,
@@ -37086,6 +37554,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_TILE_STAIRS: Self = Self {
         id: 828,
@@ -37159,6 +37628,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_TILE_WALL: Self = Self {
         id: 569,
@@ -37232,6 +37702,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DEEPSLATE_TILES: Self = Self {
         id: 473,
@@ -37305,6 +37776,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DESERT_PYRAMID_MAP: Self = Self {
         id: 1276,
@@ -37379,6 +37851,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DESERT_VILLAGE_MAP: Self = Self {
         id: 1268,
@@ -37453,6 +37926,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DETECTOR_RAIL: Self = Self {
         id: 969,
@@ -37526,6 +38000,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND: Self = Self {
         id: 1035,
@@ -37602,6 +38077,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_AXE: Self = Self {
         id: 1076,
@@ -37731,6 +38207,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_BLOCK: Self = Self {
         id: 141,
@@ -37804,6 +38281,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_BOOTS: Self = Self {
         id: 1110,
@@ -37916,6 +38394,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_CHESTPLATE: Self = Self {
         id: 1108,
@@ -38031,6 +38510,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_HELMET: Self = Self {
         id: 1107,
@@ -38146,6 +38626,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_HOE: Self = Self {
         id: 1077,
@@ -38275,6 +38756,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_HORSE_ARMOR: Self = Self {
         id: 1434,
@@ -38381,6 +38863,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_LEGGINGS: Self = Self {
         id: 1109,
@@ -38496,6 +38979,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_NAUTILUS_ARMOR: Self = Self {
         id: 1513,
@@ -38602,6 +39086,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_ORE: Self = Self {
         id: 119,
@@ -38672,6 +39157,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_PICKAXE: Self = Self {
         id: 1075,
@@ -38798,6 +39284,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_SHOVEL: Self = Self {
         id: 1074,
@@ -38930,6 +39417,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_SPEAR: Self = Self {
         id: 1477,
@@ -39089,6 +39577,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIAMOND_SWORD: Self = Self {
         id: 1073,
@@ -39217,6 +39706,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIORITE: Self = Self {
         id: 4,
@@ -39287,6 +39777,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIORITE_SLAB: Self = Self {
         id: 841,
@@ -39357,6 +39848,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIORITE_STAIRS: Self = Self {
         id: 824,
@@ -39430,6 +39922,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIORITE_WALL: Self = Self {
         id: 562,
@@ -39500,6 +39993,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIRT: Self = Self {
         id: 67,
@@ -39570,6 +40064,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DIRT_PATH: Self = Self {
         id: 620,
@@ -39640,6 +40135,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DISC_FRAGMENT_5: Self = Self {
         id: 1508,
@@ -39713,6 +40209,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DISPENSER: Self = Self {
         id: 858,
@@ -39784,6 +40281,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DOLPHIN_SPAWN_EGG: Self = Self {
         id: 1327,
@@ -39864,6 +40362,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DONKEY_SPAWN_EGG: Self = Self {
         id: 1309,
@@ -39944,6 +40443,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DRAGON_BREATH: Self = Self {
         id: 1466,
@@ -40014,6 +40514,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DRAGON_EGG: Self = Self {
         id: 528,
@@ -40084,6 +40585,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DRAGON_HEAD: Self = Self {
         id: 1414,
@@ -40177,6 +40679,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DRIED_GHAST: Self = Self {
         id: 777,
@@ -40247,6 +40750,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DRIED_KELP: Self = Self {
         id: 1281,
@@ -40336,6 +40840,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DRIED_KELP_BLOCK: Self = Self {
         id: 1168,
@@ -40421,6 +40926,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DRIPSTONE_BLOCK: Self = Self {
         id: 65,
@@ -40494,6 +41000,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DROPPER: Self = Self {
         id: 859,
@@ -40565,6 +41072,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DROWNED_SPAWN_EGG: Self = Self {
         id: 1349,
@@ -40645,6 +41153,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const DUNE_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1609,
@@ -40718,6 +41227,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ECHO_SHARD: Self = Self {
         id: 1605,
@@ -40788,6 +41298,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EGG: Self = Self {
         id: 1172,
@@ -40864,6 +41375,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ELDER_GUARDIAN_SPAWN_EGG: Self = Self {
         id: 1367,
@@ -40944,6 +41456,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ELYTRA: Self = Self {
         id: 997,
@@ -41039,6 +41552,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EMERALD: Self = Self {
         id: 1036,
@@ -41115,6 +41629,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EMERALD_BLOCK: Self = Self {
         id: 531,
@@ -41188,6 +41703,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EMERALD_ORE: Self = Self {
         id: 115,
@@ -41258,6 +41774,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENCHANTED_BOOK: Self = Self {
         id: 1420,
@@ -41341,6 +41858,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENCHANTED_GOLDEN_APPLE: Self = Self {
         id: 1124,
@@ -41472,6 +41990,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENCHANTING_TABLE: Self = Self {
         id: 524,
@@ -41545,6 +42064,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const END_CRYSTAL: Self = Self {
         id: 1458,
@@ -41619,6 +42139,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const END_PORTAL_FRAME: Self = Self {
         id: 525,
@@ -41692,6 +42213,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const END_ROD: Self = Self {
         id: 408,
@@ -41762,6 +42284,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const END_STONE: Self = Self {
         id: 526,
@@ -41832,6 +42355,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const END_STONE_BRICK_SLAB: Self = Self {
         id: 834,
@@ -41905,6 +42429,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const END_STONE_BRICK_STAIRS: Self = Self {
         id: 816,
@@ -41978,6 +42503,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const END_STONE_BRICK_WALL: Self = Self {
         id: 561,
@@ -42051,6 +42577,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const END_STONE_BRICKS: Self = Self {
         id: 527,
@@ -42124,6 +42651,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENDER_CHEST: Self = Self {
         id: 530,
@@ -42194,6 +42722,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENDER_DRAGON_SPAWN_EGG: Self = Self {
         id: 1389,
@@ -42274,6 +42803,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENDER_EYE: Self = Self {
         id: 1302,
@@ -42344,6 +42874,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENDER_PEARL: Self = Self {
         id: 1289,
@@ -42421,6 +42952,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENDERMAN_SPAWN_EGG: Self = Self {
         id: 1390,
@@ -42501,6 +43033,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ENDERMITE_SPAWN_EGG: Self = Self {
         id: 1391,
@@ -42581,6 +43114,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EVOKER_SPAWN_EGG: Self = Self {
         id: 1374,
@@ -42661,6 +43195,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPERIENCE_BOTTLE: Self = Self {
         id: 1393,
@@ -42738,6 +43273,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPLORER_POTTERY_SHERD: Self = Self {
         id: 1633,
@@ -42817,6 +43353,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_CHISELED_COPPER: Self = Self {
         id: 144,
@@ -42890,6 +43427,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER: Self = Self {
         id: 133,
@@ -42963,6 +43501,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_BARS: Self = Self {
         id: 482,
@@ -43036,6 +43575,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_BULB: Self = Self {
         id: 1658,
@@ -43109,6 +43649,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_CHAIN: Self = Self {
         id: 491,
@@ -43182,6 +43723,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_CHEST: Self = Self {
         id: 1666,
@@ -43255,6 +43797,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_DOOR: Self = Self {
         id: 926,
@@ -43328,6 +43871,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_GOLEM_STATUE: Self = Self {
         id: 1674,
@@ -43410,6 +43954,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_GRATE: Self = Self {
         id: 1650,
@@ -43483,6 +44028,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_LANTERN: Self = Self {
         id: 1544,
@@ -43556,6 +44102,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_COPPER_TRAPDOOR: Self = Self {
         id: 948,
@@ -43629,6 +44176,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_CUT_COPPER: Self = Self {
         id: 152,
@@ -43702,6 +44250,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_CUT_COPPER_SLAB: Self = Self {
         id: 168,
@@ -43775,6 +44324,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_CUT_COPPER_STAIRS: Self = Self {
         id: 160,
@@ -43848,6 +44398,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EXPOSED_LIGHTNING_ROD: Self = Self {
         id: 864,
@@ -43921,6 +44472,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const EYE_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1613,
@@ -43994,6 +44546,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FARMLAND: Self = Self {
         id: 418,
@@ -44064,6 +44617,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FEATHER: Self = Self {
         id: 1086,
@@ -44134,6 +44688,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FERMENTED_SPIDER_EYE: Self = Self {
         id: 1297,
@@ -44207,6 +44762,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FERN: Self = Self {
         id: 251,
@@ -44278,6 +44834,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FIELD_MASONED_BANNER_PATTERN: Self = Self {
         id: 1528,
@@ -44357,6 +44914,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FILLED_MAP: Self = Self {
         id: 1262,
@@ -44428,6 +44986,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FIRE_CHARGE: Self = Self {
         id: 1394,
@@ -44498,6 +45057,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FIRE_CORAL: Self = Self {
         id: 791,
@@ -44568,6 +45128,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FIRE_CORAL_BLOCK: Self = Self {
         id: 786,
@@ -44641,6 +45202,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FIRE_CORAL_FAN: Self = Self {
         id: 801,
@@ -44714,6 +45276,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FIREFLY_BUSH: Self = Self {
         id: 257,
@@ -44785,6 +45348,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FIREWORK_ROCKET: Self = Self {
         id: 1418,
@@ -44865,6 +45429,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FIREWORK_STAR: Self = Self {
         id: 1419,
@@ -44935,6 +45500,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FISHING_ROD: Self = Self {
         id: 1210,
@@ -45019,6 +45585,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLETCHING_TABLE: Self = Self {
         id: 1536,
@@ -45103,6 +45670,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLINT: Self = Self {
         id: 1119,
@@ -45173,6 +45741,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLINT_AND_STEEL: Self = Self {
         id: 1028,
@@ -45248,6 +45817,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLOW_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1624,
@@ -45321,6 +45891,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLOW_BANNER_PATTERN: Self = Self {
         id: 1526,
@@ -45400,6 +45971,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLOW_POTTERY_SHERD: Self = Self {
         id: 1634,
@@ -45479,6 +46051,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLOWER_BANNER_PATTERN: Self = Self {
         id: 1520,
@@ -45558,6 +46131,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLOWER_POT: Self = Self {
         id: 1402,
@@ -45628,6 +46202,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLOWERING_AZALEA: Self = Self {
         id: 255,
@@ -45713,6 +46288,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FLOWERING_AZALEA_LEAVES: Self = Self {
         id: 240,
@@ -45787,6 +46363,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FOX_SPAWN_EGG: Self = Self {
         id: 1318,
@@ -45864,6 +46441,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FRIEND_POTTERY_SHERD: Self = Self {
         id: 1635,
@@ -45943,6 +46521,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FROG_SPAWN_EGG: Self = Self {
         id: 1328,
@@ -46023,6 +46602,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FROGSPAWN: Self = Self {
         id: 1604,
@@ -46093,6 +46673,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FROSTBITE_SPAWN_EGG: Self = Self {
         id: 1350,
@@ -46173,6 +46754,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FURNACE: Self = Self {
         id: 419,
@@ -46244,6 +46826,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const FURNACE_MINECART: Self = Self {
         id: 991,
@@ -46324,6 +46907,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GHAST_SPAWN_EGG: Self = Self {
         id: 1380,
@@ -46404,6 +46988,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GHAST_TEAR: Self = Self {
         id: 1291,
@@ -46474,6 +47059,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GILDED_BLACKSTONE: Self = Self {
         id: 1566,
@@ -46547,6 +47133,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLASS: Self = Self {
         id: 243,
@@ -46617,6 +47204,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLASS_BOTTLE: Self = Self {
         id: 1294,
@@ -46687,6 +47275,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLASS_PANE: Self = Self {
         id: 498,
@@ -46757,6 +47346,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLISTERING_MELON_SLICE: Self = Self {
         id: 1303,
@@ -46830,6 +47420,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLOBE_BANNER_PATTERN: Self = Self {
         id: 1524,
@@ -46909,6 +47500,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLOW_BERRIES: Self = Self {
         id: 1552,
@@ -46998,6 +47590,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLOW_INK_SAC: Self = Self {
         id: 1221,
@@ -47068,6 +47661,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLOW_ITEM_FRAME: Self = Self {
         id: 1401,
@@ -47141,6 +47735,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLOW_LICHEN: Self = Self {
         id: 501,
@@ -47212,6 +47807,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLOW_SQUID_SPAWN_EGG: Self = Self {
         id: 1329,
@@ -47292,6 +47888,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLOWSTONE: Self = Self {
         id: 457,
@@ -47362,6 +47959,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GLOWSTONE_DUST: Self = Self {
         id: 1213,
@@ -47435,6 +48033,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOAT_HORN: Self = Self {
         id: 1530,
@@ -47511,6 +48110,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOAT_SPAWN_EGG: Self = Self {
         id: 1319,
@@ -47591,6 +48191,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLD_BLOCK: Self = Self {
         id: 140,
@@ -47661,6 +48262,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLD_INGOT: Self = Self {
         id: 1045,
@@ -47737,6 +48339,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLD_NUGGET: Self = Self {
         id: 1292,
@@ -47807,6 +48410,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLD_ORE: Self = Self {
         id: 111,
@@ -47877,6 +48481,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_APPLE: Self = Self {
         id: 1123,
@@ -47985,6 +48590,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_AXE: Self = Self {
         id: 1066,
@@ -48114,6 +48720,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_BOOTS: Self = Self {
         id: 1114,
@@ -48226,6 +48833,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_CARROT: Self = Self {
         id: 1408,
@@ -48314,6 +48922,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_CHESTPLATE: Self = Self {
         id: 1112,
@@ -48429,6 +49038,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_DANDELION: Self = Self {
         id: 311,
@@ -48502,6 +49112,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_HELMET: Self = Self {
         id: 1111,
@@ -48614,6 +49225,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_HOE: Self = Self {
         id: 1067,
@@ -48743,6 +49355,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_HORSE_ARMOR: Self = Self {
         id: 1433,
@@ -48849,6 +49462,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_LEGGINGS: Self = Self {
         id: 1113,
@@ -48964,6 +49578,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_NAUTILUS_ARMOR: Self = Self {
         id: 1512,
@@ -49070,6 +49685,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_PICKAXE: Self = Self {
         id: 1065,
@@ -49196,6 +49812,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_SHOVEL: Self = Self {
         id: 1064,
@@ -49325,6 +49942,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_SPEAR: Self = Self {
         id: 1476,
@@ -49484,6 +50102,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GOLDEN_SWORD: Self = Self {
         id: 1063,
@@ -49612,6 +50231,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRANITE: Self = Self {
         id: 2,
@@ -49682,6 +50302,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRANITE_SLAB: Self = Self {
         id: 837,
@@ -49752,6 +50373,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRANITE_STAIRS: Self = Self {
         id: 820,
@@ -49825,6 +50447,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRANITE_WALL: Self = Self {
         id: 554,
@@ -49895,6 +50518,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRASS_BLOCK: Self = Self {
         id: 66,
@@ -49965,6 +50589,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAVEL: Self = Self {
         id: 104,
@@ -50035,6 +50660,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_BANNER: Self = Self {
         id: 1449,
@@ -50117,6 +50743,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_BED: Self = Self {
         id: 1250,
@@ -50187,6 +50814,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_BUNDLE: Self = Self {
         id: 1185,
@@ -50258,6 +50886,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_CANDLE: Self = Self {
         id: 1584,
@@ -50328,6 +50957,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_CARPET: Self = Self {
         id: 604,
@@ -50428,6 +51058,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_CONCRETE: Self = Self {
         id: 718,
@@ -50501,6 +51132,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_CONCRETE_POWDER: Self = Self {
         id: 766,
@@ -50574,6 +51206,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_CONCRETE_SLAB: Self = Self {
         id: 750,
@@ -50647,6 +51280,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_CONCRETE_STAIRS: Self = Self {
         id: 734,
@@ -50720,6 +51354,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_CUSHION: Self = Self {
         id: 1201,
@@ -50807,6 +51442,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_DYE: Self = Self {
         id: 1230,
@@ -50883,6 +51519,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_GLAZED_TERRACOTTA: Self = Self {
         id: 702,
@@ -50956,6 +51593,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_HARNESS: Self = Self {
         id: 980,
@@ -51042,6 +51680,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_SHULKER_BOX: Self = Self {
         id: 686,
@@ -51116,6 +51755,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_STAINED_GLASS: Self = Self {
         id: 634,
@@ -51189,6 +51829,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_STAINED_GLASS_PANE: Self = Self {
         id: 650,
@@ -51262,6 +51903,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_TERRACOTTA: Self = Self {
         id: 585,
@@ -51335,6 +51977,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_WOOL: Self = Self {
         id: 269,
@@ -51416,6 +52059,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_WOOL_SLAB: Self = Self {
         id: 301,
@@ -51500,6 +52144,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRAY_WOOL_STAIRS: Self = Self {
         id: 285,
@@ -51584,6 +52229,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_BANNER: Self = Self {
         id: 1455,
@@ -51666,6 +52312,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_BED: Self = Self {
         id: 1256,
@@ -51736,6 +52383,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_BUNDLE: Self = Self {
         id: 1191,
@@ -51807,6 +52455,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_CANDLE: Self = Self {
         id: 1590,
@@ -51877,6 +52526,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_CARPET: Self = Self {
         id: 610,
@@ -51977,6 +52627,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_CONCRETE: Self = Self {
         id: 724,
@@ -52050,6 +52701,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_CONCRETE_POWDER: Self = Self {
         id: 772,
@@ -52123,6 +52775,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_CONCRETE_SLAB: Self = Self {
         id: 756,
@@ -52196,6 +52849,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_CONCRETE_STAIRS: Self = Self {
         id: 740,
@@ -52269,6 +52923,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_CUSHION: Self = Self {
         id: 1207,
@@ -52356,6 +53011,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_DYE: Self = Self {
         id: 1236,
@@ -52432,6 +53088,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_GLAZED_TERRACOTTA: Self = Self {
         id: 708,
@@ -52505,6 +53162,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_HARNESS: Self = Self {
         id: 986,
@@ -52591,6 +53249,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_SHULKER_BOX: Self = Self {
         id: 692,
@@ -52665,6 +53324,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_STAINED_GLASS: Self = Self {
         id: 640,
@@ -52738,6 +53398,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_STAINED_GLASS_PANE: Self = Self {
         id: 656,
@@ -52811,6 +53472,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_TERRACOTTA: Self = Self {
         id: 591,
@@ -52884,6 +53546,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_WOOL: Self = Self {
         id: 275,
@@ -52965,6 +53628,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_WOOL_SLAB: Self = Self {
         id: 307,
@@ -53049,6 +53713,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GREEN_WOOL_STAIRS: Self = Self {
         id: 291,
@@ -53133,6 +53798,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GRINDSTONE: Self = Self {
         id: 1537,
@@ -53203,6 +53869,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GUARDIAN_SPAWN_EGG: Self = Self {
         id: 1368,
@@ -53283,6 +53950,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GUNPOWDER: Self = Self {
         id: 1087,
@@ -53353,6 +54021,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GUSTER_BANNER_PATTERN: Self = Self {
         id: 1527,
@@ -53432,6 +54101,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const GUSTER_POTTERY_SHERD: Self = Self {
         id: 1636,
@@ -53511,6 +54181,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HANGING_ROOTS: Self = Self {
         id: 349,
@@ -53585,6 +54256,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HAPPY_GHAST_SPAWN_EGG: Self = Self {
         id: 1381,
@@ -53665,6 +54337,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HAY_BLOCK: Self = Self {
         id: 596,
@@ -53736,6 +54409,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HEART_OF_THE_SEA: Self = Self {
         id: 1516,
@@ -53809,6 +54483,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HEART_POTTERY_SHERD: Self = Self {
         id: 1637,
@@ -53888,6 +54563,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HEARTBREAK_POTTERY_SHERD: Self = Self {
         id: 1638,
@@ -53967,6 +54643,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HEAVY_CORE: Self = Self {
         id: 128,
@@ -54037,6 +54714,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HEAVY_WEIGHTED_PRESSURE_PLATE: Self = Self {
         id: 897,
@@ -54110,6 +54788,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HOGLIN_SPAWN_EGG: Self = Self {
         id: 1382,
@@ -54190,6 +54869,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HONEY_BLOCK: Self = Self {
         id: 855,
@@ -54260,6 +54940,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HONEY_BOTTLE: Self = Self {
         id: 1559,
@@ -54359,6 +55040,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HONEYCOMB: Self = Self {
         id: 1556,
@@ -54429,6 +55111,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HONEYCOMB_BLOCK: Self = Self {
         id: 1560,
@@ -54502,6 +55185,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HOPPER: Self = Self {
         id: 857,
@@ -54573,6 +55257,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HOPPER_MINECART: Self = Self {
         id: 993,
@@ -54653,6 +55338,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HORN_CORAL: Self = Self {
         id: 792,
@@ -54723,6 +55409,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HORN_CORAL_BLOCK: Self = Self {
         id: 787,
@@ -54796,6 +55483,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HORN_CORAL_FAN: Self = Self {
         id: 802,
@@ -54869,6 +55557,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HORSE_SPAWN_EGG: Self = Self {
         id: 1310,
@@ -54949,6 +55638,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HOST_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1623,
@@ -55022,6 +55712,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HOWL_POTTERY_SHERD: Self = Self {
         id: 1639,
@@ -55101,6 +55792,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const HUSK_SPAWN_EGG: Self = Self {
         id: 1351,
@@ -55181,6 +55873,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ICE: Self = Self {
         id: 423,
@@ -55251,6 +55944,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ICE_BALL: Self = Self {
         id: 1156,
@@ -55321,6 +56015,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ICE_CRYSTAL: Self = Self {
         id: 1597,
@@ -55391,6 +56086,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ICICLE: Self = Self {
         id: 1598,
@@ -55461,6 +56157,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const INFESTED_CHISELED_STONE_BRICKS: Self = Self {
         id: 463,
@@ -55534,6 +56231,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const INFESTED_COBBLESTONE: Self = Self {
         id: 459,
@@ -55607,6 +56305,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const INFESTED_CRACKED_STONE_BRICKS: Self = Self {
         id: 462,
@@ -55680,6 +56379,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const INFESTED_DEEPSLATE: Self = Self {
         id: 464,
@@ -55753,6 +56453,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const INFESTED_MOSSY_STONE_BRICKS: Self = Self {
         id: 461,
@@ -55826,6 +56527,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const INFESTED_STONE: Self = Self {
         id: 458,
@@ -55899,6 +56601,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const INFESTED_STONE_BRICKS: Self = Self {
         id: 460,
@@ -55972,6 +56675,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const INK_SAC: Self = Self {
         id: 1220,
@@ -56042,6 +56746,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_AXE: Self = Self {
         id: 1071,
@@ -56171,6 +56876,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_BARS: Self = Self {
         id: 480,
@@ -56241,6 +56947,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_BLOCK: Self = Self {
         id: 131,
@@ -56311,6 +57018,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_BOOTS: Self = Self {
         id: 1106,
@@ -56423,6 +57131,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_CHAIN: Self = Self {
         id: 489,
@@ -56493,6 +57202,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_CHESTPLATE: Self = Self {
         id: 1104,
@@ -56608,6 +57318,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_DOOR: Self = Self {
         id: 911,
@@ -56678,6 +57389,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_GOLEM_SPAWN_EGG: Self = Self {
         id: 1342,
@@ -56758,6 +57470,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_HELMET: Self = Self {
         id: 1103,
@@ -56870,6 +57583,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_HOE: Self = Self {
         id: 1072,
@@ -56999,6 +57713,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_HORSE_ARMOR: Self = Self {
         id: 1432,
@@ -57105,6 +57820,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_INGOT: Self = Self {
         id: 1041,
@@ -57181,6 +57897,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_LEGGINGS: Self = Self {
         id: 1105,
@@ -57293,6 +58010,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_NAUTILUS_ARMOR: Self = Self {
         id: 1511,
@@ -57399,6 +58117,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_NUGGET: Self = Self {
         id: 1481,
@@ -57469,6 +58188,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_ORE: Self = Self {
         id: 107,
@@ -57539,6 +58259,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_PICKAXE: Self = Self {
         id: 1070,
@@ -57662,6 +58383,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_SHOVEL: Self = Self {
         id: 1069,
@@ -57791,6 +58513,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_SPEAR: Self = Self {
         id: 1475,
@@ -57950,6 +58673,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_SWORD: Self = Self {
         id: 1068,
@@ -58078,6 +58802,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const IRON_TRAPDOOR: Self = Self {
         id: 933,
@@ -58151,6 +58876,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ITEM_FRAME: Self = Self {
         id: 1400,
@@ -58221,6 +58947,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JACK_O_LANTERN: Self = Self {
         id: 448,
@@ -58294,6 +59021,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JIGSAW: Self = Self {
         id: 1021,
@@ -58364,6 +59092,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUKEBOX: Self = Self {
         id: 432,
@@ -58445,6 +59174,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_BOAT: Self = Self {
         id: 1004,
@@ -58533,6 +59263,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_BUTTON: Self = Self {
         id: 884,
@@ -58617,6 +59348,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_CHEST_BOAT: Self = Self {
         id: 1005,
@@ -58708,6 +59440,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_DOOR: Self = Self {
         id: 915,
@@ -58789,6 +59522,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_FENCE: Self = Self {
         id: 436,
@@ -58870,6 +59604,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_FENCE_GATE: Self = Self {
         id: 958,
@@ -58954,6 +59689,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_HANGING_SIGN: Self = Self {
         id: 1141,
@@ -59066,6 +59802,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_LEAVES: Self = Self {
         id: 230,
@@ -59140,6 +59877,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_LOG: Self = Self {
         id: 178,
@@ -59221,6 +59959,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_PLANKS: Self = Self {
         id: 78,
@@ -59305,6 +60044,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_PRESSURE_PLATE: Self = Self {
         id: 901,
@@ -59389,6 +60129,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_PYRAMID_MAP: Self = Self {
         id: 1266,
@@ -59463,6 +60204,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_SAPLING: Self = Self {
         id: 92,
@@ -59548,6 +60290,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_SHELF: Self = Self {
         id: 395,
@@ -59630,6 +60373,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_SIGN: Self = Self {
         id: 1128,
@@ -59739,6 +60483,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_SLAB: Self = Self {
         id: 356,
@@ -59820,6 +60565,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_STAIRS: Self = Self {
         id: 535,
@@ -59904,6 +60650,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_TRAPDOOR: Self = Self {
         id: 937,
@@ -59988,6 +60735,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const JUNGLE_WOOD: Self = Self {
         id: 218,
@@ -60069,6 +60817,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const KELP: Self = Self {
         id: 340,
@@ -60140,6 +60889,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const KNOWLEDGE_BOOK: Self = Self {
         id: 1483,
@@ -60219,6 +60969,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LADDER: Self = Self {
         id: 420,
@@ -60300,6 +61051,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LANTERN: Self = Self {
         id: 1541,
@@ -60370,6 +61122,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LAPIS_BLOCK: Self = Self {
         id: 245,
@@ -60440,6 +61193,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LAPIS_LAZULI: Self = Self {
         id: 1037,
@@ -60516,6 +61270,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LAPIS_ORE: Self = Self {
         id: 117,
@@ -60586,6 +61341,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LARGE_AMETHYST_BUD: Self = Self {
         id: 1595,
@@ -60659,6 +61415,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LARGE_FERN: Self = Self {
         id: 626,
@@ -60730,6 +61487,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LAVA_BUCKET: Self = Self {
         id: 1153,
@@ -60811,6 +61569,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEAD: Self = Self {
         id: 1437,
@@ -60881,6 +61640,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEAF_LITTER: Self = Self {
         id: 343,
@@ -60963,6 +61723,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEATHER: Self = Self {
         id: 1157,
@@ -61033,6 +61794,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEATHER_BOOTS: Self = Self {
         id: 1094,
@@ -61145,6 +61907,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEATHER_CHESTPLATE: Self = Self {
         id: 1092,
@@ -61260,6 +62023,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEATHER_HELMET: Self = Self {
         id: 1091,
@@ -61375,6 +62139,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEATHER_HORSE_ARMOR: Self = Self {
         id: 1436,
@@ -61481,6 +62246,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEATHER_LEGGINGS: Self = Self {
         id: 1093,
@@ -61596,6 +62362,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LECTERN: Self = Self {
         id: 860,
@@ -61677,6 +62444,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LEVER: Self = Self {
         id: 862,
@@ -61747,6 +62515,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT: Self = Self {
         id: 595,
@@ -61823,6 +62592,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_BANNER: Self = Self {
         id: 1445,
@@ -61908,6 +62678,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_BED: Self = Self {
         id: 1246,
@@ -61981,6 +62752,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_BUNDLE: Self = Self {
         id: 1181,
@@ -62055,6 +62827,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_CANDLE: Self = Self {
         id: 1580,
@@ -62128,6 +62901,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_CARPET: Self = Self {
         id: 600,
@@ -62231,6 +63005,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_CONCRETE: Self = Self {
         id: 714,
@@ -62304,6 +63079,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_CONCRETE_POWDER: Self = Self {
         id: 762,
@@ -62377,6 +63153,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_CONCRETE_SLAB: Self = Self {
         id: 746,
@@ -62450,6 +63227,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_CONCRETE_STAIRS: Self = Self {
         id: 730,
@@ -62523,6 +63301,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_CUSHION: Self = Self {
         id: 1197,
@@ -62613,6 +63392,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_DYE: Self = Self {
         id: 1226,
@@ -62692,6 +63472,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_GLAZED_TERRACOTTA: Self = Self {
         id: 698,
@@ -62765,6 +63546,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_HARNESS: Self = Self {
         id: 976,
@@ -62854,6 +63636,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_SHULKER_BOX: Self = Self {
         id: 682,
@@ -62928,6 +63711,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_STAINED_GLASS: Self = Self {
         id: 630,
@@ -63001,6 +63785,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_STAINED_GLASS_PANE: Self = Self {
         id: 646,
@@ -63074,6 +63859,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_TERRACOTTA: Self = Self {
         id: 581,
@@ -63147,6 +63933,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_WOOL: Self = Self {
         id: 265,
@@ -63231,6 +64018,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_WOOL_SLAB: Self = Self {
         id: 297,
@@ -63315,6 +64103,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_BLUE_WOOL_STAIRS: Self = Self {
         id: 281,
@@ -63399,6 +64188,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_BANNER: Self = Self {
         id: 1450,
@@ -63484,6 +64274,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_BED: Self = Self {
         id: 1251,
@@ -63557,6 +64348,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_BUNDLE: Self = Self {
         id: 1186,
@@ -63631,6 +64423,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_CANDLE: Self = Self {
         id: 1585,
@@ -63704,6 +64497,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_CARPET: Self = Self {
         id: 605,
@@ -63807,6 +64601,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_CONCRETE: Self = Self {
         id: 719,
@@ -63880,6 +64675,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_CONCRETE_POWDER: Self = Self {
         id: 767,
@@ -63953,6 +64749,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_CONCRETE_SLAB: Self = Self {
         id: 751,
@@ -64026,6 +64823,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_CONCRETE_STAIRS: Self = Self {
         id: 735,
@@ -64099,6 +64897,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_CUSHION: Self = Self {
         id: 1202,
@@ -64189,6 +64988,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_DYE: Self = Self {
         id: 1231,
@@ -64268,6 +65068,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_GLAZED_TERRACOTTA: Self = Self {
         id: 703,
@@ -64341,6 +65142,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_HARNESS: Self = Self {
         id: 981,
@@ -64430,6 +65232,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_SHULKER_BOX: Self = Self {
         id: 687,
@@ -64504,6 +65307,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_STAINED_GLASS: Self = Self {
         id: 635,
@@ -64577,6 +65381,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_STAINED_GLASS_PANE: Self = Self {
         id: 651,
@@ -64650,6 +65455,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_TERRACOTTA: Self = Self {
         id: 586,
@@ -64723,6 +65529,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_WOOL: Self = Self {
         id: 270,
@@ -64807,6 +65614,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_WOOL_SLAB: Self = Self {
         id: 302,
@@ -64891,6 +65699,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_GRAY_WOOL_STAIRS: Self = Self {
         id: 286,
@@ -64975,6 +65784,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHT_WEIGHTED_PRESSURE_PLATE: Self = Self {
         id: 896,
@@ -65048,6 +65858,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIGHTNING_ROD: Self = Self {
         id: 863,
@@ -65121,6 +65932,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LILAC: Self = Self {
         id: 622,
@@ -65192,6 +66004,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LILY_OF_THE_VALLEY: Self = Self {
         id: 324,
@@ -65266,6 +66079,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LILY_PAD: Self = Self {
         id: 513,
@@ -65337,6 +66151,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_BANNER: Self = Self {
         id: 1447,
@@ -65419,6 +66234,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_BED: Self = Self {
         id: 1248,
@@ -65489,6 +66305,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_BUNDLE: Self = Self {
         id: 1183,
@@ -65560,6 +66377,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_CANDLE: Self = Self {
         id: 1582,
@@ -65630,6 +66448,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_CARPET: Self = Self {
         id: 602,
@@ -65730,6 +66549,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_CONCRETE: Self = Self {
         id: 716,
@@ -65803,6 +66623,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_CONCRETE_POWDER: Self = Self {
         id: 764,
@@ -65876,6 +66697,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_CONCRETE_SLAB: Self = Self {
         id: 748,
@@ -65949,6 +66771,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_CONCRETE_STAIRS: Self = Self {
         id: 732,
@@ -66022,6 +66845,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_CUSHION: Self = Self {
         id: 1199,
@@ -66109,6 +66933,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_DYE: Self = Self {
         id: 1228,
@@ -66185,6 +67010,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_GLAZED_TERRACOTTA: Self = Self {
         id: 700,
@@ -66258,6 +67084,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_HARNESS: Self = Self {
         id: 978,
@@ -66344,6 +67171,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_SHULKER_BOX: Self = Self {
         id: 684,
@@ -66418,6 +67246,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_STAINED_GLASS: Self = Self {
         id: 632,
@@ -66491,6 +67320,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_STAINED_GLASS_PANE: Self = Self {
         id: 648,
@@ -66564,6 +67394,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_TERRACOTTA: Self = Self {
         id: 583,
@@ -66637,6 +67468,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_WOOL: Self = Self {
         id: 267,
@@ -66718,6 +67550,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_WOOL_SLAB: Self = Self {
         id: 299,
@@ -66802,6 +67635,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LIME_WOOL_STAIRS: Self = Self {
         id: 283,
@@ -66886,6 +67720,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LINGERING_POTION: Self = Self {
         id: 1470,
@@ -66972,6 +67807,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LLAMA_SPAWN_EGG: Self = Self {
         id: 1320,
@@ -67052,6 +67888,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LODESTONE: Self = Self {
         id: 1561,
@@ -67122,6 +67959,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const LOOM: Self = Self {
         id: 1519,
@@ -67203,6 +68041,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MACE: Self = Self {
         id: 1399,
@@ -67315,6 +68154,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_BANNER: Self = Self {
         id: 1444,
@@ -67400,6 +68240,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_BED: Self = Self {
         id: 1245,
@@ -67470,6 +68311,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_BUNDLE: Self = Self {
         id: 1180,
@@ -67544,6 +68386,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_CANDLE: Self = Self {
         id: 1579,
@@ -67617,6 +68460,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_CARPET: Self = Self {
         id: 599,
@@ -67720,6 +68564,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_CONCRETE: Self = Self {
         id: 713,
@@ -67793,6 +68638,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_CONCRETE_POWDER: Self = Self {
         id: 761,
@@ -67866,6 +68712,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_CONCRETE_SLAB: Self = Self {
         id: 745,
@@ -67939,6 +68786,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_CONCRETE_STAIRS: Self = Self {
         id: 729,
@@ -68012,6 +68860,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_CUSHION: Self = Self {
         id: 1196,
@@ -68102,6 +68951,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_DYE: Self = Self {
         id: 1225,
@@ -68178,6 +69028,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_GLAZED_TERRACOTTA: Self = Self {
         id: 697,
@@ -68251,6 +69102,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_HARNESS: Self = Self {
         id: 975,
@@ -68340,6 +69192,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_SHULKER_BOX: Self = Self {
         id: 681,
@@ -68414,6 +69267,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_STAINED_GLASS: Self = Self {
         id: 629,
@@ -68487,6 +69341,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_STAINED_GLASS_PANE: Self = Self {
         id: 645,
@@ -68560,6 +69415,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_TERRACOTTA: Self = Self {
         id: 580,
@@ -68633,6 +69489,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_WOOL: Self = Self {
         id: 264,
@@ -68714,6 +69571,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_WOOL_SLAB: Self = Self {
         id: 296,
@@ -68798,6 +69656,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGENTA_WOOL_STAIRS: Self = Self {
         id: 280,
@@ -68882,6 +69741,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGMA_BLOCK: Self = Self {
         id: 672,
@@ -68952,6 +69812,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGMA_CREAM: Self = Self {
         id: 1299,
@@ -69022,6 +69883,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAGMA_CUBE_SPAWN_EGG: Self = Self {
         id: 1383,
@@ -69102,6 +69964,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_BOAT: Self = Self {
         id: 1014,
@@ -69190,6 +70053,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_BUTTON: Self = Self {
         id: 889,
@@ -69274,6 +70138,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_CHEST_BOAT: Self = Self {
         id: 1015,
@@ -69365,6 +70230,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_DOOR: Self = Self {
         id: 920,
@@ -69449,6 +70315,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_FENCE: Self = Self {
         id: 441,
@@ -69533,6 +70400,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_FENCE_GATE: Self = Self {
         id: 963,
@@ -69617,6 +70485,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_HANGING_SIGN: Self = Self {
         id: 1146,
@@ -69729,6 +70598,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_LEAVES: Self = Self {
         id: 235,
@@ -69803,6 +70673,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_LOG: Self = Self {
         id: 183,
@@ -69884,6 +70755,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_PLANKS: Self = Self {
         id: 83,
@@ -69968,6 +70840,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_PRESSURE_PLATE: Self = Self {
         id: 906,
@@ -70052,6 +70925,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_PROPAGULE: Self = Self {
         id: 97,
@@ -70137,6 +71011,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_ROOTS: Self = Self {
         id: 185,
@@ -70222,6 +71097,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_SHELF: Self = Self {
         id: 396,
@@ -70307,6 +71183,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_SIGN: Self = Self {
         id: 1133,
@@ -70419,6 +71296,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_SLAB: Self = Self {
         id: 361,
@@ -70503,6 +71381,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_STAIRS: Self = Self {
         id: 540,
@@ -70587,6 +71466,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_TRAPDOOR: Self = Self {
         id: 942,
@@ -70671,6 +71551,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MANGROVE_WOOD: Self = Self {
         id: 223,
@@ -70755,6 +71636,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MAP: Self = Self {
         id: 1407,
@@ -70825,6 +71707,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MEDIUM_AMETHYST_BUD: Self = Self {
         id: 1594,
@@ -70898,6 +71781,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MELON: Self = Self {
         id: 499,
@@ -70969,6 +71853,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MELON_SEEDS: Self = Self {
         id: 1283,
@@ -71040,6 +71925,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MELON_SLICE: Self = Self {
         id: 1280,
@@ -71129,6 +72015,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MILK_BUCKET: Self = Self {
         id: 1158,
@@ -71218,6 +72105,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MINECART: Self = Self {
         id: 989,
@@ -71295,6 +72183,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MINER_POTTERY_SHERD: Self = Self {
         id: 1640,
@@ -71374,6 +72263,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOJANG_BANNER_PATTERN: Self = Self {
         id: 1523,
@@ -71453,6 +72343,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOOSHROOM_SPAWN_EGG: Self = Self {
         id: 1338,
@@ -71533,6 +72424,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSS_BLOCK: Self = Self {
         id: 345,
@@ -71604,6 +72496,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSS_CARPET: Self = Self {
         id: 344,
@@ -71675,6 +72568,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSSY_COBBLESTONE: Self = Self {
         id: 405,
@@ -71748,6 +72642,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSSY_COBBLESTONE_SLAB: Self = Self {
         id: 833,
@@ -71821,6 +72716,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSSY_COBBLESTONE_STAIRS: Self = Self {
         id: 815,
@@ -71894,6 +72790,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSSY_COBBLESTONE_WALL: Self = Self {
         id: 549,
@@ -71967,6 +72864,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSSY_STONE_BRICK_SLAB: Self = Self {
         id: 831,
@@ -72040,6 +72938,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSSY_STONE_BRICK_STAIRS: Self = Self {
         id: 813,
@@ -72113,6 +73012,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSSY_STONE_BRICK_WALL: Self = Self {
         id: 553,
@@ -72186,6 +73086,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOSSY_STONE_BRICKS: Self = Self {
         id: 466,
@@ -72259,6 +73160,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MOURNER_POTTERY_SHERD: Self = Self {
         id: 1641,
@@ -72338,6 +73240,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUD: Self = Self {
         id: 71,
@@ -72408,6 +73311,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUD_BRICK_SLAB: Self = Self {
         id: 375,
@@ -72481,6 +73385,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUD_BRICK_STAIRS: Self = Self {
         id: 511,
@@ -72554,6 +73459,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUD_BRICK_WALL: Self = Self {
         id: 556,
@@ -72627,6 +73533,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUD_BRICKS: Self = Self {
         id: 470,
@@ -72697,6 +73604,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUDDY_MANGROVE_ROOTS: Self = Self {
         id: 186,
@@ -72770,6 +73678,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MULE_SPAWN_EGG: Self = Self {
         id: 1311,
@@ -72850,6 +73759,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSHROOM_STEM: Self = Self {
         id: 479,
@@ -72924,6 +73834,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSHROOM_STEW: Self = Self {
         id: 1084,
@@ -73021,6 +73932,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_11: Self = Self {
         id: 1500,
@@ -73097,6 +74009,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_13: Self = Self {
         id: 1485,
@@ -73173,6 +74086,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_5: Self = Self {
         id: 1504,
@@ -73249,6 +74163,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_BLOCKS: Self = Self {
         id: 1487,
@@ -73328,6 +74243,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_BOUNCE: Self = Self {
         id: 1488,
@@ -73407,6 +74323,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_CAT: Self = Self {
         id: 1486,
@@ -73486,6 +74403,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_CHIRP: Self = Self {
         id: 1489,
@@ -73565,6 +74483,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_CREATOR: Self = Self {
         id: 1490,
@@ -73644,6 +74563,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_CREATOR_MUSIC_BOX: Self = Self {
         id: 1491,
@@ -73723,6 +74643,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_FAR: Self = Self {
         id: 1492,
@@ -73802,6 +74723,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_FLURRY: Self = Self {
         id: 1493,
@@ -73881,6 +74803,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_LAVA_CHICKEN: Self = Self {
         id: 1494,
@@ -73960,6 +74883,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_MALL: Self = Self {
         id: 1495,
@@ -74039,6 +74963,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_MELLOHI: Self = Self {
         id: 1496,
@@ -74118,6 +75043,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_OTHERSIDE: Self = Self {
         id: 1502,
@@ -74197,6 +75123,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_PIGSTEP: Self = Self {
         id: 1505,
@@ -74276,6 +75203,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_PRECIPICE: Self = Self {
         id: 1506,
@@ -74355,6 +75283,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_RELIC: Self = Self {
         id: 1503,
@@ -74434,6 +75363,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_STAL: Self = Self {
         id: 1497,
@@ -74513,6 +75443,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_STRAD: Self = Self {
         id: 1498,
@@ -74592,6 +75523,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_TEARS: Self = Self {
         id: 1507,
@@ -74671,6 +75603,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_WAIT: Self = Self {
         id: 1501,
@@ -74750,6 +75683,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUSIC_DISC_WARD: Self = Self {
         id: 1499,
@@ -74829,6 +75763,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MUTTON: Self = Self {
         id: 1440,
@@ -74917,6 +75852,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const MYCELIUM: Self = Self {
         id: 512,
@@ -74987,6 +75923,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NAME_TAG: Self = Self {
         id: 1438,
@@ -75057,6 +75994,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NAUTILUS_SHELL: Self = Self {
         id: 1510,
@@ -75130,6 +76068,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NAUTILUS_SPAWN_EGG: Self = Self {
         id: 1330,
@@ -75210,6 +76149,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_BRICK: Self = Self {
         id: 1421,
@@ -75280,6 +76220,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_BRICK_FENCE: Self = Self {
         id: 517,
@@ -75353,6 +76294,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_BRICK_SLAB: Self = Self {
         id: 376,
@@ -75426,6 +76368,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_BRICK_STAIRS: Self = Self {
         id: 518,
@@ -75499,6 +76442,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_BRICK_WALL: Self = Self {
         id: 557,
@@ -75572,6 +76516,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_BRICKS: Self = Self {
         id: 514,
@@ -75645,6 +76590,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_GOLD_ORE: Self = Self {
         id: 121,
@@ -75718,6 +76664,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_QUARTZ_ORE: Self = Self {
         id: 122,
@@ -75791,6 +76738,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_SPROUTS: Self = Self {
         id: 336,
@@ -75865,6 +76813,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_STAR: Self = Self {
         id: 1416,
@@ -75945,6 +76894,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_WART: Self = Self {
         id: 1293,
@@ -76016,6 +76966,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHER_WART_BLOCK: Self = Self {
         id: 673,
@@ -76090,6 +77041,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_AXE: Self = Self {
         id: 1081,
@@ -76225,6 +77177,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_BLOCK: Self = Self {
         id: 142,
@@ -76304,6 +77257,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_BOOTS: Self = Self {
         id: 1118,
@@ -76433,6 +77387,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_CHESTPLATE: Self = Self {
         id: 1116,
@@ -76562,6 +77517,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_HELMET: Self = Self {
         id: 1115,
@@ -76691,6 +77647,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_HOE: Self = Self {
         id: 1082,
@@ -76826,6 +77783,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_HORSE_ARMOR: Self = Self {
         id: 1435,
@@ -76946,6 +77904,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_INGOT: Self = Self {
         id: 1046,
@@ -77031,6 +77990,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_LEGGINGS: Self = Self {
         id: 1117,
@@ -77160,6 +78120,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_NAUTILUS_ARMOR: Self = Self {
         id: 1514,
@@ -77280,6 +78241,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_PICKAXE: Self = Self {
         id: 1080,
@@ -77412,6 +78374,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_SCRAP: Self = Self {
         id: 1047,
@@ -77491,6 +78454,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_SHOVEL: Self = Self {
         id: 1079,
@@ -77629,6 +78593,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_SPEAR: Self = Self {
         id: 1478,
@@ -77797,6 +78762,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_SWORD: Self = Self {
         id: 1078,
@@ -77934,6 +78900,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERITE_UPGRADE_SMITHING_TEMPLATE: Self = Self {
         id: 1607,
@@ -78007,6 +78974,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NETHERRACK: Self = Self {
         id: 449,
@@ -78077,6 +79045,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const NOTE_BLOCK: Self = Self {
         id: 878,
@@ -78158,6 +79127,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_BOAT: Self = Self {
         id: 998,
@@ -78246,6 +79216,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_BUTTON: Self = Self {
         id: 881,
@@ -78327,6 +79298,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_CHEST_BOAT: Self = Self {
         id: 999,
@@ -78418,6 +79390,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_DOOR: Self = Self {
         id: 912,
@@ -78499,6 +79472,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_FENCE: Self = Self {
         id: 433,
@@ -78580,6 +79554,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_FENCE_GATE: Self = Self {
         id: 955,
@@ -78664,6 +79639,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_HANGING_SIGN: Self = Self {
         id: 1138,
@@ -78776,6 +79752,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_LEAVES: Self = Self {
         id: 227,
@@ -78847,6 +79824,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_LOG: Self = Self {
         id: 175,
@@ -78928,6 +79906,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_PLANKS: Self = Self {
         id: 75,
@@ -79009,6 +79988,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_PRESSURE_PLATE: Self = Self {
         id: 898,
@@ -79093,6 +80073,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_SAPLING: Self = Self {
         id: 89,
@@ -79175,6 +80156,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_SHELF: Self = Self {
         id: 398,
@@ -79257,6 +80239,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_SIGN: Self = Self {
         id: 1125,
@@ -79366,6 +80349,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_SLAB: Self = Self {
         id: 353,
@@ -79447,6 +80431,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_STAIRS: Self = Self {
         id: 532,
@@ -79528,6 +80513,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_TRAPDOOR: Self = Self {
         id: 934,
@@ -79609,6 +80595,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OAK_WOOD: Self = Self {
         id: 215,
@@ -79690,6 +80677,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OBSERVER: Self = Self {
         id: 856,
@@ -79760,6 +80748,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OBSIDIAN: Self = Self {
         id: 406,
@@ -79830,6 +80819,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OCEAN_MONUMENT_MAP: Self = Self {
         id: 1263,
@@ -79904,6 +80894,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OCELOT_SPAWN_EGG: Self = Self {
         id: 1321,
@@ -79984,6 +80975,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OCHRE_FROGLIGHT: Self = Self {
         id: 1601,
@@ -80057,6 +81049,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OMINOUS_BOTTLE: Self = Self {
         id: 1685,
@@ -80146,6 +81139,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OMINOUS_TRIAL_KEY: Self = Self {
         id: 1683,
@@ -80219,6 +81213,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OPEN_EYEBLOSSOM: Self = Self {
         id: 312,
@@ -80293,6 +81288,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_BANNER: Self = Self {
         id: 1443,
@@ -80378,6 +81374,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_BED: Self = Self {
         id: 1244,
@@ -80448,6 +81445,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_BUNDLE: Self = Self {
         id: 1179,
@@ -80519,6 +81517,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_CANDLE: Self = Self {
         id: 1578,
@@ -80592,6 +81591,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_CARPET: Self = Self {
         id: 598,
@@ -80695,6 +81695,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_CONCRETE: Self = Self {
         id: 712,
@@ -80768,6 +81769,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_CONCRETE_POWDER: Self = Self {
         id: 760,
@@ -80841,6 +81843,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_CONCRETE_SLAB: Self = Self {
         id: 744,
@@ -80914,6 +81917,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_CONCRETE_STAIRS: Self = Self {
         id: 728,
@@ -80987,6 +81991,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_CUSHION: Self = Self {
         id: 1195,
@@ -81077,6 +82082,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_DYE: Self = Self {
         id: 1224,
@@ -81153,6 +82159,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_GLAZED_TERRACOTTA: Self = Self {
         id: 696,
@@ -81226,6 +82233,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_HARNESS: Self = Self {
         id: 974,
@@ -81315,6 +82323,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_POPLAR_LEAVES: Self = Self {
         id: 237,
@@ -81389,6 +82398,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_SHULKER_BOX: Self = Self {
         id: 680,
@@ -81463,6 +82473,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_STAINED_GLASS: Self = Self {
         id: 628,
@@ -81536,6 +82547,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_STAINED_GLASS_PANE: Self = Self {
         id: 644,
@@ -81609,6 +82621,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_TERRACOTTA: Self = Self {
         id: 579,
@@ -81682,6 +82695,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_TULIP: Self = Self {
         id: 319,
@@ -81753,6 +82767,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_WOOL: Self = Self {
         id: 263,
@@ -81834,6 +82849,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_WOOL_SLAB: Self = Self {
         id: 295,
@@ -81918,6 +82934,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ORANGE_WOOL_STAIRS: Self = Self {
         id: 279,
@@ -82002,6 +83019,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXEYE_DAISY: Self = Self {
         id: 322,
@@ -82073,6 +83091,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_CHISELED_COPPER: Self = Self {
         id: 146,
@@ -82146,6 +83165,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER: Self = Self {
         id: 135,
@@ -82219,6 +83239,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_BARS: Self = Self {
         id: 484,
@@ -82292,6 +83313,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_BULB: Self = Self {
         id: 1660,
@@ -82365,6 +83387,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_CHAIN: Self = Self {
         id: 493,
@@ -82438,6 +83461,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_CHEST: Self = Self {
         id: 1668,
@@ -82511,6 +83535,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_DOOR: Self = Self {
         id: 928,
@@ -82584,6 +83609,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_GOLEM_STATUE: Self = Self {
         id: 1676,
@@ -82666,6 +83692,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_GRATE: Self = Self {
         id: 1652,
@@ -82739,6 +83766,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_LANTERN: Self = Self {
         id: 1546,
@@ -82812,6 +83840,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_COPPER_TRAPDOOR: Self = Self {
         id: 950,
@@ -82885,6 +83914,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_CUT_COPPER: Self = Self {
         id: 154,
@@ -82958,6 +83988,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_CUT_COPPER_SLAB: Self = Self {
         id: 170,
@@ -83031,6 +84062,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_CUT_COPPER_STAIRS: Self = Self {
         id: 162,
@@ -83104,6 +84136,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const OXIDIZED_LIGHTNING_ROD: Self = Self {
         id: 866,
@@ -83177,6 +84210,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PACKED_ICE: Self = Self {
         id: 614,
@@ -83247,6 +84281,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PACKED_ICE_BRICK_SLAB: Self = Self {
         id: 616,
@@ -83320,6 +84355,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PACKED_ICE_BRICK_STAIRS: Self = Self {
         id: 617,
@@ -83393,6 +84429,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PACKED_ICE_BRICK_WALL: Self = Self {
         id: 618,
@@ -83466,6 +84503,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PACKED_ICE_BRICKS: Self = Self {
         id: 615,
@@ -83539,6 +84577,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PACKED_MUD: Self = Self {
         id: 469,
@@ -83609,6 +84648,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PAINTING: Self = Self {
         id: 1122,
@@ -83679,6 +84719,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_HANGING_MOSS: Self = Self {
         id: 347,
@@ -83753,6 +84794,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_MOSS_BLOCK: Self = Self {
         id: 348,
@@ -83827,6 +84869,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_MOSS_CARPET: Self = Self {
         id: 346,
@@ -83901,6 +84944,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_BOAT: Self = Self {
         id: 1012,
@@ -83989,6 +85033,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_BUTTON: Self = Self {
         id: 888,
@@ -84073,6 +85118,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_CHEST_BOAT: Self = Self {
         id: 1013,
@@ -84164,6 +85210,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_DOOR: Self = Self {
         id: 919,
@@ -84248,6 +85295,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_FENCE: Self = Self {
         id: 440,
@@ -84332,6 +85380,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_FENCE_GATE: Self = Self {
         id: 962,
@@ -84416,6 +85465,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_HANGING_SIGN: Self = Self {
         id: 1145,
@@ -84528,6 +85578,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_LEAVES: Self = Self {
         id: 234,
@@ -84602,6 +85653,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_LOG: Self = Self {
         id: 181,
@@ -84683,6 +85735,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_PLANKS: Self = Self {
         id: 82,
@@ -84767,6 +85820,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_PRESSURE_PLATE: Self = Self {
         id: 905,
@@ -84851,6 +85905,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_SAPLING: Self = Self {
         id: 96,
@@ -84936,6 +85991,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_SHELF: Self = Self {
         id: 399,
@@ -85021,6 +86077,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_SIGN: Self = Self {
         id: 1132,
@@ -85133,6 +86190,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_SLAB: Self = Self {
         id: 360,
@@ -85217,6 +86275,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_STAIRS: Self = Self {
         id: 539,
@@ -85301,6 +86360,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_TRAPDOOR: Self = Self {
         id: 941,
@@ -85385,6 +86445,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PALE_OAK_WOOD: Self = Self {
         id: 221,
@@ -85469,6 +86530,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PANDA_SPAWN_EGG: Self = Self {
         id: 1322,
@@ -85549,6 +86611,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PAPER: Self = Self {
         id: 1169,
@@ -85619,6 +86682,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PARCHED_SPAWN_EGG: Self = Self {
         id: 1352,
@@ -85699,6 +86763,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PARROT_SPAWN_EGG: Self = Self {
         id: 1313,
@@ -85779,6 +86844,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PEARLESCENT_FROGLIGHT: Self = Self {
         id: 1603,
@@ -85852,6 +86918,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PEONY: Self = Self {
         id: 624,
@@ -85923,6 +86990,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PETRIFIED_OAK_SLAB: Self = Self {
         id: 371,
@@ -85996,6 +87064,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PHANTOM_MEMBRANE: Self = Self {
         id: 996,
@@ -86069,6 +87138,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PHANTOM_SPAWN_EGG: Self = Self {
         id: 1369,
@@ -86149,6 +87219,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PIG_SPAWN_EGG: Self = Self {
         id: 1306,
@@ -86226,6 +87297,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PIGLIN_BANNER_PATTERN: Self = Self {
         id: 1525,
@@ -86305,6 +87377,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PIGLIN_BRUTE_SPAWN_EGG: Self = Self {
         id: 1385,
@@ -86385,6 +87458,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PIGLIN_HEAD: Self = Self {
         id: 1415,
@@ -86488,6 +87562,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PIGLIN_SPAWN_EGG: Self = Self {
         id: 1384,
@@ -86568,6 +87643,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PILLAGER_SPAWN_EGG: Self = Self {
         id: 1375,
@@ -86648,6 +87724,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_BANNER: Self = Self {
         id: 1448,
@@ -86730,6 +87807,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_BED: Self = Self {
         id: 1249,
@@ -86800,6 +87878,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_BUNDLE: Self = Self {
         id: 1184,
@@ -86871,6 +87950,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_CANDLE: Self = Self {
         id: 1583,
@@ -86941,6 +88021,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_CARPET: Self = Self {
         id: 603,
@@ -87041,6 +88122,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_CONCRETE: Self = Self {
         id: 717,
@@ -87114,6 +88196,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_CONCRETE_POWDER: Self = Self {
         id: 765,
@@ -87187,6 +88270,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_CONCRETE_SLAB: Self = Self {
         id: 749,
@@ -87260,6 +88344,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_CONCRETE_STAIRS: Self = Self {
         id: 733,
@@ -87333,6 +88418,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_CUSHION: Self = Self {
         id: 1200,
@@ -87420,6 +88506,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_DYE: Self = Self {
         id: 1229,
@@ -87496,6 +88583,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_GLAZED_TERRACOTTA: Self = Self {
         id: 701,
@@ -87569,6 +88657,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_HARNESS: Self = Self {
         id: 979,
@@ -87655,6 +88744,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_PETALS: Self = Self {
         id: 341,
@@ -87726,6 +88816,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_SHULKER_BOX: Self = Self {
         id: 685,
@@ -87800,6 +88891,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_STAINED_GLASS: Self = Self {
         id: 633,
@@ -87873,6 +88965,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_STAINED_GLASS_PANE: Self = Self {
         id: 649,
@@ -87946,6 +89039,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_TERRACOTTA: Self = Self {
         id: 584,
@@ -88019,6 +89113,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_TULIP: Self = Self {
         id: 321,
@@ -88090,6 +89185,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_WOOL: Self = Self {
         id: 268,
@@ -88171,6 +89267,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_WOOL_SLAB: Self = Self {
         id: 300,
@@ -88255,6 +89352,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PINK_WOOL_STAIRS: Self = Self {
         id: 284,
@@ -88339,6 +89437,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PISTON: Self = Self {
         id: 852,
@@ -88409,6 +89508,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PITCHER_PLANT: Self = Self {
         id: 327,
@@ -88483,6 +89583,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PITCHER_POD: Self = Self {
         id: 1462,
@@ -88554,6 +89655,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PLAINS_VILLAGE_MAP: Self = Self {
         id: 1269,
@@ -88628,6 +89730,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PLAYER_HEAD: Self = Self {
         id: 1411,
@@ -88721,6 +89824,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PLENTY_POTTERY_SHERD: Self = Self {
         id: 1642,
@@ -88800,6 +89904,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PODZOL: Self = Self {
         id: 69,
@@ -88870,6 +89975,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POINTED_DRIPSTONE: Self = Self {
         id: 1599,
@@ -88943,6 +90049,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POISONOUS_POTATO: Self = Self {
         id: 1406,
@@ -89044,6 +90151,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLAR_BEAR_SPAWN_EGG: Self = Self {
         id: 1323,
@@ -89124,6 +90232,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_ANDESITE: Self = Self {
         id: 7,
@@ -89197,6 +90306,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_ANDESITE_SLAB: Self = Self {
         id: 840,
@@ -89270,6 +90380,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_ANDESITE_STAIRS: Self = Self {
         id: 823,
@@ -89343,6 +90454,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BASALT: Self = Self {
         id: 453,
@@ -89416,6 +90528,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE: Self = Self {
         id: 1567,
@@ -89489,6 +90602,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_BRICK_SLAB: Self = Self {
         id: 1572,
@@ -89562,6 +90676,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_BRICK_STAIRS: Self = Self {
         id: 1573,
@@ -89635,6 +90750,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_BRICK_WALL: Self = Self {
         id: 565,
@@ -89708,6 +90824,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_BRICKS: Self = Self {
         id: 1571,
@@ -89781,6 +90898,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_BUTTON: Self = Self {
         id: 880,
@@ -89854,6 +90972,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_PRESSURE_PLATE: Self = Self {
         id: 895,
@@ -89927,6 +91046,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_SLAB: Self = Self {
         id: 1568,
@@ -90000,6 +91120,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_STAIRS: Self = Self {
         id: 1569,
@@ -90073,6 +91194,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_BLACKSTONE_WALL: Self = Self {
         id: 564,
@@ -90146,6 +91268,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CALCITE: Self = Self {
         id: 16,
@@ -90219,6 +91342,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CALCITE_BRICK_SLAB: Self = Self {
         id: 21,
@@ -90292,6 +91416,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CALCITE_BRICK_STAIRS: Self = Self {
         id: 22,
@@ -90365,6 +91490,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CALCITE_BRICK_WALL: Self = Self {
         id: 23,
@@ -90438,6 +91564,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CALCITE_BRICKS: Self = Self {
         id: 20,
@@ -90511,6 +91638,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CALCITE_SLAB: Self = Self {
         id: 17,
@@ -90584,6 +91712,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CALCITE_STAIRS: Self = Self {
         id: 18,
@@ -90657,6 +91786,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CALCITE_WALL: Self = Self {
         id: 19,
@@ -90730,6 +91860,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CINNABAR: Self = Self {
         id: 56,
@@ -90803,6 +91934,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CINNABAR_SLAB: Self = Self {
         id: 57,
@@ -90876,6 +92008,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CINNABAR_STAIRS: Self = Self {
         id: 58,
@@ -90949,6 +92082,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_CINNABAR_WALL: Self = Self {
         id: 59,
@@ -91022,6 +92156,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_DEEPSLATE: Self = Self {
         id: 10,
@@ -91095,6 +92230,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_DEEPSLATE_SLAB: Self = Self {
         id: 843,
@@ -91168,6 +92304,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_DEEPSLATE_STAIRS: Self = Self {
         id: 826,
@@ -91241,6 +92378,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_DEEPSLATE_WALL: Self = Self {
         id: 567,
@@ -91314,6 +92452,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_DIORITE: Self = Self {
         id: 5,
@@ -91387,6 +92526,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_DIORITE_SLAB: Self = Self {
         id: 832,
@@ -91460,6 +92600,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_DIORITE_STAIRS: Self = Self {
         id: 814,
@@ -91533,6 +92674,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_GRANITE: Self = Self {
         id: 3,
@@ -91606,6 +92748,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_GRANITE_SLAB: Self = Self {
         id: 829,
@@ -91679,6 +92822,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_GRANITE_STAIRS: Self = Self {
         id: 811,
@@ -91752,6 +92896,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_SULFUR: Self = Self {
         id: 43,
@@ -91825,6 +92970,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_SULFUR_SLAB: Self = Self {
         id: 44,
@@ -91898,6 +93044,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_SULFUR_STAIRS: Self = Self {
         id: 45,
@@ -91971,6 +93118,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_SULFUR_WALL: Self = Self {
         id: 46,
@@ -92044,6 +93192,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_TUFF: Self = Self {
         id: 29,
@@ -92117,6 +93266,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_TUFF_SLAB: Self = Self {
         id: 30,
@@ -92190,6 +93340,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_TUFF_STAIRS: Self = Self {
         id: 31,
@@ -92263,6 +93414,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POLISHED_TUFF_WALL: Self = Self {
         id: 32,
@@ -92336,6 +93488,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_BOAT: Self = Self {
         id: 1016,
@@ -92424,6 +93577,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_BUTTON: Self = Self {
         id: 890,
@@ -92508,6 +93662,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_CHEST_BOAT: Self = Self {
         id: 1017,
@@ -92599,6 +93754,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_DOOR: Self = Self {
         id: 921,
@@ -92680,6 +93836,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_FENCE: Self = Self {
         id: 442,
@@ -92761,6 +93918,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_FENCE_GATE: Self = Self {
         id: 964,
@@ -92845,6 +94003,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_HANGING_SIGN: Self = Self {
         id: 1147,
@@ -92957,6 +94116,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_LOG: Self = Self {
         id: 184,
@@ -93038,6 +94198,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_PLANKS: Self = Self {
         id: 84,
@@ -93122,6 +94283,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_PRESSURE_PLATE: Self = Self {
         id: 907,
@@ -93206,6 +94368,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_SAPLING: Self = Self {
         id: 98,
@@ -93291,6 +94454,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_SHELF: Self = Self {
         id: 397,
@@ -93373,6 +94537,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_SIGN: Self = Self {
         id: 1134,
@@ -93482,6 +94647,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_SLAB: Self = Self {
         id: 362,
@@ -93563,6 +94729,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_STAIRS: Self = Self {
         id: 541,
@@ -93647,6 +94814,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_TRAPDOOR: Self = Self {
         id: 943,
@@ -93731,6 +94899,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPLAR_WOOD: Self = Self {
         id: 224,
@@ -93812,6 +94981,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPPED_CHORUS_FRUIT: Self = Self {
         id: 1460,
@@ -93885,6 +95055,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POPPY: Self = Self {
         id: 314,
@@ -93956,6 +95127,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PORKCHOP: Self = Self {
         id: 1120,
@@ -94044,6 +95216,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POTATO: Self = Self {
         id: 1404,
@@ -94134,6 +95307,7 @@ impl Item {
             ),
             (VillagerFood, &VillagerFoodImpl { nutrition: 1 }),
         ],
+        custom: None,
     };
     pub const POTENT_SULFUR: Self = Self {
         id: 39,
@@ -94207,6 +95381,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POTION: Self = Self {
         id: 1295,
@@ -94305,6 +95480,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POWDER_SNOW_BUCKET: Self = Self {
         id: 1154,
@@ -94378,6 +95554,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const POWERED_RAIL: Self = Self {
         id: 968,
@@ -94448,6 +95625,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE: Self = Self {
         id: 659,
@@ -94518,6 +95696,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE_BRICK_SLAB: Self = Self {
         id: 382,
@@ -94591,6 +95770,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE_BRICK_STAIRS: Self = Self {
         id: 663,
@@ -94664,6 +95844,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE_BRICKS: Self = Self {
         id: 660,
@@ -94737,6 +95918,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE_CRYSTALS: Self = Self {
         id: 1424,
@@ -94810,6 +95992,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE_SHARD: Self = Self {
         id: 1423,
@@ -94883,6 +96066,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE_SLAB: Self = Self {
         id: 381,
@@ -94956,6 +96140,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE_STAIRS: Self = Self {
         id: 662,
@@ -95029,6 +96214,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRISMARINE_WALL: Self = Self {
         id: 551,
@@ -95102,6 +96288,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PRIZE_POTTERY_SHERD: Self = Self {
         id: 1643,
@@ -95181,6 +96368,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PUFFERFISH: Self = Self {
         id: 1217,
@@ -95297,6 +96485,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PUFFERFISH_BUCKET: Self = Self {
         id: 1159,
@@ -95379,6 +96568,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PUFFERFISH_SPAWN_EGG: Self = Self {
         id: 1331,
@@ -95459,6 +96649,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PUMPKIN: Self = Self {
         id: 446,
@@ -95530,6 +96721,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PUMPKIN_PIE: Self = Self {
         id: 1417,
@@ -95619,6 +96811,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PUMPKIN_SEEDS: Self = Self {
         id: 1282,
@@ -95690,6 +96883,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_BANNER: Self = Self {
         id: 1452,
@@ -95775,6 +96969,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_BED: Self = Self {
         id: 1253,
@@ -95845,6 +97040,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_BUNDLE: Self = Self {
         id: 1188,
@@ -95916,6 +97112,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_CANDLE: Self = Self {
         id: 1587,
@@ -95989,6 +97186,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_CARPET: Self = Self {
         id: 607,
@@ -96092,6 +97290,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_CONCRETE: Self = Self {
         id: 721,
@@ -96165,6 +97364,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_CONCRETE_POWDER: Self = Self {
         id: 769,
@@ -96238,6 +97438,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_CONCRETE_SLAB: Self = Self {
         id: 753,
@@ -96311,6 +97512,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_CONCRETE_STAIRS: Self = Self {
         id: 737,
@@ -96384,6 +97586,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_CUSHION: Self = Self {
         id: 1204,
@@ -96474,6 +97677,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_DYE: Self = Self {
         id: 1233,
@@ -96550,6 +97754,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_GLAZED_TERRACOTTA: Self = Self {
         id: 705,
@@ -96623,6 +97828,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_HARNESS: Self = Self {
         id: 983,
@@ -96712,6 +97918,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_SHULKER_BOX: Self = Self {
         id: 689,
@@ -96786,6 +97993,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_STAINED_GLASS: Self = Self {
         id: 637,
@@ -96859,6 +98067,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_STAINED_GLASS_PANE: Self = Self {
         id: 653,
@@ -96932,6 +98141,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_TERRACOTTA: Self = Self {
         id: 588,
@@ -97005,6 +98215,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_WOOL: Self = Self {
         id: 272,
@@ -97086,6 +98297,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_WOOL_SLAB: Self = Self {
         id: 304,
@@ -97170,6 +98382,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPLE_WOOL_STAIRS: Self = Self {
         id: 288,
@@ -97254,6 +98467,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPUR_BLOCK: Self = Self {
         id: 411,
@@ -97324,6 +98538,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPUR_PILLAR: Self = Self {
         id: 412,
@@ -97397,6 +98612,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPUR_SLAB: Self = Self {
         id: 380,
@@ -97467,6 +98683,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const PURPUR_STAIRS: Self = Self {
         id: 413,
@@ -97540,6 +98757,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const QUARTZ: Self = Self {
         id: 1038,
@@ -97616,6 +98834,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const QUARTZ_BLOCK: Self = Self {
         id: 574,
@@ -97686,6 +98905,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const QUARTZ_BRICKS: Self = Self {
         id: 575,
@@ -97759,6 +98979,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const QUARTZ_PILLAR: Self = Self {
         id: 576,
@@ -97832,6 +99053,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const QUARTZ_SLAB: Self = Self {
         id: 377,
@@ -97902,6 +99124,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const QUARTZ_STAIRS: Self = Self {
         id: 577,
@@ -97975,6 +99198,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RABBIT: Self = Self {
         id: 1425,
@@ -98063,6 +99287,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RABBIT_FOOT: Self = Self {
         id: 1428,
@@ -98133,6 +99358,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RABBIT_HIDE: Self = Self {
         id: 1429,
@@ -98203,6 +99429,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RABBIT_SPAWN_EGG: Self = Self {
         id: 1324,
@@ -98283,6 +99510,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RABBIT_STEW: Self = Self {
         id: 1427,
@@ -98380,6 +99608,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAIL: Self = Self {
         id: 970,
@@ -98450,6 +99679,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAISER_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1622,
@@ -98523,6 +99753,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAVAGER_SPAWN_EGG: Self = Self {
         id: 1376,
@@ -98603,6 +99834,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAW_COPPER: Self = Self {
         id: 1042,
@@ -98673,6 +99905,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAW_COPPER_BLOCK: Self = Self {
         id: 126,
@@ -98746,6 +99979,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAW_GOLD: Self = Self {
         id: 1044,
@@ -98816,6 +100050,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAW_GOLD_BLOCK: Self = Self {
         id: 127,
@@ -98889,6 +100124,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAW_IRON: Self = Self {
         id: 1040,
@@ -98959,6 +100195,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RAW_IRON_BLOCK: Self = Self {
         id: 125,
@@ -99032,6 +100269,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RECOVERY_COMPASS: Self = Self {
         id: 1176,
@@ -99105,6 +100343,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_BANNER: Self = Self {
         id: 1456,
@@ -99187,6 +100426,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_BED: Self = Self {
         id: 1257,
@@ -99257,6 +100497,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_BUNDLE: Self = Self {
         id: 1192,
@@ -99328,6 +100569,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_CANDLE: Self = Self {
         id: 1591,
@@ -99398,6 +100640,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_CARPET: Self = Self {
         id: 611,
@@ -99498,6 +100741,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_CONCRETE: Self = Self {
         id: 725,
@@ -99568,6 +100812,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_CONCRETE_POWDER: Self = Self {
         id: 773,
@@ -99641,6 +100886,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_CONCRETE_SLAB: Self = Self {
         id: 757,
@@ -99714,6 +100960,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_CONCRETE_STAIRS: Self = Self {
         id: 741,
@@ -99787,6 +101034,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_CUSHION: Self = Self {
         id: 1208,
@@ -99874,6 +101122,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_DYE: Self = Self {
         id: 1237,
@@ -99950,6 +101199,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_GLAZED_TERRACOTTA: Self = Self {
         id: 709,
@@ -100023,6 +101273,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_HARNESS: Self = Self {
         id: 987,
@@ -100109,6 +101360,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_MUSHROOM: Self = Self {
         id: 330,
@@ -100180,6 +101432,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_MUSHROOM_BLOCK: Self = Self {
         id: 478,
@@ -100254,6 +101507,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_NETHER_BRICK_SLAB: Self = Self {
         id: 839,
@@ -100327,6 +101581,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_NETHER_BRICK_STAIRS: Self = Self {
         id: 822,
@@ -100400,6 +101655,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_NETHER_BRICK_WALL: Self = Self {
         id: 559,
@@ -100473,6 +101729,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_NETHER_BRICKS: Self = Self {
         id: 675,
@@ -100546,6 +101803,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_POPLAR_LEAVES: Self = Self {
         id: 236,
@@ -100620,6 +101878,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_SAND: Self = Self {
         id: 103,
@@ -100690,6 +101949,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_SANDSTONE: Self = Self {
         id: 666,
@@ -100763,6 +102023,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_SANDSTONE_SLAB: Self = Self {
         id: 378,
@@ -100836,6 +102097,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_SANDSTONE_STAIRS: Self = Self {
         id: 669,
@@ -100909,6 +102171,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_SANDSTONE_WALL: Self = Self {
         id: 552,
@@ -100982,6 +102245,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_SHRUB: Self = Self {
         id: 253,
@@ -101053,6 +102317,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_SHULKER_BOX: Self = Self {
         id: 693,
@@ -101127,6 +102392,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_STAINED_GLASS: Self = Self {
         id: 641,
@@ -101200,6 +102466,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_STAINED_GLASS_PANE: Self = Self {
         id: 657,
@@ -101273,6 +102540,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_TERRACOTTA: Self = Self {
         id: 592,
@@ -101346,6 +102614,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_TULIP: Self = Self {
         id: 318,
@@ -101417,6 +102686,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_WOOL: Self = Self {
         id: 276,
@@ -101498,6 +102768,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_WOOL_SLAB: Self = Self {
         id: 308,
@@ -101582,6 +102853,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RED_WOOL_STAIRS: Self = Self {
         id: 292,
@@ -101666,6 +102938,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const REDSTONE: Self = Self {
         id: 847,
@@ -101742,6 +103015,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const REDSTONE_BLOCK: Self = Self {
         id: 849,
@@ -101815,6 +103089,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const REDSTONE_LAMP: Self = Self {
         id: 877,
@@ -101888,6 +103163,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const REDSTONE_ORE: Self = Self {
         id: 113,
@@ -101958,6 +103234,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const REDSTONE_TORCH: Self = Self {
         id: 848,
@@ -102031,6 +103308,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const REINFORCED_DEEPSLATE: Self = Self {
         id: 476,
@@ -102104,6 +103382,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const REPEATER: Self = Self {
         id: 850,
@@ -102174,6 +103453,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const REPEATING_COMMAND_BLOCK: Self = Self {
         id: 670,
@@ -102247,6 +103527,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RESIN_BLOCK: Self = Self {
         id: 503,
@@ -102317,6 +103598,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RESIN_BRICK: Self = Self {
         id: 1422,
@@ -102393,6 +103675,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RESIN_BRICK_SLAB: Self = Self {
         id: 506,
@@ -102466,6 +103749,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RESIN_BRICK_STAIRS: Self = Self {
         id: 505,
@@ -102539,6 +103823,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RESIN_BRICK_WALL: Self = Self {
         id: 507,
@@ -102612,6 +103897,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RESIN_BRICKS: Self = Self {
         id: 504,
@@ -102682,6 +103968,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RESIN_CLUMP: Self = Self {
         id: 502,
@@ -102752,6 +104039,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RESPAWN_ANCHOR: Self = Self {
         id: 1575,
@@ -102825,6 +104113,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const RIB_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1617,
@@ -102898,6 +104187,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ROOTED_DIRT: Self = Self {
         id: 70,
@@ -102968,6 +104258,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ROSE_BUSH: Self = Self {
         id: 623,
@@ -103039,6 +104330,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ROTTEN_FLESH: Self = Self {
         id: 1288,
@@ -103137,6 +104429,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SADDLE: Self = Self {
         id: 972,
@@ -103223,6 +104516,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SALMON: Self = Self {
         id: 1215,
@@ -103311,6 +104605,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SALMON_BUCKET: Self = Self {
         id: 1160,
@@ -103390,6 +104685,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SALMON_SPAWN_EGG: Self = Self {
         id: 1332,
@@ -103470,6 +104766,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SAND: Self = Self {
         id: 100,
@@ -103540,6 +104837,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SANDSTONE: Self = Self {
         id: 246,
@@ -103610,6 +104908,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SANDSTONE_SLAB: Self = Self {
         id: 369,
@@ -103683,6 +104982,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SANDSTONE_STAIRS: Self = Self {
         id: 529,
@@ -103756,6 +105056,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SANDSTONE_WALL: Self = Self {
         id: 560,
@@ -103829,6 +105130,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SAVANNA_VILLAGE_MAP: Self = Self {
         id: 1270,
@@ -103903,6 +105205,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SCAFFOLDING: Self = Self {
         id: 846,
@@ -103984,6 +105287,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SCRAPE_POTTERY_SHERD: Self = Self {
         id: 1644,
@@ -104063,6 +105367,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SCULK: Self = Self {
         id: 519,
@@ -104133,6 +105438,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SCULK_CATALYST: Self = Self {
         id: 521,
@@ -104206,6 +105512,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SCULK_SENSOR: Self = Self {
         id: 872,
@@ -104276,6 +105583,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SCULK_SHRIEKER: Self = Self {
         id: 522,
@@ -104349,6 +105657,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SCULK_VEIN: Self = Self {
         id: 520,
@@ -104419,6 +105728,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SEA_LANTERN: Self = Self {
         id: 665,
@@ -104489,6 +105799,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SEA_PICKLE: Self = Self {
         id: 261,
@@ -104560,6 +105871,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SEAGRASS: Self = Self {
         id: 260,
@@ -104631,6 +105943,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SENTRY_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1608,
@@ -104704,6 +106017,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHAPER_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1620,
@@ -104777,6 +106091,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHEAF_POTTERY_SHERD: Self = Self {
         id: 1645,
@@ -104856,6 +106171,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHEARS: Self = Self {
         id: 1279,
@@ -104958,6 +106274,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHEEP_SPAWN_EGG: Self = Self {
         id: 1307,
@@ -105038,6 +106355,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHELF_MUSHROOM: Self = Self {
         id: 331,
@@ -105112,6 +106430,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHELTER_POTTERY_SHERD: Self = Self {
         id: 1646,
@@ -105191,6 +106510,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHIELD: Self = Self {
         id: 1471,
@@ -105302,6 +106622,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHORT_DRY_GRASS: Self = Self {
         id: 258,
@@ -105387,6 +106708,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHORT_GRASS: Self = Self {
         id: 250,
@@ -105458,6 +106780,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHROOMLIGHT: Self = Self {
         id: 1555,
@@ -105529,6 +106852,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHULKER_BOX: Self = Self {
         id: 678,
@@ -105600,6 +106924,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHULKER_SHELL: Self = Self {
         id: 1480,
@@ -105670,6 +106995,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SHULKER_SPAWN_EGG: Self = Self {
         id: 1392,
@@ -105750,6 +107076,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1621,
@@ -105823,6 +107150,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SILVERFISH_SPAWN_EGG: Self = Self {
         id: 1370,
@@ -105903,6 +107231,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SKELETON_HORSE_SPAWN_EGG: Self = Self {
         id: 1354,
@@ -105983,6 +107312,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SKELETON_SKULL: Self = Self {
         id: 1409,
@@ -106088,6 +107418,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SKELETON_SPAWN_EGG: Self = Self {
         id: 1353,
@@ -106168,6 +107499,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SKULL_BANNER_PATTERN: Self = Self {
         id: 1522,
@@ -106247,6 +107579,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SKULL_POTTERY_SHERD: Self = Self {
         id: 1647,
@@ -106326,6 +107659,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SLIME_BALL: Self = Self {
         id: 1171,
@@ -106396,6 +107730,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SLIME_BLOCK: Self = Self {
         id: 854,
@@ -106466,6 +107801,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SLIME_SPAWN_EGG: Self = Self {
         id: 1371,
@@ -106546,6 +107882,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMALL_AMETHYST_BUD: Self = Self {
         id: 1593,
@@ -106619,6 +107956,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMALL_DRIPLEAF: Self = Self {
         id: 351,
@@ -106693,6 +108031,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMITHING_TABLE: Self = Self {
         id: 1538,
@@ -106777,6 +108116,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOKER: Self = Self {
         id: 1533,
@@ -106848,6 +108188,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_BASALT: Self = Self {
         id: 454,
@@ -106921,6 +108262,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_QUARTZ: Self = Self {
         id: 384,
@@ -106994,6 +108336,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_QUARTZ_SLAB: Self = Self {
         id: 836,
@@ -107067,6 +108410,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_QUARTZ_STAIRS: Self = Self {
         id: 819,
@@ -107140,6 +108484,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_RED_SANDSTONE: Self = Self {
         id: 385,
@@ -107213,6 +108558,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_RED_SANDSTONE_SLAB: Self = Self {
         id: 830,
@@ -107286,6 +108632,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_RED_SANDSTONE_STAIRS: Self = Self {
         id: 812,
@@ -107359,6 +108706,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_SANDSTONE: Self = Self {
         id: 386,
@@ -107432,6 +108780,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_SANDSTONE_SLAB: Self = Self {
         id: 835,
@@ -107505,6 +108854,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_SANDSTONE_STAIRS: Self = Self {
         id: 818,
@@ -107578,6 +108928,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_STONE: Self = Self {
         id: 387,
@@ -107648,6 +108999,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SMOOTH_STONE_SLAB: Self = Self {
         id: 368,
@@ -107721,6 +109073,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNIFFER_EGG: Self = Self {
         id: 776,
@@ -107791,6 +109144,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNIFFER_SPAWN_EGG: Self = Self {
         id: 1339,
@@ -107871,6 +109225,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNORT_POTTERY_SHERD: Self = Self {
         id: 1648,
@@ -107950,6 +109305,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOUT_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1616,
@@ -108023,6 +109379,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOW: Self = Self {
         id: 422,
@@ -108093,6 +109450,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOW_BLOCK: Self = Self {
         id: 424,
@@ -108163,6 +109521,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOW_BRICK_SLAB: Self = Self {
         id: 427,
@@ -108236,6 +109595,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOW_BRICK_STAIRS: Self = Self {
         id: 426,
@@ -108309,6 +109669,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOW_BRICK_WALL: Self = Self {
         id: 428,
@@ -108382,6 +109743,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOW_BRICKS: Self = Self {
         id: 425,
@@ -108452,6 +109814,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOW_GOLEM_SPAWN_EGG: Self = Self {
         id: 1343,
@@ -108532,6 +109895,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOWBALL: Self = Self {
         id: 1155,
@@ -108602,6 +109966,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SNOWY_VILLAGE_MAP: Self = Self {
         id: 1271,
@@ -108676,6 +110041,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SOUL_CAMPFIRE: Self = Self {
         id: 1554,
@@ -108750,6 +110116,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SOUL_LANTERN: Self = Self {
         id: 1542,
@@ -108820,6 +110187,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SOUL_SAND: Self = Self {
         id: 450,
@@ -108890,6 +110258,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SOUL_SOIL: Self = Self {
         id: 451,
@@ -108960,6 +110329,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SOUL_TORCH: Self = Self {
         id: 455,
@@ -109030,6 +110400,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPAWNER: Self = Self {
         id: 414,
@@ -109100,6 +110471,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPECTRAL_ARROW: Self = Self {
         id: 1468,
@@ -109173,6 +110545,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPIDER_EYE: Self = Self {
         id: 1296,
@@ -109271,6 +110644,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPIDER_SPAWN_EGG: Self = Self {
         id: 1363,
@@ -109351,6 +110725,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPIRE_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1618,
@@ -109424,6 +110799,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPLASH_POTION: Self = Self {
         id: 1467,
@@ -109503,6 +110879,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPONGE: Self = Self {
         id: 241,
@@ -109573,6 +110950,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPORE_BLOSSOM: Self = Self {
         id: 328,
@@ -109647,6 +111025,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_BOAT: Self = Self {
         id: 1000,
@@ -109735,6 +111114,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_BUTTON: Self = Self {
         id: 882,
@@ -109819,6 +111199,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_CHEST_BOAT: Self = Self {
         id: 1001,
@@ -109910,6 +111291,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_DOOR: Self = Self {
         id: 913,
@@ -109991,6 +111373,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_FENCE: Self = Self {
         id: 434,
@@ -110072,6 +111455,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_FENCE_GATE: Self = Self {
         id: 956,
@@ -110156,6 +111540,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_HANGING_SIGN: Self = Self {
         id: 1139,
@@ -110268,6 +111653,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_LEAVES: Self = Self {
         id: 228,
@@ -110342,6 +111728,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_LOG: Self = Self {
         id: 176,
@@ -110423,6 +111810,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_PLANKS: Self = Self {
         id: 76,
@@ -110507,6 +111895,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_PRESSURE_PLATE: Self = Self {
         id: 899,
@@ -110591,6 +111980,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_SAPLING: Self = Self {
         id: 90,
@@ -110676,6 +112066,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_SHELF: Self = Self {
         id: 400,
@@ -110758,6 +112149,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_SIGN: Self = Self {
         id: 1126,
@@ -110867,6 +112259,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_SLAB: Self = Self {
         id: 354,
@@ -110948,6 +112341,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_STAIRS: Self = Self {
         id: 533,
@@ -111032,6 +112426,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_TRAPDOOR: Self = Self {
         id: 935,
@@ -111116,6 +112511,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPRUCE_WOOD: Self = Self {
         id: 216,
@@ -111197,6 +112593,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SPYGLASS: Self = Self {
         id: 1212,
@@ -111267,6 +112664,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SQUID_SPAWN_EGG: Self = Self {
         id: 1333,
@@ -111347,6 +112745,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STICK: Self = Self {
         id: 1083,
@@ -111428,6 +112827,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STICKY_PISTON: Self = Self {
         id: 853,
@@ -111501,6 +112901,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE: Self = Self {
         id: 1,
@@ -111571,6 +112972,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_AXE: Self = Self {
         id: 1061,
@@ -111700,6 +113102,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_BRICK_SLAB: Self = Self {
         id: 374,
@@ -111773,6 +113176,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_BRICK_STAIRS: Self = Self {
         id: 510,
@@ -111846,6 +113250,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_BRICK_WALL: Self = Self {
         id: 555,
@@ -111919,6 +113324,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_BRICKS: Self = Self {
         id: 465,
@@ -111989,6 +113395,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_BUTTON: Self = Self {
         id: 879,
@@ -112059,6 +113466,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_HOE: Self = Self {
         id: 1062,
@@ -112188,6 +113596,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_PICKAXE: Self = Self {
         id: 1060,
@@ -112311,6 +113720,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_PRESSURE_PLATE: Self = Self {
         id: 894,
@@ -112384,6 +113794,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_SHOVEL: Self = Self {
         id: 1059,
@@ -112513,6 +113924,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_SLAB: Self = Self {
         id: 367,
@@ -112583,6 +113995,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_SPEAR: Self = Self {
         id: 1473,
@@ -112742,6 +114155,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_STAIRS: Self = Self {
         id: 817,
@@ -112812,6 +114226,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONE_SWORD: Self = Self {
         id: 1058,
@@ -112940,6 +114355,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STONECUTTER: Self = Self {
         id: 1539,
@@ -113010,6 +114426,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRAW_BED: Self = Self {
         id: 1259,
@@ -113081,6 +114498,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRAY_SPAWN_EGG: Self = Self {
         id: 1355,
@@ -113161,6 +114579,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIDER_SPAWN_EGG: Self = Self {
         id: 1386,
@@ -113241,6 +114660,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRING: Self = Self {
         id: 1085,
@@ -113311,6 +114731,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_ACACIA_LOG: Self = Self {
         id: 194,
@@ -113395,6 +114816,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_ACACIA_WOOD: Self = Self {
         id: 206,
@@ -113479,6 +114901,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_BAMBOO_BLOCK: Self = Self {
         id: 214,
@@ -113563,6 +114986,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_BIRCH_LOG: Self = Self {
         id: 192,
@@ -113647,6 +115071,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_BIRCH_WOOD: Self = Self {
         id: 204,
@@ -113731,6 +115156,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_CHERRY_LOG: Self = Self {
         id: 195,
@@ -113815,6 +115241,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_CHERRY_WOOD: Self = Self {
         id: 207,
@@ -113899,6 +115326,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_CRIMSON_HYPHAE: Self = Self {
         id: 212,
@@ -113972,6 +115400,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_CRIMSON_STEM: Self = Self {
         id: 200,
@@ -114045,6 +115474,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_DARK_OAK_LOG: Self = Self {
         id: 196,
@@ -114129,6 +115559,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_DARK_OAK_WOOD: Self = Self {
         id: 208,
@@ -114213,6 +115644,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_JUNGLE_LOG: Self = Self {
         id: 193,
@@ -114297,6 +115729,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_JUNGLE_WOOD: Self = Self {
         id: 205,
@@ -114381,6 +115814,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_MANGROVE_LOG: Self = Self {
         id: 198,
@@ -114465,6 +115899,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_MANGROVE_WOOD: Self = Self {
         id: 210,
@@ -114549,6 +115984,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_OAK_LOG: Self = Self {
         id: 190,
@@ -114633,6 +116069,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_OAK_WOOD: Self = Self {
         id: 202,
@@ -114717,6 +116154,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_PALE_OAK_LOG: Self = Self {
         id: 197,
@@ -114801,6 +116239,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_PALE_OAK_WOOD: Self = Self {
         id: 209,
@@ -114885,6 +116324,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_POPLAR_LOG: Self = Self {
         id: 199,
@@ -114969,6 +116409,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_POPLAR_WOOD: Self = Self {
         id: 211,
@@ -115053,6 +116494,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_SPRUCE_LOG: Self = Self {
         id: 191,
@@ -115137,6 +116579,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_SPRUCE_WOOD: Self = Self {
         id: 203,
@@ -115221,6 +116664,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_WARPED_HYPHAE: Self = Self {
         id: 213,
@@ -115294,6 +116738,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRIPPED_WARPED_STEM: Self = Self {
         id: 201,
@@ -115367,6 +116812,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRUCTURE_BLOCK: Self = Self {
         id: 1020,
@@ -115440,6 +116886,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const STRUCTURE_VOID: Self = Self {
         id: 677,
@@ -115513,6 +116960,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SUGAR: Self = Self {
         id: 1241,
@@ -115583,6 +117031,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SUGAR_CANE: Self = Self {
         id: 339,
@@ -115654,6 +117103,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR: Self = Self {
         id: 38,
@@ -115724,6 +117174,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_BRICK_SLAB: Self = Self {
         id: 48,
@@ -115797,6 +117248,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_BRICK_STAIRS: Self = Self {
         id: 49,
@@ -115870,6 +117322,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_BRICK_WALL: Self = Self {
         id: 50,
@@ -115943,6 +117396,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_BRICKS: Self = Self {
         id: 47,
@@ -116016,6 +117470,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_CUBE_BUCKET: Self = Self {
         id: 1164,
@@ -116090,6 +117545,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_CUBE_SPAWN_EGG: Self = Self {
         id: 1340,
@@ -116170,6 +117626,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_SLAB: Self = Self {
         id: 40,
@@ -116240,6 +117697,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_SPIKE: Self = Self {
         id: 1600,
@@ -116310,6 +117768,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_STAIRS: Self = Self {
         id: 41,
@@ -116383,6 +117842,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SULFUR_WALL: Self = Self {
         id: 42,
@@ -116453,6 +117913,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SUNFLOWER: Self = Self {
         id: 621,
@@ -116524,6 +117985,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SUSPICIOUS_GRAVEL: Self = Self {
         id: 102,
@@ -116597,6 +118059,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SUSPICIOUS_SAND: Self = Self {
         id: 101,
@@ -116670,6 +118133,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SUSPICIOUS_STEW: Self = Self {
         id: 1518,
@@ -116771,6 +118235,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SWAMP_HUT_MAP: Self = Self {
         id: 1267,
@@ -116842,6 +118307,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const SWEET_BERRIES: Self = Self {
         id: 1551,
@@ -116931,6 +118397,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TADPOLE_BUCKET: Self = Self {
         id: 1165,
@@ -117005,6 +118472,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TADPOLE_SPAWN_EGG: Self = Self {
         id: 1334,
@@ -117085,6 +118553,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TAIGA_VILLAGE_MAP: Self = Self {
         id: 1272,
@@ -117159,6 +118628,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TALL_DRY_GRASS: Self = Self {
         id: 259,
@@ -117244,6 +118714,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TALL_GRASS: Self = Self {
         id: 625,
@@ -117315,6 +118786,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TARGET: Self = Self {
         id: 861,
@@ -117385,6 +118857,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TERRACOTTA: Self = Self {
         id: 613,
@@ -117455,6 +118928,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TEST_BLOCK: Self = Self {
         id: 1022,
@@ -117531,6 +119005,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TEST_INSTANCE_BLOCK: Self = Self {
         id: 1023,
@@ -117604,6 +119079,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TIDE_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1615,
@@ -117677,6 +119153,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TINTED_GLASS: Self = Self {
         id: 244,
@@ -117747,6 +119224,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TIPPED_ARROW: Self = Self {
         id: 1469,
@@ -117830,6 +119308,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TNT: Self = Self {
         id: 876,
@@ -117900,6 +119379,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TNT_MINECART: Self = Self {
         id: 992,
@@ -117977,6 +119457,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TORCH: Self = Self {
         id: 407,
@@ -118047,6 +119528,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TORCHFLOWER: Self = Self {
         id: 326,
@@ -118118,6 +119600,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TORCHFLOWER_SEEDS: Self = Self {
         id: 1461,
@@ -118192,6 +119675,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TOTEM_OF_UNDYING: Self = Self {
         id: 1479,
@@ -118302,6 +119786,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TRADER_LLAMA_SPAWN_EGG: Self = Self {
         id: 1344,
@@ -118382,6 +119867,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TRAPPED_CHEST: Self = Self {
         id: 875,
@@ -118467,6 +119953,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TRIAL_KEY: Self = Self {
         id: 1682,
@@ -118537,6 +120024,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TRIAL_SPAWNER: Self = Self {
         id: 1681,
@@ -118610,6 +120098,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TRIDENT: Self = Self {
         id: 1509,
@@ -118716,6 +120205,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TRIPWIRE_HOOK: Self = Self {
         id: 874,
@@ -118789,6 +120279,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TROPICAL_FISH: Self = Self {
         id: 1216,
@@ -118877,6 +120368,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TROPICAL_FISH_BUCKET: Self = Self {
         id: 1162,
@@ -118959,6 +120451,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TROPICAL_FISH_SPAWN_EGG: Self = Self {
         id: 1335,
@@ -119039,6 +120532,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUBE_CORAL: Self = Self {
         id: 788,
@@ -119109,6 +120603,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUBE_CORAL_BLOCK: Self = Self {
         id: 783,
@@ -119182,6 +120677,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUBE_CORAL_FAN: Self = Self {
         id: 798,
@@ -119255,6 +120751,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUFF: Self = Self {
         id: 24,
@@ -119325,6 +120822,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUFF_BRICK_SLAB: Self = Self {
         id: 34,
@@ -119398,6 +120896,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUFF_BRICK_STAIRS: Self = Self {
         id: 35,
@@ -119471,6 +120970,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUFF_BRICK_WALL: Self = Self {
         id: 36,
@@ -119544,6 +121044,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUFF_BRICKS: Self = Self {
         id: 33,
@@ -119614,6 +121115,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUFF_SLAB: Self = Self {
         id: 25,
@@ -119684,6 +121186,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUFF_STAIRS: Self = Self {
         id: 26,
@@ -119754,6 +121257,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TUFF_WALL: Self = Self {
         id: 27,
@@ -119824,6 +121328,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TURTLE_EGG: Self = Self {
         id: 775,
@@ -119894,6 +121399,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TURTLE_HELMET: Self = Self {
         id: 1024,
@@ -120006,6 +121512,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TURTLE_SCUTE: Self = Self {
         id: 1025,
@@ -120076,6 +121583,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TURTLE_SPAWN_EGG: Self = Self {
         id: 1336,
@@ -120156,6 +121664,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const TWISTING_VINES: Self = Self {
         id: 338,
@@ -120230,6 +121739,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const VAULT: Self = Self {
         id: 1684,
@@ -120300,6 +121810,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const VERDANT_FROGLIGHT: Self = Self {
         id: 1602,
@@ -120373,6 +121884,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const VEX_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1614,
@@ -120446,6 +121958,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const VEX_SPAWN_EGG: Self = Self {
         id: 1378,
@@ -120523,6 +122036,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const VILLAGER_SPAWN_EGG: Self = Self {
         id: 1345,
@@ -120603,6 +122117,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const VINDICATOR_SPAWN_EGG: Self = Self {
         id: 1377,
@@ -120683,6 +122198,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const VINE: Self = Self {
         id: 500,
@@ -120754,6 +122270,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WANDERING_TRADER_SPAWN_EGG: Self = Self {
         id: 1346,
@@ -120834,6 +122351,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARD_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1612,
@@ -120907,6 +122425,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARDEN_SPAWN_EGG: Self = Self {
         id: 1372,
@@ -120987,6 +122506,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARM_OCEAN_RUINS_MAP: Self = Self {
         id: 1278,
@@ -121061,6 +122581,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_BUTTON: Self = Self {
         id: 893,
@@ -121134,6 +122655,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_DOOR: Self = Self {
         id: 924,
@@ -121204,6 +122726,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_FENCE: Self = Self {
         id: 445,
@@ -121274,6 +122797,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_FENCE_GATE: Self = Self {
         id: 967,
@@ -121347,6 +122871,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_FUNGUS: Self = Self {
         id: 333,
@@ -121421,6 +122946,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_FUNGUS_ON_A_STICK: Self = Self {
         id: 995,
@@ -121496,6 +123022,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_HANGING_SIGN: Self = Self {
         id: 1150,
@@ -121597,6 +123124,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_HYPHAE: Self = Self {
         id: 226,
@@ -121670,6 +123198,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_NYLIUM: Self = Self {
         id: 73,
@@ -121743,6 +123272,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_PLANKS: Self = Self {
         id: 87,
@@ -121816,6 +123346,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_PRESSURE_PLATE: Self = Self {
         id: 910,
@@ -121889,6 +123420,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_ROOTS: Self = Self {
         id: 335,
@@ -121960,6 +123492,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_SHELF: Self = Self {
         id: 401,
@@ -122031,6 +123564,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_SIGN: Self = Self {
         id: 1137,
@@ -122129,6 +123663,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_SLAB: Self = Self {
         id: 366,
@@ -122199,6 +123734,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_STAIRS: Self = Self {
         id: 545,
@@ -122272,6 +123808,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_STEM: Self = Self {
         id: 188,
@@ -122342,6 +123879,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_TRAPDOOR: Self = Self {
         id: 946,
@@ -122415,6 +123953,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WARPED_WART_BLOCK: Self = Self {
         id: 674,
@@ -122489,6 +124028,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WATER_BUCKET: Self = Self {
         id: 1152,
@@ -122559,6 +124099,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_CHISELED_COPPER: Self = Self {
         id: 147,
@@ -122632,6 +124173,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_BARS: Self = Self {
         id: 485,
@@ -122705,6 +124247,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_BLOCK: Self = Self {
         id: 136,
@@ -122778,6 +124321,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_BULB: Self = Self {
         id: 1661,
@@ -122851,6 +124395,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_CHAIN: Self = Self {
         id: 494,
@@ -122924,6 +124469,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_CHEST: Self = Self {
         id: 1669,
@@ -122997,6 +124543,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_DOOR: Self = Self {
         id: 929,
@@ -123070,6 +124617,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_GOLEM_STATUE: Self = Self {
         id: 1677,
@@ -123152,6 +124700,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_GRATE: Self = Self {
         id: 1653,
@@ -123225,6 +124774,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_LANTERN: Self = Self {
         id: 1547,
@@ -123298,6 +124848,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_COPPER_TRAPDOOR: Self = Self {
         id: 951,
@@ -123371,6 +124922,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_CUT_COPPER: Self = Self {
         id: 155,
@@ -123444,6 +124996,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_CUT_COPPER_SLAB: Self = Self {
         id: 171,
@@ -123517,6 +125070,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_CUT_COPPER_STAIRS: Self = Self {
         id: 163,
@@ -123590,6 +125144,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_CHISELED_COPPER: Self = Self {
         id: 148,
@@ -123663,6 +125218,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER: Self = Self {
         id: 137,
@@ -123736,6 +125292,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_BARS: Self = Self {
         id: 486,
@@ -123809,6 +125366,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_BULB: Self = Self {
         id: 1662,
@@ -123882,6 +125440,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_CHAIN: Self = Self {
         id: 495,
@@ -123955,6 +125514,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_CHEST: Self = Self {
         id: 1670,
@@ -124028,6 +125588,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_DOOR: Self = Self {
         id: 930,
@@ -124101,6 +125662,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_GOLEM_STATUE: Self = Self {
         id: 1678,
@@ -124183,6 +125745,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_GRATE: Self = Self {
         id: 1654,
@@ -124256,6 +125819,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_LANTERN: Self = Self {
         id: 1548,
@@ -124329,6 +125893,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_COPPER_TRAPDOOR: Self = Self {
         id: 952,
@@ -124402,6 +125967,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_CUT_COPPER: Self = Self {
         id: 156,
@@ -124475,6 +126041,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_CUT_COPPER_SLAB: Self = Self {
         id: 172,
@@ -124548,6 +126115,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_CUT_COPPER_STAIRS: Self = Self {
         id: 164,
@@ -124621,6 +126189,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_EXPOSED_LIGHTNING_ROD: Self = Self {
         id: 868,
@@ -124694,6 +126263,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_LIGHTNING_ROD: Self = Self {
         id: 867,
@@ -124767,6 +126337,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_CHISELED_COPPER: Self = Self {
         id: 150,
@@ -124840,6 +126411,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER: Self = Self {
         id: 139,
@@ -124913,6 +126485,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_BARS: Self = Self {
         id: 488,
@@ -124986,6 +126559,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_BULB: Self = Self {
         id: 1664,
@@ -125059,6 +126633,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_CHAIN: Self = Self {
         id: 497,
@@ -125132,6 +126707,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_CHEST: Self = Self {
         id: 1672,
@@ -125205,6 +126781,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_DOOR: Self = Self {
         id: 932,
@@ -125278,6 +126855,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_GOLEM_STATUE: Self = Self {
         id: 1680,
@@ -125360,6 +126938,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_GRATE: Self = Self {
         id: 1656,
@@ -125433,6 +127012,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_LANTERN: Self = Self {
         id: 1550,
@@ -125506,6 +127086,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_COPPER_TRAPDOOR: Self = Self {
         id: 954,
@@ -125579,6 +127160,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_CUT_COPPER: Self = Self {
         id: 158,
@@ -125652,6 +127234,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_CUT_COPPER_SLAB: Self = Self {
         id: 174,
@@ -125725,6 +127308,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_CUT_COPPER_STAIRS: Self = Self {
         id: 166,
@@ -125798,6 +127382,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_OXIDIZED_LIGHTNING_ROD: Self = Self {
         id: 870,
@@ -125871,6 +127456,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_CHISELED_COPPER: Self = Self {
         id: 149,
@@ -125944,6 +127530,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER: Self = Self {
         id: 138,
@@ -126017,6 +127604,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_BARS: Self = Self {
         id: 487,
@@ -126090,6 +127678,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_BULB: Self = Self {
         id: 1663,
@@ -126163,6 +127752,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_CHAIN: Self = Self {
         id: 496,
@@ -126236,6 +127826,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_CHEST: Self = Self {
         id: 1671,
@@ -126309,6 +127900,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_DOOR: Self = Self {
         id: 931,
@@ -126382,6 +127974,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_GOLEM_STATUE: Self = Self {
         id: 1679,
@@ -126464,6 +128057,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_GRATE: Self = Self {
         id: 1655,
@@ -126537,6 +128131,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_LANTERN: Self = Self {
         id: 1549,
@@ -126610,6 +128205,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_COPPER_TRAPDOOR: Self = Self {
         id: 953,
@@ -126683,6 +128279,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_CUT_COPPER: Self = Self {
         id: 157,
@@ -126756,6 +128353,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_CUT_COPPER_SLAB: Self = Self {
         id: 173,
@@ -126829,6 +128427,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_CUT_COPPER_STAIRS: Self = Self {
         id: 165,
@@ -126902,6 +128501,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAXED_WEATHERED_LIGHTNING_ROD: Self = Self {
         id: 869,
@@ -126975,6 +128575,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WAYFINDER_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1619,
@@ -127048,6 +128649,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_CHISELED_COPPER: Self = Self {
         id: 145,
@@ -127121,6 +128723,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER: Self = Self {
         id: 134,
@@ -127194,6 +128797,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_BARS: Self = Self {
         id: 483,
@@ -127267,6 +128871,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_BULB: Self = Self {
         id: 1659,
@@ -127340,6 +128945,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_CHAIN: Self = Self {
         id: 492,
@@ -127413,6 +129019,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_CHEST: Self = Self {
         id: 1667,
@@ -127486,6 +129093,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_DOOR: Self = Self {
         id: 927,
@@ -127559,6 +129167,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_GOLEM_STATUE: Self = Self {
         id: 1675,
@@ -127641,6 +129250,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_GRATE: Self = Self {
         id: 1651,
@@ -127714,6 +129324,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_LANTERN: Self = Self {
         id: 1545,
@@ -127787,6 +129398,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_COPPER_TRAPDOOR: Self = Self {
         id: 949,
@@ -127860,6 +129472,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_CUT_COPPER: Self = Self {
         id: 153,
@@ -127933,6 +129546,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_CUT_COPPER_SLAB: Self = Self {
         id: 169,
@@ -128006,6 +129620,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_CUT_COPPER_STAIRS: Self = Self {
         id: 161,
@@ -128079,6 +129694,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEATHERED_LIGHTNING_ROD: Self = Self {
         id: 865,
@@ -128152,6 +129768,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WEEPING_VINES: Self = Self {
         id: 337,
@@ -128226,6 +129843,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WET_SPONGE: Self = Self {
         id: 242,
@@ -128296,6 +129914,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHEAT: Self = Self {
         id: 1089,
@@ -128367,6 +129986,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHEAT_SEEDS: Self = Self {
         id: 1088,
@@ -128438,6 +130058,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_BANNER: Self = Self {
         id: 1442,
@@ -128520,6 +130141,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_BED: Self = Self {
         id: 1243,
@@ -128590,6 +130212,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_BUNDLE: Self = Self {
         id: 1178,
@@ -128661,6 +130284,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_CANDLE: Self = Self {
         id: 1577,
@@ -128731,6 +130355,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_CARPET: Self = Self {
         id: 597,
@@ -128831,6 +130456,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_CONCRETE: Self = Self {
         id: 711,
@@ -128904,6 +130530,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_CONCRETE_POWDER: Self = Self {
         id: 759,
@@ -128977,6 +130604,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_CONCRETE_SLAB: Self = Self {
         id: 743,
@@ -129050,6 +130678,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_CONCRETE_STAIRS: Self = Self {
         id: 727,
@@ -129123,6 +130752,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_CUSHION: Self = Self {
         id: 1194,
@@ -129210,6 +130840,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_DYE: Self = Self {
         id: 1223,
@@ -129286,6 +130917,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_GLAZED_TERRACOTTA: Self = Self {
         id: 695,
@@ -129359,6 +130991,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_HARNESS: Self = Self {
         id: 973,
@@ -129445,6 +131078,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_SHULKER_BOX: Self = Self {
         id: 679,
@@ -129519,6 +131153,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_STAINED_GLASS: Self = Self {
         id: 627,
@@ -129592,6 +131227,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_STAINED_GLASS_PANE: Self = Self {
         id: 643,
@@ -129665,6 +131301,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_TERRACOTTA: Self = Self {
         id: 578,
@@ -129738,6 +131375,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_TULIP: Self = Self {
         id: 320,
@@ -129809,6 +131447,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_WOOL: Self = Self {
         id: 262,
@@ -129890,6 +131529,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_WOOL_SLAB: Self = Self {
         id: 294,
@@ -129974,6 +131614,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WHITE_WOOL_STAIRS: Self = Self {
         id: 278,
@@ -130058,6 +131699,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WILD_ARMOR_TRIM_SMITHING_TEMPLATE: Self = Self {
         id: 1611,
@@ -130131,6 +131773,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WILDFLOWERS: Self = Self {
         id: 342,
@@ -130202,6 +131845,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WIND_CHARGE: Self = Self {
         id: 1395,
@@ -130279,6 +131923,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WITCH_SPAWN_EGG: Self = Self {
         id: 1373,
@@ -130359,6 +132004,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WITHER_ROSE: Self = Self {
         id: 325,
@@ -130430,6 +132076,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WITHER_SKELETON_SKULL: Self = Self {
         id: 1410,
@@ -130526,6 +132173,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WITHER_SKELETON_SPAWN_EGG: Self = Self {
         id: 1357,
@@ -130606,6 +132254,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WITHER_SPAWN_EGG: Self = Self {
         id: 1356,
@@ -130686,6 +132335,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOLF_ARMOR: Self = Self {
         id: 1027,
@@ -130799,6 +132449,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOLF_SPAWN_EGG: Self = Self {
         id: 1314,
@@ -130879,6 +132530,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOODEN_AXE: Self = Self {
         id: 1051,
@@ -131019,6 +132671,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOODEN_HOE: Self = Self {
         id: 1052,
@@ -131159,6 +132812,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOODEN_PICKAXE: Self = Self {
         id: 1050,
@@ -131296,6 +132950,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOODEN_SHOVEL: Self = Self {
         id: 1049,
@@ -131436,6 +133091,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOODEN_SPEAR: Self = Self {
         id: 1472,
@@ -131606,6 +133262,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOODEN_SWORD: Self = Self {
         id: 1048,
@@ -131745,6 +133402,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WOODLAND_MANSION_MAP: Self = Self {
         id: 1264,
@@ -131819,6 +133477,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const WRITABLE_BOOK: Self = Self {
         id: 1396,
@@ -131893,6 +133552,7 @@ impl Item {
                 &WritableBookContentImpl { pages: Vec::new() },
             ),
         ],
+        custom: None,
     };
     pub const WRITTEN_BOOK: Self = Self {
         id: 1397,
@@ -131967,6 +133627,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_BANNER: Self = Self {
         id: 1446,
@@ -132052,6 +133713,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_BED: Self = Self {
         id: 1247,
@@ -132122,6 +133784,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_BUNDLE: Self = Self {
         id: 1182,
@@ -132193,6 +133856,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_CANDLE: Self = Self {
         id: 1581,
@@ -132266,6 +133930,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_CARPET: Self = Self {
         id: 601,
@@ -132369,6 +134034,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_CONCRETE: Self = Self {
         id: 715,
@@ -132442,6 +134108,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_CONCRETE_POWDER: Self = Self {
         id: 763,
@@ -132515,6 +134182,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_CONCRETE_SLAB: Self = Self {
         id: 747,
@@ -132588,6 +134256,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_CONCRETE_STAIRS: Self = Self {
         id: 731,
@@ -132661,6 +134330,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_CUSHION: Self = Self {
         id: 1198,
@@ -132751,6 +134421,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_DYE: Self = Self {
         id: 1227,
@@ -132827,6 +134498,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_GLAZED_TERRACOTTA: Self = Self {
         id: 699,
@@ -132900,6 +134572,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_HARNESS: Self = Self {
         id: 977,
@@ -132989,6 +134662,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_POPLAR_LEAVES: Self = Self {
         id: 238,
@@ -133063,6 +134737,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_SHULKER_BOX: Self = Self {
         id: 683,
@@ -133137,6 +134812,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_STAINED_GLASS: Self = Self {
         id: 631,
@@ -133210,6 +134886,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_STAINED_GLASS_PANE: Self = Self {
         id: 647,
@@ -133283,6 +134960,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_TERRACOTTA: Self = Self {
         id: 582,
@@ -133356,6 +135034,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_WOOL: Self = Self {
         id: 266,
@@ -133437,6 +135116,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_WOOL_SLAB: Self = Self {
         id: 298,
@@ -133521,6 +135201,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const YELLOW_WOOL_STAIRS: Self = Self {
         id: 282,
@@ -133605,6 +135286,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ZOGLIN_SPAWN_EGG: Self = Self {
         id: 1387,
@@ -133685,6 +135367,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ZOMBIE_HEAD: Self = Self {
         id: 1412,
@@ -133787,6 +135470,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ZOMBIE_HORSE_SPAWN_EGG: Self = Self {
         id: 1359,
@@ -133867,6 +135551,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ZOMBIE_NAUTILUS_SPAWN_EGG: Self = Self {
         id: 1360,
@@ -133947,6 +135632,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ZOMBIE_SPAWN_EGG: Self = Self {
         id: 1358,
@@ -134027,6 +135713,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ZOMBIE_VILLAGER_SPAWN_EGG: Self = Self {
         id: 1361,
@@ -134107,6 +135794,7 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
     pub const ZOMBIFIED_PIGLIN_SPAWN_EGG: Self = Self {
         id: 1388,
@@ -134187,7 +135875,10 @@ impl Item {
                 },
             ),
         ],
+        custom: None,
     };
+    #[doc = "Custom items have the ids from here on."]
+    pub const BUILT_IN_COUNT: u16 = 1686;
     #[must_use]
     #[allow(deprecated)]
     pub fn translated_name(&self) -> TextComponent {
@@ -135907,12 +137598,12 @@ impl Item {
             "zombie_spawn_egg" => Some(&Self::ZOMBIE_SPAWN_EGG),
             "zombie_villager_spawn_egg" => Some(&Self::ZOMBIE_VILLAGER_SPAWN_EGG),
             "zombified_piglin_spawn_egg" => Some(&Self::ZOMBIFIED_PIGLIN_SPAWN_EGG),
-            _ => None,
+            _ => custom_item::by_name(name),
         }
     }
     #[doc = "Try to parse an item from a raw id."]
     #[must_use]
-    pub const fn from_id(id: u16) -> Option<&'static Self> {
+    pub fn from_id(id: u16) -> Option<&'static Self> {
         match id {
             1277 => Some(&Self::ABANDONED_CAMP_MAP),
             1006 => Some(&Self::ACACIA_BOAT),
@@ -137600,7 +139291,7 @@ impl Item {
             1358 => Some(&Self::ZOMBIE_SPAWN_EGG),
             1361 => Some(&Self::ZOMBIE_VILLAGER_SPAWN_EGG),
             1388 => Some(&Self::ZOMBIFIED_PIGLIN_SPAWN_EGG),
-            _ => None,
+            _ => custom_item::by_id(id),
         }
     }
 }

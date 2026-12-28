@@ -14,6 +14,7 @@ use arc_swap::ArcSwapOption;
 
 use puffkin_util::version::JavaMinecraftVersion;
 
+use crate::item::Item;
 use crate::tag::{BUILT_IN_TAG_COUNT, RegistryKey, get_latest_map};
 
 /// A built-in tag. Its members are read as loaded.
@@ -237,6 +238,20 @@ impl From<ResolvedTag> for LoadedTag {
     }
 }
 
+/// Moves the custom items of a tag to its end.
+fn vanilla_first(tag: ResolvedTag) -> ResolvedTag {
+    let members = tag.values.into_iter().zip(tag.ids);
+    let (vanilla, custom): (Vec<_>, Vec<_>) =
+        members.partition(|(_, id)| *id < Item::BUILT_IN_COUNT);
+    let (values, ids) = vanilla.into_iter().chain(custom).unzip();
+    ResolvedTag { values, ids }
+}
+
+/// The items of a tag that clients know.
+fn known_items(items: &[u16]) -> &[u16] {
+    &items[..items.partition_point(|&id| id < Item::BUILT_IN_COUNT)]
+}
+
 /// A tag's members, where a lookup found them.
 enum Members<'a> {
     BuiltIn(&'static [&'static str], &'static [u16]),
@@ -306,6 +321,11 @@ pub fn load(tags: HashMap<RegistryKey, BTreeMap<String, ResolvedTag>>) {
         .collect();
     let mut added = HashMap::new();
     for (registry, mut resolved) in tags {
+        if registry == RegistryKey::Item {
+            for tag in resolved.values_mut() {
+                *tag = vanilla_first(std::mem::take(tag));
+            }
+        }
         for built_in in get_latest_map(registry).values() {
             let Some(slot) = slots.get_mut(usize::from(built_in.index)) else {
                 continue;
@@ -421,7 +441,15 @@ impl Snapshot {
         RegistryKey::NETWORK_KEYS
             .iter()
             .filter(|key| key.is_valid_for_version(version))
-            .map(|&key| (key, self.all(key)))
+            .map(|&key| {
+                let mut tags = self.all(key);
+                if key == RegistryKey::Item {
+                    for (_, ids) in &mut tags {
+                        *ids = known_items(ids);
+                    }
+                }
+                (key, tags)
+            })
             .filter(|(_, tags)| !tags.is_empty())
             .collect()
     }
@@ -431,6 +459,22 @@ impl Snapshot {
 mod tests {
     use super::*;
     use crate::tag::Instrument;
+
+    #[test]
+    fn clients_get_no_custom_items_in_tags() {
+        let gem = crate::custom_item::add("tags:gem", &Item::EMERALD, Vec::new()).unwrap();
+        let tag = ResolvedTag {
+            values: vec!["tags:gem".to_owned(), "emerald".to_owned()],
+            ids: vec![gem.id, Item::EMERALD.id],
+        };
+        let tag: LoadedTag = vanilla_first(tag).into();
+        assert_eq!(*tag.ids, [Item::EMERALD.id, gem.id]);
+        assert_eq!(
+            tag.names.iter().map(|n| &**n).collect::<Vec<_>>(),
+            ["emerald", "tags:gem"]
+        );
+        assert_eq!(known_items(&tag.ids), [Item::EMERALD.id]);
+    }
 
     #[test]
     fn a_load_changes_drops_and_adds_tags_until_the_next() {
