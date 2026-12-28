@@ -219,6 +219,12 @@ impl ChunkSender {
         self.sent_chunks.contains(pos) && !self.awaiting_delivery.contains_key(pos)
     }
 
+    /// Whether the client holds this chunk and no other version of it is on its way.
+    #[must_use]
+    pub fn is_chunk_settled(&self, pos: &Vector2<i32>) -> bool {
+        self.is_chunk_ready(pos) && !self.pending_chunks.contains(pos)
+    }
+
     /// Bedrock chunks become ready once `send_chunks` has queued them. Returns the
     /// positions that became ready: a position re-enqueued since its dispatch holds a
     /// newer token and stays not ready until that dispatch completes.

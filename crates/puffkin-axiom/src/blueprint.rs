@@ -6,7 +6,9 @@ use std::{
 };
 
 use puffkin_data::{Block, BlockStateId};
-use puffkin_datafix::{CURRENT_DATA_VERSION, DataFixType, FixContext, update_to_current};
+use puffkin_datafix::{
+    CURRENT_DATA_VERSION, DataFixType, FixContext, update_block_palette, update_to_current,
+};
 use puffkin_nbt::{
     Nbt,
     compound::NbtCompound,
@@ -395,18 +397,11 @@ fn update_blocks(nbt: &mut NbtCompound, data_version: i32) {
         let NbtTag::Compound(section) = section else {
             continue;
         };
-        let Some(blocks) = section.child_tags.remove("BlockStates") else {
+        let Some(NbtTag::Compound(blocks)) = section.child_tags.get_mut("BlockStates") else {
             continue;
         };
-        let mut chunk_section = NbtCompound::new();
-        chunk_section.put("block_states", blocks);
-        let mut chunk = NbtCompound::new();
-        chunk.put_list("sections", vec![NbtTag::Compound(chunk_section)]);
-        let context = FixContext::default();
-        update_to_current(DataFixType::Chunk, &mut chunk, data_version, &context);
-        let blocks = compounds(&chunk, "sections").next();
-        if let Some(blocks) = blocks.and_then(|section| section.get_compound("block_states")) {
-            section.put_compound("BlockStates", blocks.clone());
+        if let Some(NbtTag::List(palette)) = blocks.child_tags.remove("palette") {
+            blocks.put_list("palette", update_block_palette(palette, data_version));
         }
     }
 }

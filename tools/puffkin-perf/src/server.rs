@@ -127,11 +127,16 @@ impl Server {
     }
 
     fn has_line(&self, text: &str) -> bool {
+        self.count_lines(text) > 0
+    }
+
+    pub fn count_lines(&self, text: &str) -> usize {
         self.lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
-            .any(|line| line.contains(text))
+            .filter(|line| line.contains(text))
+            .count()
     }
 
     fn last_lines(&self) -> String {

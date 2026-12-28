@@ -1,4 +1,4 @@
-//! Edits and requests that take longer than one tick, and the chunks they changed.
+//! Edits and requests that take longer than one tick.
 
 use std::{
     collections::VecDeque,
@@ -7,9 +7,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use puffkin_core::world::{World, bulk_edit::ChunkEdit};
+use puffkin_core::world::{
+    World,
+    bulk_edit::{ChangedChunks, ChunkEdit},
+};
 use puffkin_util::math::vector2::Vector2;
-use rustc_hash::FxHashSet;
 
 use crate::{Axiom, annotations::Annotations, markers::Markers};
 
@@ -17,8 +19,6 @@ use crate::{Axiom, annotations::Annotations, markers::Markers};
 const OPERATION_TIME: Duration = Duration::from_millis(25);
 /// Additional time for the light of edits.
 const LIGHT_TIME: Duration = Duration::from_millis(10);
-/// Light is sent after this many ticks, even if some is still missing.
-const LIGHT_DELAY: u32 = 100;
 
 /// Work on many chunks.
 pub trait Operation: Send {
@@ -42,16 +42,6 @@ pub struct WorldState {
     pub markers: Markers,
     /// `None` until a player needs them.
     pub annotations: Option<Annotations>,
-}
-
-/// Chunks the clients have to get again.
-#[derive(Default)]
-struct ChangedChunks {
-    blocks: FxHashSet<Vector2<i32>>,
-    /// Their light is out of date. They stay loaded until it is not.
-    dark: FxHashSet<Vector2<i32>>,
-    dark_ticks: u32,
-    light: FxHashSet<Vector2<i32>>,
 }
 
 /// Starts an operation, right away if no other one is waiting.
@@ -96,72 +86,20 @@ fn run(axiom: &Axiom, world: &Arc<World>) {
 
 /// Sends a chunk again after an edit.
 pub fn chunk_changed(axiom: &Axiom, world: &World, chunk: Vector2<i32>, edit: ChunkEdit) {
-    let hold = axiom.with_world(world, |state| {
-        state.changes.blocks.insert(chunk);
-        edit.light && state.changes.dark.insert(chunk)
-    });
-    if hold {
-        world.hold_chunk(chunk);
-    }
+    axiom.with_world(world, |state| state.changes.add(world, chunk, edit));
 }
 
 pub fn tick(axiom: &Axiom, world: &Arc<World>) {
     let is_dark = axiom.with_world(world, |state| {
         state.spent = Duration::ZERO;
-        !state.changes.dark.is_empty()
+        state.changes.is_dark()
     });
     run(axiom, world);
 
-    let lit = is_dark && update_light(world);
+    let lit = is_dark && world.finish_light(LIGHT_TIME);
     let limit = match axiom.config.max_chunk_sends_per_tick {
         0 => usize::MAX,
         limit => limit as usize,
     };
-    let (blocks, light, released) = axiom.with_world(world, |state| {
-        let changes = &mut state.changes;
-        let mut released = Vec::new();
-        if is_dark {
-            changes.dark_ticks += 1;
-        }
-        if lit || changes.dark_ticks >= LIGHT_DELAY {
-            released.extend(changes.dark.drain());
-            changes.dark_ticks = 0;
-            // Light reaches into the chunks around an edit.
-            changes.light.extend(released.iter().flat_map(|chunk| {
-                (-1..=1).flat_map(move |x| {
-                    (-1..=1).map(move |z| Vector2::new(chunk.x + x, chunk.y + z))
-                })
-            }));
-        }
-        let blocks = take(&mut changes.blocks, limit);
-        let light = take(&mut changes.light, limit - blocks.len());
-        (blocks, light, released)
-    });
-    for chunk in blocks {
-        world.resend_chunk(chunk);
-    }
-    for chunk in light {
-        world.send_chunk_light(chunk);
-    }
-    for chunk in released {
-        world.release_chunk(chunk);
-    }
-}
-
-fn take(chunks: &mut FxHashSet<Vector2<i32>>, limit: usize) -> Vec<Vector2<i32>> {
-    let taken: Vec<_> = chunks.iter().copied().take(limit).collect();
-    for chunk in &taken {
-        chunks.remove(chunk);
-    }
-    taken
-}
-
-/// Returns whether the light of the world is up to date.
-fn update_light(world: &World) -> bool {
-    let engine = &world.level.light_engine;
-    let started = Instant::now();
-    while !engine.is_idle() && started.elapsed() < LIGHT_TIME {
-        engine.drain_queued(&world.level);
-    }
-    engine.is_idle()
+    axiom.with_world(world, |state| state.changes.send(world, lit, limit));
 }

@@ -16,6 +16,8 @@ fo = "fo"
 undescore = "undescore"
 replaceables = "replaceables"
 convertable = "convertable"
+# File name extension of WorldEdit
+schem = "schem"
 
 [default.extend-identifiers]
 # Vanilla method names
