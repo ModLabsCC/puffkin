@@ -505,7 +505,7 @@ fn take_frame_batch(packets: &mut VecDeque<FramePacket>) -> Vec<FramePacket> {
 
 /// Frames `packet`, or what an older client gets for it.
 fn frame_translated<W: AsyncWrite + Unpin>(
-    writer: &mut TCPNetworkEncoder<W>,
+    writer: &TCPNetworkEncoder<W>,
     translator: Option<&mut PlayTranslator>,
     packet: &[u8],
     frame: &mut Vec<u8>,
@@ -519,7 +519,7 @@ fn frame_translated<W: AsyncWrite + Unpin>(
 }
 
 fn frame_packet_batch<W: AsyncWrite + Unpin>(
-    mut writer: TCPNetworkEncoder<W>,
+    writer: TCPNetworkEncoder<W>,
     mut translator: Option<&mut PlayTranslator>,
     batch: &[FramePacket],
 ) -> (TCPNetworkEncoder<W>, Vec<u8>, Option<PacketEncodeError>) {
@@ -531,7 +531,7 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
             while let Some((&len, rest)) = remaining.split_first() {
                 let (data, tail) = rest.split_at(usize::from(len));
                 if let Err(err) =
-                    frame_translated(&mut writer, translator.as_deref_mut(), data, &mut frame)
+                    frame_translated(&writer, translator.as_deref_mut(), data, &mut frame)
                 {
                     return (writer, frame, Some(err));
                 }
@@ -543,7 +543,7 @@ fn frame_packet_batch<W: AsyncWrite + Unpin>(
             PacketGroup::ClientFormat => None,
             _ => translator.as_deref_mut(),
         };
-        if let Err(err) = frame_translated(&mut writer, translator, &packet.data, &mut frame) {
+        if let Err(err) = frame_translated(&writer, translator, &packet.data, &mut frame) {
             frame_err = Some(err);
             break;
         }

@@ -1,3 +1,5 @@
+use std::sync::{Mutex, PoisonError};
+
 use aes::cipher::{IvState, KeyIvInit};
 use bytes::Bytes;
 use flate2::{Compress, Compression, FlushCompress, Status};
@@ -20,6 +22,70 @@ pub struct EncoderState {
     pub compression: Option<(CompressionThreshold, CompressionLevel)>,
 }
 
+/// Takes about 350 KiB, so all connections share them.
+struct Compressor {
+    level: CompressionLevel,
+    deflate: Compress,
+    output: Vec<u8>,
+}
+
+static IDLE_COMPRESSORS: Mutex<Vec<Compressor>> = Mutex::new(Vec::new());
+
+impl Compressor {
+    const MAX_IDLE: usize = 8;
+    /// Most chunks fit.
+    const MAX_IDLE_OUTPUT: usize = 256 * 1024;
+
+    fn take(level: CompressionLevel) -> Self {
+        let mut idle = IDLE_COMPRESSORS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let known = idle.iter().rposition(|idle| idle.level == level);
+        known.map_or_else(
+            || Self {
+                level,
+                deflate: Compress::new(Compression::new(level), true),
+                output: Vec::new(),
+            },
+            |index| idle.swap_remove(index),
+        )
+    }
+
+    fn put_back(mut self) {
+        self.output.clear();
+        self.output.shrink_to(Self::MAX_IDLE_OUTPUT);
+        let mut idle = IDLE_COMPRESSORS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if idle.len() < Self::MAX_IDLE {
+            idle.push(self);
+        }
+    }
+
+    fn compress(&mut self, packet_data: &[u8]) -> Result<&[u8], PacketEncodeError> {
+        self.output.clear();
+        let reserve_hint = packet_data
+            .len()
+            .saturating_add(packet_data.len() / 16)
+            .saturating_add(64);
+        self.output.reserve(reserve_hint);
+
+        self.deflate.reset();
+        let status = self
+            .deflate
+            .compress_vec(packet_data, &mut self.output, FlushCompress::Finish)
+            .map_err(|err| PacketEncodeError::CompressionFailed(err.to_string()))?;
+
+        if !matches!(status, Status::StreamEnd) {
+            return Err(PacketEncodeError::CompressionFailed(format!(
+                "Unexpected compressor status: {status:?}"
+            )));
+        }
+        debug_assert!(!self.output.is_empty());
+        Ok(&self.output)
+    }
+}
+
 /// Encoder: Server -> Client
 /// Supports `ZLib` endecoding/compression
 /// Supports Aes128 Encryption
@@ -29,11 +95,6 @@ pub struct TCPNetworkEncoder<W: AsyncWrite + Unpin> {
     cipher: Option<Aes128Cfb8Enc>,
     // compression and compression threshold
     compression: Option<(CompressionThreshold, CompressionLevel)>,
-    // Reused compressor to avoid constructing zlib state per packet.
-    compressor: Option<(CompressionLevel, Compress)>,
-    // Reused compression buffer to avoid allocating a new Vec for each packet.
-    compression_scratch: Vec<u8>,
-    frame_scratch: Vec<u8>,
 }
 
 impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
@@ -43,9 +104,6 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
             key: None,
             cipher: None,
             compression: None,
-            compressor: None,
-            compression_scratch: Vec::new(),
-            frame_scratch: Vec::new(),
         }
     }
 
@@ -100,49 +158,6 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
         Ok(())
     }
 
-    fn compress_packet_data(
-        &mut self,
-        packet_data: &[u8],
-        compression_level: CompressionLevel,
-    ) -> Result<(), PacketEncodeError> {
-        self.compression_scratch.clear();
-        let reserve_hint = packet_data
-            .len()
-            .saturating_add(packet_data.len() / 16)
-            .saturating_add(64);
-        self.compression_scratch.reserve(reserve_hint);
-
-        let needs_new_compressor = match self.compressor.as_ref() {
-            Some((level, _)) => *level != compression_level,
-            None => true,
-        };
-        if needs_new_compressor {
-            self.compressor = Some((
-                compression_level,
-                Compress::new(Compression::new(compression_level), true),
-            ));
-        }
-
-        let (_, compressor) = self.compressor.as_mut().ok_or_else(|| {
-            PacketEncodeError::Message("compressor must be present after initialization".into())
-        })?;
-        compressor.reset();
-        let status = compressor
-            .compress_vec(
-                packet_data,
-                &mut self.compression_scratch,
-                FlushCompress::Finish,
-            )
-            .map_err(|err| PacketEncodeError::CompressionFailed(err.to_string()))?;
-
-        if !matches!(status, Status::StreamEnd) {
-            return Err(PacketEncodeError::CompressionFailed(format!(
-                "Unexpected compressor status: {status:?}"
-            )));
-        }
-        Ok(())
-    }
-
     /// Appends a Clientbound `ClientPacket` to the internal buffer and applies compression when needed.
     ///
     /// If compression is enabled and the packet size exceeds the threshold, the packet is compressed.
@@ -176,15 +191,9 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
     ///
     /// NOTE: This method does not flush. Call [`Self::flush`] to flush buffered data.
     pub async fn write_packet(&mut self, packet_data: Bytes) -> Result<(), PacketEncodeError> {
-        let mut frame = std::mem::take(&mut self.frame_scratch);
-        frame.clear();
-        let framed = self.frame_packet(&packet_data, &mut frame);
-        let result = match framed {
-            Ok(()) => self.write_frame(&mut frame).await,
-            Err(err) => Err(err),
-        };
-        self.frame_scratch = frame;
-        result
+        let mut frame = Vec::new();
+        self.frame_packet(&packet_data, &mut frame)?;
+        self.write_frame(&mut frame).await
     }
 
     /// Encrypts the owned frame in place, then writes the resulting ciphertext through
@@ -208,7 +217,7 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
 
     #[allow(clippy::too_many_lines)]
     pub fn frame_packet(
-        &mut self,
+        &self,
         packet_data: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), PacketEncodeError> {
@@ -226,15 +235,17 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
         let mut header_buf = [0u8; 10];
         let mut header_cursor = std::io::Cursor::new(&mut header_buf[..]);
 
+        let mut compressor = None;
         let payload_to_write: &[u8] = if let Some((compression_threshold, compression_level)) =
             self.compression
         {
             if data_len >= compression_threshold {
-                self.compress_packet_data(packet_data, compression_level)?;
-                debug_assert!(!self.compression_scratch.is_empty());
+                let compressed = compressor
+                    .insert(Compressor::take(compression_level))
+                    .compress(packet_data)?;
 
                 let full_packet_len_var_int: VarInt = (data_len_var_int.written_size()
-                    + self.compression_scratch.len())
+                    + compressed.len())
                 .try_into()
                 .map_err(|_| {
                     PacketEncodeError::Message(format!(
@@ -255,7 +266,7 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
                     .encode(&mut header_cursor)
                     .map_err(|err| PacketEncodeError::Message(err.to_string()))?;
 
-                self.compression_scratch.as_slice()
+                compressed
             } else {
                 let data_len_var_int: VarInt = 0.into();
                 let full_packet_len_var_int: VarInt = (data_len_var_int.written_size() + data_len)
@@ -303,6 +314,9 @@ impl<W: AsyncWrite + Unpin> TCPNetworkEncoder<W> {
         out.reserve(header_len + payload_to_write.len());
         out.extend_from_slice(header_bytes);
         out.extend_from_slice(payload_to_write);
+        if let Some(compressor) = compressor {
+            compressor.put_back();
+        }
 
         Ok(())
     }
