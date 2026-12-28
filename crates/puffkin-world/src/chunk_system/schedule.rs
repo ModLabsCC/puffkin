@@ -3,6 +3,7 @@ use super::chunk_holder::ChunkHolder;
 use super::chunk_state::{Chunk, StagedChunkEnum};
 use super::dag::{DAG, EdgeKey, Node, NodeKey};
 use super::generation_cache::{Cache, SurfaceBiomeNeighborhood};
+use super::generation_pool::generation_pool;
 use super::worker_logic::{RecvChunk, io_read_work, io_write_work};
 use super::{
     ChunkLevel, ChunkListener, ChunkLoading, ChunkPos, HashMapType, HashSetType, IOLock,
@@ -130,7 +131,6 @@ pub struct GenerationSchedule {
     listener: Arc<ChunkListener>,
     lighting_config: LightingEngineConfig,
     last_unload: std::time::Instant,
-    generation_pool: Arc<rayon::ThreadPool>,
 }
 
 impl GenerationSchedule {
@@ -186,18 +186,7 @@ impl GenerationSchedule {
             io_lock.clone(),
         ));
 
-        let cpus = thread::available_parallelism().map_or(1, std::num::NonZero::get);
-        // Each dimension owns a pool. Keep large hosts from multiplying worker
-        // scratch and in-flight requests across worlds and concurrent servers.
-        let gen_threads = (cpus / 2).clamp(2, 8);
-        let generation_pool = Arc::new(
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(gen_threads)
-                .thread_name(|i| format!("ChunkGen-{i}"))
-                .build()
-                .expect("Failed to build Chunk Generation ThreadPool"),
-        );
-        let max_in_flight = (gen_threads * 2) as u16;
+        let max_in_flight = (generation_pool().current_num_threads() * 2) as u16;
 
         let level_sched = level;
         let lighting_config = level_sched.lighting_config;
@@ -231,7 +220,6 @@ impl GenerationSchedule {
                     chunk_map: HashMap::default(),
                     lighting_config,
                     last_unload: std::time::Instant::now(),
-                    generation_pool,
                 };
                 scheduler.work(&level_sched);
             })
@@ -1686,7 +1674,7 @@ impl GenerationSchedule {
                     self.waiting_for_chunks.shrink_to_fit();
                     self.unload_chunks.shrink_to_fit();
                     density_dirty = false;
-                    self.generation_pool.spawn_broadcast(|_| {
+                    generation_pool().spawn_broadcast(|_| {
                         crate::generation::noise::router::density_volume::clear_density_buffers();
                     });
                 }
@@ -1991,7 +1979,7 @@ impl GenerationSchedule {
                         let send_chunk = self.send_chunk.clone();
                         let level = level.clone();
 
-                        self.generation_pool.spawn(move || {
+                        generation_pool().spawn(move || {
                             let result = crate::chunk_system::worker_logic::run_generation(
                                 pos, cache, stage, &level,
                             );
@@ -2072,7 +2060,7 @@ impl GenerationSchedule {
                             >= Duration::from_secs(1)
                     {
                         density_dirty = false;
-                        self.generation_pool.spawn_broadcast(|_| {
+                        generation_pool().spawn_broadcast(|_| {
                             crate::generation::noise::router::density_volume::clear_density_buffers();
                         });
                     }

@@ -4182,6 +4182,7 @@ dependencies = [
  "dashmap",
  "flate2",
  "futures",
+ "libc",
  "lz4-java-wrc",
  "md5",
  "once_cell",
@@ -4204,6 +4205,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+ "windows-sys 0.61.2",
  "xxhash-rust",
  "zrip",
 ]
