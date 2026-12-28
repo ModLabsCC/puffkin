@@ -1,6 +1,7 @@
 pub mod nethernet;
 pub mod play;
 pub(crate) mod recipe;
+pub mod skin;
 use crossbeam::atomic::AtomicCell;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -42,8 +43,8 @@ use puffkin_protocol::{
             mob_equipment::SMobEquipment, modal_form_response::SModalFormResponse,
             packet_violation_warning::SPacketViolationWarning, player_action::SPlayerAction,
             player_auth_input::SPlayerAuthInput, player_hotbar::SPlayerHotbar,
-            register_audio_content::SRegisterAudioContent, request_ability::SRequestAbility,
-            request_chunk_radius::SRequestChunkRadius,
+            player_skin::SPlayerSkin, register_audio_content::SRegisterAudioContent,
+            request_ability::SRequestAbility, request_chunk_radius::SRequestChunkRadius,
             request_network_settings::SRequestNetworkSettings,
             resource_pack_chunk_request::SResourcePackChunkRequest,
             resource_pack_client_response::SResourcePackClientResponse, respawn::SRespawn,
@@ -205,6 +206,7 @@ pub struct BedrockClient {
     pub protocol_version: AtomicU32,
     pub version: AtomicCell<BedrockMinecraftVersion>,
     pub client_data: ArcSwap<Option<Arc<ClientData>>>,
+    skin_changes: std::sync::Mutex<skin::SkinChanges>,
     server: std::sync::Weak<Server>,
     /// All Bedrock clients
     /// This list is used to remove the client if the connection gets closed
@@ -289,6 +291,7 @@ impl BedrockClient {
             protocol_version: AtomicU32::new(0),
             version: AtomicCell::new(BedrockMinecraftVersion::Unknown),
             client_data: ArcSwap::new(Arc::new(None)),
+            skin_changes: std::sync::Mutex::default(),
             server,
             be_clients,
             network_writer: Arc::new(RwLock::new(BedrockBatchEncoder::new())),
@@ -356,6 +359,7 @@ impl BedrockClient {
             protocol_version: AtomicU32::new(self.protocol_version.load(Ordering::Relaxed)),
             version: AtomicCell::new(self.version.load()),
             client_data: ArcSwap::new(Arc::new(None)),
+            skin_changes: std::sync::Mutex::default(),
             server: self.server.clone(),
             be_clients: self.be_clients.clone(),
             network_writer: self.network_writer.clone(),
@@ -1827,6 +1831,10 @@ impl BedrockClient {
             SPlayerAuthInput::PACKET_ID => {
                 let packet = SPlayerAuthInput::read(reader)?;
                 self.handle_player_auth_input(player, packet, server);
+            }
+            SPlayerSkin::PACKET_ID => {
+                let packet = SPlayerSkin::read(reader)?;
+                self.handle_player_skin(player, packet);
             }
             SRequestChunkRadius::PACKET_ID => {
                 let packet = SRequestChunkRadius::read(reader)?;

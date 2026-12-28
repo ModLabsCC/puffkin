@@ -1494,18 +1494,6 @@ impl Server {
         let player = Arc::new(player);
         // Joining already sends play packets, which must reach `PacketSentEvent` for translation.
         player.client.set_player(player.clone());
-        let player_clone = player.clone();
-        self.spawn_task(async move {
-            let properties = player_clone.gameprofile.properties.load().clone();
-            if let Some(mut skin) = Player::fetch_skin(&properties).await {
-                if skin.skin_id == "Standard_Custom" {
-                    let skin_id = format!("puffkin:{}", player_clone.gameprofile.id);
-                    skin.skin_id.clone_from(&skin_id);
-                    skin.full_id = skin_id;
-                }
-                player_clone.bedrock_skin.store(Arc::new(skin));
-            }
-        });
         {
             let mut advancements = player
                 .advancements
@@ -1536,6 +1524,8 @@ impl Server {
                     player.client.clear_player();
                     return None;
                 }
+                let player_clone = player.clone();
+                self.spawn_task(async move { player_clone.refresh_bedrock_skin().await });
                 Some({
                     if player.client.should_persist_player_data() {
                         let mut user_cache = self
