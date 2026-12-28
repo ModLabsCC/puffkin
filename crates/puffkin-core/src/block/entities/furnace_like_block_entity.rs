@@ -377,6 +377,10 @@ macro_rules! impl_inventory_for_cooking {
                 self.changes.mark_changed();
             }
 
+            fn change_count(&self) -> Option<u32> {
+                Some(self.changes.count())
+            }
+
             fn is_valid_slot_for(&self, slot: usize, stack: &ItemStack) -> bool {
                 match slot {
                     2 => false,

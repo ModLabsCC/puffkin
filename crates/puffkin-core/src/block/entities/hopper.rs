@@ -11,12 +11,13 @@ use crate::plugin::api::events::inventory::inventory_pickup_item::InventoryPicku
 use crate::world::World;
 use crate::world::loot::ContainerLoot;
 use puffkin_data::block_properties::{
-    BlockProperties, ChestLikeProperties, FacingHopper, HopperLikeProperties,
+    BlockProperties, ChestLikeProperties, ChestType, FacingHopper, HopperLikeProperties,
 };
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag;
 use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection, BlockId, BlockState, BlockStateId};
+use puffkin_inventory::double::DoubleInventory;
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
@@ -28,7 +29,7 @@ use std::array::from_fn;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::atomic::{AtomicI32, AtomicI64};
-use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
+use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
 
 use super::pending_loot::PendingLoot;
 
@@ -44,6 +45,67 @@ pub struct HopperBlockEntity {
     pub ticked_game_time: AtomicI64,
     pub metadata: super::ContainerMetadata,
     loot: PendingLoot,
+    /// The last try, if it moved nothing and has the same result until something changes.
+    failed_try: Mutex<Option<Try>>,
+}
+
+/// What a hopper looked at to move items.
+///
+/// Farms have thousands of hoppers that are empty, blocked or locked. Finding out that nothing
+/// changed takes a lot less time than another look into both containers.
+#[derive(Default)]
+struct Try {
+    /// [`BlockEntityChanges::count`] of the hopper.
+    changes: u32,
+    /// With [`Inventory::change_count`] of each.
+    containers: [Option<(Arc<dyn Inventory>, u32)>; 2],
+    /// It also depends on something that doesn't count its changes, like entities.
+    is_unpredictable: bool,
+}
+
+impl Try {
+    /// Call this before looking into `container`. Returns whether it counts its changes.
+    fn look_at(&mut self, world: &World, pos: &BlockPos, container: &Arc<dyn Inventory>) -> bool {
+        let count = container.change_count();
+        if let Some(count) = count
+            && !is_lone_half(world, pos, container.as_ref())
+            && let Some(free) = self.containers.iter_mut().find(|seen| seen.is_none())
+        {
+            *free = Some((container.clone(), count));
+        } else {
+            self.is_unpredictable = true;
+        }
+        count.is_some()
+    }
+
+    fn is_unchanged(&self, changes: u32) -> bool {
+        self.changes == changes
+            && self
+                .containers
+                .iter()
+                .flatten()
+                .all(|(container, count)| container.change_count() == Some(*count))
+    }
+
+    /// Whether this try found the same as the one `before`. Otherwise another chunk's thread
+    /// changed something in between.
+    fn saw_the_same(&self, before: &Self) -> bool {
+        self.changes == before.changes
+            && self
+                .containers
+                .iter()
+                .flatten()
+                .zip(before.containers.iter().flatten())
+                .all(|((_, now), (_, then))| now == then)
+    }
+}
+
+/// Half of a double chest without the other one, which can appear without changing this one.
+fn is_lone_half(world: &World, pos: &BlockPos, container: &dyn Inventory) -> bool {
+    let state = world.get_block_state_id(pos);
+    ChestLikeProperties::handles_block_id(state.to_block_id())
+        && ChestLikeProperties::from_state_id(state).r#type != ChestType::Single
+        && !container.as_any().is::<DoubleInventory>()
 }
 
 #[must_use]
@@ -95,6 +157,7 @@ impl BlockEntity for HopperBlockEntity {
             ticked_game_time: AtomicI64::new(0),
             metadata: super::ContainerMetadata::from_nbt(nbt),
             loot: PendingLoot::from_nbt(nbt),
+            failed_try: Mutex::default(),
         };
 
         if !hopper.has_loot_table() {
@@ -117,13 +180,6 @@ impl BlockEntity for HopperBlockEntity {
     fn tick(&self, world: &Arc<World>) {
         self.ticked_game_time
             .store(world.machine_time(), Ordering::Relaxed);
-        // The block entity outlives its block by a tick when another Rayon worker replaces it,
-        // so guard like `trial_spawner.rs::tick` does. One snapshot for id and state: a second
-        // read could already be the replacement, and the pair would not belong together.
-        let (block, state) = world.get_block_and_state(&self.position);
-        let Some(properties) = hopper_properties(block.id, state.id) else {
-            return;
-        };
         // Vanilla `pushItemsTick`: atomic wrapping decrement floored at 0, move once it hits 0.
         let previous = self
             .cooldown_time
@@ -131,13 +187,48 @@ impl BlockEntity for HopperBlockEntity {
                 Some(current.wrapping_sub(1).max(0))
             })
             .unwrap_or_else(|current| current);
-        if previous.wrapping_sub(1) <= 0
-            && properties.enabled
+        if previous.wrapping_sub(1) > 0 {
+            return;
+        }
+        let waits = self.waits_for_change(world);
+        // Debug builds check that waiting misses nothing.
+        if waits && !cfg!(debug_assertions) {
+            return;
+        }
+        let mut seen = Try {
+            changes: self.changes.count(),
+            ..Try::default()
+        };
+        // The block entity outlives its block by a tick when another Rayon worker replaces it,
+        // so guard like `trial_spawner.rs::tick` does. One snapshot for id and state: a second
+        // read could already be the replacement, and the pair would not belong together.
+        let (block, state) = world.get_block_and_state(&self.position);
+        if let Some(properties) = hopper_properties(block.id, state.id)
             && let Some(entity) = world.get_block_entity(&self.position)
             && let Some(hopper) = entity.as_any().downcast_ref::<Self>()
         {
-            hopper.try_move_items(properties, world, || hopper.suck_in_items(world));
+            let moved = hopper.try_move_items(properties, world, &mut seen, |seen| {
+                hopper.suck_in_items(world, seen)
+            });
+            let mut failed_try = self.lock_failed_try();
+            if waits
+                && moved
+                && failed_try
+                    .as_ref()
+                    .is_some_and(|before| seen.saw_the_same(before))
+            {
+                tracing::warn!(
+                    "The hopper at {} waited although it could move an item",
+                    self.position
+                );
+            }
+            *failed_try = (!moved && !seen.is_unpredictable).then_some(seen);
         }
+    }
+
+    fn set_removed(&self, _world: &World) {
+        // Two hoppers that wait for each other would keep each other in memory.
+        *self.lock_failed_try() = None;
     }
 
     fn resource_location(&self) -> &'static str {
@@ -259,7 +350,24 @@ impl HopperBlockEntity {
             ticked_game_time: AtomicI64::new(0),
             metadata: super::ContainerMetadata::default(),
             loot: PendingLoot::default(),
+            failed_try: Mutex::default(),
         }
+    }
+
+    fn lock_failed_try(&self) -> MutexGuard<'_, Option<Try>> {
+        self.failed_try
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Whether another try would move nothing either.
+    fn waits_for_change(&self, world: &World) -> bool {
+        self.lock_failed_try()
+            .as_ref()
+            .is_some_and(|seen| seen.is_unchanged(self.changes.count()))
+            // Plugins hear of every try.
+            && !world.is_observed::<HopperInventorySearchEvent>()
+            && !world.is_observed::<InventoryMoveItemEvent>()
     }
 
     fn read_items(&self) -> RwLockReadGuard<'_, [ItemStack; Self::INVENTORY_SIZE]> {
@@ -454,7 +562,9 @@ impl HopperBlockEntity {
                 .load()
                 .intersects(&SUCK_AABB.at_pos(self.position))
         {
-            self.try_move_items(properties, world, || self.pick_up(world, item));
+            self.try_move_items(properties, world, &mut Try::default(), |_| {
+                self.pick_up(world, item)
+            });
         }
     }
 
@@ -462,22 +572,25 @@ impl HopperBlockEntity {
         &self,
         state: HopperLikeProperties,
         world: &Arc<World>,
-        take: impl FnOnce() -> bool,
-    ) {
+        seen: &mut Try,
+        take: impl FnOnce(&mut Try) -> bool,
+    ) -> bool {
         // Emptiness before the cooldown check, so a just inserted item isn't ejected this tick.
         let has_items = !self.is_empty();
-        if self.cooldown_time.load(Ordering::Relaxed) <= 0 && state.enabled {
-            let mut success = has_items && self.eject_items(world, state.facing);
-            if !self.inventory_full() {
-                success |= take();
-            }
-            if success {
-                // Vanilla `setCooldown(8)`: overrides a cooldown an insert set during this move.
-                self.cooldown_time
-                    .store(Self::MOVE_ITEM_SPEED, Ordering::Relaxed);
-                self.mark_dirty();
-            }
+        if self.cooldown_time.load(Ordering::Relaxed) > 0 || !state.enabled {
+            return false;
         }
+        let mut success = has_items && self.eject_items(world, state.facing, seen);
+        if !self.inventory_full() {
+            success |= take(seen);
+        }
+        if success {
+            // Vanilla `setCooldown(8)`: overrides a cooldown an insert set during this move.
+            self.cooldown_time
+                .store(Self::MOVE_ITEM_SPEED, Ordering::Relaxed);
+            self.mark_dirty();
+        }
+        success
     }
 
     fn inventory_full(&self) -> bool {
@@ -487,13 +600,14 @@ impl HopperBlockEntity {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn suck_in_items(&self, world: &Arc<World>) -> bool {
+    fn suck_in_items(&self, world: &Arc<World>, seen: &mut Try) -> bool {
         let pos_up = &self.position.up();
         if world.cancelled_by_plugin(|| HopperInventorySearchEvent::new(self.position, *pos_up)) {
             return false;
         }
 
         if let Some(container) = Self::get_container_at(world, pos_up) {
+            let is_counted = seen.look_at(world, pos_up, &container);
             // An empty container has nothing to take, skip reading every slot.
             if container.is_empty() {
                 return false;
@@ -532,7 +646,8 @@ impl HopperBlockEntity {
                     &item,
                     i,
                     direction,
-                ) {
+                ) || (is_counted && !Self::has_room(self, &item, None))
+                {
                     continue;
                 }
                 match Self::transfer_one(container.as_ref(), i, &item, self) {
@@ -547,6 +662,7 @@ impl HopperBlockEntity {
             }
             return false;
         }
+        seen.is_unpredictable = true;
         let (block, state) = world.get_block_and_state(pos_up);
         if !state.is_full_cube() || block.has_tag(&tag::Block::MINECRAFT_DOES_NOT_BLOCK_HOPPERS) {
             let entities = world.get_entities_at_box(&SUCK_AABB.at_pos(self.position));
@@ -629,17 +745,23 @@ impl HopperBlockEntity {
         });
         // take_one already marked the source. Restoring a count does not call setChanged
         // again, and update_stack handles setItem when the slot was emptied.
+        // Another hopper may have seen the slot without the item in the meantime.
+        if container.change_count().is_some() {
+            container.mark_dirty();
+        }
         item
     }
 
     /// `facing` comes from the live block state, the block entity keeps no copy that could go stale.
-    fn eject_items(&self, world: &Arc<World>, facing: FacingHopper) -> bool {
+    fn eject_items(&self, world: &Arc<World>, facing: FacingHopper, seen: &mut Try) -> bool {
         let direction = to_direction(facing);
         let opposite_dir = direction.opposite();
         let target_pos = self.position.offset(direction.to_offset());
         let Some(container) = Self::get_container_at(world, &target_pos) else {
+            seen.is_unpredictable = true;
             return false;
         };
+        let is_counted = seen.look_at(world, &target_pos, &container);
         if Self::is_full_container(container.as_ref(), opposite_dir) {
             return false;
         }
@@ -657,6 +779,9 @@ impl HopperBlockEntity {
                     1,
                 )
             }) {
+                continue;
+            }
+            if is_counted && !Self::has_room(container.as_ref(), &item, Some(opposite_dir)) {
                 continue;
             }
             // Vanilla `ejectItems`: remove the item before offering it to the target, restore it on failure.
@@ -681,6 +806,26 @@ impl HopperBlockEntity {
             }
         }
         false
+    }
+
+    /// Whether [`Self::add_item`] would move any of `stack`. Taking an item out and putting it
+    /// back counts as a change, so hoppers that wait have to know before.
+    fn has_room(to: &dyn Inventory, stack: &ItemStack, direction: Option<BlockDirection>) -> bool {
+        let fits = |slot: &ItemStack| {
+            slot.is_empty()
+                || (slot.item_count < slot.get_max_stack_size()
+                    && slot.are_items_and_components_equal(stack))
+        };
+        if to.all_stacks(&mut |slot| !fits(slot)) {
+            return false;
+        }
+        let face = direction.filter(|_| to.is_sided());
+        let count = face.map_or_else(|| to.size(), |face| Self::slot_count(to, face));
+        (0..count).any(|n| {
+            let slot = face.map_or(n, |face| Self::slot_at(to, face, n));
+            Self::can_place_item_in_container(to, stack, slot, direction)
+                && fits(&to.get_stack(slot))
+        })
     }
 
     pub fn add_one_item(from: &dyn Inventory, to: &dyn Inventory, item: &ItemStack) -> bool {
@@ -861,6 +1006,10 @@ impl Inventory for HopperBlockEntity {
         self.changes.mark_changed();
     }
 
+    fn change_count(&self) -> Option<u32> {
+        Some(self.changes.count())
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }
@@ -877,7 +1026,10 @@ impl Clearable for HopperBlockEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::block::entities::barrel::BarrelBlockEntity;
     use puffkin_data::{Block, BlockDirection, item::Item};
+    use puffkin_util::math::vector2::Vector2;
+    use puffkin_world::{chunk::ChunkData, world::BlockFlags};
 
     #[test]
     fn hopper_state_yields_its_properties() {
@@ -1258,6 +1410,75 @@ mod tests {
         let lectern: Arc<dyn BlockEntity> =
             Arc::new(LecternBlockEntity::new(BlockPos::new(0, 64, 0)));
         assert!(lectern.get_inventory().is_none());
+    }
+
+    /// Whatever can let a hopper move an item ends its wait, and only that.
+    #[tokio::test]
+    async fn a_hopper_waits_until_something_it_looked_at_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let world = crate::test_support::world(&folder);
+        let chunk = ChunkData::empty_sync(0, 0);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let place = |entity: Arc<dyn BlockEntity>, block: &Block| {
+            let (pos, state) = (entity.get_position(), block.default_state.id);
+            world.set_block_state(&pos, state, BlockFlags::FORCE_STATE);
+            world.add_block_entity(entity);
+        };
+        let [target, source] = [63, 65].map(|y| {
+            let barrel = Arc::new(BarrelBlockEntity::new(BlockPos::new(1, y, 1)));
+            place(barrel.clone(), &Block::BARREL);
+            barrel
+        });
+        let hopper = Arc::new(HopperBlockEntity::new(BlockPos::new(1, 64, 1)));
+        place(hopper.clone(), &Block::HOPPER);
+        let set_enabled = |enabled| {
+            let facing = FacingHopper::Down;
+            let state = HopperLikeProperties { facing, enabled }.to_state_id(&Block::HOPPER);
+            world.set_block_state(&hopper.position, state, BlockFlags::FORCE_STATE);
+        };
+        let waits_after_tick = || {
+            hopper.cooldown_time.store(0, Ordering::Relaxed);
+            hopper.tick(&world);
+            hopper.waits_for_change(&world)
+        };
+
+        assert!(waits_after_tick(), "everything is empty");
+        source.set_stack(5, ItemStack::new(2, &Item::DIRT));
+        assert!(!hopper.waits_for_change(&world), "the source got an item");
+        assert!(!waits_after_tick(), "it took one");
+        assert_eq!(hopper.get_stack(0).item_count, 1);
+
+        for slot in 0..target.size() {
+            target.set_stack(slot, ItemStack::new(64, &Item::STONE));
+        }
+        for slot in 0..hopper.size() {
+            hopper.set_stack(slot, ItemStack::new(1, &Item::COBBLESTONE));
+        }
+        let before = source.change_count();
+        assert!(waits_after_tick(), "nothing fits anywhere");
+        assert_eq!(source.change_count(), before, "the source stays as it is");
+        target.remove_stack(7);
+        assert!(!hopper.waits_for_change(&world), "the target has room");
+        assert!(!waits_after_tick(), "it gave one");
+        assert_eq!(target.get_stack(7).item_count, 1);
+
+        set_enabled(false);
+        assert!(!hopper.waits_for_change(&world), "its state changed");
+        assert!(waits_after_tick(), "it is locked");
+        set_enabled(true);
+        assert!(!hopper.waits_for_change(&world), "it is unlocked");
+
+        hopper.clear();
+        source.clear();
+        assert!(waits_after_tick(), "both are empty");
+        source.set_changed(&world);
+        assert!(!hopper.waits_for_change(&world), "placed with contents");
+        assert!(waits_after_tick(), "still empty");
+        world.remove_block_entity(&source.position);
+        assert!(!hopper.waits_for_change(&world), "the source is gone");
+        world.set_block_state(&source.position, BlockStateId::AIR, BlockFlags::FORCE_STATE);
+        assert!(!waits_after_tick(), "an item can fall in at any time");
+        world.level.shutdown().await;
     }
 
     #[test]

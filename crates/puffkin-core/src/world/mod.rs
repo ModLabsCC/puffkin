@@ -8041,6 +8041,11 @@ impl World {
                 if replaced_block_state_id != block_state_id && !chunk.is_dirty() {
                     chunk.mark_dirty(true);
                 }
+                if replaced_block_state_id != block_state_id
+                    && replaced_block_state_id.to_block().has_block_entity()
+                {
+                    self.count_block_entity_change(position);
+                }
                 Some(BlockChange {
                     previous: replaced_block_state_id,
                     outgoing_entity,
@@ -9977,6 +9982,15 @@ impl World {
         }
     }
 
+    /// Tells whoever waits for the block entity at `position` that its block is another one.
+    pub(crate) fn count_block_entity_change(&self, position: &BlockPos) {
+        if let Some(live) = self.block_entities.get(&position.chunk_position())
+            && let Some(changes) = live.get(position).and_then(|entity| entity.changes())
+        {
+            changes.count_change();
+        }
+    }
+
     fn untrack_block_entity(
         &self,
         chunk_pos: Vector2<i32>,
@@ -9987,6 +10001,9 @@ impl World {
             if is_listed {
                 Self::remove_from_list(list, chunk_pos, block_pos);
             }
+        }
+        if let Some(changes) = block_entity.changes() {
+            changes.count_change();
         }
     }
 
@@ -10041,8 +10058,11 @@ impl World {
         if let Some(changes) = block_entity.changes() {
             changes.attach(&self.changed_block_entities, block_pos);
         }
-        live.insert(block_pos, block_entity);
+        let replaced = live.insert(block_pos, block_entity);
         drop(live);
+        if let Some(changes) = replaced.as_ref().and_then(|replaced| replaced.changes()) {
+            changes.count_change();
+        }
         if moving {
             self.moving_blocks.track(block_pos);
         }

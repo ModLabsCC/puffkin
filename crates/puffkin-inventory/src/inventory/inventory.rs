@@ -102,6 +102,14 @@ pub trait Inventory: Send + Sync + Clearable {
 
     fn mark_dirty(&self) {}
 
+    /// A number that goes up with every change, also when the block changes or goes away. While
+    /// it stays the same, the same attempt to move an item has the same result.
+    ///
+    /// `None` if nobody counts, or if taking an item has an effect even when it is put back.
+    fn change_count(&self) -> Option<u32> {
+        None
+    }
+
     fn read_data(&self, nbt: &NbtCompound, stacks: &mut [ItemStack]) {
         sync_read_items_from_nbt(nbt, stacks);
     }

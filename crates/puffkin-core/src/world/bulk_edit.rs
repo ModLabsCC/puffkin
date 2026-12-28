@@ -151,6 +151,9 @@ impl World {
     fn replace_block_entity(&self, pos: &BlockPos, old: BlockStateId, new: BlockStateId) {
         let old_block = old.to_block();
         let new_block = new.to_block();
+        if old_block.has_block_entity() {
+            self.count_block_entity_change(pos);
+        }
         if old_block == new_block {
             return;
         }

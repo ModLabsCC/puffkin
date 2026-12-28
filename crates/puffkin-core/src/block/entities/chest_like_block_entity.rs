@@ -312,6 +312,10 @@ macro_rules! impl_inventory_for_chest {
                 self.changes.mark_changed();
             }
 
+            fn change_count(&self) -> Option<u32> {
+                Some(self.changes.count())
+            }
+
             fn as_any(&self) -> &dyn std::any::Any {
                 self
             }

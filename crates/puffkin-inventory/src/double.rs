@@ -112,6 +112,11 @@ impl Inventory for DoubleInventory {
         self.second.mark_dirty();
     }
 
+    fn change_count(&self) -> Option<u32> {
+        let first = self.first.change_count()?;
+        Some(first.wrapping_add(self.second.change_count()?))
+    }
+
     fn is_valid_slot_for(&self, slot: usize, stack: &ItemStack) -> bool {
         if slot >= self.first.size() {
             self.second

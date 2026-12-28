@@ -337,6 +337,10 @@ impl Inventory for BarrelBlockEntity {
         self.changes.mark_changed();
     }
 
+    fn change_count(&self) -> Option<u32> {
+        Some(self.changes.count())
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }
