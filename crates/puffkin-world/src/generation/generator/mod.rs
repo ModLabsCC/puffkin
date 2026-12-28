@@ -1023,32 +1023,23 @@ impl VanillaGenerator {
             .id
     }
 
-    /// Vanilla's surface height estimate at `(block_x, block_z)`. `cache` keeps the estimates
-    /// between calls, keyed by biome-aligned column.
+    /// Vanilla's surface height estimate at `(block_x, block_z)`.
     #[must_use]
-    pub fn sample_surface_height(
-        &self,
-        block_x: i32,
-        block_z: i32,
-        cache: &mut rustc_hash::FxHashMap<u64, i32>,
-    ) -> i32 {
+    pub fn sample_surface_height(&self, block_x: i32, block_z: i32) -> i32 {
         use crate::generation::noise::router::surface_height_sampler::{
             SurfaceHeightEstimateSampler, SurfaceHeightSamplerBuilderOptions,
         };
 
         let shape = &self.settings.shape;
-        let mut estimator = SurfaceHeightEstimateSampler::generate_with_cache(
+        SurfaceHeightEstimateSampler::generate(
             &self.base_router.surface_estimator,
             &SurfaceHeightSamplerBuilderOptions::new(
                 i32::from(shape.min_y),
                 i32::from(shape.max_y()),
                 shape.vertical_cell_block_count() as usize,
             ),
-            std::mem::take(cache),
-        );
-        let height = estimator.estimate_height(block_x, block_z);
-        *cache = estimator.into_cache();
-        height
+        )
+        .estimate_height(block_x, block_z)
     }
 
     #[must_use]

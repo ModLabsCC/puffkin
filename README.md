@@ -25,7 +25,7 @@ Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled f
 
 ## Hosting behavior
 
-- Terrain generation keeps at most 2 MiB of **unused density buffer payload** per generation worker. A live calculation can allocate what it needs. Each dimension has two to eight workers based on available CPUs.
+- Terrain generation keeps at most 2 MiB of **unused density buffer payload** per generation worker. A live calculation can allocate what it needs. All dimensions share up to 16 low-priority workers, one for each available CPU. With a CPU quota, one CPU is left to the tick.
 - Once generation goes idle, the scheduler uses its existing wakeups to discard cached buffers on their owning threads. This works even with players still connected.
 - After the last player leaves, the Linux glibc dedicated server asks the allocator to return unused pages after three and fifteen empty samples, about one second apart. Rejoins reset the sequence. World saving, simulation and plugin timers keep running.
 - See [measurements and limitations](benchmarks/README.md) before choosing a hosting quota. Keep issue reports and changes inside ModLabsCC.

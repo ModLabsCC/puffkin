@@ -1,8 +1,12 @@
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicU64, Ordering::Relaxed},
+};
+
 use puffkin_data::noise_router::WrapperType;
 use puffkin_util::math::vector3::Vector3;
-use rustc_hash::FxHashMap;
 
-use crate::generation::{biome_coords, positions::chunk_pos};
+use crate::generation::biome_coords;
 
 use super::{
     chunk_density_function::{Cache, ChunkSpecificNoiseFunctionComponent},
@@ -32,6 +36,54 @@ impl SurfaceHeightSamplerBuilderOptions {
     }
 }
 
+/// The estimates of a generator, which all of its chunks share: neighbours ask for mostly the
+/// same columns.
+#[derive(Default)]
+pub struct SharedEstimates(OnceLock<Box<[AtomicU64]>>);
+
+impl SharedEstimates {
+    /// Columns that are this many biome cells close together never replace each other.
+    const REGION_BITS: u32 = 6;
+    const REGIONS_BITS: u32 = 4;
+    const LEN: usize = 1 << (2 * Self::REGION_BITS + Self::REGIONS_BITS);
+    const COORDINATE_BITS: u32 = 24;
+
+    fn slot(&self, cell_x: i32, cell_z: i32) -> &AtomicU64 {
+        let estimates = self.0.get_or_init(|| {
+            // SAFETY: zeroes are a valid value. The system gives out such memory page by page.
+            unsafe { Box::new_zeroed_slice(Self::LEN).assume_init() }
+        });
+        let region = (cell_x >> Self::REGION_BITS)
+            .wrapping_mul(5)
+            .wrapping_add(cell_z >> Self::REGION_BITS) as usize;
+        let mask = (1 << Self::REGION_BITS) - 1;
+        let in_region = ((cell_x & mask) << Self::REGION_BITS | (cell_z & mask)) as usize;
+        &estimates[(region << (2 * Self::REGION_BITS) | in_region) % Self::LEN]
+    }
+
+    /// The column in the upper bits. An estimate is never `i16::MIN`, so no entry is 0.
+    fn entry(cell_x: i32, cell_z: i32) -> u64 {
+        let coordinate = |cell: i32| u64::from(cell as u32) & ((1 << Self::COORDINATE_BITS) - 1);
+        (coordinate(cell_x) << Self::COORDINATE_BITS | coordinate(cell_z)) << i16::BITS
+    }
+
+    fn get_or_insert_with(&self, cell_x: i32, cell_z: i32, estimate: impl FnOnce() -> i32) -> i32 {
+        let slot = self.slot(cell_x, cell_z);
+        let column = Self::entry(cell_x, cell_z);
+        let known = slot.load(Relaxed);
+        if known != 0 && known >> i16::BITS == column >> i16::BITS {
+            return i32::from((known as u16 ^ 0x8000) as i16);
+        }
+        let estimate = estimate();
+        if let Ok(short) = i16::try_from(estimate)
+            && short != i16::MIN
+        {
+            slot.store(column | u64::from(short as u16 ^ 0x8000), Relaxed);
+        }
+        estimate
+    }
+}
+
 pub struct SurfaceHeightEstimateSampler<'a> {
     minimum_y: i32,
     maximum_y: i32,
@@ -39,24 +91,19 @@ pub struct SurfaceHeightEstimateSampler<'a> {
 
     base: &'a ProtoSurfaceEstimator,
     component_stack: Option<Box<[ChunkNoiseFunctionComponent<'a>]>>,
-
-    // TODO: Can this be a flat map? I think the aquifer sampler samples outside of the chunk
-    cache: FxHashMap<u64, i32>,
 }
 
 impl<'a> SurfaceHeightEstimateSampler<'a> {
     pub fn estimate_height(&mut self, block_x: i32, block_z: i32) -> i32 {
-        let biome_aligned_x = biome_coords::to_block(biome_coords::from_block(block_x));
-        let biome_aligned_z = biome_coords::to_block(biome_coords::from_block(block_z));
-
-        let packed_column = chunk_pos::packed(biome_aligned_x as u64, biome_aligned_z as u64);
-        if let Some(&estimate) = self.cache.get(&packed_column) {
-            return estimate;
-        }
-
-        let estimate = self.calculate_height_estimate(biome_aligned_x, biome_aligned_z);
-        self.cache.insert(packed_column, estimate);
-        estimate
+        let cell_x = biome_coords::from_block(block_x);
+        let cell_z = biome_coords::from_block(block_z);
+        let base = self.base;
+        base.estimates.get_or_insert_with(cell_x, cell_z, || {
+            self.calculate_height_estimate(
+                biome_coords::to_block(cell_x),
+                biome_coords::to_block(cell_z),
+            )
+        })
     }
 
     fn calculate_height_estimate(&mut self, aligned_x: i32, aligned_z: i32) -> i32 {
@@ -101,18 +148,9 @@ impl<'a> SurfaceHeightEstimateSampler<'a> {
     }
 
     #[must_use]
-    pub fn generate(
+    pub const fn generate(
         base: &'a ProtoSurfaceEstimator,
         build_options: &SurfaceHeightSamplerBuilderOptions,
-    ) -> Self {
-        Self::generate_with_cache(base, build_options, FxHashMap::default())
-    }
-
-    #[must_use]
-    pub const fn generate_with_cache(
-        base: &'a ProtoSurfaceEstimator,
-        build_options: &SurfaceHeightSamplerBuilderOptions,
-        cache: FxHashMap<u64, i32>,
     ) -> Self {
         Self {
             base,
@@ -121,8 +159,6 @@ impl<'a> SurfaceHeightEstimateSampler<'a> {
             maximum_y: build_options.maximum_y,
             minimum_y: build_options.minimum_y,
             y_level_step_count: build_options.y_level_step_count,
-
-            cache,
         }
     }
 
@@ -173,10 +209,5 @@ impl<'a> SurfaceHeightEstimateSampler<'a> {
         }
 
         component_stack.into_boxed_slice()
-    }
-
-    #[must_use]
-    pub fn into_cache(self) -> FxHashMap<u64, i32> {
-        self.cache
     }
 }

@@ -303,7 +303,6 @@ pub struct ProtoChunk {
     pub custom_data: NbtCompound,
     /// Root tags Puffkin does not model, carried for the same reason as `custom_data`.
     pub preserved_tags: NbtCompound,
-    pub(crate) surface_height_cache: FxHashMap<u64, i32>,
     pub(crate) aquifer_sampler:
         Option<Box<crate::generation::noise::aquifer_sampler::WorldAquiferSampler>>,
     /// Whether the surface stage already did the work of the carvers stage.
@@ -331,7 +330,6 @@ pub struct WorldgenPhaseSnapshot {
 }
 
 struct VanillaPhaseCache {
-    surface_height_cache: FxHashMap<u64, i32>,
     aquifer_sampler: Option<Box<crate::generation::noise::aquifer_sampler::WorldAquiferSampler>>,
 }
 
@@ -399,7 +397,6 @@ impl WorldgenPhaseSnapshot {
             self.save_section(chunk, index);
         }
         self.vanilla_cache = Some(VanillaPhaseCache {
-            surface_height_cache: chunk.surface_height_cache.clone(),
             aquifer_sampler: chunk.aquifer_sampler.clone(),
         });
     }
@@ -447,7 +444,6 @@ impl WorldgenPhaseSnapshot {
         chunk.fluid_ticks.truncate(self.fluid_tick_count);
         chunk.post_processing.truncate(self.post_processing_count);
         if let Some(cache) = self.vanilla_cache {
-            chunk.surface_height_cache = cache.surface_height_cache;
             chunk.aquifer_sampler = cache.aquifer_sampler;
         }
 
@@ -655,7 +651,6 @@ impl ProtoChunk {
             sky_light_height: 0,
             custom_data: NbtCompound::new(),
             preserved_tags: NbtCompound::new(),
-            surface_height_cache: FxHashMap::default(),
             aquifer_sampler: None,
             carved: false,
             level_random: Arc::new(RandomSource::from_seed(0)),
@@ -1636,10 +1631,9 @@ impl ProtoChunk {
             generation_shape.max_y() as i32,
             generation_shape.vertical_cell_block_count() as usize,
         );
-        let mut surface_height_estimate_sampler = SurfaceHeightEstimateSampler::generate_with_cache(
+        let mut surface_height_estimate_sampler = SurfaceHeightEstimateSampler::generate(
             &generator.base_router.surface_estimator,
             &surface_config,
-            std::mem::take(&mut self.surface_height_cache),
         );
         self.populate_noise(
             generator,
@@ -1647,7 +1641,6 @@ impl ProtoChunk {
             &generator.random_config.ore_random_deriver,
             &mut surface_height_estimate_sampler,
         );
-        self.surface_height_cache = surface_height_estimate_sampler.into_cache();
         self.aquifer_sampler = noise_sampler.into_aquifer();
 
         self.stage = StagedChunkEnum::Noise;
@@ -1705,7 +1698,6 @@ impl ProtoChunk {
         if !self.carved {
             self.run_terrain_pass(generator, None, None, TerrainPass::Carvers);
         }
-        self.surface_height_cache = FxHashMap::default();
         self.aquifer_sampler = None;
 
         self.prime_heightmaps();
@@ -1726,10 +1718,9 @@ impl ProtoChunk {
             generation_shape.max_y() as i32,
             generation_shape.vertical_cell_block_count() as usize,
         );
-        let mut surface_height_estimate_sampler = SurfaceHeightEstimateSampler::generate_with_cache(
+        let mut surface_height_estimate_sampler = SurfaceHeightEstimateSampler::generate(
             &generator.base_router.surface_estimator,
             &surface_config,
-            std::mem::take(&mut self.surface_height_cache),
         );
         self.build_terrain(
             generator,
@@ -1738,7 +1729,6 @@ impl ProtoChunk {
             &mut surface_height_estimate_sampler,
             pass,
         );
-        self.surface_height_cache = surface_height_estimate_sampler.into_cache();
     }
 
     pub fn populate_biomes(

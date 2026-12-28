@@ -448,29 +448,6 @@ pub fn lerp2<T: Float>(delta_x: T, delta_y: T, x0y0: T, x1y0: T, x0y1: T, x1y1: 
     )
 }
 
-#[inline]
-#[expect(clippy::too_many_arguments)]
-#[must_use]
-pub fn lerp3<T: Float>(
-    delta_x: T,
-    delta_y: T,
-    delta_z: T,
-    x0y0z0: T,
-    x1y0z0: T,
-    x0y1z0: T,
-    x1y1z0: T,
-    x0y0z1: T,
-    x1y0z1: T,
-    x0y1z1: T,
-    x1y1z1: T,
-) -> T {
-    lerp(
-        delta_z,
-        lerp2(delta_x, delta_y, x0y0z0, x1y0z0, x0y1z0, x1y1z0),
-        lerp2(delta_x, delta_y, x0y0z1, x1y0z1, x0y1z1, x1y1z1),
-    )
-}
-
 #[must_use]
 pub fn catmullrom(alpha: f32, p0: f32, p1: f32, p2: f32, p3: f32) -> f32 {
     0.5 * (2.0 * p1

@@ -19,10 +19,12 @@ use puffkin_util::identifier::Identifier;
 use puffkin_util::text::TextComponent;
 use puffkin_util::translation::Locale;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::read;
+use std::ops::Range;
 use std::path::PathBuf;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, LazyLock, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::error;
 use uuid::Uuid;
@@ -58,6 +60,14 @@ pub struct AdvancementProgress {
 }
 
 impl AdvancementProgress {
+    /// The progress of a player who has done nothing for `advancement` yet.
+    #[must_use]
+    pub fn new(advancement: &Advancement) -> Self {
+        let mut progress = Self::default();
+        progress.update(AdvancementRequirement::from_const(advancement.requirements));
+        progress
+    }
+
     /// Returns `true` if the advancement is done.
     #[must_use]
     pub fn is_done(&self) -> bool {
@@ -106,10 +116,10 @@ impl AdvancementProgress {
     }
 
     pub fn update(&mut self, requirements: AdvancementRequirement) {
-        let names = requirements.names();
-        self.criteria.retain(|key, _criterion| names.contains(key));
-        for name in names {
-            self.criteria.entry(name).or_default();
+        self.criteria
+            .retain(|key, _criterion| requirements.names().any(|name| name == &**key));
+        for name in requirements.names() {
+            self.criteria.entry(Arc::from(name)).or_default();
         }
         self.requirements = requirements;
     }
@@ -169,11 +179,17 @@ impl AdvancementProgressMap {
         &mut self,
         advancement: &'static Advancement,
     ) -> &mut AdvancementProgress {
-        self.map.entry(advancement).or_insert_with(|| {
-            let mut progress = AdvancementProgress::default();
-            progress.update(AdvancementRequirement::from_const(advancement.requirements));
-            progress
-        })
+        self.map
+            .entry(advancement)
+            .or_insert_with(|| AdvancementProgress::new(advancement))
+    }
+
+    /// Returns `true` if the advancement is done, without creating a state entry.
+    #[must_use]
+    pub fn is_done(&self, advancement: &'static Advancement) -> bool {
+        self.map
+            .get(advancement)
+            .is_some_and(AdvancementProgress::is_done)
     }
 
     #[inline]
@@ -200,36 +216,56 @@ impl AdvancementProgressMap {
     }
 }
 
-/// An active listener for an incomplete advancement criterion.
-#[derive(Clone)]
-pub struct ActiveCriterionListener {
+/// Completes a criterion of an advancement for the players it is active for.
+pub struct CriterionListener {
     pub advancement: &'static Advancement,
     pub criterion: &'static str,
-    pub conditions: Arc<predicate::CriterionConditions>,
+    pub trigger: &'static str,
+    pub conditions: predicate::CriterionConditions,
 }
 
-impl std::fmt::Debug for ActiveCriterionListener {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ActiveCriterionListener")
-            .field("advancement", &self.advancement.id)
-            .field("criterion", &self.criterion)
-            .field("conditions", &self.conditions)
-            .finish()
+/// The listeners of all advancements. Players only keep the indices of theirs.
+struct CriterionListeners {
+    all: Vec<CriterionListener>,
+    by_advancement: HashMap<&'static Advancement, Range<u16>>,
+}
+
+impl CriterionListeners {
+    fn of(
+        &self,
+        advancement: &'static Advancement,
+    ) -> impl Iterator<Item = (u16, &CriterionListener)> {
+        let indices = self.by_advancement.get(advancement).cloned();
+        indices
+            .into_iter()
+            .flatten()
+            .map(|index| (index, &self.all[usize::from(index)]))
     }
 }
 
-static VANILLA_CONDITIONS_CACHE: std::sync::LazyLock<
-    HashMap<(&'static Advancement, &'static str), Arc<predicate::CriterionConditions>>,
-> = std::sync::LazyLock::new(|| {
-    let mut map = HashMap::new();
-    for node in &ADVANCEMENT_TREE.nodes_vector {
-        for crit in node.value.criteria_definitions {
-            let parsed = Arc::new(predicate::CriterionConditions::from(crit.conditions));
-            map.insert((node.value, crit.name), parsed);
+static CRITERION_LISTENERS: LazyLock<CriterionListeners> =
+    LazyLock::new(|| {
+        let mut listeners = CriterionListeners {
+            all: Vec::new(),
+            by_advancement: HashMap::new(),
+        };
+        for node in &ADVANCEMENT_TREE.nodes_vector {
+            let first = listeners.all.len() as u16;
+            listeners
+                .all
+                .extend(node.value.criteria_definitions.iter().map(|criterion| {
+                    CriterionListener {
+                        advancement: node.value,
+                        criterion: criterion.name,
+                        trigger: criterion.trigger,
+                        conditions: criterion.conditions.into(),
+                    }
+                }));
+            let indices = first..listeners.all.len() as u16;
+            listeners.by_advancement.insert(node.value, indices);
         }
-    }
-    map
-});
+        listeners
+    });
 
 /// Manages a player's collection of advancements.
 ///
@@ -247,8 +283,8 @@ pub struct PlayerAdvancement {
     pub last_selected_tab: Option<&'static Advancement>,
     /// A weak reference to the player who owns these advancements.
     pub player: Weak<Player>,
-    /// Active criteria listeners keyed by trigger identifier (e.g. `minecraft:inventory_changed`).
-    pub active_listeners: HashMap<&'static str, Vec<ActiveCriterionListener>>,
+    /// Indices of the active listeners, keyed by trigger identifier (e.g. `minecraft:inventory_changed`).
+    active_listeners: HashMap<&'static str, Vec<u16>>,
 }
 
 /// The state changes produced by awarding an advancement criterion.
@@ -327,50 +363,30 @@ impl PlayerAdvancement {
         if !self.manager.enabled {
             return;
         }
-        if let Some(progress) = self.progress.map.get(advancement) {
-            if !progress.is_done() {
-                for criterion_def in advancement.criteria_definitions {
-                    if !progress.is_criterion_done(criterion_def.name) {
-                        let conditions = VANILLA_CONDITIONS_CACHE
-                            .get(&(advancement, criterion_def.name))
-                            .cloned()
-                            .unwrap_or_else(|| {
-                                Arc::new(predicate::CriterionConditions::from(
-                                    criterion_def.conditions,
-                                ))
-                            });
-                        self.active_listeners
-                            .entry(criterion_def.trigger)
-                            .or_default()
-                            .push(ActiveCriterionListener {
-                                advancement,
-                                criterion: criterion_def.name,
-                                conditions,
-                            });
-                    }
-                }
-            }
-        } else {
-            // Not in progress map means 0 criteria completed: register all criteria
-            for criterion_def in advancement.criteria_definitions {
-                let conditions = VANILLA_CONDITIONS_CACHE
-                    .get(&(advancement, criterion_def.name))
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        Arc::new(predicate::CriterionConditions::from(
-                            criterion_def.conditions,
-                        ))
-                    });
+        let progress = self.progress.map.get(advancement);
+        if progress.is_some_and(AdvancementProgress::is_done) {
+            return;
+        }
+        for (index, listener) in CRITERION_LISTENERS.of(advancement) {
+            if !progress.is_some_and(|progress| progress.is_criterion_done(listener.criterion)) {
                 self.active_listeners
-                    .entry(criterion_def.trigger)
+                    .entry(listener.trigger)
                     .or_default()
-                    .push(ActiveCriterionListener {
-                        advancement,
-                        criterion: criterion_def.name,
-                        conditions,
-                    });
+                    .push(index);
             }
         }
+    }
+
+    /// The listeners for a trigger whose criteria are not done yet.
+    pub fn active_listeners(
+        &self,
+        trigger: &str,
+    ) -> impl Iterator<Item = &'static CriterionListener> {
+        self.active_listeners
+            .get(trigger)
+            .into_iter()
+            .flatten()
+            .map(|&index| &CRITERION_LISTENERS.all[usize::from(index)])
     }
 
     /// Unregisters listeners for completed criteria or for a completed advancement.
@@ -379,13 +395,11 @@ impl PlayerAdvancement {
             return;
         };
         let adv_done = progress.is_done();
-        for criterion_def in advancement.criteria_definitions {
-            if (adv_done || progress.is_criterion_done(criterion_def.name))
-                && let Some(listeners) = self.active_listeners.get_mut(criterion_def.trigger)
+        for (index, listener) in CRITERION_LISTENERS.of(advancement) {
+            if (adv_done || progress.is_criterion_done(listener.criterion))
+                && let Some(active) = self.active_listeners.get_mut(listener.trigger)
             {
-                listeners.retain(|l| {
-                    !(l.advancement == advancement && l.criterion == criterion_def.name)
-                });
+                active.retain(|&other| other != index);
             }
         }
     }
@@ -396,13 +410,11 @@ impl PlayerAdvancement {
         advancement: &'static Advancement,
         criterion: &str,
     ) {
-        if let Some(criterion_def) = advancement.get_criterion(criterion) {
-            if let Some(listeners) = self.active_listeners.get_mut(criterion_def.trigger) {
-                listeners.retain(|l| !(l.advancement == advancement && l.criterion == criterion));
-            }
-        } else {
-            for listeners in self.active_listeners.values_mut() {
-                listeners.retain(|l| !(l.advancement == advancement && l.criterion == criterion));
+        for (index, listener) in CRITERION_LISTENERS.of(advancement) {
+            if listener.criterion == criterion
+                && let Some(active) = self.active_listeners.get_mut(listener.trigger)
+            {
+                active.retain(|&other| other != index);
             }
         }
     }
@@ -491,8 +503,7 @@ impl PlayerAdvancement {
         self.unloaded_progress.clear();
         for (id, mut record) in loaded_data {
             if let Some(advancement) = Advancement::from_minecraft_name(&id.to_string()) {
-                let mut progress = AdvancementProgress::default();
-                progress.update(AdvancementRequirement::from_const(advancement.requirements));
+                let mut progress = AdvancementProgress::new(advancement);
                 record.criteria.retain(|name, date| {
                     if let Some(criterion) = progress.criteria.get_mut(name) {
                         criterion.0 = Some(date.0);
@@ -531,20 +542,14 @@ impl PlayerAdvancement {
         visibility_evaluator::evaluate_visibility(
             root,
             self,
-            &mut |player_advancement, node| {
-                player_advancement
-                    .progress
-                    .get_mut_or_start_progress(node.value)
-                    .is_done()
-            },
+            &mut |player_advancement, node| player_advancement.progress.is_done(node.value),
             &mut move |player_advancement, node, should_be_visible| {
                 let advancement = node.value;
                 if should_be_visible {
                     if player_advancement.visible.insert(advancement) {
                         added.push(advancement);
-                        if player_advancement.progress.map.contains_key(advancement) {
-                            player_advancement.progress_changed.insert(advancement);
-                        }
+                        // Vanilla starts the progress of all evaluated advancements.
+                        player_advancement.progress_changed.insert(advancement);
                     }
                 } else if player_advancement.visible.remove(advancement) {
                     removed.push(advancement.id.clone());
@@ -562,26 +567,23 @@ impl PlayerAdvancement {
             || !self.roots_to_update.is_empty()
             || !self.progress_changed.is_empty()
         {
-            let mut progress: HashMap<Identifier, &AdvancementProgress> = HashMap::new();
+            let mut progress: Vec<AdvancementProgressData> = Vec::new();
             let mut added: Vec<&Advancement> = Vec::new();
             let mut removed: Vec<Identifier> = Vec::new();
             for root in self.roots_to_update.clone() {
                 self.update_tree_visibility(root, &mut added, &mut removed);
             }
             self.roots_to_update.clear();
-            for advancement in &self.progress_changed {
+            for &advancement in &self.progress_changed {
                 if self.visible.contains(advancement) {
-                    progress.insert(advancement.id.clone(), &self.progress.map[advancement]);
-                }
-            }
-            self.progress_changed.clear();
-            if !progress.is_empty() || !added.is_empty() || !removed.is_empty() {
-                let parsed_progress: Vec<AdvancementProgressData> = progress
-                    .into_iter()
-                    .map(|(key, val)| AdvancementProgressData {
-                        id: key,
-                        progress: val
-                            .criteria
+                    let known = self.progress.map.get(advancement);
+                    let criteria = known.map_or_else(
+                        || Cow::Owned(AdvancementProgress::new(advancement).criteria),
+                        |progress| Cow::Borrowed(&progress.criteria),
+                    );
+                    progress.push(AdvancementProgressData {
+                        id: advancement.id.clone(),
+                        progress: criteria
                             .iter()
                             .map(|(key, val)| Criteria {
                                 criterion_id: key.clone(),
@@ -591,12 +593,15 @@ impl PlayerAdvancement {
                                 }),
                             })
                             .collect(),
-                    })
-                    .collect();
+                    });
+                }
+            }
+            self.progress_changed.clear();
+            if !progress.is_empty() || !added.is_empty() || !removed.is_empty() {
                 player.try_send_client_packet(&CUpdateAdvancements::new(
                     self.is_first_packet,
                     added,
-                    parsed_progress,
+                    progress,
                     removed,
                     show_advancement,
                 ));
@@ -752,12 +757,8 @@ mod tests {
         let mut criteria = HashMap::new();
         criteria.insert(Arc::from("testCriteria"), CriterionProgress::default());
         criteria.insert(Arc::from("testCriteria2"), CriterionProgress::default());
-        let requirements = AdvancementRequirement {
-            requirements: vec![
-                vec![Arc::from("testCriteria")],
-                vec![Arc::from("testCriteria2")],
-            ],
-        };
+        let requirements =
+            AdvancementRequirement::from_const(&[&["testCriteria"], &["testCriteria2"]]);
         let mut progress = AdvancementProgress {
             criteria,
             requirements,
@@ -1031,8 +1032,7 @@ mod tests {
         let mut pa = PlayerAdvancement::new(manager, id);
         // Create a JSON file with advancement data
         let adv = Advancement::STORY_ROOT;
-        let mut progress = AdvancementProgress::default();
-        progress.update(AdvancementRequirement::from_const(adv.requirements));
+        let mut progress = AdvancementProgress::new(adv);
         progress.grant_progress("crafting_table");
         let data = serde_json::json!({ adv.id.to_string():progress });
         std::fs::write(&pa.path, data.to_string()).unwrap();
@@ -1090,9 +1090,7 @@ mod tests {
         // Create a JSON file with invalid advancement ID
         let mut criteria = HashMap::new();
         criteria.insert(Arc::from("testCriteria"), CriterionProgress::default());
-        let requirements = AdvancementRequirement {
-            requirements: vec![vec![Arc::from("testCriteria")]],
-        };
+        let requirements = AdvancementRequirement::from_const(&[&["testCriteria"]]);
         let progress = AdvancementProgress {
             criteria,
             requirements,
@@ -1173,32 +1171,19 @@ mod tests {
         let id = Uuid::new_v4();
         let mut pa = PlayerAdvancement::new(manager, id);
 
-        assert!(!pa.active_listeners.is_empty());
-        assert!(
-            pa.active_listeners
-                .contains_key("minecraft:inventory_changed")
-        );
+        let listens_to_crafting_table = |pa: &PlayerAdvancement| {
+            pa.active_listeners("minecraft:inventory_changed").any(|l| {
+                l.advancement == Advancement::STORY_ROOT && l.criterion == "crafting_table"
+            })
+        };
+        assert!(listens_to_crafting_table(&pa));
 
         // Awarding unregisters listener
         let _ = pa.award(Advancement::STORY_ROOT, "crafting_table");
-        let listeners = pa
-            .active_listeners
-            .get("minecraft:inventory_changed")
-            .unwrap();
-        let still_has_crafting_table = listeners
-            .iter()
-            .any(|l| l.advancement == Advancement::STORY_ROOT && l.criterion == "crafting_table");
-        assert!(!still_has_crafting_table);
+        assert!(!listens_to_crafting_table(&pa));
 
         // Revoking re-registers listener
         pa.revoke(Advancement::STORY_ROOT, "crafting_table");
-        let listeners = pa
-            .active_listeners
-            .get("minecraft:inventory_changed")
-            .unwrap();
-        let has_crafting_table_again = listeners
-            .iter()
-            .any(|l| l.advancement == Advancement::STORY_ROOT && l.criterion == "crafting_table");
-        assert!(has_crafting_table_again);
+        assert!(listens_to_crafting_table(&pa));
     }
 }

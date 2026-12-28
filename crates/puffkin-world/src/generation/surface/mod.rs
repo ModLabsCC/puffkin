@@ -61,26 +61,64 @@ pub struct MaterialRuleContext<'a> {
     pub terrain_builder: &'a SurfaceTerrainBuilder,
     pub sea_level: i32,
     surface_gradient: (i32, i32),
-    /// Noise samplers built by [`test_noise_threshold`], keyed by noise parameter id.
+    /// The last samples of [`test_noise_threshold`], keyed by noise parameter id.
     ///
     /// For generated constants, `DoublePerlinNoiseParameters::id` uniquely identifies
     /// the complete parameter set; generated surface rules only reference those constants.
-    ///
-    /// Building one is expensive and only depends on `random_deriver`, so they are
-    /// reused for the lifetime of the context. Surface rules reference very few
-    /// distinct noises, so a linear scan beats hashing here.
-    noise_threshold_samplers: Vec<ThresholdNoise>,
+    /// They reference very few distinct noises, so a linear scan beats hashing here.
+    noise_thresholds: Vec<ThresholdNoise<'a>>,
     pub(crate) uniform_biomes: Option<&'a UniformBiomes>,
     /// See [`Self::limit_run`].
     run_bottom: i32,
     pub vein_context: Option<&'a mut VeinContext<'a>>,
 }
 
-struct ThresholdNoise {
+/// How many blocks a [`ThresholdNoise`] samples together, which is much faster. Rules go down a
+/// column.
+const THRESHOLD_RUN: usize = 16;
+
+struct ThresholdNoise<'a> {
     id: usize,
-    sampler: DoublePerlinNoiseSampler,
-    /// The last column that was sampled without a height, and its value.
-    column: Option<(i64, f32)>,
+    sampler: &'a DoublePerlinNoiseSampler,
+    /// The column of the last samples, the lowest y of them and how many there are.
+    column: i64,
+    min_y: i32,
+    count: usize,
+    values: [f32; THRESHOLD_RUN],
+}
+
+impl<'a> ThresholdNoise<'a> {
+    const fn new(id: usize, sampler: &'a DoublePerlinNoiseSampler) -> Self {
+        Self {
+            id,
+            sampler,
+            column: i64::MIN,
+            min_y: 0,
+            count: 0,
+            values: [0.0; THRESHOLD_RUN],
+        }
+    }
+
+    /// `column` identifies the column of `x` and `z`.
+    fn sample(&mut self, column: i64, x: i32, y: i32, z: i32) -> f32 {
+        let is_same_column = self.column == column;
+        if is_same_column
+            && let Some(&value) = usize::try_from(y - self.min_y)
+                .ok()
+                .and_then(|index| self.values[..self.count].get(index))
+        {
+            return value;
+        }
+        // Many columns only need one block.
+        self.count = if is_same_column { THRESHOLD_RUN } else { 1 };
+        self.column = column;
+        self.min_y = y - (self.count as i32 - 1);
+        let values = &mut self.values[..self.count];
+        values.fill(0.0);
+        let volume = DensityVolume::with_block_step(1, self.count, 1, x, self.min_y, z);
+        self.sampler.add_to_volume(values, &volume, 1.0, 1.0, 1.0);
+        values[self.count - 1]
+    }
 }
 
 /// The highest block that can be part of a vein, from `from_y` down.
@@ -240,7 +278,7 @@ impl<'a> MaterialRuleContext<'a> {
             stone_depth_above: 0,
             sea_level,
             surface_gradient: (0, 0),
-            noise_threshold_samplers: Vec::new(),
+            noise_thresholds: Vec::new(),
             uniform_biomes: None,
             run_bottom: i32::MIN,
             vein_context: None,
@@ -590,38 +628,36 @@ pub fn test_noise_threshold(
     context: &mut MaterialRuleContext,
 ) -> bool {
     let cached = context
-        .noise_threshold_samplers
+        .noise_thresholds
         .iter()
         .position(|noise| noise.id == condition.noise.id);
     let index = cached.unwrap_or_else(|| {
-        let sampler = DoublePerlinNoiseBuilder::get_noise_sampler(
-            context.random_deriver,
-            context.legacy_random_source,
-            context.world_seed,
-            &condition.noise,
-        );
-        context.noise_threshold_samplers.push(ThresholdNoise {
-            id: condition.noise.id,
-            sampler,
-            column: None,
-        });
-        context.noise_threshold_samplers.len() - 1
+        let sampler = context
+            .terrain_builder
+            .threshold_noise(&condition.noise, || {
+                DoublePerlinNoiseBuilder::get_noise_sampler(
+                    context.random_deriver,
+                    context.legacy_random_source,
+                    context.world_seed,
+                    &condition.noise,
+                )
+            });
+        context
+            .noise_thresholds
+            .push(ThresholdNoise::new(condition.noise.id, sampler));
+        context.noise_thresholds.len() - 1
     });
-    let (x, z) = (context.block_pos_x as f64, context.block_pos_z as f64);
-    let column = context.unique_horizontal_pos_value;
-    let noise = &mut context.noise_threshold_samplers[index];
-    let value = f64::from(if condition.is_3d {
-        noise.sampler.sample(x, context.block_pos_y as f64, z)
+    let y = if condition.is_3d {
+        context.block_pos_y
     } else {
-        match noise.column {
-            Some((known_column, value)) if known_column == column => value,
-            _ => {
-                let value = noise.sampler.sample(x, 0.0, z);
-                noise.column = Some((column, value));
-                value
-            }
-        }
-    });
+        0
+    };
+    let value = f64::from(context.noise_thresholds[index].sample(
+        context.unique_horizontal_pos_value,
+        context.block_pos_x,
+        y,
+        context.block_pos_z,
+    ));
     value >= condition.min_threshold && value <= condition.max_threshold
 }
 

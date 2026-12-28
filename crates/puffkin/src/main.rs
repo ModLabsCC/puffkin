@@ -57,11 +57,17 @@ fn warn_unknown_startup_arg(arg: &str) {
     eprintln!("Warning: ignoring unknown startup argument {arg:?}");
 }
 
+fn main() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    idle_trim::limit_heaps();
+    run();
+}
+
 // WARNING: All rayon calls from the tokio runtime must be non-blocking! This includes things
 // like `par_iter`. These should be spawned in the the rayon pool and then passed to the tokio
 // runtime with a channel! See `Level::fetch_chunks` as an example!
 #[tokio::main]
-async fn main() {
+async fn run() {
     #[cfg(target_os = "linux")]
     if !puffkin_core::hot_restart::init() {
         return;
