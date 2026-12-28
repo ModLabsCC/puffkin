@@ -1,7 +1,8 @@
 use puffkin_data::noise_router::{
     BinaryData, BinaryOperation, ClampData, LinearData, RoundingData, RoundingOperation, UnaryData,
+    UnaryOperation,
 };
-use puffkin_util::math::vector3::Vector3;
+use puffkin_util::{math::vector3::Vector3, with_avx2};
 
 use crate::generation::noise::router::{
     chunk_noise_router::{ChunkNoiseFunctionComponent, StaticChunkNoiseFunctionComponentImpl},
@@ -360,9 +361,40 @@ impl StaticChunkNoiseFunctionComponentImpl for Unary {
             buffer,
             volume,
         );
-        for value in buffer.iter_mut() {
-            *value = self.data.apply_density(*value);
+        apply_to_all(self.data.operation, buffer);
+    }
+}
+
+with_avx2! {
+    fn apply_to_all(operation: UnaryOperation, values: &mut [f32]) {
+        // The compiler only vectorizes a loop that knows the operation.
+        macro_rules! apply {
+            ($($operation:ident),*) => {
+                match operation {
+                    $(UnaryOperation::$operation => {
+                        const DATA: UnaryData = UnaryData {
+                            operation: UnaryOperation::$operation,
+                        };
+                        for value in values {
+                            *value = DATA.apply_density(*value);
+                        }
+                    })*
+                }
+            };
         }
+        apply!(
+            Abs,
+            Square,
+            Cube,
+            HalfNegative,
+            QuarterNegative,
+            Squeeze,
+            Invert,
+            Negate,
+            Sqrt,
+            Log,
+            Sign
+        );
     }
 }
 
