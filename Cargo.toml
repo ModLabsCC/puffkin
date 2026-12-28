@@ -188,6 +188,10 @@ strip = false
 [profile.dev]
 debug = false
 
+# Tests and debug servers spend most of their time in its noise when they generate chunks.
+[profile.dev.package.puffkin-util]
+opt-level = 2
+
 [workspace.dependencies]
 tokio = { version = "1.54", default-features = false }
 syn = { version = "3.0", default-features = false, features = [
