@@ -268,7 +268,7 @@ impl DyeImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let color = if let Some(s) = data.extract_string() {
             crate::dye_color::DyeColor::by_name(s)?
-        } else if let Some(id) = data.extract_int() {
+        } else if let Some(id) = data.as_numeric_int() {
             crate::dye_color::DyeColor::by_id(id as u8)?
         } else {
             return None;
@@ -474,7 +474,7 @@ pub struct MapIdImpl {
 }
 impl MapIdImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_int().map(|id| Self { id })
+        data.as_numeric_int().map(|id| Self { id })
     }
 }
 impl DataComponentImpl for MapIdImpl {
@@ -530,7 +530,7 @@ impl MapPostProcessingImpl {
 
     #[must_use]
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        if let Some(val) = data.extract_int() {
+        if let Some(val) = data.as_numeric_int() {
             let processing = match val {
                 0 => Some(MapPostProcessing::Lock),
                 1 => Some(MapPostProcessing::Scale),
@@ -1016,11 +1016,7 @@ impl FireworksImpl {
     }
     pub fn read_data(tag: &NbtTag) -> Option<Self> {
         let compound = tag.extract_compound()?;
-        let flight_duration = compound
-            .get_byte("flight_duration")
-            .map(i32::from)
-            .or_else(|| compound.get_int("flight_duration"))
-            .unwrap_or(1);
+        let flight_duration = compound.get_numeric_int("flight_duration").unwrap_or(1);
         let mut explosions = Vec::new();
         if let Some(list) = compound.get_list("explosions") {
             for item in list {

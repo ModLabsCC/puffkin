@@ -44,7 +44,7 @@ pub struct MaxStackSizeImpl {
 }
 impl MaxStackSizeImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_int().map(|size| Self { size: size as u8 })
+        data.as_numeric_int().map(|size| Self { size: size as u8 })
     }
 }
 impl DataComponentImpl for MaxStackSizeImpl {
@@ -63,7 +63,7 @@ pub struct MaxDamageImpl {
 }
 impl MaxDamageImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_int().map(|max_damage| Self { max_damage })
+        data.as_numeric_int().map(|max_damage| Self { max_damage })
     }
 }
 impl DataComponentImpl for MaxDamageImpl {
@@ -79,7 +79,7 @@ pub struct DamageImpl {
 }
 impl DamageImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_int().map(|damage| Self { damage })
+        data.as_numeric_int().map(|damage| Self { damage })
     }
 }
 impl DataComponentImpl for DamageImpl {
@@ -653,7 +653,7 @@ impl CushionColorImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let color = if let Some(s) = data.extract_string() {
             crate::dye_color::DyeColor::by_name(s)?
-        } else if let Some(id) = data.extract_int() {
+        } else if let Some(id) = data.as_numeric_int() {
             crate::dye_color::DyeColor::by_id(id as u8)?
         } else {
             return None;
@@ -927,7 +927,7 @@ impl BreakSoundImpl {
             }
         } else if let Some(c) = data.extract_compound() {
             let sound_name = c.get_string("sound_id")?.to_string();
-            let range = c.get_float("range");
+            let range = c.get_numeric_float("range");
             IdOr::Value(SoundEvent { sound_name, range })
         } else {
             return None;

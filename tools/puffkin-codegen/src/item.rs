@@ -527,7 +527,7 @@ impl ToTokens for ItemComponents {
 
         if let Some(food) = &self.food {
             let nutrition = LitInt::new(&food.nutrition.to_string(), Span::call_site());
-            let saturation = LitFloat::new(&format!("{:.1}", food.saturation), Span::call_site());
+            let saturation = LitFloat::new(&format!("{:?}", food.saturation), Span::call_site());
             let can_always_eat = {
                 let can = LitBool::new(food.can_always_eat, Span::call_site());
                 quote! { #can }
@@ -1835,7 +1835,6 @@ fn entity_idset_tokens(entities: &StringOrList) -> TokenStream {
     match entities {
         StringOrList::String(str) => {
             if let Some(tag) = str.strip_prefix('#') {
-                let tag = tag.strip_prefix("minecraft:").unwrap_or(tag);
                 quote! { IDSet::Tag(Cow::Borrowed(#tag)) }
             } else {
                 let ids = entity(str);
