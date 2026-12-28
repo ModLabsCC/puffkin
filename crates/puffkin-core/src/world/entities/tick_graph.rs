@@ -172,25 +172,21 @@ impl<'a> Surroundings<'a> {
         budget: &mut PlanningBudget,
     ) -> Option<()> {
         for reach in self.nodes {
-            for search in &reach.searches {
-                if self
-                    .findable
-                    .iter()
-                    .any(|known| known.types == search.types)
-                {
+            for (_, types) in &reach.searches {
+                if self.findable.iter().any(|known| known.types == *types) {
                     continue;
                 }
                 let mut findable = Findable {
-                    types: search.types,
+                    types: *types,
                     bodies: Grid::default(),
                     slots: Vec::new(),
                 };
                 // Every mob can drop something.
-                let finds_drops = search.types.matches(&EntityType::ITEM)
-                    || search.types.matches(&EntityType::EXPERIENCE_ORB);
+                let finds_drops =
+                    types.matches(&EntityType::ITEM) || types.matches(&EntityType::EXPERIENCE_ORB);
                 budget.spend(self.entities.len())?;
                 for (slot, (body, entity_type)) in bodies().enumerate() {
-                    if finds_drops || entity_type.is_none_or(|found| search.types.matches(found)) {
+                    if finds_drops || entity_type.is_none_or(|found| types.matches(found)) {
                         findable.bodies.insert(findable.slots.len(), body, budget)?;
                         findable.slots.push(slot as u32);
                     }
@@ -350,14 +346,12 @@ impl<'a> Surroundings<'a> {
             found.push(changed(*area as usize));
         }
 
-        for search in &reach.searches {
-            let findable = self
-                .findable
-                .iter()
-                .find(|known| known.types == search.types)?;
+        for (distance, types) in &reach.searches {
+            let findable = self.findable.iter().find(|known| known.types == *types)?;
+            let area = reach.body.expand_all(*distance);
             findable
                 .bodies
-                .for_each_overlapping(query, &search.area, budget, |index| {
+                .for_each_overlapping(query, &area, budget, |index| {
                     found.push(read(findable.slots[index]));
                 })?;
         }
@@ -814,7 +808,6 @@ pub(super) mod tests {
     use puffkin_util::math::vector3::Vector3;
     use rand::{RngExt, SeedableRng, rngs::StdRng};
 
-    use super::super::entity_islands::EntitySearch;
     use super::*;
 
     type Reaches = [(i32, TickReach)];
@@ -919,21 +912,18 @@ pub(super) mod tests {
                 } else {
                     bounds(random)
                 };
-                let search = EntitySearch {
-                    area: body.expand_all(8.0),
-                    types: [
-                        TargetMatch::Type(types[id as usize % 3]),
-                        TargetMatch::AnyOf(&[&EntityType::PIG, &EntityType::ZOMBIE]),
-                        TargetMatch::Type(&EntityType::ITEM),
-                    ][random.random_range(0..3)],
-                };
+                let searched = [
+                    TargetMatch::Type(types[id as usize % 3]),
+                    TargetMatch::AnyOf(&[&EntityType::PIG, &EntityType::ZOMBIE]),
+                    TargetMatch::Type(&EntityType::ITEM),
+                ][random.random_range(0..3)];
                 let reach = TickReach {
                     entity_type: (id % 3 != 0).then(|| types[random.random_range(0..3)]),
                     body,
                     entities: body.expand_all(0.5),
                     only_pushes: id % 3 == 1,
                     searches: if id % 5 == 0 {
-                        vec![search]
+                        vec![(8.0, searched)]
                     } else {
                         Vec::new()
                     },
@@ -1004,14 +994,15 @@ pub(super) mod tests {
                     .map(|(id, _)| *id),
             );
         }
-        for search in &reach.searches {
+        for (distance, types) in &reach.searches {
+            let area = reach.body.expand_all(*distance);
             reads.extend(
                 entities
                     .iter()
                     .filter(|(_, body, entity_type)| {
-                        overlaps(&search.area, body)
-                            && (search.types.matches(&EntityType::ITEM)
-                                || entity_type.is_none_or(|found| search.types.matches(found)))
+                        overlaps(&area, body)
+                            && (types.matches(&EntityType::ITEM)
+                                || entity_type.is_none_or(|found| types.matches(found)))
                     })
                     .map(|(id, ..)| *id),
             );

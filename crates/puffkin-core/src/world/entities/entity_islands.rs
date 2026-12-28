@@ -227,13 +227,6 @@ pub struct PassiveBlockWrites {
     pub notification_radius: f64,
 }
 
-/// Entities a tick looks for and reads, all but their velocity, but does not change.
-#[derive(Clone, Debug)]
-pub struct EntitySearch {
-    pub area: BoundingBox,
-    pub types: TargetMatch,
-}
-
 /// What one entity can read or change next tick.
 #[derive(Clone, Debug)]
 pub struct TickReach {
@@ -245,7 +238,9 @@ pub struct TickReach {
     pub entities: BoundingBox,
     /// Whether it only pushes those away.
     pub only_pushes: bool,
-    pub searches: Vec<EntitySearch>,
+    /// Entities it looks for and reads, all but their velocity, but does not change. Each with the
+    /// distance from its body.
+    pub searches: Vec<(f64, TargetMatch)>,
     /// Can change players whose body overlaps this.
     pub players: BoundingBox,
     /// Can read players whose body overlaps this.
@@ -299,7 +294,7 @@ impl TickReach {
             (own, added) => own.or(*added),
         };
         self.only_pushes &= other.only_pushes;
-        self.searches.extend(other.searches.iter().cloned());
+        self.searches.extend(other.searches.iter().copied());
         self.global |= other.global;
         self.links.extend(&other.links);
         self.watched.extend(&other.watched);
@@ -868,35 +863,41 @@ fn expect_revenge(
         EntityReach::Audited(audited) => audited.when_hurt.is_some(),
         EntityReach::Unaudited(unaudited) => unaudited.prey.is_some(),
     };
-    let mut unhurt: Vec<usize> = Vec::new();
+    let margin = config.knockback_reach.max(PUSH_SLACK);
+    let where_hurt = |report: &EntityReach| match report {
+        EntityReach::Audited(audited) => grown_body(audited, margin),
+        EntityReach::Unaudited(unaudited) => unaudited.strikes,
+    };
+    let mut unhurt: Vec<(usize, BoundingBox)> = Vec::new();
     let mut threats: Vec<usize> = Vec::new();
     for (slot, report) in reports.iter().enumerate() {
         if strikes_back(report) {
-            unhurt.push(slot);
+            unhurt.push((slot, where_hurt(report)));
         }
         if matches!(report, EntityReach::Unaudited(_)) {
             threats.push(slot);
         }
     }
-    let margin = config.knockback_reach.max(PUSH_SLACK);
     while let Some(slot) = threats.pop() {
         budget.spend(unhurt.len() / BOXES_PER_WORK + 1)?;
         let EntityReach::Unaudited(threat) = &reports[slot] else {
             continue;
         };
         let hurt: Vec<_> = unhurt
-            .extract_if(.., |other| match &reports[*other] {
-                EntityReach::Audited(audited) => {
-                    let body = grown_body(audited, margin);
-                    threat.threatens(audited.id, audited.entity_type, &body)
-                }
-                EntityReach::Unaudited(unaudited) => {
-                    *other != slot
-                        && threat.threatens(unaudited.id, unaudited.entity_type, &unaudited.strikes)
-                }
+            .extract_if(.., |(other, body)| {
+                overlaps(&threat.reach.entities, body)
+                    && *other != slot
+                    && match &reports[*other] {
+                        EntityReach::Audited(audited) => {
+                            threat.threatens(audited.id, audited.entity_type, body)
+                        }
+                        EntityReach::Unaudited(unaudited) => {
+                            threat.threatens(unaudited.id, unaudited.entity_type, body)
+                        }
+                    }
             })
             .collect();
-        for victim in hurt {
+        for (victim, _) in hurt {
             if let EntityReach::Audited(audited) = &mut reports[victim]
                 && let Some(when_hurt) = audited.when_hurt.take()
             {
@@ -920,6 +921,9 @@ fn expect_revenge(
                     *report = EntityReach::Unaudited(when_hurt);
                     threats.push(other);
                 }
+            }
+            for (slot, body) in &mut unhurt {
+                *body = where_hurt(&reports[*slot]);
             }
         }
     }
@@ -1088,14 +1092,7 @@ fn finish(audited: AuditedReach, extra: f64) -> TickReach {
         body,
         entities: around(audited.entities),
         only_pushes: audited.only_pushes,
-        searches: audited
-            .searches
-            .iter()
-            .map(|(distance, types)| EntitySearch {
-                area: around(*distance),
-                types: *types,
-            })
-            .collect(),
+        searches: audited.searches,
         // Player pickup range in `World::tick`.
         players: body.expand(1.0, 0.5, 1.0),
         visible_players: around(audited.players),
@@ -1143,11 +1140,14 @@ fn cell_count(range: &RangeInclusive<i32>) -> Option<usize> {
     usize::try_from(i64::from(*range.end()) - i64::from(*range.start()) + 1).ok()
 }
 
+/// The boxes in a column, as a linked list in [`Grid::members`].
+#[derive(Clone, Copy)]
 struct Cell {
-    members: Vec<usize>,
-    lowest_top: f64,
-    highest_bottom: f64,
+    last: u32,
+    count: u32,
 }
+
+const NO_MEMBER: u32 = u32::MAX;
 
 /// Boxes bucketed by column. Slots are inserted in order from zero.
 #[derive(Default)]
@@ -1155,6 +1155,8 @@ pub(super) struct Grid {
     refined: bool,
     small_cells: FxHashMap<(i32, i32), Cell>,
     cells: FxHashMap<(i32, i32), Cell>,
+    /// A slot, and the member of the same cell before it.
+    members: Vec<(u32, u32)>,
     boxes: Vec<BoundingBox>,
 }
 
@@ -1183,6 +1185,7 @@ impl Grid {
             // Sparse grids retain the cheaper coarse-only query path.
             self.refined = true;
             self.cells.clear();
+            self.members.clear();
             for slot in 0..self.boxes.len() {
                 self.insert_cells(slot, self.boxes[slot], budget)?;
             }
@@ -1207,14 +1210,13 @@ impl Grid {
         let [xs, zs] = budget.cells(&area, size)?;
         for x in xs {
             for z in zs.clone() {
-                let cell = cells.entry((x, z)).or_insert_with(|| Cell {
-                    members: Vec::new(),
-                    lowest_top: f64::INFINITY,
-                    highest_bottom: f64::NEG_INFINITY,
+                let cell = cells.entry((x, z)).or_insert(Cell {
+                    last: NO_MEMBER,
+                    count: 0,
                 });
-                cell.members.push(slot);
-                cell.lowest_top = cell.lowest_top.min(area.max.y);
-                cell.highest_bottom = cell.highest_bottom.max(area.min.y);
+                self.members.push((slot as u32, cell.last));
+                cell.last = self.members.len() as u32 - 1;
+                cell.count += 1;
             }
         }
         Some(())
@@ -1250,11 +1252,15 @@ impl Grid {
             for x in xs {
                 for z in zs.clone() {
                     if let Some(cell) = cells.get(&(x, z)) {
-                        budget.spend(cell.members.len())?;
-                        for &member in &cell.members {
+                        budget.spend(cell.count as usize)?;
+                        let mut next = cell.last;
+                        while next != NO_MEMBER {
+                            let (member, before) = self.members[next as usize];
+                            let member = member as usize;
                             if query.visit(member) && overlaps(area, &self.boxes[member]) {
                                 visit(member);
                             }
+                            next = before;
                         }
                     }
                 }

@@ -2864,6 +2864,8 @@ impl World {
         let tag = Tag::current();
         entities
             .par_iter()
+            // Every part makes its own list first.
+            .with_min_len(256)
             .filter(|entity| {
                 let _scope = tag.enter();
                 let base = entity.get_entity();
@@ -6643,6 +6645,21 @@ impl World {
                 .into_iter()
                 .map(|player| player as Arc<dyn EntityBase>),
         );
+        found
+    }
+
+    /// [`Self::get_all_at_box`] without `entity`, which mostly is the only one there.
+    pub fn get_others_at_box(
+        &self,
+        entity: &Entity,
+        aabb: &BoundingBox,
+    ) -> Vec<Arc<dyn EntityBase>> {
+        let id = entity.entity_id;
+        let mut found = self.entity_index.query_others(&self.entities, aabb, id);
+        tick_graph::check_all_reached(&found);
+        let players = self.get_players_at_box(aabb).into_iter();
+        let others = players.filter(|player| player.entity_id() != id);
+        found.extend(others.map(|player| player as Arc<dyn EntityBase>));
         found
     }
 

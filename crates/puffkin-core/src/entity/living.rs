@@ -2465,14 +2465,10 @@ impl LivingEntity {
         let mut own_team: Option<Option<crate::world::scoreboard::Team>> = None;
 
         let pushable: Vec<Arc<dyn EntityBase>> = world
-            .get_all_at_box(&entity_bb)
+            .get_others_at_box(&self.entity, &entity_bb)
             .into_iter()
             .filter(|entity| {
-                let entity_ref = entity.get_entity();
-                if entity_ref.entity_id == self.entity.entity_id
-                    || entity.is_spectator()
-                    || !entity.is_pushable()
-                {
+                if entity.is_spectator() || !entity.is_pushable() {
                     return false;
                 }
                 let own = own_team.get_or_insert_with(|| dyn_self.get_team());

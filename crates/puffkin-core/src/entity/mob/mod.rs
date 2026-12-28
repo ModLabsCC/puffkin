@@ -1851,7 +1851,8 @@ impl MobEntity {
             + spawns
             + super::COLLISION_QUERY_MARGIN;
         let vertical = velocity.y.abs()
-            + f64::from(living.get_jump_velocity(1.0))
+            // No block makes it jump higher, and mobs with effects are not audited.
+            + living.get_attribute_value(&Attributes::JUMP_STRENGTH)
             + goals.leap
             + living.get_attribute_value(&Attributes::GRAVITY)
             + SURFACE_UPWARD_ACCELERATION
