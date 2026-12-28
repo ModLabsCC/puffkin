@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use puffkin_data::{
     Block, BlockState, BlockStateId,
     chunk::{Biome, DoublePerlinNoiseParameters},
@@ -32,11 +34,25 @@ pub struct SurfaceTerrainBuilder {
     iceberg_pillar_noise: DoublePerlinNoiseSampler,
     iceberg_pillar_roof_noise: DoublePerlinNoiseSampler,
     iceberg_surface_noise: DoublePerlinNoiseSampler,
+    /// The noises of surface rules by their id, once a chunk needs them.
+    threshold_noises: Box<[OnceLock<DoublePerlinNoiseSampler>]>,
 }
 
 impl SurfaceTerrainBuilder {
+    /// The noise of a surface rule. `build` has to give the same one each time.
+    pub(super) fn threshold_noise(
+        &self,
+        parameters: &DoublePerlinNoiseParameters,
+        build: impl FnOnce() -> DoublePerlinNoiseSampler,
+    ) -> &DoublePerlinNoiseSampler {
+        self.threshold_noises[parameters.id].get_or_init(build)
+    }
+
     pub fn new(random_deriver: &XoroshiroSplitter) -> Self {
         Self {
+            threshold_noises: (0..DoublePerlinNoiseParameters::COUNT)
+                .map(|_| OnceLock::new())
+                .collect(),
             terracotta_bands: Self::create_terracotta_bands(
                 random_deriver.split_string("minecraft:clay_bands"),
             ),
