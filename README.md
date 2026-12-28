@@ -30,6 +30,21 @@ Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled f
 - After the last player leaves, the Linux glibc dedicated server asks the allocator to return unused pages after three and fifteen empty samples, about one second apart. Rejoins reset the sequence. World saving, simulation and plugin timers keep running.
 - See [measurements and limitations](benchmarks/README.md) before choosing a hosting quota. Keep issue reports and changes inside ModLabsCC.
 
+## Pelican
+
+[tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. Its installer needs a Linux build from one of these places:
+
+- **A GitHub release of this repository.** Set `GitHub token` to a fine-grained token that can only read the contents of this repository. `Version` picks the release. The SHA-256 is checked.
+- **A download URL**, for example of a build from Jenkins. It has to fit the processor of the node.
+- **An uploaded file.** Leave both empty, upload the build as `puffkin` and reinstall the server.
+
+The running server gets the token and the URL as environment variables, so plugins can read them. Clear them after the installation if you don't trust everybody who can add plugins.
+
+- To update, reinstall the server. Worlds, plugins and settings stay.
+- The panel writes the port, the player slots, the server list text and the Bedrock settings into `puffkin.toml` at every start. Change those in the panel and everything else in the file.
+- Bedrock is off at first. It needs an additional allocation, with its port in `Bedrock port`.
+- Bukkit plugins that need Java only run with the Java 25 image, which is the default.
+
 ## Crash reports
 
 When the server panics, it sends a report to ModLabsCC's Sentry at `mike.flwc.cc`. It still writes the full report to `crash-reports/`. Nothing is sent while the server runs normally.

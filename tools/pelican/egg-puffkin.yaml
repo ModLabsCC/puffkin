@@ -1,0 +1,208 @@
+meta:
+  version: PLCN_v3
+  update_url: null
+exported_at: '2026-12-28T00:00:00+00:00'
+name: Puffkin
+author: ModLabsCC
+uuid: 5e0c1c5c-2f5b-4b0e-9d0a-6b8f3f1f7a42
+description: 'Minecraft server written in Rust, for Java Edition and experimentally for Bedrock Edition.'
+tags:
+  - minecraft
+features:
+  - pid_limit
+docker_images:
+  'Java 25 (runs all plugins)': 'ghcr.io/pelican-eggs/yolks:java_25'
+  'Debian (no Java, smaller)': 'ghcr.io/pelican-eggs/yolks:debian'
+file_denylist: {  }
+startup_commands:
+  Default: ./puffkin
+config:
+  files:
+    puffkin.toml:
+      parser: toml
+      find:
+        networking.java.address: '0.0.0.0:{{server.allocations.default.port}}'
+        networking.java.max_players: '{{server.environment.MAX_PLAYERS}}'
+        networking.java.motd: '{{server.environment.MOTD}}'
+        networking.query.address: '0.0.0.0:{{server.allocations.default.port}}'
+        networking.bedrock.enabled: '{{server.environment.BEDROCK_ENABLED}}'
+        networking.bedrock.max_players: '{{server.environment.MAX_PLAYERS}}'
+        networking.bedrock.motd: '{{server.environment.MOTD}}'
+        networking.bedrock.nethernet.address: '0.0.0.0:{{server.environment.BEDROCK_PORT}}'
+  startup:
+    done: 'Server is now running. Connect using port: '
+  logs: {  }
+  stop: stop
+scripts:
+  installation:
+    script: |-
+      #!/bin/bash
+      # Installs the server to /mnt/server. Worlds, plugins and settings are kept on a reinstall.
+      set -euo pipefail
+
+      mkdir -p /mnt/server
+      cd /mnt/server
+
+      case "$(uname -m)" in
+          x86_64) asset=puffkin-X64-Linux ;;
+          aarch64) asset=puffkin-ARM64-Linux ;;
+          *) echo "Puffkin has no build for $(uname -m)"; exit 1 ;;
+      esac
+
+      work=$(mktemp -d)
+      trap 'rm -rf "$work"' EXIT
+
+      # Through stdin, so that the token does not show up in the process list.
+      github() {
+          printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" |
+              curl --config - -fsSL --retry 3 "$@"
+      }
+
+      download_asset() {
+          local url
+          url=$(jq -r --arg name "$1" '.assets[] | select(.name == $name) | .url' "$work/release.json")
+          if [ -z "$url" ]; then
+              echo "Release $(jq -r .tag_name "$work/release.json") has no file $1"
+              exit 1
+          fi
+          github -H 'Accept: application/octet-stream' -o "$work/$1" "$url"
+      }
+
+      if [ -n "${DOWNLOAD_URL:-}" ]; then
+          echo 'Downloading Puffkin from the download URL'
+          curl -fsSL --retry 3 -o "$work/$asset" "$DOWNLOAD_URL"
+      elif [ -n "${GITHUB_TOKEN:-}" ]; then
+          version=${PUFFKIN_VERSION:-latest}
+          if [ "$version" = latest ]; then
+              release=latest
+          else
+              release="tags/$version"
+          fi
+          if ! github -o "$work/release.json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$release"; then
+              echo "Cannot read release $version of $GITHUB_REPOSITORY. Check the version and the token."
+              exit 1
+          fi
+          echo "Downloading Puffkin $(jq -r .tag_name "$work/release.json")"
+          download_asset "$asset"
+          download_asset checksums.sha256
+          (cd "$work" && grep "  $asset\$" checksums.sha256 | sha256sum --check -)
+      elif [ -f puffkin ]; then
+          echo 'No download is configured. Keeping the installed puffkin.'
+          cp puffkin "$work/$asset"
+      else
+          echo 'Set a GitHub token or a download URL, or upload the Linux build as "puffkin" and reinstall.'
+          exit 1
+      fi
+
+      # Next to the old file first, so that a failed copy leaves the old one in place.
+      install -m 755 "$work/$asset" puffkin.new
+      mv -f puffkin.new puffkin
+
+      # Writes puffkin.toml, and fails here if the build does not run on this node.
+      ./puffkin --init-settings
+      echo 'Puffkin is installed'
+    container: 'ghcr.io/pelican-eggs/installers:debian'
+    entrypoint: bash
+variables:
+  -
+    name: Version
+    description: 'Release to install, for example 0.1.0, or latest. Reinstall the server to change it.'
+    env_variable: PUFFKIN_VERSION
+    default_value: latest
+    user_viewable: true
+    user_editable: true
+    rules:
+      - required
+      - string
+      - 'regex:/^[A-Za-z0-9._+-]+$/'
+      - 'max:64'
+    sort: 1
+  -
+    name: 'Server list text'
+    description: 'Text below the server name in the server list.'
+    env_variable: MOTD
+    default_value: 'A Puffkin server'
+    user_viewable: true
+    user_editable: true
+    rules:
+      - required
+      - string
+      - 'max:256'
+    sort: 2
+  -
+    name: 'Player slots'
+    description: 'How many players can be online at the same time.'
+    env_variable: MAX_PLAYERS
+    default_value: '20'
+    user_viewable: true
+    user_editable: true
+    rules:
+      - required
+      - integer
+      - 'min:1'
+      - 'max:100000'
+    sort: 3
+  -
+    name: 'Bedrock Edition'
+    description: 'Lets Bedrock players join. Experimental. Needs a second port, see Bedrock port.'
+    env_variable: BEDROCK_ENABLED
+    default_value: 'false'
+    user_viewable: true
+    user_editable: true
+    rules:
+      - required
+      - 'in:true,false'
+    sort: 4
+  -
+    name: 'Bedrock port'
+    description: 'Has to be an additional allocation of this server.'
+    env_variable: BEDROCK_PORT
+    default_value: '19132'
+    user_viewable: true
+    user_editable: false
+    rules:
+      - required
+      - integer
+      - 'between:1024,65535'
+    sort: 5
+  -
+    name: 'GitHub repository'
+    description: 'Repository whose releases are installed.'
+    env_variable: GITHUB_REPOSITORY
+    default_value: ModLabsCC/puffkin
+    user_viewable: false
+    user_editable: false
+    rules:
+      - required
+      - 'regex:/^[\w.-]+\/[\w.-]+$/'
+    sort: 6
+  -
+    name: 'GitHub token'
+    description: |-
+      Fine-grained token that can only read the contents of the repository. The running server gets it as
+      an environment variable too, so plugins can read it. Clear it after the installation if you don't
+      trust everybody who can add plugins.
+    env_variable: GITHUB_TOKEN
+    default_value: ''
+    user_viewable: false
+    user_editable: false
+    rules:
+      - nullable
+      - string
+      - 'regex:/^\w+$/'
+    sort: 7
+  -
+    name: 'Download URL'
+    description: |-
+      Address of a Linux build that is installed instead of a GitHub release. It has to fit the
+      processor of the node. The running server gets it as an environment variable too, so don't put
+      a password into it.
+    env_variable: DOWNLOAD_URL
+    default_value: ''
+    user_viewable: false
+    user_editable: false
+    rules:
+      - nullable
+      - url
+    sort: 8
