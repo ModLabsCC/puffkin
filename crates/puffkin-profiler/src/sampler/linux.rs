@@ -15,9 +15,9 @@ const SIGNAL: c_int = libc::SIGPROF;
 const TIMEOUT: Duration = Duration::from_millis(5);
 
 #[cfg(target_arch = "x86_64")]
-const REGISTERS: usize = 17;
+pub const REGISTERS: usize = 17;
 #[cfg(target_arch = "aarch64")]
-const REGISTERS: usize = 33;
+pub const REGISTERS: usize = 33;
 
 /// The one request that can be in flight.
 ///
@@ -54,7 +54,7 @@ static EXCHANGE: Exchange = Exchange {
 };
 
 #[cfg(target_arch = "x86_64")]
-fn read_registers(context: &libc::ucontext_t) -> [u64; REGISTERS] {
+pub fn read_registers(context: &libc::ucontext_t) -> [u64; REGISTERS] {
     let registers = &context.uc_mcontext.gregs;
     let read = |index: c_int| registers[index as usize] as u64;
     // In DWARF order, then the instruction pointer.
@@ -80,7 +80,7 @@ fn read_registers(context: &libc::ucontext_t) -> [u64; REGISTERS] {
 }
 
 #[cfg(target_arch = "x86_64")]
-fn unwind_registers(values: &[u64; REGISTERS]) -> (u64, u64, UnwindRegsNative) {
+pub fn unwind_registers(values: &[u64; REGISTERS]) -> (u64, u64, UnwindRegsNative) {
     use framehop::x86_64::Reg;
     const ORDER: [Reg; 16] = [
         Reg::RAX,
@@ -109,7 +109,7 @@ fn unwind_registers(values: &[u64; REGISTERS]) -> (u64, u64, UnwindRegsNative) {
 }
 
 #[cfg(target_arch = "aarch64")]
-fn read_registers(context: &libc::ucontext_t) -> [u64; REGISTERS] {
+pub fn read_registers(context: &libc::ucontext_t) -> [u64; REGISTERS] {
     let mut values = [0; REGISTERS];
     values[..31].copy_from_slice(&context.uc_mcontext.regs);
     values[31] = context.uc_mcontext.sp;
@@ -118,7 +118,7 @@ fn read_registers(context: &libc::ucontext_t) -> [u64; REGISTERS] {
 }
 
 #[cfg(target_arch = "aarch64")]
-fn unwind_registers(values: &[u64; REGISTERS]) -> (u64, u64, UnwindRegsNative) {
+pub fn unwind_registers(values: &[u64; REGISTERS]) -> (u64, u64, UnwindRegsNative) {
     let (sp, ip) = (values[31], values[32]);
     let mut registers = UnwindRegsNative::new(values[30], sp, values[29]);
     registers.set_callee_saved_from_sample(std::array::from_fn(|index| values[19 + index]));
@@ -133,8 +133,31 @@ const fn stack_pointer(values: &[u64; REGISTERS]) -> u64 {
     values[if cfg!(target_arch = "x86_64") { 7 } else { 31 }]
 }
 
-/// Copies the interrupted thread's registers and stack. Only uses atomics, raw copies and one
-/// system call, all of which are safe in a signal handler.
+/// Copies memory of this process up to the first byte that cannot be read, and returns how much.
+///
+/// `/proc/self/maps` does not show guard pages that the C library installs with `madvise`, as newer
+/// versions of glibc do for every thread. Only the kernel can copy without running into one.
+///
+/// # Safety
+/// `target` must be valid for writes of `length` bytes.
+pub unsafe fn copy_readable(address: u64, target: *mut u8, length: usize) -> usize {
+    let local = libc::iovec {
+        iov_base: target.cast(),
+        iov_len: length,
+    };
+    let remote = libc::iovec {
+        iov_base: std::ptr::with_exposed_provenance_mut(address as usize),
+        iov_len: length,
+    };
+    // SAFETY: The caller provides the target, and the kernel checks the other addresses.
+    let copied = unsafe {
+        libc::process_vm_readv(libc::getpid(), &raw const local, 1, &raw const remote, 1, 0)
+    };
+    usize::try_from(copied).unwrap_or(0)
+}
+
+/// Copies the interrupted thread's registers and stack. Only uses atomics and system calls, which
+/// are safe in a signal handler.
 extern "C" fn handle_signal(_: c_int, _: *mut libc::siginfo_t, context: *mut c_void) {
     // SAFETY: `errno` belongs to this thread. The interrupted code may be about to read it.
     let errno = unsafe { *libc::__errno_location() };
@@ -150,7 +173,7 @@ extern "C" fn handle_signal(_: c_int, _: *mut libc::siginfo_t, context: *mut c_v
         .is_ok()
     {
         // SAFETY: The kernel passes a valid context, and the `COPYING` state gives this handler
-        // the other fields. A stack is mapped between its stack pointer and its end.
+        // the other fields.
         let in_syscall = unsafe {
             let registers = read_registers(&*context.cast::<libc::ucontext_t>());
             *EXCHANGE.registers.get() = registers;
@@ -158,17 +181,18 @@ extern "C" fn handle_signal(_: c_int, _: *mut libc::siginfo_t, context: *mut c_v
             // Coroutines switch stacks, and between two of them memory can be unmapped.
             let stack = EXCHANGE.stack_start.load(Ordering::Relaxed)
                 ..EXCHANGE.stack_end.load(Ordering::Relaxed);
+            // The range can include the stacks behind this one. The C library keeps its data about a
+            // thread at the end of the thread's stack.
+            let end = Some(libc::pthread_self() as u64)
+                .filter(|end| (sp..stack.end).contains(end))
+                .unwrap_or(stack.end);
             let length = if stack.contains(&sp) {
-                (stack.end - sp).min(EXCHANGE.capacity.load(Ordering::Relaxed) as u64) as usize
+                (end - sp).min(EXCHANGE.capacity.load(Ordering::Relaxed) as u64) as usize
             } else {
                 0
             };
-            std::ptr::copy_nonoverlapping(
-                with_exposed_provenance::<u8>(sp as usize),
-                EXCHANGE.buffer.load(Ordering::Relaxed),
-                length,
-            );
-            EXCHANGE.copied.store(length, Ordering::Relaxed);
+            let copied = copy_readable(sp, EXCHANGE.buffer.load(Ordering::Relaxed), length);
+            EXCHANGE.copied.store(copied, Ordering::Relaxed);
             is_in_syscall(registers[REGISTERS - 1])
         };
         EXCHANGE
