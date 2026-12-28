@@ -39,6 +39,7 @@ use puffkin_util::GameMode;
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::math::{pack_degrees, position::chunk_section_from_pos};
+use puffkin_util::published_mutex::Lock;
 use puffkin_world::cylindrical_chunk_iterator::Cylindrical;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -1289,13 +1290,13 @@ impl TrackedEntity {
         Some(packet.into())
     }
 
-    fn enqueue_bedrock_update<T>(
+    fn enqueue_bedrock_update<L: Lock>(
         &self,
         viewer: &Arc<TrackingViewer>,
         client: &crate::net::bedrock::BedrockClient,
         data: Bytes,
-        state: &Mutex<T>,
-        stale_update: impl FnOnce(&T, Option<&mut Bytes>) -> Option<BedrockUpdate>,
+        state: &L,
+        stale_update: impl FnOnce(&L::Value, Option<&mut Bytes>) -> Option<BedrockUpdate>,
     ) {
         if self.lock_current_viewer(viewer).is_none() {
             return;
@@ -1349,7 +1350,7 @@ impl TrackedEntity {
                 viewer,
                 client,
                 data,
-                &living.entity_equipment,
+                living.entity_equipment.as_ref(),
                 |current, _| {
                     slots
                         .iter()

@@ -572,10 +572,15 @@ impl TickGraph {
         false
     }
 
-    /// Ticks every entity once, on as many threads as the order allows. Returns what they
-    /// [postponed](postpone), in list order.
+    /// Ticks every entity once, on as many threads as the order allows. Each thread keeps what
+    /// `enter` returns until it is done. Returns what the entities [postponed](postpone), in list
+    /// order.
     #[must_use]
-    pub fn run(&self, tick: &(impl Fn(usize) + Sync)) -> Vec<(usize, Postponed)> {
+    pub fn run<G>(
+        &self,
+        enter: &(impl Fn() -> G + Sync),
+        tick: &(impl Fn(usize) + Sync),
+    ) -> Vec<(usize, Postponed)> {
         let mut ready: Vec<_> = (0..self.waits_for.len() as u32)
             .filter(|node| self.waits_for[*node as usize] == 0)
             .map(|node| self.job(node))
@@ -595,7 +600,7 @@ impl TickGraph {
         };
         rayon::scope(|scope| {
             for _ in 0..threads {
-                scope.spawn(|scope| run.work(scope, BinaryHeap::new()));
+                scope.spawn(|scope| run.work(scope, enter, BinaryHeap::new()));
             }
         });
         let mut postponed = run
@@ -651,10 +656,16 @@ struct Run<'a, T> {
 impl<T: Fn(usize) + Sync> Run<'_, T> {
     /// Ticks `jobs`, everything that only waited for them, and then others that are ready. Never
     /// blocks: whoever finishes the last entity that another one waits for ticks that one too.
-    fn work<'scope>(&'scope self, scope: &rayon::Scope<'scope>, mut jobs: BinaryHeap<Job>) {
+    fn work<'scope, G>(
+        &'scope self,
+        scope: &rayon::Scope<'scope>,
+        enter: &'scope (impl Fn() -> G + Sync),
+        mut jobs: BinaryHeap<Job>,
+    ) {
+        let _entered = enter();
         while let Some((_, node)) = jobs.pop().or_else(|| self.take_ready(&mut jobs)) {
             #[cfg(debug_assertions)]
-            enter(&self.graph.reachable, node as usize);
+            enter_node(&self.graph.reachable, node as usize);
             POSTPONED.set(Some(Vec::new()));
             (self.tick)(node as usize);
             let postponed = POSTPONED.take().unwrap_or_default();
@@ -680,7 +691,7 @@ impl<T: Fn(usize) + Sync> Run<'_, T> {
                     given.extend(jobs.pop());
                 }
                 jobs = kept;
-                scope.spawn(move |scope| self.work(scope, given));
+                scope.spawn(move |scope| self.work(scope, enter, given));
             }
         }
         self.threads.fetch_sub(1, Relaxed);
@@ -743,7 +754,7 @@ static REPORTED_ESCAPES: AtomicU32 = AtomicU32::new(0);
 
 /// Marks `node` as ticking on this thread until [`leave`].
 #[cfg(debug_assertions)]
-fn enter(reachable: &Arc<Reachable>, node: usize) {
+fn enter_node(reachable: &Arc<Reachable>, node: usize) {
     TICKING.set(Some((reachable.clone(), node)));
 }
 
@@ -1062,7 +1073,7 @@ pub(super) mod tests {
         for _ in 0..64 {
             let ticked: Vec<_> = nodes.iter().map(|_| AtomicBool::new(false)).collect();
             let ticks = AtomicUsize::new(0);
-            let postponed = graph.run(&|node| {
+            let postponed = graph.run(&|| (), &|node| {
                 assert!(
                     pairs
                         .iter()

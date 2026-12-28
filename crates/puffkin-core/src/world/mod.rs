@@ -3086,7 +3086,7 @@ impl World {
             // before the serial discard runs.
             let deferred = std::sync::Mutex::new(Vec::new());
             let postponed = self.random.in_parallel(|| {
-                graph.run(&|index| {
+                graph.run(&|| self.level.hold_unloads(), &|index| {
                     if tickable[index].get_entity().is_removed() {
                         return;
                     }

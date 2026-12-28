@@ -22,6 +22,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_world::tick::TickSpeed;
 use puffkin_world::world::{BlockAccessor, BlockFlags, ShapeUpdateLevel};
 use rustc_hash::FxHashMap;
+use std::cell::Cell;
 use std::sync::Arc;
 
 use super::BlockIsReplacing;
@@ -200,6 +201,7 @@ impl BlockRegistry {
         false
     }
 
+    /// Returns whether the block has a reaction to entities inside it.
     #[expect(clippy::too_many_arguments)]
     pub fn on_entity_collision(
         &self,
@@ -211,22 +213,25 @@ impl BlockRegistry {
         server: &Server,
         effects: &mut InsideBlockEffects,
         is_precise: bool,
-    ) {
-        let puffkin_block = self.get_puffkin_block(block.id);
-        if let Some(puffkin_block) = puffkin_block {
-            puffkin_block.on_entity_collision(OnEntityCollisionArgs {
-                server,
-                world,
-                block,
-                state,
-                position,
-                entity,
-                effects,
-                is_precise,
-            });
-        }
+    ) -> bool {
+        self.get_puffkin_block(block.id)
+            .is_some_and(|puffkin_block| {
+                effects.collect(|effects| {
+                    puffkin_block.on_entity_collision(OnEntityCollisionArgs {
+                        server,
+                        world,
+                        block,
+                        state,
+                        position,
+                        entity,
+                        effects,
+                        is_precise,
+                    });
+                })
+            })
     }
 
+    /// Returns whether the block has a reaction to entities on it.
     pub fn on_entity_step(
         &self,
         block: &Block,
@@ -234,16 +239,20 @@ impl BlockRegistry {
         entity: &dyn EntityBase,
         position: &BlockPos,
         state: &BlockState,
-    ) {
-        if let Some(puffkin_block) = self.get_puffkin_block(block.id) {
-            puffkin_block.on_entity_step(OnEntityStepArgs {
-                world,
-                block,
-                state,
-                position,
-                entity,
-            });
-        }
+    ) -> bool {
+        self.get_puffkin_block(block.id)
+            .is_some_and(|puffkin_block| {
+                let ignored = Cell::new(false);
+                puffkin_block.on_entity_step(OnEntityStepArgs {
+                    world,
+                    block,
+                    state,
+                    position,
+                    entity,
+                    ignored: &ignored,
+                });
+                !ignored.get()
+            })
     }
 
     #[allow(clippy::too_many_arguments)]

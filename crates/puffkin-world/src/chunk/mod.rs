@@ -234,6 +234,7 @@ impl ChunkEntityData {
 pub struct ChunkSections {
     pub count: usize,
     pub block_sections: RwLock<Box<[BlockPalette]>>,
+    pub block_version: BlockVersion,
     pub random_tick_sections: RwLock<Option<Box<[RandomTickSectionCache]>>>,
     pub randomly_ticking_mask: RandomTickMask,
     pub biome_sections: RwLock<Box<[BiomePalette]>>,
@@ -241,6 +242,36 @@ pub struct ChunkSections {
     /// none: their block biomes are blended from `biome_sections` when the chunk is sent.
     pub block_biome_sections: RwLock<Option<Box<[SectionBiomePalette]>>>,
     pub min_y: i32,
+}
+
+/// Tells whether the blocks of a chunk are still the same. No two chunks ever share a version.
+///
+/// It has its own cache line, because reading blocks writes to the lock next to it.
+#[repr(align(64))]
+pub struct BlockVersion(AtomicU64);
+
+impl Default for BlockVersion {
+    fn default() -> Self {
+        /// Leaves the lower half to the changes of each chunk.
+        const FIRST_VERSION_SHIFT: u32 = 32;
+        static CHUNKS: AtomicU64 = AtomicU64::new(1);
+        let chunk = CHUNKS.fetch_add(1, Ordering::Relaxed);
+        Self(AtomicU64::new(chunk << FIRST_VERSION_SHIFT))
+    }
+}
+
+impl BlockVersion {
+    #[must_use]
+    pub fn get(&self) -> u64 {
+        self.0.load(Ordering::Acquire)
+    }
+
+    /// Call it after the change and before unlocking the blocks. Whoever reads the new version
+    /// then sees the new blocks as well.
+    fn advance(&self) {
+        let version = self.0.load(Ordering::Relaxed);
+        self.0.store(version.wrapping_add(1), Ordering::Release);
+    }
 }
 
 #[derive(Default, Clone, Copy)]
@@ -583,6 +614,7 @@ impl ChunkSections {
         Self {
             count: num_sections,
             block_sections: RwLock::new(block_sections),
+            block_version: BlockVersion::default(),
             random_tick_sections: RwLock::new(random_tick_sections),
             randomly_ticking_mask: RandomTickMask::from_bits(randomly_ticking_mask),
             biome_sections: RwLock::new(biome_sections),
@@ -610,6 +642,7 @@ impl ChunkSections {
         Self {
             count,
             block_sections: RwLock::new(block_sections),
+            block_version: BlockVersion::default(),
             random_tick_sections: RwLock::new(random_tick_sections),
             randomly_ticking_mask: RandomTickMask::from_bits(randomly_ticking_mask),
             biome_sections: RwLock::new(biome_sections),
@@ -787,6 +820,9 @@ impl ChunkSections {
             }
             let replaced_block_state_id =
                 section.set(relative_x, relative_y, relative_z, block_state_id);
+            if replaced_block_state_id != block_state_id {
+                self.block_version.advance();
+            }
             let ticks_randomly = |state| has_random_ticks(state) || has_random_ticking_fluid(state);
             if replaced_block_state_id == block_state_id
                 || !ticks_randomly(replaced_block_state_id) && !ticks_randomly(block_state_id)
@@ -1128,6 +1164,7 @@ impl ChunkData {
         }
 
         if modified {
+            self.section.block_version.advance();
             self.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
         }
 

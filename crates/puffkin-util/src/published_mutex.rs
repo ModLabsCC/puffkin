@@ -1,7 +1,7 @@
 //! A mutex with values that others read without locking it.
 
 use std::ops::{Deref, DerefMut};
-use std::sync::{LockResult, Mutex, MutexGuard, PoisonError};
+use std::sync::{LockResult, Mutex, MutexGuard, PoisonError, TryLockError, TryLockResult};
 
 /// A value of which others mostly need a small part.
 pub trait Publish {
@@ -39,6 +39,20 @@ impl<T: Publish> PublishedMutex<T> {
             .map_err(|error| PoisonError::new(guard(error.into_inner())))
     }
 
+    pub fn try_lock(&self) -> TryLockResult<PublishingGuard<'_, T>> {
+        let guard = |value| PublishingGuard {
+            value,
+            published: &self.published,
+        };
+        match self.value.try_lock() {
+            Ok(value) => Ok(guard(value)),
+            Err(TryLockError::Poisoned(error)) => {
+                Err(PoisonError::new(guard(error.into_inner())).into())
+            }
+            Err(TryLockError::WouldBlock) => Err(TryLockError::WouldBlock),
+        }
+    }
+
     /// The part as the last guard left it.
     pub const fn published(&self) -> &T::Published {
         &self.published
@@ -67,5 +81,48 @@ impl<T: Publish> DerefMut for PublishingGuard<'_, T> {
 impl<T: Publish> Drop for PublishingGuard<'_, T> {
     fn drop(&mut self) {
         self.value.publish(self.published);
+    }
+}
+
+/// A [`Mutex`] or [`PublishedMutex`].
+pub trait Lock {
+    type Value;
+    type Guard<'a>: Deref<Target = Self::Value>
+    where
+        Self: 'a;
+
+    fn lock(&self) -> LockResult<Self::Guard<'_>>;
+    fn try_lock(&self) -> TryLockResult<Self::Guard<'_>>;
+}
+
+impl<T> Lock for Mutex<T> {
+    type Value = T;
+    type Guard<'a>
+        = MutexGuard<'a, T>
+    where
+        T: 'a;
+
+    fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
+        self.lock()
+    }
+
+    fn try_lock(&self) -> TryLockResult<MutexGuard<'_, T>> {
+        self.try_lock()
+    }
+}
+
+impl<T: Publish> Lock for PublishedMutex<T> {
+    type Value = T;
+    type Guard<'a>
+        = PublishingGuard<'a, T>
+    where
+        T: 'a;
+
+    fn lock(&self) -> LockResult<PublishingGuard<'_, T>> {
+        self.lock()
+    }
+
+    fn try_lock(&self) -> TryLockResult<PublishingGuard<'_, T>> {
+        self.try_lock()
     }
 }

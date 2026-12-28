@@ -110,6 +110,7 @@ pub mod passive;
 pub mod player;
 pub mod projectile;
 pub mod projectile_deflection;
+mod resting;
 pub mod shearable;
 pub mod spawn_util;
 pub mod swing;
@@ -3580,6 +3581,12 @@ impl Entity {
     fn update_fluid_interaction(&self, caller: &dyn EntityBase) -> bool {
         let is_pushed = caller.is_pushed_by_fluids();
         self.touched_water_while_moving.store(false, Relaxed);
+        if caller
+            .get_living_entity()
+            .is_some_and(LivingEntity::stayed_in_resting_place)
+        {
+            return false;
+        }
 
         let water_push = Vector3::default();
 
