@@ -357,7 +357,17 @@ pub(crate) fn push_entity<T: EntityBase + ?Sized>(this: &T, entity: &dyn EntityB
 }
 
 pub trait EntityBase: Send + Sync + std::any::Any {
+    /// Vanilla's `Entity.saveAsPassenger`.
     fn write_nbt(&self, nbt: &mut NbtCompound) {
+        nbt.put_string(
+            "id",
+            format!("minecraft:{}", self.get_entity().entity_type.resource_name),
+        );
+        self.write_nbt_without_id(nbt);
+    }
+
+    /// Vanilla's `Entity.saveWithoutId`. Only the entity itself lacks its `id`, passengers have one.
+    fn write_nbt_without_id(&self, nbt: &mut NbtCompound) {
         self.get_entity().write_nbt(nbt);
         if let Some(living) = self.get_living_entity() {
             living.write_living_nbt(nbt);
@@ -7509,10 +7519,6 @@ impl Entity {
 impl Entity {
     pub fn write_nbt(&self, nbt: &mut NbtCompound) {
         let position = self.pos.load();
-        nbt.put_string(
-            "id",
-            format!("minecraft:{}", self.entity_type.resource_name),
-        );
         nbt.put_uuid("UUID", self.entity_uuid);
         let (x, z) = self
             .get_vehicle()

@@ -55,3 +55,36 @@ async fn local_coordinates_follow_the_rotation_of_the_source()
     }
     Ok(())
 }
+
+/// Vanilla's `TeleportCommand.performTeleport` ends the fall of what it moved.
+#[tokio::test]
+async fn teleported_entities_stop_falling() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let server = test_support::server(&folder).await?;
+    let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+    let start = Vector3::new(8.5, 64.0, 8.5);
+    let chunk = BlockPos::floored_v(start).chunk_position();
+    world
+        .level
+        .loaded_chunks
+        .insert(chunk, ChunkData::empty_sync(chunk.x, chunk.y));
+    let cow = CowEntity::new(Entity::new(world.clone(), start, &EntityType::COW));
+    world.add_entity_silent(cow.clone());
+    let entity = cow.get_entity();
+    entity.velocity.store(Vector3::new(0.5, -1.0, 0.25));
+    entity.on_ground.store(false, Ordering::Relaxed);
+    let block = Arc::new(CommandBlockEntity::new(
+        BlockPos::new(0, 64, 0),
+        true,
+        false,
+    ));
+    block.update_last_execution.store(false, Ordering::Relaxed);
+
+    let command = format!("tp {} 8.5 70 8.5", entity.entity_uuid);
+    assert!(CommandBlock::perform_command(
+        &server, &world, &block, &command
+    ));
+    assert_eq!(entity.velocity.load(), Vector3::new(0.5, 0.0, 0.25));
+    assert!(entity.on_ground.load(Ordering::Relaxed));
+    Ok(())
+}
