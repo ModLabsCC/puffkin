@@ -449,7 +449,7 @@ mod tests {
         CSetContainerContent, CSetContainerProperty, CSetContainerSlot, CSetCursorItem,
         CSetPlayerInventory, CSetSelectedSlot,
     };
-    use std::sync::Mutex;
+    use puffkin_util::published_mutex::PublishedMutex;
     use std::sync::atomic::{AtomicI32, Ordering};
 
     struct DummyPlayer {
@@ -465,7 +465,7 @@ mod tests {
                 exp_level: AtomicI32::new(35),
                 seed: AtomicI32::new(0),
                 inventory: Arc::new(PlayerInventory::new(
-                    Arc::new(Mutex::new(EntityEquipment::new())),
+                    Arc::new(PublishedMutex::new(EntityEquipment::new())),
                     Arc::new(rustc_hash::FxHashMap::default()),
                 )),
                 cancel_enchantment: false,

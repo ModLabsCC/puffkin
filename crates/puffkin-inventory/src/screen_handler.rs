@@ -1551,6 +1551,7 @@ mod tests {
     use super::*;
     use crate::entity_equipment::EntityEquipment;
     use puffkin_data::item::Item;
+    use puffkin_util::published_mutex::PublishedMutex;
     use std::sync::atomic::AtomicI32;
 
     #[test]
@@ -1586,7 +1587,7 @@ mod tests {
     impl TestPlayer {
         fn new() -> Self {
             Self(Arc::new(PlayerInventory::new(
-                Arc::new(Mutex::new(EntityEquipment::new())),
+                Arc::new(PublishedMutex::new(EntityEquipment::new())),
                 Arc::new(rustc_hash::FxHashMap::default()),
             )))
         }

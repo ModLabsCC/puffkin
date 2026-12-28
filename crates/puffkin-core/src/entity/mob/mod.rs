@@ -1913,17 +1913,11 @@ impl MobEntity {
     fn acts_beyond_audit(&self) -> bool {
         let living = &self.living_entity;
         let entity = &living.entity;
-        !living
-            .active_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_empty()
-            || !living
+        living.has_effects()
+            || living
                 .entity_equipment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .get(&EquipmentSlot::FEET)
-                .is_empty()
+                .published()
+                .contains(&EquipmentSlot::FEET)
             || entity.has_vehicle()
             || entity.has_passengers()
             || entity.is_leashed()

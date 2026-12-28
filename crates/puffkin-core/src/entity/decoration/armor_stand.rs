@@ -1,6 +1,6 @@
 use puffkin_data::block_state::PistonBehavior;
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU8, Ordering};
-use std::sync::{Arc, MutexGuard, PoisonError};
+use std::sync::{Arc, PoisonError};
 
 use crate::entity::living::{LivingEntity, prevents_equipment_drop};
 use crate::entity::mob::equipment::get_equipment_slot_for_item;
@@ -29,6 +29,7 @@ use puffkin_util::Hand;
 use puffkin_util::math::{
     boundingbox::EntityDimensions, euler_angle::EulerAngle, vector3::Vector3,
 };
+use puffkin_util::published_mutex::PublishingGuard;
 
 const FEET_OFFSET: f64 = 0.1;
 const CHEST_OFFSET: f64 = 0.9;
@@ -286,7 +287,7 @@ impl ArmorStandEntity {
         true
     }
 
-    fn lock_equipment(&self) -> MutexGuard<'_, EntityEquipment> {
+    fn lock_equipment(&self) -> PublishingGuard<'_, EntityEquipment> {
         self.living_entity
             .entity_equipment
             .lock()

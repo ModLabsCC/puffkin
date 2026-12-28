@@ -8,9 +8,11 @@
 //! in hands).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use puffkin_data::data_component_impl::EquipmentSlot;
 use puffkin_data::item_stack::ItemStack;
+use puffkin_util::published_mutex::Publish;
 
 /// Equipment storage for an entity.
 ///
@@ -74,4 +76,35 @@ impl EntityEquipment {
     }
 
     // TODO: tick - Equipment updates, durability damage, etc.
+}
+
+/// The slots with something in them, readable without the lock. Most mobs carry nothing, and every
+/// tick asks for that.
+#[derive(Default)]
+pub struct FilledSlots(AtomicU8);
+
+impl FilledSlots {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.load(Ordering::Acquire) == 0
+    }
+
+    #[must_use]
+    pub fn contains(&self, slot: &EquipmentSlot) -> bool {
+        self.0.load(Ordering::Acquire) & Self::bit(slot) != 0
+    }
+
+    const fn bit(slot: &EquipmentSlot) -> u8 {
+        1 << slot.discriminant()
+    }
+}
+
+impl Publish for EntityEquipment {
+    type Published = FilledSlots;
+
+    fn publish(&self, published: &FilledSlots) {
+        let filled = self.equipment.iter().filter(|(_, stack)| !stack.is_empty());
+        let slots = filled.fold(0, |slots, (slot, _)| slots | FilledSlots::bit(slot));
+        published.0.store(slots, Ordering::Release);
+    }
 }

@@ -16,10 +16,11 @@ use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_protocol::java::client::play::CSetPlayerInventory;
 use puffkin_util::Hand;
+use puffkin_util::published_mutex::PublishedMutex;
 use rustc_hash::FxHashMap;
 use std::any::Any;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
 
 use tracing::warn;
 
@@ -41,7 +42,7 @@ pub struct PlayerInventory {
     /// The entity equipment storage for armor and off-hand items.
     ///
     /// This is separate from the main inventory and is rendered on the player model.
-    pub entity_equipment: Arc<Mutex<EntityEquipment>>,
+    pub entity_equipment: Arc<PublishedMutex<EntityEquipment>>,
 }
 
 impl PlayerInventory {
@@ -59,7 +60,7 @@ impl PlayerInventory {
     /// - `equipment_slots` - Mapping of slot indices to equipment slots
     // TODO: Add inventory load from nbt
     pub fn new(
-        entity_equipment: Arc<Mutex<EntityEquipment>>,
+        entity_equipment: Arc<PublishedMutex<EntityEquipment>>,
         equipment_slots: Arc<FxHashMap<usize, EquipmentSlot>>,
     ) -> Self {
         Self {
@@ -705,7 +706,7 @@ mod tests {
 
     fn create_test_inventory() -> PlayerInventory {
         let equipment_slots = Arc::new(build_equipment_slots());
-        let entity_equipment = Arc::new(Mutex::new(EntityEquipment::new()));
+        let entity_equipment = Arc::new(PublishedMutex::new(EntityEquipment::new()));
         PlayerInventory::new(entity_equipment, equipment_slots)
     }
 

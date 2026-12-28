@@ -141,6 +141,9 @@ impl Publish for ActiveEffects {
     }
 }
 
+/// World age of a hit that no longer counts.
+const FORGOTTEN: i64 = i64::MIN;
+
 const fn effect_bit(effect: &StatusEffect) -> u64 {
     1 << effect.id
 }
@@ -182,7 +185,7 @@ pub struct LivingEntity {
     pending_location_refresh: std::sync::Mutex<Vec<EquipmentSlot>>,
     /// Effects queued behind the active one of the same type, nearest first. Lock after `active_effects`.
     pub hidden_effects: std::sync::Mutex<FxHashMap<&'static StatusEffect, Vec<Effect>>>,
-    pub entity_equipment: Arc<std::sync::Mutex<EntityEquipment>>,
+    pub entity_equipment: Arc<PublishedMutex<EntityEquipment>>,
     pub equipment_drop_chances: Arc<std::sync::Mutex<FxHashMap<EquipmentSlot, f32>>>,
     pub movement_input: WideCell<Vector3<f64>>,
     pub(super) resting_place: WideCell<RestingPlace>,
@@ -616,7 +619,7 @@ impl LivingEntity {
             refreshing_location_effects: AtomicBool::new(false),
             pending_location_refresh: std::sync::Mutex::default(),
             hidden_effects: std::sync::Mutex::new(FxHashMap::default()),
-            entity_equipment: Arc::new(std::sync::Mutex::new(EntityEquipment::new())),
+            entity_equipment: Arc::new(PublishedMutex::new(EntityEquipment::new())),
             equipment_drop_chances: Arc::new(std::sync::Mutex::new(FxHashMap::default())),
             equipment_slots: Arc::new(build_equipment_slots()),
             jumping: AtomicBool::new(false),
@@ -628,7 +631,7 @@ impl LivingEntity {
             last_hurt_by_mob_timestamp: AtomicI32::new(0),
             last_damage_type: std::sync::Mutex::new(None),
             last_damage_attacker: AtomicI32::new(0),
-            last_damage_stamp: std::sync::atomic::AtomicI64::new(0),
+            last_damage_stamp: std::sync::atomic::AtomicI64::new(FORGOTTEN),
             last_attacking_id: AtomicI32::new(0),
             last_attack_time: AtomicI32::new(0),
             combat_tracker: std::sync::Mutex::new(CombatTracker::new()),
@@ -2246,7 +2249,7 @@ impl LivingEntity {
         self.active_effects.published().load(Ordering::Acquire) & effect_bit(effect) != 0
     }
 
-    fn has_effects(&self) -> bool {
+    pub(crate) fn has_effects(&self) -> bool {
         self.active_effects.published().load(Ordering::Acquire) != 0
     }
 
@@ -4263,14 +4266,17 @@ impl LivingEntity {
     /// entity (0 when none), forgotten after 40 ticks.
     pub fn get_last_damage_source(&self) -> Option<(DamageType, i32)> {
         let stamp = self.last_damage_stamp.load(Ordering::Relaxed);
-        let mut last = self
-            .last_damage_type
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if self.entity.world.load().get_world_age() - stamp > 40 {
-            *last = None;
+        if stamp == FORGOTTEN {
+            return None;
         }
-        last.map(|damage_type| (damage_type, self.last_damage_attacker.load(Relaxed)))
+        if self.entity.world.load().get_world_age() - stamp > 40 {
+            self.last_damage_stamp.store(FORGOTTEN, Relaxed);
+            return None;
+        }
+        self.last_damage_type
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .map(|damage_type| (damage_type, self.last_damage_attacker.load(Relaxed)))
     }
 
     #[must_use]
