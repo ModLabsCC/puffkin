@@ -1057,6 +1057,8 @@ impl Level {
                     let mut scheduled = self.lock_scheduled_chunks();
                     if idle(chunk.value()) {
                         scheduled.remove(&pos);
+                        chunk.block_ticks.shrink();
+                        chunk.fluid_ticks.shrink();
                     }
                 }
             } else if let dashmap::mapref::entry::Entry::Vacant(_entry) =

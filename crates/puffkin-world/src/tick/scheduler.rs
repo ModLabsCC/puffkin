@@ -146,7 +146,7 @@ impl Clocks {
 }
 
 /// Scheduled ticks of one chunk, like vanilla `LevelChunkTicks`. See the module docs for the
-/// whole flow. Buffers keep their capacity when they drain.
+/// whole flow. Buffers keep their capacity until the chunk has no ticks left.
 pub struct ChunkTickScheduler<T> {
     inner: Mutex<ChunkTickSchedulerInner<T>>,
 }
@@ -424,6 +424,19 @@ impl<'a, T: std::hash::Hash + Eq> ChunkTickScheduler<&'a T> {
 
     pub fn has_ticks(&self) -> bool {
         !self.lock().queued_ticks.is_empty()
+    }
+
+    /// Frees the buffers if there are no ticks.
+    pub fn shrink(&self) {
+        let mut inner = self.lock();
+        if inner.queued_ticks.is_empty() {
+            for clock in [TickClock::Game, TickClock::Redstone] {
+                let queue = inner.queue(clock);
+                queue.buckets = Vec::new();
+                queue.spare = Vec::new();
+            }
+            inner.queued_ticks = TickSet::default();
+        }
     }
 
     pub fn scheduled_count(&self) -> usize {
