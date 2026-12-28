@@ -56,6 +56,10 @@ impl Inventory for DoubleInventory {
         }
     }
 
+    fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+        self.first.all_stacks(test) && self.second.all_stacks(test)
+    }
+
     fn remove_stack(&self, slot: usize) -> ItemStack {
         if slot >= self.first.size() {
             self.second.remove_stack(slot - self.first.size())

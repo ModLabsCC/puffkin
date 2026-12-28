@@ -364,10 +364,12 @@ impl HopperBlockEntity {
 
     /// Vanilla `isFullContainer`.
     fn is_full_container(container: &dyn Inventory, direction: BlockDirection) -> bool {
-        (0..Self::slot_count(container, direction)).all(|n| {
-            let item = container.get_stack(Self::slot_at(container, direction, n));
-            item.item_count >= item.get_max_stack_size()
-        })
+        let is_full = |item: &ItemStack| item.item_count >= item.get_max_stack_size();
+        if !container.is_sided() {
+            return container.all_stacks(&mut |item| is_full(item));
+        }
+        (0..Self::slot_count(container, direction))
+            .all(|n| is_full(&container.get_stack(Self::slot_at(container, direction, n))))
     }
 
     /// Vanilla `canPlaceItemInContainer`.
@@ -808,6 +810,11 @@ impl Inventory for HopperBlockEntity {
             .get(slot)
             .cloned()
             .unwrap_or_else(|| ItemStack::EMPTY.clone())
+    }
+
+    fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+        self.loot.unpack_on_access(self);
+        self.read_items().iter().all(test)
     }
 
     fn remove_stack(&self, slot: usize) -> ItemStack {

@@ -251,6 +251,14 @@ macro_rules! impl_inventory_for_chest {
                 items[slot].clone()
             }
 
+            fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+                self.items
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .iter()
+                    .all(test)
+            }
+
             fn remove_stack(&self, slot: usize) -> ItemStack {
                 let mut items = self
                     .items

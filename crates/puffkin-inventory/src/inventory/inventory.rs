@@ -15,6 +15,13 @@ pub trait Inventory: Send + Sync + Clearable {
 
     fn get_stack(&self, slot: usize) -> ItemStack;
 
+    /// Whether `test` holds for every stack. It runs in slot order and stops at the first `false`.
+    ///
+    /// Inventories behind one lock override this, so that nothing is copied.
+    fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+        (0..self.size()).all(|slot| test(&self.get_stack(slot)))
+    }
+
     fn remove_stack(&self, slot: usize) -> ItemStack;
 
     fn remove_stack_specific(&self, slot: usize, amount: u8) -> ItemStack;

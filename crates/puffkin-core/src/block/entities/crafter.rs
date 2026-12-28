@@ -377,6 +377,14 @@ impl Inventory for CrafterBlockEntity {
         items[slot].clone()
     }
 
+    fn all_stacks(&self, test: &mut dyn FnMut(&ItemStack) -> bool) -> bool {
+        self.items
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .all(test)
+    }
+
     // Vanilla `CrafterBlockEntity` overrides `isEmpty` and `getItem`, which don't unpack the loot.
     fn remove_stack(&self, slot: usize) -> ItemStack {
         self.loot.unpack_on_access(self);
