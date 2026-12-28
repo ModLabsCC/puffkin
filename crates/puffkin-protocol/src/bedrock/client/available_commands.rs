@@ -7,6 +7,9 @@ use crate::{
 };
 use puffkin_macros::packet;
 
+/// The most overloads of one command. A client that gets more disconnects.
+pub const MAX_COMMAND_OVERLOADS: usize = 250;
+
 /// Advertises available console and chat commands, arguments, overloads, and auto-completion structures.
 #[derive(PacketWrite)]
 #[packet(76)]
