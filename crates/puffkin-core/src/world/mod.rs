@@ -184,7 +184,7 @@ use puffkin_util::{
     Difficulty, HeightMap,
     math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
 };
-use puffkin_util::{math::vector2::Vector2, random::RandomSource};
+use puffkin_util::{math::get_section_cord, math::vector2::Vector2, random::RandomSource};
 use puffkin_world::world::{GetBlockError, ShapeUpdateLevel, WorldPortalExt};
 use puffkin_world::{
     CURRENT_BEDROCK_MC_VERSION, biome,
@@ -9254,6 +9254,32 @@ impl World {
     pub fn get_block_state_if_loaded(&self, position: &BlockPos) -> Option<&'static BlockState> {
         self.get_block_state_id_if_loaded(position)
             .map(BlockState::from_id)
+    }
+
+    /// Whether `block` is in one of the loaded sections that the blocks from `min` to `max` touch.
+    /// Looks at the palettes only, which is a lot faster than looking at every block.
+    #[must_use]
+    pub fn is_in_sections(&self, block: &Block, min: BlockPos, max: BlockPos) -> bool {
+        let (min, max) = (min.0, max.0);
+        let is_in_column = |x, z| {
+            self.level.read_chunk_sync(&Vector2::new(x, z), |chunk| {
+                let bottom = get_section_cord(chunk.section.min_y);
+                let first = (get_section_cord(min.y) - bottom).max(0) as usize;
+                let end = (get_section_cord(max.y) - bottom + 1).max(0) as usize;
+                let sections = chunk
+                    .section
+                    .block_sections
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                sections.iter().take(end).skip(first).any(|palette| {
+                    palette.contains_matching(|state| Block::from_state_id(state).id == block.id)
+                })
+            })
+        };
+        (get_section_cord(min.x)..=get_section_cord(max.x)).any(|x| {
+            (get_section_cord(min.z)..=get_section_cord(max.z))
+                .any(|z| is_in_column(x, z).unwrap_or(false))
+        })
     }
 
     #[must_use]

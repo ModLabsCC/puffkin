@@ -114,7 +114,11 @@ impl<S: Stepping + Send + Sync, M: MoveToTargetPos + Send + Sync> Goal
         } else if self.move_to_target_pos_goal.cooldown > 0 {
             self.move_to_target_pos_goal.cooldown -= 1;
             false
-        } else if self.move_to_target_pos_goal.find_target_pos(mob) {
+        } else if self
+            .move_to_target_pos_goal
+            .may_find(mob, self.target_block)
+            && self.move_to_target_pos_goal.find_target_pos(mob)
+        {
             self.move_to_target_pos_goal.cooldown = to_goal_ticks(MAX_COOLDOWN);
             true
         } else {
