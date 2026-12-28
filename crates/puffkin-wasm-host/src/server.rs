@@ -384,7 +384,7 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
         _rep: Resource<Server>,
     ) -> wasmtime::Result<Resource<WitEnchantmentManager>> {
         let server = self.require_server()?;
-        self.add(server.enchantment_manager.clone())
+        self.add(server.clone())
     }
 
     fn get_datapack_manager(
@@ -402,26 +402,8 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
     ) -> wasmtime::Result<Result<u8, String>> {
         let server = self.require_server()?;
         let id = config.id.trim().to_string();
-        if id.len() > i16::MAX as usize {
-            return Ok(Err(
-                "custom biome ID is too long to send to clients".to_string()
-            ));
-        }
-        let Some((namespace, _)) = id.split_once(':').filter(|(namespace, path)| {
-            !namespace.is_empty()
-                && !path.is_empty()
-                && puffkin_util::identifier::Identifier::is_valid_namespace(namespace)
-                && puffkin_util::identifier::Identifier::is_valid_path(path)
-        }) else {
-            return Ok(Err(
-                "custom biome ID must be a valid namespaced ID (e.g. \"myplugin:crimson_highlands\")"
-                    .to_string(),
-            ));
-        };
-        if namespace == "minecraft" {
-            return Ok(Err(
-                "custom biome ID cannot use the \"minecraft\" namespace".to_string(),
-            ));
+        if let Err(e) = super::common::check_plugin_id("custom biome", &id) {
+            return Ok(Err(e));
         }
 
         let fmt_hex = |rgb: u32| format!("#{:06x}", rgb & 0x00FF_FFFF);
@@ -674,37 +656,14 @@ impl puffkin::plugin::server::HostServerWithStore<PluginHostState> for HasSelf<P
         _rep: Resource<Server>,
         id: String,
     ) -> wasmtime::Result<Option<WitCustomEnchantment>> {
-        let server = accessor.server()?;
-
-        if let Some(entry) = server.enchantment_manager.get(&id).await {
-            let description = accessor.add_res(entry.description)?;
-            return Ok(Some(WitCustomEnchantment {
-                id: entry.id,
-                description,
-                max_level: entry.max_level,
-                anvil_cost: entry.anvil_cost,
-                supported_items: entry.supported_items,
-                weight: entry.weight,
-                slots: entry
-                    .slots
-                    .iter()
-                    .map(super::enchantment::to_wit_slot)
-                    .collect(),
-                exclusive_set: entry.exclusive_set,
-            }));
-        }
-
         super::enchantment::describe(accessor, &id)
     }
 
     async fn get_all_enchantment_ids(
-        accessor: &Accessor<PluginHostState, Self>,
+        _accessor: &Accessor<PluginHostState, Self>,
         _rep: Resource<Server>,
     ) -> wasmtime::Result<Vec<String>> {
-        let server = accessor.server()?;
-        let mut ids = server.enchantment_manager.get_all_ids().await;
-        ids.extend(puffkin_data::Enchantment::all().map(|it| it.name.to_owned()));
-        Ok(ids)
+        Ok(super::enchantment::all_names())
     }
 
     async fn create_world(

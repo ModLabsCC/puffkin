@@ -884,7 +884,7 @@ mod resource_with {
         type Internal = Arc<RecipeManager>;
     }
     impl FromResource for plugin::enchantments::EnchantmentManager {
-        type Internal = Arc<puffkin_core::server::enchantment::EnchantmentManager>;
+        type Internal = Arc<Server>;
     }
     impl FromResource for plugin::server::OpManager {
         type Internal = Arc<Server>;

@@ -1,14 +1,16 @@
 use super::AccessorExt;
+use super::common::check_plugin_id;
 use crate::puffkin::plugin::enchantments::{
     AttributeModifierSlot as WitAttributeModifierSlot, CustomEnchantment as WitCustomEnchantment,
     EnchantmentManager as WitEnchantmentManager, HostEnchantmentManager,
     HostEnchantmentManagerWithStore,
 };
 use crate::state::PluginHostState;
-use puffkin_core::server::enchantment::CustomEnchantmentEntry;
 use puffkin_data::enchantment::{AttributeModifierSlot, Enchantment};
 use puffkin_data::item::Item;
 use puffkin_data::loaded_tags::HolderSet;
+use serde_json::json;
+use tracing::warn;
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
 impl HostEnchantmentManager for PluginHostState {
@@ -23,20 +25,58 @@ impl HostEnchantmentManagerWithStore<PluginHostState> for HasSelf<PluginHostStat
         _res: Resource<WitEnchantmentManager>,
         enchantment: WitCustomEnchantment,
     ) -> wasmtime::Result<Result<(), String>> {
-        let description = accessor.take_res(enchantment.description)?;
-        let entry = CustomEnchantmentEntry {
-            id: enchantment.id,
+        let WitCustomEnchantment {
+            id,
             description,
-            max_level: enchantment.max_level,
-            anvil_cost: enchantment.anvil_cost,
-            supported_items: enchantment.supported_items,
-            weight: enchantment.weight,
-            slots: enchantment.slots.into_iter().map(to_data_slot).collect(),
-            exclusive_set: enchantment.exclusive_set,
-        };
+            max_level,
+            anvil_cost,
+            supported_items,
+            weight,
+            slots,
+            mut exclusive_set,
+        } = enchantment;
+        let description = accessor.take_res(description)?;
+        if let Err(e) = check_plugin_id("enchantment", &id) {
+            return Ok(Err(e));
+        }
 
+        let supported_items = if supported_items.starts_with('#') {
+            json!(supported_items)
+        } else {
+            json!(
+                supported_items
+                    .split(',')
+                    .map(str::trim)
+                    .collect::<Vec<_>>()
+            )
+        };
+        let slots: Vec<_> = slots.into_iter().map(to_data_slot).collect();
+        exclusive_set.retain(|other| {
+            let known = Enchantment::from_name(other).is_some();
+            if !known && *other != id {
+                warn!(
+                    "{id} excludes {other}, which is not registered. If that comes later, it has \
+                     to exclude {id} instead"
+                );
+            }
+            known
+        });
+        // Only enchanting tables use the costs, and what plugins register is not in their tag.
+        let definition = json!({
+            "description": description,
+            "supported_items": supported_items,
+            "weight": weight,
+            "max_level": max_level,
+            "min_cost": {"base": 1, "per_level_above_first": 10},
+            "max_cost": {"base": 51, "per_level_above_first": 10},
+            "anvil_cost": anvil_cost,
+            "slots": slots,
+            "exclusive_set": exclusive_set,
+        });
         let server = accessor.server()?;
-        Ok(server.enchantment_manager.register(entry).await)
+        Ok(server
+            .datapack_manager
+            .register_enchantment(&id, &definition))
     }
 
     async fn get_enchantment(
@@ -44,46 +84,29 @@ impl HostEnchantmentManagerWithStore<PluginHostState> for HasSelf<PluginHostStat
         _res: Resource<WitEnchantmentManager>,
         id: String,
     ) -> wasmtime::Result<Option<WitCustomEnchantment>> {
-        let server = accessor.server()?;
-
-        if let Some(entry) = server.enchantment_manager.get(&id).await {
-            let description = accessor.add_res(entry.description)?;
-            return Ok(Some(WitCustomEnchantment {
-                id: entry.id,
-                description,
-                max_level: entry.max_level,
-                anvil_cost: entry.anvil_cost,
-                supported_items: entry.supported_items,
-                weight: entry.weight,
-                slots: entry.slots.iter().map(to_wit_slot).collect(),
-                exclusive_set: entry.exclusive_set,
-            }));
-        }
-
         describe(accessor, &id)
     }
 
     async fn has_enchantment(
-        accessor: &Accessor<PluginHostState, Self>,
+        _accessor: &Accessor<PluginHostState, Self>,
         _res: Resource<WitEnchantmentManager>,
         id: String,
     ) -> wasmtime::Result<bool> {
-        let server = accessor.server()?;
-        if server.enchantment_manager.has(&id).await {
-            return Ok(true);
-        }
         Ok(Enchantment::from_name(&id).is_some())
     }
 
     async fn get_all_enchantment_ids(
-        accessor: &Accessor<PluginHostState, Self>,
+        _accessor: &Accessor<PluginHostState, Self>,
         _res: Resource<WitEnchantmentManager>,
     ) -> wasmtime::Result<Vec<String>> {
-        let server = accessor.server()?;
-        let mut ids = server.enchantment_manager.get_all_ids().await;
-        ids.extend(Enchantment::all().map(|enchantment| enchantment.name.to_owned()));
-        Ok(ids)
+        Ok(all_names())
     }
+}
+
+pub(crate) fn all_names() -> Vec<String> {
+    Enchantment::all()
+        .map(|enchantment| enchantment.name.to_owned())
+        .collect()
 }
 
 /// What plugins get to know about the enchantment `id`.

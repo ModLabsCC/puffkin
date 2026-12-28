@@ -3,9 +3,12 @@ use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use puffkin_data::enchantment::Enchantment;
+use puffkin_data::loaded_tags;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::registry::{Registry, RegistryEntryData};
 use puffkin_data::tag::RegistryKey;
+use puffkin_nbt::Nbt;
+use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_util::version::JavaMinecraftVersion;
 
 use super::enchantment_loader;
@@ -294,6 +297,59 @@ impl DynamicRegistryManager {
         Ok(raw_id)
     }
 
+    /// Adds the enchantment `name` to those of the data packs, with the next free id.
+    pub fn register_enchantment(
+        &self,
+        name: &str,
+        definition: &serde_json::Value,
+    ) -> Result<(), String> {
+        let mut registries = self
+            .registries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let registry = registries
+            .get_mut(enchantment_loader::REGISTRY)
+            .ok_or("this server has no enchantments")?;
+
+        let entry = enchantment_loader::client_entry(name, definition);
+        if registry.contains(name) {
+            // The order of the fields changes from one encoding to the next.
+            let decode = |data: &[u8]| {
+                let mut cursor = std::io::Cursor::new(data);
+                let mut reader = NbtReadHelperJava::new(NbtStreamReader(&mut cursor));
+                Nbt::read_unnamed(&mut reader).ok()
+            };
+            let registered = registry.get_entry_data(name).and_then(decode);
+            // A plugin that is loaded again brings the same one.
+            return if registered == entry.data.as_deref().and_then(decode) {
+                Ok(())
+            } else {
+                Err(format!("there already is another enchantment {name}"))
+            };
+        }
+        // Checked under the write lock, see `get_synced_registries_for_client`.
+        if self.sent_to_client.load(Ordering::SeqCst) {
+            return Err(
+                "a player has joined already. Register enchantments while the server starts"
+                    .to_owned(),
+            );
+        }
+
+        let enchantment = enchantment_loader::read(
+            registry.len(),
+            name,
+            definition,
+            registry,
+            &|registry, tag| loaded_tags::ids(registry, tag).is_some(),
+        )?;
+        let mut entries = std::mem::take(&mut registry.entries);
+        entries.push(entry);
+        *registry = DynamicRegistry::new(enchantment_loader::REGISTRY.to_owned(), entries);
+        self.has_runtime_entries.store(true, Ordering::Relaxed);
+        Enchantment::load(Enchantment::all().copied().chain([enchantment]).collect());
+        Ok(())
+    }
+
     fn insert_entry(
         reg_guard: &mut HashMap<String, DynamicRegistry>,
         order_guard: &mut Vec<String>,
@@ -575,6 +631,46 @@ mod tests {
         );
 
         assert_eq!(result, Err(RegisterEntryError::SentToClient));
+    }
+
+    #[test]
+    fn registered_enchantments_get_the_next_id() {
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        let registry = enchantment_loader::REGISTRY;
+        let count = manager.get_registry_entries(registry).len();
+        let mut definition = serde_json::json!({
+            "description": "Life Steal",
+            "supported_items": ["minecraft:diamond_sword"],
+            "weight": 2,
+            "max_level": 3,
+            "min_cost": {"base": 1, "per_level_above_first": 10},
+            "max_cost": {"base": 51, "per_level_above_first": 10},
+            "anvil_cost": 4,
+            "slots": ["mainhand"],
+            "exclusive_set": ["minecraft:sharpness"]
+        });
+        let register = |name: &str, definition: &serde_json::Value| {
+            manager.register_enchantment(name, definition)
+        };
+
+        assert!(register("test:broken", &serde_json::json!({})).is_err());
+        assert_eq!(manager.get_registry_entries(registry).len(), count);
+        // Loaded twice, as when its plugin is loaded again.
+        for _ in 0..2 {
+            assert_eq!(register("test:lifesteal", &definition), Ok(()));
+        }
+        assert_eq!(manager.get_registry_entries(registry).len(), count + 1);
+        Enchantment::load(Enchantment::BUILT_IN.to_vec());
+        assert_eq!(
+            manager.get_raw_id(registry, "test:lifesteal"),
+            u32::try_from(count).ok()
+        );
+
+        let _ = manager.get_synced_registries_for_client();
+        assert_eq!(register("test:lifesteal", &definition), Ok(()));
+        assert!(register("test:late", &definition).is_err());
+        definition["max_level"] = 4.into();
+        assert!(register("test:lifesteal", &definition).is_err());
     }
 
     #[test]

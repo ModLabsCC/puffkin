@@ -73,7 +73,6 @@ use tokio_util::task::TaskTracker;
 
 mod connection_cache;
 pub mod debug_profiler;
-pub mod enchantment;
 mod key_store;
 pub mod perf_profiler;
 pub mod profiler;
@@ -166,7 +165,6 @@ pub struct Server {
     datapack_load_pending: AtomicBool,
     game_test_state: server_test_manager::GameTestServerState,
     game_test_driver: server_test_manager::GameTestDriver,
-    pub enchantment_manager: Arc<enchantment::EnchantmentManager>,
     /// Mojang's public keys, used for chat session signing
     /// Pulled from Mojang API on startup
     pub mojang_public_keys: ArcSwap<Vec<RsaPublicKey>>,
@@ -420,7 +418,6 @@ impl Server {
             datapack_load_pending: AtomicBool::new(true),
             game_test_state: server_test_manager::GameTestServerState::default(),
             game_test_driver: server_test_manager::GameTestDriver::default(),
-            enchantment_manager: Arc::new(enchantment::EnchantmentManager::new()),
             worlds: ArcSwap::from_pointee(vec![]),
             world_creation: std::sync::Mutex::default(),
             metadata_save: std::sync::Mutex::default(),

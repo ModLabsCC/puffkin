@@ -1018,6 +1018,17 @@ impl DatapackManager {
             .register_entry(registry_id, entry_id, data, max_raw_id)
     }
 
+    /// Adds an enchantment, written like in a data pack, until the server stops. Fails if a
+    /// data pack could not have it either, and once a player has joined.
+    pub fn register_enchantment(
+        &self,
+        name: &str,
+        definition: &serde_json::Value,
+    ) -> Result<(), String> {
+        self.dynamic_registry_manager
+            .register_enchantment(name, definition)
+    }
+
     #[must_use]
     pub fn has_dynamic_registry_entry(&self, registry_id: &str, entry_id: &str) -> bool {
         self.dynamic_registry_manager

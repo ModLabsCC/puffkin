@@ -5,6 +5,14 @@
 //! This module provides a fluent, type-safe API for defining, registering, and querying
 //! custom enchantments as well as applying custom enchantments to [`ItemStack`](crate::ItemStack)s.
 //!
+//! Players see a registered enchantment on items and can use it in anvils and with `/enchant`.
+//! What it does is up to the plugin, which reacts to events. Register it in `on_load`: once a
+//! player has joined, clients cannot learn about new enchantments any more.
+//!
+//! An enchantment that shall do something by itself, or turn up in enchanting tables and with
+//! villagers, belongs into a data pack instead. [`data_pack!`](crate::data_pack) puts one into
+//! the plugin file. Everything below then works with it too, except registering it again.
+//!
 //! # Examples
 //!
 //! ## Defining and Registering a Custom Enchantment
@@ -25,7 +33,7 @@
 //!             .supported_items("#minecraft:enchantable/weapon")
 //!             .weight(2)
 //!             .slots([AttributeModifierSlot::MainHand])
-//!             .exclusive_with("custom:poison_touch")
+//!             .exclusive_with("minecraft:fire_aspect")
 //!     ).await.expect("failed to register custom enchantment");
 //! }
 //! ```
@@ -122,14 +130,15 @@ impl EnchantmentBuilder {
         self
     }
 
-    /// Sets the supported items pattern or tag (e.g. `"#minecraft:enchantable/weapon"`).
+    /// Sets the supported items: a tag (e.g. `"#minecraft:enchantable/weapon"`), or items
+    /// separated by commas.
     #[must_use]
     pub fn supported_items(mut self, items: impl Into<String>) -> Self {
         self.supported_items = items.into();
         self
     }
 
-    /// Sets the weight / rarity of the enchantment (1..=10, higher = more common, default: 5).
+    /// Sets the weight / rarity of the enchantment (1..=1024, higher = more common, default: 5).
     #[must_use]
     pub const fn weight(mut self, weight: u32) -> Self {
         self.weight = weight;
@@ -150,14 +159,15 @@ impl EnchantmentBuilder {
         self
     }
 
-    /// Adds an exclusive / conflicting enchantment ID.
+    /// Adds an exclusive / conflicting enchantment ID. It has to be registered before this one.
     #[must_use]
     pub fn exclusive_with(mut self, id: impl Into<String>) -> Self {
         self.exclusive_set.push(id.into());
         self
     }
 
-    /// Replaces the exclusive / conflicting enchantment list.
+    /// Replaces the exclusive / conflicting enchantment list. They have to be registered before
+    /// this one.
     #[must_use]
     pub fn exclusive_set(mut self, set: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.exclusive_set = set.into_iter().map(Into::into).collect();

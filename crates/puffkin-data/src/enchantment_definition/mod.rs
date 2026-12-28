@@ -14,7 +14,7 @@ use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::{RandomImpl, RandomSource};
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::color::{Color, NamedColor};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::attributes::Attributes;
 use crate::block_state::BlockState;
@@ -637,7 +637,7 @@ impl Hash for Enchantment {
     }
 }
 
-#[derive(Debug, Clone, Hash, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Hash, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AttributeModifierSlot {
     Any,
