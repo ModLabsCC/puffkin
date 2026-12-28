@@ -1969,6 +1969,9 @@ impl BedrockClient {
                     violation_context = %warning.violation_context,
                     "Bedrock client rejected a server packet"
                 );
+                if let Some(listener) = server.rejected_packet_listener.get() {
+                    listener(warning.violation_packet_id.0, &warning.violation_context);
+                }
             }
             _ => {
                 warn!("Bedrock: Received Unknown Game packet: {}", packet.id);

@@ -64,7 +64,7 @@ use std::fs;
 use std::net::IpAddr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32};
-use std::sync::{Arc, TryLockError};
+use std::sync::{Arc, OnceLock, TryLockError};
 use std::{future::Future, sync::atomic::Ordering, time::Duration};
 use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
@@ -211,6 +211,8 @@ pub struct Server {
     pub perf_profiler: perf_profiler::PerfProfiler,
     /// Tick history, captures and live monitors behind `/profiler` and `/tps`.
     pub profiler: profiler::Profiler,
+    /// Gets the ID of every packet that a Bedrock client rejects and what the client says about it.
+    pub rejected_packet_listener: OnceLock<fn(i32, &str)>,
     /// Random unique Server ID used by Bedrock Edition
     pub server_guid: u64,
     /// Player idle timeout in minutes (0 = disabled)
@@ -457,6 +459,7 @@ impl Server {
             debug_profiler: debug_profiler::DebugProfiler::new(),
             perf_profiler: perf_profiler::PerfProfiler::default(),
             profiler: profiler::Profiler::default(),
+            rejected_packet_listener: OnceLock::new(),
             tasks: TaskTracker::new(),
             stop_token: crate::STOP_INTERRUPT.child_token(),
             ticker_stopped: CancellationToken::new(),

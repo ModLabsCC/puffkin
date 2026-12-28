@@ -25,6 +25,11 @@
 )]
 mod imp;
 
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub use imp::watch_crashes;
 pub use imp::{IS_SUPPORTED, Sampler};
 
 use crate::scope::Tag;

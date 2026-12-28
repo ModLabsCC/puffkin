@@ -1,4 +1,4 @@
-//! Reports panics and lag to Sentry.
+//! Reports crashes, rejected packets and lag to Sentry.
 //!
 //! The first report creates the client. That takes about 2 ms and a thread, which every start and
 //! every healthy server would pay for otherwise.
@@ -6,9 +6,10 @@
 mod server_state;
 
 use std::{
+    collections::BTreeSet,
     panic::PanicHookInfo,
     sync::{
-        Arc, OnceLock, Weak,
+        Arc, Mutex, OnceLock, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -18,14 +19,17 @@ use std::{
 
 use puffkin_config::SentryConfig;
 use puffkin_core::{build_info::commit, server::Server};
-use puffkin_profiler::report::Report;
+use puffkin_profiler::{
+    crash::{self, Crash},
+    report::Report,
+};
 use sentry::{
     Client, ClientOptions, Level, Scope, TransportOptions,
     integrations::{
         backtrace::ProcessStacktraceIntegration, contexts::ContextIntegration,
         panic::PanicIntegration,
     },
-    protocol::{Attachment, Context, Event, Map, User},
+    protocol::{Attachment, Context, Event, Exception, Frame, Map, Stacktrace, User},
     transports::ReqwestHttpTransportOptions,
     types::Dsn,
 };
@@ -39,6 +43,10 @@ const PANIC_HANDLING: &str = "__rust_end_short_backtrace";
 
 /// Limits how long a crash waits for the state of the server.
 const STATE_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Clients choose what they reject, so one of them must not be able to send any number of reports.
+const MAX_REJECTED_PACKETS: usize = 10;
+const MAX_REJECTION_LENGTH: usize = 200;
 
 static REPORTER: OnceLock<Reporter> = OnceLock::new();
 static SERVER: OnceLock<Weak<Server>> = OnceLock::new();
@@ -57,12 +65,19 @@ pub fn enable(config: &SentryConfig) {
             started: Instant::now(),
             client: OnceLock::new(),
         });
+        if let Err(err) = crash::watch(report_crash) {
+            warn!("Failed to watch for crashes: {err}");
+        }
     }
 }
 
-/// Adds the state of the server to reports, and starts to report its lag if that is turned on.
+/// Adds the state of the server to reports, and starts to report the packets that clients reject
+/// and, if that is turned on, lag.
 pub fn watch(server: &Arc<Server>) {
     let _ = SERVER.set(Arc::downgrade(server));
+    if REPORTER.get().is_some() {
+        let _ = server.rejected_packet_listener.set(report_rejected_packet);
+    }
     if REPORTER.get().is_some_and(|reporter| reporter.config.lag) {
         server.profiler.on_lag(report_lag);
     }
@@ -74,6 +89,41 @@ pub fn report_panic(panic_info: &PanicHookInfo<'_>) {
     if let Some(reporter) = REPORTER.get() {
         let state = state_of_server(reporter.started);
         reporter.send(panic_event(panic_info), state, None);
+    }
+}
+
+/// Reports a crash that is no panic, before the process ends. The crashed thread can hold any lock.
+fn report_crash(crash: &Crash) {
+    if let Some(reporter) = REPORTER.get() {
+        let state = state_of_server(reporter.started);
+        reporter.send(crash_event(crash), state, None);
+        flush();
+    }
+}
+
+/// Reports each packet ID once. Runs on a thread that handles packets, so it must not wait.
+fn report_rejected_packet(packet: i32, reason: &str) {
+    static REPORTED: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
+    let is_new = {
+        let mut reported = REPORTED.lock().unwrap_or_else(PoisonError::into_inner);
+        reported.len() < MAX_REJECTED_PACKETS && reported.insert(packet)
+    };
+    if !is_new {
+        return;
+    }
+    let event = rejected_packet_event(packet, reason);
+    let report = move || {
+        if let Some(reporter) = REPORTER.get() {
+            let server = SERVER.get().and_then(Weak::upgrade);
+            let state = server.map(|it| server_state::now(&it, reporter.started.elapsed()));
+            reporter.send(event, state.unwrap_or_default(), None);
+        }
+    };
+    if let Err(err) = thread::Builder::new()
+        .name("Rejected-Packet".into())
+        .spawn(report)
+    {
+        warn!("Failed to report a rejected packet: {err}");
     }
 }
 
@@ -97,7 +147,7 @@ pub fn flush() {
     }
 }
 
-/// Only the first panic asks: the server stops after it, and asking can panic itself.
+/// Only the first crash asks: the server stops after it, and asking can panic itself.
 fn state_of_server(started: Instant) -> Map<String, Context> {
     static ASKED: AtomicBool = AtomicBool::new(false);
     let Some(server) = SERVER.get().and_then(Weak::upgrade) else {
@@ -217,6 +267,40 @@ fn panic_event(panic_info: &PanicHookInfo<'_>) -> Event<'static> {
     event
 }
 
+fn crash_event(crash: &Crash) -> Event<'static> {
+    let frames = crash.functions.iter().rev().map(|function| Frame {
+        function: Some(function.clone()),
+        ..Frame::default()
+    });
+    Event {
+        level: Level::Fatal,
+        exception: vec![Exception {
+            ty: crash.cause.into(),
+            value: Some(format!("in the thread {}", crash.thread)),
+            stacktrace: Some(Stacktrace {
+                frames: frames.collect(),
+                ..Stacktrace::default()
+            }),
+            ..Exception::default()
+        }]
+        .into(),
+        ..Event::default()
+    }
+}
+
+/// Each packet ID is one issue, whatever the client says about it.
+fn rejected_packet_event(packet: i32, reason: &str) -> Event<'static> {
+    let reason: String = reason.chars().take(MAX_REJECTION_LENGTH).collect();
+    Event {
+        level: Level::Error,
+        message: Some(format!(
+            "A Bedrock client rejected packet {packet}: {reason}"
+        )),
+        fingerprint: vec!["rejected packet".into(), packet.to_string().into()].into(),
+        ..Event::default()
+    }
+}
+
 /// Lag is one issue for each part of the tick that takes the most time.
 fn lag_event(report: &Report) -> Event<'static> {
     let phase = report
@@ -245,7 +329,9 @@ mod tests {
     use puffkin_config::SentryConfig;
     use sentry::protocol::Map;
 
-    use super::{Reporter, create_client, panic_event, within};
+    use super::{
+        MAX_REJECTION_LENGTH, Reporter, create_client, panic_event, rejected_packet_event, within,
+    };
 
     /// Takes one report.
     fn sentry() -> (SocketAddr, mpsc::Receiver<String>) {
@@ -313,6 +399,72 @@ mod tests {
             assert!(report.contains(expected), "{expected} is not in {report}");
         }
         assert!(!report.contains("panic_event"), "{report}");
+    }
+
+    /// The test runs itself again, because the crash ends the process.
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    #[test]
+    fn a_stack_overflow_is_sent_before_the_process_ends() {
+        use std::{hint::black_box, os::unix::process::ExitStatusExt, process::Command};
+
+        const NAME: &str =
+            "error_reporting::tests::a_stack_overflow_is_sent_before_the_process_ends";
+        const DSN: &str = "PUFFKIN_TEST_CRASH_DSN";
+        #[expect(unconditional_recursion)]
+        fn endless_recursion(depth: u64) -> u64 {
+            black_box(endless_recursion(black_box(depth) + 1)) + depth
+        }
+
+        if let Ok(dsn) = std::env::var(DSN) {
+            let limit = libc::rlimit {
+                rlim_cur: 1,
+                rlim_max: 1,
+            };
+            // SAFETY: Only sets a limit of this process: 1 turns off core dumps.
+            unsafe { libc::setrlimit(libc::RLIMIT_CORE, &raw const limit) };
+            super::enable(&SentryConfig {
+                dsn: Some(dsn),
+                ..SentryConfig::default()
+            });
+            thread::Builder::new()
+                .name("Recursive".into())
+                .spawn(|| endless_recursion(0))
+                .unwrap()
+                .join()
+                .unwrap();
+            return;
+        }
+
+        let (address, receiver) = sentry();
+        let crashed = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--nocapture"])
+            .env(DSN, format!("http://key@{address}/1"))
+            .output()
+            .unwrap();
+        let output = String::from_utf8_lossy(&crashed.stderr);
+        assert_eq!(crashed.status.signal(), Some(libc::SIGABRT), "{output}");
+        assert!(output.contains("has overflowed its stack"), "{output}");
+        let report = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+        for expected in [
+            r#""type":"Stack overflow""#,
+            r#""value":"in the thread Recursive""#,
+            "endless_recursion",
+            "thread_start",
+        ] {
+            assert!(report.contains(expected), "{expected} is not in {report}");
+        }
+    }
+
+    #[test]
+    fn a_client_cannot_fill_a_report_about_a_rejected_packet() {
+        let event = rejected_packet_event(76, &"ä".repeat(100_000));
+        assert_eq!(
+            event.message.unwrap().chars().count(),
+            "A Bedrock client rejected packet 76: ".len() + MAX_REJECTION_LENGTH
+        );
     }
 
     #[test]

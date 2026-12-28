@@ -12,6 +12,12 @@ use crate::scope::{self, Tag, ThreadSlot};
 #[cfg_attr(windows, path = "windows.rs")]
 mod platform;
 
+#[cfg(target_os = "linux")]
+#[path = "crash.rs"]
+mod crash;
+
+#[cfg(target_os = "linux")]
+pub use crash::watch as watch_crashes;
 use platform::StackCopier;
 
 pub const IS_SUPPORTED: bool = true;
@@ -192,11 +198,16 @@ impl Sampler {
         while self.frames.len() < MAX_FRAMES
             && let Ok(Some(frame)) = frames.next()
         {
-            self.frames.push(match frame {
-                FrameAddress::InstructionPointer(address) => address,
-                FrameAddress::ReturnAddress(address) => address.get() - 1,
-            });
+            self.frames.push(call_address(frame));
         }
+    }
+}
+
+/// An address inside of the frame's call instruction.
+const fn call_address(frame: FrameAddress) -> u64 {
+    match frame {
+        FrameAddress::InstructionPointer(address) => address,
+        FrameAddress::ReturnAddress(address) => address.get() - 1,
     }
 }
 

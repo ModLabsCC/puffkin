@@ -9,6 +9,7 @@ pub mod alloc;
 pub mod capture;
 mod clock;
 pub mod cost;
+pub mod crash;
 mod os;
 pub mod report;
 mod sampler;
