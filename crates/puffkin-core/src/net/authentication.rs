@@ -475,6 +475,10 @@ pub enum TextureError {
     DecodeError(String),
     #[error("Failed to parse JSON from player texture: {0}")]
     JSONError(String),
+    #[error("Failed to download player texture: {0}")]
+    Download(#[from] reqwest::Error),
+    #[error("Player texture is not a valid image")]
+    InvalidImage,
 }
 
 #[cfg(test)]

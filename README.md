@@ -161,6 +161,7 @@ Bedrock players see the skins and capes of Java players, and Java players see th
 - Without `online_mode` for Bedrock, Java players see a default skin instead.
 - Java players with the mod [Customizable Player Models](https://modrinth.com/mod/custom-player-models) also see the 3D shape of Bedrock skins, and the models of other players with the mod. Set `cpm_models = false` if a plugin of that mod runs on the server.
 - When Bedrock players change their skin in the game, other Bedrock players and those with the mod see it right away. Everyone else sees it after the player joins again.
+- The server downloads the skins of Java players from Mojang and warns in its log if it can't. Behind a firewall it can get everything from another address: `url` in `[networking.java.authentication.textures]`, and `api_url` and `persona_url` in `[networking.bedrock.skins]`.
 - Converted skins are saved in `cache/bedrock-skins`. Delete the folder to convert all of them again.
 
 ## License & Attribution

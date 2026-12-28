@@ -119,6 +119,10 @@ pub struct TextureConfig {
     /// Allowed URL domains for texture URLs.
     #[toml(default = Self::default().allowed_url_domains)]
     pub allowed_url_domains: Vec<String>,
+    /// Optional address to download textures from instead of the one in the profile (template
+    /// parameter `{texture}`), for servers that can't reach Mojang. Clients don't use it.
+    #[toml(default = Self::default().url)]
+    pub url: Option<String>,
     /// Specific texture types.
     #[toml(default = Self::default().types)]
     pub types: TextureTypes,
@@ -130,6 +134,7 @@ impl Default for TextureConfig {
             enabled: true,
             allowed_url_schemes: vec!["http".into(), "https".into()],
             allowed_url_domains: vec![".minecraft.net".into(), ".mojang.com".into()],
+            url: None,
             types: TextureTypes::default(),
         }
     }

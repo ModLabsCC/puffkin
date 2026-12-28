@@ -63,9 +63,9 @@ enum Viewer {
 }
 
 impl Cpm {
-    pub fn new() -> Self {
+    pub fn new(persona_url: Option<&str>) -> Self {
         Self {
-            persona: PersonaDownload::new(),
+            persona: PersonaDownload::new(persona_url),
             sessions: Mutex::default(),
         }
     }

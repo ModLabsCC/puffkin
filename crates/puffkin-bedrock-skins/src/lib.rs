@@ -66,7 +66,7 @@ fn register_with_cache(server: &Arc<Server>, cache: PathBuf) {
             })
             .ok()
             .map(Arc::new),
-        cpm: config.cpm_models.then(|| Arc::new(Cpm::new())),
+        cpm: (config.cpm_models).then(|| Arc::new(Cpm::new(config.persona_url.as_deref()))),
         ticks: AtomicU32::new(0),
     });
     let events = &server.plugin_manager;

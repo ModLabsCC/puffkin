@@ -112,6 +112,10 @@ pub struct BedrockSkinsConfig {
     /// the skins. Turn this off when a plugin of that mod runs on the server.
     #[toml(default = Self::default().cpm_models)]
     pub cpm_models: bool,
+    /// Optional address of the 3D models of personas, which are skins from the character creator
+    /// (template parameter `{xuid}`), for servers that can't reach Mojang.
+    #[toml(default = Self::default().persona_url)]
+    pub persona_url: Option<String>,
 }
 
 impl Default for BedrockSkinsConfig {
@@ -120,6 +124,7 @@ impl Default for BedrockSkinsConfig {
             enabled: true,
             api_url: "wss://api.modlabs.cc/ws".into(),
             cpm_models: true,
+            persona_url: None,
         }
     }
 }

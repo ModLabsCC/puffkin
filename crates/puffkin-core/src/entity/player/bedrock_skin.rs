@@ -1,5 +1,8 @@
 use super::Player;
-use crate::net::{authentication::is_texture_url_valid, bedrock::BedrockClient};
+use crate::net::{
+    authentication::{TextureError, is_texture_url_valid},
+    bedrock::BedrockClient,
+};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use base64::prelude::*;
 use bytes::Bytes;
@@ -17,7 +20,7 @@ use std::{
     },
     time::Duration,
 };
-use tracing::debug;
+use tracing::{debug, warn};
 use uuid::Uuid;
 
 const MAX_TEXTURE_BYTES: usize = 1024 * 1024;
@@ -166,6 +169,9 @@ impl Player {
         let Some(server) = world.server.upgrade() else {
             return;
         };
+        if !server.advanced_config.networking.bedrock.enabled {
+            return;
+        }
         let mut shown_source = self.bedrock_skin.shown_source.lock().await;
         let properties = self.gameprofile.properties.load_full();
         let textures = textures(&properties);
@@ -191,13 +197,15 @@ impl Player {
                 }
                 skin
             }
-            (_, Some(textures)) => {
-                let Some(skin) = fetch_skin(textures, config).await else {
-                    debug!("Could not load the skin of {}", self.gameprofile.name);
+            (_, Some(textures)) => match fetch_skin(textures, config).await {
+                Ok(Some(skin)) => skin,
+                Ok(None) => return,
+                Err(error) => {
+                    let name = &self.gameprofile.name;
+                    warn!("Bedrock players can't see the skin of {name}: {error}");
                     return;
-                };
-                skin
-            }
+                }
+            },
             (Some(own), None) => own.clone(),
             (None, None) => default_skin(self.gameprofile.id),
         };
@@ -257,8 +265,14 @@ fn parse_textures(property: &Property) -> Option<Textures> {
     Some(property.textures)
 }
 
-async fn fetch_skin(property: &Property, config: &TextureConfig) -> Option<Skin> {
-    let texture = parse_textures(property)?.skin?;
+/// Returns `None` if the textures have no skin.
+async fn fetch_skin(
+    property: &Property,
+    config: &TextureConfig,
+) -> Result<Option<Skin>, TextureError> {
+    let Some(texture) = parse_textures(property).and_then(|textures| textures.skin) else {
+        return Ok(None);
+    };
     let (width, height, mut rgba) = fetch_texture(&texture.url, config).await?;
     let opaque_mask = BASE64_STANDARD
         .decode(if height == 32 {
@@ -266,7 +280,7 @@ async fn fetch_skin(property: &Property, config: &TextureConfig) -> Option<Skin>
         } else {
             SKIN_OPAQUE_MASK
         })
-        .ok()?;
+        .map_err(|error| TextureError::DecodeError(error.to_string()))?;
     for pixel_index in 0..(width * height) as usize {
         if opaque_mask[pixel_index >> 3] & (1 << (pixel_index & 7)) != 0 {
             rgba[pixel_index * 4 + 3] = u8::MAX;
@@ -285,7 +299,7 @@ async fn fetch_skin(property: &Property, config: &TextureConfig) -> Option<Skin>
     skin.full_id.clone_from(&texture.url);
     skin.skin_id = texture.url;
     add_cape(&mut skin, property, config).await;
-    Some(skin)
+    Ok(Some(skin))
 }
 
 /// Gives the skin the cape of the textures. Without one it keeps the cape it has.
@@ -293,9 +307,15 @@ async fn add_cape(skin: &mut Skin, property: &Property, config: &TextureConfig) 
     let Some(texture) = parse_textures(property).and_then(|textures| textures.cape) else {
         return;
     };
-    let Some((width, height, rgba)) = fetch_texture(&texture.url, config).await else {
-        debug!("Could not load the cape {}", texture.url);
-        return;
+    let (width, height, rgba) = match fetch_texture(&texture.url, config).await {
+        Ok(image) => image,
+        Err(error) => {
+            warn!(
+                "Bedrock players can't see the cape {}: {error}",
+                texture.url
+            );
+            return;
+        }
     };
     skin.cape_width = width;
     skin.cape_height = height;
@@ -305,13 +325,22 @@ async fn add_cape(skin: &mut Skin, property: &Property, config: &TextureConfig) 
     skin.full_id = format!("{}{}", skin.skin_id, skin.cape_id);
 }
 
-async fn fetch_texture(url: &str, config: &TextureConfig) -> Option<(u32, u32, Vec<u8>)> {
-    let url = Url::parse(url).ok()?;
-    is_texture_url_valid(&url, config).ok()?;
-    let response = TEXTURE_CLIENT.get(url).send().await.ok()?;
-    let response = response.error_for_status().ok()?;
-    let png = read_limited(response, MAX_TEXTURE_BYTES).await?;
-    decode_png(&png, 64).filter(|(width, height, _)| *width == 64 && matches!(height, 32 | 64))
+async fn fetch_texture(
+    url: &str,
+    config: &TextureConfig,
+) -> Result<(u32, u32, Vec<u8>), TextureError> {
+    let mut url = Url::parse(url).map_err(|_| TextureError::InvalidURL)?;
+    is_texture_url_valid(&url, config)?;
+    if let Some(other) = &config.url {
+        let texture = (url.path_segments()).and_then(|mut path| path.next_back());
+        let other = other.replace("{texture}", texture.unwrap_or_default());
+        url = Url::parse(&other).map_err(|_| TextureError::InvalidURL)?;
+    }
+    let response = TEXTURE_CLIENT.get(url).send().await?.error_for_status()?;
+    let png = read_limited(response, MAX_TEXTURE_BYTES).await;
+    png.and_then(|png| decode_png(&png, 64))
+        .filter(|(width, height, _)| *width == 64 && matches!(height, 32 | 64))
+        .ok_or(TextureError::InvalidImage)
 }
 
 /// Reads the body of a response, unless it is longer than `max_bytes`.
@@ -382,7 +411,7 @@ mod tests {
         content::Content,
         net::{ClientPlatform, GameProfile, PlayerConfig},
         server::Server,
-        test_support::{bedrock_client, bedrock_packets, server, server_with},
+        test_support::{bedrock_client, bedrock_packets, server_with},
         world::World,
     };
     use puffkin_data::dimension::Dimension;
@@ -534,6 +563,7 @@ mod tests {
     async fn bedrock_players_see_the_own_skin_unless_a_plugin_sets_another() -> TestResult {
         let folder = tempfile::tempdir()?;
         let server = server_with(&folder, Content::EMPTY, |config| {
+            config.networking.bedrock.enabled = true;
             let textures = &mut config.networking.java.authentication.textures;
             textures.allowed_url_domains = vec!["localhost".into()];
         })
@@ -607,9 +637,50 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn skins_can_come_from_another_address_than_mojangs() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let url = serve_textures().await?;
+        let server = server_with(&folder, Content::EMPTY, |config| {
+            config.networking.bedrock.enabled = true;
+            config.networking.java.authentication.textures.url = Some(format!("{url}/{{texture}}"));
+        })
+        .await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let (_, player) = join(&server, &world, "Wearer", None).await?;
+        let (viewer, _) = join(&server, &world, "Viewer", None).await?;
+        let shown = "http://textures.minecraft.net/texture/skin";
+        let textures = |url: &str| {
+            let json = format!(r#"{{"textures":{{"SKIN":{{"url":"{url}"}}}}}}"#);
+            Arc::new(vec![textures_property(&json)])
+        };
+
+        // The profile still decides which textures are allowed.
+        let properties = &player.gameprofile.properties;
+        properties.store(textures("http://example.com/texture/skin"));
+        player.refresh_bedrock_skin().await;
+        assert!(sent_skins(&viewer, &player).await?.is_empty());
+
+        properties.store(textures(shown));
+        player.refresh_bedrock_skin().await;
+        let [skin] = sent_skins(&viewer, &player)
+            .await?
+            .try_into()
+            .map_err(|_| "one skin")?;
+        // Clients know the skin by its real address. Only the parts of a skin that cover others
+        // stay transparent in the black texture.
+        assert_eq!(skin.skin_id, shown);
+        assert_eq!(skin.skin_data[8 * 4..9 * 4], [0, 0, 0, 255]);
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn only_the_latest_skin_of_a_quick_change_is_shown() -> TestResult {
         let folder = tempfile::tempdir()?;
-        let server = server(&folder).await?;
+        let server = server_with(&folder, Content::EMPTY, |config| {
+            config.networking.bedrock.enabled = true;
+        })
+        .await?;
         let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
         let (client, player) = join(&server, &world, "Wearer", Some(login_with_skin()?)).await?;
         let (viewer, _) = join(&server, &world, "Viewer", None).await?;
