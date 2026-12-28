@@ -1,6 +1,4 @@
-use puffkin_data::{
-    Enchantment, damage::DamageType, data_component_impl::EquipmentSlot, effect::StatusEffect,
-};
+use puffkin_data::{damage::DamageType, effect::StatusEffect};
 use puffkin_macros::puffkin_block;
 
 use puffkin_core::block::{BlockBehaviour, OnEntityStepArgs};
@@ -25,22 +23,6 @@ impl BlockBehaviour for MagmaBlock {
 
             // Fire immune entities don't take damage
             if ent.is_fire_immune() {
-                return;
-            }
-
-            let has_frost_walker = {
-                let equipment = living_entity
-                    .entity_equipment
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                equipment
-                    .equipment
-                    .get(&EquipmentSlot::FEET)
-                    .is_some_and(|boots| {
-                        boots.get_enchantment_level(&Enchantment::FROST_WALKER) != 0
-                    })
-            };
-            if has_frost_walker {
                 return;
             }
 

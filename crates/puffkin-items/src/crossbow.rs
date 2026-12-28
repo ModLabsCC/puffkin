@@ -109,12 +109,6 @@ impl ItemBehaviour for CrossbowItem {
 impl CrossbowItem {
     pub const ARROW_POWER: f32 = 3.15;
     pub const FIREWORK_POWER: f32 = 1.6;
-    /// Loads default mob ammo (arrows, scaled by Multishot) into `stack`.
-    pub fn load_mob_default_projectiles(stack: &mut ItemStack) -> bool {
-        crossbow::load_projectiles_into_stack(stack, &ItemStack::new(1, &Item::ARROW), false)
-            .is_some()
-    }
-
     fn fire_projectiles(player: &Player, hand: Hand) {
         let mut held = player.inventory().get_stack_in_hand(hand);
         let projectiles: Vec<ItemStack> = match held.get_data_component::<ChargedProjectilesImpl>()
@@ -170,8 +164,7 @@ impl CrossbowItem {
             EquipmentSlot::MAIN_HAND
         };
 
-        let max_angle =
-            puffkin_core::enchantment::EnchantmentHelper::process_projectile_spread(weapon, 0.0);
+        let max_angle = ProjectileWeaponItem::spread(weapon, player);
         let angle_step = if projectiles.len() == 1 {
             0.0
         } else {

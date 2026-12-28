@@ -25,6 +25,7 @@ use tracing::{error, info, warn};
 
 pub mod api;
 pub mod cache;
+pub(crate) mod data_pack;
 pub mod loader;
 /// Constants for plugin permissions.
 ///
@@ -34,10 +35,12 @@ pub mod permissions;
 mod reloading;
 mod unload;
 
+use data_pack::PluginPack;
 use unload::{UnloadGuard, release_library};
 
 use crate::{
     LOGGER_IMPL,
+    data::datapack::DatapackManager,
     net::{bedrock::BedrockVersions, java::JavaVersions},
     server::Server,
 };
@@ -66,7 +69,7 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// that makes old binary plugins incompatible.
 pub const PLUGIN_API_VERSION: u32 = 36;
 
-const PLUGIN_DIR: &str = "./plugins";
+pub(crate) const PLUGIN_DIR: &str = "./plugins";
 // Older decisions were keyed by a declared name or a separate read of the path.
 const PERMISSION_CACHE_DIR: &str = "permission_cache/loaded";
 
@@ -502,18 +505,22 @@ struct PendingLibrary {
     loader: Arc<dyn PluginLoader>,
     data: Option<Box<dyn Any + Send + Sync>>,
     artifact_hash: Option<String>,
+    zipped_data_pack: Option<Vec<u8>>,
+    data_pack: Option<Arc<PluginPack>>,
 }
 
 impl PendingLibrary {
     fn new(loader: &Arc<dyn PluginLoader>, data: Box<dyn Any + Send + Sync>) -> Self {
-        let (data, artifact_hash) = match data.downcast::<HashedPluginData>() {
-            Ok(hashed) => (hashed.data, Some(hashed.hash)),
-            Err(data) => (data, None),
+        let (data, artifact_hash, zipped_data_pack) = match data.downcast::<HashedPluginData>() {
+            Ok(hashed) => (hashed.data, Some(hashed.hash), hashed.data_pack),
+            Err(data) => (data, None, None),
         };
         Self {
             loader: Arc::clone(loader),
             data: Some(data),
             artifact_hash,
+            zipped_data_pack,
+            data_pack: None,
         }
     }
 
@@ -587,6 +594,8 @@ pub struct PluginManager {
     main_thread_id: ThreadId,
     /// Tells this manager's plugins from same-named ones of another manager
     id: u64,
+    /// Plugins `prepare_plugins` loaded for the next `load_plugins`
+    prepared: SyncMutex<Option<Vec<Prepared>>>,
 }
 
 /// Represents a successfully loaded plugin
@@ -599,6 +608,7 @@ struct LoadedPlugin {
     instance: Option<Arc<dyn Plugin>>,
     loader: Arc<dyn PluginLoader>,
     loader_data: Option<Box<dyn Any + Send + Sync>>,
+    data_pack: Option<Arc<PluginPack>>,
     is_active: bool,
     /// Claimed by an unload that has not finished
     unloading: bool,
@@ -670,6 +680,7 @@ impl PluginManager {
             hot_reload_enabled: AtomicBool::new(false),
             main_thread_id: std::thread::current().id(),
             id: NEXT_MANAGER_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            prepared: SyncMutex::new(None),
         }
     }
 
@@ -983,7 +994,7 @@ impl PluginManager {
         server: Arc<Server>,
         // Before `instance`: a cancelled call drops parameters last to first, the instance's
         // code must still be mapped when it drops
-        library: PendingLibrary,
+        mut library: PendingLibrary,
         instance: Arc<dyn Plugin>,
         metadata: PluginMetadata,
         path: PathBuf,
@@ -1068,6 +1079,7 @@ impl PluginManager {
                     metadata: metadata.clone(),
                     instance: None, // Will be set after successful initialization
                     loader: loader.clone(),
+                    data_pack: library.data_pack.take(),
                     loader_data: library.claim(),
                     is_active: false, // Will be set to true after successful initialization
                     unloading: false,
@@ -1103,6 +1115,8 @@ impl PluginManager {
             )));
         }
 
+        Self::sync_data_packs(&server).await;
+
         // Spawn async task for plugin initialization
         let self_ref_clone = Arc::clone(self);
         let state_notify = Arc::clone(&self.state_notify);
@@ -1114,6 +1128,7 @@ impl PluginManager {
             manager: manager_id,
         };
         let loader_clone = loader.clone();
+        let task_server = Arc::clone(&server);
 
         let task = server.spawn_task(async move {
             // A panic must still reach the failure path, or the plugin stays Loading forever
@@ -1242,6 +1257,7 @@ impl PluginManager {
                     self_ref_clone.pin_owner(&context, owner.as_deref());
                     // The instance's code lives in the library, so drop it before unloading
                     drop(instance);
+                    self_ref_clone.release_data_pack(token, &task_server).await;
 
                     // Get the loader data before removing the plugin
                     let loader_data: Option<Box<dyn Any + Send + Sync>> = {
@@ -1317,23 +1333,35 @@ impl PluginManager {
         Ok((id, task))
     }
 
-    /// Load all plugins from the plugin directory
-    #[allow(clippy::too_many_lines)]
-    pub async fn load_plugins(
-        self: &Arc<Self>,
-        server: &Arc<Server>,
-    ) -> Result<std::time::Duration, ManagerError> {
-        let path = Path::new(PLUGIN_DIR);
-
-        if !path.exists() {
-            std::fs::create_dir(path)?;
-            return Ok(std::time::Duration::ZERO);
+    /// Loads the plugin files without starting them, so `data_packs` can load the packs they
+    /// bring before the worlds open.
+    pub(crate) async fn prepare_plugins(
+        &self,
+        plugin_dir: &Path,
+        config: &PluginsConfig,
+        data_packs: &DatapackManager,
+    ) -> Result<(), ManagerError> {
+        if !plugin_dir.exists() {
+            return Ok(());
         }
+        data_pack::clear_unpacked(plugin_dir);
+        let prepared = self.scan_plugins(plugin_dir, config, data_packs).await?;
+        *self.prepared.lock().unwrap_or_else(PoisonError::into_inner) = Some(prepared);
+        Ok(())
+    }
 
+    /// Loads the files in `plugin_dir` that may start.
+    #[allow(clippy::too_many_lines)]
+    async fn scan_plugins(
+        &self,
+        plugin_dir: &Path,
+        config: &PluginsConfig,
+        data_packs: &DatapackManager,
+    ) -> Result<Vec<Prepared>, ManagerError> {
         let mut prepared_plugins = Vec::new();
         let loaders = self.usable_loaders().await;
 
-        for entry in std::fs::read_dir(path)? {
+        for entry in std::fs::read_dir(plugin_dir)? {
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(e) => {
@@ -1364,7 +1392,7 @@ impl PluginManager {
             let mut loader_found = false;
             for loader in &loaders {
                 if loader.can_load(&path) {
-                    if Self::is_rejected_before_load(server, loader, &path) {
+                    if Self::is_rejected_before_load(config, loader, &path) {
                         error!(
                             "Plugin file {:?} is unsigned and allow_unsigned is disabled in configuration, skipping.",
                             path
@@ -1384,8 +1412,7 @@ impl PluginManager {
                                 break;
                             }
 
-                            let plugin_override =
-                                server.advanced_config.plugins.overrides.get(&metadata.name);
+                            let plugin_override = config.overrides.get(&metadata.name);
 
                             if plugin_override.is_some_and(|o| !o.enabled) {
                                 info!(
@@ -1400,7 +1427,7 @@ impl PluginManager {
 
                             let allow_unsigned = plugin_override
                                 .and_then(|o| o.allow_unsigned)
-                                .unwrap_or(server.advanced_config.plugins.allow_unsigned);
+                                .unwrap_or(config.allow_unsigned);
 
                             if !allow_unsigned && !loader.is_signed(&path) {
                                 error!(
@@ -1433,7 +1460,7 @@ impl PluginManager {
 
         // Files declaring a name another file of this scan declared: released through their
         // loader, the first one scanned loads
-        let (prepared_plugins, duplicates): (Vec<Prepared>, Vec<Prepared>) = {
+        let (mut prepared_plugins, duplicates): (Vec<Prepared>, Vec<Prepared>) = {
             let mut names = HashSet::new();
             prepared_plugins
                 .into_iter()
@@ -1449,6 +1476,44 @@ impl PluginManager {
             self.discard_prepared(duplicates, "another file declares the same name")
                 .await;
         }
+
+        for (_, metadata, library, path) in &mut prepared_plugins {
+            library
+                .unpack_data_pack(path, &metadata.name, data_packs)
+                .await;
+        }
+        Ok(prepared_plugins)
+    }
+
+    /// Load all plugins from the plugin directory
+    #[allow(clippy::too_many_lines)]
+    pub async fn load_plugins(
+        self: &Arc<Self>,
+        server: &Arc<Server>,
+    ) -> Result<std::time::Duration, ManagerError> {
+        let path = Path::new(PLUGIN_DIR);
+
+        if !path.exists() {
+            std::fs::create_dir(path)?;
+            return Ok(std::time::Duration::ZERO);
+        }
+
+        let prepared = self
+            .prepared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let prepared_plugins = match prepared {
+            Some(prepared) => prepared,
+            None => {
+                self.scan_plugins(
+                    path,
+                    &server.advanced_config.plugins,
+                    &server.datapack_manager,
+                )
+                .await?
+            }
+        };
 
         // Resolve dependencies
         let mut metadata_list: Vec<(String, Vec<String>)> = prepared_plugins
@@ -1573,6 +1638,8 @@ impl PluginManager {
                 }
             }
         }
+        // One that did not start took its data pack along
+        Self::sync_data_packs(server).await;
 
         Ok(total_wait_time)
     }
@@ -1752,7 +1819,8 @@ impl PluginManager {
                 // A loader took it, so it is no longer waiting for one
                 self.unloaded_files.write().await.remove(path);
 
-                if Self::is_rejected_before_load(server, loader, path) {
+                let config = &server.advanced_config.plugins;
+                if Self::is_rejected_before_load(config, loader, path) {
                     self.mark_inactive(path, None, PluginStatus::Unsigned);
                     return Err(ManagerError::LoaderError(LoaderError::RuntimeError(
                         format!(
@@ -1771,7 +1839,7 @@ impl PluginManager {
                     }
                 };
                 // A cancelled load keeps the library, the waits below can take long
-                let library = PendingLibrary::new(loader, loader_data);
+                let mut library = PendingLibrary::new(loader, loader_data);
                 // Declared after `library`, so a cancelled load drops it before its library
                 let instance = instance;
 
@@ -1844,6 +1912,9 @@ impl PluginManager {
                     )));
                 };
                 metadata.permissions = granted;
+                library
+                    .unpack_data_pack(path, &metadata.name, &server.datapack_manager)
+                    .await;
 
                 return self
                     .spawn_plugin_initialization(
@@ -2155,11 +2226,10 @@ impl PluginManager {
     /// Records why a plugin file is not running, so it can be reported and not only logged.
     /// No override can allow this file, so it is rejected before the loader runs any of its code.
     fn is_rejected_before_load(
-        server: &Server,
+        plugins: &PluginsConfig,
         loader: &Arc<dyn PluginLoader>,
         path: &Path,
     ) -> bool {
-        let plugins = &server.advanced_config.plugins;
         !plugins.allow_unsigned
             && !plugins
                 .overrides

@@ -1,0 +1,19 @@
+[package]
+name = "puffkin-plugin-macros"
+version.workspace = true
+description = "Macros of the Puffkin plugin API."
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+
+[lib]
+proc-macro = true
+doctest = false
+
+[dependencies]
+proc-macro2.workspace = true
+quote.workspace = true
+syn.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

@@ -45,6 +45,46 @@ pub struct LootContextParameters<'a> {
     pub enchantment_active: Option<bool>,
 }
 
+impl<'a> LootContextParameters<'a> {
+    /// Vanilla `Enchantment.entityContext`.
+    #[must_use]
+    pub fn for_entity(world: &'a World, entity: &'a dyn EntityBase) -> Self {
+        Self {
+            world: Some(world),
+            this_entity: Some(entity),
+            position: Some(entity.get_entity().pos.load()),
+            ..Default::default()
+        }
+    }
+
+    /// Vanilla `Enchantment.damageContext`. `cause` is the attacker, `source` what it hit with.
+    #[must_use]
+    pub fn for_damage(
+        world: &'a World,
+        victim: &'a dyn EntityBase,
+        damage_type: DamageType,
+        source: Option<&'a dyn EntityBase>,
+        cause: Option<&'a dyn EntityBase>,
+    ) -> Self {
+        Self {
+            damage_type: Some(damage_type),
+            direct_killer_entity: source,
+            killer_entity: cause,
+            ..Self::for_entity(world, victim)
+        }
+    }
+
+    /// Vanilla `Enchantment.itemContext`.
+    #[must_use]
+    pub fn for_item(world: &'a World, item: &ItemStack) -> Self {
+        Self {
+            world: Some(world),
+            tool: Some(item.clone()),
+            ..Default::default()
+        }
+    }
+}
+
 fn enchantment_level_chance(
     base: f32,
     per_level_above_first: f32,
@@ -368,7 +408,7 @@ pub fn test_loot_condition(condition: LootCondition, params: &LootContextParamet
     )
 }
 
-fn level_random(params: &LootContextParameters<'_>) -> Arc<RandomSource> {
+pub(crate) fn level_random(params: &LootContextParameters<'_>) -> Arc<RandomSource> {
     params.world.map_or_else(
         || Arc::new(RandomSource::default()),
         |world| world.random().clone(),

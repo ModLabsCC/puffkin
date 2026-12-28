@@ -26,7 +26,10 @@ use puffkin_data::data_component::DataComponent;
 use puffkin_data::data_component_impl::combat::{Modifier, Operation};
 use puffkin_data::data_component_impl::{
     AttributeModifiersImpl, CustomNameImpl, EnchantmentsImpl, LoreImpl, MAX_ENCHANTMENT_LEVEL,
+    StoredEnchantmentsImpl,
 };
+use puffkin_data::item::Item;
+use puffkin_data::item_stack::{ItemStack, UNKNOWN_ENCHANTMENTS};
 use puffkin_nbt::tag::NbtTag;
 use puffkin_protocol::codec::data_component::{deserialize, serialize};
 use puffkin_util::random::RandomSource;
@@ -42,14 +45,68 @@ pub(crate) fn from_wit_data_component(id: WitDataComponent) -> DataComponent {
     unsafe { std::mem::transmute(id as u8) }
 }
 
-pub(crate) fn to_wit_enchantment(id: &Enchantment) -> WitEnchantment {
-    // SAFETY: WIT enum is generated in the same order as the internal enum
-    unsafe { std::mem::transmute(id.id) }
+/// None for the enchantments of data packs and plugins, which the enum has no names for.
+pub(crate) fn to_wit_enchantment(enchantment: &Enchantment) -> Option<WitEnchantment> {
+    // SAFETY: WIT enum is generated in the same order as the built-in enchantments
+    enchantment
+        .is_built_in()
+        .then(|| unsafe { std::mem::transmute(enchantment.id) })
 }
 
 pub(crate) fn from_wit_enchantment(id: WitEnchantment) -> &'static Enchantment {
     // Safety: WIT enum is generated in the same order as the internal enum
     Enchantment::from_id(id as u8).expect("valid enchantment ID")
+}
+
+fn levels(stack: &ItemStack) -> &[(&'static Enchantment, i32)] {
+    // Vanilla `EnchantmentHelper.getComponentType`: enchanted books store their enchantments.
+    if stack.item == &Item::ENCHANTED_BOOK {
+        stack
+            .get_data_component::<StoredEnchantmentsImpl>()
+            .map_or(&[], |stored| &stored.enchantment)
+    } else {
+        stack
+            .get_data_component::<EnchantmentsImpl>()
+            .map_or(&[], |enchantments| &enchantments.enchantment)
+    }
+}
+
+/// Level 0 removes the enchantment.
+fn set_level(stack: &mut ItemStack, enchantment: &'static Enchantment, level: u32) {
+    let mut levels = levels(stack).to_vec();
+    levels.retain(|(other, _)| other.id != enchantment.id);
+    if level > 0 {
+        levels.push((enchantment, level.min(MAX_ENCHANTMENT_LEVEL as u32) as i32));
+    }
+    let enchantment = Cow::Owned(levels);
+    if stack.item == &Item::ENCHANTED_BOOK {
+        stack.set_data_component(StoredEnchantmentsImpl { enchantment });
+    } else {
+        stack.set_data_component(EnchantmentsImpl { enchantment });
+    }
+}
+
+/// Like [`set_level`]. What no plugin or data pack registered only stays noted on the item.
+fn set_level_by_name(stack: &mut ItemStack, name: &str, level: u32) {
+    stack.remove_custom_data(UNKNOWN_ENCHANTMENTS, name);
+    if let Some(enchantment) = Enchantment::from_name(name) {
+        set_level(stack, enchantment, level);
+    } else if level > 0 {
+        stack.set_custom_data(UNKNOWN_ENCHANTMENTS, name, NbtTag::Int(level as i32));
+    }
+}
+
+fn level_by_name(stack: &ItemStack, name: &str) -> Option<u32> {
+    let level = levels(stack)
+        .iter()
+        .find(|(enchantment, _)| Enchantment::from_name(name) == Some(*enchantment))
+        .map(|(_, level)| *level)
+        .or_else(|| {
+            stack
+                .get_custom_data(UNKNOWN_ENCHANTMENTS, name)?
+                .extract_int()
+        })?;
+    Some(level.max(1) as u32)
 }
 
 #[must_use]
@@ -418,21 +475,15 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
     ) -> wasmtime::Result<Vec<WitEnchantmentValue>> {
         let stack = accessor.get_res(&res)?;
         let stack = stack.lock().await;
-        let mut enchantments = Vec::new();
-        if let Some((_, Some(data))) = stack
-            .patch
+        Ok(levels(&stack)
             .iter()
-            .find(|(id, _)| *id == DataComponent::Enchantments)
-            && let Some(enc_impl) = data.as_any().downcast_ref::<EnchantmentsImpl>()
-        {
-            for (enc, level) in enc_impl.enchantment.iter() {
-                enchantments.push(WitEnchantmentValue {
-                    enchantment: to_wit_enchantment(enc),
+            .filter_map(|(enchantment, level)| {
+                Some(WitEnchantmentValue {
+                    enchantment: to_wit_enchantment(enchantment)?,
                     level: *level as u32,
-                });
-            }
-        }
-        Ok(enchantments)
+                })
+            })
+            .collect())
     }
 
     async fn add_enchantment(
@@ -443,42 +494,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
     ) -> wasmtime::Result<()> {
         let stack = accessor.get_res(&res)?;
         let mut stack = stack.lock().await;
-        let enc = from_wit_enchantment(enchantment);
-
-        let mut current_encs = if let Some((_, Some(data))) = stack
-            .patch
-            .iter()
-            .find(|(id, _)| *id == DataComponent::Enchantments)
-        {
-            data.as_any()
-                .downcast_ref::<EnchantmentsImpl>()
-                .map(|e| e.enchantment.clone().into_owned())
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-
-        current_encs.retain(|(e, _)| e.id != enc.id);
-        if level > 0 {
-            current_encs.push((enc, level.min(MAX_ENCHANTMENT_LEVEL as u32) as i32));
-        }
-
-        if let Some((_, data)) = stack
-            .patch
-            .iter_mut()
-            .find(|(id, _)| *id == DataComponent::Enchantments)
-        {
-            *data = Some(Box::new(EnchantmentsImpl {
-                enchantment: Cow::from(current_encs),
-            }));
-        } else {
-            stack.patch.push((
-                DataComponent::Enchantments,
-                Some(Box::new(EnchantmentsImpl {
-                    enchantment: Cow::from(current_encs),
-                })),
-            ));
-        }
+        set_level(&mut stack, from_wit_enchantment(enchantment), level);
         Ok(())
     }
 
@@ -489,18 +505,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
     ) -> wasmtime::Result<()> {
         let stack = accessor.get_res(&res)?;
         let mut stack = stack.lock().await;
-        let enc = from_wit_enchantment(enchantment);
-
-        if let Some((_, Some(data))) = stack
-            .patch
-            .iter_mut()
-            .find(|(id, _)| *id == DataComponent::Enchantments)
-            && let Some(enc_impl) = data.as_mut_any().downcast_mut::<EnchantmentsImpl>()
-        {
-            let mut encs = enc_impl.enchantment.clone().into_owned();
-            encs.retain(|(e, _)| e.id != enc.id);
-            enc_impl.enchantment = Cow::from(encs);
-        }
+        set_level(&mut stack, from_wit_enchantment(enchantment), 0);
         Ok(())
     }
 
@@ -512,12 +517,11 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
         let stack = stack.lock().await;
         let mut result = Vec::new();
 
-        if let Some(compound) = stack.custom_data_compound()
-            && let Some(puffkin_encs) = compound
-                .get("puffkin:enchantments")
-                .and_then(NbtTag::extract_compound)
+        if let Some(kept) = stack
+            .custom_data_compound()
+            .and_then(|data| data.get_compound(UNKNOWN_ENCHANTMENTS))
         {
-            for (k, v) in &puffkin_encs.child_tags {
+            for (k, v) in &kept.child_tags {
                 if let Some(lvl) = v.extract_int() {
                     result.push(WitCustomEnchantmentValue {
                         enchantment_id: k.to_string(),
@@ -527,19 +531,12 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
             }
         }
 
-        if let Some((_, Some(data))) = stack
-            .patch
-            .iter()
-            .find(|(id, _)| *id == DataComponent::Enchantments)
-            && let Some(enc_impl) = data.as_any().downcast_ref::<EnchantmentsImpl>()
-        {
-            for (enc, level) in enc_impl.enchantment.iter() {
-                if !result.iter().any(|e| e.enchantment_id == enc.name) {
-                    result.push(WitCustomEnchantmentValue {
-                        enchantment_id: enc.name.to_string(),
-                        level: (*level).max(1) as u32,
-                    });
-                }
+        for (enchantment, level) in levels(&stack) {
+            if !result.iter().any(|e| e.enchantment_id == enchantment.name) {
+                result.push(WitCustomEnchantmentValue {
+                    enchantment_id: enchantment.name.to_string(),
+                    level: (*level).max(1) as u32,
+                });
             }
         }
 
@@ -555,53 +552,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
         let stack = accessor.get_res(&res)?;
         let mut stack = stack.lock().await;
 
-        if level == 0 {
-            stack.remove_custom_data("puffkin:enchantments", &enchantment_id);
-        } else {
-            stack.set_custom_data(
-                "puffkin:enchantments",
-                &enchantment_id,
-                NbtTag::Int(level as i32),
-            );
-        }
-
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&enchantment_id) {
-            let mut current_encs = if let Some((_, Some(data))) = stack
-                .patch
-                .iter()
-                .find(|(id, _)| *id == DataComponent::Enchantments)
-            {
-                data.as_any()
-                    .downcast_ref::<EnchantmentsImpl>()
-                    .map(|e| e.enchantment.clone().into_owned())
-                    .unwrap_or_default()
-            } else {
-                Vec::new()
-            };
-
-            current_encs.retain(|(e, _)| e.id != vanilla.id);
-            if level > 0 {
-                current_encs.push((vanilla, level.min(MAX_ENCHANTMENT_LEVEL as u32) as i32));
-            }
-
-            if let Some((_, data)) = stack
-                .patch
-                .iter_mut()
-                .find(|(id, _)| *id == DataComponent::Enchantments)
-            {
-                *data = Some(Box::new(EnchantmentsImpl {
-                    enchantment: Cow::from(current_encs),
-                }));
-            } else {
-                stack.patch.push((
-                    DataComponent::Enchantments,
-                    Some(Box::new(EnchantmentsImpl {
-                        enchantment: Cow::from(current_encs),
-                    })),
-                ));
-            }
-        }
-
+        set_level_by_name(&mut stack, &enchantment_id, level);
         Ok(())
     }
 
@@ -613,20 +564,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
         let stack = accessor.get_res(&res)?;
         let mut stack = stack.lock().await;
 
-        stack.remove_custom_data("puffkin:enchantments", &enchantment_id);
-
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&enchantment_id)
-            && let Some((_, Some(data))) = stack
-                .patch
-                .iter_mut()
-                .find(|(id, _)| *id == DataComponent::Enchantments)
-            && let Some(enc_impl) = data.as_mut_any().downcast_mut::<EnchantmentsImpl>()
-        {
-            let mut encs = enc_impl.enchantment.clone().into_owned();
-            encs.retain(|(e, _)| e.id != vanilla.id);
-            enc_impl.enchantment = Cow::from(encs);
-        }
-
+        set_level_by_name(&mut stack, &enchantment_id, 0);
         Ok(())
     }
 
@@ -638,27 +576,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
         let stack = accessor.get_res(&res)?;
         let stack = stack.lock().await;
 
-        if let Some(NbtTag::Int(level)) =
-            stack.get_custom_data("puffkin:enchantments", &enchantment_id)
-        {
-            return Ok(Some(level.max(1) as u32));
-        }
-
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&enchantment_id)
-            && let Some((_, Some(data))) = stack
-                .patch
-                .iter()
-                .find(|(id, _)| *id == DataComponent::Enchantments)
-            && let Some(enc_impl) = data.as_any().downcast_ref::<EnchantmentsImpl>()
-            && let Some((_, level)) = enc_impl
-                .enchantment
-                .iter()
-                .find(|(e, _)| e.id == vanilla.id)
-        {
-            return Ok(Some((*level).max(1) as u32));
-        }
-
-        Ok(None)
+        Ok(level_by_name(&stack, &enchantment_id))
     }
 
     async fn has_custom_enchantment(
@@ -669,21 +587,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
         let stack = accessor.get_res(&res)?;
         let stack = stack.lock().await;
 
-        if stack.has_custom_data("puffkin:enchantments", &enchantment_id) {
-            return Ok(true);
-        }
-
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&enchantment_id)
-            && let Some((_, Some(data))) = stack
-                .patch
-                .iter()
-                .find(|(id, _)| *id == DataComponent::Enchantments)
-            && let Some(enc_impl) = data.as_any().downcast_ref::<EnchantmentsImpl>()
-        {
-            return Ok(enc_impl.enchantment.iter().any(|(e, _)| e.id == vanilla.id));
-        }
-
-        Ok(false)
+        Ok(level_by_name(&stack, &enchantment_id).is_some())
     }
 
     async fn get_attribute_modifiers(
@@ -1021,5 +925,37 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
             compound,
         ));
         Ok(Ok(()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enchantments_go_where_vanilla_has_them() {
+        for item in [&Item::DIAMOND_SWORD, &Item::ENCHANTED_BOOK] {
+            let plain = ItemStack::new(1, item);
+            let mut stack = plain.clone();
+            // What an older version noted instead.
+            stack.set_custom_data(UNKNOWN_ENCHANTMENTS, "minecraft:mending", NbtTag::Int(1));
+
+            set_level_by_name(&mut stack, "minecraft:mending", 1);
+            set_level_by_name(&mut stack, "test:lifesteal", 300);
+            assert_eq!(levels(&stack), [(&Enchantment::MENDING, 1)]);
+            assert_eq!(
+                stack
+                    .get_data_component::<StoredEnchantmentsImpl>()
+                    .is_some(),
+                item == &Item::ENCHANTED_BOOK
+            );
+            assert_eq!(level_by_name(&stack, "mending"), Some(1));
+            assert_eq!(level_by_name(&stack, "test:lifesteal"), Some(300));
+            assert_eq!(level_by_name(&stack, "minecraft:sharpness"), None);
+
+            set_level_by_name(&mut stack, "minecraft:mending", 0);
+            set_level_by_name(&mut stack, "test:lifesteal", 0);
+            assert!(stack.are_items_and_components_equal(&plain));
+        }
     }
 }

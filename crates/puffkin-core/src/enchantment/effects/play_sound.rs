@@ -54,11 +54,12 @@ impl EnchantmentEntityEffectExt for PlaySound {
         let Some(name) = self.sounds.get(index) else {
             return;
         };
-        if let Some(snd) = Sound::from_name(name.strip_prefix("minecraft:").unwrap_or(name)) {
-            let category = world
-                .get_entity_by_id(entity.entity_id)
-                .map_or(entity.entity_type.sound_source, |base| base.sound_source());
-            world.play_sound_fine(snd, category, &position, volume, pitch);
+        let category = world
+            .get_entity_by_id(entity.entity_id)
+            .map_or(entity.entity_type.sound_source, |base| base.sound_source());
+        match Sound::from_name(name.strip_prefix("minecraft:").unwrap_or(name)) {
+            Some(sound) => world.play_sound_fine(sound, category, &position, volume, pitch),
+            None => world.play_custom_sound(name, category, &position, volume, pitch),
         }
     }
 }

@@ -6,6 +6,7 @@ use puffkin_data::{
         DataComponentImpl, EnchantmentsImpl, EquipmentSlot,
         basic::{CustomDataImpl, DamageImpl},
         combat::StoredEnchantmentsImpl,
+        item_predicate::json_to_nbt,
         read_data,
     },
     item_stack::ItemStack,
@@ -398,33 +399,6 @@ fn get_fishing_hook_in_open_water(entity: &dyn EntityBase) -> Option<bool> {
         .cast_any()
         .downcast_ref::<crate::entity::projectile::fishing_bobber::FishingBobberEntity>()
         .map(crate::entity::projectile::fishing_bobber::FishingBobberEntity::is_open_water_fishing)
-}
-
-pub(super) fn json_to_nbt(value: &Value) -> Option<NbtTag> {
-    Some(match value {
-        Value::Null => return None,
-        Value::Bool(value) => NbtTag::Byte(i8::from(*value)),
-        Value::String(value) => NbtTag::String(value.clone().into()),
-        Value::Number(value) => {
-            if let Some(value) = value.as_i64() {
-                i32::try_from(value).map_or_else(|_| NbtTag::Long(value), NbtTag::Int)
-            } else if value.is_f64() {
-                NbtTag::Double(value.as_f64()?)
-            } else {
-                return None;
-            }
-        }
-        Value::Array(values) => {
-            NbtTag::List(values.iter().map(json_to_nbt).collect::<Option<_>>()?)
-        }
-        Value::Object(values) => {
-            let mut compound = NbtCompound::new();
-            for (key, value) in values {
-                compound.put(key, json_to_nbt(value)?);
-            }
-            NbtTag::Compound(compound)
-        }
-    })
 }
 
 /// Reads the value of a component. `CustomData.CODEC` also reads SNBT.

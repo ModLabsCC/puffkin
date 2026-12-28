@@ -242,10 +242,13 @@ impl WasmPluginLoader {
                 .await
                 .map_err(|error| LoaderError::WasmInitializationError(Box::new(error)))?;
 
+            let data = HashedPluginData::new(bytes, Box::new(()))
+                .with_data_pack(plugin::data_pack(bytes).map(<[u8]>::to_vec));
+
             Ok((
                 Arc::new(WasmPluginHandle(plugin)) as Arc<dyn CorePlugin>,
                 metadata,
-                Box::new(HashedPluginData::new(bytes, Box::new(()))) as Box<dyn Any + Send + Sync>,
+                Box::new(data) as Box<dyn Any + Send + Sync>,
             ))
         })
     }
@@ -881,7 +884,7 @@ mod resource_with {
         type Internal = Arc<RecipeManager>;
     }
     impl FromResource for plugin::enchantments::EnchantmentManager {
-        type Internal = Arc<puffkin_core::server::enchantment::EnchantmentManager>;
+        type Internal = Arc<Server>;
     }
     impl FromResource for plugin::server::OpManager {
         type Internal = Arc<Server>;

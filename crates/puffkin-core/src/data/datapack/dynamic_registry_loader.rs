@@ -8,6 +8,8 @@ use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use serde_json::Value;
 
+use super::enchantment_loader;
+
 pub const DYNAMIC_REGISTRIES: &[(&str, &[&str])] = &[
     ("minecraft:wolf_variant", &["wolf_variant", "wolf_variants"]),
     ("minecraft:cat_variant", &["cat_variant", "cat_variants"]),
@@ -309,12 +311,12 @@ fn load_registry_dir<S: std::hash::BuildHasher>(
     namespace: &str,
     dir: &Path,
     registry: &mut HashMap<String, RegistryEntryData, S>,
-    mut dimension_definitions: Option<&mut HashMap<String, Value>>,
+    mut definitions: Option<&mut HashMap<String, Value>>,
 ) -> usize {
     let before = registry.len();
     load_registry_dir_recursive(namespace, dir, dir, &mut |entry_id, json| {
         let data = json_to_registry_nbt_bytes(&json);
-        if let Some(definitions) = dimension_definitions.as_deref_mut() {
+        if let Some(definitions) = definitions.as_deref_mut() {
             definitions.insert(entry_id.clone(), json);
         }
         registry.insert(
@@ -364,6 +366,7 @@ pub(crate) fn load_dynamic_registries_from_ns<
     ns_path: &Path,
     registries: &mut HashMap<String, HashMap<String, RegistryEntryData, S1>, S2>,
     mut dimension_definitions: Option<&mut HashMap<String, Value>>,
+    enchantment_definitions: &mut HashMap<String, Value>,
 ) -> usize {
     let mut total_loaded = 0;
     let mut visited_paths = HashSet::new();
@@ -374,13 +377,12 @@ pub(crate) fn load_dynamic_registries_from_ns<
             let reg_dir = ns_path.join(dir_name);
             if reg_dir.is_dir() {
                 visited_paths.insert(reg_dir.clone());
-                let dimension_definitions = if registry_id == "minecraft:dimension" {
-                    dimension_definitions.as_deref_mut()
-                } else {
-                    None
+                let definitions = match registry_id {
+                    "minecraft:dimension" => dimension_definitions.as_deref_mut(),
+                    enchantment_loader::REGISTRY => Some(&mut *enchantment_definitions),
+                    _ => None,
                 };
-                total_loaded +=
-                    load_registry_dir(namespace, &reg_dir, registry_map, dimension_definitions);
+                total_loaded += load_registry_dir(namespace, &reg_dir, registry_map, definitions);
             }
         }
     }

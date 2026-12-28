@@ -1,7 +1,7 @@
 use crate::damage::DamageType;
 use crate::data_component::DataComponent;
 use crate::data_component_impl::{
-    BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
+    self, BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
     DataComponentImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, IDSet,
     InteractAnimationImpl, MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity,
     RarityImpl, StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl,
@@ -15,6 +15,7 @@ use crate::{Block, Enchantment};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::GameMode;
+use puffkin_util::loot_table::LootCondition;
 use puffkin_util::random::RandomSource;
 use std::borrow::Cow;
 use std::cmp::{max, min};
@@ -24,6 +25,35 @@ use std::sync::atomic::{AtomicU32, Ordering};
 mod categories;
 
 /// Vanilla `ItemEnchantments.Mutable.upgrade`.
+/// The custom data an item keeps enchantments in while no data pack or plugin defines them, so
+/// that players get them back.
+pub const UNKNOWN_ENCHANTMENTS: &str = "puffkin:enchantments";
+
+/// The `levels` of an enchantments component without the enchantments nothing defines, which go
+/// to `unknown`. None when there are no others.
+fn known_enchantments<'a>(
+    levels: &'a NbtTag,
+    unknown: &mut Vec<(String, i32)>,
+) -> Option<Cow<'a, NbtTag>> {
+    let Some(compound) = levels.extract_compound() else {
+        return Some(Cow::Borrowed(levels));
+    };
+    let compound = compound.get_compound("levels").unwrap_or(compound);
+    let is_known = |name: &str| Enchantment::from_name(name).is_some();
+    if compound.child_tags.keys().all(|name| is_known(name)) {
+        return Some(Cow::Borrowed(levels));
+    }
+    let mut known = NbtCompound::new();
+    for (name, level) in &compound.child_tags {
+        if is_known(name) {
+            known.put(name, level.clone());
+        } else if let Some(level) = level.as_numeric_int() {
+            unknown.push((name.to_string(), level));
+        }
+    }
+    (!known.is_empty()).then_some(Cow::Owned(NbtTag::Compound(known)))
+}
+
 fn upgrade_enchantment(
     enchantments: &mut Vec<(&'static Enchantment, i32)>,
     enchantment: &'static Enchantment,
@@ -484,26 +514,47 @@ impl ItemStack {
         repaired
     }
 
-    /// Core logic: apply Unbreaking chance with precomputed armor category and level.
-    /// Extracted for use in damage_item where these values are hoisted outside the loop.
-    /// Private to prevent incorrect usage; only call through damage_item.
-    fn should_apply_durability_damage_with(
-        is_armor: bool,
-        unbreaking_level: i32,
-        random: &RandomSource,
-    ) -> bool {
-        if unbreaking_level <= 0 {
-            return true;
+    /// Vanilla `EnchantmentHelper.processDurabilityChange`.
+    fn process_durability_change(&self, amount: i32, random: &RandomSource) -> i32 {
+        let Some(enchantments) = self.get_data_component::<EnchantmentsImpl>() else {
+            return amount;
+        };
+        let mut change = amount as f32;
+        for (enchantment, level) in enchantments.enchantment.iter() {
+            for effect in enchantment.effects.item_damage {
+                if effect
+                    .requirements
+                    .is_none_or(|condition| self.meets(condition, *level, random))
+                {
+                    change = effect.effect.process(*level, change, random);
+                }
+            }
         }
+        change as i32
+    }
 
-        let mut damage = 1.0f32;
-        Enchantment::UNBREAKING.modify_durability_damage(
-            unbreaking_level,
-            is_armor,
-            &mut damage,
-            random,
-        );
-        damage > 0.0
+    /// Checks a condition of an enchantment effect that is about the item.
+    // TODO: weather, time and predicate references are allowed too, but need the world.
+    fn meets(&self, condition: LootCondition, level: i32, random: &RandomSource) -> bool {
+        match condition {
+            LootCondition::None => true,
+            LootCondition::MatchTool(predicate) => {
+                data_component_impl::item_predicate::matches_json(predicate, self)
+            }
+            LootCondition::RandomChance { chance } => random.next_f32() < chance,
+            LootCondition::RandomChanceWithEnchantmentLevel {
+                base,
+                per_level_above_first,
+            } => random.next_f32() < base + per_level_above_first * (level - 1) as f32,
+            LootCondition::AllOf(terms) => {
+                terms.iter().all(|term| self.meets(*term, level, random))
+            }
+            LootCondition::AnyOf(terms) => {
+                terms.iter().any(|term| self.meets(*term, level, random))
+            }
+            LootCondition::Inverted(term) => !self.meets(*term, level, random),
+            _ => false,
+        }
     }
 
     fn compute_durability_damage_applied(
@@ -520,18 +571,7 @@ impl ItemStack {
             return None;
         }
 
-        // Hoist armor check and enchantment level outside loop to avoid repeated lookups.
-        let is_armor = self.is_armor();
-        let unbreaking_level = self.get_enchantment_level(&Enchantment::UNBREAKING);
-        let mut applied = 0;
-        // TODO: Short-circuit once applied >= (max_damage - current_damage) to avoid
-        // iterating the full amount for high-damage hits on high-durability items.
-        for _ in 0..amount {
-            if Self::should_apply_durability_damage_with(is_armor, unbreaking_level, random) {
-                applied += 1;
-            }
-        }
-
+        let applied = self.process_durability_change(amount, random);
         (applied > 0).then_some((applied, max_damage))
     }
 
@@ -1074,6 +1114,7 @@ impl ItemStack {
 
         // Process any additional data in the components compound
         if let Some(tag) = compound.get_compound("components") {
+            let mut unknown_enchantments = Vec::new();
             // Vanilla loads the rest of a stack with a component it does not know.
             for (name, data) in &tag.child_tags {
                 if let Some(name) = name.strip_prefix("!") {
@@ -1084,14 +1125,45 @@ impl ItemStack {
                     }
                 } else if let Some(id) = DataComponent::try_from_name(name)
                     && id.is_persistent()
-                    && let Some(value) = read_data(id, data)
+                    && let Some(value) = match id {
+                        DataComponent::Enchantments | DataComponent::StoredEnchantments => {
+                            known_enchantments(data, &mut unknown_enchantments)
+                                .and_then(|data| read_data(id, &data))
+                        }
+                        _ => read_data(id, data),
+                    }
                 {
                     item_stack.patch.push((id, Some(value)));
                 }
             }
+            item_stack.keep_unknown_enchantments(unknown_enchantments);
         }
 
         Some(item_stack)
+    }
+
+    /// Puts `unknown` enchantments aside and those back that are known again.
+    fn keep_unknown_enchantments(&mut self, unknown: Vec<(String, i32)>) {
+        for (name, level) in unknown {
+            self.set_custom_data(UNKNOWN_ENCHANTMENTS, &name, NbtTag::Int(level));
+        }
+        let kept = self
+            .custom_data_compound()
+            .and_then(|data| data.get_compound(UNKNOWN_ENCHANTMENTS));
+        let known: Vec<_> = kept
+            .iter()
+            .flat_map(|levels| &levels.child_tags)
+            .filter_map(|(name, level)| {
+                let enchantment = Enchantment::from_name(name)?;
+                Some((name.to_string(), enchantment, level.as_numeric_int()?))
+            })
+            .collect();
+        for (name, enchantment, level) in known {
+            self.remove_custom_data(UNKNOWN_ENCHANTMENTS, &name);
+            if !enchantment.is_built_in() {
+                self.enchant(enchantment, level.clamp(1, MAX_ENCHANTMENT_LEVEL));
+            }
+        }
     }
 
     /// Encodes a non-empty stack as vanilla `ItemStackTemplate.MAP_CODEC`.
@@ -1300,6 +1372,53 @@ mod tests {
             Some(NbtTag::ByteArray(vec![0, 1, 127, -128, -1].into()))
         );
         assert!(stack.has_custom_data("test_plugin", "marker"));
+    }
+
+    /// A world keeps what a data pack or plugin that is gone put on its items.
+    #[test]
+    fn unknown_enchantments_stay_on_the_item_until_they_are_known() {
+        let mut levels = NbtCompound::new();
+        levels.put_int("minecraft:sharpness", 2);
+        levels.put_int("test:lifesteal", 3);
+        let mut components = NbtCompound::new();
+        components.put_compound("minecraft:enchantments", levels);
+        let mut saved = NbtCompound::new();
+        saved.put_string("id", "minecraft:diamond_sword".to_owned());
+        saved.put_compound("components", components);
+
+        for _ in 0..2 {
+            let stack = ItemStack::read_item_stack(&saved).unwrap();
+            assert_eq!(stack.get_enchantment_level(&Enchantment::SHARPNESS), 2);
+            assert_eq!(
+                stack.get_custom_data(UNKNOWN_ENCHANTMENTS, "test:lifesteal"),
+                Some(NbtTag::Int(3))
+            );
+            saved = stack.to_nbt().unwrap();
+        }
+
+        let definition = serde_json::json!({
+            "description": "Life Steal",
+            "supported_items": "minecraft:diamond_sword",
+            "weight": 1,
+            "max_level": 3,
+            "min_cost": {"base": 1, "per_level_above_first": 0},
+            "max_cost": {"base": 9, "per_level_above_first": 0},
+            "anvil_cost": 1,
+            "slots": ["mainhand"]
+        });
+        let mut enchantments = Enchantment::BUILT_IN.to_vec();
+        let id = enchantments.len() as u8;
+        let lifesteal = Enchantment::parse(id, "test:lifesteal", &definition, |_| None).unwrap();
+        let lifesteal: &'static Enchantment = Box::leak(Box::new(lifesteal));
+        enchantments.push(lifesteal);
+        Enchantment::load(enchantments);
+        let stack = ItemStack::read_item_stack(&saved);
+        Enchantment::load(Enchantment::BUILT_IN.to_vec());
+
+        let stack = stack.unwrap();
+        assert_eq!(stack.get_enchantment_level(lifesteal), 3);
+        assert_eq!(stack.get_enchantment_level(&Enchantment::SHARPNESS), 2);
+        assert!(stack.custom_data_compound().is_none());
     }
 
     #[test]

@@ -5,8 +5,30 @@ pub use puffkin::plugin::common::{
 };
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
+use puffkin_util::identifier::Identifier;
 
 impl puffkin::plugin::common::Host for PluginHostState {}
+
+/// Whether clients can read `id` and it belongs to a plugin. `kind` is what it names.
+pub(crate) fn check_plugin_id(kind: &str, id: &str) -> Result<(), String> {
+    if id.len() > i16::MAX as usize {
+        return Err(format!("{kind} ID is too long to send to clients"));
+    }
+    let Some((namespace, _)) = id.split_once(':').filter(|(namespace, path)| {
+        !namespace.is_empty()
+            && !path.is_empty()
+            && Identifier::is_valid_namespace(namespace)
+            && Identifier::is_valid_path(path)
+    }) else {
+        return Err(format!(
+            "{kind} ID must be a valid namespaced ID (e.g. \"myplugin:my_name\")"
+        ));
+    };
+    if namespace == "minecraft" {
+        return Err(format!("{kind} ID cannot use the \"minecraft\" namespace"));
+    }
+    Ok(())
+}
 
 pub fn push_wit_nbt_tag(tag: NbtTag, tags: &mut Vec<WitNbtTag>) -> u32 {
     let index = tags.len() as u32;

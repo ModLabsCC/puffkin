@@ -27,6 +27,7 @@ pub type PluginUnloadFuture<'a> =
 pub struct HashedPluginData {
     pub(super) hash: String,
     pub(super) data: Box<dyn Any + Send + Sync>,
+    pub(super) data_pack: Option<Vec<u8>>,
 }
 
 impl HashedPluginData {
@@ -35,7 +36,15 @@ impl HashedPluginData {
         Self {
             hash: calculate_hash_for_bytes(loaded_bytes),
             data,
+            data_pack: None,
         }
+    }
+
+    /// Adds the zipped data pack the plugin file carries.
+    #[must_use]
+    pub fn with_data_pack(mut self, zip: Option<Vec<u8>>) -> Self {
+        self.data_pack = zip;
+        self
     }
 }
 

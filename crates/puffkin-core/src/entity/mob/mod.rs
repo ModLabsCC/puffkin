@@ -34,6 +34,7 @@ use crate::world::World;
 use crate::world::brightness::DAYLIGHT_BRIGHTNESS;
 use crate::world::entity_islands::{self, AuditedReach};
 use crate::world::game_event::notified_area;
+use crate::world::loot::LootContextParameters;
 use crate::world::natural_spawner::is_valid_spawn_floor;
 use crossbeam::atomic::AtomicCell;
 use puffkin_data::attributes::Attributes;
@@ -1338,12 +1339,21 @@ impl MobEntity {
         }
 
         let weapon = self.living_entity.weapon_item(caller);
-        let attack_damage = crate::enchantment::EnchantmentHelper::modify_damage_against(
+        let world = target.get_entity().world.load();
+        let params = LootContextParameters::for_damage(
+            &world,
+            target,
+            DamageType::MOB_ATTACK,
+            Some(caller),
+            Some(caller),
+        );
+        let attack_damage = crate::enchantment::EnchantmentHelper::modify_value(
             &weapon,
             self.living_entity
-                .get_attribute_value(&Attributes::ATTACK_DAMAGE),
-            Some(target.get_entity().entity_type),
-        ) as f32;
+                .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32,
+            &params,
+            |effects| effects.damage,
+        );
 
         let damaged = target.damage_with_context(
             target,
@@ -1356,10 +1366,12 @@ impl MobEntity {
 
         if damaged {
             // Vanilla `Mob.doHurtTarget` then `LivingEntity.causeExtraKnockback`.
-            let knockback = crate::enchantment::EnchantmentHelper::modify_melee_knockback(
+            let knockback = crate::enchantment::EnchantmentHelper::modify_value(
                 &weapon,
                 self.living_entity
                     .get_attribute_value(&Attributes::ATTACK_KNOCKBACK) as f32,
+                &params,
+                |effects| effects.knockback,
             );
             if knockback > 0.0 && target.get_living_entity().is_some() {
                 crate::entity::combat::handle_knockback(
@@ -4278,11 +4290,6 @@ impl<T: Mob + Send + 'static> EntityBase for T {
 
     fn on_rider_positioned(&self, passenger: &dyn EntityBase) {
         self.mob_on_rider_positioned(passenger);
-    }
-
-    fn get_experience_reward(&self, _killer: Option<&dyn EntityBase>) -> u32 {
-        // TODO: apply enchantment processing like in vanilla
-        Mob::get_base_experience_reward(self)
     }
 
     fn should_drop_loot(&self) -> bool {

@@ -158,6 +158,27 @@ impl PackTags {
             .collect()
     }
 
+    /// Like [`Self::resolve`], but only for what no pack can add elements to. Takes the files.
+    pub fn resolve_built_in_elements(
+        &mut self,
+        registries: &DynamicRegistryManager,
+    ) -> HashMap<RegistryKey, BTreeMap<String, ResolvedTag>> {
+        let files = [
+            RegistryKey::Block,
+            RegistryKey::EntityType,
+            RegistryKey::Fluid,
+            RegistryKey::Item,
+        ]
+        .into_iter()
+        .filter_map(|registry| self.files.remove_entry(&registry))
+        .collect();
+        let packs = Self {
+            files,
+            functions: Vec::new(),
+        };
+        packs.resolve(registries)
+    }
+
     /// Resolves the tags of every registry some pack has tag files for, starting from the
     /// built-in ones. Registries that are left out keep their built-in tags.
     #[must_use]

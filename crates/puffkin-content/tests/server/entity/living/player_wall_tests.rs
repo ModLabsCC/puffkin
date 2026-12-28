@@ -36,6 +36,7 @@ async fn resistance_caps_at_level_five_instead_of_overflowing() -> TestResult {
             &DamageType::MOB_ATTACK,
             bat.as_ref(),
             None,
+            None,
         ));
     }
     world.level.shutdown().await;

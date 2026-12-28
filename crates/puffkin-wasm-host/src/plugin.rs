@@ -88,6 +88,24 @@ pub fn scan_component_names(wasm_bytes: &[u8]) -> Result<ComponentNames, PluginI
     Ok(names)
 }
 
+/// The custom section that holds a plugin's data pack as a ZIP file.
+const DATA_PACK_SECTION: &str = "puffkin:datapack";
+
+/// The zipped data pack in a plugin component, wherever a toolchain placed the section.
+#[must_use]
+pub fn data_pack(wasm_bytes: &[u8]) -> Option<&[u8]> {
+    wasmparser::Parser::new(0)
+        .parse_all(wasm_bytes)
+        .find_map(|payload| match payload {
+            Ok(wasmparser::Payload::CustomSection(section))
+                if section.name() == DATA_PACK_SECTION =>
+            {
+                Some(section.data())
+            }
+            _ => None,
+        })
+}
+
 #[derive(Default)]
 struct LanguageDetector {
     best: Option<(u8, String)>,
@@ -229,9 +247,9 @@ impl Drop for WasmPlugin {
 
 #[cfg(test)]
 mod tests {
-    use wasm_encoder::{ComponentBuilder, Module, ProducersField, ProducersSection};
+    use wasm_encoder::{ComponentBuilder, CustomSection, Module, ProducersField, ProducersSection};
 
-    use super::scan_component_names;
+    use super::{data_pack, scan_component_names};
 
     fn module_with_producers(languages: &[&str], tools: &[&str]) -> Module {
         let mut producers = ProducersSection::new();
@@ -260,6 +278,21 @@ mod tests {
             component.core_module(None, module);
         }
         component.finish()
+    }
+
+    #[test]
+    fn data_pack_is_found_in_a_nested_module() {
+        let mut module = module_with_producers(&["Rust"], &[]);
+        assert_eq!(
+            data_pack(&component_with_modules(std::slice::from_ref(&module))),
+            None
+        );
+        module.section(&CustomSection {
+            name: "puffkin:datapack".into(),
+            data: b"zip".as_slice().into(),
+        });
+        let component = component_with_modules(&[Module::new(), module]);
+        assert_eq!(data_pack(&component), Some(b"zip".as_slice()));
     }
 
     #[test]

@@ -196,6 +196,9 @@ pub mod enchantment;
 pub use enchantment::*;
 
 #[cfg(feature = "enchantment")]
+pub(crate) mod enchantment_definition;
+
+#[cfg(feature = "enchantment")]
 mod enchantment_selection;
 
 #[cfg(feature = "entity")]
@@ -254,6 +257,9 @@ pub mod scoreboard;
 #[rustfmt::skip]
 #[path = "generated/damage_type.rs"]
 pub mod damage;
+
+#[cfg(feature = "damage")]
+pub mod damage_types;
 
 #[cfg(feature = "fluid")]
 pub mod fluid;

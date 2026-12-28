@@ -7,6 +7,7 @@ use puffkin_plugin_api::{
     Context, EventPriority, Plugin, PluginMetadata, Result, Server,
     ai::{AiGoal, register_ai_goal},
     commands::{CommandHandler, CommandSuggestionHandler},
+    data_pack,
     display::EntityDisplayExt,
     events::{EventHandler, EventRef, PlayerChatEvent},
     gametest::{register_async_test, register_entity_predicate, register_void_callback},
@@ -22,6 +23,8 @@ use puffkin_plugin_api::{
     scheduler::{schedule_delayed_task, schedule_repeating_task},
     worldgen::{ChunkGenerator, register_chunk_generator},
 };
+
+data_pack!("tests/fixture/datapack");
 
 struct Fixture;
 

@@ -4,6 +4,7 @@ use crate::enchantment::EnchantmentHelper;
 use crate::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
 use crate::entity::{Entity, EntityBase};
 use crate::world::World;
+use crate::world::loot::LootContextParameters;
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::sound::Sound;
@@ -63,17 +64,27 @@ impl ProjectileWeaponItem {
 
     /// Draws ammo for projectile weapon matching vanilla `ProjectileWeaponItem::draw`.
     #[must_use]
-    pub fn draw(weapon: &ItemStack, projectile: &ItemStack, is_creative: bool) -> Vec<ItemStack> {
+    pub fn draw(
+        shooter: &dyn EntityBase,
+        weapon: &ItemStack,
+        projectile: &ItemStack,
+        is_creative: bool,
+    ) -> Vec<ItemStack> {
         if projectile.item_count == 0 {
             return Vec::new();
         }
 
-        let num_projectiles = EnchantmentHelper::process_projectile_count(weapon, 1);
+        let world = shooter.get_entity().world.load();
+        let params = LootContextParameters::for_entity(&world, shooter);
+        let num_projectiles = EnchantmentHelper::modify_value(weapon, 1.0, &params, |effects| {
+            effects.projectile_count
+        }) as usize;
         let mut drawn = Vec::with_capacity(num_projectiles);
         let projectile_copy = projectile.copy_with_count(1);
 
         for i in 0..num_projectiles {
             let drawn_stack = Self::use_ammo(
+                &world,
                 weapon,
                 if i == 0 { projectile } else { &projectile_copy },
                 is_creative,
@@ -90,6 +101,7 @@ impl ProjectileWeaponItem {
     /// Handles ammo usage logic matching vanilla `ProjectileWeaponItem::useAmmo`.
     #[must_use]
     pub fn use_ammo(
+        world: &World,
         weapon: &ItemStack,
         projectile: &ItemStack,
         is_creative: bool,
@@ -98,7 +110,8 @@ impl ProjectileWeaponItem {
         let ammo_to_use = if force_infinite || is_creative {
             0
         } else {
-            EnchantmentHelper::process_ammo_use(weapon, projectile, 1)
+            let params = LootContextParameters::for_item(world, projectile);
+            EnchantmentHelper::modify_value(weapon, 1.0, &params, |effects| effects.ammo_use) as i32
         };
 
         if ammo_to_use > projectile.item_count as i32 {
@@ -111,6 +124,15 @@ impl ProjectileWeaponItem {
         }
 
         copy
+    }
+
+    /// How many degrees the outer projectiles of a shot are off its middle.
+    #[must_use]
+    pub fn spread(weapon: &ItemStack, shooter: &dyn EntityBase) -> f32 {
+        let world = shooter.get_entity().world.load();
+        let params = LootContextParameters::for_entity(&world, shooter);
+        EnchantmentHelper::modify_value(weapon, 0.0, &params, |effects| effects.projectile_spread)
+            .max(0.0)
     }
 
     /// Shoots projectiles matching vanilla `ProjectileWeaponItem::shoot`.
@@ -130,7 +152,7 @@ impl ProjectileWeaponItem {
             return;
         }
 
-        let max_angle = EnchantmentHelper::process_projectile_spread(weapon, 0.0);
+        let max_angle = Self::spread(weapon, shooter);
         let angle_step = if projectiles.len() == 1 {
             0.0
         } else {

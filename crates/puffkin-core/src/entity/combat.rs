@@ -10,6 +10,7 @@ use crate::entity::EntityBase;
 use crate::entity::decoration::armor_stand::ArmorStandEntity;
 use crate::entity::living::{DEFAULT_KNOCKBACK, LivingEntity};
 use crate::entity::mob::Mob;
+use crate::world::loot::LootContextParameters;
 use puffkin_data::item_stack::ItemStack;
 use puffkin_data::tag::Taggable;
 use puffkin_data::world::WorldEvent;
@@ -324,7 +325,7 @@ pub fn sweep_attack(
     let sweeping_ratio = attacker
         .living_entity
         .get_attribute_value(&Attributes::SWEEPING_DAMAGE_RATIO);
-    let sweep_damage = f64::from(1.0 + sweeping_ratio as f32 * base_damage);
+    let sweep_damage = 1.0 + sweeping_ratio as f32 * base_damage;
     let attacker_pos = attacker_entity.pos.load();
     let search_box = victim.get_entity().bounding_box.load().expand(
         SWEEP_INFLATION.0,
@@ -337,7 +338,8 @@ pub fn sweep_attack(
         f64::from(-puffkin_util::math::cos(yaw)),
     );
 
-    for nearby in attacker.world().get_all_at_box(&search_box) {
+    let world = attacker.world();
+    for nearby in world.get_all_at_box(&search_box) {
         let nearby_entity = nearby.get_entity();
         let Some(nearby_living) = nearby.get_living_entity() else {
             continue;
@@ -356,12 +358,16 @@ pub fn sweep_attack(
             continue;
         }
 
-        let damage = EnchantmentHelper::modify_damage_against(
-            weapon,
-            sweep_damage,
-            Some(nearby_entity.entity_type),
-        ) as f32
-            * attack_strength_scale;
+        let params = LootContextParameters::for_damage(
+            &world,
+            nearby.as_ref(),
+            damage_type,
+            Some(attacker),
+            Some(attacker),
+        );
+        let damage = EnchantmentHelper::modify_value(weapon, sweep_damage, &params, |effects| {
+            effects.damage
+        }) * attack_strength_scale;
         if !nearby.damage_with_context(
             nearby.as_ref(),
             damage,
@@ -441,6 +447,7 @@ impl CombatRules {
         total_armor: f32,
         armor_toughness: f32,
         weapon: Option<&ItemStack>,
+        params: &LootContextParameters<'_>,
     ) -> f32 {
         let toughness = Self::BASE_ARMOR_TOUGHNESS + armor_toughness / 4.0;
         let real_armor = (total_armor - damage / toughness)
@@ -448,7 +455,10 @@ impl CombatRules {
         let mut armor_fraction = real_armor / Self::ARMOR_PROTECTION_DIVIDER;
 
         if let Some(weapon) = weapon {
-            armor_fraction = EnchantmentHelper::modify_armor_effectiveness(weapon, armor_fraction)
+            armor_fraction =
+                EnchantmentHelper::modify_value(weapon, armor_fraction, params, |effects| {
+                    effects.armor_effectiveness
+                })
                 .clamp(0.0, 1.0);
         }
 
@@ -961,21 +971,23 @@ impl PlayerDamageCredit {
 mod tests {
     use super::*;
 
-    fn breach_mace(level: u16) -> ItemStack {
+    /// What is left of one damage from a mace with Breach.
+    fn damage_through(armor: f32, breach: u16) -> f32 {
         let mut mace = ItemStack::new(1, &puffkin_data::item::Item::MACE);
-        mace.add_enchantment(&puffkin_data::Enchantment::BREACH, level);
-        mace
+        mace.add_enchantment(&puffkin_data::Enchantment::BREACH, breach);
+        let params = LootContextParameters::default();
+        CombatRules::get_damage_after_absorb(1.0, armor, 0.0, Some(&mace), &params)
     }
 
     #[test]
     fn breach_subtracts_from_the_armor_fraction() {
-        let damage = CombatRules::get_damage_after_absorb(1.0, 20.0, 0.0, Some(&breach_mace(4)));
+        let damage = damage_through(20.0, 4);
         assert!((damage - 0.82).abs() < 1.0E-6);
     }
 
     #[test]
     fn breach_cannot_push_the_armor_fraction_below_zero() {
-        let damage = CombatRules::get_damage_after_absorb(1.0, 4.0, 0.0, Some(&breach_mace(1)));
+        let damage = damage_through(4.0, 1);
         assert!((damage - 1.0).abs() < 1.0E-6);
     }
 

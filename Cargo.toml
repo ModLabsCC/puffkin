@@ -30,6 +30,7 @@ members = [
     "crates/puffkin-native-wit-macro",
     "crates/puffkin-plugin-api",
     "crates/puffkin-plugin-bindings",
+    "crates/puffkin-plugin-macros",
     "crates/puffkin-worldgen-api",
     "crates/puffkin-worldgen-math",
     "crates/puffkin-plugin-runtime",
@@ -310,6 +311,7 @@ puffkin-nbt = { path = "crates/puffkin-nbt", default-features = false }
 puffkin-native-wit = { path = "crates/puffkin-native-wit", default-features = false }
 puffkin-native-wit-macro = { path = "crates/puffkin-native-wit-macro", default-features = false }
 puffkin-plugin-bindings = { path = "crates/puffkin-plugin-bindings", default-features = false }
+puffkin-plugin-macros = { path = "crates/puffkin-plugin-macros", default-features = false }
 puffkin-plugin-runtime = { path = "crates/puffkin-plugin-runtime", default-features = false }
 puffkin-protocol = { path = "crates/puffkin-protocol", default-features = false }
 puffkin-schematics = { path = "crates/puffkin-schematics", default-features = false }
@@ -471,5 +473,5 @@ rustls = { version = "0.23.49", default-features = false, features = [
     "logging",
 ] }
 zip = { version = "9.9", default-features = false, features = [
-    "deflate-flate2",
+    "deflate-flate2-zlib-rs",
 ] }
