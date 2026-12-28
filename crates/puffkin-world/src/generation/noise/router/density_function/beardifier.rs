@@ -83,12 +83,82 @@ pub struct BeardifierJunction {
     pub z: i32,
 }
 
+impl BeardifierJunction {
+    #[inline]
+    fn contribution(&self, block_x: i32, block_y: i32, block_z: i32) -> f32 {
+        let dy = block_y - self.ground_y;
+        get_beard_contribution(block_x - self.x, dy, block_z - self.z, dy) * 0.4
+    }
+
+    const fn reach(&self) -> BlockBox {
+        let (x, y, z) = (self.x, self.ground_y, self.z);
+        BlockBox::new(x, y, z, x, y, z).expand(
+            BEARD_KERNEL_RADIUS,
+            BEARD_KERNEL_RADIUS,
+            BEARD_KERNEL_RADIUS,
+        )
+    }
+}
+
 // Corresponds to Beardifier.Rigid in Java
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BeardifierStructure {
     pub bounding_box: BlockBox,
     pub terrain_adaptation: TerrainAdaptation,
     pub ground_level_delta: i32,
+}
+
+impl BeardifierStructure {
+    const fn ground_y(&self) -> i32 {
+        self.bounding_box.min.y + self.ground_level_delta
+    }
+
+    #[inline]
+    fn contribution(&self, block_x: i32, block_y: i32, block_z: i32) -> f32 {
+        let BlockBox { min, max } = self.bounding_box;
+        let dx = 0.max((min.x - block_x).max(block_x - max.x));
+        let dz = 0.max((min.z - block_z).max(block_z - max.z));
+        let dy_to_ground = block_y - self.ground_y();
+
+        match self.terrain_adaptation {
+            TerrainAdaptation::None => 0.0,
+            TerrainAdaptation::Bury => {
+                get_bury_contribution(dx as f32, dy_to_ground as f32 / 2.0, dz as f32)
+            }
+            TerrainAdaptation::BeardThin => {
+                get_beard_contribution(dx, dy_to_ground, dz, dy_to_ground) * 0.8
+            }
+            TerrainAdaptation::BeardBox => {
+                let dy = 0.max((-dy_to_ground).max(block_y - max.y));
+                get_beard_contribution(dx, dy, dz, dy_to_ground) * 0.8
+            }
+            TerrainAdaptation::Encapsulate => {
+                let dy = 0.max((min.y - block_y).max(block_y - max.y));
+                get_bury_contribution(dx as f32 / 2.0, dy as f32 / 2.0, dz as f32 / 2.0) * 0.8
+            }
+        }
+    }
+
+    /// The contribution is 0 outside of this box.
+    fn reach(&self) -> BlockBox {
+        let mut reach = self.bounding_box;
+        let ground_y = self.ground_y();
+        match self.terrain_adaptation {
+            TerrainAdaptation::Bury | TerrainAdaptation::BeardThin => {
+                (reach.min.y, reach.max.y) = (ground_y, ground_y);
+            }
+            TerrainAdaptation::BeardBox => {
+                reach.min.y = ground_y.min(reach.max.y);
+                reach.max.y = ground_y.max(reach.max.y);
+            }
+            TerrainAdaptation::None | TerrainAdaptation::Encapsulate => {}
+        }
+        reach.expand(
+            BEARD_KERNEL_RADIUS,
+            BEARD_KERNEL_RADIUS,
+            BEARD_KERNEL_RADIUS,
+        )
+    }
 }
 
 pub type BeardifierRigid = BeardifierStructure;
@@ -141,54 +211,12 @@ impl Beardifier {
     #[must_use]
     pub fn sample_value_unchecked(&self, block_x: i32, block_y: i32, block_z: i32) -> f32 {
         let mut noise_value = 0.0;
-
         for structure in &self.structures {
-            let box_min_x = structure.bounding_box.min.x;
-            let box_min_y = structure.bounding_box.min.y;
-            let box_min_z = structure.bounding_box.min.z;
-            let box_max_x = structure.bounding_box.max.x;
-            let box_max_y = structure.bounding_box.max.y;
-            let box_max_z = structure.bounding_box.max.z;
-
-            let ground_level_delta = structure.ground_level_delta;
-
-            let dx = 0.max((box_min_x - block_x).max(block_x - box_max_x));
-            let dz = 0.max((box_min_z - block_z).max(block_z - box_max_z));
-            let ground_y = box_min_y + ground_level_delta;
-            let dy_to_ground = block_y - ground_y;
-
-            let dy = match structure.terrain_adaptation {
-                TerrainAdaptation::None => 0,
-                TerrainAdaptation::Bury | TerrainAdaptation::BeardThin => dy_to_ground,
-                TerrainAdaptation::BeardBox => 0.max((ground_y - block_y).max(block_y - box_max_y)),
-                TerrainAdaptation::Encapsulate => {
-                    0.max((box_min_y - block_y).max(block_y - box_max_y))
-                }
-            };
-
-            let contrib = match structure.terrain_adaptation {
-                TerrainAdaptation::None => 0.0,
-                TerrainAdaptation::Bury => {
-                    get_bury_contribution(dx as f32, dy as f32 / 2.0, dz as f32)
-                }
-                TerrainAdaptation::BeardThin | TerrainAdaptation::BeardBox => {
-                    get_beard_contribution(dx, dy, dz, dy_to_ground) * 0.8
-                }
-                TerrainAdaptation::Encapsulate => {
-                    get_bury_contribution(dx as f32 / 2.0, dy as f32 / 2.0, dz as f32 / 2.0) * 0.8
-                }
-            };
-            noise_value += contrib;
+            noise_value += structure.contribution(block_x, block_y, block_z);
         }
-
         for junction in &self.junctions {
-            let j_dx = block_x - junction.x;
-            let j_dy = block_y - junction.ground_y;
-            let j_dz = block_z - junction.z;
-
-            noise_value += get_beard_contribution(j_dx, j_dy, j_dz, j_dy) * 0.4;
+            noise_value += junction.contribution(block_x, block_y, block_z);
         }
-
         noise_value
     }
 }
@@ -245,15 +273,76 @@ impl MutableChunkNoiseFunctionComponentImpl for Beardifier {
             .min((affected_box.max.y - volume.min_block_y).div_euclid(volume.step_block_y));
         let max_z = (volume.size_z as i32 - 1)
             .min((affected_box.max.z - volume.min_block_z).div_euclid(volume.step_block_z));
-        for z in min_z..=max_z {
-            let block_z = volume.block_z(z as usize);
-            for x in min_x..=max_x {
-                let block_x = volume.block_x(x as usize);
-                for y in min_y..=max_y {
-                    let index = volume.index_unchecked(x as usize, y as usize, z as usize);
-                    buffer[index] =
-                        self.sample_value_unchecked(block_x, volume.block_y(y as usize), block_z);
-                }
+        let outputs = BlockBox::new(min_x, min_y, min_z, max_x, max_y, max_z);
+        // Almost everything is out of reach of any one of them, and adding 0 changes nothing.
+        for structure in &self.structures {
+            if !matches!(structure.terrain_adaptation, TerrainAdaptation::None) {
+                add_in_reach(buffer, volume, &outputs, &structure.reach(), |x, y, z| {
+                    structure.contribution(x, y, z)
+                });
+            }
+        }
+        for junction in &self.junctions {
+            add_in_reach(buffer, volume, &outputs, &junction.reach(), |x, y, z| {
+                junction.contribution(x, y, z)
+            });
+        }
+    }
+}
+
+/// Adds `contribution` to the outputs of `volume` whose blocks are in `reach`.
+#[inline]
+fn add_in_reach(
+    buffer: &mut [f32],
+    volume: &DensityVolume,
+    outputs: &BlockBox,
+    reach: &BlockBox,
+    contribution: impl Fn(i32, i32, i32) -> f32,
+) {
+    let axis = |first: i32, last: i32, min_block: i32, step: i32, min: i32, max: i32| {
+        let min = first.max(-(min_block - min).div_euclid(step));
+        let max = last.min((max - min_block).div_euclid(step));
+        min.max(0) as usize..(max + 1).max(0) as usize
+    };
+    let (first, last) = (&outputs.min, &outputs.max);
+    let (min, max) = (&reach.min, &reach.max);
+    let xs = axis(
+        first.x,
+        last.x,
+        volume.min_block_x,
+        volume.step_block_x,
+        min.x,
+        max.x,
+    );
+    let ys = axis(
+        first.y,
+        last.y,
+        volume.min_block_y,
+        volume.step_block_y,
+        min.y,
+        max.y,
+    );
+    let zs = axis(
+        first.z,
+        last.z,
+        volume.min_block_z,
+        volume.step_block_z,
+        min.z,
+        max.z,
+    );
+    if ys.is_empty() {
+        return;
+    }
+    for z in zs {
+        let block_z = volume.block_z(z);
+        for x in xs.clone() {
+            let block_x = volume.block_x(x);
+            let column = volume.index_unchecked(x, 0, z);
+            for (value, y) in buffer[column + ys.start..column + ys.end]
+                .iter_mut()
+                .zip(ys.start..)
+            {
+                *value += contribution(block_x, volume.block_y(y), block_z);
             }
         }
     }
