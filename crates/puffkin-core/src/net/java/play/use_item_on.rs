@@ -198,8 +198,7 @@ impl JavaClient {
 
         if still_in_world && should_try_block_placement(&item_result) {
             // Check if the item is a block, because not every item can be placed :D
-            let item_id = item.item.id;
-            if let Some(block) = Block::from_item_id(item_id) {
+            if let Some(block) = Block::from_item_id(item.item.base().id) {
                 let place_context = BlockPlaceContext {
                     clicked_pos: position,
                     clicked_face: face,

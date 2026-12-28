@@ -125,8 +125,8 @@ pub const fn calculate_increased_repair_cost(base_cost: i32) -> i32 {
 }
 
 #[must_use]
-pub fn get_component_type(stack: &ItemStack) -> DataComponent {
-    if stack.item == &Item::ENCHANTED_BOOK {
+pub const fn get_component_type(stack: &ItemStack) -> DataComponent {
+    if stack.item.works_like(&Item::ENCHANTED_BOOK) {
         DataComponent::StoredEnchantments
     } else {
         DataComponent::Enchantments
@@ -146,7 +146,7 @@ pub fn get_enchantments_for_crafting(stack: &ItemStack) -> Vec<(&'static Enchant
     if stack.is_empty() {
         return Vec::new();
     }
-    if stack.item == &Item::ENCHANTED_BOOK {
+    if stack.item.works_like(&Item::ENCHANTED_BOOK) {
         if let Some(stored) = stack.get_data_component::<StoredEnchantmentsImpl>() {
             return stored
                 .enchantment
@@ -170,7 +170,7 @@ pub fn set_enchantments(result: &mut ItemStack, enchantments: Vec<(&'static Ench
         });
         return;
     }
-    if result.item == &Item::ENCHANTED_BOOK
+    if result.item.works_like(&Item::ENCHANTED_BOOK)
         || result
             .get_data_component::<StoredEnchantmentsImpl>()
             .is_some()
@@ -292,7 +292,7 @@ impl AnvilScreenHandler {
             self.repair_item_count_cost.store(0, Ordering::Relaxed);
 
             if !addition.is_empty() {
-                let using_book = addition.item == &Item::ENCHANTED_BOOK
+                let using_book = addition.item.works_like(&Item::ENCHANTED_BOOK)
                     || addition
                         .get_data_component::<StoredEnchantmentsImpl>()
                         .is_some_and(|s| !s.enchantment.is_empty());
@@ -356,12 +356,13 @@ impl AnvilScreenHandler {
                             entry_level.max(current)
                         };
 
-                        let mut compatible =
-                            if has_infinite_materials || input.item == &Item::ENCHANTED_BOOK {
-                                true
-                            } else {
-                                enchantment.can_enchant(input.item)
-                            };
+                        let mut compatible = if has_infinite_materials
+                            || input.item.works_like(&Item::ENCHANTED_BOOK)
+                        {
+                            true
+                        } else {
+                            enchantment.can_enchant(input.item)
+                        };
 
                         for (other, _) in &enchantments {
                             if *other != enchantment && !other.are_compatible(enchantment) {

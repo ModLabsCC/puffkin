@@ -226,7 +226,7 @@ impl WolfEntity {
     }
 
     fn can_armor_absorb(armor: &ItemStack, damage_type: DamageType) -> bool {
-        armor.get_item() == &Item::WOLF_ARMOR
+        armor.get_item().works_like(&Item::WOLF_ARMOR)
             && !damage_type.has_tag(&tag::DamageType::MINECRAFT_BYPASSES_WOLF_ARMOR)
     }
 
@@ -741,7 +741,7 @@ impl Mob for WolfEntity {
 
             if self.is_owned_by(&player.gameprofile.id) {
                 // Let the spawn egg create offspring before handling the sit command.
-                if entity_from_egg(item.id).is_some()
+                if entity_from_egg(item.base().id).is_some()
                     && entity_type_from_spawn_egg_stack(item_stack) == Some(&EntityType::WOLF)
                 {
                     return false;

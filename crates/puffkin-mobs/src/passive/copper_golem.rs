@@ -527,7 +527,7 @@ impl CopperGolemEntity {
             }
         }
 
-        if item_stack.item.id == Item::SHEARS.id && self.ready_for_shearing() {
+        if item_stack.item.works_like(&Item::SHEARS) && self.ready_for_shearing() {
             return shear_by_player_in_hand(self, player, item_stack, hand);
         }
 
@@ -535,7 +535,7 @@ impl CopperGolemEntity {
         let world = entity.world.load();
         let block_pos = entity.block_pos.load();
 
-        if item_stack.item.id == Item::HONEYCOMB.id
+        if item_stack.item.works_like(&Item::HONEYCOMB)
             && self.next_weathering_tick.load(Ordering::Relaxed) != IGNORE_WEATHERING_TICK
         {
             world.sync_world_event(WorldEvent::ParticlesWaxOn, block_pos, 0);

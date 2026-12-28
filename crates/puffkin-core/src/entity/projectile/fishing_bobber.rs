@@ -782,9 +782,11 @@ impl FishingBobberEntity {
     fn should_stop_fishing(&self, player: &Player) -> bool {
         if player.can_interact_with_level() {
             let inventory = player.inventory();
-            let main_hand_rod = inventory.held_item().item.id == Item::FISHING_ROD.id;
-            let off_hand_rod =
-                inventory.get_stack_in_hand(Hand::Left).item.id == Item::FISHING_ROD.id;
+            let main_hand_rod = inventory.held_item().item.works_like(&Item::FISHING_ROD);
+            let off_hand_rod = inventory
+                .get_stack_in_hand(Hand::Left)
+                .item
+                .works_like(&Item::FISHING_ROD);
             if (main_hand_rod || off_hand_rod)
                 && self
                     .entity

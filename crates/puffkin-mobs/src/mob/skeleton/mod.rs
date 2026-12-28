@@ -187,7 +187,7 @@ pub fn arrow_with_effect(
 /// Vanilla `AbstractSkeleton.canUseNonMeleeWeapon`.
 #[must_use]
 pub const fn can_use_non_melee_weapon(stack: &ItemStack) -> bool {
-    stack.item.id == Item::BOW.id
+    stack.item.works_like(&Item::BOW)
 }
 
 pub fn wants_to_pick_up<M: Mob + ?Sized>(mob: &M, stack: &ItemStack) -> bool {

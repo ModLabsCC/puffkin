@@ -766,3 +766,18 @@ fn loot_modifiers_apply_potion_damage_name_bottle_instrument_and_enchantments() 
             .any(|(k, v)| k.as_ref() == "honey_level" && v.as_ref() == "0")
     );
 }
+
+#[test]
+fn custom_tools_count_as_their_base() {
+    let shears =
+        puffkin_data::custom_item::add("loot_test:shears", &Item::SHEARS, Vec::new()).unwrap();
+    let matches = |items: &str| {
+        predicates::item_matches(
+            &ItemStack::new(1, shears),
+            &serde_json::json!({ "items": items }),
+        )
+    };
+    assert!(matches("minecraft:shears"));
+    assert!(matches("loot_test:shears"));
+    assert!(!matches("minecraft:stick"));
+}

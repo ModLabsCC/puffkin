@@ -408,7 +408,7 @@ impl Mob for SheepEntity {
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
         let item = item_stack.get_item();
 
-        if item == &Item::SHEARS {
+        if item.works_like(&Item::SHEARS) {
             if !self.ready_for_shearing() {
                 return true;
             }

@@ -231,7 +231,7 @@ pub(super) fn generate_with_random(
     let has_shears = params
         .tool
         .as_ref()
-        .is_some_and(|tool| tool.item == &Item::SHEARS);
+        .is_some_and(|tool| tool.item.works_like(&Item::SHEARS));
     let mut generator = Generator {
         params,
         rng,
@@ -983,7 +983,7 @@ fn apply_loot_enchantment(
     if stack.item == &Item::BOOK {
         stack.item = &Item::ENCHANTED_BOOK;
     }
-    let use_stored = stack.item == &Item::ENCHANTED_BOOK;
+    let use_stored = stack.item.works_like(&Item::ENCHANTED_BOOK);
     let mut template = ItemStack::new(1, stack.item);
     template.patch = std::mem::take(&mut stack.patch);
 

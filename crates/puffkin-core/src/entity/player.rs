@@ -1853,7 +1853,7 @@ impl Player {
                 .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32
         };
 
-        let is_mace_smash = item_stack.item.id == puffkin_data::item::Item::MACE.id
+        let is_mace_smash = item_stack.item.works_like(&puffkin_data::item::Item::MACE)
             && can_smash_attack(&self.living_entity);
         let damage_type = if is_mace_smash {
             DamageType::MACE_SMASH
@@ -3282,8 +3282,8 @@ impl Player {
     pub fn hand_holding_item_angle(&self, item: &puffkin_data::item::Item) -> Vector3<f64> {
         const ARM_ANGLE: f32 = 80.0;
         const ARM_LENGTH: f64 = 0.5;
-        let only_in_off_hand = self.inventory.off_hand_item().item.id == item.id
-            && self.inventory.held_item().item.id != item.id;
+        let only_in_off_hand = self.inventory.off_hand_item().item.works_like(item)
+            && !self.inventory.held_item().item.works_like(item);
         let on_the_right = (self.config.load().main_hand == Hand::Right) != only_in_off_hand;
         let angle = if on_the_right { ARM_ANGLE } else { -ARM_ANGLE };
         let yaw = self.get_entity().yaw.load() + angle;

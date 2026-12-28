@@ -47,11 +47,11 @@ impl CrossbowAttack {
     fn holding_crossbow(mob: &dyn Mob) -> Option<(Hand, ItemStack)> {
         let living = &mob.get_mob_entity().living_entity;
         let main_hand = living.held_item(mob);
-        if main_hand.item.id == Item::CROSSBOW.id {
+        if main_hand.item.works_like(&Item::CROSSBOW) {
             return Some((Hand::Right, main_hand));
         }
         let off_hand = living.off_hand_item(mob);
-        if off_hand.item.id == Item::CROSSBOW.id {
+        if off_hand.item.works_like(&Item::CROSSBOW) {
             return Some((Hand::Left, off_hand));
         }
         None

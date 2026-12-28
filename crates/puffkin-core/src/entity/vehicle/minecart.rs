@@ -118,7 +118,7 @@ impl MinecartType {
     pub fn from_item(item: &Item) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .find(|kind| kind.item().is_some_and(|placed| placed.id == item.id))
+            .find(|kind| kind.item().is_some_and(|placed| item.works_like(placed)))
     }
 
     /// Vanilla `getDropItem`.

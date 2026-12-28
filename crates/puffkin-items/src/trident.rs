@@ -198,7 +198,7 @@ impl ItemBehaviour for TridentItem {
         };
 
         let mut stack = inventory.get_stack_in_hand(hand);
-        if stack.is_empty() || stack.item.id != Item::TRIDENT.id {
+        if stack.is_empty() || !stack.item.works_like(&Item::TRIDENT) {
             player.living_entity.clear_active_hand();
             return;
         }

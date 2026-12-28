@@ -1508,7 +1508,7 @@ impl MobEntity {
             return Some(true);
         }
 
-        if item_stack.get_item() == &Item::LEAD
+        if item_stack.get_item().works_like(&Item::LEAD)
             && can_be_leashed
             && holder
                 .as_ref()
@@ -4100,7 +4100,7 @@ impl<T: Mob + Send + 'static> EntityBase for T {
         if !self.get_mob_entity().living_entity.is_alive() {
             return Some(false);
         }
-        if item_stack.item == &Item::NAME_TAG
+        if item_stack.item.works_like(&Item::NAME_TAG)
             && entity.entity_type.saveable
             && item_stack
                 .get_data_component::<puffkin_data::data_component_impl::CustomNameImpl>()

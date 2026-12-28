@@ -147,7 +147,7 @@ impl OminousItemSpawnerEntity {
             world.play_sound_fine(sound.sound, self.sound_source(), &pos, volume, pitch);
         }
         let (power, uncertainty) = (f64::from(config.power), f64::from(config.uncertainty));
-        let id = item.item.id;
+        let id = item.item.base().id;
         if id == Item::ARROW.id || id == Item::TIPPED_ARROW.id || id == Item::SPECTRAL_ARROW.id {
             let entity = Entity::new(
                 world.clone(),
@@ -197,7 +197,7 @@ impl OminousItemSpawnerEntity {
         item: &ItemStack,
         (power, uncertainty): (f64, f64),
     ) -> Option<Arc<dyn EntityBase>> {
-        let id = item.item.id;
+        let id = item.item.base().id;
         let arc: Arc<dyn EntityBase> = if id == Item::SNOWBALL.id {
             let mut snowball =
                 SnowballEntity::new(Entity::new(world.clone(), pos, &EntityType::SNOWBALL));
@@ -250,7 +250,7 @@ impl OminousItemSpawnerEntity {
         item: &ItemStack,
         (power, uncertainty): (f64, f64),
     ) -> Option<Arc<dyn EntityBase>> {
-        let id = item.item.id;
+        let id = item.item.base().id;
         if id == Item::FIRE_CHARGE.id || id == Item::WIND_CHARGE.id {
             // Vanilla `asProjectile` draws a direction that the shot below replaces.
             world.random().skip(12);

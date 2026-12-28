@@ -46,7 +46,7 @@ impl ItemBehaviour for KnowledgeBookItem {
         hand: Hand,
     ) -> BlockActionResult {
         let mut held = player.inventory().get_stack_in_hand(hand);
-        if held.is_empty() || held.item.id != Item::KNOWLEDGE_BOOK.id {
+        if held.is_empty() || !held.item.works_like(&Item::KNOWLEDGE_BOOK) {
             return BlockActionResult::Pass;
         }
 

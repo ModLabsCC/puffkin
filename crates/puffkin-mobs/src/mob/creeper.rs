@@ -382,7 +382,7 @@ impl Mob for CreeperEntity {
         {
             return None;
         }
-        let sound = if item_stack.item.id == Item::FIRE_CHARGE.id {
+        let sound = if item_stack.item.works_like(&Item::FIRE_CHARGE) {
             Sound::ItemFirechargeUse
         } else {
             Sound::ItemFlintandsteelUse

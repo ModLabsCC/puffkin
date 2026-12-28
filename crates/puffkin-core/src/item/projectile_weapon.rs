@@ -17,14 +17,14 @@ impl ProjectileWeaponItem {
 
     #[must_use]
     pub const fn is_arrow(item: &Item) -> bool {
-        item.id == Item::ARROW.id
-            || item.id == Item::TIPPED_ARROW.id
-            || item.id == Item::SPECTRAL_ARROW.id
+        item.works_like(&Item::ARROW)
+            || item.works_like(&Item::TIPPED_ARROW)
+            || item.works_like(&Item::SPECTRAL_ARROW)
     }
 
     #[must_use]
     pub const fn is_arrow_or_firework(item: &Item) -> bool {
-        Self::is_arrow(item) || item.id == Item::FIREWORK_ROCKET.id
+        Self::is_arrow(item) || item.works_like(&Item::FIREWORK_ROCKET)
     }
 
     /// Creates a projectile matching vanilla `ProjectileWeaponItem::createProjectile`.
@@ -48,7 +48,7 @@ impl ProjectileWeaponItem {
         };
         let arrow =
             ArrowEntity::new_shot_with_weapon(arrow_entity, shooter, projectile, weapon, pickup);
-        if weapon.item.id == Item::CROSSBOW.id {
+        if weapon.item.works_like(&Item::CROSSBOW) {
             arrow.set_sound_event(Sound::ItemCrossbowHit);
         }
 

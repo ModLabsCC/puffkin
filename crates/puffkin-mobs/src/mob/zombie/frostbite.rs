@@ -124,7 +124,7 @@ impl FrostbiteEntity {
     }
 
     fn should_do_ranged_attack(&self) -> bool {
-        if self.main_hand_item().item != &Item::ICE_BALL {
+        if !self.main_hand_item().item.works_like(&Item::ICE_BALL) {
             return false;
         }
         let mob_entity = &self.entity.mob_entity;
@@ -181,7 +181,7 @@ impl RangedAttackMob for FrostbiteEntity {
         let world = entity.world.load_full();
 
         let main_hand = self.main_hand_item();
-        let item_stack = if main_hand.item == &Item::ICE_BALL {
+        let item_stack = if main_hand.item.works_like(&Item::ICE_BALL) {
             main_hand
         } else {
             ItemStack::new(1, &Item::ICE_BALL)

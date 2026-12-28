@@ -580,7 +580,7 @@ impl EntityBase for ArmorStandEntity {
         location: Option<Vector3<f64>>,
     ) -> Option<bool> {
         if !self.is_marker()
-            && item_stack.item != &Item::NAME_TAG
+            && !item_stack.item.works_like(&Item::NAME_TAG)
             && self.interact_with_equipment(player, item_stack, location)
         {
             return Some(true);

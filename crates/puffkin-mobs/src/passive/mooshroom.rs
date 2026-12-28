@@ -423,12 +423,12 @@ impl Mob for MooshroomEntity {
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
         let item = item_stack.get_item();
-        if item == &Item::BOWL && !self.is_baby() {
+        if item.works_like(&Item::BOWL) && !self.is_baby() {
             self.milk_stew(player, item_stack);
             return true;
         }
 
-        if item == &Item::SHEARS && self.ready_for_shearing() {
+        if item.works_like(&Item::SHEARS) && self.ready_for_shearing() {
             return shear_by_player(self, player, item_stack);
         }
 
@@ -439,7 +439,7 @@ impl Mob for MooshroomEntity {
             return true;
         }
 
-        if item == &Item::BUCKET && !self.is_baby() {
+        if item.works_like(&Item::BUCKET) && !self.is_baby() {
             self.get_entity().world.load().play_sound_expect(
                 player,
                 Sound::EntityCowMilk,

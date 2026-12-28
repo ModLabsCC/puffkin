@@ -159,7 +159,7 @@ impl ItemBehaviour for BrushItem {
         if remaining <= 0
             || player.is_spectator()
             || stack.is_empty()
-            || stack.item.id != Item::BRUSH.id
+            || !stack.item.works_like(&Item::BRUSH)
         {
             living.clear_active_hand();
             return;

@@ -85,7 +85,7 @@ impl ItemBehaviour for FireworkRocketItem {
                 puffkin_util::Hand::Right => player.inventory().held_item(),
                 puffkin_util::Hand::Left => player.inventory().off_hand_item(),
             };
-            if held.is_empty() || held.item.id != Item::FIREWORK_ROCKET.id {
+            if held.is_empty() || !held.item.works_like(&Item::FIREWORK_ROCKET) {
                 return BlockActionResult::Pass;
             }
 
