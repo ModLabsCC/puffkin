@@ -226,7 +226,7 @@ impl Advancement {
             name: "spyglass_at_parrot",
             trigger: "minecraft:using_item",
             conditions: AdvancementCondition::UsingItem {
-                item: ItemCondition {
+                item: &ItemCondition {
                     items: &["minecraft:spyglass"],
                     tag: None,
                     count_min: None,
@@ -546,7 +546,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "voluntary_exile",
             trigger: "minecraft:player_killed_entity",
-            conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+            conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                 entity_type: None,
                 tag: Some("minecraft:raiders"),
                 is_baby: None,
@@ -728,7 +728,7 @@ impl Advancement {
             trigger: "minecraft:bee_nest_destroyed",
             conditions: AdvancementCondition::BeeNestDestroyed {
                 block: Some("minecraft:bee_nest"),
-                item: Some(ItemCondition {
+                item: Some(&ItemCondition {
                     items: &[],
                     tag: None,
                     count_min: None,
@@ -828,7 +828,7 @@ impl Advancement {
                 name: "give_tnt_directly",
                 trigger: "minecraft:player_interacted_with_entity",
                 conditions: AdvancementCondition::PlayerInteractedWithEntity {
-                    entity: Some(EntityCondition {
+                    entity: Some(&EntityCondition {
                         entity_type: Some("minecraft:sulfur_cube"),
                         tag: None,
                         is_baby: Some(false),
@@ -845,7 +845,7 @@ impl Advancement {
                         safe_armor_disallowed: None,
                         components: &[],
                     }),
-                    item: Some(ItemCondition {
+                    item: Some(&ItemCondition {
                         items: &[],
                         tag: Some("minecraft:sulfur_cube_archetype/explosive"),
                         count_min: None,
@@ -861,7 +861,7 @@ impl Advancement {
                 name: "pick_up_dropped_tnt",
                 trigger: "minecraft:thrown_item_picked_up_by_entity",
                 conditions: AdvancementCondition::ThrownItemPickedUpByEntity {
-                    entity: Some(EntityCondition {
+                    entity: Some(&EntityCondition {
                         entity_type: Some("minecraft:sulfur_cube"),
                         tag: None,
                         is_baby: Some(false),
@@ -878,7 +878,7 @@ impl Advancement {
                         safe_armor_disallowed: None,
                         components: &[],
                     }),
-                    item: Some(ItemCondition {
+                    item: Some(&ItemCondition {
                         items: &[],
                         tag: Some("minecraft:sulfur_cube_archetype/explosive"),
                         count_min: None,
@@ -1042,7 +1042,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:ashen",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -1063,7 +1063,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:black",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -1084,7 +1084,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:chestnut",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -1105,7 +1105,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:pale",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -1126,7 +1126,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:rusty",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -1147,7 +1147,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:snowy",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -1168,7 +1168,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:spotted",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -1189,7 +1189,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:striped",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -1210,7 +1210,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:woods",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -5340,7 +5340,7 @@ impl Advancement {
             name: "brush_armadillo",
             trigger: "minecraft:player_interacted_with_entity",
             conditions: AdvancementCondition::PlayerInteractedWithEntity {
-                entity: Some(EntityCondition {
+                entity: Some(&EntityCondition {
                     entity_type: Some("minecraft:armadillo"),
                     tag: None,
                     is_baby: None,
@@ -5357,7 +5357,7 @@ impl Advancement {
                     safe_armor_disallowed: None,
                     components: &[],
                 }),
-                item: Some(ItemCondition {
+                item: Some(&ItemCondition {
                     items: &["minecraft:brush"],
                     tag: None,
                     count_min: None,
@@ -5687,7 +5687,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:blaze",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:blaze"),
                     tag: None,
                     is_baby: None,
@@ -5708,7 +5708,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:bogged",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:bogged"),
                     tag: None,
                     is_baby: None,
@@ -5729,7 +5729,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:breeze",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:breeze"),
                     tag: None,
                     is_baby: None,
@@ -5750,7 +5750,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:camel_husk",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:camel_husk"),
                     tag: None,
                     is_baby: None,
@@ -5771,7 +5771,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:cave_spider",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:cave_spider"),
                     tag: None,
                     is_baby: None,
@@ -5792,7 +5792,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:creaking",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:creaking"),
                     tag: None,
                     is_baby: None,
@@ -5813,7 +5813,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:creeper",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:creeper"),
                     tag: None,
                     is_baby: None,
@@ -5834,7 +5834,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:drowned",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:drowned"),
                     tag: None,
                     is_baby: None,
@@ -5855,7 +5855,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:elder_guardian",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:elder_guardian"),
                     tag: None,
                     is_baby: None,
@@ -5876,7 +5876,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:ender_dragon",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:ender_dragon"),
                     tag: None,
                     is_baby: None,
@@ -5897,7 +5897,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:enderman",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:enderman"),
                     tag: None,
                     is_baby: None,
@@ -5918,7 +5918,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:endermite",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:endermite"),
                     tag: None,
                     is_baby: None,
@@ -5939,7 +5939,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:evoker",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:evoker"),
                     tag: None,
                     is_baby: None,
@@ -5960,7 +5960,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:frostbite",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:frostbite"),
                     tag: None,
                     is_baby: None,
@@ -5981,7 +5981,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:ghast",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:ghast"),
                     tag: None,
                     is_baby: None,
@@ -6002,7 +6002,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:guardian",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:guardian"),
                     tag: None,
                     is_baby: None,
@@ -6023,7 +6023,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:hoglin",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:hoglin"),
                     tag: None,
                     is_baby: None,
@@ -6044,7 +6044,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:husk",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:husk"),
                     tag: None,
                     is_baby: None,
@@ -6065,7 +6065,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:magma_cube",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:magma_cube"),
                     tag: None,
                     is_baby: None,
@@ -6086,7 +6086,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:parched",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:parched"),
                     tag: None,
                     is_baby: None,
@@ -6107,7 +6107,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:phantom",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:phantom"),
                     tag: None,
                     is_baby: None,
@@ -6128,7 +6128,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:piglin",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:piglin"),
                     tag: None,
                     is_baby: None,
@@ -6149,7 +6149,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:piglin_brute",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:piglin_brute"),
                     tag: None,
                     is_baby: None,
@@ -6170,7 +6170,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:pillager",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:pillager"),
                     tag: None,
                     is_baby: None,
@@ -6191,7 +6191,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:ravager",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:ravager"),
                     tag: None,
                     is_baby: None,
@@ -6212,7 +6212,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:shulker",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:shulker"),
                     tag: None,
                     is_baby: None,
@@ -6233,7 +6233,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:silverfish",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:silverfish"),
                     tag: None,
                     is_baby: None,
@@ -6254,7 +6254,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:skeleton",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:skeleton"),
                     tag: None,
                     is_baby: None,
@@ -6275,7 +6275,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:slime",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:slime"),
                     tag: None,
                     is_baby: None,
@@ -6296,7 +6296,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:spider",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:spider"),
                     tag: None,
                     is_baby: None,
@@ -6317,7 +6317,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:stray",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:stray"),
                     tag: None,
                     is_baby: None,
@@ -6338,7 +6338,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:vex",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:vex"),
                     tag: None,
                     is_baby: None,
@@ -6359,7 +6359,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:vindicator",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:vindicator"),
                     tag: None,
                     is_baby: None,
@@ -6380,7 +6380,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:witch",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:witch"),
                     tag: None,
                     is_baby: None,
@@ -6401,7 +6401,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:wither",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:wither"),
                     tag: None,
                     is_baby: None,
@@ -6422,7 +6422,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:wither_skeleton",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:wither_skeleton"),
                     tag: None,
                     is_baby: None,
@@ -6443,7 +6443,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zoglin",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zoglin"),
                     tag: None,
                     is_baby: None,
@@ -6464,7 +6464,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombie",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombie"),
                     tag: None,
                     is_baby: None,
@@ -6485,7 +6485,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombie_horse",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombie_horse"),
                     tag: None,
                     is_baby: None,
@@ -6506,7 +6506,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombie_nautilus",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombie_nautilus"),
                     tag: None,
                     is_baby: None,
@@ -6527,7 +6527,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombie_villager",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombie_villager"),
                     tag: None,
                     is_baby: None,
@@ -6548,7 +6548,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombified_piglin",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombified_piglin"),
                     tag: None,
                     is_baby: None,
@@ -6680,7 +6680,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:blaze",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:blaze"),
                     tag: None,
                     is_baby: None,
@@ -6701,7 +6701,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:bogged",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:bogged"),
                     tag: None,
                     is_baby: None,
@@ -6722,7 +6722,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:breeze",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:breeze"),
                     tag: None,
                     is_baby: None,
@@ -6743,7 +6743,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:camel_husk",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:camel_husk"),
                     tag: None,
                     is_baby: None,
@@ -6764,7 +6764,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:cave_spider",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:cave_spider"),
                     tag: None,
                     is_baby: None,
@@ -6785,7 +6785,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:creaking",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:creaking"),
                     tag: None,
                     is_baby: None,
@@ -6806,7 +6806,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:creeper",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:creeper"),
                     tag: None,
                     is_baby: None,
@@ -6827,7 +6827,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:drowned",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:drowned"),
                     tag: None,
                     is_baby: None,
@@ -6848,7 +6848,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:elder_guardian",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:elder_guardian"),
                     tag: None,
                     is_baby: None,
@@ -6869,7 +6869,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:ender_dragon",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:ender_dragon"),
                     tag: None,
                     is_baby: None,
@@ -6890,7 +6890,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:enderman",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:enderman"),
                     tag: None,
                     is_baby: None,
@@ -6911,7 +6911,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:endermite",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:endermite"),
                     tag: None,
                     is_baby: None,
@@ -6932,7 +6932,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:evoker",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:evoker"),
                     tag: None,
                     is_baby: None,
@@ -6953,7 +6953,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:frostbite",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:frostbite"),
                     tag: None,
                     is_baby: None,
@@ -6974,7 +6974,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:ghast",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:ghast"),
                     tag: None,
                     is_baby: None,
@@ -6995,7 +6995,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:guardian",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:guardian"),
                     tag: None,
                     is_baby: None,
@@ -7016,7 +7016,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:hoglin",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:hoglin"),
                     tag: None,
                     is_baby: None,
@@ -7037,7 +7037,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:husk",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:husk"),
                     tag: None,
                     is_baby: None,
@@ -7058,7 +7058,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:magma_cube",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:magma_cube"),
                     tag: None,
                     is_baby: None,
@@ -7079,7 +7079,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:parched",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:parched"),
                     tag: None,
                     is_baby: None,
@@ -7100,7 +7100,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:phantom",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:phantom"),
                     tag: None,
                     is_baby: None,
@@ -7121,7 +7121,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:piglin",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:piglin"),
                     tag: None,
                     is_baby: None,
@@ -7142,7 +7142,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:piglin_brute",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:piglin_brute"),
                     tag: None,
                     is_baby: None,
@@ -7163,7 +7163,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:pillager",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:pillager"),
                     tag: None,
                     is_baby: None,
@@ -7184,7 +7184,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:ravager",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:ravager"),
                     tag: None,
                     is_baby: None,
@@ -7205,7 +7205,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:shulker",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:shulker"),
                     tag: None,
                     is_baby: None,
@@ -7226,7 +7226,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:silverfish",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:silverfish"),
                     tag: None,
                     is_baby: None,
@@ -7247,7 +7247,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:skeleton",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:skeleton"),
                     tag: None,
                     is_baby: None,
@@ -7268,7 +7268,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:slime",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:slime"),
                     tag: None,
                     is_baby: None,
@@ -7289,7 +7289,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:spider",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:spider"),
                     tag: None,
                     is_baby: None,
@@ -7310,7 +7310,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:stray",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:stray"),
                     tag: None,
                     is_baby: None,
@@ -7331,7 +7331,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:vex",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:vex"),
                     tag: None,
                     is_baby: None,
@@ -7352,7 +7352,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:vindicator",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:vindicator"),
                     tag: None,
                     is_baby: None,
@@ -7373,7 +7373,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:witch",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:witch"),
                     tag: None,
                     is_baby: None,
@@ -7394,7 +7394,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:wither",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:wither"),
                     tag: None,
                     is_baby: None,
@@ -7415,7 +7415,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:wither_skeleton",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:wither_skeleton"),
                     tag: None,
                     is_baby: None,
@@ -7436,7 +7436,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zoglin",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zoglin"),
                     tag: None,
                     is_baby: None,
@@ -7457,7 +7457,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombie",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombie"),
                     tag: None,
                     is_baby: None,
@@ -7478,7 +7478,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombie_horse",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombie_horse"),
                     tag: None,
                     is_baby: None,
@@ -7499,7 +7499,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombie_nautilus",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombie_nautilus"),
                     tag: None,
                     is_baby: None,
@@ -7520,7 +7520,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombie_villager",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombie_villager"),
                     tag: None,
                     is_baby: None,
@@ -7541,7 +7541,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:zombified_piglin",
                 trigger: "minecraft:player_killed_entity",
-                conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+                conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                     entity_type: Some("minecraft:zombified_piglin"),
                     tag: None,
                     is_baby: None,
@@ -7683,7 +7683,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "shot_crossbow",
             trigger: "minecraft:shot_crossbow",
-            conditions: AdvancementCondition::ShotCrossbow(ItemCondition {
+            conditions: AdvancementCondition::ShotCrossbow(&ItemCondition {
                 items: &["minecraft:crossbow"],
                 tag: None,
                 count_min: None,
@@ -7722,7 +7722,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "overoverkill",
             trigger: "minecraft:player_hurt_entity",
-            conditions: AdvancementCondition::PlayerHurtEntity(DamageCondition {
+            conditions: AdvancementCondition::PlayerHurtEntity(&DamageCondition {
                 blocked: None,
                 is_projectile: None,
                 is_mace_smash: Some(true),
@@ -7838,7 +7838,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "shot_arrow",
             trigger: "minecraft:player_hurt_entity",
-            conditions: AdvancementCondition::PlayerHurtEntity(DamageCondition {
+            conditions: AdvancementCondition::PlayerHurtEntity(&DamageCondition {
                 blocked: None,
                 is_projectile: Some(true),
                 is_mace_smash: None,
@@ -7877,7 +7877,7 @@ impl Advancement {
             name: "killed_skeleton",
             trigger: "minecraft:player_killed_entity",
             conditions: AdvancementCondition::PlayerKilledEntityWithDamage {
-                entity: EntityCondition {
+                entity: &EntityCondition {
                     entity_type: Some("minecraft:skeleton"),
                     tag: None,
                     is_baby: None,
@@ -7958,7 +7958,7 @@ impl Advancement {
             name: "spyglass_at_ghast",
             trigger: "minecraft:using_item",
             conditions: AdvancementCondition::UsingItem {
-                item: ItemCondition {
+                item: &ItemCondition {
                     items: &["minecraft:spyglass"],
                     tag: None,
                     count_min: None,
@@ -7996,7 +7996,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "summoned_golem",
             trigger: "minecraft:summoned_entity",
-            conditions: AdvancementCondition::SummonedEntity(EntityCondition {
+            conditions: AdvancementCondition::SummonedEntity(&EntityCondition {
                 entity_type: Some("minecraft:iron_golem"),
                 tag: None,
                 is_baby: None,
@@ -8040,7 +8040,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "shot_trident",
             trigger: "minecraft:player_hurt_entity",
-            conditions: AdvancementCondition::PlayerHurtEntity(DamageCondition {
+            conditions: AdvancementCondition::PlayerHurtEntity(&DamageCondition {
                 blocked: None,
                 is_projectile: Some(true),
                 is_mace_smash: None,
@@ -8075,7 +8075,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "used_totem",
             trigger: "minecraft:used_totem",
-            conditions: AdvancementCondition::UsedTotem(ItemCondition {
+            conditions: AdvancementCondition::UsedTotem(&ItemCondition {
                 items: &["minecraft:totem_of_undying"],
                 tag: None,
                 count_min: None,
@@ -8252,7 +8252,7 @@ impl Advancement {
                 ],
                 unique_entity_types_min: None,
                 unique_entity_types_max: None,
-                fired_from_weapon: Some(ItemCondition {
+                fired_from_weapon: Some(&ItemCondition {
                     items: &["minecraft:crossbow"],
                     tag: None,
                     count_min: None,
@@ -8363,7 +8363,7 @@ impl Advancement {
             name: "kill_frostbite_with_ice_ball",
             trigger: "minecraft:player_killed_entity",
             conditions: AdvancementCondition::PlayerKilledEntityWithDamage {
-                entity: EntityCondition {
+                entity: &EntityCondition {
                     entity_type: Some("minecraft:frostbite"),
                     tag: None,
                     is_baby: None,
@@ -8466,7 +8466,7 @@ impl Advancement {
                 }],
                 unique_entity_types_min: None,
                 unique_entity_types_max: None,
-                fired_from_weapon: Some(ItemCondition {
+                fired_from_weapon: Some(&ItemCondition {
                     items: &["minecraft:crossbow"],
                     tag: None,
                     count_min: None,
@@ -8503,7 +8503,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "killed_dragon",
             trigger: "minecraft:player_killed_entity",
-            conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+            conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                 entity_type: Some("minecraft:ender_dragon"),
                 tag: None,
                 is_baby: None,
@@ -8547,7 +8547,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "summoned_dragon",
             trigger: "minecraft:summoned_entity",
-            conditions: AdvancementCondition::SummonedEntity(EntityCondition {
+            conditions: AdvancementCondition::SummonedEntity(&EntityCondition {
                 entity_type: Some("minecraft:ender_dragon"),
                 tag: None,
                 is_baby: None,
@@ -8591,7 +8591,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "allay_deliver_item_to_player",
             trigger: "minecraft:thrown_item_picked_up_by_player",
-            conditions: AdvancementCondition::ThrownItemPickedUpByPlayer(EntityCondition {
+            conditions: AdvancementCondition::ThrownItemPickedUpByPlayer(&EntityCondition {
                 entity_type: Some("minecraft:allay"),
                 tag: None,
                 is_baby: None,
@@ -8691,7 +8691,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:all_black",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8712,7 +8712,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:black",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8733,7 +8733,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:british_shorthair",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8754,7 +8754,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:calico",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8775,7 +8775,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:jellie",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8796,7 +8796,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:persian",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8817,7 +8817,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:ragdoll",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8838,7 +8838,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:red",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8859,7 +8859,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:siamese",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8880,7 +8880,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:tabby",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8901,7 +8901,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "minecraft:white",
                 trigger: "minecraft:tame_animal",
-                conditions: AdvancementCondition::TameAnimal(EntityCondition {
+                conditions: AdvancementCondition::TameAnimal(&EntityCondition {
                     entity_type: None,
                     tag: None,
                     is_baby: None,
@@ -8947,7 +8947,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cod",
                 trigger: "minecraft:fishing_rod_hooked",
-                conditions: AdvancementCondition::FishingRodHooked(ItemCondition {
+                conditions: AdvancementCondition::FishingRodHooked(&ItemCondition {
                     items: &["minecraft:cod"],
                     tag: None,
                     count_min: None,
@@ -8960,7 +8960,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "pufferfish",
                 trigger: "minecraft:fishing_rod_hooked",
-                conditions: AdvancementCondition::FishingRodHooked(ItemCondition {
+                conditions: AdvancementCondition::FishingRodHooked(&ItemCondition {
                     items: &["minecraft:pufferfish"],
                     tag: None,
                     count_min: None,
@@ -8973,7 +8973,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "salmon",
                 trigger: "minecraft:fishing_rod_hooked",
-                conditions: AdvancementCondition::FishingRodHooked(ItemCondition {
+                conditions: AdvancementCondition::FishingRodHooked(&ItemCondition {
                     items: &["minecraft:salmon"],
                     tag: None,
                     count_min: None,
@@ -8986,7 +8986,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "tropical_fish",
                 trigger: "minecraft:fishing_rod_hooked",
-                conditions: AdvancementCondition::FishingRodHooked(ItemCondition {
+                conditions: AdvancementCondition::FishingRodHooked(&ItemCondition {
                     items: &["minecraft:tropical_fish"],
                     tag: None,
                     count_min: None,
@@ -9032,7 +9032,7 @@ impl Advancement {
                 name: "minecraft:cold",
                 trigger: "minecraft:player_interacted_with_entity",
                 conditions: AdvancementCondition::PlayerInteractedWithEntity {
-                    entity: Some(EntityCondition {
+                    entity: Some(&EntityCondition {
                         entity_type: Some("minecraft:frog"),
                         tag: None,
                         is_baby: None,
@@ -9049,7 +9049,7 @@ impl Advancement {
                         safe_armor_disallowed: None,
                         components: &[("minecraft:frog/variant", "minecraft:cold")],
                     }),
-                    item: Some(ItemCondition {
+                    item: Some(&ItemCondition {
                         items: &["minecraft:lead"],
                         tag: None,
                         count_min: None,
@@ -9065,7 +9065,7 @@ impl Advancement {
                 name: "minecraft:temperate",
                 trigger: "minecraft:player_interacted_with_entity",
                 conditions: AdvancementCondition::PlayerInteractedWithEntity {
-                    entity: Some(EntityCondition {
+                    entity: Some(&EntityCondition {
                         entity_type: Some("minecraft:frog"),
                         tag: None,
                         is_baby: None,
@@ -9082,7 +9082,7 @@ impl Advancement {
                         safe_armor_disallowed: None,
                         components: &[("minecraft:frog/variant", "minecraft:temperate")],
                     }),
-                    item: Some(ItemCondition {
+                    item: Some(&ItemCondition {
                         items: &["minecraft:lead"],
                         tag: None,
                         count_min: None,
@@ -9098,7 +9098,7 @@ impl Advancement {
                 name: "minecraft:warm",
                 trigger: "minecraft:player_interacted_with_entity",
                 conditions: AdvancementCondition::PlayerInteractedWithEntity {
-                    entity: Some(EntityCondition {
+                    entity: Some(&EntityCondition {
                         entity_type: Some("minecraft:frog"),
                         tag: None,
                         is_baby: None,
@@ -9115,7 +9115,7 @@ impl Advancement {
                         safe_armor_disallowed: None,
                         components: &[("minecraft:frog/variant", "minecraft:warm")],
                     }),
-                    item: Some(ItemCondition {
+                    item: Some(&ItemCondition {
                         items: &["minecraft:lead"],
                         tag: None,
                         count_min: None,
@@ -9362,7 +9362,7 @@ impl Advancement {
             name: "remove_wolf_armor",
             trigger: "minecraft:player_sheared_equipment",
             conditions: AdvancementCondition::PlayerShearedEquipment {
-                entity: Some(EntityCondition {
+                entity: Some(&EntityCondition {
                     entity_type: Some("minecraft:wolf"),
                     tag: None,
                     is_baby: None,
@@ -9379,7 +9379,7 @@ impl Advancement {
                     safe_armor_disallowed: None,
                     components: &[],
                 }),
-                item: Some(ItemCondition {
+                item: Some(&ItemCondition {
                     items: &["minecraft:wolf_armor"],
                     tag: None,
                     count_min: None,
@@ -9420,7 +9420,7 @@ impl Advancement {
             name: "repair_wolf_armor",
             trigger: "minecraft:player_interacted_with_entity",
             conditions: AdvancementCondition::PlayerInteractedWithEntity {
-                entity: Some(EntityCondition {
+                entity: Some(&EntityCondition {
                     entity_type: Some("minecraft:wolf"),
                     tag: None,
                     is_baby: None,
@@ -9437,7 +9437,7 @@ impl Advancement {
                     safe_armor_disallowed: None,
                     components: &[],
                 }),
-                item: Some(ItemCondition {
+                item: Some(&ItemCondition {
                     items: &["minecraft:armadillo_scute"],
                     tag: None,
                     count_min: None,
@@ -9475,7 +9475,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "ride_a_boat_with_a_goat",
             trigger: "minecraft:started_riding",
-            conditions: AdvancementCondition::StartedRiding(Some(EntityCondition {
+            conditions: AdvancementCondition::StartedRiding(Some(&EntityCondition {
                 entity_type: None,
                 tag: None,
                 is_baby: None,
@@ -9685,7 +9685,7 @@ impl Advancement {
                 name: "distract_piglin",
                 trigger: "minecraft:thrown_item_picked_up_by_entity",
                 conditions: AdvancementCondition::ThrownItemPickedUpByEntity {
-                    entity: Some(EntityCondition {
+                    entity: Some(&EntityCondition {
                         entity_type: Some("minecraft:piglin"),
                         tag: None,
                         is_baby: Some(false),
@@ -9702,7 +9702,7 @@ impl Advancement {
                         safe_armor_disallowed: None,
                         components: &[],
                     }),
-                    item: Some(ItemCondition {
+                    item: Some(&ItemCondition {
                         items: &[],
                         tag: Some("minecraft:piglin_loved"),
                         count_min: None,
@@ -9711,7 +9711,7 @@ impl Advancement {
                         durability_max: None,
                         enchantments: &[],
                     }),
-                    player: Some(EntityCondition {
+                    player: Some(&EntityCondition {
                         entity_type: None,
                         tag: None,
                         is_baby: None,
@@ -9734,7 +9734,7 @@ impl Advancement {
                 name: "distract_piglin_directly",
                 trigger: "minecraft:player_interacted_with_entity",
                 conditions: AdvancementCondition::PlayerInteractedWithEntity {
-                    entity: Some(EntityCondition {
+                    entity: Some(&EntityCondition {
                         entity_type: Some("minecraft:piglin"),
                         tag: None,
                         is_baby: Some(false),
@@ -9751,7 +9751,7 @@ impl Advancement {
                         safe_armor_disallowed: None,
                         components: &[],
                     }),
-                    item: Some(ItemCondition {
+                    item: Some(&ItemCondition {
                         items: &["minecraft:gold_ingot"],
                         tag: None,
                         count_min: None,
@@ -9760,7 +9760,7 @@ impl Advancement {
                         durability_max: None,
                         enchantments: &[],
                     }),
-                    player: Some(EntityCondition {
+                    player: Some(&EntityCondition {
                         entity_type: None,
                         tag: None,
                         is_baby: None,
@@ -10130,7 +10130,7 @@ impl Advancement {
             name: "killed_ghast",
             trigger: "minecraft:player_killed_entity",
             conditions: AdvancementCondition::PlayerKilledEntityWithDamage {
-                entity: EntityCondition {
+                entity: &EntityCondition {
                     entity_type: Some("minecraft:ghast"),
                     tag: None,
                     is_baby: None,
@@ -10180,7 +10180,7 @@ impl Advancement {
             name: "used_warped_fungus_on_a_stick",
             trigger: "minecraft:item_durability_changed",
             conditions: AdvancementCondition::ItemDurabilityChanged {
-                item: ItemCondition {
+                item: &ItemCondition {
                     items: &["minecraft:warped_fungus_on_a_stick"],
                     tag: None,
                     count_min: None,
@@ -10253,7 +10253,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "summoned",
             trigger: "minecraft:summoned_entity",
-            conditions: AdvancementCondition::SummonedEntity(EntityCondition {
+            conditions: AdvancementCondition::SummonedEntity(&EntityCondition {
                 entity_type: Some("minecraft:wither"),
                 tag: None,
                 is_baby: None,
@@ -10300,7 +10300,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "killed_ghast",
             trigger: "minecraft:player_killed_entity",
-            conditions: AdvancementCondition::PlayerKilledEntity(EntityCondition {
+            conditions: AdvancementCondition::PlayerKilledEntity(&EntityCondition {
                 entity_type: Some("minecraft:ghast"),
                 tag: None,
                 is_baby: None,
@@ -73001,7 +73001,7 @@ impl Advancement {
                 victims: &[],
                 unique_entity_types_min: Some(5i64),
                 unique_entity_types_max: Some(5i64),
-                fired_from_weapon: Some(ItemCondition {
+                fired_from_weapon: Some(&ItemCondition {
                     items: &["minecraft:crossbow"],
                     tag: None,
                     count_min: None,
@@ -73042,7 +73042,7 @@ impl Advancement {
             name: "blowback",
             trigger: "minecraft:player_killed_entity",
             conditions: AdvancementCondition::PlayerKilledEntityWithDamage {
-                entity: EntityCondition {
+                entity: &EntityCondition {
                     entity_type: Some("minecraft:breeze"),
                     tag: None,
                     is_baby: None,
@@ -73224,7 +73224,7 @@ impl Advancement {
             name: "spyglass_at_dragon",
             trigger: "minecraft:using_item",
             conditions: AdvancementCondition::UsingItem {
-                item: ItemCondition {
+                item: &ItemCondition {
                     items: &["minecraft:spyglass"],
                     tag: None,
                     count_min: None,
@@ -73592,7 +73592,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "apple",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:apple"],
                     tag: None,
                     count_min: None,
@@ -73605,7 +73605,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "baked_potato",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:baked_potato"],
                     tag: None,
                     count_min: None,
@@ -73618,7 +73618,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "beef",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:beef"],
                     tag: None,
                     count_min: None,
@@ -73631,7 +73631,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "beetroot",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:beetroot"],
                     tag: None,
                     count_min: None,
@@ -73644,7 +73644,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "beetroot_soup",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:beetroot_soup"],
                     tag: None,
                     count_min: None,
@@ -73657,7 +73657,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "bread",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:bread"],
                     tag: None,
                     count_min: None,
@@ -73670,7 +73670,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "carrot",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:carrot"],
                     tag: None,
                     count_min: None,
@@ -73683,7 +73683,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "chicken",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:chicken"],
                     tag: None,
                     count_min: None,
@@ -73696,7 +73696,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "chorus_fruit",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:chorus_fruit"],
                     tag: None,
                     count_min: None,
@@ -73709,7 +73709,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cod",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cod"],
                     tag: None,
                     count_min: None,
@@ -73722,7 +73722,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cooked_beef",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cooked_beef"],
                     tag: None,
                     count_min: None,
@@ -73735,7 +73735,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cooked_chicken",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cooked_chicken"],
                     tag: None,
                     count_min: None,
@@ -73748,7 +73748,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cooked_cod",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cooked_cod"],
                     tag: None,
                     count_min: None,
@@ -73761,7 +73761,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cooked_mutton",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cooked_mutton"],
                     tag: None,
                     count_min: None,
@@ -73774,7 +73774,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cooked_porkchop",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cooked_porkchop"],
                     tag: None,
                     count_min: None,
@@ -73787,7 +73787,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cooked_rabbit",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cooked_rabbit"],
                     tag: None,
                     count_min: None,
@@ -73800,7 +73800,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cooked_salmon",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cooked_salmon"],
                     tag: None,
                     count_min: None,
@@ -73813,7 +73813,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "cookie",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:cookie"],
                     tag: None,
                     count_min: None,
@@ -73826,7 +73826,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "dried_kelp",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:dried_kelp"],
                     tag: None,
                     count_min: None,
@@ -73839,7 +73839,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "enchanted_golden_apple",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:enchanted_golden_apple"],
                     tag: None,
                     count_min: None,
@@ -73852,7 +73852,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "glow_berries",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:glow_berries"],
                     tag: None,
                     count_min: None,
@@ -73865,7 +73865,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "golden_apple",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:golden_apple"],
                     tag: None,
                     count_min: None,
@@ -73878,7 +73878,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "golden_carrot",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:golden_carrot"],
                     tag: None,
                     count_min: None,
@@ -73891,7 +73891,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "honey_bottle",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:honey_bottle"],
                     tag: None,
                     count_min: None,
@@ -73904,7 +73904,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "melon_slice",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:melon_slice"],
                     tag: None,
                     count_min: None,
@@ -73917,7 +73917,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "mushroom_stew",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:mushroom_stew"],
                     tag: None,
                     count_min: None,
@@ -73930,7 +73930,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "mutton",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:mutton"],
                     tag: None,
                     count_min: None,
@@ -73943,7 +73943,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "poisonous_potato",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:poisonous_potato"],
                     tag: None,
                     count_min: None,
@@ -73956,7 +73956,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "porkchop",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:porkchop"],
                     tag: None,
                     count_min: None,
@@ -73969,7 +73969,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "potato",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:potato"],
                     tag: None,
                     count_min: None,
@@ -73982,7 +73982,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "pufferfish",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:pufferfish"],
                     tag: None,
                     count_min: None,
@@ -73995,7 +73995,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "pumpkin_pie",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:pumpkin_pie"],
                     tag: None,
                     count_min: None,
@@ -74008,7 +74008,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "rabbit",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:rabbit"],
                     tag: None,
                     count_min: None,
@@ -74021,7 +74021,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "rabbit_stew",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:rabbit_stew"],
                     tag: None,
                     count_min: None,
@@ -74034,7 +74034,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "rotten_flesh",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:rotten_flesh"],
                     tag: None,
                     count_min: None,
@@ -74047,7 +74047,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "salmon",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:salmon"],
                     tag: None,
                     count_min: None,
@@ -74060,7 +74060,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "spider_eye",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:spider_eye"],
                     tag: None,
                     count_min: None,
@@ -74073,7 +74073,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "suspicious_stew",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:suspicious_stew"],
                     tag: None,
                     count_min: None,
@@ -74086,7 +74086,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "sweet_berries",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:sweet_berries"],
                     tag: None,
                     count_min: None,
@@ -74099,7 +74099,7 @@ impl Advancement {
             AdvancementCriterion {
                 name: "tropical_fish",
                 trigger: "minecraft:consume_item",
-                conditions: AdvancementCondition::ConsumeItem(ItemCondition {
+                conditions: AdvancementCondition::ConsumeItem(&ItemCondition {
                     items: &["minecraft:tropical_fish"],
                     tag: None,
                     count_min: None,
@@ -74920,7 +74920,7 @@ impl Advancement {
             name: "feed_snifflet",
             trigger: "minecraft:player_interacted_with_entity",
             conditions: AdvancementCondition::PlayerInteractedWithEntity {
-                entity: Some(EntityCondition {
+                entity: Some(&EntityCondition {
                     entity_type: Some("minecraft:sniffer"),
                     tag: None,
                     is_baby: Some(true),
@@ -74937,7 +74937,7 @@ impl Advancement {
                     safe_armor_disallowed: None,
                     components: &[],
                 }),
-                item: Some(ItemCondition {
+                item: Some(&ItemCondition {
                     items: &[],
                     tag: Some("minecraft:sniffer_food"),
                     count_min: None,
@@ -75042,7 +75042,7 @@ impl Advancement {
             trigger: "minecraft:effects_changed",
             conditions: AdvancementCondition::EffectsChanged {
                 effects: &[],
-                source: Some(EntityCondition {
+                source: Some(&EntityCondition {
                     entity_type: Some("minecraft:axolotl"),
                     tag: None,
                     is_baby: None,
@@ -76413,7 +76413,7 @@ impl Advancement {
         criteria_definitions: &[AdvancementCriterion {
             name: "deflected_projectile",
             trigger: "minecraft:entity_hurt_player",
-            conditions: AdvancementCondition::EntityHurtPlayer(DamageCondition {
+            conditions: AdvancementCondition::EntityHurtPlayer(&DamageCondition {
                 blocked: Some(true),
                 is_projectile: Some(true),
                 is_mace_smash: None,

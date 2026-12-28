@@ -2022,7 +2022,7 @@ impl From<puffkin_data::advancement_data::AdvancementCondition> for CriterionCon
                 patterns: vec![b.to_string()],
             }),
             AC::PlayerKilledEntity(e) => Self::PlayerKilledEntity(KilledEntityPredicate {
-                entity: from_entity_condition(&e),
+                entity: from_entity_condition(e),
                 direct_entity: None,
                 damage_tags: Vec::new(),
             }),
@@ -2030,7 +2030,7 @@ impl From<puffkin_data::advancement_data::AdvancementCondition> for CriterionCon
                 entity,
                 killing_blow,
             } => Self::PlayerKilledEntity(KilledEntityPredicate {
-                entity: from_entity_condition(&entity),
+                entity: from_entity_condition(entity),
                 direct_entity: killing_blow.direct_entity.map(|pattern| TagOrIdMatcher {
                     patterns: vec![pattern.to_owned()],
                 }),
@@ -2045,7 +2045,7 @@ impl From<puffkin_data::advancement_data::AdvancementCondition> for CriterionCon
                 partner: b.partner.as_ref().map(from_entity_condition),
                 child: b.child.as_ref().map(from_entity_condition),
             }),
-            AC::TameAnimal(e) => Self::TameAnimal(from_entity_condition(&e)),
+            AC::TameAnimal(e) => Self::TameAnimal(from_entity_condition(e)),
             AC::FilledBucket(item) => Self::FilledBucket(ItemPredicate {
                 items: Some(TagOrIdMatcher {
                     patterns: vec![item.to_string()],
@@ -2144,7 +2144,7 @@ impl From<puffkin_data::advancement_data::AdvancementCondition> for CriterionCon
                 Self::AllayDropItemOnBlock(from_item_used_on_block_condition(c))
             }
             AC::ThrownItemPickedUpByPlayer(e) => {
-                Self::ThrownItemPickedUpByPlayer(from_entity_condition(&e))
+                Self::ThrownItemPickedUpByPlayer(from_entity_condition(e))
             }
             AC::ItemUsedOnBlock(c) => Self::ItemUsedOnBlock(from_item_used_on_block_condition(c)),
             AC::Location(l) => Self::Location(LocationPredicate {
@@ -2181,7 +2181,7 @@ impl From<puffkin_data::advancement_data::AdvancementCondition> for CriterionCon
                     min: unique_entity_types_min,
                     max: unique_entity_types_max,
                 }),
-                fired_from_weapon: fired_from_weapon.as_ref().map(from_item_condition),
+                fired_from_weapon: fired_from_weapon.map(from_item_condition),
             }),
             AC::SleptInBed => Self::SleptInBed,
             AC::EntityKilledPlayer => Self::EntityKilledPlayer,
@@ -2275,7 +2275,7 @@ impl From<puffkin_data::advancement_data::AdvancementCondition> for CriterionCon
                 num_bees_inside,
             } => Self::BeeNestDestroyed {
                 block: block.map(ToString::to_string),
-                item: item.as_ref().map(from_item_condition),
+                item: item.map(from_item_condition),
                 num_bees_inside: num_bees_inside.map(|n| IntBounds {
                     min: Some(i64::from(n)),
                     max: Some(i64::from(n)),
@@ -2300,25 +2300,25 @@ impl From<puffkin_data::advancement_data::AdvancementCondition> for CriterionCon
                 item,
                 player,
             } => Self::PlayerInteractedWithEntity {
-                entity: entity.as_ref().map(from_entity_condition),
-                item: item.as_ref().map(from_item_condition),
-                player: player.as_ref().map(from_entity_condition),
+                entity: entity.map(from_entity_condition),
+                item: item.map(from_item_condition),
+                player: player.map(from_entity_condition),
             },
             AC::ThrownItemPickedUpByEntity {
                 entity,
                 item,
                 player,
             } => Self::ThrownItemPickedUpByEntity {
-                entity: entity.as_ref().map(from_entity_condition),
-                item: item.as_ref().map(from_item_condition),
-                player: player.as_ref().map(from_entity_condition),
+                entity: entity.map(from_entity_condition),
+                item: item.map(from_item_condition),
+                player: player.map(from_entity_condition),
             },
             AC::PlayerShearedEquipment { entity, item } => Self::PlayerShearedEquipment {
-                entity: entity.as_ref().map(from_entity_condition),
-                item: item.as_ref().map(from_item_condition),
+                entity: entity.map(from_entity_condition),
+                item: item.map(from_item_condition),
             },
-            AC::StartedRiding(p) => Self::StartedRiding(p.as_ref().map(from_entity_condition)),
-            AC::SummonedEntity(e) => Self::SummonedEntity(from_entity_condition(&e)),
+            AC::StartedRiding(p) => Self::StartedRiding(p.map(from_entity_condition)),
+            AC::SummonedEntity(e) => Self::SummonedEntity(from_entity_condition(e)),
             AC::CrafterRecipeCrafted(r) => Self::CrafterRecipeCrafted(r.to_string()),
             AC::EffectsChanged { effects, source } => Self::EffectsChanged {
                 effects: MobEffectsPredicate {
@@ -2333,7 +2333,7 @@ impl From<puffkin_data::advancement_data::AdvancementCondition> for CriterionCon
                         })
                         .collect(),
                 },
-                source: source.as_ref().map(from_entity_condition),
+                source: source.map(from_entity_condition),
             },
             AC::SpearMobs { count } => Self::SpearMobs { count },
             AC::Impossible => Self::Impossible,

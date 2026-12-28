@@ -1451,7 +1451,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
         "minecraft:consume_item" => {
             let item_val = val.get("item").unwrap_or(val);
             let item_tok = generate_item_condition_tokens(item_val);
-            quote! { AdvancementCondition::ConsumeItem(#item_tok) }
+            quote! { AdvancementCondition::ConsumeItem(&#item_tok) }
         }
         "minecraft:placed_block" => {
             let mut block = val
@@ -1496,11 +1496,11 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
         }
         "minecraft:entity_hurt_player" => {
             let dmg_tok = extract_damage_condition_tokens(val);
-            quote! { AdvancementCondition::EntityHurtPlayer(#dmg_tok) }
+            quote! { AdvancementCondition::EntityHurtPlayer(&#dmg_tok) }
         }
         "minecraft:player_hurt_entity" => {
             let dmg_tok = extract_damage_condition_tokens(val);
-            quote! { AdvancementCondition::PlayerHurtEntity(#dmg_tok) }
+            quote! { AdvancementCondition::PlayerHurtEntity(&#dmg_tok) }
         }
         "minecraft:enter_block" => {
             let b = val
@@ -1529,7 +1529,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
         "minecraft:fishing_rod_hooked" => {
             let item_val = val.get("item").unwrap_or(val);
             let item_tok = generate_item_condition_tokens(item_val);
-            quote! { AdvancementCondition::FishingRodHooked(#item_tok) }
+            quote! { AdvancementCondition::FishingRodHooked(&#item_tok) }
         }
         "minecraft:using_item" => {
             let item_val = val.get("item").unwrap_or(val);
@@ -1547,7 +1547,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
             let look_tok = opt_str_tokens(looking_at);
             quote! {
                 AdvancementCondition::UsingItem {
-                    item: #item_tok,
+                    item: &#item_tok,
                     looking_at: #look_tok,
                 }
             }
@@ -1555,7 +1555,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
         "minecraft:used_totem" => {
             let item_val = val.get("item").unwrap_or(val);
             let item_tok = generate_item_condition_tokens(item_val);
-            quote! { AdvancementCondition::UsedTotem(#item_tok) }
+            quote! { AdvancementCondition::UsedTotem(&#item_tok) }
         }
         "minecraft:changed_dimension" => {
             let from = val.get("from").and_then(|v| v.as_str());
@@ -1616,7 +1616,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
                     });
                 quote! {
                     AdvancementCondition::PlayerKilledEntityWithDamage {
-                        entity: #entity_tok,
+                        entity: &#entity_tok,
                         killing_blow: DamageSourceCondition {
                             direct_entity: #direct_entity,
                             tags: &[#(#tags),*],
@@ -1624,16 +1624,16 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
                     }
                 }
             } else {
-                quote! { AdvancementCondition::PlayerKilledEntity(#entity_tok) }
+                quote! { AdvancementCondition::PlayerKilledEntity(&#entity_tok) }
             }
         }
         "minecraft:tame_animal" => {
             let entity_tok = generate_entity_condition_tokens(val);
-            quote! { AdvancementCondition::TameAnimal(#entity_tok) }
+            quote! { AdvancementCondition::TameAnimal(&#entity_tok) }
         }
         "minecraft:thrown_item_picked_up_by_player" => {
             let entity_tok = generate_entity_condition_tokens(val);
-            quote! { AdvancementCondition::ThrownItemPickedUpByPlayer(#entity_tok) }
+            quote! { AdvancementCondition::ThrownItemPickedUpByPlayer(&#entity_tok) }
         }
         "minecraft:bred_animals" => {
             let parent_tok = val.get("parent").map(generate_entity_condition_tokens);
@@ -1680,7 +1680,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
             let vt_tok = opt_str_tokens(vtype);
             quote! {
                 AdvancementCondition::ItemDurabilityChanged {
-                    item: #item_tok,
+                    item: &#item_tok,
                     vehicle_type: #vt_tok,
                 }
             }
@@ -1773,7 +1773,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
         "minecraft:shot_crossbow" => {
             let item_val = val.get("item").unwrap_or(val);
             let item_tok = generate_item_condition_tokens(item_val);
-            quote! { AdvancementCondition::ShotCrossbow(#item_tok) }
+            quote! { AdvancementCondition::ShotCrossbow(&#item_tok) }
         }
         "minecraft:avoid_vibration" => quote! { AdvancementCondition::AvoidVibration },
         "minecraft:bee_nest_destroyed" => {
@@ -1782,7 +1782,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
                 .or_else(|| val.get("block"))
                 .and_then(|v| v.as_str());
             let item_tok = match val.get("item").map(generate_item_condition_tokens) {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             let bees = val
@@ -1856,15 +1856,15 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
             let item_tok = val.get("item").map(generate_item_condition_tokens);
             let player_tok = val.get("player").map(generate_entity_condition_tokens);
             let e_tok = match ent_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             let i_tok = match item_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             let p_tok = match player_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             quote! {
@@ -1880,15 +1880,15 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
             let item_tok = val.get("item").map(generate_item_condition_tokens);
             let player_tok = val.get("player").map(generate_entity_condition_tokens);
             let e_tok = match ent_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             let i_tok = match item_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             let p_tok = match player_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             quote! {
@@ -1903,11 +1903,11 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
             let ent_tok = val.get("entity").map(generate_entity_condition_tokens);
             let item_tok = val.get("item").map(generate_item_condition_tokens);
             let e_tok = match ent_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             let i_tok = match item_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             quote! {
@@ -1920,7 +1920,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
         "minecraft:started_riding" => {
             let player_tok = val.get("player").map(generate_entity_condition_tokens);
             let p_tok = match player_tok {
-                Some(t) => quote! { Some(#t) },
+                Some(t) => quote! { Some(&#t) },
                 None => quote! { None },
             };
             quote! { AdvancementCondition::StartedRiding(#p_tok) }
@@ -1928,7 +1928,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
         "minecraft:summoned_entity" => {
             let ent_val = val.get("entity").unwrap_or(val);
             let ent_tok = generate_entity_condition_tokens(ent_val);
-            quote! { AdvancementCondition::SummonedEntity(#ent_tok) }
+            quote! { AdvancementCondition::SummonedEntity(&#ent_tok) }
         }
         "minecraft:crafter_recipe_crafted" => {
             let r = val
@@ -1953,7 +1953,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
             let source_tok = val
                 .get("source")
                 .map(generate_entity_condition_tokens)
-                .map_or_else(|| quote! { None }, |source| quote! { Some(#source) });
+                .map_or_else(|| quote! { None }, |source| quote! { Some(&#source) });
             quote! {
                 AdvancementCondition::EffectsChanged {
                     effects: &[#(#effects),*],
@@ -1984,7 +1984,7 @@ fn generate_condition_tokens(trigger: &str, val: &serde_json::Value) -> TokenStr
             let weapon_tok = val
                 .get("fired_from_weapon")
                 .map(generate_item_condition_tokens)
-                .map_or_else(|| quote! { None }, |w| quote! { Some(#w) });
+                .map_or_else(|| quote! { None }, |w| quote! { Some(&#w) });
             quote! {
                 AdvancementCondition::KilledByArrow {
                     victims: &[#(#victims),*],
