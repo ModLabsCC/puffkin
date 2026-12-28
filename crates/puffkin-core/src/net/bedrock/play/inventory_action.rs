@@ -193,7 +193,8 @@ impl BedrockClient {
                     // hold. `used_hand_stack` keeps it out of the slot, but uses still run with it.
                     let mut held_item = player.inventory().held_item();
                     if !client_stack.is_empty()
-                        && (held_item.is_empty() || held_item.item.id != client_stack.item.id)
+                        && (held_item.is_empty()
+                            || held_item.item.base().id != client_stack.item.id)
                     {
                         held_item = client_stack;
                     }
@@ -373,7 +374,7 @@ impl BedrockClient {
                     let mut held = player.inventory().get_stack_in_hand(hand);
                     if trust_client_items
                         && !client_stack.is_empty()
-                        && (held.is_empty() || held.item.id != client_stack.item.id)
+                        && (held.is_empty() || held.item.base().id != client_stack.item.id)
                     {
                         held = client_stack;
                         player.inventory().set_stack_in_hand(hand, held.clone());

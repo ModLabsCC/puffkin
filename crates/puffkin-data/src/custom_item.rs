@@ -11,6 +11,7 @@ use std::sync::{LazyLock, RwLock};
 use puffkin_nbt::compound::NbtCompound;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_util::text::TextComponent;
+use puffkin_util::text::hover::{ITEM_FOR_CLIENTS, ItemComponents};
 
 use crate::data_component::DataComponent;
 use crate::data_component_impl::{
@@ -89,6 +90,7 @@ static ITEMS: LazyLock<RwLock<Items>> = LazyLock::new(|| {
     ];
     let mut items = Items::default();
     items.add(MISSING, &Item::PAPER, patch).unwrap();
+    let _ = ITEM_FOR_CLIENTS.set(show_item);
     RwLock::new(items)
 });
 
@@ -119,19 +121,96 @@ fn stacks_in(component: &mut dyn DataComponentImpl) -> Vec<&mut ItemStack> {
     }
 }
 
-fn stacks_from_client(component: &mut dyn DataComponentImpl) {
+/// Calls `change`, which tells if it did, for the stacks in a component.
+fn change_stacks(
+    component: &mut dyn DataComponentImpl,
+    change: fn(&mut ItemStack) -> bool,
+) -> bool {
+    let mut changed = false;
     if component.get_self_enum() == DataComponent::ChargedProjectiles {
         for projectile in &mut get_mut::<ChargedProjectilesImpl>(component).projectiles {
-            if let Some(stack) = ItemStack::read_item_stack(projectile)
-                && let Some(stack) = stack.from_client().to_nbt()
-            {
-                *projectile = stack;
-            }
+            changed |= change_nbt(projectile, change);
         }
     }
     for stack in stacks_in(component) {
-        *stack = std::mem::replace(stack, ItemStack::EMPTY.clone()).from_client();
+        changed |= change(stack);
     }
+    changed
+}
+
+fn change_nbt(nbt: &mut NbtCompound, change: fn(&mut ItemStack) -> bool) -> bool {
+    let Some(mut stack) = ItemStack::read_item_stack(nbt) else {
+        return false;
+    };
+    if !change(&mut stack) {
+        return false;
+    }
+    let Some(changed) = stack.to_nbt() else {
+        return false;
+    };
+    // The slot is next to them.
+    nbt.child_tags.remove("components");
+    nbt.child_tags.extend(changed.child_tags);
+    true
+}
+
+/// [`ItemStack::for_client`] for a stack and all in it.
+fn show_to_client(stack: &mut ItemStack) -> bool {
+    let shown = match stack.for_client() {
+        Cow::Owned(shown) => Some(shown),
+        Cow::Borrowed(_) => None,
+    };
+    let mut changed = shown.is_some();
+    if let Some(shown) = shown {
+        *stack = shown;
+    }
+    for (_, value) in &mut stack.patch {
+        if let Some(value) = value {
+            changed |= change_stacks(value.as_mut(), show_to_client);
+        }
+    }
+    changed
+}
+
+/// Turns the custom items in the data of a block entity into what clients know.
+pub fn show_block_entity(nbt: &mut NbtCompound) {
+    for (key, value) in &mut nbt.child_tags {
+        match (key.as_ref(), value) {
+            ("Items", NbtTag::List(items)) => {
+                for item in items {
+                    if let NbtTag::Compound(item) = item {
+                        change_nbt(item, show_to_client);
+                    }
+                }
+            }
+            ("item" | "Item" | "Book" | "RecordItem" | "display_item", NbtTag::Compound(item)) => {
+                change_nbt(item, show_to_client);
+            }
+            ("sherds", NbtTag::Compound(sides)) => {
+                for (_, side) in &mut sides.child_tags {
+                    if let NbtTag::Compound(side) = side {
+                        change_nbt(side, show_to_client);
+                    }
+                }
+            }
+            ("shared_data", NbtTag::Compound(data)) => show_block_entity(data),
+            _ => {}
+        }
+    }
+}
+
+/// What the tooltip of the item `name` shows, see [`ITEM_FOR_CLIENTS`].
+fn show_item(name: &str, changes: Option<&ItemComponents>) -> (Cow<'static, str>, ItemComponents) {
+    let mut nbt = NbtCompound::new();
+    nbt.put_string("id", name.to_owned());
+    if let Some(changes) = changes {
+        nbt.put("components", changes.to_nbt());
+    }
+    let stack = ItemStack::read_item_stack(&nbt).unwrap();
+    let shown = stack.for_client();
+    let nbt = shown.to_nbt().unwrap();
+    let components = nbt.get_compound("components").unwrap();
+    (shown.item.full_name(), ItemComponents::from_nbt(components))
 }
 
 fn set(patch: &mut ComponentPatch, id: DataComponent, value: Option<Box<dyn DataComponentImpl>>) {
@@ -321,7 +400,10 @@ impl ItemStack {
     pub fn from_client(mut self) -> Self {
         for (_, value) in &mut self.patch {
             if let Some(value) = value {
-                stacks_from_client(value.as_mut());
+                change_stacks(value.as_mut(), |stack| {
+                    *stack = std::mem::replace(stack, ItemStack::EMPTY.clone()).from_client();
+                    true
+                });
             }
         }
         let Some(item) = self
@@ -469,19 +551,73 @@ mod tests {
             projectiles: vec![inside().to_nbt().unwrap()],
         });
         let mut shown = stack.clone();
-        for (_, value) in &mut shown.patch {
-            let value = value.as_mut().unwrap().as_mut();
-            for inner in stacks_in(value) {
-                *inner = inner.for_client().into_owned();
-            }
-            if let DataComponent::ChargedProjectiles = value.get_self_enum() {
-                for nbt in &mut get_mut::<ChargedProjectilesImpl>(value).projectiles {
-                    *nbt = inside().for_client().to_nbt().unwrap();
-                }
-            }
-        }
+        assert!(show_to_client(&mut shown));
+        let shown_nbt = format!("{:?}", shown.to_nbt());
+        assert!(shown_nbt.contains(r#""id": String("minecraft:apple")"#));
+        assert!(!shown_nbt.contains(r#""id": String("test:inside")"#));
         assert!(!shown.are_equal(&stack));
         assert!(shown.from_client().are_equal(&stack));
+    }
+
+    #[test]
+    fn block_entities_show_the_base() {
+        let mut ruby = ItemStack::new(2, ruby("test:shown")).to_nbt().unwrap();
+        ruby.put_byte("Slot", 1);
+        let mut gone = ruby.clone();
+        gone.put_string("id", "test:gone_here".to_owned());
+        let apple = ItemStack::new(1, &Item::APPLE).to_nbt().unwrap();
+        let items = [&ruby, &gone, &apple].map(|item| NbtTag::Compound(item.clone()));
+        let mut nbt = NbtCompound::new();
+        nbt.put_list("Items", items.to_vec());
+        nbt.put_compound("item", ruby.clone());
+        nbt.put_compound("other", ruby.clone());
+        show_block_entity(&mut nbt);
+
+        let items = nbt.get_list("Items").unwrap();
+        let item = |index: usize| items[index].extract_compound().unwrap();
+        assert_eq!(item(0).get_string("id"), Some("minecraft:apple"));
+        assert_eq!(item(0).get_byte("Slot"), Some(1));
+        assert_eq!(item(0).get_int("count"), Some(2));
+        assert_eq!(item(1).get_string("id"), Some("minecraft:paper"));
+        assert_eq!(item(2), &apple);
+        let shown = ItemStack::read_item_stack(nbt.get_compound("item").unwrap()).unwrap();
+        assert_eq!(shown.item, &Item::APPLE);
+        assert_eq!(shown.translated_name(), name("Ruby").text());
+        assert_eq!(nbt.get_compound("other"), Some(&ruby));
+    }
+
+    #[test]
+    fn text_shows_the_base() {
+        use puffkin_util::text::hover::HoverEvent;
+
+        ruby("test:in_text");
+        let hover = |id: &str| {
+            let text = TextComponent::text("x").hover_event(HoverEvent::ShowItem {
+                id: id.to_owned().into(),
+                count: Some(2),
+                components: Some(ItemComponents(
+                    serde_json::json!({"minecraft:rarity": "epic"}),
+                )),
+            });
+            let version = crate::packet::CURRENT_MC_VERSION;
+            let nbt = text.0.to_nbt_tag_for_version(&version);
+            let json = text.0.to_json_value_for_version(&version);
+            let hover = nbt.extract_compound().unwrap().get_compound("hover_event");
+            assert_eq!(
+                json["hover_event"]["id"],
+                hover.unwrap().get_string("id").unwrap()
+            );
+            ItemStack::read_item_stack(hover.unwrap()).unwrap()
+        };
+        let shown = hover("test:in_text");
+        assert_eq!((shown.item, shown.item_count), (&Item::APPLE, 2));
+        assert_eq!(shown.translated_name(), name("Ruby").text());
+        assert_eq!(
+            shown.get_data_component::<RarityImpl>().unwrap().rarity,
+            Rarity::Epic
+        );
+        assert_eq!(hover("test:not_in_text").item, &Item::PAPER);
+        assert_eq!(hover("minecraft:stick").item, &Item::STICK);
     }
 
     #[test]

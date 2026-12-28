@@ -87,7 +87,7 @@ impl CommandExecutor for BlockReplaceExecutor {
         item_stack.item_count = count as u8;
         inventory.set_stack(slot, item_stack);
 
-        let item_name = item.registry_key;
+        let item_name = item.full_name();
         let msg = TextComponent::translate_cross(
             translation::java::COMMANDS_ITEM_BLOCK_REPLACE_SUCCESS_KNOWN_ITEM,
             translation::java::COMMANDS_ITEM_BLOCK_REPLACE_SUCCESS_KNOWN_ITEM,
@@ -100,7 +100,7 @@ impl CommandExecutor for BlockReplaceExecutor {
                     .add_child(parsed_stack.translated_name())
                     .add_child(TextComponent::text("]"))
                     .hover_event(HoverEvent::ShowItem {
-                        id: item_name.to_string().into(),
+                        id: item_name,
                         count: Some(count),
                         components: None,
                     }),
@@ -224,7 +224,7 @@ impl CommandExecutor for EntityReplaceExecutor {
                 .create_without_context(TextComponent::text(mojang_slot.to_string())));
         }
 
-        let item_name = item.registry_key;
+        let item_name = item.full_name();
         let msg = if targets.len() == 1 {
             TextComponent::translate_cross(
                 translation::java::COMMANDS_ITEM_ENTITY_REPLACE_SUCCESS_SINGLE_KNOWN_ITEM,
@@ -236,7 +236,7 @@ impl CommandExecutor for EntityReplaceExecutor {
                         .add_child(parsed_stack.translated_name())
                         .add_child(TextComponent::text("]"))
                         .hover_event(HoverEvent::ShowItem {
-                            id: item_name.to_string().into(),
+                            id: item_name,
                             count: Some(count),
                             components: None,
                         }),
@@ -252,7 +252,7 @@ impl CommandExecutor for EntityReplaceExecutor {
                         .add_child(parsed_stack.translated_name())
                         .add_child(TextComponent::text("]"))
                         .hover_event(HoverEvent::ShowItem {
-                            id: item_name.to_string().into(),
+                            id: item_name,
                             count: Some(count),
                             components: None,
                         }),

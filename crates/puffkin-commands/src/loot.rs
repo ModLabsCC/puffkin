@@ -294,12 +294,12 @@ fn send_callback(context: &CommandContext, drops: &[ItemStack], table_id: Option
         (1, Some(table)) => {
             let drop = &drops[0];
             let item = drop.item;
-            let item_name = item.registry_key;
+            let item_name = item.full_name();
             let display_comp = TextComponent::text("[")
                 .add_child(drop.translated_name())
                 .add_child(TextComponent::text("]"))
                 .hover_event(HoverEvent::ShowItem {
-                    id: item_name.to_string().into(),
+                    id: item_name,
                     count: Some(drop.item_count as i32),
                     components: None,
                 });
@@ -316,12 +316,12 @@ fn send_callback(context: &CommandContext, drops: &[ItemStack], table_id: Option
         (1, None) => {
             let drop = &drops[0];
             let item = drop.item;
-            let item_name = item.registry_key;
+            let item_name = item.full_name();
             let display_comp = TextComponent::text("[")
                 .add_child(drop.translated_name())
                 .add_child(TextComponent::text("]"))
                 .hover_event(HoverEvent::ShowItem {
-                    id: item_name.to_string().into(),
+                    id: item_name,
                     count: Some(drop.item_count as i32),
                     components: None,
                 });

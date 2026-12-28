@@ -184,6 +184,7 @@ impl CChunkData<'_> {
                 ] {
                     client_nbt.child_tags.remove(key);
                 }
+                puffkin_data::custom_item::show_block_entity(&mut client_nbt);
                 write_entry(&mut write, version, pos, id, &client_nbt)?;
             }
         }

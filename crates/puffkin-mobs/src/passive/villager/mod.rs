@@ -1104,7 +1104,8 @@ impl VillagerEntity {
         if stack.is_empty() {
             return item;
         }
-        let Some(mapping) = JavaToBedrockItemMapping::from_java_item_id(stack.item.id) else {
+        let Some(mapping) = JavaToBedrockItemMapping::from_java_item_id(stack.item.base().id)
+        else {
             return item;
         };
         item.put_byte("Count", count as i8);

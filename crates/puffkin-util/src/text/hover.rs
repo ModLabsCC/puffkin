@@ -1,4 +1,4 @@
-use std::{borrow::Cow, vec};
+use std::{borrow::Cow, sync::OnceLock, vec};
 
 use serde::{Deserialize, Serialize};
 
@@ -36,7 +36,38 @@ impl ItemComponents {
     pub fn to_nbt(&self) -> puffkin_nbt::tag::NbtTag {
         json_to_nbt(&self.0)
     }
+
+    #[must_use]
+    pub fn from_nbt(components: &puffkin_nbt::compound::NbtCompound) -> Self {
+        let fields = components.child_tags.iter();
+        let fields = fields.map(|(name, value)| (name.to_string(), nbt_to_json(value)));
+        Self(serde_json::Value::Object(fields.collect()))
+    }
 }
+
+fn nbt_to_json(tag: &puffkin_nbt::tag::NbtTag) -> serde_json::Value {
+    use puffkin_nbt::tag::NbtTag;
+    match tag {
+        NbtTag::End => serde_json::Value::Null,
+        NbtTag::Byte(value) => (*value).into(),
+        NbtTag::Short(value) => (*value).into(),
+        NbtTag::Int(value) => (*value).into(),
+        NbtTag::Long(value) => (*value).into(),
+        NbtTag::Float(value) => (*value).into(),
+        NbtTag::Double(value) => (*value).into(),
+        NbtTag::String(value) => value.to_string().into(),
+        NbtTag::ByteArray(values) => values.to_vec().into(),
+        NbtTag::IntArray(values) => values.clone().into(),
+        NbtTag::LongArray(values) => values.clone().into(),
+        NbtTag::List(values) => values.iter().map(nbt_to_json).collect(),
+        NbtTag::Compound(compound) => ItemComponents::from_nbt(compound).0,
+    }
+}
+
+/// Turns an item that no client knows into the name and components of one that they do. It gets
+/// the name and the components that differ from those of the item.
+pub type ItemForClients = fn(&str, Option<&ItemComponents>) -> (Cow<'static, str>, ItemComponents);
+pub static ITEM_FOR_CLIENTS: OnceLock<ItemForClients> = OnceLock::new();
 
 /// JSON as NBT: whole numbers as the smallest integer tag that holds them.
 #[must_use]
@@ -110,6 +141,27 @@ pub enum HoverEvent {
 }
 
 impl HoverEvent {
+    /// The event with an item that clients know. They disconnect over any other.
+    pub(super) fn for_client(&self) -> Cow<'_, Self> {
+        if let Self::ShowItem {
+            id,
+            count,
+            components,
+        } = self
+            && id.contains(':')
+            && !id.starts_with("minecraft:")
+            && let Some(item_for_clients) = ITEM_FOR_CLIENTS.get()
+        {
+            let (id, components) = item_for_clients(id, components.as_ref());
+            return Cow::Owned(Self::ShowItem {
+                id,
+                count: *count,
+                components: Some(components),
+            });
+        }
+        Cow::Borrowed(self)
+    }
+
     /// Creates a new hover event that displays text.
     ///
     /// # Arguments

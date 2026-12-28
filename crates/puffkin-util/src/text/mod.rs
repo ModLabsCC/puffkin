@@ -291,9 +291,10 @@ impl TextComponentBase {
         }
 
         if let Some(ref hover) = self.style.hover_event {
+            let hover = hover.for_client();
             let mut hover_tag = puffkin_nbt::NbtCompound::new();
             if *version >= JavaMinecraftVersion::V_1_21_5 {
-                match hover {
+                match hover.as_ref() {
                     HoverEvent::ShowText { value } => {
                         hover_tag.put_string("action", "show_text".to_string());
                         if value.len() == 1 {
@@ -338,7 +339,7 @@ impl TextComponentBase {
                     }
                 }
             } else if *version >= JavaMinecraftVersion::V_1_16 {
-                match hover {
+                match hover.as_ref() {
                     HoverEvent::ShowText { value } => {
                         hover_tag.put_string("action", "show_text".to_string());
                         if value.len() == 1 {
@@ -387,7 +388,7 @@ impl TextComponentBase {
                     }
                 }
             } else {
-                match hover {
+                match hover.as_ref() {
                     HoverEvent::ShowText { value } => {
                         hover_tag.put_string("action", "show_text".to_string());
                         if value.len() == 1 {
@@ -788,9 +789,10 @@ impl TextComponentBase {
         }
 
         if let Some(ref hover) = self.style.hover_event {
+            let hover = hover.for_client();
             let mut hover_map = serde_json::Map::new();
             if *version >= JavaMinecraftVersion::V_1_21_5 {
-                match hover {
+                match hover.as_ref() {
                     HoverEvent::ShowText { value } => {
                         hover_map.insert(
                             "action".to_string(),
@@ -856,7 +858,7 @@ impl TextComponentBase {
                     }
                 }
             } else if *version >= JavaMinecraftVersion::V_1_16 {
-                match hover {
+                match hover.as_ref() {
                     HoverEvent::ShowText { value } => {
                         hover_map.insert(
                             "action".to_string(),
@@ -930,7 +932,7 @@ impl TextComponentBase {
                     }
                 }
             } else {
-                match hover {
+                match hover.as_ref() {
                     HoverEvent::ShowText { value } => {
                         hover_map.insert(
                             "action".to_string(),

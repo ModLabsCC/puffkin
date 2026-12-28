@@ -72,7 +72,8 @@ pub fn substituted_item(item: u16, mut name: &[u8], version: JavaMinecraftVersio
         .ok()?
         .get_text();
     let client_id = remap_item_id_for_version(item, version);
-    (0..).map_while(Item::from_id).find_map(|other| {
+    let vanilla = (0..Item::BUILT_IN_COUNT).filter_map(Item::from_id);
+    vanilla.into_iter().find_map(|other| {
         let shown_the_same = remap_item_id_for_version(other.id, version) == client_id;
         (shown_the_same && substituted_name(other, version)?.get_text() == name).then_some(other.id)
     })
