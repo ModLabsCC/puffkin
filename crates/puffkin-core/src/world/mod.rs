@@ -223,6 +223,7 @@ use crate::entity::mob::spawn::{
 use crate::plugin::api::events::player::player_teleport::TeleportCause;
 use crate::plugin::api::events::world::spawn_change::SpawnChangeEvent;
 use crate::plugin::api::events::{Cancellable, Payload};
+use crate::plugin::{HandlerMap, has_handlers};
 use crate::world::natural_spawner::{SpawnRegion, SpawnState, spawn_for_chunk};
 use crate::world::players::player_touch::{pickup_body, touch_entities};
 use crate::world::tick_graph::{IdleEntity, TickGraph};
@@ -462,6 +463,9 @@ pub struct World {
     pub block_registry: Arc<BlockRegistry>,
     pub mob_constructor: MobConstructor,
     pub server: Weak<Server>,
+    /// Those of the server's plugin manager. Every hopper asks for them, and many threads that
+    /// upgrade `server` at once slow each other down.
+    plugin_handlers: Arc<ArcSwap<HandlerMap>>,
     /// Vanilla's `ObjectLinkedOpenHashSet<BlockEventData>`: FIFO, and an event equal to one
     /// still waiting is not queued twice.
     pub synced_block_event_queue: std::sync::Mutex<RingSet<BlockEvent, FxBuildHasher>>,
@@ -687,10 +691,14 @@ impl World {
         let poi_chunk_receiver = level.chunk_listener.add_global_chunk_listener();
         let custom_data = read_custom_data(&level);
 
-        let scoreboard = server.upgrade().map_or_else(Arc::default, |server| {
-            let _ = level.rt_handle.set(server.runtime.clone());
-            server.scoreboard.clone()
-        });
+        let (scoreboard, plugin_handlers) =
+            server.upgrade().map_or_else(Default::default, |server| {
+                let _ = level.rt_handle.set(server.runtime.clone());
+                (
+                    server.scoreboard.clone(),
+                    server.plugin_manager.handlers.clone(),
+                )
+            });
 
         let dimension_folder = &level.level_folder.dim_folder;
         // Several worlds can have the same dimension.
@@ -733,6 +741,7 @@ impl World {
             random: random::WorldRandom::default(),
             ignores_players: std::sync::atomic::AtomicBool::new(false),
             scoreboard,
+            plugin_handlers,
             worldborder: std::sync::Mutex::new(worldborder),
             level_time: PublishedMutex::new(level_time),
             dimension,
@@ -6629,12 +6638,17 @@ impl World {
             .inspect(|_| tick_graph::check_reached(id))
     }
 
+    /// Whether a plugin listens to the event.
+    pub(crate) fn is_observed<E: Payload + 'static>(&self) -> bool {
+        has_handlers::<E>(&self.plugin_handlers)
+    }
+
     /// Fires the event built by `event`, or returns `None` without building it when no plugin listens.
     pub fn plugin_event<E: Payload + 'static>(&self, event: impl FnOnce() -> E) -> Option<E> {
-        let server = self.server.upgrade()?;
-        if !server.plugin_manager.has_handlers::<E>() {
+        if !self.is_observed::<E>() {
             return None;
         }
+        let server = self.server.upgrade()?;
         Some(server.plugin_manager.fire_blocking(&server, event()))
     }
 
