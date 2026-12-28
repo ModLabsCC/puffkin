@@ -331,6 +331,7 @@ fn load_registry_dir<S: std::hash::BuildHasher>(
 }
 
 const EXCLUDED_REGISTRY_DIRS: &[&str] = &[
+    "item",
     "recipe",
     "recipes",
     "function",
@@ -517,6 +518,26 @@ mod tests {
         assert_eq!(nbt.get_string("asset_id"), Some("custom:entity/cat/fluffy"));
         assert_eq!(nbt.get_int("number"), Some(42));
         assert_eq!(nbt.get_byte("flag"), Some(1));
+    }
+
+    #[test]
+    fn items_are_no_registry_for_clients() {
+        let pack = tempfile::tempdir().unwrap();
+        for folder in ["item", "spell"] {
+            fs::create_dir(pack.path().join(folder)).unwrap();
+            fs::write(pack.path().join(folder).join("ruby.json"), "{}").unwrap();
+        }
+        let mut registries = HashMap::<String, HashMap<_, _>>::new();
+        let mut enchantments = HashMap::new();
+        load_dynamic_registries_from_ns(
+            "test",
+            pack.path(),
+            &mut registries,
+            None,
+            &mut enchantments,
+        );
+        assert!(registries.contains_key("test:spell"));
+        assert!(!registries.contains_key("test:item"));
     }
 
     #[test]

@@ -446,7 +446,8 @@ pub(super) fn resolve_smithing_tags(recipes: &mut Vec<DynamicRecipe>) {
     });
 }
 
-fn parse_result_stack(value: &Value) -> Option<ItemStack> {
+/// Reads a stack like the results of recipes. None if a component is wrong.
+pub(super) fn parse_result_stack(value: &Value) -> Option<ItemStack> {
     if let Some(count) = value.get("count") {
         let count = u8::try_from(count.as_u64()?).ok()?;
         if !(1..=MAX_NBT_COUNT).contains(&count) {
@@ -524,7 +525,8 @@ fn parse_result_stack(value: &Value) -> Option<ItemStack> {
             }
         }
     }
-    let result = ItemStack::read_item_stack_template(&result_nbt)?;
+    let result =
+        ItemStack::read_item_stack_template(&result_nbt).filter(|result| !result.is_missing())?;
     if let Some(trim) = result.get_data_component::<TrimImpl>() {
         trim.pattern_enum()?;
         trim.material_enum()?;
