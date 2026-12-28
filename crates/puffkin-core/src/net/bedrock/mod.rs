@@ -90,7 +90,7 @@ use crate::{
     },
     server::Server,
 };
-use arc_swap::ArcSwap;
+use arc_swap::{ArcSwap, ArcSwapOption};
 use puffkin_protocol::{bedrock::server::login::ClientData, codec::var_uint::VarUInt};
 use puffkin_util::math::vector2::Vector2;
 use puffkin_util::version::BedrockMinecraftVersion;
@@ -206,6 +206,8 @@ pub struct BedrockClient {
     pub protocol_version: AtomicU32,
     pub version: AtomicCell<BedrockMinecraftVersion>,
     pub client_data: ArcSwap<Option<Arc<ClientData>>>,
+    /// Only there if the skin may be converted for Java players.
+    pub skin_login: ArcSwapOption<skin::SkinLogin>,
     skin_changes: std::sync::Mutex<skin::SkinChanges>,
     server: std::sync::Weak<Server>,
     /// All Bedrock clients
@@ -291,6 +293,7 @@ impl BedrockClient {
             protocol_version: AtomicU32::new(0),
             version: AtomicCell::new(BedrockMinecraftVersion::Unknown),
             client_data: ArcSwap::new(Arc::new(None)),
+            skin_login: ArcSwapOption::empty(),
             skin_changes: std::sync::Mutex::default(),
             server,
             be_clients,
@@ -359,6 +362,7 @@ impl BedrockClient {
             protocol_version: AtomicU32::new(self.protocol_version.load(Ordering::Relaxed)),
             version: AtomicCell::new(self.version.load()),
             client_data: ArcSwap::new(Arc::new(None)),
+            skin_login: ArcSwapOption::empty(),
             skin_changes: std::sync::Mutex::default(),
             server: self.server.clone(),
             be_clients: self.be_clients.clone(),

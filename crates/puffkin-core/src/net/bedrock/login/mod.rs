@@ -1,7 +1,7 @@
 use crate::{
     net::{
         DisconnectReason, GameProfile, PacketHandlerResult, PlayerConfig,
-        bedrock::{BedrockClient, BedrockStreamingPack},
+        bedrock::{BedrockClient, BedrockStreamingPack, skin::SkinLogin},
     },
     server::Server,
 };

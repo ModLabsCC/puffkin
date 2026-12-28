@@ -3385,6 +3385,7 @@ dependencies = [
  "libc",
  "puffkin-auth",
  "puffkin-axiom",
+ "puffkin-bedrock-skins",
  "puffkin-bukkit",
  "puffkin-config",
  "puffkin-content",
@@ -3464,6 +3465,32 @@ dependencies = [
  "tracing",
  "uuid",
  "zrip",
+]
+
+[[package]]
+name = "puffkin-bedrock-skins"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "base64 0.23.1",
+ "futures",
+ "png",
+ "puffkin-auth",
+ "puffkin-core",
+ "puffkin-data",
+ "puffkin-nbt",
+ "puffkin-protocol",
+ "puffkin-test-support",
+ "puffkin-util",
+ "reqwest",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

@@ -52,46 +52,51 @@ impl PermissionCacheEntry {
     }
 
     pub async fn save(&self, path: &Path) -> std::io::Result<()> {
-        static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
-
         let data = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
-        let parent = path.parent().ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::InvalidInput, "cache path has no parent")
-        })?;
-        fs::create_dir_all(parent).await?;
-
-        let file_name = path.file_name().ok_or_else(|| {
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "cache path has no file name",
-            )
-        })?;
-        let temp_path = parent.join(format!(
-            ".{}.{}.{}.tmp",
-            file_name.to_string_lossy(),
-            std::process::id(),
-            NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        let result = async {
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temp_path)
-                .await?;
-            file.write_all(&data).await?;
-            file.flush().await?;
-            file.sync_all().await?;
-            drop(file);
-            fs::rename(&temp_path, path).await
-        }
-        .await;
-
-        if result.is_err() {
-            let _ = fs::remove_file(temp_path).await;
-        }
-        result
+        write_atomically(path, &data).await
     }
+}
+
+/// Replaces a file and creates its folder. Nobody can read a half-written one.
+pub async fn write_atomically(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+    let parent = path.parent().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "cache path has no parent")
+    })?;
+    fs::create_dir_all(parent).await?;
+
+    let file_name = path.file_name().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "cache path has no file name",
+        )
+    })?;
+    let temp_path = parent.join(format!(
+        ".{}.{}.{}.tmp",
+        file_name.to_string_lossy(),
+        std::process::id(),
+        NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+
+    let result = async {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+            .await?;
+        file.write_all(data).await?;
+        file.flush().await?;
+        file.sync_all().await?;
+        drop(file);
+        fs::rename(&temp_path, path).await
+    }
+    .await;
+
+    if result.is_err() {
+        let _ = fs::remove_file(temp_path).await;
+    }
+    result
 }
 
 #[must_use]

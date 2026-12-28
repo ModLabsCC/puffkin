@@ -21,7 +21,7 @@ cd "$HOME/puffkin-test"
 ./puffkin --init-settings
 ```
 
-Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. The server reports [crashes](#crash-reports) to its developers. It sends no other telemetry and does not look for updates. New configs turn server links off. Java-only servers skip Bedrock key discovery.
+Review `puffkin.toml` before starting `./puffkin`. Keep authentication enabled for shared servers. The server reports [crashes](#crash-reports) to its developers. It sends no other telemetry and does not look for updates. When a Bedrock player joins with a new skin, their login data goes to the service that [converts their skin](#bedrock-skins). New configs turn server links off. Java-only servers skip Bedrock key discovery.
 
 ## Hosting behavior
 
@@ -150,6 +150,17 @@ Players with the [Axiom](https://axiom.moulberry.com) mod can edit worlds withou
 - Shared blueprints are in `axiom/blueprints` and heightmaps (PNG files) in `axiom/heightmaps`, both next to `puffkin.toml`. New files need no restart, but players only see them after they join again.
 - It works with every version of Axiom since 1.2.4 and with every Minecraft version those exist for, from 1.20 on. Blocks, block entities, entities and blueprints are translated in both directions. A block that the player's version doesn't have looks like another one there, so copying it copies the other one.
 
+## Bedrock skins
+
+Bedrock players see the skins and capes of Java players, and Java players see the skins of Bedrock players. No plugin is needed.
+
+- Java only shows skins that Mojang signed, so the ModLabs API converts the skin of a Bedrock player who joins with a new one. For this, it gets the login data that the player's Xbox account signed. Puffkin does not save or log that data.
+- `[networking.bedrock.skins]` in `puffkin.toml` turns this off with `enabled = false`, or uses another API with `api_url`. Use only one you trust.
+- Without `online_mode` for Bedrock, Java players see a default skin instead.
+- Java players with the mod [Customizable Player Models](https://modrinth.com/mod/custom-player-models) also see the 3D shape of Bedrock skins, and the models of other players with the mod. Set `cpm_models = false` if a plugin of that mod runs on the server.
+- When Bedrock players change their skin in the game, other Bedrock players and those with the mod see it right away. Everyone else sees it after the player joins again.
+- Converted skins are saved in `cache/bedrock-skins`. Delete the folder to convert all of them again.
+
 ## License & Attribution
 
 Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pumpkin-MC/Pumpkin/graphs/contributors). The [original project documentation](https://github.com/Pumpkin-MC/Pumpkin/blob/c0763a5a3c7e804148ee133fef6ce48b6b2dc11c/README.md) describes the server it started from.
@@ -157,5 +168,6 @@ Puffkin builds on the work of the [Pumpkin contributors](https://github.com/Pump
 * **Puffkin Server**: Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).
 * **Plugin API (`puffkin-plugin-api` & `puffkin-plugin-wit`)**: Dual-licensed under [MIT](crates/puffkin-plugin-api/LICENSE-MIT) OR [Apache-2.0](crates/puffkin-plugin-api/LICENSE-APACHE) for maximum flexibility when writing plugins.
 * **Axiom (`puffkin-axiom`)**: Based on [AxiomPaperPlugin](https://github.com/Moulberry/AxiomPaperPlugin) by Moulberry, licensed under [MIT](crates/puffkin-axiom/LICENSE-AXIOM).
+* **3D models of Bedrock skins (`puffkin-bedrock-skins`)**: In the file format of [Customizable Player Models](https://github.com/tom5454/CustomPlayerModels) by tom5454, licensed under [MIT](crates/puffkin-bedrock-skins/LICENSE-CPM).
 * **Optimized redstone (`wire_network.rs` in `puffkin-blocks`)**: Based on [Alternate Current](https://github.com/SpaceWalkerRS/alternate-current) by Space Walker, licensed under [MIT](crates/puffkin-blocks/LICENSE-ALTERNATE-CURRENT).
 * **Third-Party Assets & Data**: Bedrock mappings, protocol conversion data, and Minecraft assets are subject to their respective licenses and attribution terms. See [assets/NOTICE.md](assets/NOTICE.md) for full details.

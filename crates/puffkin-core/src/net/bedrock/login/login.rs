@@ -79,6 +79,16 @@ impl BedrockClient {
         let client_data: ClientData = serde_json::from_slice(&payload_bytes)?;
 
         let bedrock_config = &server.advanced_config.networking.bedrock;
+        if bedrock_config.skins.enabled
+            && bedrock_config.online_mode
+            && matches!(auth_payload.authentication_type, AuthenticationType::Full)
+        {
+            self.skin_login.store(Some(Arc::new(SkinLogin {
+                xuid: player_data.xuid.clone(),
+                token: auth_payload.token.clone(),
+                client_data: raw_token_str.to_string(),
+            })));
+        }
         let name = build_username(
             // Can happen in self-signed / logged out clients
             if player_data.display_name.is_empty() {

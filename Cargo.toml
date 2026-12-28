@@ -8,6 +8,7 @@ members = [
     "crates/puffkin-api-macros",
     "crates/puffkin-auth",
     "crates/puffkin-axiom",
+    "crates/puffkin-bedrock-skins",
     "crates/puffkin-blocks",
     "crates/puffkin-bukkit",
     "crates/puffkin-builtin-tests",
@@ -287,6 +288,7 @@ proc-macro2 = { version = "1.0", default-features = false, features = [
 puffkin-java-multiversion = { path = "crates/puffkin-java-multiversion", default-features = false }
 puffkin-auth = { path = "crates/puffkin-auth", default-features = false }
 puffkin-axiom = { path = "crates/puffkin-axiom", default-features = false }
+puffkin-bedrock-skins = { path = "crates/puffkin-bedrock-skins", default-features = false }
 puffkin-codecs = { path = "crates/puffkin-codecs", default-features = false }
 puffkin-blocks = { path = "crates/puffkin-blocks", default-features = false }
 puffkin-builtin-tests = { path = "crates/puffkin-builtin-tests", default-features = false }

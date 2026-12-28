@@ -95,6 +95,35 @@ mod tests {
     }
 }
 
+/// Configuration for showing the skins of Bedrock players to Java players.
+#[derive(Deserialize, Serialize, Clone, toml_spanner::Toml)]
+#[serde(default)]
+#[toml(ignore_unknown_fields, recoverable)]
+pub struct BedrockSkinsConfig {
+    /// Whether Java players see the skins of Bedrock players. Java only accepts signed skins,
+    /// so `api_url` receives the login data of every Bedrock player who joins in online mode.
+    #[toml(default = Self::default().enabled)]
+    pub enabled: bool,
+    /// WebSocket URL of the API that converts and signs the skins. Use only one you trust.
+    /// Has to start with `wss://`, except on this machine.
+    #[toml(default = Self::default().api_url)]
+    pub api_url: String,
+    /// Whether Java players with the mod Customizable Player Models also see the 3D shape of
+    /// the skins. Turn this off when a plugin of that mod runs on the server.
+    #[toml(default = Self::default().cpm_models)]
+    pub cpm_models: bool,
+}
+
+impl Default for BedrockSkinsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            api_url: "wss://api.modlabs.cc/ws".into(),
+            cpm_models: true,
+        }
+    }
+}
+
 /// Configuration for Bedrock Edition client connections.
 #[derive(Deserialize, Serialize, Clone, toml_spanner::Toml)]
 #[serde(default)]
@@ -136,6 +165,9 @@ pub struct BedrockConfig {
     /// Bedrock `NetherNet` transport settings.
     #[toml(default = Self::default().nethernet)]
     pub nethernet: NetherNetConfig,
+    /// How Java players see the skins of Bedrock players.
+    #[toml(default = Self::default().skins)]
+    pub skins: BedrockSkinsConfig,
     /// Whether Bedrock client chunk blob caching is enabled.
     #[toml(default = Self::default().chunk_caching)]
     pub chunk_caching: bool,
@@ -160,6 +192,7 @@ impl Default for BedrockConfig {
             replace_username_spaces: true,
             authentication: BedrockAuthenticationConfig::default(),
             nethernet: NetherNetConfig::default(),
+            skins: BedrockSkinsConfig::default(),
             chunk_caching: true,
             packet_limiter: PacketLimiterConfig::default(),
         }

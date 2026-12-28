@@ -19,6 +19,7 @@ LegalCopyright = "Copyright © 2026 Aleksander Medvedev"
 [dependencies]
 puffkin-auth.workspace = true
 puffkin-axiom.workspace = true
+puffkin-bedrock-skins.workspace = true
 puffkin-bukkit.workspace = true
 puffkin-content.workspace = true
 puffkin-core.workspace = true

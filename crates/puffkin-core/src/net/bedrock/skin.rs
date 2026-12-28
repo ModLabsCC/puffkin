@@ -25,6 +25,16 @@ const MAX_JSON_DEPTH: u32 = 64;
 const SKIN_CHANGE_DELAY: Duration = Duration::from_millis(250);
 const SKIN_CHANGE_COOLDOWN: Duration = Duration::from_secs(5);
 
+/// Proves to the skin API that a skin belongs to a player. These are credentials, so they are
+/// never logged or stored.
+pub struct SkinLogin {
+    pub xuid: String,
+    /// The player's signed identity.
+    pub token: String,
+    /// The token with the skin, signed by the player's client.
+    pub client_data: String,
+}
+
 #[derive(Default)]
 pub(super) struct SkinChanges {
     latest: Option<Skin>,
