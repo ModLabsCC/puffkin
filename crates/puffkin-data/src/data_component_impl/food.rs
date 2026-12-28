@@ -64,10 +64,17 @@ pub struct StatusEffectInstance {
     pub show_icon: bool,
 }
 
+/// The full ID of the effect, which can be saved without its namespace.
+fn effect_id(compound: &NbtCompound) -> Option<Cow<'static, str>> {
+    let id = compound.get_string("id")?;
+    let effect = StatusEffect::from_name(id.strip_prefix("minecraft:").unwrap_or(id))?;
+    Some(Cow::Borrowed(effect.minecraft_name))
+}
+
 impl StatusEffectInstance {
     pub fn read_data(nbt: &NbtTag) -> Option<Self> {
         let compound = nbt.extract_compound()?;
-        let effect_id = Cow::Owned(compound.get_string("id")?.to_string());
+        let effect_id = effect_id(compound)?;
         let amplifier = compound
             .get("amplifier")
             .map_or(Some(0), NbtTag::extract_int)?;
@@ -651,8 +658,6 @@ impl PotionContentsImpl {
                 list.iter()
                     .filter_map(|item| {
                         let effect_tag = item.extract_compound()?;
-                        let id: Cow<'static, str> =
-                            Cow::Owned(effect_tag.get_string("id")?.to_string());
                         let amplifier = effect_tag
                             .get_int("amplifier")
                             .or_else(|| effect_tag.get_byte("amplifier").map(i32::from))
@@ -665,7 +670,7 @@ impl PotionContentsImpl {
                         let show_particles = effect_tag.get_bool("show_particles").unwrap_or(true);
                         let show_icon = effect_tag.get_bool("show_icon").unwrap_or(true);
                         Some(StatusEffectInstance {
-                            effect_id: id,
+                            effect_id: effect_id(effect_tag)?,
                             amplifier,
                             duration,
                             ambient,
@@ -766,7 +771,9 @@ impl Hash for PotionDurationScaleImpl {
 
 #[cfg(test)]
 mod tests {
-    use super::{DataComponentImpl, PotionContentsImpl, PotionDurationScaleImpl};
+    use super::{
+        DataComponentImpl, PotionContentsImpl, PotionDurationScaleImpl, StatusEffectInstance,
+    };
     use crate::item::Item;
     use crate::potion::Potion;
     use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -786,6 +793,19 @@ mod tests {
         let short = NbtTag::String("weakness".into());
         let contents = PotionContentsImpl::read_data(&short).expect("only the name");
         assert_eq!(contents.potion_id, Some(weakness));
+    }
+
+    #[test]
+    fn effects_can_be_named_without_their_namespace() {
+        let mut effect = NbtCompound::new();
+        effect.put_string("id", "levitation".to_owned());
+        let instance = StatusEffectInstance::read_data(&effect.clone().into()).expect("effect");
+        assert_eq!(instance.effect_id, "minecraft:levitation");
+
+        let mut potion = NbtCompound::new();
+        potion.put_list("custom_effects", vec![effect.into()]);
+        let contents = PotionContentsImpl::read_data(&potion.into()).expect("potion");
+        assert_eq!(contents.custom_effects[0].effect_id, "minecraft:levitation");
     }
 
     #[test]
