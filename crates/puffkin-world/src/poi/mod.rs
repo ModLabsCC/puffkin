@@ -11,7 +11,6 @@ use puffkin_data::tag::{PointOfInterestType, Taggable};
 use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use puffkin_util::random::RandomSource;
-use serde::{Deserialize, Serialize};
 
 mod record;
 mod section_pos;
@@ -33,27 +32,33 @@ const COMPRESSION_ZLIB: u8 = 2;
 
 const DATA_VERSION: i32 = puffkin_data::game_version::WORLD_VERSION;
 
-/// A single Point of Interest entry (serializable)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// A single Point of Interest entry
+#[derive(Debug, Clone)]
 pub struct PoiEntry {
     pub x: i32,
     pub y: i32,
     pub z: i32,
-    #[serde(rename = "type")]
     pub poi_type: String,
+    /// The type with the name `poi_type`, if there is one. Villagers compare it all the time.
+    known_type: Option<PoiType>,
     pub free_tickets: i32,
 }
 
 impl PoiEntry {
-    #[must_use]
-    pub fn new_portal(pos: BlockPos) -> Self {
+    fn new(pos: BlockPos, poi_type: String, free_tickets: i32) -> Self {
         Self {
             x: pos.0.x,
             y: pos.0.y,
             z: pos.0.z,
-            poi_type: POI_TYPE_NETHER_PORTAL.to_string(),
-            free_tickets: 0,
+            known_type: PoiType::from_name(&poi_type),
+            poi_type,
+            free_tickets,
         }
+    }
+
+    #[must_use]
+    pub fn new_portal(pos: BlockPos) -> Self {
+        Self::new(pos, POI_TYPE_NETHER_PORTAL.to_string(), 0)
     }
 
     #[must_use]
@@ -62,19 +67,15 @@ impl PoiEntry {
     }
 }
 
-/// POI section data (serializable) - vanilla format
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase")]
+/// POI section data - vanilla format
+#[derive(Debug, Default)]
 pub struct PoiSectionData {
-    #[serde(default)]
     pub valid: i8,
-    #[serde(default)]
     pub records: Vec<PoiEntry>,
 }
 
-/// POI chunk data (serializable) - vanilla format
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase")]
+/// POI chunk data - vanilla format
+#[derive(Debug, Default)]
 pub struct PoiChunkData {
     pub data_version: i32,
     /// Sections keyed by Y section coordinate (e.g., "-1", "0", "1", "4")
@@ -257,16 +258,15 @@ impl PoiRegion {
                     {
                         for rec_t in rec_list {
                             if let puffkin_nbt::tag::NbtTag::Compound(rc) = rec_t {
-                                records.push(PoiEntry {
-                                    x: rc.get_int("x").unwrap_or(0),
-                                    y: rc.get_int("y").unwrap_or(0),
-                                    z: rc.get_int("z").unwrap_or(0),
-                                    poi_type: rc
-                                        .get_string("type")
-                                        .unwrap_or(POI_TYPE_NETHER_PORTAL)
-                                        .to_string(),
-                                    free_tickets: rc.get_int("free_tickets").unwrap_or(0),
-                                });
+                                let [x, y, z] =
+                                    ["x", "y", "z"].map(|axis| rc.get_int(axis).unwrap_or(0));
+                                let poi_type =
+                                    rc.get_string("type").unwrap_or(POI_TYPE_NETHER_PORTAL);
+                                records.push(PoiEntry::new(
+                                    BlockPos::new(x, y, z),
+                                    poi_type.to_string(),
+                                    rc.get_int("free_tickets").unwrap_or(0),
+                                ));
                             }
                         }
                     }
@@ -464,7 +464,7 @@ fn poi_type_string(poi_type: PoiType) -> String {
 fn typed_record(entry: &PoiEntry) -> Option<PoiRecord> {
     Some(PoiRecord {
         pos: entry.pos(),
-        poi_type: PoiType::from_name(&entry.poi_type)?,
+        poi_type: entry.known_type?,
         free_tickets: entry.free_tickets,
     })
 }
@@ -590,13 +590,7 @@ impl PoiStorage {
     pub fn add_with_free_tickets(&mut self, pos: BlockPos, poi_type: &str, free_tickets: i32) {
         let (rx, rz) = Self::region_coords(&pos);
         let region = self.get_or_load_region(rx, rz);
-        region.add(PoiEntry {
-            x: pos.0.x,
-            y: pos.0.y,
-            z: pos.0.z,
-            poi_type: poi_type.to_string(),
-            free_tickets,
-        });
+        region.add(PoiEntry::new(pos, poi_type.to_string(), free_tickets));
     }
 
     pub fn add_portal(&mut self, pos: BlockPos) {
@@ -614,17 +608,15 @@ impl PoiStorage {
         let region = self.get_or_load_region(rx, rz);
         if region
             .entry_at(&pos)
-            .is_some_and(|entry| PoiType::from_name(&entry.poi_type) == Some(poi_type))
+            .is_some_and(|entry| entry.known_type == Some(poi_type))
         {
             return false;
         }
-        region.add(PoiEntry {
-            x: pos.0.x,
-            y: pos.0.y,
-            z: pos.0.z,
-            poi_type: poi_type_string(poi_type),
-            free_tickets: poi_type.max_tickets(),
-        });
+        region.add(PoiEntry::new(
+            pos,
+            poi_type_string(poi_type),
+            poi_type.max_tickets(),
+        ));
         true
     }
 
@@ -632,7 +624,7 @@ impl PoiStorage {
         let (rx, rz) = Self::region_coords(pos);
         let region = self.get_or_load_region(rx, rz);
         let entry = region.entry_at(pos)?;
-        PoiType::from_name(&entry.poi_type)
+        entry.known_type
     }
 
     pub fn exists(&mut self, pos: &BlockPos, predicate: &dyn Fn(PoiType) -> bool) -> bool {
@@ -744,7 +736,7 @@ impl PoiStorage {
         let Some(entry) = region.entry_at(pos) else {
             return false;
         };
-        let Some(poi_type) = PoiType::from_name(&entry.poi_type) else {
+        let Some(poi_type) = entry.known_type else {
             return false;
         };
         if entry.free_tickets >= poi_type.max_tickets() {
@@ -763,7 +755,7 @@ impl PoiStorage {
         let Some(entry) = region.entry_at(pos) else {
             return false;
         };
-        if PoiType::from_name(&entry.poi_type).is_none() || entry.free_tickets <= 0 {
+        if entry.known_type.is_none() || entry.free_tickets <= 0 {
             return false;
         }
         let Some(entry) = region.entry_at_mut(pos) else {
@@ -809,9 +801,7 @@ impl PoiStorage {
                 entries
                     .iter()
                     .filter_map(|(key, entry)| {
-                        if PoiType::from_name(&entry.poi_type).is_none()
-                            || found_positions.contains_key(key)
-                        {
+                        if entry.known_type.is_none() || found_positions.contains_key(key) {
                             None
                         } else {
                             Some(*key)
@@ -828,17 +818,15 @@ impl PoiStorage {
         for (pos, poi_type) in found {
             let unchanged = region
                 .entry_at(pos)
-                .is_some_and(|entry| PoiType::from_name(&entry.poi_type) == Some(*poi_type));
+                .is_some_and(|entry| entry.known_type == Some(*poi_type));
             if unchanged {
                 continue;
             }
-            region.add(PoiEntry {
-                x: pos.0.x,
-                y: pos.0.y,
-                z: pos.0.z,
-                poi_type: poi_type_string(*poi_type),
-                free_tickets: poi_type.max_tickets(),
-            });
+            region.add(PoiEntry::new(
+                *pos,
+                poi_type_string(*poi_type),
+                poi_type.max_tickets(),
+            ));
         }
     }
 
