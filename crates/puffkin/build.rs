@@ -16,6 +16,13 @@ fn main() {
         println!("cargo::rustc-link-arg-bins=/STACK:{}", 8 * 1024 * 1024);
     }
 
+    // The game's data has over a million addresses to fill in at the start. The packed list of them
+    // takes half a megabyte of memory and not 30. It needs glibc 2.36.
+    let is_target = |name, value| std::env::var(name).is_ok_and(|actual| actual == value);
+    if is_target("CARGO_CFG_TARGET_ENV", "gnu") && is_target("CARGO_CFG_TARGET_ARCH", "x86_64") {
+        println!("cargo::rustc-link-arg-bins=-Wl,-z,pack-relative-relocs");
+    }
+
     // Every commit and checkout adds a line to this log. Git knows where it is in a worktree. A
     // file that doesn't exist would link the server again in every build.
     let head_log = git(&["rev-parse", "--git-path", "logs/HEAD"]);
