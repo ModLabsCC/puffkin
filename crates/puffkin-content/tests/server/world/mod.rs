@@ -1583,6 +1583,7 @@ async fn delayed_chest_removal_preserves_the_replacement_inventory()
             .item_count,
         5
     );
+    world.refresh_saved_block_entities(&chunk);
     let saved = chunk
         .pending_block_entities
         .lock()

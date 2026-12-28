@@ -615,6 +615,9 @@ impl JavaClient {
             .map(|chunk| Vector2::new(chunk.x, chunk.z))
             .collect();
 
+        for chunk in &valid_chunks {
+            world.refresh_saved_block_entities(chunk);
+        }
         let has_skylight = world.dimension.has_skylight;
         let level = world.level.clone();
         let (tx, rx) = oneshot::channel();

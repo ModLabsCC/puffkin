@@ -3821,6 +3821,9 @@ impl Player {
                         }
                         _ => Vec::new(),
                     };
+                    for candidate in &batch.chunks {
+                        world.refresh_saved_block_entities(&candidate.chunk);
+                    }
                     let encoded = crate::net::ChunkSender::encode_batch_shared(
                         &batch,
                         &world.encoded_chunk_cache,

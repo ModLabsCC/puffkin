@@ -66,6 +66,7 @@ impl WorldView {
     }
 
     fn send_again(&self, chunk: &SyncChunk) {
+        self.world.refresh_saved_block_entities(chunk);
         let biomes = section_biomes(chunk, &self.world.level);
         let packet = CChunkData::new(chunk, &biomes, self.world.dimension.has_skylight);
         self.world
@@ -403,6 +404,7 @@ impl api::ChunksRead for WorldView {
 
     fn packet_data(&self, _: WorldHandle, x: i32, z: i32) -> Result<Vec<u8>> {
         let chunk = self.chunk(Vector2::new(x, z))?;
+        self.world.refresh_saved_block_entities(&chunk);
         let biomes = section_biomes(&chunk, &self.world.level);
         let mut out = Vec::new();
         CChunkData::new(&chunk, &biomes, self.world.dimension.has_skylight)
