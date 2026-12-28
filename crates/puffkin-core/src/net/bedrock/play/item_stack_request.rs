@@ -1781,12 +1781,12 @@ mod tests {
         crafting::crafting_screen_handler::CraftingTableScreenHandler,
         entity_equipment::EntityEquipment,
     };
-    use std::sync::Mutex;
+    use puffkin_util::published_mutex::PublishedMutex;
 
     #[tokio::test]
     async fn crafting_table_maps_bedrock_player_inventory_after_its_ten_slots() {
         let inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(build_equipment_slots()),
         ));
         let handler = CraftingTableScreenHandler::new(1, &inventory, None);
@@ -1824,7 +1824,7 @@ mod tests {
         use puffkin_util::math::position::BlockPos;
 
         let inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(build_equipment_slots()),
         ));
         let beacon = Arc::new(BeaconBlockEntity::new(BlockPos::ZERO));
@@ -1862,7 +1862,7 @@ mod tests {
     #[tokio::test]
     async fn specialized_containers_map_output_slots_correctly() {
         let inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(build_equipment_slots()),
         ));
 

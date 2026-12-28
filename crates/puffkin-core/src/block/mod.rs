@@ -11,6 +11,7 @@ use crate::entity::player::Player;
 use crate::world::World;
 use crate::world::game_event::GameEventContext;
 use crate::world::loot::LootContextParameters;
+use std::cell::Cell;
 use std::sync::Arc;
 
 pub mod common;
@@ -92,12 +93,17 @@ pub trait BlockBehaviour: Send + Sync {
         BlockActionResult::PassToDefaultBlockAction
     }
 
-    fn on_entity_collision(&self, _args: OnEntityCollisionArgs<'_>) {}
+    /// Vanilla `entityInside`.
+    fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
+        args.effects.ignore();
+    }
 
     fn on_projectile_hit(&self, _args: OnProjectileHitArgs<'_>) {}
 
     /// Called when an entity is standing on / walking over the top face of this block.
-    fn on_entity_step(&self, _args: OnEntityStepArgs<'_>) {}
+    fn on_entity_step(&self, args: OnEntityStepArgs<'_>) {
+        args.ignored.set(true);
+    }
 
     fn should_drop_items_on_explosion(&self) -> bool {
         true
@@ -384,6 +390,8 @@ pub struct OnEntityStepArgs<'a> {
     pub state: &'a BlockState,
     pub position: &'a BlockPos,
     pub entity: &'a dyn EntityBase,
+    /// Set by blocks that do nothing when somebody steps on them.
+    pub ignored: &'a Cell<bool>,
 }
 
 pub enum ExplosionRemoval {

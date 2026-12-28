@@ -569,7 +569,7 @@ mod tests {
         CSetPlayerInventory, CSetSelectedSlot,
     };
     use puffkin_protocol::java::server::play::SlotActionType;
-    use std::sync::Mutex;
+    use puffkin_util::published_mutex::PublishedMutex;
     use std::sync::atomic::AtomicI32;
 
     struct DummyPlayer {
@@ -584,7 +584,7 @@ mod tests {
                 exp_level: AtomicI32::new(exp_level),
                 creative,
                 inventory: Arc::new(PlayerInventory::new(
-                    Arc::new(Mutex::new(EntityEquipment::new())),
+                    Arc::new(PublishedMutex::new(EntityEquipment::new())),
                     Arc::new(rustc_hash::FxHashMap::default()),
                 )),
             }

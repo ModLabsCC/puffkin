@@ -693,6 +693,9 @@ impl EnchantmentHelper {
     }
 
     pub fn tick_effects(caller: &dyn EntityBase, living: &LivingEntity) {
+        if caller.get_player().is_none() && living.entity_equipment.published().is_empty() {
+            return;
+        }
         let mut has_tick_effects = false;
         Self::visit_equipped_stacks(living, caller.get_player(), |_, stack| {
             Self::run_iteration_on_item(stack, |enchantment, _| {

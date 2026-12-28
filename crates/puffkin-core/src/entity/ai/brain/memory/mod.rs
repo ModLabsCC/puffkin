@@ -6,6 +6,7 @@ use puffkin_nbt::tag::NbtTag;
 
 pub mod codec;
 pub mod global_pos;
+mod memory_set;
 pub mod nearest_visible;
 pub mod position_tracker;
 pub mod types;
@@ -14,6 +15,7 @@ pub mod walk_target;
 
 pub use codec::MemoryCodec;
 pub use global_pos::GlobalPos;
+pub use memory_set::MemorySet;
 pub use nearest_visible::NearestVisibleLivingEntities;
 pub use position_tracker::{BlockPosTracker, EntityTracker, PositionTracker};
 pub use value::{DamageSourceMemory, MemoryValue, SpearStatus};
@@ -165,6 +167,11 @@ fn truncate_description(text: String) -> String {
 #[derive(Default)]
 pub struct MemoryStore {
     slots: Vec<Option<MemorySlot>>,
+    registered: MemorySet,
+    /// The memories with a value.
+    present: MemorySet,
+    /// The memories with a value that expires.
+    expiring: MemorySet,
     pub(super) attack_target_revision: u64,
 }
 
@@ -182,24 +189,27 @@ impl MemoryStore {
             && slot.is_none()
         {
             *slot = Some(MemorySlot::empty());
+            self.registered.insert(id);
         }
     }
 
     #[must_use]
-    pub fn check(&self, id: MemoryModuleId, status: MemoryStatus) -> bool {
-        let Some(Some(slot)) = self.slots.get(id.index()) else {
-            return false;
-        };
+    pub const fn present(&self) -> MemorySet {
+        self.present
+    }
+
+    #[must_use]
+    pub const fn check(&self, id: MemoryModuleId, status: MemoryStatus) -> bool {
         match status {
-            MemoryStatus::Registered => true,
-            MemoryStatus::ValuePresent => slot.has_value(),
-            MemoryStatus::ValueAbsent => !slot.has_value(),
+            MemoryStatus::Registered => self.registered.contains(id),
+            MemoryStatus::ValuePresent => self.present.contains(id),
+            MemoryStatus::ValueAbsent => self.registered.contains(id) && !self.present.contains(id),
         }
     }
 
     #[must_use]
-    pub fn has_value(&self, id: MemoryModuleId) -> bool {
-        self.check(id, MemoryStatus::ValuePresent)
+    pub const fn has_value(&self, id: MemoryModuleId) -> bool {
+        self.present.contains(id)
     }
 
     #[must_use]
@@ -252,6 +262,7 @@ impl MemoryStore {
         };
         if value.is_empty_collection() {
             slot.clear();
+            self.mark_cleared(key.id);
             return;
         }
         let reused = slot
@@ -264,11 +275,27 @@ impl MemoryStore {
             slot.value = Some(Box::new(value));
         }
         slot.ttl = ttl;
+        self.mark_stored(key.id, ttl);
+    }
+
+    const fn mark_stored(&mut self, id: MemoryModuleId, ttl: i64) {
+        self.present.insert(id);
+        if ttl == NEVER_EXPIRE {
+            self.expiring.remove(id);
+        } else {
+            self.expiring.insert(id);
+        }
+    }
+
+    const fn mark_cleared(&mut self, id: MemoryModuleId) {
+        self.present.remove(id);
+        self.expiring.remove(id);
     }
 
     pub fn erase(&mut self, id: MemoryModuleId) {
         if let Some(slot) = self.slot_for_write(id) {
             slot.clear();
+            self.mark_cleared(id);
         }
     }
 
@@ -277,6 +304,8 @@ impl MemoryStore {
         for slot in self.slots.iter_mut().flatten() {
             slot.clear();
         }
+        self.present = MemorySet::default();
+        self.expiring = MemorySet::default();
     }
 
     #[must_use]
@@ -289,8 +318,13 @@ impl MemoryStore {
     }
 
     pub fn tick(&mut self) {
-        for slot in self.slots.iter_mut().flatten() {
-            slot.tick();
+        for id in self.expiring.iter() {
+            if let Some(Some(slot)) = self.slots.get_mut(id.index()) {
+                slot.tick();
+                if !slot.has_value() {
+                    self.mark_cleared(id);
+                }
+            }
         }
     }
 
@@ -331,9 +365,12 @@ impl MemoryStore {
             };
             if value.is_empty_collection() {
                 slot.clear();
+                self.mark_cleared(*id);
             } else {
+                let ttl = ttl.unwrap_or(NEVER_EXPIRE);
                 slot.value = Some(value);
-                slot.ttl = ttl.unwrap_or(NEVER_EXPIRE);
+                slot.ttl = ttl;
+                self.mark_stored(*id, ttl);
             }
         }
     }
@@ -446,6 +483,56 @@ mod tests {
             Some(NEVER_EXPIRE)
         );
         assert!(store.has_value(types::ADMIRING_ITEM.id()));
+    }
+
+    /// Every write keeps the sets the same as the values.
+    #[test]
+    fn the_sets_follow_the_values() {
+        let check = |store: &MemoryStore, step: &str| {
+            for (index, slot) in store.slots.iter().enumerate() {
+                let id = MemoryModuleId::new(index as u8);
+                let value = slot.as_ref().filter(|slot| slot.has_value());
+                assert_eq!(store.registered.contains(id), slot.is_some(), "{step}");
+                assert_eq!(store.present.contains(id), value.is_some(), "{step}");
+                assert_eq!(
+                    store.expiring.contains(id),
+                    value.is_some_and(MemorySlot::can_expire),
+                    "{step}"
+                );
+            }
+        };
+        let mut store = MemoryStore::default();
+        // The last one has the highest index.
+        for id in [
+            types::DUMMY.id(),
+            types::ADMIRING_ITEM.id(),
+            types::SECONDARY_JOB_SITE.id(),
+            types::BREEZE_LEAVING_WATER.id(),
+        ] {
+            store.register(id);
+        }
+        check(&store, "registered");
+        store.set_with_expiry(types::ADMIRING_ITEM, true, 1);
+        store.set(types::BREEZE_LEAVING_WATER, ());
+        store.set(types::SECONDARY_JOB_SITE, vec![overworld(1, 2, 3)]);
+        check(&store, "set");
+        let packed = store.pack();
+        store.tick();
+        check(&store, "ticked");
+        store.tick();
+        check(&store, "expired");
+        assert!(!store.has_value(types::ADMIRING_ITEM.id()));
+        store.set(types::SECONDARY_JOB_SITE, Vec::new());
+        check(&store, "emptied");
+        store.erase(types::BREEZE_LEAVING_WATER.id());
+        check(&store, "erased");
+        store.load_packed(&packed);
+        check(&store, "loaded");
+        assert!(store.has_value(types::ADMIRING_ITEM.id()));
+        store.set(types::ADMIRING_ITEM, true);
+        check(&store, "made permanent");
+        store.clear_all();
+        check(&store, "cleared");
     }
 
     #[test]

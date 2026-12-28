@@ -293,6 +293,7 @@ async fn stepping_requires_a_shrieker_block_entity() -> Result<(), Box<dyn std::
         state: f.world.get_block_state(&f.pos),
         position: &f.pos,
         entity: f.player.as_ref(),
+        ignored: &std::cell::Cell::new(false),
     });
     assert!(
         !f.shrieking(),
@@ -505,6 +506,7 @@ async fn player_owned_items_trigger_shrieker_but_uncontrolled_passengers_do_not(
         state: f.world.get_block_state(&f.pos),
         position: &f.pos,
         entity: &item,
+        ignored: &std::cell::Cell::new(false),
     });
     assert!(
         f.shrieking(),
@@ -531,6 +533,7 @@ async fn player_owned_items_trigger_shrieker_but_uncontrolled_passengers_do_not(
         state: f.world.get_block_state(&f.pos),
         position: &f.pos,
         entity: &entity,
+        ignored: &std::cell::Cell::new(false),
     });
     assert!(
         !f.shrieking(),

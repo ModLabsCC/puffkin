@@ -527,9 +527,32 @@ impl EntityIndex {
     }
 
     pub fn query(&self, list: &EntityList, area: &BoundingBox) -> Vec<Arc<dyn EntityBase>> {
+        self.query_slots(list, area, |_, _| true)
+    }
+
+    /// Like [`Self::query`], without the entity with this `id` and its parts.
+    pub fn query_others(
+        &self,
+        list: &EntityList,
+        area: &BoundingBox,
+        id: i32,
+    ) -> Vec<Arc<dyn EntityBase>> {
+        self.query_slots(list, area, |index, slot| index.ids[slot] != id)
+    }
+
+    fn query_slots(
+        &self,
+        list: &EntityList,
+        area: &BoundingBox,
+        matches: impl Fn(&Index, usize) -> bool,
+    ) -> Vec<Arc<dyn EntityBase>> {
         self.with_index(list, |index| {
-            let mut entities = index.intersecting(area, |_| true);
-            let parts = index.parts.iter().filter_map(|(_, part)| part.upgrade());
+            let mut entities = index.intersecting(area, |slot| matches(index, slot));
+            let parts = index
+                .parts
+                .iter()
+                .filter(|(owner, _)| matches(index, *owner))
+                .filter_map(|(_, part)| part.upgrade());
             entities.extend(
                 parts.filter(|part| part.get_entity().bounding_box.load().intersects(area)),
             );
@@ -771,6 +794,7 @@ impl EntityIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity::mob::{Mob, MobEntity};
     use crate::entity::{Entity, interaction::InteractionEntity};
     use crate::test_support::world;
     use puffkin_data::entity::EntityType;
@@ -782,6 +806,51 @@ mod tests {
             .iter()
             .map(|entity| entity.get_entity().entity_id)
             .collect()
+    }
+
+    struct MobWithPart(MobEntity, Arc<InteractionEntity>);
+
+    impl Mob for MobWithPart {
+        fn get_mob_entity(&self) -> &MobEntity {
+            &self.0
+        }
+
+        fn collect_sub_entities(&self, parts: &mut Vec<Weak<dyn EntityBase>>) {
+            parts.push(Arc::downgrade(&self.1) as Weak<dyn EntityBase>);
+        }
+    }
+
+    #[tokio::test]
+    async fn others_do_not_include_the_parts_of_the_entity()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let world = world(&folder);
+        let entity =
+            |entity_type| Entity::new(world.clone(), Vector3::new(0.0, 64.0, 0.0), entity_type);
+        let part = InteractionEntity::new(entity(&EntityType::INTERACTION));
+        let owner = Arc::new(MobWithPart(
+            MobEntity::new(entity(&EntityType::COW)),
+            part.clone(),
+        ));
+        let other = InteractionEntity::new(entity(&EntityType::INTERACTION));
+        world
+            .entities
+            .store(Arc::new(vec![owner.clone(), other.clone()]));
+        let [owner, part, other] = [
+            owner.get_entity().entity_id,
+            part.entity.entity_id,
+            other.entity.entity_id,
+        ];
+        let area = BoundingBox::new(Vector3::new(-1.0, 63.0, -1.0), Vector3::new(1.0, 66.0, 1.0));
+        let others = |id| {
+            let found = world.entity_index.query_others(&world.entities, &area, id);
+            let ids = found.iter().map(|entity| entity.get_entity().entity_id);
+            ids.collect::<Vec<_>>()
+        };
+        assert_eq!(others(owner), [other]);
+        assert_eq!(others(other), [owner, part]);
+        world.level.shutdown().await;
+        Ok(())
     }
 
     #[tokio::test]

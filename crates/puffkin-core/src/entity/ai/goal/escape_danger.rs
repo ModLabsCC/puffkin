@@ -4,7 +4,7 @@ use puffkin_util::math::position::BlockPos;
 use puffkin_util::math::vector3::Vector3;
 use std::sync::atomic::Ordering::Relaxed;
 
-use super::{Controls, Goal, GoalReach, IdleReach};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState};
 use crate::entity::ai::goal::try_find_water::TryFindWaterGoal;
 use crate::entity::ai::util::default_random_pos;
 use crate::entity::living::LivingEntity;
@@ -189,6 +189,13 @@ impl Goal for EscapeDangerGoal {
             },
             GoalReach::default(),
         ))
+    }
+
+    fn start_condition(&self) -> Option<MobState> {
+        Some(|mob| {
+            let living = &mob.get_mob_entity().living_entity;
+            living.get_last_damage_type().is_some()
+        })
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

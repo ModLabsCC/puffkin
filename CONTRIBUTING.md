@@ -60,6 +60,11 @@ Leave `tick_reach()` returning `None` if the goal's reach has not been audited. 
 
 Most goals of a mob are idle most of the time. If a goal reaches the same as long as it does not run, return that from `Goal::idle_reach()`, so that the scheduler has to work it out only once per mob. Use `IdleReach::unless()` if it reaches further in a certain state of the mob, like while it has a target. The goal is asked as usual then. When you change `tick_reach()`, check that `idle_reach()` still fits.
 
+Two more shortcuts keep the server from loading a goal or behavior that has nothing to do. Reading them from memory takes longer than running them:
+
+- `Goal::start_condition()` names a state of the mob without which `can_start()` returns `false`. Only return one if `can_start()` then does nothing else, not even draw a random number.
+- `BehaviorControl::entry_conditions()` lists the memories without which `try_start()` returns `false`. They are read once, when the behavior is added to the brain, and must not change afterwards.
+
 Return true from `Mob::has_audited_tick()` only after checking the species' own tick code against [`MobEntity::audited_reach`](crates/puffkin-core/src/entity/mob/mod.rs). That includes custom AI and Brain callbacks, movement, block reads and writes, spawns and remote interactions. Check it again when those behaviors change. Implementing `GoalReach` only covers the goal's contribution. `Mob::custom_ai_reach()` adds what a brain or other AI of the species can reach.
 
 `MobEntity::audited_reach` includes common movement and active-route information. If a new behavior can access state outside those bounds, extend the calculation before marking it audited. The conservative fallback also has finite margins. Effects outside them, such as long-range explosions, teleports or chained block updates, need explicit dependency or global reach handling. An effect that reaches too far to plan for, like calling zombie reinforcements, can run after all entities with `tick_graph::postpone()` if nothing else in the tick depends on it. Setting `changes_blocks` alone does not describe a distant write location.

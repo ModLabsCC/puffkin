@@ -12,6 +12,7 @@ pub fn pick_duration(tick: &BrainTick<'_>, min: i32, max: i32) -> i32 {
 }
 
 pub trait Behavior: Send + Sync {
+    /// They must stay the same.
     fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)];
 
     fn min_duration(&self) -> i32 {
@@ -86,6 +87,10 @@ impl<B: Behavior> BehaviorControl for Timed<B> {
 
     fn required_memories(&self) -> &[MemoryModuleId] {
         &self.required
+    }
+
+    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
+        self.inner.entry_conditions()
     }
 
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {

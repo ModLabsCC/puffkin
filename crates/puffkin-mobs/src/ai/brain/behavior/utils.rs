@@ -200,7 +200,7 @@ pub fn is_within_attack_range_with_margin(
 }
 
 #[must_use]
-pub fn is_breeding(brain: &BrainState) -> bool {
+pub const fn is_breeding(brain: &BrainState) -> bool {
     brain.has_memory_value(types::BREED_TARGET.id())
 }
 

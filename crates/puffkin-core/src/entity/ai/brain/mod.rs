@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use crate::entity::mob::Mob;
 use crate::world::World;
 
 use activity::{ActivityData, ActivitySet, activity_slot};
-use behavior::{ActivityBehaviors, Status};
+use behavior::{ActivityBehaviors, BehaviorEntry, Status};
 use memory::{
     MemoryModuleId, MemoryModuleType, MemoryStatus, MemoryStore, MemoryValue, PackedMemories,
 };
@@ -206,7 +205,8 @@ pub struct Brain {
     identity: Option<Arc<()>>,
     state: BrainState,
     sensors: Vec<SensorEntry>,
-    behaviors: BTreeMap<i32, Vec<ActivityBehaviors>>,
+    /// In the order in which they start.
+    behaviors: Vec<ActivityBehaviors>,
     next_callback: Option<(BrainCursor, Arc<()>)>,
 }
 
@@ -289,7 +289,7 @@ impl BrainState {
     }
 
     #[must_use]
-    pub fn check(&self, id: MemoryModuleId, status: MemoryStatus) -> bool {
+    pub const fn check(&self, id: MemoryModuleId, status: MemoryStatus) -> bool {
         self.memories.check(id, status)
     }
 
@@ -301,7 +301,7 @@ impl BrainState {
     }
 
     #[must_use]
-    pub fn has_memory_value(&self, id: MemoryModuleId) -> bool {
+    pub const fn has_memory_value(&self, id: MemoryModuleId) -> bool {
         self.memories.has_value(id)
     }
 
@@ -496,18 +496,30 @@ impl Brain {
             for id in behavior.required_memories() {
                 self.state.memories.register(*id);
             }
-            let activities = self.behaviors.entry(priority).or_default();
-            let group = activities
-                .iter()
-                .position(|group| group.activity == data.activity)
-                .unwrap_or_else(|| {
-                    activities.push(ActivityBehaviors {
-                        activity: data.activity,
-                        behaviors: Vec::new(),
-                    });
-                    activities.len() - 1
-                });
-            activities[group].behaviors.push(behavior);
+            let behavior = BehaviorEntry::new(behavior);
+            let is_running = behavior.status() == Status::Running;
+            let start = self
+                .behaviors
+                .partition_point(|group| group.priority < priority);
+            let end = self
+                .behaviors
+                .partition_point(|group| group.priority <= priority);
+            let known = self.behaviors[start..end]
+                .iter_mut()
+                .find(|group| group.activity == data.activity);
+            if let Some(group) = known {
+                group.behaviors.push(behavior);
+                group.may_be_running |= is_running;
+                continue;
+            }
+            let group = ActivityBehaviors {
+                priority,
+                activity: data.activity,
+                behaviors: vec![behavior],
+                may_be_running: is_running,
+            };
+            self.behaviors.insert(end, group);
+            let activities = &mut self.behaviors[start..=end];
             let count = activities.len();
             activities.sort_by_key(|group| activity_slot(group.activity, count));
         }
@@ -662,7 +674,7 @@ impl Brain {
         first: usize,
     ) -> Vec<BrainEffect> {
         let mut offset = 0;
-        for group in self.behaviors.values_mut().flatten() {
+        for group in &mut self.behaviors {
             let start = offset;
             offset += group.behaviors.len();
             if offset <= first || (first <= start && !self.state.is_active(group.activity)) {
@@ -670,7 +682,7 @@ impl Brain {
             }
             let skip = first.saturating_sub(start);
             for (index, behavior) in group.behaviors.iter_mut().enumerate().skip(skip) {
-                if behavior.status() != Status::Stopped {
+                if !behavior.may_start(self.state.memories.present()) {
                     continue;
                 }
                 behavior.try_start(&mut BrainTick {
@@ -679,6 +691,7 @@ impl Brain {
                     mob,
                     time,
                 });
+                group.may_be_running |= behavior.status() == Status::Running;
                 if !self.state.effects.is_empty() {
                     return self.take_effects_at(BrainCursor::Start(start + index + 1));
                 }
@@ -696,41 +709,49 @@ impl Brain {
         first: usize,
         stop: bool,
     ) -> Vec<BrainEffect> {
-        let behaviors = self
-            .behaviors
-            .values_mut()
-            .flatten()
-            .flat_map(|group| &mut group.behaviors);
-        for (index, behavior) in behaviors.enumerate().skip(first) {
-            if behavior.status() != Status::Running {
+        let mut offset = 0;
+        for group in &mut self.behaviors {
+            let start = offset;
+            offset += group.behaviors.len();
+            if offset <= first || !group.may_be_running {
                 continue;
             }
-            let mut tick = BrainTick {
-                state: &mut self.state,
-                world,
-                mob,
-                time,
-            };
-            if stop {
-                behavior.do_stop(&mut tick);
-            } else {
-                behavior.tick_or_stop(&mut tick);
-            }
-            if !self.state.effects.is_empty() {
-                let next = index + 1;
-                return self.take_effects_at(if stop {
-                    BrainCursor::Stop(next)
+            let skip = first.saturating_sub(start);
+            for (index, behavior) in group.behaviors.iter_mut().enumerate().skip(skip) {
+                if behavior.status() != Status::Running {
+                    continue;
+                }
+                let mut tick = BrainTick {
+                    state: &mut self.state,
+                    world,
+                    mob,
+                    time,
+                };
+                if stop {
+                    behavior.do_stop(&mut tick);
                 } else {
-                    BrainCursor::Tick(next)
-                });
+                    behavior.tick_or_stop(&mut tick);
+                }
+                if !self.state.effects.is_empty() {
+                    let next = start + index + 1;
+                    return self.take_effects_at(if stop {
+                        BrainCursor::Stop(next)
+                    } else {
+                        BrainCursor::Tick(next)
+                    });
+                }
+                Self::apply_pending_memory_clear(&mut self.state, mob);
             }
-            Self::apply_pending_memory_clear(&mut self.state, mob);
+            group.may_be_running = group
+                .behaviors
+                .iter()
+                .any(|behavior| behavior.status() == Status::Running);
         }
         Vec::new()
     }
 
     #[must_use]
-    pub fn is_brain_dead(&self) -> bool {
+    pub const fn is_brain_dead(&self) -> bool {
         self.state.memories.is_empty() && self.sensors.is_empty() && self.behaviors.is_empty()
     }
 
@@ -754,11 +775,10 @@ impl Brain {
                 .collect(),
             behaviors: self
                 .behaviors
-                .values()
-                .flatten()
+                .iter()
                 .flat_map(|group| &group.behaviors)
                 .filter(|behavior| behavior.status() == Status::Running)
-                .map(|behavior| behavior.debug_string())
+                .map(BehaviorEntry::debug_string)
                 .collect(),
             memories: self.state.memories.debug_lines(),
         }
@@ -829,7 +849,7 @@ impl BrainProvider {
                 ..BrainState::default()
             },
             sensors: Vec::new(),
-            behaviors: BTreeMap::new(),
+            behaviors: Vec::new(),
             next_callback: None,
         }
     }
@@ -901,10 +921,9 @@ mod tests {
     fn order(brain: &Brain) -> Vec<String> {
         brain
             .behaviors
-            .values()
-            .flatten()
+            .iter()
             .flat_map(|group| &group.behaviors)
-            .map(|behavior| behavior.debug_string())
+            .map(BehaviorEntry::debug_string)
             .collect()
     }
 

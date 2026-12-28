@@ -1352,6 +1352,7 @@ mod tests {
         CSetPlayerInventory, CSetSelectedSlot,
     };
     use puffkin_protocol::java::server::play::SlotActionType;
+    use puffkin_util::published_mutex::PublishedMutex;
 
     use crate::entity_equipment::EntityEquipment;
     use crate::screen_handler::InventoryPlayer;
@@ -1445,7 +1446,7 @@ mod tests {
 
     fn test_handler() -> (CraftingTableScreenHandler, Arc<PlayerInventory>, TestPlayer) {
         let player_inventory = Arc::new(PlayerInventory::new(
-            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(rustc_hash::FxHashMap::default()),
         ));
         let player = TestPlayer::new(player_inventory.clone());

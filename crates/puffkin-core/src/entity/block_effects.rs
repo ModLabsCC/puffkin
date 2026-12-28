@@ -109,9 +109,23 @@ pub struct InsideBlockEffects {
     after: [Vec<EntityEffect>; InsideBlockEffectType::APPLY_ORDER.len()],
     collected: Vec<CollectedEffect>,
     last_step: Option<i32>,
+    /// Whether the last block does nothing to entities inside it.
+    ignored: bool,
 }
 
 impl InsideBlockEffects {
+    /// The block does nothing to entities inside it.
+    pub const fn ignore(&mut self) {
+        self.ignored = true;
+    }
+
+    /// Runs the reaction of a block. Returns whether it has one.
+    pub(crate) fn collect(&mut self, react: impl FnOnce(&mut Self)) -> bool {
+        self.ignored = false;
+        react(self);
+        !self.ignored
+    }
+
     pub const fn apply(&mut self, effect: InsideBlockEffectType) {
         self.in_step[effect as usize] = true;
     }
@@ -185,6 +199,8 @@ struct InsideBlockWalk<'a> {
     box_at_origin: BoundingBox,
     visited: FxHashSet<BlockPos>,
     effects: InsideBlockEffects,
+    /// Whether a block or fluid had a reaction.
+    reacted: bool,
 }
 
 impl InsideBlockWalk<'_> {
@@ -241,7 +257,7 @@ impl InsideBlockWalk<'_> {
                 || box_at_target.intersects(&BoundingBox::from_block(&pos));
             self.effects.advance_step(step);
             if let Some(server) = &self.server {
-                registry.on_entity_collision(
+                self.reacted |= registry.on_entity_collision(
                     block,
                     self.world,
                     self.caller,
@@ -256,6 +272,7 @@ impl InsideBlockWalk<'_> {
                 .on_inside_block(block, state, &|| passes_through(&shape_in_world, from, to));
         }
         if inside_fluid {
+            self.reacted = true;
             self.effects.advance_step(step);
             if fluid.matches_type(&Fluid::WATER) {
                 self.entity.touched_water_while_moving.store(true, Relaxed);
@@ -330,8 +347,9 @@ impl Entity {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Applies the effects of every block the entity passed through this tick.
-    pub fn apply_effects_from_blocks(&self, caller: &dyn EntityBase) {
+    /// Applies the effects of every block the entity passed through this tick. Returns whether
+    /// one of them, or the block below, reacted.
+    pub fn apply_effects_from_blocks(&self, caller: &dyn EntityBase) -> bool {
         let position = self.pos.load();
         {
             let mut recorded = self.lock_movements();
@@ -346,14 +364,15 @@ impl Entity {
                 last.push(Movement::direct(from, position));
             }
         };
-        self.apply_effects_from_blocks_for_last_movements(caller);
+        self.apply_effects_from_blocks_for_last_movements(caller)
     }
 
     /// Applies the effects of the blocks from the last check again, for a resting entity.
-    pub fn apply_effects_from_blocks_for_last_movements(&self, caller: &dyn EntityBase) {
+    pub fn apply_effects_from_blocks_for_last_movements(&self, caller: &dyn EntityBase) -> bool {
         let movements = std::mem::take(&mut self.lock_movements().last);
-        self.apply_effects_of_blocks_along(caller, &movements, true);
+        let reacted = self.apply_effects_of_blocks_along(caller, &movements, true);
         self.lock_movements().last = movements;
+        reacted
     }
 
     /// Applies the effects of the blocks on a straight way.
@@ -376,24 +395,24 @@ impl Entity {
         caller: &dyn EntityBase,
         movements: &[Movement],
         accumulate_fall_distance: bool,
-    ) {
+    ) -> bool {
         if !caller.is_affected_by_blocks() {
-            return;
+            return true;
         }
         let world = self.world.load_full();
         let on_pos = self.get_on_pos_legacy();
         let (on_block, on_state) = world.get_block_and_state(&on_pos);
-        if self.on_ground.load(Relaxed) {
-            world
+        let mut reacted = self.on_ground.load(Relaxed)
+            && world
                 .block_registry
                 .on_entity_step(on_block, &world, caller, &on_pos, on_state);
-        }
 
         let was_on_fire = caller.is_on_fire();
         let was_freezing = self.get_frozen_ticks() > 0;
         let previous_fire_ticks = self.fire_ticks.load(Relaxed);
-        self.check_inside_blocks(caller, &world, movements)
-            .apply_to(caller);
+        let inside = self.check_inside_blocks(caller, &world, movements);
+        reacted |= inside.reacted;
+        inside.effects.apply_to(caller);
 
         if accumulate_fall_distance && !caller.is_client_authoritative() {
             let fallen = movements
@@ -417,15 +436,16 @@ impl Entity {
         if !is_on_fire && !ignited {
             self.fire_ticks.store(-caller.fire_immune_ticks(), Relaxed);
         }
+        reacted
     }
 
     /// Vanilla `Entity.checkInsideBlocks`.
-    fn check_inside_blocks(
-        &self,
-        caller: &dyn EntityBase,
-        world: &Arc<World>,
+    fn check_inside_blocks<'a>(
+        &'a self,
+        caller: &'a dyn EntityBase,
+        world: &'a Arc<World>,
         movements: &[Movement],
-    ) -> InsideBlockEffects {
+    ) -> InsideBlockWalk<'a> {
         let mut walk = InsideBlockWalk {
             entity: self,
             caller,
@@ -434,6 +454,7 @@ impl Entity {
             box_at_origin: self.bounding_box.load().shift(self.pos.load() * -1.0),
             visited: FxHashSet::default(),
             effects: InsideBlockEffects::default(),
+            reacted: false,
         };
         for movement in movements {
             let travel = movement.to - movement.from;
@@ -458,7 +479,7 @@ impl Entity {
                 walk.check(movement.to, movement.to, 1);
             }
         }
-        walk.effects
+        walk
     }
 
     /// Vanilla `updateFallDistanceAndCheckFallDamage`.

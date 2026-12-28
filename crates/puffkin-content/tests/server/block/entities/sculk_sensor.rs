@@ -707,6 +707,7 @@ async fn sculk_sensor_retains_direct_step_and_waits_for_neighbors()
         block,
         state: world.get_block_state(&pos),
         entity: player.as_ref(),
+        ignored: &std::cell::Cell::new(false),
     });
     let saved = world.get_block_entity_nbt(&pos).ok_or("missing sensor")?;
     let sensor = Arc::new(Sensor::<false>::from_nbt(&saved, pos));

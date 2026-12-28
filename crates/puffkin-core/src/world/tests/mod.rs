@@ -1721,3 +1721,34 @@ async fn block_entities_rest_outside_the_world_border() -> Result<(), Box<dyn st
     world.level.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn blocks_are_found_in_every_section_an_area_touches()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::world::BlockFlags;
+    use puffkin_data::Block;
+    use puffkin_world::chunk::ChunkData;
+
+    let folder = tempfile::tempdir()?;
+    let world = crate::test_support::world(&folder);
+    for (x, z) in [(-1, -1), (0, 0)] {
+        world
+            .level
+            .insert_loaded_chunk(Vector2::new(x, z), ChunkData::empty_sync(x, z));
+    }
+    // In the lowest section of its chunk.
+    let egg = BlockPos::new(-16, -64, -1);
+    let flags = BlockFlags::SKIP_BLOCK_ADDED_CALLBACK | BlockFlags::UPDATE_KNOWN_SHAPE;
+    world.set_block_state(&egg, Block::TURTLE_EGG.default_state.id, flags);
+    let finds = |min: (i32, i32, i32), max: (i32, i32, i32)| {
+        let [min, max] = [min, max].map(|(x, y, z)| BlockPos::new(x, y, z));
+        world.is_in_sections(&Block::TURTLE_EGG, min, max)
+    };
+    assert!(finds((-1, -49, -16), (20, 0, 20)));
+    assert!(finds((-16, -100, -1), (-16, -64, -1)));
+    assert!(!finds((-1, -48, -16), (20, 0, 20)), "the section above");
+    assert!(!finds((-1, -100, -16), (20, -65, 20)), "below the world");
+    assert!(!finds((0, -64, 0), (40, -49, 40)), "another chunk");
+    world.level.shutdown().await;
+    Ok(())
+}

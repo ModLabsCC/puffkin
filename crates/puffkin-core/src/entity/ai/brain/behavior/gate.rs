@@ -2,7 +2,7 @@ use puffkin_util::random::RandomSource;
 
 use super::shuffling_list::ShufflingList;
 use crate::entity::ai::brain::BrainTick;
-use crate::entity::ai::brain::behavior::{BehaviorControl, Status};
+use crate::entity::ai::brain::behavior::{BehaviorControl, BehaviorEntry, Status};
 use crate::entity::ai::brain::memory::{MemoryModuleId, MemoryStatus};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,7 +23,7 @@ pub struct GateBehavior {
     exit_erased_memories: Box<[MemoryModuleId]>,
     order_policy: OrderPolicy,
     running_policy: RunningPolicy,
-    behaviors: ShufflingList<Box<dyn BehaviorControl>>,
+    behaviors: ShufflingList<BehaviorEntry>,
     required: Box<[MemoryModuleId]>,
     status: Status,
 }
@@ -46,7 +46,7 @@ impl GateBehavior {
                     required.push(*id);
                 }
             }
-            behaviors.add(behavior, weight);
+            behaviors.add(BehaviorEntry::new(behavior), weight);
         }
         Self {
             name,
@@ -76,6 +76,10 @@ impl BehaviorControl for GateBehavior {
         &self.required
     }
 
+    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
+        &self.entry_condition
+    }
+
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {
         if !tick.state.check_all(&self.entry_condition) {
             return false;
@@ -83,7 +87,7 @@ impl BehaviorControl for GateBehavior {
         self.status = Status::Running;
         self.pick_order(|| tick.world.random.separate());
         for behavior in self.behaviors.iter_mut() {
-            if behavior.status() == Status::Stopped
+            if behavior.may_start(tick.state.memories.present())
                 && behavior.try_start(tick)
                 && self.running_policy == RunningPolicy::RunOne
             {
@@ -125,7 +129,7 @@ impl BehaviorControl for GateBehavior {
             .behaviors
             .iter()
             .filter(|behavior| behavior.status() == Status::Running)
-            .map(|behavior| behavior.debug_string())
+            .map(BehaviorEntry::debug_string)
             .collect();
         format!("{}: [{}]", self.name, running.join(", "))
     }
@@ -167,7 +171,7 @@ mod tests {
     fn names(gate: &GateBehavior) -> Vec<String> {
         gate.behaviors
             .iter()
-            .map(|behavior| behavior.debug_string())
+            .map(BehaviorEntry::debug_string)
             .collect()
     }
 

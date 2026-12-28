@@ -884,6 +884,10 @@ impl BehaviorControl for TransportItemsBetweenContainers {
         &REQUIRED_MEMORIES
     }
 
+    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
+        &ENTRY_CONDITIONS
+    }
+
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {
         if !tick.state.check_all(&ENTRY_CONDITIONS) || tick.mob.get_entity().is_leashed() {
             return false;

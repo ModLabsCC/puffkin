@@ -12,7 +12,7 @@ use crate::entity::passive::animal::Animal;
 use crate::entity::player::advancement::trigger::AdvancementTrigger;
 use crate::entity::{EntityBase, ai::pathfinder::NavigatorGoal, mob::Mob, r#type::from_type};
 
-use super::{Controls, Goal, GoalReach, IdleReach};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState};
 
 const PARTNER_RANGE: f64 = 8.0;
 
@@ -228,6 +228,10 @@ impl Goal for BreedGoal {
 
     fn idle_reach(&self) -> Option<IdleReach> {
         Some(IdleReach::unless(looks_for_partner, GoalReach::default()))
+    }
+
+    fn start_condition(&self) -> Option<MobState> {
+        Some(looks_for_partner)
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

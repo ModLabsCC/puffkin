@@ -507,7 +507,7 @@ mod tests {
             server::play::SlotActionType,
         },
     };
-    use std::sync::Mutex;
+    use puffkin_util::published_mutex::PublishedMutex;
 
     use crate::{entity_equipment::EntityEquipment, screen_handler::InventoryPlayer};
 
@@ -632,7 +632,7 @@ mod tests {
     fn inventories() -> (Arc<PlayerInventory>, Arc<SimpleInventory>) {
         (
             Arc::new(PlayerInventory::new(
-                Arc::new(Mutex::new(EntityEquipment::new())),
+                Arc::new(PublishedMutex::new(EntityEquipment::new())),
                 Arc::new(rustc_hash::FxHashMap::default()),
             )),
             Arc::new(SimpleInventory::new(3)),

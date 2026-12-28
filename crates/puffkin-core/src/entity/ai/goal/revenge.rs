@@ -1,6 +1,6 @@
 use std::sync::{Arc, Weak};
 
-use super::{Controls, Goal, GoalReach, IdleReach};
+use super::{Controls, Goal, GoalReach, IdleReach, MobState};
 use crate::entity::EntityBase;
 use crate::plugin::api::events::entity::entity_target::TargetReason;
 
@@ -144,6 +144,11 @@ impl RevengeGoal {
     }
 }
 
+fn remembers_attacker(mob: &dyn Mob) -> bool {
+    let living = &mob.get_mob_entity().living_entity;
+    living.get_last_hurt_by_mob().is_some()
+}
+
 impl Goal for RevengeGoal {
     fn tick_reach(&self, mob: &dyn Mob, _running: bool) -> Option<GoalReach> {
         let living = &mob.get_mob_entity().living_entity;
@@ -157,13 +162,11 @@ impl Goal for RevengeGoal {
     }
 
     fn idle_reach(&self) -> Option<IdleReach> {
-        Some(IdleReach::unless(
-            |mob| {
-                let living = &mob.get_mob_entity().living_entity;
-                living.get_last_hurt_by_mob().is_some()
-            },
-            self.calm_reach(),
-        ))
+        Some(IdleReach::unless(remembers_attacker, self.calm_reach()))
+    }
+
+    fn start_condition(&self) -> Option<MobState> {
+        Some(remembers_attacker)
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {

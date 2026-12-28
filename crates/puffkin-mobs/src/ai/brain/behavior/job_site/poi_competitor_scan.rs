@@ -113,18 +113,16 @@ fn erase_job_site(entity: &Arc<dyn EntityBase>, tick: &mut BrainTick<'_>) {
 }
 
 fn competes_for_same_jobsite(pos: GlobalPos, poi_type: PoiType, nearby: &VillagerEntity) -> bool {
-    let job_site = nearby
-        .mob_entity
-        .with_brain(nearby, |brain| brain.get(types::JOB_SITE).copied());
-    let Some(job_site) = job_site else {
-        return false;
-    };
     let profession = nearby
         .villager_data
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .profession_enum();
-    job_site == pos && has_matching_profession(poi_type, profession)
+    // Most neighbours have another profession, so this comes before looking into their brains.
+    has_matching_profession(poi_type, profession)
+        && nearby
+            .mob_entity
+            .with_brain(nearby, |brain| brain.is_value(types::JOB_SITE, &pos))
 }
 
 fn has_matching_profession(poi_type: PoiType, profession: VillagerProfession) -> bool {

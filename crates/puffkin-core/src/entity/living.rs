@@ -17,18 +17,21 @@ use puffkin_util::Difficulty;
 use puffkin_util::GameMode;
 use puffkin_util::Hand;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::published_mutex::{Publish, PublishedMutex};
 use puffkin_util::wide_cell::WideCell;
 use rustc_hash::FxHashMap;
+use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::atomic::{
-    AtomicBool, AtomicI32, AtomicU8,
+    AtomicBool, AtomicI32, AtomicU8, AtomicU64,
     Ordering::{Relaxed, SeqCst},
 };
 use tracing::warn;
 use uuid::Uuid;
 
 use super::experience_orb::ExperienceOrbEntity;
+use super::resting::RestingPlace;
 use super::{Entity, EntityBase, GearDamage, NBTStorageInit};
 use crate::entity::NBTStorage;
 use crate::entity::attributes::Modifier;
@@ -109,6 +112,42 @@ pub type ActiveLocationEffects = FxHashMap<
     &'static puffkin_data::Enchantment,
 >;
 
+#[derive(Default)]
+pub struct ActiveEffects(FxHashMap<&'static StatusEffect, Effect>);
+
+impl Deref for ActiveEffects {
+    type Target = FxHashMap<&'static StatusEffect, Effect>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for ActiveEffects {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl Publish for ActiveEffects {
+    /// A bit per [`StatusEffect::id`]. Every tick asks for several effects that hardly anybody has.
+    type Published = AtomicU64;
+
+    fn publish(&self, published: &AtomicU64) {
+        let effects = self
+            .keys()
+            .fold(0, |bits, effect| bits | effect_bit(effect));
+        published.store(effects, Ordering::Release);
+    }
+}
+
+/// World age of a hit that no longer counts.
+const FORGOTTEN: i64 = i64::MIN;
+
+const fn effect_bit(effect: &StatusEffect) -> u64 {
+    1 << effect.id
+}
+
 /// Represents a living entity within the game world.
 ///
 /// This struct encapsulates the core properties and behaviors of living entities, including players, mobs, and other creatures.
@@ -137,7 +176,7 @@ pub struct LivingEntity {
     pub death_time: AtomicU8,
     /// Indicates whether the entity is dead. (`on_death_with_sound` called)
     pub dead: AtomicBool,
-    pub active_effects: std::sync::Mutex<FxHashMap<&'static StatusEffect, Effect>>,
+    pub active_effects: PublishedMutex<ActiveEffects>,
     // Only effects observed during Bedrock pairing need an identity. Lock after active_effects.
     pairing_effects: std::sync::Mutex<FxHashMap<u8, Arc<()>>>,
     pub active_location_effects: std::sync::Mutex<ActiveLocationEffects>,
@@ -146,9 +185,10 @@ pub struct LivingEntity {
     pending_location_refresh: std::sync::Mutex<Vec<EquipmentSlot>>,
     /// Effects queued behind the active one of the same type, nearest first. Lock after `active_effects`.
     pub hidden_effects: std::sync::Mutex<FxHashMap<&'static StatusEffect, Vec<Effect>>>,
-    pub entity_equipment: Arc<std::sync::Mutex<EntityEquipment>>,
+    pub entity_equipment: Arc<PublishedMutex<EntityEquipment>>,
     pub equipment_drop_chances: Arc<std::sync::Mutex<FxHashMap<EquipmentSlot, f32>>>,
     pub movement_input: WideCell<Vector3<f64>>,
+    pub(super) resting_place: WideCell<RestingPlace>,
     speed: AtomicCell<f32>,
     pub equipment_slots: Arc<FxHashMap<usize, EquipmentSlot>>,
 
@@ -572,14 +612,14 @@ impl LivingEntity {
             active_hand: std::sync::Mutex::new(None),
             recent_kinetic_enemies: std::sync::Mutex::new(FxHashMap::default()),
             livings_flags: AtomicU8::new(0),
-            active_effects: std::sync::Mutex::new(FxHashMap::default()),
+            active_effects: PublishedMutex::new(ActiveEffects::default()),
             pairing_effects: std::sync::Mutex::default(),
             active_location_effects: std::sync::Mutex::new(FxHashMap::default()),
             reported_equipment: std::sync::Mutex::new(FxHashMap::default()),
             refreshing_location_effects: AtomicBool::new(false),
             pending_location_refresh: std::sync::Mutex::default(),
             hidden_effects: std::sync::Mutex::new(FxHashMap::default()),
-            entity_equipment: Arc::new(std::sync::Mutex::new(EntityEquipment::new())),
+            entity_equipment: Arc::new(PublishedMutex::new(EntityEquipment::new())),
             equipment_drop_chances: Arc::new(std::sync::Mutex::new(FxHashMap::default())),
             equipment_slots: Arc::new(build_equipment_slots()),
             jumping: AtomicBool::new(false),
@@ -591,7 +631,7 @@ impl LivingEntity {
             last_hurt_by_mob_timestamp: AtomicI32::new(0),
             last_damage_type: std::sync::Mutex::new(None),
             last_damage_attacker: AtomicI32::new(0),
-            last_damage_stamp: std::sync::atomic::AtomicI64::new(0),
+            last_damage_stamp: std::sync::atomic::AtomicI64::new(FORGOTTEN),
             last_attacking_id: AtomicI32::new(0),
             last_attack_time: AtomicI32::new(0),
             combat_tracker: std::sync::Mutex::new(CombatTracker::new()),
@@ -599,6 +639,7 @@ impl LivingEntity {
             last_hurt_by_player_memory_time: AtomicI32::new(0),
             no_action_time: AtomicI32::new(0),
             movement_input: WideCell::new(Vector3::default()),
+            resting_place: WideCell::new(RestingPlace::NOWHERE),
             speed: AtomicCell::new(0.0),
             water_movement_speed_multiplier,
             last_block_pos: WideCell::new(None),
@@ -2205,13 +2246,17 @@ impl LivingEntity {
     }
 
     pub fn has_effect(&self, effect: &'static StatusEffect) -> bool {
-        self.active_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains_key(&effect)
+        self.active_effects.published().load(Ordering::Acquire) & effect_bit(effect) != 0
+    }
+
+    pub(crate) fn has_effects(&self) -> bool {
+        self.active_effects.published().load(Ordering::Acquire) != 0
     }
 
     pub fn get_effect(&self, effect: &'static StatusEffect) -> Option<Effect> {
+        if !self.has_effect(effect) {
+            return None;
+        }
         self.active_effects
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -2388,12 +2433,13 @@ impl LivingEntity {
                 sync_hit_player_velocity(caller, Vector3::default());
             }
             self.entity.velocity.store(Vector3::default());
-        } else if effective_ai && !caller.get_mob().is_some_and(|mob| mob.travel(caller)) {
-            // A mob with its own travel, e.g. the allay, replaces the default one
-            self.travel(caller);
         }
-
-        self.entity.apply_effects_from_blocks(caller);
+        // A mob with its own travel, e.g. the allay, replaces the default one
+        if effective_ai && !caller.get_mob().is_some_and(|mob| mob.travel(caller)) {
+            self.travel_unless_resting(caller);
+        } else {
+            self.entity.apply_effects_from_blocks(caller);
+        }
 
         self.push_entities(caller);
 
@@ -2419,14 +2465,10 @@ impl LivingEntity {
         let mut own_team: Option<Option<crate::world::scoreboard::Team>> = None;
 
         let pushable: Vec<Arc<dyn EntityBase>> = world
-            .get_all_at_box(&entity_bb)
+            .get_others_at_box(&self.entity, &entity_bb)
             .into_iter()
             .filter(|entity| {
-                let entity_ref = entity.get_entity();
-                if entity_ref.entity_id == self.entity.entity_id
-                    || entity.is_spectator()
-                    || !entity.is_pushable()
-                {
+                if entity.is_spectator() || !entity.is_pushable() {
                     return false;
                 }
                 let own = own_team.get_or_insert_with(|| dyn_self.get_team());
@@ -2562,6 +2604,13 @@ impl LivingEntity {
         ))
     }
 
+    /// The part of its vertical speed that the entity keeps in the air.
+    pub(super) fn vertical_air_drag(&self, caller: &dyn EntityBase) -> f64 {
+        caller
+            .get_y_velocity_drag()
+            .unwrap_or_else(|| self.get_air_drag(caller))
+    }
+
     /// `getFrictionInfluencedSpeed`.
     #[must_use]
     pub fn friction_influenced_speed(speed: f32, block_friction: f32) -> f32 {
@@ -2650,13 +2699,7 @@ impl LivingEntity {
         if !self.discard_friction.load(Relaxed) {
             velo.x *= friction;
             velo.z *= friction;
-            velo.y *= caller.get_y_velocity_drag().unwrap_or_else(|| {
-                f64::from(if caller.is_flutterer() {
-                    air_drag
-                } else {
-                    Self::compute_modified_friction(0.98, air_drag_modifier)
-                })
-            });
+            velo.y *= self.vertical_air_drag(caller);
         }
 
         self.entity.velocity.store(velo);
@@ -3645,6 +3688,9 @@ impl LivingEntity {
     }
 
     fn tick_effects(&self) {
+        if !self.has_effects() {
+            return;
+        }
         let effect_types: Vec<&'static StatusEffect> = {
             let Ok(effects) = self.active_effects.try_lock() else {
                 return;
@@ -4216,14 +4262,17 @@ impl LivingEntity {
     /// entity (0 when none), forgotten after 40 ticks.
     pub fn get_last_damage_source(&self) -> Option<(DamageType, i32)> {
         let stamp = self.last_damage_stamp.load(Ordering::Relaxed);
-        let mut last = self
-            .last_damage_type
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if self.entity.world.load().get_world_age() - stamp > 40 {
-            *last = None;
+        if stamp == FORGOTTEN {
+            return None;
         }
-        last.map(|damage_type| (damage_type, self.last_damage_attacker.load(Relaxed)))
+        if self.entity.world.load().get_world_age() - stamp > 40 {
+            self.last_damage_stamp.store(FORGOTTEN, Relaxed);
+            return None;
+        }
+        self.last_damage_type
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .map(|damage_type| (damage_type, self.last_damage_attacker.load(Relaxed)))
     }
 
     #[must_use]
@@ -5279,6 +5328,7 @@ impl EntityBase for LivingEntity {
         // Vanilla `LivingEntity.isInWall`: sleeping entities are never in a wall.
         if self.is_alive()
             && self.entity.pose.load() != EntityPose::Sleeping
+            && !self.stayed_in_resting_place()
             && self.entity.is_in_wall()
         {
             caller.damage(caller, 1.0, DamageType::IN_WALL);

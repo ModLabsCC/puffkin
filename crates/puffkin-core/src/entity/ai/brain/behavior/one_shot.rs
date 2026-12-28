@@ -60,6 +60,10 @@ impl BehaviorControl for OneShot {
         &self.required
     }
 
+    fn entry_conditions(&self) -> &[(MemoryModuleId, MemoryStatus)] {
+        &self.conditions
+    }
+
     fn try_start(&mut self, tick: &mut BrainTick<'_>) -> bool {
         if !self.fire(tick) {
             return false;
