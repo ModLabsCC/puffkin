@@ -758,11 +758,11 @@ impl HostWorldgenChunkBuffer {
         };
 
         let mut placed = 0u32;
-        for block in &template.blocks {
+        for block in template.blocks() {
             let Some((rel_x, target_y, rel_z)) = offset(block.pos) else {
                 continue;
             };
-            let Some(palette) = template.palette.get(block.state as usize) else {
+            let Some(palette) = template.palette().get(block.state as usize) else {
                 continue;
             };
             if palette.name == "minecraft:structure_void" {
@@ -779,7 +779,7 @@ impl HostWorldgenChunkBuffer {
                 let world_z = start_z + rel_z;
                 snapshot.set_block_state(proto, world_x, target_y, world_z, block_state);
                 if let Some(be_nbt) = &block.nbt {
-                    let mut nbt = be_nbt.clone();
+                    let mut nbt = NbtCompound::clone(be_nbt);
                     nbt.put_int("x", world_x);
                     nbt.put_int("y", target_y);
                     nbt.put_int("z", world_z);
@@ -1507,7 +1507,7 @@ fn add_host_functions(linker: &mut Linker<WorkerState>) -> wasmtime::Result<()> 
             if let Ok(template) = &template {
                 charge(
                     &mut caller,
-                    template.blocks.len() + template.entity_info_list.len(),
+                    template.block_count() + template.entity_info_list.len(),
                 )?;
             }
             let (mem, buf) = memory_and_chunk(&mut caller)?;
