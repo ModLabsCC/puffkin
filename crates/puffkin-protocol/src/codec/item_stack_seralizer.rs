@@ -225,19 +225,7 @@ fn decode_item_name(component_data: &[u8]) -> Result<Box<dyn DataComponentImpl>,
     let mut nbt_reader = puffkin_nbt::deserializer::NbtReadHelperJava::new(&mut cursor);
     let tag = NbtTag::deserialize(&mut nbt_reader)
         .map_err(|err| ReadingError::Message(format!("Failed to decode ItemName NBT: {err}")))?;
-    let name = match tag {
-        NbtTag::String(name) => name.to_string(),
-        NbtTag::Compound(compound) => compound
-            .get_string("translate")
-            .or_else(|| compound.get_string("text"))
-            .unwrap_or_default()
-            .to_owned(),
-        _ => String::new(),
-    };
-    Ok(ItemNameImpl {
-        name: Cow::Owned(name),
-    }
-    .to_dyn())
+    Ok(ItemNameImpl::Text(TextComponent::from_nbt(&tag)).to_dyn())
 }
 
 fn decode_custom_data(component_data: &[u8]) -> Result<Box<dyn DataComponentImpl>, ReadingError> {
@@ -906,6 +894,7 @@ mod tests {
     use puffkin_data::data_component_impl::{
         DamageImpl, ItemModelImpl, MaxDamageImpl, MaxStackSizeImpl, RepairCostImpl, UnbreakableImpl,
     };
+    use puffkin_util::text::color::NamedColor;
 
     /// The versions whose item stack encoding carries a component patch.
     const COMPONENT_VERSIONS: [JavaMinecraftVersion; 6] = [
@@ -1090,6 +1079,27 @@ mod tests {
             .is_err(),
             "component id {wire_id} must not decode as a template"
         );
+    }
+
+    #[test]
+    fn item_names_keep_their_style() {
+        let name = TextComponent::text("Ruby").color_named(NamedColor::Red);
+        let mut stack = ItemStack::new(1, &Item::EMERALD);
+        stack.set_data_component(ItemNameImpl::Text(name));
+        let serializer = ItemStackSerializer::from(stack.clone());
+
+        let mut written = Vec::new();
+        serializer.write(&mut written).unwrap();
+        let back = ItemStackSerializer::read(&mut written.as_slice()).unwrap();
+        assert!(back.0.are_equal(&stack));
+
+        let mut written = Vec::new();
+        serializer
+            .write_length_prefixed_with_version(&mut written, &JavaMinecraftVersion::V_26_4)
+            .unwrap();
+        let back =
+            ItemStackSerializer::read_length_prefixed_optional(&mut written.as_slice()).unwrap();
+        assert!(back.0.are_equal(&stack));
     }
 
     #[test]

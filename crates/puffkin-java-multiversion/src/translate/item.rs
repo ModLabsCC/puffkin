@@ -479,7 +479,9 @@ mod tests {
         assert_eq!(written(&stack, version), expected);
 
         // A name of its own comes first
-        stack.set_data_component(ItemNameImpl { name: "Axe".into() });
+        stack.set_data_component(ItemNameImpl::Text(puffkin_util::text::TextComponent::text(
+            "Axe",
+        )));
         let copper = b"Copper Axe";
         let out = written(&stack, version);
         assert!(!out.windows(copper.len()).any(|bytes| bytes == copper));

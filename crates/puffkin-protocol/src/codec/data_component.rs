@@ -417,30 +417,19 @@ impl DataComponentCodec<Self> for LoreImpl {
 
 impl DataComponentCodec<Self> for ItemNameImpl {
     fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
-        let mut name = puffkin_nbt::compound::NbtCompound::new();
-        name.put_string("translate", self.name.to_string());
-        let mut bytes = Vec::new();
-        NbtTag::Compound(name)
-            .serialize(&mut NbtWriteHelperJava::new(&mut bytes))
-            .map_err(|error| WritingError::Message(error.to_string()))?;
-        seq.write_slice(&bytes)
+        seq.write_slice(
+            &self
+                .text()
+                .encode_for_version(&puffkin_util::version::JavaMinecraftVersion::V_26_4),
+        )
     }
 
     fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
         let tag = seq.get_nbt_with_version(&puffkin_util::version::JavaMinecraftVersion::V_26_4)?;
-        let name = match tag {
-            Some(NbtTag::Compound(c)) => c
-                .get_string("translate")
-                .or_else(|| c.get_string("text"))
-                .unwrap_or("")
-                .to_string(),
-            Some(NbtTag::String(s)) => s.to_string(),
-            Some(t) => puffkin_util::text::TextComponent::from_nbt(&t).get_text(),
-            None => String::new(),
-        };
-        Ok(Self {
-            name: Cow::Owned(name),
-        })
+        Ok(Self::Text(tag.as_ref().map_or_else(
+            puffkin_util::text::TextComponent::empty,
+            puffkin_util::text::TextComponent::from_nbt,
+        )))
     }
 }
 

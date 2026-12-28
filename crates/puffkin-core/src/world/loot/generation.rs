@@ -797,18 +797,18 @@ impl Generator<'_, '_> {
                         };
                         use puffkin_util::text::TextComponent;
 
+                        let component = if is_translate {
+                            TextComponent::translate(name.into_owned(), [])
+                        } else {
+                            TextComponent::text(name.into_owned())
+                        };
                         if target_item_name {
                             set_patch_component(
                                 &mut stack.patch,
                                 DataComponent::ItemName,
-                                ItemNameImpl { name }.to_dyn(),
+                                ItemNameImpl::Text(component).to_dyn(),
                             );
                         } else {
-                            let component = if is_translate {
-                                TextComponent::translate(name.into_owned(), [])
-                            } else {
-                                TextComponent::text(name.into_owned())
-                            };
                             set_patch_component(
                                 &mut stack.patch,
                                 DataComponent::CustomName,

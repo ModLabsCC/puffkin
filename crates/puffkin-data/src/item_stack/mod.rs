@@ -3,8 +3,8 @@ use crate::data_component::DataComponent;
 use crate::data_component_impl::{
     self, BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
     DataComponentImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, IDSet,
-    InteractAnimationImpl, MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity,
-    RarityImpl, StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl,
+    InteractAnimationImpl, ItemNameImpl, MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl,
+    Rarity, RarityImpl, StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl,
     UseCooldownImpl, get, get_mut, read_data,
 };
 
@@ -709,6 +709,7 @@ impl ItemStack {
         self.get_custom_name()
             .cloned()
             .or_else(|| self.named_player_head())
+            .or_else(|| Some(self.get_data_component::<ItemNameImpl>()?.text()))
             .unwrap_or_else(|| self.item.translated_name())
     }
 
@@ -738,10 +739,11 @@ impl ItemStack {
         if let Some(name) = self.named_player_head() {
             return name.get_text();
         }
-        if let Some(item_name) =
-            self.get_data_component::<crate::data_component_impl::ItemNameImpl>()
-        {
-            return item_name.name.to_string();
+        if let Some(item_name) = self.get_data_component::<ItemNameImpl>() {
+            return match item_name {
+                ItemNameImpl::Key(key) => (*key).to_string(),
+                ItemNameImpl::Text(text) => text.clone().get_text(),
+            };
         }
         self.item.registry_key.to_string()
     }
@@ -1238,6 +1240,7 @@ mod tests {
     };
     use puffkin_nbt::Nbt;
     use puffkin_nbt::deserializer::NbtReadHelperJava;
+    use puffkin_util::text::{TextComponent, color::NamedColor};
     use std::io::Cursor;
 
     /// Helper: creates a fresh Iron Sword (max_damage 250, damage 0).
@@ -1571,28 +1574,21 @@ mod tests {
     }
 
     #[test]
-    fn translated_item_name_survives_item_stack_nbt_roundtrip() {
-        let mut stack = ItemStack::new(1, &Item::FILLED_MAP);
-        stack.patch.push((
-            DataComponent::ItemName,
-            Some(
-                ItemNameImpl {
-                    name: Cow::Borrowed("filled_map.mansion"),
-                }
-                .to_dyn(),
-            ),
-        ));
+    fn item_names_survive_item_stack_nbt_roundtrip() {
+        let red = TextComponent::text("Ruby").color_named(NamedColor::Red);
+        for name in [
+            ItemNameImpl::Key("filled_map.mansion"),
+            ItemNameImpl::Text(red),
+        ] {
+            let mut stack = ItemStack::new(1, &Item::FILLED_MAP);
+            stack.set_data_component(name.clone());
 
-        let compound = stack.to_nbt().expect("stack saves");
-        let decoded = ItemStack::read_item_stack(&compound).expect("stack should decode");
+            let compound = stack.to_nbt().expect("stack saves");
+            let decoded = ItemStack::read_item_stack(&compound).expect("stack should decode");
 
-        assert_eq!(
-            decoded
-                .get_data_component::<ItemNameImpl>()
-                .expect("item name should decode")
-                .name,
-            "filled_map.mansion"
-        );
+            assert_eq!(decoded.get_data_component(), Some(&name));
+            assert_eq!(decoded.translated_name(), name.text());
+        }
     }
 
     #[test]

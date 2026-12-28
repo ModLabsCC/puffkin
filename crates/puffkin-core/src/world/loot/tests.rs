@@ -708,12 +708,8 @@ fn loot_modifiers_apply_potion_damage_name_bottle_instrument_and_enchantments() 
 
     // 4: set_name (item_name)
     assert_eq!(
-        items[4]
-            .get_data_component::<ItemNameImpl>()
-            .unwrap()
-            .name
-            .as_ref(),
-        "filled_map.bamboo_camp_map"
+        items[4].get_data_component::<ItemNameImpl>().unwrap(),
+        &ItemNameImpl::Key("filled_map.bamboo_camp_map")
     );
 
     // 5: enchant_randomly converts BOOK -> ENCHANTED_BOOK with stored enchantment

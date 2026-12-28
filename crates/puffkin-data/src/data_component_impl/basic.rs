@@ -136,33 +136,38 @@ impl DataComponentImpl for CustomNameImpl {
     default_impl!(CustomName);
 }
 
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub struct ItemNameImpl {
-    pub name: Cow<'static, str>,
+#[derive(Clone, Debug)]
+pub enum ItemNameImpl {
+    /// The translation key of a vanilla item.
+    Key(&'static str),
+    Text(TextComponent),
 }
 impl ItemNameImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        let name = match data {
-            NbtTag::String(name) => name.to_string(),
-            NbtTag::Compound(component) => component
-                .get_string("translate")
-                .or_else(|| component.get_string("text"))?
-                .to_owned(),
-            _ => return None,
-        };
-        Some(Self {
-            name: Cow::Owned(name),
-        })
+        TextComponent::try_from_nbt(data).map(Self::Text)
+    }
+
+    #[must_use]
+    #[allow(deprecated, reason = "puffkin-data cannot depend on puffkin-macros")]
+    pub fn text(&self) -> TextComponent {
+        match self {
+            Self::Key(key) => TextComponent::translate(*key, []),
+            Self::Text(text) => text.clone(),
+        }
+    }
+}
+impl PartialEq for ItemNameImpl {
+    fn eq(&self, other: &Self) -> bool {
+        self.text() == other.text()
     }
 }
 impl DataComponentImpl for ItemNameImpl {
     fn write_data(&self) -> NbtTag {
-        let mut component = NbtCompound::new();
-        component.put_string("translate", self.name.to_string());
-        NbtTag::Compound(component)
+        self.text()
+            .to_nbt_tag_for_version(&puffkin_util::version::JavaMinecraftVersion::V_26_4)
     }
     fn get_hash(&self) -> i32 {
-        get_str_hash(&self.name) as i32
+        get_str_hash(&self.text().get_text()) as i32
     }
     default_impl!(ItemName);
 }
