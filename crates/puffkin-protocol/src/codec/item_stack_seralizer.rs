@@ -47,12 +47,14 @@ fn item_component_counts(stack: &ItemStack) -> Result<(VarInt, VarInt), WritingE
     Ok((VarInt(to_add), VarInt(to_remove)))
 }
 
-fn serialize_item_stack_with_id(
+fn serialize_item_stack(
     stack: &ItemStack,
-    item_id: u16,
     version: JavaMinecraftVersion,
     write: &mut impl NetworkWriteExt,
 ) -> Result<(), WritingError> {
+    let stack = stack.for_client();
+    let stack = stack.as_ref();
+    let item_id = stack.item.id;
     if version >= JavaMinecraftVersion::V_1_20_5 {
         if stack.is_empty() {
             write.put_var_int(&VarInt(0))
@@ -112,19 +114,20 @@ fn serialize_item_stack_with_id(
     }
 }
 
-fn serialize_length_prefixed_item_stack_with_id(
+fn serialize_length_prefixed_item_stack(
     stack: &ItemStack,
-    item_id: u16,
     version: JavaMinecraftVersion,
     write: &mut impl NetworkWriteExt,
 ) -> Result<(), WritingError> {
     if version >= JavaMinecraftVersion::V_1_20_5 {
+        let stack = stack.for_client();
+        let stack = stack.as_ref();
         if stack.is_empty() {
             write.put_var_int(&VarInt(0))
         } else {
             let (to_add, to_remove) = item_component_counts(stack)?;
             write.put_var_int(&VarInt::from(stack.item_count))?;
-            write.put_var_int(&VarInt::from(item_id))?;
+            write.put_var_int(&VarInt::from(stack.item.id))?;
             write.put_var_int(&to_add)?;
             write.put_var_int(&to_remove)?;
 
@@ -147,16 +150,15 @@ fn serialize_length_prefixed_item_stack_with_id(
             Ok(())
         }
     } else {
-        serialize_item_stack_with_id(stack, item_id, version, write)
+        serialize_item_stack(stack, version, write)
     }
 }
 
-fn serialize_item_cost_with_id(
+fn serialize_item_cost(
     stack: &ItemStack,
-    item_id: u16,
-    _version: JavaMinecraftVersion,
     write: &mut impl NetworkWriteExt,
 ) -> Result<(), WritingError> {
+    let stack = stack.for_client();
     let component_count = stack
         .patch
         .iter()
@@ -165,7 +167,7 @@ fn serialize_item_cost_with_id(
     let component_count = i32::try_from(component_count)
         .map_err(|_| WritingError::Message("Too many item cost components".into()))?;
 
-    write.put_var_int(&VarInt::from(item_id))?;
+    write.put_var_int(&VarInt::from(stack.item.id))?;
     write.put_var_int(&VarInt::from(stack.item_count))?;
     write.put_var_int(&VarInt(component_count))?;
     for (id, data) in &stack.patch {
@@ -568,7 +570,7 @@ impl ItemStackSerializer<'_> {
         write: &mut impl NetworkWriteExt,
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
-        serialize_item_stack_with_id(self.0.as_ref(), self.0.item.id, *version, write)
+        serialize_item_stack(self.0.as_ref(), *version, write)
     }
 
     pub fn write_length_prefixed_with_version(
@@ -576,20 +578,15 @@ impl ItemStackSerializer<'_> {
         write: &mut impl NetworkWriteExt,
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
-        serialize_length_prefixed_item_stack_with_id(
-            self.0.as_ref(),
-            self.0.item.id,
-            *version,
-            write,
-        )
+        serialize_length_prefixed_item_stack(self.0.as_ref(), *version, write)
     }
 
     pub fn write_item_cost_with_version(
         &self,
         write: &mut impl NetworkWriteExt,
-        version: &JavaMinecraftVersion,
+        _version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
-        serialize_item_cost_with_id(self.0.as_ref(), self.0.item.id, *version, write)
+        serialize_item_cost(self.0.as_ref(), write)
     }
 
     pub fn write_untrusted_with_version(
@@ -641,20 +638,21 @@ impl ItemStackSerializer<'_> {
                 "Can't write empty item stack template".into(),
             ));
         }
-        let (to_add, to_remove) = item_component_counts(self.0.as_ref())?;
-        write.put_var_int(&VarInt::from(self.0.item.id))?;
-        write.put_var_int(&VarInt::from(self.0.item_count))?;
+        let stack = self.0.for_client();
+        let (to_add, to_remove) = item_component_counts(stack.as_ref())?;
+        write.put_var_int(&VarInt::from(stack.item.id))?;
+        write.put_var_int(&VarInt::from(stack.item_count))?;
         write.put_var_int(&to_add)?;
         write.put_var_int(&to_remove)?;
 
-        for (id, data) in &self.0.patch {
+        for (id, data) in &stack.patch {
             if let Some(data) = data {
                 write.put_var_int(&VarInt(i32::from(id.to_id())))?;
                 serialize(*id, data.as_ref(), write)?;
             }
         }
 
-        for (id, data) in &self.0.patch {
+        for (id, data) in &stack.patch {
             if data.is_none() {
                 write.put_var_int(&VarInt(i32::from(id.to_id())))?;
             }
@@ -794,6 +792,7 @@ impl OptionalItemStackHash {
     #[must_use]
     pub fn hash_equals(&self, other: &ItemStack) -> bool {
         if let Some(hash) = &self.0 {
+            let other = other.for_client();
             if hash.item_id != other.item.id.into() || hash.count != other.item_count.into() {
                 return false;
             }
@@ -891,8 +890,10 @@ impl From<Option<ItemStack>> for ItemStackOptionalTemplateSerializer<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use puffkin_data::custom_item;
     use puffkin_data::data_component_impl::{
-        DamageImpl, ItemModelImpl, MaxDamageImpl, MaxStackSizeImpl, RepairCostImpl, UnbreakableImpl,
+        BundleContentsImpl, DamageImpl, ItemModelImpl, MaxDamageImpl, MaxStackSizeImpl,
+        RepairCostImpl, UnbreakableImpl,
     };
     use puffkin_util::text::color::NamedColor;
 
@@ -1100,6 +1101,61 @@ mod tests {
         let back =
             ItemStackSerializer::read_length_prefixed_optional(&mut written.as_slice()).unwrap();
         assert!(back.0.are_equal(&stack));
+    }
+
+    /// A bundle with a custom item in it, which is a custom item too.
+    #[test]
+    fn clients_get_the_vanilla_items_behind_custom_ones() {
+        let gem = custom_item::add("protocol:gem", &Item::EMERALD, Vec::new()).unwrap();
+        let bag = custom_item::add("protocol:bag", &Item::BUNDLE, Vec::new()).unwrap();
+        let mut stack = ItemStack::new(1, bag);
+        stack.set_data_component(BundleContentsImpl::new(vec![ItemStack::new(5, gem)]));
+        let serializer = ItemStackSerializer::from(stack.clone());
+        let read_back = |shown: ItemStackSerializer<'static>| {
+            let shown = shown.to_stack();
+            assert_eq!(shown.item, &Item::BUNDLE);
+            let inside = shown.get_data_component::<BundleContentsImpl>().unwrap();
+            assert_eq!(inside.items[0].item, &Item::EMERALD);
+            assert!(shown.from_client().are_equal(&stack));
+        };
+
+        for version in COMPONENT_VERSIONS {
+            let mut written = Vec::new();
+            serializer
+                .write_with_version(&mut written, &version)
+                .unwrap();
+            read_back(ItemStackSerializer::read(&mut written.as_slice()).unwrap());
+
+            let mut written = Vec::new();
+            serializer
+                .write_length_prefixed_with_version(&mut written, &version)
+                .unwrap();
+            let read = ItemStackSerializer::read_length_prefixed_optional(&mut written.as_slice());
+            read_back(read.unwrap());
+
+            let mut written = Vec::new();
+            serializer.write_template0(&mut written, &version).unwrap();
+            let read = ItemStackSerializer::read_template0(&mut written.as_slice(), &version);
+            read_back(read.unwrap());
+        }
+
+        let mut cost = Vec::new();
+        ItemStackSerializer::from(ItemStack::new(5, gem))
+            .write_item_cost_with_version(&mut cost, &JavaMinecraftVersion::V_26_4)
+            .unwrap();
+        let item = cost.as_slice().get_var_int().unwrap();
+        assert_eq!(item, VarInt::from(Item::EMERALD.id));
+
+        let hash = OptionalItemStackHash(Some(ItemStackHash {
+            item_id: Item::EMERALD.id.into(),
+            count: VarInt(5),
+            components: ItemComponentHash {
+                added: vec![(VarInt::from(DataComponent::CustomData.to_id()), 0)],
+                removed: Vec::new(),
+            },
+        }));
+        assert!(hash.hash_equals(&ItemStack::new(5, gem)));
+        assert!(!hash.hash_equals(&ItemStack::new(5, &Item::EMERALD)));
     }
 
     #[test]

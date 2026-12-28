@@ -1,5 +1,7 @@
+use std::collections::BTreeSet;
 use std::sync::RwLock;
 
+use puffkin_data::item::Item;
 use puffkin_inventory::crafting::recipe_property_set::RecipePropertySet;
 use puffkin_inventory::crafting::recipe_provider::RecipeProvider;
 pub use puffkin_protocol::codec::recipe::DynamicRecipe;
@@ -88,6 +90,13 @@ impl RecipeProvider for RecipeManager {
 pub(crate) fn encode_update_recipes(
     dynamic_recipes: &[DynamicRecipe],
 ) -> Result<Vec<u8>, WritingError> {
-    let item_sets = RecipePropertySet::ALL.map(|set| (set.id(), set.items(dynamic_recipes)));
+    let item_sets = RecipePropertySet::ALL.map(|set| {
+        let known_to_clients: BTreeSet<u16> = set
+            .items(dynamic_recipes)
+            .into_iter()
+            .filter_map(|id| Some(Item::from_id(id)?.base().id))
+            .collect();
+        (set.id(), known_to_clients.into_iter().collect())
+    });
     CUpdateRecipes::encode(&item_sets, dynamic_recipes)
 }

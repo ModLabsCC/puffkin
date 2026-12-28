@@ -1426,6 +1426,7 @@ fn serialize_item_stack_template(
     stack: &puffkin_data::item_stack::ItemStack,
     seq: &mut impl NetworkWriteExt,
 ) -> Result<(), WritingError> {
+    let stack = stack.for_client();
     seq.write_var_int(&VarInt::from(stack.item.id))?;
     seq.write_var_int(&VarInt::from(stack.item_count))?;
 
