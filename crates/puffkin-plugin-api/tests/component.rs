@@ -181,6 +181,21 @@ fn component_declares_the_mixed_v0_2_world() {
     );
 }
 
+/// Only the bytes: the host's own tests cover how it finds and reads the section.
+#[test]
+fn component_carries_the_data_pack() {
+    let component = std::fs::read(fixture_path()).expect("failed to read the fixture");
+    let contains = |needle: &[u8]| {
+        component
+            .windows(needle.len())
+            .filter(|window| *window == needle)
+            .count()
+    };
+    assert_eq!(contains(b"puffkin:datapack"), 1);
+    // Once in the local header and once in the central directory of the ZIP
+    assert_eq!(contains(b"data/fixture/function/hello.mcfunction"), 2);
+}
+
 #[derive(Default)]
 struct State {
     ids: std::sync::Mutex<std::collections::BTreeMap<&'static str, u32>>,

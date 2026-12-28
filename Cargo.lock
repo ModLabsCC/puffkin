@@ -4018,6 +4018,7 @@ name = "puffkin-plugin-api"
 version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "postcard",
+ "puffkin-plugin-macros",
  "serde_json",
  "tokio",
  "tracing",
@@ -4032,6 +4033,16 @@ version = "0.3.0+26.4.1-26.70"
 dependencies = [
  "puffkin-native-wit",
  "wasmtime",
+]
+
+[[package]]
+name = "puffkin-plugin-macros"
+version = "0.3.0+26.4.1-26.70"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "zip",
 ]
 
 [[package]]

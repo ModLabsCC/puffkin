@@ -19,6 +19,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+pub use puffkin_plugin_macros::data_pack;
 pub use registry::LocalBoxFuture;
 
 pub mod block;
