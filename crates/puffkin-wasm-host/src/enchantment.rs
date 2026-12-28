@@ -7,7 +7,8 @@ use crate::puffkin::plugin::enchantments::{
 use crate::state::PluginHostState;
 use puffkin_core::server::enchantment::CustomEnchantmentEntry;
 use puffkin_data::enchantment::{AttributeModifierSlot, Enchantment};
-use puffkin_util::text::TextComponent;
+use puffkin_data::item::Item;
+use puffkin_data::loaded_tags::HolderSet;
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
 impl HostEnchantmentManager for PluginHostState {
@@ -59,29 +60,7 @@ impl HostEnchantmentManagerWithStore<PluginHostState> for HasSelf<PluginHostStat
             }));
         }
 
-        if let Some(vanilla) = find_vanilla_enchantment(&id) {
-            let description =
-                accessor.add_res(TextComponent::translate(vanilla.description, []))?;
-            return Ok(Some(WitCustomEnchantment {
-                id: vanilla.name.to_string(),
-                description,
-                max_level: vanilla.max_level.max(1) as u32,
-                anvil_cost: vanilla.anvil_cost,
-                supported_items: vanilla
-                    .supported_items
-                    .values()
-                    .get(0)
-                    .unwrap_or("")
-                    .to_string(),
-                weight: vanilla.weight.max(1) as u32,
-                slots: vanilla.slots.iter().map(to_wit_slot).collect(),
-                exclusive_set: vanilla.exclusive_set.map_or_else(Vec::new, |tag| {
-                    tag.values().iter().map(str::to_string).collect()
-                }),
-            }));
-        }
-
-        Ok(None)
+        describe(accessor, &id)
     }
 
     async fn has_enchantment(
@@ -93,7 +72,7 @@ impl HostEnchantmentManagerWithStore<PluginHostState> for HasSelf<PluginHostStat
         if server.enchantment_manager.has(&id).await {
             return Ok(true);
         }
-        Ok(find_vanilla_enchantment(&id).is_some())
+        Ok(Enchantment::from_name(&id).is_some())
     }
 
     async fn get_all_enchantment_ids(
@@ -102,19 +81,50 @@ impl HostEnchantmentManagerWithStore<PluginHostState> for HasSelf<PluginHostStat
     ) -> wasmtime::Result<Vec<String>> {
         let server = accessor.server()?;
         let mut ids = server.enchantment_manager.get_all_ids().await;
-        for enc in Enchantment::ALL {
-            ids.push(enc.name.to_string());
-        }
+        ids.extend(Enchantment::all().map(|enchantment| enchantment.name.to_owned()));
         Ok(ids)
     }
 }
 
-#[must_use]
-pub fn find_vanilla_enchantment(id: &str) -> Option<&'static Enchantment> {
-    Enchantment::from_name(id).or_else(|| {
-        id.strip_prefix("minecraft:")
-            .and_then(Enchantment::from_name)
-    })
+/// What plugins get to know about the enchantment `id`.
+pub(crate) fn describe(
+    accessor: &Accessor<PluginHostState, HasSelf<PluginHostState>>,
+    id: &str,
+) -> wasmtime::Result<Option<WitCustomEnchantment>> {
+    let Some(enchantment) = Enchantment::from_name(id) else {
+        return Ok(None);
+    };
+    let exclusive_set = enchantment.exclusive_set.map(Enchantment::members);
+    Ok(Some(WitCustomEnchantment {
+        id: enchantment.name.to_owned(),
+        description: accessor.add_res(enchantment.description.to_text())?,
+        max_level: enchantment.max_level.max(1) as u32,
+        anvil_cost: enchantment.anvil_cost,
+        supported_items: item_names(enchantment.supported_items),
+        weight: enchantment.weight.max(1) as u32,
+        slots: enchantment.slots.iter().map(to_wit_slot).collect(),
+        exclusive_set: exclusive_set
+            .iter()
+            .flatten()
+            .map(|other| other.name.to_owned())
+            .collect(),
+    }))
+}
+
+/// `#` and the name of a tag, or the names of the items separated by commas.
+fn item_names(items: HolderSet) -> String {
+    match items {
+        HolderSet::Tag(tag) => format!("#{}", tag.name()),
+        HolderSet::AddedTag(_, name) => format!("#{name}"),
+        HolderSet::Direct(ids) => {
+            let names: Vec<_> = ids
+                .iter()
+                .filter_map(|&id| Item::from_id(id))
+                .map(|item| format!("minecraft:{}", item.registry_key))
+                .collect();
+            names.join(",")
+        }
+    }
 }
 
 #[must_use]

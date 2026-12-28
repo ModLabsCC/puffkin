@@ -19,60 +19,6 @@ pub static ENCHANTMENT_REGISTRY: &Identifier = &Identifier::vanilla_static("ench
 pub static MOB_EFFECT_REGISTRY: &Identifier = &Identifier::vanilla_static("mob_effect");
 pub static DAMAGE_TYPE_REGISTRY: &Identifier = &Identifier::vanilla_static("damage_type");
 
-static DAMAGE_TYPES: [puffkin_data::damage::DamageType; 51] = [
-    puffkin_data::damage::DamageType::ARROW,
-    puffkin_data::damage::DamageType::BAD_RESPAWN_POINT,
-    puffkin_data::damage::DamageType::CACTUS,
-    puffkin_data::damage::DamageType::CAMPFIRE,
-    puffkin_data::damage::DamageType::CRAMMING,
-    puffkin_data::damage::DamageType::DRAGON_BREATH,
-    puffkin_data::damage::DamageType::DROWN,
-    puffkin_data::damage::DamageType::DRY_OUT,
-    puffkin_data::damage::DamageType::ENDER_PEARL,
-    puffkin_data::damage::DamageType::EXPLOSION,
-    puffkin_data::damage::DamageType::FALL,
-    puffkin_data::damage::DamageType::FALLING_ANVIL,
-    puffkin_data::damage::DamageType::FALLING_BLOCK,
-    puffkin_data::damage::DamageType::FALLING_STALACTITE,
-    puffkin_data::damage::DamageType::FIREBALL,
-    puffkin_data::damage::DamageType::FIREWORKS,
-    puffkin_data::damage::DamageType::FLY_INTO_WALL,
-    puffkin_data::damage::DamageType::FREEZE,
-    puffkin_data::damage::DamageType::GENERIC,
-    puffkin_data::damage::DamageType::GENERIC_KILL,
-    puffkin_data::damage::DamageType::HOT_FLOOR,
-    puffkin_data::damage::DamageType::IN_FIRE,
-    puffkin_data::damage::DamageType::IN_WALL,
-    puffkin_data::damage::DamageType::INDIRECT_MAGIC,
-    puffkin_data::damage::DamageType::LAVA,
-    puffkin_data::damage::DamageType::LIGHTNING_BOLT,
-    puffkin_data::damage::DamageType::MACE_SMASH,
-    puffkin_data::damage::DamageType::MAGIC,
-    puffkin_data::damage::DamageType::MOB_ATTACK,
-    puffkin_data::damage::DamageType::MOB_ATTACK_NO_AGGRO,
-    puffkin_data::damage::DamageType::MOB_PROJECTILE,
-    puffkin_data::damage::DamageType::ON_FIRE,
-    puffkin_data::damage::DamageType::OUT_OF_WORLD,
-    puffkin_data::damage::DamageType::OUTSIDE_BORDER,
-    puffkin_data::damage::DamageType::PLAYER_ATTACK,
-    puffkin_data::damage::DamageType::PLAYER_EXPLOSION,
-    puffkin_data::damage::DamageType::SONIC_BOOM,
-    puffkin_data::damage::DamageType::SPEAR,
-    puffkin_data::damage::DamageType::SPIT,
-    puffkin_data::damage::DamageType::STALAGMITE,
-    puffkin_data::damage::DamageType::STARVE,
-    puffkin_data::damage::DamageType::STING,
-    puffkin_data::damage::DamageType::SULFUR_CUBE_HOT,
-    puffkin_data::damage::DamageType::SWEET_BERRY_BUSH,
-    puffkin_data::damage::DamageType::THORNS,
-    puffkin_data::damage::DamageType::THROWN,
-    puffkin_data::damage::DamageType::TRIDENT,
-    puffkin_data::damage::DamageType::UNATTRIBUTED_FIREBALL,
-    puffkin_data::damage::DamageType::WIND_CHARGE,
-    puffkin_data::damage::DamageType::WITHER,
-    puffkin_data::damage::DamageType::WITHER_SKULL,
-];
-
 static ERROR_UNKNOWN_RESOURCE: CommandErrorType<2> = CommandErrorType::new(
     translation::java::ARGUMENT_RESOURCE_NOT_FOUND,
     translation::java::ARGUMENT_RESOURCE_NOT_FOUND,
@@ -95,8 +41,7 @@ pub static ENTITY_TYPE_ARGUMENT: ResourceArgument =
 
 pub static ENCHANTMENT_ARGUMENT: ResourceArgument =
     ResourceArgument(ENCHANTMENT_REGISTRY, &|id: Identifier| {
-        puffkin_data::Enchantment::from_name(id.path())
-            .or_else(|| puffkin_data::Enchantment::from_name(&id.to_string()))
+        puffkin_data::Enchantment::from_name(&id.to_string())
             .map(|value| value as &'static (dyn Any + Send + Sync))
     });
 
@@ -107,41 +52,10 @@ pub static MOB_EFFECT_ARGUMENT: ResourceArgument =
             .map(|value| value as &'static (dyn Any + Send + Sync))
     });
 
-pub type DynamicDamageTypeResolver =
-    Box<dyn Fn(&str) -> Option<&'static puffkin_data::damage::DamageType> + Send + Sync>;
-
-pub static DYNAMIC_DAMAGE_TYPE_RESOLVER: std::sync::RwLock<Option<DynamicDamageTypeResolver>> =
-    std::sync::RwLock::new(None);
-pub static DYNAMIC_DAMAGE_TYPE_NAMES: std::sync::RwLock<Vec<String>> =
-    std::sync::RwLock::new(Vec::new());
-
-pub fn register_dynamic_damage_types(resolver: DynamicDamageTypeResolver, names: Vec<String>) {
-    if let Ok(mut guard) = DYNAMIC_DAMAGE_TYPE_RESOLVER.write() {
-        *guard = Some(resolver);
-    }
-    if let Ok(mut guard) = DYNAMIC_DAMAGE_TYPE_NAMES.write() {
-        *guard = names;
-    }
-}
-
 pub static DAMAGE_TYPE_ARGUMENT: ResourceArgument =
     ResourceArgument(DAMAGE_TYPE_REGISTRY, &|id: Identifier| {
-        if let Ok(guard) = DYNAMIC_DAMAGE_TYPE_RESOLVER.read()
-            && let Some(resolver) = guard.as_ref()
-        {
-            let id_str = id.to_string();
-            let path_str = id.path();
-            if let Some(dt) = resolver(&id_str).or_else(|| resolver(path_str)) {
-                return Some(dt as &'static (dyn Any + Send + Sync));
-            }
-        }
-
-        let dt = puffkin_data::damage::DamageType::from_name(id.path())
-            .or_else(|| puffkin_data::damage::DamageType::from_name(&id.to_string()))?;
-        let idx = dt.id as usize;
-        DAMAGE_TYPES
-            .get(idx)
-            .map(|val| val as &'static (dyn Any + Send + Sync))
+        puffkin_data::damage_types::from_name(&id.to_string())
+            .map(|value| value as &'static (dyn Any + Send + Sync))
     });
 
 #[derive(Clone)]
@@ -178,9 +92,7 @@ impl<S: crate::source::CommandSource> ArgumentType<S> for ResourceArgument {
                 .filter_and_suggest_iter(entity_types)
                 .build()
         } else if self.0 == ENCHANTMENT_REGISTRY {
-            let enchantments = puffkin_data::Enchantment::ALL
-                .iter()
-                .map(|e| format!("minecraft:{}", e.name));
+            let enchantments = puffkin_data::Enchantment::all().map(|e| e.name.to_owned());
             suggestions_builder
                 .filter_and_suggest_iter(enchantments)
                 .build()
@@ -190,15 +102,8 @@ impl<S: crate::source::CommandSource> ArgumentType<S> for ResourceArgument {
                 .map(|e| e.minecraft_name.to_string());
             suggestions_builder.filter_and_suggest_iter(effects).build()
         } else if self.0 == DAMAGE_TYPE_REGISTRY {
-            let types = DAMAGE_TYPES
-                .iter()
-                .map(|dt| format!("minecraft:{}", dt.message_id));
-            let extra = DYNAMIC_DAMAGE_TYPE_NAMES
-                .read()
-                .map(|g| g.clone())
-                .unwrap_or_default();
             suggestions_builder
-                .filter_and_suggest_iter(types.chain(extra))
+                .filter_and_suggest_iter(puffkin_data::damage_types::names())
                 .build()
         } else {
             Suggestions::empty()

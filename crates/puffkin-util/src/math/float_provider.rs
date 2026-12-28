@@ -10,16 +10,16 @@ use serde::Deserialize;
 #[serde(tag = "type")]
 pub enum NormalFloatProvider {
     /// Always returns the same constant value.
-    #[serde(rename = "minecraft:constant")]
+    #[serde(rename = "minecraft:constant", alias = "constant")]
     Constant(ConstantFloatProvider),
     /// Returns uniformly distributed random values within a range [min, max).
-    #[serde(rename = "minecraft:uniform")]
+    #[serde(rename = "minecraft:uniform", alias = "uniform")]
     Uniform(UniformFloatProvider),
     /// Returns values from a normal (Gaussian) distribution, clamped to a specified range.
-    #[serde(rename = "minecraft:clamped_normal")]
+    #[serde(rename = "minecraft:clamped_normal", alias = "clamped_normal")]
     ClampedNormal(ClampedNormalFloatProvider),
     /// Returns values from a trapezoidal distribution (flat plateau with linear ramps).
-    #[serde(rename = "minecraft:trapezoid")]
+    #[serde(rename = "minecraft:trapezoid", alias = "trapezoid")]
     Trapezoid(TrapezoidFloatProvider),
 }
 

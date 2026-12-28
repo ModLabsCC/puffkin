@@ -3,7 +3,7 @@ pub mod parser;
 pub use serde_json::Value as LootPredicateValue;
 
 /// Conditions required for an entry or pool to be eligible for loot generation.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Default)]
 pub enum LootCondition {
     #[default]
     None,
@@ -278,6 +278,13 @@ pub enum DynamicLootCondition {
     Reference(String),
 }
 
+impl std::fmt::Debug for LootCondition {
+    /// A `LazyLock` only prints its value once something read it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        DynamicLootCondition::from(*self).fmt(f)
+    }
+}
+
 impl From<LootCondition> for DynamicLootCondition {
     fn from(condition: LootCondition) -> Self {
         match condition {
@@ -370,6 +377,113 @@ impl From<LootCondition> for DynamicLootCondition {
                 range: (**range).clone(),
             },
             LootCondition::Reference(name) => Self::Reference(name.to_string()),
+        }
+    }
+}
+
+impl DynamicLootCondition {
+    /// The same condition for the rest of the run, which costs its memory for good.
+    #[must_use]
+    pub fn leak(self) -> LootCondition {
+        fn json(value: serde_json::Value) -> &'static std::sync::LazyLock<serde_json::Value> {
+            Box::leak(Box::new(value.into()))
+        }
+        fn all(conditions: Vec<DynamicLootCondition>) -> &'static [LootCondition] {
+            let conditions: Vec<_> = conditions
+                .into_iter()
+                .map(DynamicLootCondition::leak)
+                .collect();
+            conditions.leak()
+        }
+
+        match self {
+            Self::None => LootCondition::None,
+            Self::Never => LootCondition::Never,
+            Self::SilkTouch => LootCondition::SilkTouch,
+            Self::NoSilkTouch => LootCondition::NoSilkTouch,
+            Self::Shears => LootCondition::Shears,
+            Self::SilkTouchOrShears => LootCondition::SilkTouchOrShears,
+            Self::NoSilkTouchOrShears => LootCondition::NoSilkTouchOrShears,
+            Self::SurvivesExplosion => LootCondition::SurvivesExplosion,
+            Self::KilledByPlayer => LootCondition::KilledByPlayer,
+            Self::RandomChance { chance } => LootCondition::RandomChance { chance },
+            Self::RandomChanceWithEnchantmentLevel {
+                base,
+                per_level_above_first,
+            } => LootCondition::RandomChanceWithEnchantmentLevel {
+                base,
+                per_level_above_first,
+            },
+            Self::RandomChanceWithEnchantedBonus {
+                enchantment,
+                unenchanted_chance,
+                enchanted_chance_base,
+                enchanted_chance_per_level_above_first,
+            } => LootCondition::RandomChanceWithEnchantedBonus {
+                enchantment: enchantment.leak(),
+                unenchanted_chance,
+                enchanted_chance_base,
+                enchanted_chance_per_level_above_first,
+            },
+            Self::RandomChanceWithLooting {
+                chance,
+                looting_multiplier,
+            } => LootCondition::RandomChanceWithLooting {
+                chance,
+                looting_multiplier,
+            },
+            Self::TableBonus {
+                enchantment,
+                chances,
+            } => LootCondition::TableBonus {
+                enchantment: enchantment.leak(),
+                chances: Box::leak(chances),
+            },
+            Self::AllOf(conditions) => LootCondition::AllOf(all(conditions)),
+            Self::AnyOf(conditions) => LootCondition::AnyOf(all(conditions)),
+            Self::Inverted(condition) => {
+                LootCondition::Inverted(Box::leak(Box::new(condition.leak())))
+            }
+            Self::EntityOnFire => LootCondition::EntityOnFire,
+            Self::DirectAttackerWeaponEnchantment(tag) => {
+                LootCondition::DirectAttackerWeaponEnchantment(tag.leak())
+            }
+            Self::EntityProperties { target, predicate } => LootCondition::EntityProperties {
+                target,
+                predicate: json(predicate),
+            },
+            Self::LocationCheck { offset, predicate } => LootCondition::LocationCheck {
+                offset,
+                predicate: json(predicate),
+            },
+            Self::MatchBlock(predicate) => LootCondition::MatchBlock(json(predicate)),
+            Self::MatchTool(predicate) => LootCondition::MatchTool(json(predicate)),
+            Self::WeatherCheck {
+                raining,
+                thundering,
+            } => LootCondition::WeatherCheck {
+                raining,
+                thundering,
+            },
+            Self::EnchantmentActiveCheck { active } => {
+                LootCondition::EnchantmentActiveCheck { active }
+            }
+            Self::DamageSourceTag { tag, expected } => LootCondition::DamageSourceTag {
+                tag: tag.leak(),
+                expected,
+            },
+            Self::DamageSourceProperties(predicate) => {
+                LootCondition::DamageSourceProperties(json(predicate))
+            }
+            Self::TimeCheck { value, period } => LootCondition::TimeCheck {
+                value: json(value),
+                period,
+            },
+            Self::ValueCheck { value, range } => LootCondition::ValueCheck {
+                value,
+                range: json(range),
+            },
+            Self::Reference(name) => LootCondition::Reference(name.leak()),
         }
     }
 }

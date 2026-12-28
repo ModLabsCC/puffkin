@@ -309,29 +309,36 @@ fn bedrock_item_nbt(stack: &ItemStack) -> Nbt {
     if let Some(custom_name) = stack.get_data_component::<CustomNameImpl>() {
         display.put_string("Name", legacy_text(&custom_name.name));
     }
-    if let Some(lore) = stack.get_data_component::<LoreImpl>()
-        && !lore.lines.is_empty()
-    {
-        let lines = lore
-            .lines
-            .iter()
-            .map(|line| NbtTag::String(legacy_text(line).into()));
-        display.put_list("Lore", lines.collect());
-    }
-    if !display.is_empty() {
-        root.put_compound("display", display);
-    }
-
     let enchantments = stack
         .get_data_component::<EnchantmentsImpl>()
         .map(|component| &component.enchantment);
     let stored_enchantments = stack
         .get_data_component::<StoredEnchantmentsImpl>()
         .map(|component| &component.enchantment);
-    let enchantments: Vec<_> = enchantments
+    let enchantments = enchantments
         .into_iter()
         .chain(stored_enchantments)
-        .flat_map(|enchantments| enchantments.iter())
+        .flat_map(|enchantments| enchantments.iter());
+
+    // Bedrock has no enchantments of data packs and plugins, so their names go above the lore.
+    let added = enchantments
+        .clone()
+        .filter(|(enchantment, _)| !enchantment.is_built_in())
+        .map(|(enchantment, level)| legacy_text(&enchantment.get_fullname(*level)));
+    let lore = stack.get_data_component::<LoreImpl>();
+    let lore = lore.iter().flat_map(|lore| &lore.lines).map(legacy_text);
+    let lines: Vec<_> = added
+        .chain(lore)
+        .map(|line| NbtTag::String(line.into()))
+        .collect();
+    if !lines.is_empty() {
+        display.put_list("Lore", lines);
+    }
+    if !display.is_empty() {
+        root.put_compound("display", display);
+    }
+
+    let enchantments: Vec<_> = enchantments
         .filter_map(|(enchantment, level)| {
             let mut entry = NbtCompound::new();
             entry.put_short("id", bedrock_enchantment_id(enchantment.name)?);

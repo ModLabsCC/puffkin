@@ -2,7 +2,7 @@
 use crate::attributes::Attributes;
 use crate::damage::DamageType;
 use crate::data_component_impl::Operation;
-use crate::enchantment::{EnchantmentEntityEffect, LevelBasedValue, ReplaceDiskPredicate};
+use crate::enchantment::{EffectBlockPredicate, EnchantmentEntityEffect, LevelBasedValue};
 use crate::sound::Sound;
 use crate::tag::Tag;
 use puffkin_util::loot_table::{LootCondition, LootEntityTarget, LootPredicateValue};
@@ -177,25 +177,33 @@ impl SulfurCubeArchetype {
             effect: EnchantmentEntityEffect::ReplaceDisk {
                 radius: LevelBasedValue::Constant(3f32),
                 height: LevelBasedValue::Constant(1f32),
-                offset_x: 0i32,
-                offset_y: -1i32,
-                offset_z: 0i32,
-                predicate: Some(ReplaceDiskPredicate::AllOf(&[
-                    ReplaceDiskPredicate::MatchingBlockTag {
-                        offset: puffkin_util::math::vector3::Vector3::new(0i32, 1i32, 0i32),
-                        tag: &crate::tag::Block::MINECRAFT_AIR,
-                    },
-                    ReplaceDiskPredicate::MatchingBlocks {
-                        offset: puffkin_util::math::vector3::Vector3::new(0i32, 0i32, 0i32),
-                        blocks: &["minecraft:water"],
-                    },
-                    ReplaceDiskPredicate::MatchingFluids {
-                        offset: puffkin_util::math::vector3::Vector3::new(0i32, 0i32, 0i32),
-                        fluids: &["minecraft:water"],
-                        source_only: true,
-                    },
-                    ReplaceDiskPredicate::Unobstructed,
-                ])),
+                offset: puffkin_util::math::vector3::Vector3::new(0i32, -1i32, 0i32),
+                predicate: Some(EffectBlockPredicate::AllOf {
+                    predicates: &[
+                        EffectBlockPredicate::MatchingBlockTag {
+                            offset: puffkin_util::math::vector3::Vector3::new(0i32, 1i32, 0i32),
+                            tag: crate::loaded_tags::HolderSet::Tag(
+                                &crate::tag::Block::MINECRAFT_AIR,
+                            ),
+                        },
+                        EffectBlockPredicate::MatchingBlocks {
+                            offset: puffkin_util::math::vector3::Vector3::new(0i32, 0i32, 0i32),
+                            blocks: crate::loaded_tags::HolderSet::Direct(&[
+                                crate::BlockId::WATER.as_u16()
+                            ]),
+                        },
+                        EffectBlockPredicate::MatchingFluids {
+                            offset: puffkin_util::math::vector3::Vector3::new(0i32, 0i32, 0i32),
+                            fluids: crate::loaded_tags::HolderSet::Direct(&[
+                                crate::fluid::Fluid::WATER.id,
+                            ]),
+                            source_only: true,
+                        },
+                        EffectBlockPredicate::Unobstructed {
+                            offset: puffkin_util::math::vector3::Vector3::new(0i32, 0i32, 0i32),
+                        },
+                    ],
+                }),
                 block_state: crate::Block::FROSTED_ICE.default_state,
                 trigger_game_event: Some(crate::game_event::GameEvent::BlockPlace),
             },

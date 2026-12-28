@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
+use puffkin_data::data_component_impl::IDSetContent;
 use puffkin_data::effect::StatusEffect;
 use puffkin_data::enchantment::LevelBasedValue;
+use puffkin_data::loaded_tags::HolderSet;
 use puffkin_data::potion::Effect;
 use puffkin_util::math::vector3::Vector3;
 
@@ -13,7 +15,7 @@ use crate::world::World;
 /// Enchantment entity effect that applies a status effect.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ApplyMobEffect {
-    pub to_apply: Vec<&'static StatusEffect>,
+    pub to_apply: HolderSet,
     pub min_duration: LevelBasedValue,
     pub max_duration: LevelBasedValue,
     pub min_amplifier: LevelBasedValue,
@@ -23,7 +25,7 @@ pub struct ApplyMobEffect {
 impl ApplyMobEffect {
     #[must_use]
     pub const fn new(
-        to_apply: Vec<&'static StatusEffect>,
+        to_apply: HolderSet,
         min_duration: LevelBasedValue,
         max_duration: LevelBasedValue,
         min_amplifier: LevelBasedValue,
@@ -58,7 +60,10 @@ impl ApplyMobEffect {
         }
 
         let random = &entity.random;
-        let Some(selected) = random.choose(&self.to_apply).copied() else {
+        let Some(selected) = random
+            .choose(&self.to_apply.ids())
+            .and_then(|&id| StatusEffect::from_id(id))
+        else {
             return;
         };
         let duration = random.next_inbetween_f32(

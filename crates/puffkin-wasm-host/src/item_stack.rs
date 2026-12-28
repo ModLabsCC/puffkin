@@ -42,9 +42,12 @@ pub(crate) fn from_wit_data_component(id: WitDataComponent) -> DataComponent {
     unsafe { std::mem::transmute(id as u8) }
 }
 
-pub(crate) fn to_wit_enchantment(id: &Enchantment) -> WitEnchantment {
-    // SAFETY: WIT enum is generated in the same order as the internal enum
-    unsafe { std::mem::transmute(id.id) }
+/// None for the enchantments of data packs and plugins, which the enum has no names for.
+pub(crate) fn to_wit_enchantment(enchantment: &Enchantment) -> Option<WitEnchantment> {
+    // SAFETY: WIT enum is generated in the same order as the built-in enchantments
+    enchantment
+        .is_built_in()
+        .then(|| unsafe { std::mem::transmute(enchantment.id) })
 }
 
 pub(crate) fn from_wit_enchantment(id: WitEnchantment) -> &'static Enchantment {
@@ -425,12 +428,12 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
             .find(|(id, _)| *id == DataComponent::Enchantments)
             && let Some(enc_impl) = data.as_any().downcast_ref::<EnchantmentsImpl>()
         {
-            for (enc, level) in enc_impl.enchantment.iter() {
-                enchantments.push(WitEnchantmentValue {
-                    enchantment: to_wit_enchantment(enc),
+            enchantments.extend(enc_impl.enchantment.iter().filter_map(|(enc, level)| {
+                Some(WitEnchantmentValue {
+                    enchantment: to_wit_enchantment(enc)?,
                     level: *level as u32,
-                });
-            }
+                })
+            }));
         }
         Ok(enchantments)
     }
@@ -565,7 +568,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
             );
         }
 
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&enchantment_id) {
+        if let Some(vanilla) = Enchantment::from_name(&enchantment_id) {
             let mut current_encs = if let Some((_, Some(data))) = stack
                 .patch
                 .iter()
@@ -615,7 +618,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
 
         stack.remove_custom_data("puffkin:enchantments", &enchantment_id);
 
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&enchantment_id)
+        if let Some(vanilla) = Enchantment::from_name(&enchantment_id)
             && let Some((_, Some(data))) = stack
                 .patch
                 .iter_mut()
@@ -644,7 +647,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
             return Ok(Some(level.max(1) as u32));
         }
 
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&enchantment_id)
+        if let Some(vanilla) = Enchantment::from_name(&enchantment_id)
             && let Some((_, Some(data))) = stack
                 .patch
                 .iter()
@@ -673,7 +676,7 @@ impl HostItemStackWithStore<PluginHostState> for HasSelf<PluginHostState> {
             return Ok(true);
         }
 
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&enchantment_id)
+        if let Some(vanilla) = Enchantment::from_name(&enchantment_id)
             && let Some((_, Some(data))) = stack
                 .patch
                 .iter()

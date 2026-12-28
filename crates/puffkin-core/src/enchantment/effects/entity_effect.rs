@@ -85,14 +85,18 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
                 );
             }
             Self::ReplaceBlock {
-                offset_x,
-                offset_y,
-                offset_z,
+                offset,
+                predicate,
+                block_state,
                 trigger_game_event,
             } => {
-                let offset = Vector3::new(*offset_x, *offset_y, *offset_z);
                 EnchantmentEntityEffectExt::apply(
-                    &ReplaceBlock::new(offset, *trigger_game_event),
+                    &ReplaceBlock {
+                        offset: *offset,
+                        predicate: predicate.clone(),
+                        block_state,
+                        trigger_game_event: *trigger_game_event,
+                    },
                     world,
                     enchantment_level,
                     owner,
@@ -102,18 +106,15 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
             }
             Self::SetBlockProperties {
                 properties,
-                offset_x,
-                offset_y,
-                offset_z,
+                offset,
                 trigger_game_event,
             } => {
-                let offset = Vector3::new(*offset_x, *offset_y, *offset_z);
-                let props = properties
-                    .iter()
-                    .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
-                    .collect();
                 EnchantmentEntityEffectExt::apply(
-                    &SetBlockProperties::new(props, offset, *trigger_game_event),
+                    &SetBlockProperties {
+                        properties,
+                        offset: *offset,
+                        trigger_game_event: *trigger_game_event,
+                    },
                     world,
                     enchantment_level,
                     owner,
@@ -124,19 +125,16 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
             Self::ReplaceDisk {
                 radius,
                 height,
-                offset_x,
-                offset_y,
-                offset_z,
+                offset,
                 predicate,
                 block_state,
                 trigger_game_event,
             } => {
-                let offset = Vector3::new(*offset_x, *offset_y, *offset_z);
                 EnchantmentEntityEffectExt::apply(
                     &ReplaceDisk {
                         radius: radius.clone(),
                         height: height.clone(),
-                        offset,
+                        offset: *offset,
                         predicate: predicate.clone(),
                         block_state,
                         trigger_game_event: *trigger_game_event,
@@ -153,7 +151,7 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
                 join_team,
             } => {
                 EnchantmentEntityEffectExt::apply(
-                    &SummonEntityEffect::new(entity_types.to_vec(), *join_team),
+                    &SummonEntityEffect::new(*entity_types, *join_team),
                     world,
                     enchantment_level,
                     owner,
@@ -229,7 +227,7 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
             } => {
                 EnchantmentEntityEffectExt::apply(
                     &ApplyMobEffect::new(
-                        to_apply.to_vec(),
+                        *to_apply,
                         min_duration.clone(),
                         max_duration.clone(),
                         min_amplifier.clone(),
@@ -247,9 +245,7 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
                 damage_type,
                 knockback_multiplier,
                 immune_blocks,
-                offset_x,
-                offset_y,
-                offset_z,
+                offset,
                 radius,
                 create_fire,
                 block_interaction,
@@ -270,7 +266,7 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
                         *damage_type,
                         knockback_multiplier.clone(),
                         *immune_blocks,
-                        Vector3::new(*offset_x, *offset_y, *offset_z),
+                        *offset,
                         radius.clone(),
                         *create_fire,
                         interaction,
@@ -285,7 +281,7 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
                     position,
                 );
             }
-            Self::AllOf(effects) => {
+            Self::AllOf { effects } => {
                 EnchantmentEntityEffectExt::apply(
                     &AllOf::new(effects),
                     world,
@@ -295,7 +291,7 @@ impl EnchantmentEntityEffectExt for EnchantmentEntityEffect {
                     position,
                 );
             }
-            Self::Attribute { .. } | Self::Other => {}
+            Self::Attribute { .. } => {}
         }
     }
 }

@@ -4,6 +4,7 @@ pub mod damage_type_loader;
 mod dimension_type;
 pub mod dynamic_registry_loader;
 pub mod dynamic_registry_manager;
+mod enchantment_loader;
 pub mod function_loader;
 pub mod item_modifier_loader;
 pub mod loot_table_loader;
@@ -33,6 +34,7 @@ use tracing::{debug, info, warn};
 
 use puffkin_data::damage::DamageType;
 use puffkin_data::registry::RegistryEntryData;
+use puffkin_data::tag::get_latest_map;
 use puffkin_nbt::tag::NbtTag;
 use puffkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag_with_limit};
 use puffkin_protocol::codec::recipe::DynamicRecipe;
@@ -409,6 +411,7 @@ impl DatapackManager {
         if environment_count > 0 {
             info!("Loaded {environment_count} environment(s)");
         }
+        let mut all_enchantments: HashMap<String, serde_json::Value> = HashMap::new();
         let mut all_trade_registry = TradeRegistry::new();
         let mut all_advancements: HashMap<
             String,
@@ -429,6 +432,7 @@ impl DatapackManager {
             loot_tables: &mut all_loot_tables,
             dynamic_registries: &mut all_dynamic_registries,
             dimension_definitions,
+            enchantment_definitions: &mut all_enchantments,
             trade_registry: &mut all_trade_registry,
             advancements: &mut all_advancements,
             predicates: &mut all_predicates,
@@ -486,10 +490,23 @@ impl DatapackManager {
                 .or_default()
                 .insert(id.clone(), entry.to_registry_entry());
         }
+        // Enchantments name these, and clients leave over a tag they do not get.
+        let mut tags = pack_tags.resolve_built_in_elements(&self.dynamic_registry_manager);
         if let Err(err) = self.dynamic_registry_manager.apply_custom_registries(
             all_dynamic_registries,
+            all_enchantments,
+            |registry, tag| {
+                tags.get(&registry).map_or_else(
+                    || get_latest_map(registry).contains_key(tag),
+                    |tags| tags.contains_key(tag),
+                )
+            },
             |registries| {
-                register_command_damage_types(&damage_type_registry);
+                puffkin_data::damage_types::load(
+                    damage_type_registry
+                        .iter()
+                        .map(|(name, entry)| (name.clone(), entry.damage_type)),
+                );
                 *self
                     .damage_types
                     .write()
@@ -502,7 +519,8 @@ impl DatapackManager {
         ) {
             tracing::error!("Failed to load dynamic registries (biome limit is 256): {err:?}");
         }
-        puffkin_data::loaded_tags::load(pack_tags.resolve(&self.dynamic_registry_manager));
+        tags.extend(pack_tags.resolve(&self.dynamic_registry_manager));
+        puffkin_data::loaded_tags::load(tags);
         recipe_loader::resolve_smithing_tags(&mut all_recipes);
         recipe_manager.set_recipes(all_recipes);
 
@@ -2041,23 +2059,6 @@ fn build_damage_type_registry(
     damage_type_registry
 }
 
-fn register_command_damage_types(registry: &DamageTypeRegistry) {
-    let mut names: Vec<_> = registry.keys().cloned().collect();
-    names.sort();
-    let mut static_map: HashMap<String, &'static DamageType> = HashMap::new();
-    for id in &names {
-        let path = id.split_once(':').map_or(id.as_str(), |(_, p)| p);
-        let damage_type = Box::leak(Box::new(registry[id].damage_type));
-        static_map.insert(id.clone(), damage_type);
-        static_map.insert(path.to_string(), damage_type);
-    }
-
-    puffkin_command::argument_types::resource::register_dynamic_damage_types(
-        Box::new(move |req_id: &str| static_map.get(req_id).copied()),
-        names,
-    );
-}
-
 struct PackContentAccumulators<'a> {
     recipes: &'a mut Vec<DynamicRecipe>,
     functions: &'a mut HashMap<String, Vec<String>>,
@@ -2068,6 +2069,7 @@ struct PackContentAccumulators<'a> {
     loot_tables: &'a mut HashMap<String, Arc<DynamicLootTable>>,
     dynamic_registries: &'a mut HashMap<String, HashMap<String, RegistryEntryData>>,
     dimension_definitions: Option<&'a mut HashMap<String, serde_json::Value>>,
+    enchantment_definitions: &'a mut HashMap<String, serde_json::Value>,
     trade_registry: &'a mut TradeRegistry,
     advancements: &'a mut HashMap<String, advancement_loader::DynamicAdvancementDefinition>,
     predicates: &'a mut HashMap<String, serde_json::Value>,
@@ -2421,6 +2423,7 @@ fn load_pack_contents(
                 &ns_path,
                 acc.dynamic_registries,
                 acc.dimension_definitions.as_deref_mut(),
+                acc.enchantment_definitions,
             );
 
             // Load trade sets
@@ -3499,6 +3502,7 @@ mod tests {
             loot_tables: &mut loot_tables,
             dynamic_registries: &mut dynamic_registries,
             dimension_definitions: Some(&mut dimensions),
+            enchantment_definitions: &mut std::collections::HashMap::new(),
             trade_registry: &mut trade_registry,
             advancements: &mut advancements,
             predicates: &mut predicates,
@@ -3645,6 +3649,7 @@ mod tests {
             loot_tables: &mut loot_tables,
             dynamic_registries: &mut dynamic_registries,
             dimension_definitions: None,
+            enchantment_definitions: &mut std::collections::HashMap::new(),
             trade_registry: &mut trade_registry,
             advancements: &mut advancements,
             predicates: &mut predicates,
@@ -3728,6 +3733,7 @@ mod tests {
                 loot_tables: &mut loot_tables,
                 dynamic_registries: &mut dynamic_registries,
                 dimension_definitions: None,
+                enchantment_definitions: &mut std::collections::HashMap::new(),
                 trade_registry: &mut trade_registry,
                 advancements: &mut advancements,
                 predicates: &mut predicates,

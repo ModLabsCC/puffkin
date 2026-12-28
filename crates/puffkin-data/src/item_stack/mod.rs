@@ -25,6 +25,35 @@ use std::sync::atomic::{AtomicU32, Ordering};
 mod categories;
 
 /// Vanilla `ItemEnchantments.Mutable.upgrade`.
+/// The custom data an item keeps enchantments in while no data pack or plugin defines them, so
+/// that players get them back.
+pub const UNKNOWN_ENCHANTMENTS: &str = "puffkin:enchantments";
+
+/// The `levels` of an enchantments component without the enchantments nothing defines, which go
+/// to `unknown`. None when there are no others.
+fn known_enchantments<'a>(
+    levels: &'a NbtTag,
+    unknown: &mut Vec<(String, i32)>,
+) -> Option<Cow<'a, NbtTag>> {
+    let Some(compound) = levels.extract_compound() else {
+        return Some(Cow::Borrowed(levels));
+    };
+    let compound = compound.get_compound("levels").unwrap_or(compound);
+    let is_known = |name: &str| Enchantment::from_name(name).is_some();
+    if compound.child_tags.keys().all(|name| is_known(name)) {
+        return Some(Cow::Borrowed(levels));
+    }
+    let mut known = NbtCompound::new();
+    for (name, level) in &compound.child_tags {
+        if is_known(name) {
+            known.put(name, level.clone());
+        } else if let Some(level) = level.as_numeric_int() {
+            unknown.push((name.to_string(), level));
+        }
+    }
+    (!known.is_empty()).then_some(Cow::Owned(NbtTag::Compound(known)))
+}
+
 fn upgrade_enchantment(
     enchantments: &mut Vec<(&'static Enchantment, i32)>,
     enchantment: &'static Enchantment,
@@ -1085,6 +1114,7 @@ impl ItemStack {
 
         // Process any additional data in the components compound
         if let Some(tag) = compound.get_compound("components") {
+            let mut unknown_enchantments = Vec::new();
             // Vanilla loads the rest of a stack with a component it does not know.
             for (name, data) in &tag.child_tags {
                 if let Some(name) = name.strip_prefix("!") {
@@ -1095,14 +1125,45 @@ impl ItemStack {
                     }
                 } else if let Some(id) = DataComponent::try_from_name(name)
                     && id.is_persistent()
-                    && let Some(value) = read_data(id, data)
+                    && let Some(value) = match id {
+                        DataComponent::Enchantments | DataComponent::StoredEnchantments => {
+                            known_enchantments(data, &mut unknown_enchantments)
+                                .and_then(|data| read_data(id, &data))
+                        }
+                        _ => read_data(id, data),
+                    }
                 {
                     item_stack.patch.push((id, Some(value)));
                 }
             }
+            item_stack.keep_unknown_enchantments(unknown_enchantments);
         }
 
         Some(item_stack)
+    }
+
+    /// Puts `unknown` enchantments aside and those back that are known again.
+    fn keep_unknown_enchantments(&mut self, unknown: Vec<(String, i32)>) {
+        for (name, level) in unknown {
+            self.set_custom_data(UNKNOWN_ENCHANTMENTS, &name, NbtTag::Int(level));
+        }
+        let kept = self
+            .custom_data_compound()
+            .and_then(|data| data.get_compound(UNKNOWN_ENCHANTMENTS));
+        let known: Vec<_> = kept
+            .iter()
+            .flat_map(|levels| &levels.child_tags)
+            .filter_map(|(name, level)| {
+                let enchantment = Enchantment::from_name(name)?;
+                Some((name.to_string(), enchantment, level.as_numeric_int()?))
+            })
+            .collect();
+        for (name, enchantment, level) in known {
+            self.remove_custom_data(UNKNOWN_ENCHANTMENTS, &name);
+            if !enchantment.is_built_in() {
+                self.enchant(enchantment, level.clamp(1, MAX_ENCHANTMENT_LEVEL));
+            }
+        }
     }
 
     /// Encodes a non-empty stack as vanilla `ItemStackTemplate.MAP_CODEC`.
@@ -1311,6 +1372,53 @@ mod tests {
             Some(NbtTag::ByteArray(vec![0, 1, 127, -128, -1].into()))
         );
         assert!(stack.has_custom_data("test_plugin", "marker"));
+    }
+
+    /// A world keeps what a data pack or plugin that is gone put on its items.
+    #[test]
+    fn unknown_enchantments_stay_on_the_item_until_they_are_known() {
+        let mut levels = NbtCompound::new();
+        levels.put_int("minecraft:sharpness", 2);
+        levels.put_int("test:lifesteal", 3);
+        let mut components = NbtCompound::new();
+        components.put_compound("minecraft:enchantments", levels);
+        let mut saved = NbtCompound::new();
+        saved.put_string("id", "minecraft:diamond_sword".to_owned());
+        saved.put_compound("components", components);
+
+        for _ in 0..2 {
+            let stack = ItemStack::read_item_stack(&saved).unwrap();
+            assert_eq!(stack.get_enchantment_level(&Enchantment::SHARPNESS), 2);
+            assert_eq!(
+                stack.get_custom_data(UNKNOWN_ENCHANTMENTS, "test:lifesteal"),
+                Some(NbtTag::Int(3))
+            );
+            saved = stack.to_nbt().unwrap();
+        }
+
+        let definition = serde_json::json!({
+            "description": "Life Steal",
+            "supported_items": "minecraft:diamond_sword",
+            "weight": 1,
+            "max_level": 3,
+            "min_cost": {"base": 1, "per_level_above_first": 0},
+            "max_cost": {"base": 9, "per_level_above_first": 0},
+            "anvil_cost": 1,
+            "slots": ["mainhand"]
+        });
+        let mut enchantments = Enchantment::BUILT_IN.to_vec();
+        let id = enchantments.len() as u8;
+        let lifesteal = Enchantment::parse(id, "test:lifesteal", &definition, |_| None).unwrap();
+        let lifesteal: &'static Enchantment = Box::leak(Box::new(lifesteal));
+        enchantments.push(lifesteal);
+        Enchantment::load(enchantments);
+        let stack = ItemStack::read_item_stack(&saved);
+        Enchantment::load(Enchantment::BUILT_IN.to_vec());
+
+        let stack = stack.unwrap();
+        assert_eq!(stack.get_enchantment_level(lifesteal), 3);
+        assert_eq!(stack.get_enchantment_level(&Enchantment::SHARPNESS), 2);
+        assert!(stack.custom_data_compound().is_none());
     }
 
     #[test]

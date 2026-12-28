@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fs};
 
 use crate::loot_table::Generator as LootConditionGenerator;
 use heck::{ToPascalCase, ToShoutySnakeCase};
-use proc_macro2::TokenStream;
+use proc_macro2::{Ident, TokenStream};
 use puffkin_util::text::TextComponent;
 use puffkin_util::text::TextContent::Translate;
 use quote::{format_ident, quote};
@@ -203,6 +203,16 @@ fn parse_level_based_value(val: &serde_json::Value) -> TokenStream {
                 LevelBasedValue::LevelsSquared { added: #added }
             }
         }
+        "minecraft:exponent" => {
+            let base = level_based_field(obj, "base", val_type);
+            let power = level_based_field(obj, "power", val_type);
+            quote! {
+                LevelBasedValue::Exponent {
+                    base: &#base,
+                    power: &#power,
+                }
+            }
+        }
         "minecraft:lookup" => {
             let values: Vec<f32> = obj
                 .get("values")
@@ -331,29 +341,6 @@ fn parse_vec3(v: Option<&serde_json::Value>) -> (f64, f64, f64) {
     }
 }
 
-fn parse_status_effect_list(v: Option<&serde_json::Value>) -> TokenStream {
-    match v {
-        Some(serde_json::Value::String(s)) => {
-            let raw = s.strip_prefix("minecraft:").unwrap_or(s);
-            let ident = format_ident!("{}", raw.to_shouty_snake_case());
-            quote! { &[&crate::effect::StatusEffect::#ident] }
-        }
-        Some(serde_json::Value::Array(arr)) => {
-            let idents: Vec<_> = arr
-                .iter()
-                .filter_map(|x| x.as_str())
-                .map(|s| {
-                    let raw = s.strip_prefix("minecraft:").unwrap_or(s);
-                    let ident = format_ident!("{}", raw.to_shouty_snake_case());
-                    quote! { &crate::effect::StatusEffect::#ident }
-                })
-                .collect();
-            quote! { &[#(#idents),*] }
-        }
-        _ => quote! { &[] },
-    }
-}
-
 pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
     if let Some(obj) = val.as_object() {
         let eff_type = obj.get("type").and_then(|t| t.as_str()).unwrap_or("");
@@ -443,21 +430,7 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                 }
             }
             "minecraft:replace_block" => {
-                let offset_x = obj
-                    .get("offset")
-                    .and_then(|v| v.get(0))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
-                let offset_y = obj
-                    .get("offset")
-                    .and_then(|v| v.get(1))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
-                let offset_z = obj
-                    .get("offset")
-                    .and_then(|v| v.get(2))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
+                let offset = parse_offset(val);
                 let event = obj.get("trigger_game_event").and_then(|s| s.as_str());
                 let event_token = match event {
                     Some(ev) => {
@@ -467,31 +440,19 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                     }
                     None => quote! { None },
                 };
+                let block_state = parse_block_state(&obj["block_state"]);
+                let predicate = parse_optional_block_predicate(obj.get("predicate"));
                 quote! {
                     EnchantmentEntityEffect::ReplaceBlock {
-                        offset_x: #offset_x,
-                        offset_y: #offset_y,
-                        offset_z: #offset_z,
+                        offset: #offset,
+                        predicate: #predicate,
+                        block_state: #block_state,
                         trigger_game_event: #event_token,
                     }
                 }
             }
             "minecraft:set_block_properties" => {
-                let offset_x = obj
-                    .get("offset")
-                    .and_then(|v| v.get(0))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
-                let offset_y = obj
-                    .get("offset")
-                    .and_then(|v| v.get(1))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
-                let offset_z = obj
-                    .get("offset")
-                    .and_then(|v| v.get(2))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
+                let offset = parse_offset(val);
                 let event = obj.get("trigger_game_event").and_then(|s| s.as_str());
                 let event_token = match event {
                     Some(ev) => {
@@ -515,9 +476,7 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                 quote! {
                     EnchantmentEntityEffect::SetBlockProperties {
                         properties: &[#(#properties_tokens),*],
-                        offset_x: #offset_x,
-                        offset_y: #offset_y,
-                        offset_z: #offset_z,
+                        offset: #offset,
                         trigger_game_event: #event_token,
                     }
                 }
@@ -527,21 +486,7 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                     parse_level_based_value(obj.get("radius").unwrap_or(&serde_json::Value::Null));
                 let height =
                     parse_level_based_value(obj.get("height").unwrap_or(&serde_json::Value::Null));
-                let offset_x = obj
-                    .get("offset")
-                    .and_then(|v| v.get(0))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
-                let offset_y = obj
-                    .get("offset")
-                    .and_then(|v| v.get(1))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
-                let offset_z = obj
-                    .get("offset")
-                    .and_then(|v| v.get(2))
-                    .and_then(|n| n.as_i64())
-                    .unwrap_or(0) as i32;
+                let offset = parse_offset(val);
                 let event = obj.get("trigger_game_event").and_then(|s| s.as_str());
                 let event_token = match event {
                     Some(ev) => {
@@ -551,20 +496,13 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                     }
                     None => quote! { None },
                 };
-                let block_state_token = obj.get("block_state").map_or_else(
-                    || quote! { crate::block::Block::FROSTED_ICE.default_state },
-                    parse_block_state,
-                );
-                let predicate_token = obj
-                    .get("predicate")
-                    .map_or_else(|| quote! { None }, parse_replace_disk_predicate);
+                let block_state_token = parse_block_state(&obj["block_state"]);
+                let predicate_token = parse_optional_block_predicate(obj.get("predicate"));
                 quote! {
                     EnchantmentEntityEffect::ReplaceDisk {
                         radius: #radius,
                         height: #height,
-                        offset_x: #offset_x,
-                        offset_y: #offset_y,
-                        offset_z: #offset_z,
+                        offset: #offset,
                         predicate: #predicate_token,
                         block_state: #block_state_token,
                         trigger_game_event: #event_token,
@@ -572,27 +510,9 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                 }
             }
             "minecraft:summon_entity" => {
-                let entity_val = obj.get("entity");
-                let entity_token = match entity_val {
-                    Some(serde_json::Value::String(s)) => {
-                        let raw = s.strip_prefix("minecraft:").unwrap_or(s);
-                        let ident = format_ident!("{}", raw.to_shouty_snake_case());
-                        quote! { &[&crate::entity::EntityType::#ident] }
-                    }
-                    Some(serde_json::Value::Array(arr)) => {
-                        let idents: Vec<TokenStream> = arr
-                            .iter()
-                            .filter_map(|v| v.as_str())
-                            .map(|s| {
-                                let raw = s.strip_prefix("minecraft:").unwrap_or(s);
-                                let ident = format_ident!("{}", raw.to_shouty_snake_case());
-                                quote! { &crate::entity::EntityType::#ident }
-                            })
-                            .collect();
-                        quote! { &[#(#idents),*] }
-                    }
-                    _ => quote! { &[] },
-                };
+                let entity_token = parse_holder_set(&obj["entity"], "EntityType", |name| {
+                    quote! { crate::entity::EntityType::#name.id }
+                });
                 let join_team = obj
                     .get("join_team")
                     .and_then(|b| b.as_bool())
@@ -674,7 +594,9 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                 }
             }
             "minecraft:apply_mob_effect" => {
-                let to_apply = parse_status_effect_list(obj.get("to_apply"));
+                let to_apply = parse_holder_set(&obj["to_apply"], "StatusEffect", |name| {
+                    quote! { crate::effect::StatusEffect::#name.id as u16 }
+                });
                 let min_duration = parse_level_based_value(
                     obj.get("min_duration").unwrap_or(&serde_json::Value::Null),
                 );
@@ -717,26 +639,17 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                     Some(kb) => quote! { Some(#kb) },
                     None => quote! { None },
                 };
-                let immune_blocks = obj.get("immune_blocks").and_then(|s| s.as_str());
-                let immune_blocks_token = match immune_blocks {
-                    Some(ib) => quote! { Some(#ib) },
-                    None => quote! { None },
+                let immune_blocks_token = obj.get("immune_blocks").map_or_else(
+                    || quote! { None },
+                    |blocks| {
+                        let blocks = parse_block_set(blocks);
+                        quote! { Some(#blocks) }
+                    },
+                );
+                let (offset_x, offset_y, offset_z) = parse_vec3(obj.get("offset"));
+                let offset = quote! {
+                    puffkin_util::math::vector3::Vector3::new(#offset_x, #offset_y, #offset_z)
                 };
-                let offset_x = obj
-                    .get("offset")
-                    .and_then(|v| v.get(0))
-                    .and_then(|n| n.as_f64())
-                    .unwrap_or(0.0);
-                let offset_y = obj
-                    .get("offset")
-                    .and_then(|v| v.get(1))
-                    .and_then(|n| n.as_f64())
-                    .unwrap_or(0.0);
-                let offset_z = obj
-                    .get("offset")
-                    .and_then(|v| v.get(2))
-                    .and_then(|n| n.as_f64())
-                    .unwrap_or(0.0);
                 let radius =
                     parse_level_based_value(obj.get("radius").unwrap_or(&serde_json::Value::Null));
                 let create_fire = obj
@@ -789,9 +702,7 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                         damage_type: #damage_type_token,
                         knockback_multiplier: #knockback_token,
                         immune_blocks: #immune_blocks_token,
-                        offset_x: #offset_x,
-                        offset_y: #offset_y,
-                        offset_z: #offset_z,
+                        offset: #offset,
                         radius: #radius,
                         create_fire: #create_fire,
                         block_interaction: #block_interaction,
@@ -807,46 +718,45 @@ pub(crate) fn parse_entity_effect(val: &serde_json::Value) -> TokenStream {
                     .and_then(|arr| arr.as_array())
                     .map(|arr| arr.iter().map(parse_entity_effect).collect())
                     .unwrap_or_default();
-                quote! { EnchantmentEntityEffect::AllOf(&[#(#inner),*]) }
+                quote! { EnchantmentEntityEffect::AllOf { effects: &[#(#inner),*] } }
             }
-            _ => quote! { EnchantmentEntityEffect::Other },
+            other => panic!("unsupported enchantment entity effect {other:?}"),
         }
     } else {
-        quote! { EnchantmentEntityEffect::Other }
+        panic!("enchantment entity effect must be an object: {val}")
     }
 }
 
 fn parse_value_effect(val: &serde_json::Value) -> TokenStream {
-    if let Some(obj) = val.as_object() {
-        let eff_type = obj.get("type").and_then(|t| t.as_str()).unwrap_or("");
-        match eff_type {
-            "minecraft:add" => {
-                let v =
-                    parse_level_based_value(obj.get("value").unwrap_or(&serde_json::Value::Null));
-                quote! { EnchantmentValueEffect::Add(#v) }
-            }
-            "minecraft:multiply" => {
-                let v = parse_level_based_value(
-                    obj.get("factor")
-                        .or_else(|| obj.get("value"))
-                        .unwrap_or(&serde_json::Value::Null),
-                );
-                quote! { EnchantmentValueEffect::Multiply(#v) }
-            }
-            "minecraft:set" => {
-                let v =
-                    parse_level_based_value(obj.get("value").unwrap_or(&serde_json::Value::Null));
-                quote! { EnchantmentValueEffect::Set(#v) }
-            }
-            "minecraft:remove_binomial" => {
-                let v =
-                    parse_level_based_value(obj.get("chance").unwrap_or(&serde_json::Value::Null));
-                quote! { EnchantmentValueEffect::RemoveBinomial(#v) }
-            }
-            _ => quote! { EnchantmentValueEffect::Other },
+    let field = |name: &str| parse_level_based_value(&val[name]);
+    match val["type"].as_str().unwrap_or_default() {
+        "minecraft:add" => {
+            let value = field("value");
+            quote! { EnchantmentValueEffect::Add { value: #value } }
         }
-    } else {
-        quote! { EnchantmentValueEffect::Other }
+        "minecraft:multiply" => {
+            let factor = field("factor");
+            quote! { EnchantmentValueEffect::Multiply { factor: #factor } }
+        }
+        "minecraft:set" => {
+            let value = field("value");
+            quote! { EnchantmentValueEffect::Set { value: #value } }
+        }
+        "minecraft:remove_binomial" => {
+            let chance = field("chance");
+            quote! { EnchantmentValueEffect::RemoveBinomial { chance: #chance } }
+        }
+        "minecraft:exponential" => {
+            let base = field("base");
+            let exponent = field("exponent");
+            quote! { EnchantmentValueEffect::Exponential { base: #base, exponent: #exponent } }
+        }
+        "minecraft:all_of" => {
+            let effects = val["effects"].as_array().unwrap();
+            let effects = effects.iter().map(parse_value_effect);
+            quote! { EnchantmentValueEffect::AllOf { effects: &[#(#effects),*] } }
+        }
+        other => panic!("unsupported enchantment value effect {other:?}"),
     }
 }
 
@@ -1003,132 +913,86 @@ fn parse_block_state(v: &serde_json::Value) -> TokenStream {
     }
 }
 
-fn parse_replace_disk_predicate(v: &serde_json::Value) -> TokenStream {
-    if v.is_null() {
-        return quote! { None };
-    }
-    let pred_token = parse_single_replace_disk_predicate(v);
-    quote! { Some(#pred_token) }
+fn parse_offset(v: &serde_json::Value) -> TokenStream {
+    let component = |index: usize| v["offset"][index].as_i64().unwrap_or(0) as i32;
+    let (x, y, z) = (component(0), component(1), component(2));
+    quote! { puffkin_util::math::vector3::Vector3::new(#x, #y, #z) }
 }
 
-fn parse_single_replace_disk_predicate(v: &serde_json::Value) -> TokenStream {
-    let type_str = v.get("type").and_then(|s| s.as_str()).unwrap_or("");
-    match type_str {
+/// A `HolderSet`: a tag stays a tag, so data packs that change it reach the enchantment.
+fn parse_holder_set(
+    v: &serde_json::Value,
+    registry: &str,
+    id: impl Fn(Ident) -> TokenStream,
+) -> TokenStream {
+    let names = match v {
+        serde_json::Value::Array(names) => names.as_slice(),
+        name => std::slice::from_ref(name),
+    };
+    if let [serde_json::Value::String(name)] = names
+        && let Some(tag) = name.strip_prefix('#')
+    {
+        let registry = format_ident!("{registry}");
+        let tag = format_ident!("{}", tag.replace([':', '/', '-'], "_").to_uppercase());
+        return quote! { crate::loaded_tags::HolderSet::Tag(&crate::tag::#registry::#tag) };
+    }
+    let ids = names.iter().map(|name| {
+        let name = name.as_str().unwrap();
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        id(format_ident!("{}", name.to_shouty_snake_case()))
+    });
+    quote! { crate::loaded_tags::HolderSet::Direct(&[#(#ids),*]) }
+}
+
+fn parse_block_set(v: &serde_json::Value) -> TokenStream {
+    parse_holder_set(v, "Block", |name| {
+        quote! { crate::BlockId::#name.as_u16() }
+    })
+}
+
+fn parse_optional_block_predicate(v: Option<&serde_json::Value>) -> TokenStream {
+    v.map_or_else(
+        || quote! { None },
+        |v| {
+            let predicate = parse_block_predicate(v);
+            quote! { Some(#predicate) }
+        },
+    )
+}
+
+fn parse_block_predicate(v: &serde_json::Value) -> TokenStream {
+    let offset = parse_offset(v);
+    match v["type"].as_str().unwrap_or_default() {
         "minecraft:matching_block_tag" => {
-            let offset_x = v
-                .get("offset")
-                .and_then(|a| a.get(0))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let offset_y = v
-                .get("offset")
-                .and_then(|a| a.get(1))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let offset_z = v
-                .get("offset")
-                .and_then(|a| a.get(2))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let tag = v.get("tag").and_then(|s| s.as_str()).unwrap_or("");
-            let tag_ident = format_ident!("{}", tag.to_uppercase().replace([':', '-'], "_"));
-            quote! {
-                ReplaceDiskPredicate::MatchingBlockTag {
-                    offset: puffkin_util::math::vector3::Vector3::new(#offset_x, #offset_y, #offset_z),
-                    tag: &crate::tag::Block::#tag_ident,
-                }
-            }
+            let tag = parse_block_set(&format!("#{}", v["tag"].as_str().unwrap()).into());
+            quote! { EffectBlockPredicate::MatchingBlockTag { offset: #offset, tag: #tag } }
         }
         "minecraft:matching_blocks" => {
-            let offset_x = v
-                .get("offset")
-                .and_then(|a| a.get(0))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let offset_y = v
-                .get("offset")
-                .and_then(|a| a.get(1))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let offset_z = v
-                .get("offset")
-                .and_then(|a| a.get(2))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let blocks_token = match v.get("blocks") {
-                Some(serde_json::Value::String(s)) => quote! { &[#s] },
-                Some(serde_json::Value::Array(arr)) => {
-                    let items: Vec<&str> = arr.iter().filter_map(|x| x.as_str()).collect();
-                    quote! { &[#(#items),*] }
-                }
-                _ => quote! { &[] },
-            };
-            quote! {
-                ReplaceDiskPredicate::MatchingBlocks {
-                    offset: puffkin_util::math::vector3::Vector3::new(#offset_x, #offset_y, #offset_z),
-                    blocks: #blocks_token,
-                }
-            }
+            let blocks = parse_block_set(&v["blocks"]);
+            quote! { EffectBlockPredicate::MatchingBlocks { offset: #offset, blocks: #blocks } }
         }
         "minecraft:matching_fluids" => {
-            let offset_x = v
-                .get("offset")
-                .and_then(|a| a.get(0))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let offset_y = v
-                .get("offset")
-                .and_then(|a| a.get(1))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let offset_z = v
-                .get("offset")
-                .and_then(|a| a.get(2))
-                .and_then(|n| n.as_i64())
-                .unwrap_or(0) as i32;
-            let fluids_token = match v.get("fluids") {
-                Some(serde_json::Value::String(s)) => quote! { &[#s] },
-                Some(serde_json::Value::Array(arr)) => {
-                    let items: Vec<&str> = arr.iter().filter_map(|x| x.as_str()).collect();
-                    quote! { &[#(#items),*] }
-                }
-                _ => quote! { &[] },
-            };
-            let source_only = v
-                .get("state")
-                .and_then(|state| state.get("source"))
-                .and_then(|source| source.as_str())
-                == Some("true");
+            let fluids = parse_holder_set(&v["fluids"], "Fluid", |name| {
+                quote! { crate::fluid::Fluid::#name.id }
+            });
+            let source_only = v["state"]["source"] == "true";
             quote! {
-                ReplaceDiskPredicate::MatchingFluids {
-                    offset: puffkin_util::math::vector3::Vector3::new(#offset_x, #offset_y, #offset_z),
-                    fluids: #fluids_token,
+                EffectBlockPredicate::MatchingFluids {
+                    offset: #offset,
+                    fluids: #fluids,
                     source_only: #source_only,
                 }
             }
         }
         "minecraft:unobstructed" => {
-            quote! {
-                ReplaceDiskPredicate::Unobstructed
-            }
+            quote! { EffectBlockPredicate::Unobstructed { offset: #offset } }
         }
         "minecraft:all_of" => {
-            let preds: Vec<TokenStream> = v
-                .get("predicates")
-                .and_then(|arr| arr.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .map(parse_single_replace_disk_predicate)
-                        .collect()
-                })
-                .unwrap_or_default();
-            quote! {
-                ReplaceDiskPredicate::AllOf(&[#(#preds),*])
-            }
+            let predicates = v["predicates"].as_array().unwrap();
+            let predicates = predicates.iter().map(parse_block_predicate);
+            quote! { EffectBlockPredicate::AllOf { predicates: &[#(#predicates),*] } }
         }
-        _ => quote! {
-            ReplaceDiskPredicate::AllOf(&[])
-        },
+        other => panic!("unsupported block predicate {other:?}"),
     }
 }
 
@@ -1142,8 +1006,7 @@ fn parse_optional_value_effect(val: Option<&serde_json::Value>) -> TokenStream {
     }
 }
 
-/// Generates the `TokenStream` for the `Enchantment` struct, `AttributeModifierSlot` enum,
-/// data-driven effect types, and `from_name`/`from_id` lookup methods.
+/// Generates the built-in enchantments.
 pub fn build() -> TokenStream {
     let dir = std::path::Path::new("../../assets/datapack/data/minecraft/enchantment");
     let mut enchantments: BTreeMap<String, Enchantment> = BTreeMap::new();
@@ -1171,8 +1034,6 @@ pub fn build() -> TokenStream {
 
     let mut variants = TokenStream::new();
     let mut all_variants = TokenStream::new();
-    let mut name_to_type = TokenStream::new();
-    let mut id_to_type = TokenStream::new();
     let mut requirements_generator = LootConditionGenerator::default();
 
     for (name, enchantment) in enchantments {
@@ -1257,7 +1118,7 @@ pub fn build() -> TokenStream {
         let damage_immunity = parse_conditional_effects(
             effects_map.get("minecraft:damage_immunity"),
             &mut requirements_generator,
-            |_| quote! { () },
+            |_| quote! { DamageImmunity {} },
         );
         let hit_block = parse_conditional_entity_effects(
             effects_map.get("minecraft:hit_block"),
@@ -1358,7 +1219,7 @@ pub fn build() -> TokenStream {
                     .replace([':', '/'], "_")
                     .to_uppercase()
             );
-            quote! { Some(&ItemTag::#ident) }
+            quote! { Some(HolderSet::Tag(&ItemTag::#ident)) }
         } else {
             quote! { None }
         };
@@ -1377,11 +1238,11 @@ pub fn build() -> TokenStream {
                     id: #id,
                     name: #name,
                     registry_key: #raw_name,
-                    description: #translate,
+                    description: EnchantmentDescription::Translate(#translate),
                     anvil_cost: #anvil_cost,
-                    supported_items: &ItemTag::#supported_items,
+                    supported_items: HolderSet::Tag(&ItemTag::#supported_items),
                     primary_items: #primary_items,
-                    exclusive_set: Some(&EnchantmentTag::#exclusive_set),
+                    exclusive_set: Some(HolderSet::Tag(&EnchantmentTag::#exclusive_set)),
                     max_level: #max_level,
                     slots: &[#(#slots),*],
                     weight: #weight,
@@ -1401,10 +1262,10 @@ pub fn build() -> TokenStream {
                 pub const #format_name: Self = Self {
                     id: #id,
                     name: #name,
-                    description: #translate,
+                    description: EnchantmentDescription::Translate(#translate),
                     registry_key: #raw_name,
                     anvil_cost: #anvil_cost,
-                    supported_items: &ItemTag::#supported_items,
+                    supported_items: HolderSet::Tag(&ItemTag::#supported_items),
                     primary_items: #primary_items,
                     exclusive_set: None,
                     max_level: #max_level,
@@ -1422,588 +1283,27 @@ pub fn build() -> TokenStream {
                 };
             }]);
         }
-
-        name_to_type.extend(quote! { #name | #raw_name => Some(&Self::#format_name), });
-        id_to_type.extend(quote! { #id => Some(&Self::#format_name), });
     }
 
     let requirements_predicates = requirements_generator.predicates;
 
     quote! {
-        use crate::item::Item;
+        pub use crate::enchantment_definition::*;
+
+        use crate::attributes::Attributes;
+        use crate::data_component_impl::Operation;
+        use crate::loaded_tags::HolderSet;
         use crate::tag::Enchantment as EnchantmentTag;
         use crate::tag::Item as ItemTag;
-        use crate::tag::{RegistryKey, Tag, Taggable};
-        use crate::attributes::Attributes;
-        use crate::data_component_impl::EnchantmentsImpl;
-        use crate::data_component_impl::Operation;
         use puffkin_util::loot_table::{LootCondition, LootEntityTarget, LootPredicateValue};
-        use puffkin_util::random::RandomSource;
-        use puffkin_util::text::TextComponent;
-        use puffkin_util::text::color::NamedColor;
-        use std::hash::{Hash, Hasher};
-        use std::slice::Iter;
 
         #requirements_predicates
 
-        #[derive(Clone, Debug, PartialEq)]
-        pub enum LevelBasedValue {
-            Constant(f32),
-            Linear {
-                base: f32,
-                per_level_above_first: f32,
-            },
-            Clamped {
-                value: &'static Self,
-                min: f32,
-                max: f32,
-            },
-            Fraction {
-                numerator: &'static Self,
-                denominator: &'static Self,
-            },
-            LevelsSquared {
-                added: f32,
-            },
-            Lookup {
-                values: &'static [f32],
-                fallback: &'static Self,
-            },
-        }
-
-        impl LevelBasedValue {
-            #[must_use]
-            pub fn calculate(&self, level: i32) -> f32 {
-                match self {
-                    Self::Constant(val) => *val,
-                    Self::Linear {
-                        base,
-                        per_level_above_first,
-                    } => base + (level.max(1) - 1) as f32 * per_level_above_first,
-                    Self::Clamped { value, min, max } => value.calculate(level).clamp(*min, *max),
-                    Self::Fraction {
-                        numerator,
-                        denominator,
-                    } => {
-                        let denom = denominator.calculate(level);
-                        if denom == 0.0 {
-                            0.0
-                        } else {
-                            numerator.calculate(level) / denom
-                        }
-                    }
-                    Self::LevelsSquared { added } => ((level * level) as f32) + added,
-                    Self::Lookup { values, fallback } => {
-                        let idx = (level - 1) as usize;
-                        values
-                            .get(idx)
-                            .copied()
-                            .unwrap_or_else(|| fallback.calculate(level))
-                    }
-                }
-            }
-        }
-
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-        pub enum EnchantmentTarget {
-            Attacker,
-            DamagingEntity,
-            Victim,
-        }
-
-        #[derive(Clone, Debug)]
-        pub struct TargetedConditionalEffect<T> {
-            pub enchanted: Option<EnchantmentTarget>,
-            pub affected: Option<EnchantmentTarget>,
-            pub effect: T,
-            pub requirements: Option<LootCondition>,
-        }
-
-        #[derive(Clone, Debug)]
-        pub struct ConditionalEffect<T> {
-            pub effect: T,
-            pub requirements: Option<LootCondition>,
-        }
-
-        #[derive(Clone, Debug, PartialEq)]
-        pub enum ReplaceDiskPredicate {
-            MatchingBlockTag {
-                offset: puffkin_util::math::vector3::Vector3<i32>,
-                tag: &'static crate::tag::Tag,
-            },
-            MatchingBlocks {
-                offset: puffkin_util::math::vector3::Vector3<i32>,
-                blocks: &'static [&'static str],
-            },
-            MatchingFluids {
-                offset: puffkin_util::math::vector3::Vector3<i32>,
-                fluids: &'static [&'static str],
-                source_only: bool,
-            },
-            Unobstructed,
-            AllOf(&'static [ReplaceDiskPredicate]),
-        }
-
-        #[derive(Clone, Debug, PartialEq)]
-        pub enum EnchantmentEntityEffect {
-            Attribute {
-                id: &'static str,
-                attribute: &'static crate::attributes::Attributes,
-                amount: LevelBasedValue,
-                operation: Operation,
-            },
-            Ignite {
-                duration: LevelBasedValue,
-            },
-            DamageEntity {
-                min_damage: LevelBasedValue,
-                max_damage: LevelBasedValue,
-                damage_type: Option<&'static crate::damage::DamageType>,
-            },
-            ChangeItemDamage {
-                amount: LevelBasedValue,
-            },
-            PlaySound {
-                sounds: &'static [&'static str],
-                volume: puffkin_util::math::float_provider::FloatProvider,
-                pitch: puffkin_util::math::float_provider::FloatProvider,
-            },
-            ReplaceBlock {
-                offset_x: i32,
-                offset_y: i32,
-                offset_z: i32,
-                trigger_game_event: Option<crate::game_event::GameEvent>,
-            },
-            SetBlockProperties {
-                properties: &'static [(&'static str, &'static str)],
-                offset_x: i32,
-                offset_y: i32,
-                offset_z: i32,
-                trigger_game_event: Option<crate::game_event::GameEvent>,
-            },
-            ReplaceDisk {
-                radius: LevelBasedValue,
-                height: LevelBasedValue,
-                offset_x: i32,
-                offset_y: i32,
-                offset_z: i32,
-                predicate: Option<ReplaceDiskPredicate>,
-                block_state: &'static crate::block_state::BlockState,
-                trigger_game_event: Option<crate::game_event::GameEvent>,
-            },
-            SummonEntity {
-                entity_types: &'static [&'static crate::entity::EntityType],
-                join_team: bool,
-            },
-            SpawnParticles {
-                particle: crate::particle::Particle,
-                horizontal_position: PositionSource,
-                vertical_position: PositionSource,
-                horizontal_velocity: VelocitySource,
-                vertical_velocity: VelocitySource,
-                speed: puffkin_util::math::float_provider::FloatProvider,
-            },
-            RunFunction {
-                function: &'static str,
-            },
-            ApplyExhaustion {
-                amount: LevelBasedValue,
-            },
-            ApplyImpulse {
-                direction: puffkin_util::math::vector3::Vector3<f64>,
-                coordinate_scale: puffkin_util::math::vector3::Vector3<f64>,
-                magnitude: LevelBasedValue,
-            },
-            ApplyMobEffect {
-                to_apply: &'static [&'static crate::effect::StatusEffect],
-                min_duration: LevelBasedValue,
-                max_duration: LevelBasedValue,
-                min_amplifier: LevelBasedValue,
-                max_amplifier: LevelBasedValue,
-            },
-            Explode {
-                attribute_to_user: bool,
-                damage_type: Option<&'static crate::damage::DamageType>,
-                knockback_multiplier: Option<LevelBasedValue>,
-                immune_blocks: Option<&'static str>,
-                offset_x: f64,
-                offset_y: f64,
-                offset_z: f64,
-                radius: LevelBasedValue,
-                create_fire: bool,
-                block_interaction: &'static str,
-                small_particle: Option<crate::particle::Particle>,
-                large_particle: Option<crate::particle::Particle>,
-                sound: Option<crate::sound::Sound>,
-            },
-            AllOf(&'static [EnchantmentEntityEffect]),
-            Other,
-        }
-
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-        pub enum PositionSourceType {
-            #[default]
-            EntityPosition,
-            InBoundingBox,
-        }
-
-        impl PositionSourceType {
-            #[must_use]
-            pub fn get_coordinate(
-                self,
-                position: f64,
-                center: f64,
-                bounding_box_span: f32,
-                random: &mut impl puffkin_util::random::RandomImpl,
-            ) -> f64 {
-                match self {
-                    Self::EntityPosition => position,
-                    Self::InBoundingBox => {
-                        let random_offset = f64::from(random.next_f32()) - 0.5;
-                        center + random_offset * f64::from(bounding_box_span)
-                    }
-                }
-            }
-        }
-
-        #[derive(Clone, Copy, Debug, PartialEq)]
-        pub struct PositionSource {
-            pub source_type: PositionSourceType,
-            pub offset: f32,
-            pub scale: f32,
-        }
-
-        impl PositionSource {
-            #[must_use]
-            pub const fn new(source_type: PositionSourceType, offset: f32, scale: f32) -> Self {
-                Self {
-                    source_type,
-                    offset,
-                    scale,
-                }
-            }
-
-            #[must_use]
-            pub const fn offset_from_entity_position(offset: f32) -> Self {
-                Self {
-                    source_type: PositionSourceType::EntityPosition,
-                    offset,
-                    scale: 1.0,
-                }
-            }
-
-            #[must_use]
-            pub const fn in_bounding_box() -> Self {
-                Self {
-                    source_type: PositionSourceType::InBoundingBox,
-                    offset: 0.0,
-                    scale: 1.0,
-                }
-            }
-
-            #[must_use]
-            pub fn get_coordinate(
-                &self,
-                position: f64,
-                center: f64,
-                bounding_box_span: f32,
-                random: &mut impl puffkin_util::random::RandomImpl,
-            ) -> f64 {
-                self.source_type.get_coordinate(
-                    position,
-                    center,
-                    bounding_box_span * self.scale,
-                    random,
-                ) + f64::from(self.offset)
-            }
-        }
-
-        #[derive(Clone, Debug, PartialEq)]
-        pub struct VelocitySource {
-            pub movement_scale: f32,
-            pub base: puffkin_util::math::float_provider::FloatProvider,
-        }
-
-        impl VelocitySource {
-            #[must_use]
-            pub const fn new(
-                movement_scale: f32,
-                base: puffkin_util::math::float_provider::FloatProvider,
-            ) -> Self {
-                Self {
-                    movement_scale,
-                    base,
-                }
-            }
-
-            #[must_use]
-            pub const fn movement_scaled(scale: f32) -> Self {
-                Self {
-                    movement_scale: scale,
-                    base: puffkin_util::math::float_provider::FloatProvider::Constant(0.0),
-                }
-            }
-
-            #[must_use]
-            pub const fn fixed_velocity(
-                provider: puffkin_util::math::float_provider::FloatProvider,
-            ) -> Self {
-                Self {
-                    movement_scale: 0.0,
-                    base: provider,
-                }
-            }
-
-            pub fn get_velocity(
-                &self,
-                movement: f64,
-                random: &mut impl puffkin_util::random::RandomImpl,
-            ) -> f64 {
-                f64::from(self.movement_scale).mul_add(movement, f64::from(self.base.get(random)))
-            }
-        }
-
-        #[derive(Clone, Debug, PartialEq)]
-        pub enum EnchantmentValueEffect {
-            Add(LevelBasedValue),
-            Multiply(LevelBasedValue),
-            Set(LevelBasedValue),
-            RemoveBinomial(LevelBasedValue),
-            Other,
-        }
-
-        impl EnchantmentValueEffect {
-            #[must_use]
-            pub fn process(&self, level: i32, value: f32, random: &RandomSource) -> f32 {
-                match self {
-                    Self::Add(val) => value + val.calculate(level),
-                    Self::Multiply(val) => value * val.calculate(level),
-                    Self::Set(val) => val.calculate(level),
-                    Self::RemoveBinomial(chance) => {
-                        let chance = chance.calculate(level);
-                        let removed = value * chance;
-                        let kept = value * (1.0 - chance);
-                        let removed = if value > 128.0 && removed >= 20.0 && kept >= 20.0 {
-                            let deviation = f64::from(removed * (1.0 - chance)).sqrt();
-                            let removed = f64::from(removed).floor() + random.next_gaussian() * deviation;
-                            (removed.round() as i32).clamp(0, value as i32)
-                        } else {
-                            (0..value.ceil() as i32)
-                                .filter(|_| random.next_f32() < chance)
-                                .count() as i32
-                        };
-                        value - removed as f32
-                    }
-                    Self::Other => value,
-                }
-            }
-        }
-
-        #[derive(Clone, Debug)]
-        pub struct EnchantmentEffects {
-            pub projectile_spawned: &'static [ConditionalEffect<EnchantmentEntityEffect>],
-            pub post_attack: &'static [TargetedConditionalEffect<EnchantmentEntityEffect>],
-            pub post_piercing_attack: &'static [ConditionalEffect<EnchantmentEntityEffect>],
-            pub projectile_count: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub projectile_spread: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub projectile_piercing: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub ammo_use: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub damage: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub knockback: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub armor_effectiveness: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub damage_protection: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub damage_immunity: &'static [ConditionalEffect<()>],
-            pub hit_block: &'static [ConditionalEffect<EnchantmentEntityEffect>],
-            pub item_damage: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub equipment_drops: &'static [TargetedConditionalEffect<EnchantmentValueEffect>],
-            pub fishing_time_reduction: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub fishing_luck_bonus: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub block_experience: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub mob_experience: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub repair_with_xp: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub smash_damage_per_fallen_block: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub trident_return_acceleration: &'static [ConditionalEffect<EnchantmentValueEffect>],
-            pub trident_spin_attack_strength: Option<EnchantmentValueEffect>,
-            pub crossbow_charge_time: Option<EnchantmentValueEffect>,
-            pub location_changed: &'static [ConditionalEffect<EnchantmentEntityEffect>],
-            pub tick: &'static [ConditionalEffect<EnchantmentEntityEffect>],
-            /// Attribute modifiers while the item is in one of the enchantment's slots.
-            pub attributes: &'static [EnchantmentAttributeEffect],
-            pub prevent_armor_change: bool,
-            pub prevent_equipment_drop: bool,
-        }
-
-        /// Vanilla `EnchantmentAttributeEffect`: a modifier whose amount depends on the level.
-        #[derive(Clone, Debug)]
-        pub struct EnchantmentAttributeEffect {
-            pub attribute: &'static Attributes,
-            /// Gets a `/<slot>` suffix per equipment slot, like vanilla's `idForSlot`.
-            pub id: &'static str,
-            pub amount: LevelBasedValue,
-            pub operation: Operation,
-        }
-
-        pub struct Enchantment {
-            pub id: u8,
-            pub name: &'static str,
-            pub registry_key: &'static str,
-            pub description: &'static str, // TODO use TextComponent
-            pub anvil_cost: u32,
-            pub supported_items: &'static Tag,
-            pub primary_items: Option<&'static Tag>,
-            pub exclusive_set: Option<&'static Tag>,
-            pub max_level: i32,
-            pub slots: &'static [AttributeModifierSlot],
-            pub weight: i32,
-            pub min_cost: Cost,
-            pub max_cost: Cost,
-            pub effects: EnchantmentEffects,
-        }
-
-        #[derive(Clone, Copy, Debug)]
-        pub struct Cost {
-            pub base: i32,
-            pub per_level_above_first: i32,
-        }
-
-        impl Cost {
-            pub fn calculate(&self, level: i32) -> i32 {
-                self.base + self.per_level_above_first * (level - 1)
-            }
-        }
-        impl Taggable for Enchantment {
-            #[inline]
-            fn tag_key() -> RegistryKey {
-                RegistryKey::Enchantment
-            }
-            #[inline]
-            fn registry_key(&self) -> &str {
-                self.registry_key
-            }
-            #[inline]
-            fn registry_id(&self) -> u16 {
-                self.id as u16
-            }
-        }
-        impl PartialEq for Enchantment {
-            fn eq(&self, other: &Self) -> bool {
-                self.id == other.id
-            }
-        }
-        impl Eq for Enchantment {}
-        impl Hash for Enchantment {
-            fn hash<H: Hasher>(&self, state: &mut H) {
-                self.id.hash(state);
-            }
-        }
-        #[derive(Debug, Clone, Hash, PartialEq)]
-        pub enum AttributeModifierSlot {
-            Any,
-            MainHand,
-            OffHand,
-            Hand,
-            Feet,
-            Legs,
-            Chest,
-            Head,
-            Armor,
-            Body,
-            Saddle,
-        }
-
         impl Enchantment {
-            pub const ALL: &'static [&'static Self] = &[#all_variants];
-
-            pub fn all() -> Iter<'static, &'static Self> {
-                Self::ALL.iter()
-            }
+            /// Those the server knows without data packs, by id. [`Self::all`] has the rest too.
+            pub const BUILT_IN: &'static [&'static Self] = &[#all_variants];
 
             #variants
-
-            pub fn from_name(name: &str) -> Option<&'static Self> {
-                match name {
-                    #name_to_type
-                    _ => None
-                }
-            }
-            pub fn from_id(id: u8) -> Option<&'static Self> {
-                match id {
-                    #id_to_type
-                    _ => None
-                }
-            }
-
-            /// The enchantments in `set` as loaded, in its order.
-            // TODO: enchantments a data pack adds are left out: gameplay only knows the
-            // built-in ones, not the loaded registry.
-            #[must_use]
-            pub fn members(set: crate::loaded_tags::HolderSet) -> Vec<&'static Self> {
-                set.ids()
-                    .iter()
-                    .filter_map(|&id| u8::try_from(id).ok().and_then(Self::from_id))
-                    .collect()
-            }
-
-            pub fn can_enchant(&self, item: &'static Item) -> bool {
-                self.supported_items.contains(item.id)
-            }
-            pub fn is_primary_item(&self, item: &'static Item) -> bool {
-                self.can_enchant(item)
-                    && self.primary_items.is_none_or(|primary| primary.contains(item.id))
-            }
-            pub fn are_compatible(&self, other: &'static Enchantment) -> bool {
-                if self == other {
-                    return false;
-                }
-                if let Some(tag) = self.exclusive_set && tag.contains(other.id as u16) {
-                    return false;
-                }
-                if let Some(tag) = other.exclusive_set && tag.contains(self.id as u16) {
-                    return false;
-                }
-                true
-            }
-            pub fn is_enchantment_compatible(&self, other: &EnchantmentsImpl) -> bool {
-                for (i, _) in other.enchantment.iter() {
-                    if !self.are_compatible(i) {
-                        return false;
-                    }
-                }
-                true
-            }
-            #[allow(deprecated)]
-            pub fn get_fullname(&self, level: i32) -> TextComponent {
-                let mut ret = TextComponent::translate(self.description, []).color_named(
-                    if self.has_tag(&EnchantmentTag::MINECRAFT_CURSE) {
-                        NamedColor::Red
-                    } else {
-                        NamedColor::Gray
-                    }
-                );
-                if level != 1 || self.max_level != 1 {
-                    ret = ret.add_text(" ")
-                        .add_child(TextComponent::translate("enchantment.level.".to_string() + &level.to_string(), []));
-                }
-                ret
-            }
-
-            pub fn get_post_attack_effects(
-                &self,
-            ) -> &'static [TargetedConditionalEffect<EnchantmentEntityEffect>] {
-                self.effects.post_attack
-            }
-        }
-
-        #[cfg(test)]
-        mod tests {
-            use super::*;
-
-            #[test]
-            fn primary_items() {
-                assert!(Enchantment::SHARPNESS.primary_items.is_some());
-                assert!(Enchantment::SHARPNESS.is_primary_item(&crate::item::Item::DIAMOND_SWORD));
-                assert!(!Enchantment::SHARPNESS.is_primary_item(&crate::item::Item::BOOK));
-            }
         }
     }
 }

@@ -179,15 +179,28 @@ impl Names {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HolderSet {
     Tag(&'static Tag),
+    /// A tag that is not built in, by its full name. Empty while no data pack defines it.
+    AddedTag(RegistryKey, &'static str),
     Direct(&'static [u16]),
 }
 
 impl HolderSet {
+    /// The tag `name`, with or without `minecraft:`.
+    #[must_use]
+    pub fn tag(registry: RegistryKey, name: &str) -> Self {
+        let name = full_id(name);
+        get_latest_map(registry).get(&*name).map_or_else(
+            || Self::AddedTag(registry, name.into_owned().leak()),
+            |tag| Self::Tag(tag),
+        )
+    }
+
     /// Its members, in order.
     #[must_use]
     pub fn ids(&self) -> Ids {
         match self {
             Self::Tag(tag) => tag.ids(),
+            Self::AddedTag(registry, name) => ids(*registry, name).unwrap_or_default(),
             Self::Direct(ids) => Ids::BuiltIn(ids),
         }
     }
@@ -196,6 +209,7 @@ impl HolderSet {
     pub fn contains(&self, id: u16) -> bool {
         match self {
             Self::Tag(tag) => tag.contains(id),
+            Self::AddedTag(registry, name) => contains(*registry, name, id).unwrap_or_default(),
             Self::Direct(ids) => ids.contains(&id),
         }
     }
@@ -443,8 +457,11 @@ mod tests {
         let held = regular.ids();
         assert_eq!(*held, [*first]);
         assert!(!regular.contains(rest[0]));
-        let set = HolderSet::Tag(regular);
+        let set = HolderSet::tag(RegistryKey::Instrument, "regular_goat_horns");
+        assert_eq!(set, HolderSet::Tag(regular));
         assert!(set.contains(*first) && !set.contains(rest[0]));
+        let added = HolderSet::tag(RegistryKey::Instrument, "test:added");
+        assert!(added.contains(rest[0]) && *added.ids() == *rest);
         assert!(screaming.ids().is_empty());
         assert!(ids(RegistryKey::Instrument, "#minecraft:screaming_goat_horns").is_none());
         assert_eq!(
@@ -475,6 +492,7 @@ mod tests {
         load(HashMap::new());
         assert_eq!(*regular.ids(), *built_in);
         assert!(ids(RegistryKey::Instrument, "test:added").is_none());
+        assert!(added.ids().is_empty() && !added.contains(rest[0]));
         // What was read before the reload stays as it was.
         assert_eq!(*held, [*first]);
         assert!(

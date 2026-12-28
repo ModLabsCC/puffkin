@@ -435,7 +435,7 @@ impl EnchantmentHelper {
         slot: &EquipmentSlot,
     ) {
         match effect {
-            EnchantmentEntityEffect::AllOf(effects) => {
+            EnchantmentEntityEffect::AllOf { effects } => {
                 for effect in *effects {
                     Self::apply_post_attack_effect(
                         world, level, effect, owner, target, holder, slot,
@@ -834,7 +834,7 @@ impl EnchantmentHelper {
                 let world = caller.get_entity().world.load_full();
                 living.damage_equipped_item(&world, slot, amount.calculate(level) as i32);
             }
-            EnchantmentEntityEffect::AllOf(effects) => {
+            EnchantmentEntityEffect::AllOf { effects } => {
                 for effect in *effects {
                     Self::apply_location_effect(effect, caller, living, slot, level, became_active);
                 }
@@ -879,7 +879,7 @@ impl EnchantmentHelper {
                 });
                 send_attribute_updates_for_living(living, vec![(*attribute).clone()]);
             }
-            EnchantmentEntityEffect::AllOf(effects) => {
+            EnchantmentEntityEffect::AllOf { effects } => {
                 for effect in *effects {
                     Self::deactivate_location_effect(effect, living, slot);
                 }

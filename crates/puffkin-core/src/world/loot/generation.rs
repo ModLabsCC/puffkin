@@ -945,7 +945,7 @@ fn resolve_enchantment_options(
     use puffkin_data::tag::{self, RegistryKey};
 
     if options.is_empty() {
-        return Enchantment::ALL.to_vec();
+        return Enchantment::all().copied().collect();
     }
     let mut result = Vec::new();
     for entry in options {

@@ -3,7 +3,6 @@ use crate::LockIgnorePoison;
 use crate::RequireServer;
 use crate::RwLockIgnorePoison;
 
-use puffkin_util::text::TextComponent;
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
 use crate::puffkin::plugin::enchantments::{
@@ -695,33 +694,7 @@ impl puffkin::plugin::server::HostServerWithStore<PluginHostState> for HasSelf<P
             }));
         }
 
-        if let Some(vanilla) = super::enchantment::find_vanilla_enchantment(&id) {
-            let description =
-                accessor.add_res(TextComponent::translate(vanilla.description, []))?;
-            return Ok(Some(WitCustomEnchantment {
-                id: vanilla.name.to_string(),
-                description,
-                max_level: vanilla.max_level.max(1) as u32,
-                anvil_cost: vanilla.anvil_cost,
-                supported_items: vanilla
-                    .supported_items
-                    .values()
-                    .get(0)
-                    .unwrap_or("")
-                    .to_string(),
-                weight: vanilla.weight.max(1) as u32,
-                slots: vanilla
-                    .slots
-                    .iter()
-                    .map(super::enchantment::to_wit_slot)
-                    .collect(),
-                exclusive_set: vanilla.exclusive_set.map_or_else(Vec::new, |tag| {
-                    tag.values().iter().map(str::to_string).collect()
-                }),
-            }));
-        }
-
-        Ok(None)
+        super::enchantment::describe(accessor, &id)
     }
 
     async fn get_all_enchantment_ids(
@@ -730,9 +703,7 @@ impl puffkin::plugin::server::HostServerWithStore<PluginHostState> for HasSelf<P
     ) -> wasmtime::Result<Vec<String>> {
         let server = accessor.server()?;
         let mut ids = server.enchantment_manager.get_all_ids().await;
-        for enc in puffkin_data::enchantment::Enchantment::ALL {
-            ids.push(enc.name.to_string());
-        }
+        ids.extend(puffkin_data::Enchantment::all().map(|it| it.name.to_owned()));
         Ok(ids)
     }
 

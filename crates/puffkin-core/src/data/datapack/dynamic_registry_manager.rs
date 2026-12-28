@@ -2,9 +2,13 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use puffkin_data::enchantment::Enchantment;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_data::registry::{Registry, RegistryEntryData};
+use puffkin_data::tag::RegistryKey;
 use puffkin_util::version::JavaMinecraftVersion;
+
+use super::enchantment_loader;
 
 /// Represents a single dynamic registry holding all its entries in canonical network order.
 #[derive(Clone, Debug, Default)]
@@ -155,9 +159,13 @@ impl DynamicRegistryManager {
     /// Merges custom datapack entries into the dynamic registries.
     /// Existing entries update in-place preserving their network ID;
     /// new entries are appended sequentially; new registries are registered.
+    ///
+    /// `publish` puts the damage types in use, which `enchantments` refer to.
     pub(super) fn apply_custom_registries(
         &self,
         custom_registries: HashMap<String, HashMap<String, RegistryEntryData>>,
+        enchantments: HashMap<String, serde_json::Value>,
+        tag_exists: impl Fn(RegistryKey, &str) -> bool,
         publish: impl FnOnce(HashMap<String, HashMap<String, RegistryEntryData>>),
     ) -> Result<(), RegisterEntryError> {
         let mut reg_guard = self
@@ -219,9 +227,15 @@ impl DynamicRegistryManager {
                 },
             ));
         }
+        publish(custom_registries);
+        if let Some(vanilla) = self.base_registries.get(enchantment_loader::REGISTRY) {
+            let (registry, enchantments) =
+                enchantment_loader::resolve(vanilla, enchantments, tag_exists);
+            Enchantment::load(enchantments);
+            merged_registries.insert(registry.registry_id.clone(), registry);
+        }
         *reg_guard = merged_registries;
         *order_guard = order;
-        publish(custom_registries);
         Ok(())
     }
 
@@ -503,10 +517,14 @@ mod tests {
             })
             .collect();
         let mut published = false;
-        let result =
-            manager.apply_custom_registries(HashMap::from([(registry.into(), entries)]), |_| {
+        let result = manager.apply_custom_registries(
+            HashMap::from([(registry.into(), entries)]),
+            HashMap::new(),
+            |_, _| false,
+            |_| {
                 published = true;
-            });
+            },
+        );
         assert_eq!(result, Err(RegisterEntryError::RawIdLimit));
         assert!(!published);
         assert_eq!(manager.get_registry_entries(registry).len(), initial);
@@ -530,7 +548,12 @@ mod tests {
             )]),
         )]);
         assert_eq!(
-            manager.apply_custom_registries(custom, |_| published = true),
+            manager.apply_custom_registries(
+                custom,
+                HashMap::new(),
+                |_, _| false,
+                |_| published = true
+            ),
             Ok(())
         );
 
@@ -572,7 +595,10 @@ mod tests {
         );
         custom.insert("minecraft:painting_variant".to_string(), custom_paintings);
 
-        assert_eq!(manager.apply_custom_registries(custom, |_| {}), Ok(()));
+        assert_eq!(
+            manager.apply_custom_registries(custom, HashMap::new(), |_, _| false, |_| {}),
+            Ok(())
+        );
 
         let new_entries = manager.get_registry_entries("minecraft:painting_variant");
         assert_eq!(new_entries.len(), base_count + 1);
@@ -602,7 +628,10 @@ mod tests {
         );
         custom.insert("custom:spells".to_string(), custom_magic);
 
-        assert_eq!(manager.apply_custom_registries(custom, |_| {}), Ok(()));
+        assert_eq!(
+            manager.apply_custom_registries(custom, HashMap::new(), |_, _| false, |_| {}),
+            Ok(())
+        );
 
         let spell_id = manager.get_raw_id("custom:spells", "custom:fire_spell");
         assert_eq!(spell_id, Some(0));

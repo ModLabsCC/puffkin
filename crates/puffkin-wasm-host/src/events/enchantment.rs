@@ -91,9 +91,11 @@ impl ToFromWasmEvent for EnchantItemEvent {
         let enchantments_to_add = self
             .enchantments_to_add
             .iter()
-            .map(|(enc, level)| WitEnchantmentValue {
-                enchantment: to_wit_enchantment(enc),
-                level: *level as u32,
+            .filter_map(|(enc, level)| {
+                Some(WitEnchantmentValue {
+                    enchantment: to_wit_enchantment(enc)?,
+                    level: *level as u32,
+                })
             })
             .collect();
 
@@ -121,5 +123,13 @@ impl ToFromWasmEvent for EnchantItemEvent {
             enchantments_to_add,
             cancelled: data.cancelled,
         }
+    }
+
+    /// Keeps the enchantments the plugin did not get to see.
+    fn apply_wasm_event(&mut self, event: Self::Wit, state: &mut PluginHostState) {
+        let mut unseen = std::mem::take(&mut self.enchantments_to_add);
+        unseen.retain(|(enchantment, _)| !enchantment.is_built_in());
+        *self = Self::from_wasm_event(event, state);
+        self.enchantments_to_add.append(&mut unseen);
     }
 }
