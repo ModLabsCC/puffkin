@@ -66,7 +66,10 @@ fn normalize_id(id: &str) -> String {
 
 fn parse_ingredient(value: &Value) -> Option<OwnedRecipeIngredient> {
     match value {
-        Value::String(s) => Some(OwnedRecipeIngredient::Simple(normalize_id(s))),
+        Value::String(s) => Some(s.strip_prefix('#').map_or_else(
+            || OwnedRecipeIngredient::Simple(normalize_id(s)),
+            |tag| OwnedRecipeIngredient::Tagged(normalize_id(tag)),
+        )),
         Value::Object(map) => map
             .get("tag")
             .and_then(Value::as_str)
@@ -759,6 +762,17 @@ mod tests {
             let malformed = input.replace(r#""base""#, &format!(r#""template":{invalid},"base""#));
             assert!(parse_recipe("test", "smithing", &malformed).is_none());
         }
+    }
+
+    #[test]
+    fn ingredients_name_tags_like_vanilla() {
+        let gems = serde_json::json!("#test:gems");
+        assert!(matches!(
+            parse_ingredient(&gems),
+            Some(OwnedRecipeIngredient::Tagged(tag)) if tag == "test:gems"
+        ));
+        let planks = serde_json::json!("#planks");
+        assert!(parse_ingredient(&planks).is_some_and(|it| it.match_item(&Item::OAK_PLANKS)));
     }
 
     #[test]
