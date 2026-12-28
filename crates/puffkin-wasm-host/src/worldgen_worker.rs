@@ -221,8 +221,6 @@ struct HostWorldgenChunkBuffer {
     vanilla_ran: bool,
     replay_vanilla_on_failure: bool,
     undo: rustc_hash::FxHashMap<usize, ChunkRollback>,
-    /// Vanilla surface estimates sampled during this phase.
-    vanilla_heights: rustc_hash::FxHashMap<u64, i32>,
 }
 
 /// Offset of block `y` from the bottom of `proto`, or `None` when `y` is outside its height.
@@ -1158,12 +1156,11 @@ fn add_host_functions(linker: &mut Linker<WorkerState>) -> wasmtime::Result<()> 
         "sample_vanilla_height",
         |mut caller: WorkerCaller<'_>, x: i32, z: i32| -> wasmtime::Result<i64> {
             charge(&mut caller, VANILLA_SAMPLE_UNITS)?;
-            Ok(chunk_mut(&mut caller).map_or(i64::MIN, |buf| {
-                let Some(vanilla) = buf.borrows.vanilla() else {
-                    return i64::MIN;
-                };
-                i64::from(vanilla.sample_surface_height(x, z, &mut buf.vanilla_heights))
-            }))
+            Ok(chunk(&caller)
+                .and_then(|buf| buf.borrows.vanilla())
+                .map_or(i64::MIN, |vanilla| {
+                    i64::from(vanilla.sample_surface_height(x, z))
+                }))
         },
     )?;
 
@@ -1926,7 +1923,6 @@ impl SyncWasmWorldgen {
             vanilla_ran: false,
             replay_vanilla_on_failure: false,
             undo: rustc_hash::FxHashMap::default(),
-            vanilla_heights: rustc_hash::FxHashMap::default(),
         };
         // A broken worker shouldn't leave the chunk without this phase when vanilla can do it.
         if self.run_with_target(phase, buffer) {
@@ -1964,7 +1960,6 @@ impl SyncWasmWorldgen {
             vanilla_ran: false,
             replay_vanilla_on_failure: false,
             undo: rustc_hash::FxHashMap::default(),
-            vanilla_heights: rustc_hash::FxHashMap::default(),
         };
         if self.run_with_target(WorldgenPhase::Features, buffer)
             && let Some(run_vanilla) = run_vanilla
