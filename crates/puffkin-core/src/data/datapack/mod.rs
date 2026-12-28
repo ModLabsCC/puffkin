@@ -28,7 +28,7 @@ use puffkin_world::world_info::{
     DEFAULT_ENABLED_DATA_PACK, Dimensions, GeneratorSettings, LevelData, WorldInfoError,
     feature_flags,
 };
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 use tracing::{debug, info, warn};
 
 use puffkin_data::damage::DamageType;
@@ -45,6 +45,7 @@ use crate::command::context::command_chain::CommandChain;
 use crate::command::context::command_source::{CommandSource, ResultValueTaker, ReturnValue};
 use crate::command::errors::command_syntax_error::CommandSyntaxError;
 use crate::command::node::dispatcher::{CommandDispatcher, ParsingResult};
+use crate::plugin::data_pack::PluginPack;
 use crate::server::Server;
 use crate::server::recipe::RecipeManager;
 use crate::world::loot::LootTableHandle;
@@ -95,8 +96,12 @@ pub enum DatapackEnablePosition {
     After(String),
 }
 
+/// Start of the id of a pack that came inside a plugin, before the plugin's name.
+const PLUGIN_PACK_PREFIX: &str = "plugin/";
+
 pub struct DatapackManager {
     loaded_packs: RwLock<Vec<LoadedDatapack>>,
+    plugin_packs: Mutex<Vec<Weak<PluginPack>>>,
     pub functions: RwLock<HashMap<String, Arc<[String]>>>,
     /// The functions with a broken line that was logged already.
     broken_functions: Mutex<HashSet<String>>,
@@ -283,6 +288,7 @@ impl DatapackManager {
     pub fn new() -> Self {
         Self {
             loaded_packs: RwLock::new(Vec::new()),
+            plugin_packs: Mutex::new(Vec::new()),
             functions: RwLock::new(HashMap::new()),
             broken_functions: Mutex::new(HashSet::new()),
             function_tags: RwLock::new(HashMap::new()),
@@ -304,6 +310,45 @@ impl DatapackManager {
             slot_sources: RwLock::new(HashMap::new()),
             synced_registries: Mutex::new(None),
         }
+    }
+
+    /// Makes `pack` load with the others for as long as its plugin holds it.
+    pub(crate) fn add_plugin_pack(&self, pack: &Arc<PluginPack>) {
+        self.plugin_packs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(Arc::downgrade(pack));
+    }
+
+    /// Id and folder of the packs plugins brought, sorted.
+    fn plugin_packs(&self) -> Vec<(String, PathBuf)> {
+        let mut packs = self
+            .plugin_packs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        packs.retain(|pack| pack.strong_count() > 0);
+        let mut found: Vec<_> = packs
+            .iter()
+            .filter_map(Weak::upgrade)
+            .map(|pack| {
+                let id = format!("{PLUGIN_PACK_PREFIX}{}", pack.plugin);
+                (id, pack.path.clone())
+            })
+            .collect();
+        drop(packs);
+        found.sort();
+        found
+    }
+
+    /// Whether plugins brought or took packs since the packs loaded.
+    pub(crate) fn plugin_packs_changed(&self) -> bool {
+        let loaded: Vec<_> = self
+            .get_loaded_packs()
+            .into_iter()
+            .filter(|pack| Self::is_plugin_pack(&pack.id))
+            .map(|pack| (pack.id, pack.root_path))
+            .collect();
+        loaded != self.plugin_packs()
     }
 
     pub fn load_all(
@@ -395,6 +440,7 @@ impl DatapackManager {
         load_enabled_packs(
             &datapacks_dir,
             enabled_packs,
+            &self.plugin_packs(),
             &mut acc,
             &mut loaded_packs_vec,
         );
@@ -1052,10 +1098,11 @@ impl DatapackManager {
         // 2. Built-in feature packs that are enabled, vanilla `KnownPack.vanilla(id)`
         let enabled_packs = Self::get_enabled_packs(server);
         for pack_name in &enabled_packs {
-            let Some(feature_pack) = loaded_packs
-                .iter()
-                .find(|pack| pack.id == *pack_name && !pack.id.starts_with("file/"))
-            else {
+            let Some(feature_pack) = loaded_packs.iter().find(|pack| {
+                pack.id == *pack_name
+                    && !pack.id.starts_with("file/")
+                    && !Self::is_plugin_pack(&pack.id)
+            }) else {
                 continue;
             };
             let pack = KnownPack {
@@ -1114,7 +1161,7 @@ impl DatapackManager {
     /// `None` when vanilla can't read the pack at all.
     #[must_use]
     pub fn missing_features(server: &Server, pack: &str) -> Option<Vec<&'static str>> {
-        if Self::is_embedded_pack(pack) {
+        if Self::is_embedded_pack(pack) || Self::is_plugin_pack(pack) {
             return Some(Vec::new());
         }
         let available = available_packs(&server.basic_config.get_world_path(), false);
@@ -1564,12 +1611,23 @@ impl DatapackManager {
             .contains(&name)
     }
 
+    /// Whether `id` names a pack that came inside a plugin. It is enabled as long as that runs.
+    #[must_use]
+    pub fn is_plugin_pack(id: &str) -> bool {
+        id.starts_with(PLUGIN_PACK_PREFIX)
+    }
+
+    /// The packs `DataPacks.Enabled` does not list because nobody can disable them.
+    fn permanent_packs(&self) -> Vec<String> {
+        puffkin_world::generation::structure::template::all_embedded_datapack_names()
+            .iter()
+            .map(|name| (*name).to_owned())
+            .chain(self.plugin_packs().into_iter().map(|(id, _)| id))
+            .collect()
+    }
+
     pub fn get_all_known_packs(server: &Server) -> Vec<String> {
-        let mut packs: Vec<String> =
-            puffkin_world::generation::structure::template::all_embedded_datapack_names()
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect();
+        let mut packs = server.datapack_manager.permanent_packs();
 
         for pack in available_packs(&server.basic_config.get_world_path(), false) {
             if !packs.contains(&pack.id) {
@@ -1580,13 +1638,7 @@ impl DatapackManager {
     }
 
     pub fn get_enabled_packs(server: &Server) -> Vec<String> {
-        // Compile-time embedded datapacks cannot be disabled at runtime, so
-        // expose them as permanently enabled.
-        let mut packs: Vec<String> =
-            puffkin_world::generation::structure::template::all_embedded_datapack_names()
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect();
+        let mut packs = server.datapack_manager.permanent_packs();
 
         // Zip packs stay in `level.dat` for vanilla, but Puffkin can't load them.
         let world_path = server.basic_config.get_world_path();
@@ -1861,6 +1913,11 @@ impl DatapackManager {
                 "Cannot disable embedded datapack '{target_pack}' because it is compiled into the server"
             ));
         }
+        if Self::is_plugin_pack(&target_pack) {
+            return Err(format!(
+                "Cannot disable datapack '{target_pack}' because it is part of a plugin"
+            ));
+        }
         if Self::is_feature_pack(&target_pack) {
             return Err(format!(
                 "Pack '{target_pack}' cannot be disabled, since it is part of an enabled flag!"
@@ -2096,7 +2153,8 @@ fn world_pack_dirs(datapacks_dir: &Path) -> Vec<(String, PathBuf)> {
 }
 
 /// Loads the enabled world and feature packs in `DataPacks.Enabled` order, so a later pack
-/// overrides an earlier one like in vanilla `MultiPackResourceManager`.
+/// overrides an earlier one like in vanilla `MultiPackResourceManager`. The packs of plugins come
+/// before the world packs, so the server owner has the last word.
 // TODO: recipes don't follow that yet: every pack's recipes are appended and lookups take the
 // first match, so an earlier pack wins a duplicate recipe id.
 // TODO: read and parse the packs in parallel and merge them in pack order; #4694 parallelizes
@@ -2104,12 +2162,19 @@ fn world_pack_dirs(datapacks_dir: &Path) -> Vec<(String, PathBuf)> {
 fn load_enabled_packs(
     datapacks_dir: &Path,
     enabled_packs: &[String],
+    plugin_packs: &[(String, PathBuf)],
     acc: &mut PackContentAccumulators<'_>,
     loaded_packs_vec: &mut Vec<LoadedDatapack>,
 ) {
     let world_packs = world_pack_dirs(datapacks_dir);
     let feature_packs = feature_packs();
-    for id in enabled_packs {
+    let first_world_pack = enabled_packs
+        .iter()
+        .position(|id| id.starts_with("file/"))
+        .unwrap_or(enabled_packs.len());
+    let (before, after) = enabled_packs.split_at(first_world_pack);
+    let plugin_ids = plugin_packs.iter().map(|(id, _)| id);
+    for id in before.iter().chain(plugin_ids).chain(after) {
         // Vanilla ids: `minecart_improvements` is a feature pack, `file/minecart_improvements`
         // a world pack.
         let (name, pack_path, kind) = if let Some(name) = id.strip_prefix("file/") {
@@ -2120,6 +2185,8 @@ fn load_enabled_packs(
                 continue;
             }
             (name, path.clone(), "datapack")
+        } else if let Some((_, path)) = plugin_packs.iter().find(|(pack, _)| pack == id) {
+            (id.as_str(), path.clone(), "plugin datapack")
         } else if let Some(path) = feature_packs
             .iter()
             .find(|pack| pack.id == *id)
@@ -3441,7 +3508,7 @@ mod tests {
         };
         let mut loaded = Vec::new();
         let enabled = ["file/b".to_owned(), "file/a".to_owned()];
-        super::load_enabled_packs(&datapacks, &enabled, &mut acc, &mut loaded);
+        super::load_enabled_packs(&datapacks, &enabled, &[], &mut acc, &mut loaded);
 
         let ids: Vec<&str> = loaded.iter().map(|pack| pack.id.as_str()).collect();
         assert_eq!(ids, ["file/b", "file/a"]);

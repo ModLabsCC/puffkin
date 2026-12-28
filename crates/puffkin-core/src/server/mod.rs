@@ -530,6 +530,18 @@ impl Server {
         }
 
         let level_data = server.level_info.load_full();
+        if server.advanced_config.plugins.enabled
+            && let Err(error) = server
+                .plugin_manager
+                .prepare_plugins(
+                    Path::new(crate::plugin::PLUGIN_DIR),
+                    &server.advanced_config.plugins,
+                    &server.datapack_manager,
+                )
+                .await
+        {
+            error!("Failed to read the plugins: {error}");
+        }
         let mut dimension_definitions = std::collections::HashMap::new();
         server.datapack_manager.load_all_with_dimensions(
             &world_path,

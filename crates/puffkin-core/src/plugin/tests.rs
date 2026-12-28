@@ -34,6 +34,7 @@ impl Plugin for TestPlugin {
 struct TestLoader {
     plugins: SyncMutex<HashMap<PathBuf, Arc<Hooks>>>,
     dependencies: SyncMutex<HashMap<PathBuf, Vec<String>>>,
+    data_packs: SyncMutex<HashMap<PathBuf, Vec<u8>>>,
     unloaded: AtomicU64,
     /// Without `can_unload`
     resident: bool,
@@ -54,6 +55,13 @@ impl TestLoader {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(path.to_path_buf(), vec![on.to_string()]);
+    }
+
+    fn bring_pack(&self, path: &Path, files: &[(&str, &str)]) {
+        self.data_packs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(path.to_path_buf(), zipped(files));
     }
 
     fn unloaded(&self) -> u64 {
@@ -87,7 +95,19 @@ impl PluginLoader for TestLoader {
                     .unwrap_or_default(),
                 permissions: Vec::new(),
             };
-            Ok((plugin, metadata, Box::new(()) as Box<dyn Any + Send + Sync>))
+            let data_pack = self
+                .data_packs
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(path)
+                .cloned();
+            let data: Box<dyn Any + Send + Sync> = match data_pack {
+                Some(zip) => {
+                    Box::new(HashedPluginData::new(b"", Box::new(())).with_data_pack(Some(zip)))
+                }
+                None => Box::new(()),
+            };
+            Ok((plugin, metadata, data))
         })
     }
 
@@ -110,6 +130,26 @@ impl PluginLoader for TestLoader {
     fn can_unload(&self) -> bool {
         !self.resident
     }
+}
+
+fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write;
+
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, contents) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(contents.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+/// The first line of a function of the loaded data packs.
+fn function_line(data_packs: &DatapackManager, name: &str) -> Option<String> {
+    data_packs
+        .get_functions()
+        .remove(name)
+        .map(|lines| lines[0].clone())
 }
 
 struct TestService;
@@ -313,6 +353,106 @@ async fn test_server(world: &tempfile::TempDir, loader: Arc<TestLoader>) -> Arc<
     )
     .await
     .expect("a fresh world sets up")
+}
+
+#[tokio::test]
+async fn data_packs_of_plugins_load_before_the_world_packs() {
+    let world = tempfile::tempdir().unwrap();
+    let plugins = world.path().join("plugins");
+    let world_pack = world.path().join("datapacks/own");
+    std::fs::create_dir_all(world_pack.join("data/test/function")).unwrap();
+    std::fs::write(
+        world_pack.join("pack.mcmeta"),
+        r#"{"pack":{"description":""}}"#,
+    )
+    .unwrap();
+    std::fs::write(world_pack.join("data/test/function/both.mcfunction"), "own").unwrap();
+
+    let loader = Arc::new(TestLoader::default());
+    // What an earlier run left
+    let leftover = plugins.join("cache/data_packs/old");
+    std::fs::create_dir_all(&leftover).unwrap();
+    for (name, escaping) in [("good", "data/a"), ("bad", "../../../../escaped")] {
+        let file = plugins.join(name);
+        let path = loader.add(&file.to_string_lossy(), ok(), ok());
+        std::fs::write(&path, "").unwrap();
+        loader.bring_pack(
+            &path,
+            &[
+                (&format!("data/test/function/{name}.mcfunction"), "plugin"),
+                ("data/test/function/both.mcfunction", "plugin"),
+                (escaping, ""),
+            ],
+        );
+    }
+    let manager = PluginManager::new(vec![loader]);
+    let data_packs = DatapackManager::new();
+    manager
+        .prepare_plugins(&plugins, &PluginsConfig::default(), &data_packs)
+        .await
+        .unwrap();
+    assert!(!leftover.exists());
+    assert!(!world.path().join("escaped").exists());
+
+    let load = || {
+        let recipes = crate::server::recipe::RecipeManager::new();
+        data_packs.load_all(world.path(), &["file/own".to_owned()], &recipes);
+    };
+    load();
+    assert_eq!(
+        function_line(&data_packs, "test:good").as_deref(),
+        Some("plugin")
+    );
+    assert_eq!(
+        function_line(&data_packs, "test:both").as_deref(),
+        Some("own")
+    );
+    assert_eq!(function_line(&data_packs, "test:bad"), None);
+    assert!(!data_packs.plugin_packs_changed());
+
+    drop(manager);
+    assert!(data_packs.plugin_packs_changed());
+    load();
+    assert_eq!(function_line(&data_packs, "test:good"), None);
+    let left = std::fs::read_dir(plugins.join("cache/data_packs")).unwrap();
+    assert_eq!(left.count(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_takes_its_data_pack_along() {
+    let world = tempfile::tempdir().unwrap();
+    let loader = Arc::new(TestLoader::default());
+    let check = |result: Result<(), String>| {
+        hook(move |context: Arc<Context>| {
+            let line = function_line(&context.server.datapack_manager, "test:f");
+            assert_eq!(line.as_deref(), Some("plugin"));
+            let result = result.clone();
+            async { result }
+        })
+    };
+    let add = |name: &str, on_load| {
+        let file = world.path().join("plugins").join(name);
+        let path = loader.add(&file.to_string_lossy(), on_load, ok());
+        loader.bring_pack(&path, &[("data/test/function/f.mcfunction", "plugin")]);
+        path
+    };
+    let good = add("good", check(Ok(())));
+    let failing = add("failing", check(Err("no".to_string())));
+    let server = test_server(&world, loader).await;
+    let has_function = || function_line(&server.datapack_manager, "test:f").is_some();
+
+    let manager = &server.plugin_manager;
+    manager.try_load_plugin(&server, &good).await.unwrap();
+    assert!(has_function());
+    let enabled = DatapackManager::get_enabled_packs(&server);
+    assert!(enabled.contains(&"plugin/good".to_owned()));
+    assert!(DatapackManager::disable_pack(&server, "plugin/good").is_err());
+    manager.unload_plugin("good").await.unwrap();
+    assert!(!has_function());
+
+    let error = manager.try_load_plugin(&server, &failing).await.err();
+    assert!(error.unwrap().to_string().contains("no"));
+    assert!(!has_function());
 }
 
 /// Waits for `condition`, failing the test after the drain timeout and a margin.
