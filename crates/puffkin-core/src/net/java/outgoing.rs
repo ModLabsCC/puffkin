@@ -179,7 +179,30 @@ impl TickPackets {
         self.data.extend_from_slice(data);
         self.longest = self.longest.max(len);
         self.reserved += data.len();
+        self.is_long()
+    }
+
+    /// Moves the packets of `other` behind these.
+    pub(super) fn append(&mut self, other: &mut Self) -> bool {
+        self.data.append(&mut other.data);
+        self.longest = self.longest.max(std::mem::take(&mut other.longest));
+        self.reserved += std::mem::take(&mut other.reserved);
+        self.is_long()
+    }
+
+    /// Whether to send this now instead of waiting for more.
+    const fn is_long(&self) -> bool {
         self.data.len() >= 8192
+    }
+
+    pub(super) const fn reserved(&self) -> usize {
+        self.reserved
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.data.clear();
+        self.longest = 0;
+        self.reserved = 0;
     }
 
     pub(super) fn take(&mut self) -> Option<(OutgoingPacket, usize)> {
@@ -1096,13 +1119,22 @@ mod tests {
                 Bytes::from(vec![5; 255]),
             ];
             let mut held = TickPackets::default();
+            // What a thread collected goes behind the packets that are held already.
+            let mut collected = TickPackets::default();
             let mut expected = TCPNetworkEncoder::new(Vec::new());
             expected.set_compression((threshold, 6));
             let mut frames = Vec::new();
-            for data in &packets {
-                assert!(!held.push(data, u8::try_from(data.len()).unwrap()));
+            for (index, data) in packets.iter().enumerate() {
+                let target = if index == 0 {
+                    &mut held
+                } else {
+                    &mut collected
+                };
+                assert!(!target.push(data, u8::try_from(data.len()).unwrap()));
                 expected.frame_packet(data, &mut frames).unwrap();
             }
+            assert!(!held.append(&mut collected));
+            assert!(collected.take().is_none());
             let (batch, n) = held.take().unwrap();
             assert!(held.take().is_none());
             assert_eq!(n, 259);
