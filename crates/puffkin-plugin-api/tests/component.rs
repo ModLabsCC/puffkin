@@ -214,6 +214,9 @@ struct State {
     answer: std::sync::Mutex<(u32, Option<&'static str>)>,
     is_bedrock: std::sync::atomic::AtomicBool,
     has_left: std::sync::atomic::AtomicBool,
+    // The Java version of the player, and the button of a dialog they press with what they typed
+    java_version: std::sync::Mutex<&'static str>,
+    button: std::sync::Mutex<(String, &'static str)>,
     // Whether the use of an item was cancelled
     is_cancelled: std::sync::atomic::AtomicBool,
     // Signals that the guest entered the host import and is now waiting on it
@@ -272,6 +275,9 @@ async fn instantiate(
                     if recipient == "closed" {
                         state.record("on_close");
                     }
+                    if recipient.starts_with("answers") {
+                        state.record(recipient.clone());
+                    }
                     if recipient == "slow" {
                         let release = state
                             .release
@@ -306,6 +312,7 @@ async fn instantiate(
     install_sdk_host(&mut linker);
     install_menu_host(&mut linker).expect("menu host");
     install_item_host(&mut linker).expect("item host");
+    install_question_host(&mut linker).expect("question host");
 
     linker
         .define_unknown_imports_as_traps(component)
@@ -438,6 +445,7 @@ struct EventResource;
 struct GuiResource;
 struct InventoryResource;
 struct BedrockPlayerResource;
+struct JavaPlayerResource;
 struct PlayerInventoryResource;
 
 #[expect(
@@ -872,10 +880,14 @@ fn install_menu_events(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> 
             "inventory-close" => "close",
             "bedrock-form-response" => "answer",
             "player-interact" => "use",
+            "dialog-click-action" => "button",
+            "player-leave" => "leave",
+            "player-chat" => "say",
             _ => "other",
         };
-        // Only to cancel what the item does otherwise
-        assert_eq!(params[3], Val::Bool(kind == "use"), "waiting for {kind}");
+        // Only for what they can cancel
+        let is_blocking = Val::Bool(["use", "say"].contains(&kind));
+        assert_eq!(params[3], is_blocking, "waiting for {kind}");
         store.data_mut().add_id(kind, *id);
         Ok(())
     })?;
@@ -1046,8 +1058,8 @@ fn install_menu_player(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> 
         |accessor, _, params, results| {
             Box::pin(async move {
                 accessor.with(|mut store| {
-                    let labels = form_labels(&mut store, &params[1])?;
-                    store.data_mut().record(labels.join(" | "));
+                    let form = describe(&mut store, &params[1]);
+                    store.data_mut().record(form);
                     results[0] = Val::U32(FORM);
                     release_value(&mut store, &params[0])
                 })
@@ -1095,6 +1107,23 @@ fn install_menu_texts(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
             Ok(())
         },
     )?;
+    text.func_new(
+        "[static]text-component.translate",
+        move |mut store, _, params, results| {
+            let text = describe(&mut store, &Val::List(params.to_vec()));
+            let text = write(&store, text);
+            results[0] = Val::Resource(text.try_into_resource_any(&mut store)?);
+            Ok(())
+        },
+    )?;
+    text.func_new(
+        "[method]text-component.color-named",
+        |mut store, _, params, _| release_values(&mut store, params),
+    )?;
+    text.func_new(
+        "[method]text-component.click-suggest-command",
+        |mut store, _, params, _| release_values(&mut store, params),
+    )?;
     text.func_wrap(
         "[method]text-component.add-child",
         move |store: Context<'_>,
@@ -1132,6 +1161,135 @@ fn install_menu_texts(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
         },
     )?;
     Ok(())
+}
+
+/// The part of the host that shows questions and brings the answers.
+fn install_question_host(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
+    let mut player = linker.instance("puffkin:plugin/player@0.2.1")?;
+    player.resource(
+        "java-player",
+        ResourceType::host::<JavaPlayerResource>(),
+        |_, _| Ok(()),
+    )?;
+    player.func_wrap(
+        "[method]player.as-java",
+        |store: Context<'_>, (_player,): (Resource<PlayerResource>,)| {
+            let is_bedrock = store.data().is_bedrock.load(Ordering::SeqCst);
+            Ok(((!is_bedrock).then(|| Resource::<JavaPlayerResource>::new_own(0)),))
+        },
+    )?;
+    player.func_new(
+        "[method]java-player.get-version",
+        |mut store, _, params, results| {
+            let version = *store.data().java_version.lock().expect("version");
+            results[0] = Val::Enum(version.into());
+            release_values(&mut store, params)
+        },
+    )?;
+    player.func_new_concurrent(
+        "[method]java-player.show-dialog",
+        |accessor, _, params, _| {
+            Box::pin(async move {
+                accessor.with(|mut store| {
+                    let dialog = describe(&mut store, &params[1]);
+                    let dialog = dialog.replace("fixture:question/", "#");
+                    store.data_mut().record(dialog);
+                    release_value(&mut store, &params[0])
+                })
+            })
+        },
+    )?;
+    player.func_wrap_concurrent(
+        "[method]java-player.clear-dialog",
+        |accessor, (_player,): (Resource<JavaPlayerResource>,)| {
+            accessor.with(|mut store| store.data_mut().record("clear"));
+            Box::pin(async { Ok(()) })
+        },
+    )?;
+    player.func_new(
+        "[method]player.send-system-message",
+        |mut store, _, params, _| {
+            let message = describe(&mut store, &params[1]);
+            store.data().record(message);
+            release_value(&mut store, &params[0])
+        },
+    )?;
+
+    let mut event = linker.instance("puffkin:plugin/event@0.2.1")?;
+    event.func_new(
+        "[method]event.get-dialog-click-action",
+        |mut store, _, params, results| {
+            let (id, typed) = store.data().button.lock().expect("button").clone();
+            let typed = typed.bytes().map(Val::U8).collect();
+            results[0] = Val::Result(Ok(Some(Box::new(Val::Record(vec![
+                ("player".into(), own::<PlayerResource>(&mut store)),
+                ("id".into(), Val::String(id)),
+                (
+                    "payload".into(),
+                    Val::Option(Some(Box::new(Val::List(typed)))),
+                ),
+                ("cancelled".into(), Val::Bool(false)),
+            ])))));
+            release_values(&mut store, params)
+        },
+    )?;
+    event.func_new(
+        "[method]event.get-player-leave",
+        |mut store, _, params, results| {
+            results[0] = Val::Result(Ok(Some(Box::new(Val::Record(vec![
+                ("player".into(), own::<PlayerResource>(&mut store)),
+                ("leave-message".into(), own::<TextResource>(&mut store)),
+                ("cancelled".into(), Val::Bool(false)),
+            ])))));
+            release_values(&mut store, params)
+        },
+    )?;
+    let mut common = linker.instance("puffkin:plugin/common@0.2.1")?;
+    common.func_new("read-nbt", |_, _, params, results| {
+        let Val::List(bytes) = &params[0] else {
+            return Err(wasmtime::Error::msg("expected bytes"));
+        };
+        let bytes = bytes.iter().map(|byte| match byte {
+            Val::U8(byte) => *byte,
+            _ => 0,
+        });
+        let text = String::from_utf8(bytes.collect())?;
+        let entry = Val::Record(vec![
+            ("key".into(), Val::String("0".into())),
+            ("value".into(), Val::U32(1)),
+        ]);
+        let inputs = Val::Variant("compound".into(), Some(Box::new(Val::List(vec![entry]))));
+        results[0] = Val::Result(Ok(Some(Box::new(Val::Record(vec![
+            ("root".into(), Val::U32(0)),
+            ("tags".into(), Val::List(vec![inputs, string_tag(&text)])),
+        ])))));
+        Ok(())
+    })?;
+    Ok(())
+}
+
+/// A value with its texts, which are resources
+fn describe(store: &mut impl wasmtime::AsContextMut<Data = Arc<State>>, value: &Val) -> String {
+    let mut all = |values: Vec<&Val>| {
+        let values = values.into_iter().map(|value| describe(store, value));
+        let values = values.filter(|value| !value.is_empty());
+        values.collect::<Vec<_>>().join(" ")
+    };
+    match value {
+        Val::Record(fields) => all(fields.iter().map(|(_, value)| value).collect()),
+        Val::List(values) | Val::Tuple(values) => all(values.iter().collect()),
+        Val::Variant(_, Some(value)) | Val::Option(Some(value)) => describe(store, value),
+        Val::Option(None) => String::new(),
+        Val::String(text) | Val::Enum(text) => text.clone(),
+        Val::Resource(text) => {
+            let text = text
+                .try_into_resource::<TextResource>(&mut *store)
+                .expect("a text");
+            let context = store.as_context_mut();
+            context.data().texts.lock().expect("texts")[text.rep() as usize].clone()
+        }
+        value => format!("{value:?}"),
+    }
 }
 
 /// The part of the host that builds items and lets players use them.
@@ -1230,37 +1388,6 @@ fn install_item_host(linker: &mut Linker<Arc<State>>) -> wasmtime::Result<()> {
 fn string_tag(value: &str) -> Val {
     let value = Val::String(value.into());
     Val::Variant("string-tag".into(), Some(Box::new(value)))
-}
-
-/// The texts on the buttons of a simple form
-fn form_labels(
-    store: &mut impl wasmtime::AsContextMut<Data = Arc<State>>,
-    form: &Val,
-) -> wasmtime::Result<Vec<String>> {
-    let Val::Variant(_, Some(form)) = form else {
-        return Err(wasmtime::Error::msg("expected a form"));
-    };
-    let Val::Record(form) = &**form else {
-        return Err(wasmtime::Error::msg("expected a simple form"));
-    };
-    let Val::List(buttons) = &form[2].1 else {
-        return Err(wasmtime::Error::msg("expected buttons"));
-    };
-    release_values(store, &[form[0].1.clone(), form[1].1.clone()])?;
-    let mut labels = Vec::new();
-    for button in buttons {
-        let Val::Record(button) = button else {
-            return Err(wasmtime::Error::msg("expected a button"));
-        };
-        let Val::Resource(text) = &button[0].1 else {
-            return Err(wasmtime::Error::msg("expected a text"));
-        };
-        let text = text.try_into_resource::<TextResource>(&mut *store)?;
-        let texts =
-            store.as_context_mut().data().texts.lock().expect("texts")[text.rep() as usize].clone();
-        labels.push(texts);
-    }
-    Ok(labels)
 }
 
 fn own<T: 'static>(store: &mut impl wasmtime::AsContextMut<Data = Arc<State>>) -> Val {
@@ -1524,6 +1651,120 @@ async fn items_are_built_in_one_call_and_run_their_action() {
 }
 
 #[tokio::test]
+async fn questions_wait_for_an_answer_but_not_without_end() {
+    let (engine, component) = fixture();
+    let (mut store, instance) = instantiate(engine, component, State::default()).await;
+    let state = Arc::clone(store.data());
+    let init = export_func(&mut store, &instance, "init-plugin");
+    let on_load = export_func(&mut store, &instance, "on-load");
+    let on_unload = export_func(&mut store, &instance, "on-unload");
+    let handle_event = export_func(&mut store, &instance, "handle-event");
+    let handle_task = export_func(&mut store, &instance, "handle-task");
+    store
+        .run_concurrent(async |accessor| {
+            // Everything the plugin does until it waits again
+            let settle = async || {
+                for _ in 0..50 {
+                    tokio::task::yield_now().await;
+                }
+                state.take_calls()
+            };
+            let dispatch = async |handler: u32| {
+                let server = owned::<ServerResource>(accessor);
+                let params = [Val::U32(handler), server, owned::<EventResource>(accessor)];
+                handle_event
+                    .call_concurrent(accessor, &params, &mut [])
+                    .await
+                    .expect("event");
+                settle().await
+            };
+            let ask = async |version: &'static str| {
+                *state.java_version.lock().expect("version") = version;
+                state.chat.lock().expect("chat").0 = "realm".into();
+                dispatch(state.id("event", 2)).await
+            };
+            let press = async |button: &str, typed: &'static str| {
+                let id = format!("fixture:question/{button}");
+                *state.button.lock().expect("button") = (id, typed);
+                dispatch(state.id("button", 0)).await
+            };
+            let answer = async |response: &'static str| {
+                *state.answer.lock().expect("answer") = (FORM, Some(response));
+                dispatch(state.id("answer", 0)).await
+            };
+            init.call_concurrent(accessor, &[], &mut [])
+                .await
+                .expect("init");
+            call(accessor, &on_load, &[owned::<ContextResource>(accessor)]).await;
+            state.take_calls();
+
+            let name = |number| {
+                format!("Name? confirmation gui.ok #{number}/0 gui.cancel #{number}/cancel Bool(true)")
+            };
+            assert_eq!(ask("v-26-4").await, [name(0)]);
+            let again = "Name? confirmation Too short ab gui.ok #1/0 gui.cancel #1/cancel Bool(true)";
+            assert_eq!(press("0/0", "ab").await, [again]);
+            // The button of a dialog that is gone
+            assert!(press("0/0", "Avalon").await.is_empty());
+            let biome = "Biome? multi-action It stays Forest #2/0 Desert #2/1 gui.cancel #2/cancel Bool(false)";
+            assert_eq!(press("1/0", "Avalon").await, [biome]);
+            let sure = "Sure? confirmation gui.yes #3/0 gui.no #3/1 Bool(true)";
+            assert_eq!(press("2/1", "").await, [sure]);
+            let all = r#"answers Some(("Avalon", 1, false))"#;
+            assert_eq!(press("3/1", "").await, [all]);
+
+            // Cancel, a button that is not there, a player who leaves, the time and an unload
+            assert_eq!(ask("v-26-4").await, [name(4)]);
+            assert_eq!(press("4/cancel", "").await, ["answers None"]);
+            ask("v-26-4").await;
+            press("5/0", "Avalon").await;
+            assert_eq!(press("6/2", "").await, ["answers None"]);
+            ask("v-26-4").await;
+            assert_eq!(dispatch(state.id("leave", 0)).await, ["answers None"]);
+            ask("v-26-4").await;
+            let task = *state.ids.lock().expect("ids")["task"]
+                .last()
+                .expect("a timer");
+            let server = owned::<ServerResource>(accessor);
+            handle_task
+                .call_concurrent(accessor, &[Val::U32(task), server], &mut [])
+                .await
+                .expect("task");
+            assert_eq!(settle().await, ["clear", "answers None"]);
+
+            // Java before dialogs exist
+            assert_eq!(ask("v-1-21-5").await, ["Name? [gui.cancel]"]);
+            state.chat.lock().expect("chat").0 = "Avalon".into();
+            let menu = ["generic-9x6", "0=diamond 1=diamond", "open"];
+            let mut calls = dispatch(state.id("say", 0)).await;
+            assert!(calls[0].contains("Forest, It stays"), "{calls:?}");
+            calls.retain(|call| !call.starts_with("minecraft:"));
+            assert_eq!(calls, menu);
+            *state.click.lock().expect("click") = (Some(MENU), "left", 1);
+            let mut calls = dispatch(state.id("click", 0)).await;
+            calls.retain(|call| !call.starts_with("minecraft:"));
+            assert_eq!(calls[0], "close");
+            assert_eq!(calls[1..], menu);
+            let calls = dispatch(state.id("click", 0)).await;
+            assert_eq!(calls, ["close", r#"answers Some(("Avalon", 1, false))"#]);
+
+            state.is_bedrock.store(true, Ordering::SeqCst);
+            // The question is there twice because a title is cut off
+            assert_eq!(ask("v-26-4").await, ["Name? Name?"]);
+            let forms = answer(r#"[null,"Avalon"]"#).await;
+            assert_eq!(forms, ["Biome? Biome?\n\nIt stays Forest Desert"]);
+            assert_eq!(answer("1").await, ["Sure? Sure? gui.yes gui.no"]);
+            assert_eq!(answer("true").await, [r#"answers Some(("Avalon", 1, true))"#]);
+
+            ask("v-26-4").await;
+            call(accessor, &on_unload, &[owned::<ContextResource>(accessor)]).await;
+            assert_eq!(settle().await, ["answers None"]);
+        })
+        .await
+        .expect("questions");
+}
+
+#[tokio::test]
 async fn menus_are_forms_on_bedrock() {
     let (engine, component) = fixture();
     let state = State::default();
@@ -1554,14 +1795,14 @@ async fn menus_are_forms_on_bedrock() {
             call(accessor, &on_load, &[owned::<ContextResource>(accessor)]).await;
             state.take_calls();
 
-            let first_page = "sword\n10 coins | door | a | b | arrow";
+            let first_page = "Shop sword\n10 coins door a b arrow";
             state.chat.lock().expect("chat").0 = "shop".into();
             assert_eq!(dispatch(state.id("event", 2)).await, [first_page]);
             // The form of another plugin
             let none: [&str; 0] = [];
             assert_eq!(answer(4, Some("0")).await, none);
             assert_eq!(answer(3, Some("0")).await, [first_page]);
-            assert_eq!(answer(3, Some("4")).await, ["sword\n10 coins | door | c"]);
+            assert_eq!(answer(3, Some("4")).await, ["Shop sword\n10 coins door c"]);
             assert_eq!(answer(3, None).await, ["on_close"]);
             assert_eq!(answer(3, Some("0")).await, none);
 
@@ -1695,6 +1936,7 @@ fn release_value(
                 EventResource,
                 InventoryResource,
                 BedrockPlayerResource,
+                JavaPlayerResource,
                 PlayerInventoryResource
             );
             Err(wasmtime::Error::msg("unrecognized fixture resource"))

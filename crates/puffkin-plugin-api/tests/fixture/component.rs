@@ -3,6 +3,8 @@
 // The component exports only link on wasm, so on native targets this example is empty
 #![cfg(target_family = "wasm")]
 
+use std::time::Duration;
+
 use puffkin_plugin_api::{
     Context, Enchantment, EventPriority, Item, ItemStack, ItemStackExt, Menu, MenuItem, Player,
     Plugin, PluginMetadata, Result, Server, TextComponent,
@@ -309,6 +311,14 @@ async fn register_closures(context: &Context) {
         if chat.message == "shop" {
             open_shop(&chat.player).await;
         }
+        if chat.message == "realm" {
+            let player = chat.player.clone();
+            puffkin_plugin_api::scheduler::spawn(async move {
+                let answers = format!("answers {:?}", create_realm(&player).await);
+                let reply = ipc::send_ipc_message(answers, Vec::new()).await;
+                assert!(matches!(reply, Ok(Ok(_))));
+            });
+        }
         if chat.message == "compass" {
             let compass = Item::of("compass")
                 .count(2)
@@ -326,6 +336,29 @@ async fn register_closures(context: &Context) {
         let reply = ipc::send_ipc_message("slow".into(), Vec::new()).await;
         assert!(matches!(reply, Ok(Ok(_))));
     });
+}
+
+async fn create_realm(player: &Player) -> Option<(String, usize, bool)> {
+    let name = player
+        .ask_text("Name?")
+        .check(|name| {
+            if name.len() < 3 {
+                Err("Too short")
+            } else {
+                Ok(())
+            }
+        })
+        .time_limit(Duration::from_secs(1))
+        .await?;
+    let biome = player
+        .ask_choice("Biome?", ["Forest", "Desert"])
+        .details("It stays")
+        .time_limit(Duration::from_secs(1))
+        .await?;
+    let sure = player
+        .ask_yes_no("Sure?")
+        .time_limit(Duration::from_secs(1));
+    Some((name, biome, sure.await?))
 }
 
 async fn open_shop(player: &Player) {

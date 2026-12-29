@@ -6,7 +6,7 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 puffkin-plugin-macros.workspace = true
-wit-bindgen = { workspace = true, features = ["async", "async-spawn"] }
+wit-bindgen = { workspace = true, features = ["async", "async-spawn", "inter-task-wakeup"] }
 
 tracing.workspace = true
 postcard.workspace = true

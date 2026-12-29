@@ -35,6 +35,7 @@ pub mod menu;
 pub mod mobs;
 pub mod permissions;
 pub mod persistent_data;
+pub mod question;
 pub mod recipe;
 pub mod team;
 
@@ -129,6 +130,7 @@ pub use mobs::{
 };
 pub use persistent_data::PersistentDataHolder;
 pub use potions_wit::PotionType;
+pub use question::Question;
 pub use recipe::{
     CookingRecipeBuilder, Ingredient, RecipeCategory, RecipeError, RecipeManager,
     RegistrableRecipe, ShapedRecipeBuilder, ShapelessRecipeBuilder,
@@ -315,7 +317,7 @@ pub mod runtime {
             },
             world::{ChunkBuffer, Entity, GenerationPhase},
         },
-        menu, scheduler, worldgen,
+        menu, question, scheduler, worldgen,
     };
 
     pub use crate::gametest::{
@@ -338,6 +340,7 @@ pub mod runtime {
     }
 
     pub async fn on_unload(context: Context) -> Result<()> {
+        question::close_all().await;
         menu::close_all().await;
         plugin().on_unload(context).await
     }
