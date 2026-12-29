@@ -2352,7 +2352,18 @@ interface event {
         lightning-strike,
     }
 
+    /// Registers an event handler like `context.register-event`, but at any time.
+    register-handler: func(handler-id: u32, event-type: event-type, event-priority: event-priority, blocking: bool);
+
+    /// Stops calling the handler that was registered with this ID.
+    unregister-handler: func(handler-id: u32);
+
     resource event {
+        /// The ID of the GUI that was clicked, dragged in or closed. None if it is not from a plugin.
+        menu: func() -> option<u64>;
+        /// Whether the click is a step of dragging the cursor's items over slots.
+        is-drag-step: func() -> bool;
+
         get-player-join: func() -> result<player-join-event>;
         set-player-join: func(data: player-join-event) -> result;
 

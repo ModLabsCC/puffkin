@@ -473,6 +473,22 @@ impl HostInventoryWithStore<PluginHostState> for HasSelf<PluginHostState> {
         Ok(())
     }
 
+    async fn set_items(
+        accessor: &Accessor<PluginHostState, Self>,
+        res: Resource<WitInventory>,
+        items: Vec<(u32, Option<Resource<WitHostItemStack>>)>,
+    ) -> wasmtime::Result<()> {
+        let provider = accessor.get_res(&res)?;
+        for (slot, item) in items {
+            let stack = match item {
+                Some(item) => accessor.get_res(&item)?.lock().await.clone(),
+                None => puffkin_data::item_stack::ItemStack::EMPTY.clone(),
+            };
+            provider_set_slot(&provider, slot as usize, stack);
+        }
+        Ok(())
+    }
+
     async fn set_storage_contents(
         accessor: &Accessor<PluginHostState, Self>,
         res: Resource<WitInventory>,

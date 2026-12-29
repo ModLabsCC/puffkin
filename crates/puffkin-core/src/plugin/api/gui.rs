@@ -1,21 +1,29 @@
 use std::any::Any;
-use std::sync::Arc;
-use std::sync::RwLock;
+use std::sync::{
+    Arc, RwLock,
+    atomic::{AtomicU64, Ordering},
+};
 
 use puffkin_data::{item_stack::ItemStack, screen::WindowType};
 use puffkin_inventory::inventory::SimpleInventory;
 use puffkin_inventory::player::player_inventory::PlayerInventory;
-use puffkin_inventory::screen_handler::{InventoryPlayer, ScreenHandler, ScreenHandlerBehaviour};
+use puffkin_inventory::screen_handler::{
+    InventoryPlayer, ScreenHandler, ScreenHandlerBehaviour, offer_or_drop_stack,
+};
 use puffkin_inventory::slot::{NormalSlot, Slot};
 use puffkin_inventory::{Clearable, Inventory};
 use puffkin_util::text::TextComponent;
 
+#[derive(Clone)]
 pub struct PluginGui {
     pub window_type: WindowType,
     pub title: TextComponent,
     pub inventory: Arc<PluginInventory>,
     pub allow_grab_items: bool,
     pub allow_put_items: bool,
+    /// Slots that players may use even if the two settings above don't allow it. What is in them
+    /// when the menu closes goes back to the player.
+    pub free_slots: Vec<usize>,
 }
 
 impl PluginGui {
@@ -46,13 +54,17 @@ impl PluginGui {
 }
 
 pub struct PluginInventory {
+    /// Tells the menus of plugins apart, never used twice while the server runs.
+    pub id: u64,
     pub slots: RwLock<Vec<ItemStack>>,
 }
 
 impl PluginInventory {
     #[must_use]
     pub fn new(size: usize) -> Self {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
         Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             slots: RwLock::new(vec![ItemStack::EMPTY.clone(); size]),
         }
     }
@@ -149,17 +161,12 @@ pub struct PluginScreenHandler {
 
 impl PluginScreenHandler {
     #[must_use]
-    pub fn new(
-        sync_id: u8,
-        window_type: WindowType,
-        player_inventory: &Arc<PlayerInventory>,
-        inventory: &Arc<PluginInventory>,
-        allow_grab_items: bool,
-        allow_put_items: bool,
-    ) -> Self {
-        let mut behaviour = ScreenHandlerBehaviour::new(sync_id, Some(window_type));
-        behaviour.allow_grab_items = allow_grab_items;
-        behaviour.allow_put_items = allow_put_items;
+    pub fn new(sync_id: u8, player_inventory: &Arc<PlayerInventory>, gui: &PluginGui) -> Self {
+        let inventory = &gui.inventory;
+        let mut behaviour = ScreenHandlerBehaviour::new(sync_id, Some(gui.window_type));
+        behaviour.allow_grab_items = gui.allow_grab_items;
+        behaviour.allow_put_items = gui.allow_put_items;
+        behaviour.free_slots.clone_from(&gui.free_slots);
         behaviour.container_slots = inventory.size();
 
         let mut handler = Self {
@@ -170,11 +177,11 @@ impl PluginScreenHandler {
         for i in 0..inventory.size() {
             handler.add_slot(Arc::new(NormalSlot::new(inventory.clone(), i)));
         }
-        if window_type != WindowType::Lectern {
+        if gui.window_type != WindowType::Lectern {
             let player_inventory: Arc<dyn Inventory> = player_inventory.clone();
             handler.add_player_slots(&player_inventory);
         }
-        if window_type == WindowType::Crafter3x3 {
+        if gui.window_type == WindowType::Crafter3x3 {
             // CrafterMenu puts its noninteractive preview after the player inventory.
             handler.add_slot(Arc::new(PluginPreviewSlot(NormalSlot::new(
                 Arc::new(SimpleInventory::new(1)),
@@ -184,6 +191,15 @@ impl PluginScreenHandler {
 
         handler
     }
+}
+
+/// The ID of the plugin menu that `handler` shows, if it is one.
+#[must_use]
+pub fn menu_id(handler: &dyn ScreenHandler) -> Option<u64> {
+    handler
+        .as_any()
+        .downcast_ref::<PluginScreenHandler>()
+        .map(|handler| handler.inventory.id)
 }
 
 struct PluginPreviewSlot(NormalSlot);
@@ -217,6 +233,10 @@ impl Slot for PluginPreviewSlot {
 impl ScreenHandler for PluginScreenHandler {
     fn on_closed(&mut self, player: &dyn InventoryPlayer) {
         self.default_on_closed(player);
+        // Not left to the plugin, because a leaving player is saved right after this
+        for &slot in &self.behaviour.free_slots {
+            offer_or_drop_stack(player, self.inventory.remove_stack(slot));
+        }
         self.inventory.on_close();
     }
 
@@ -246,7 +266,7 @@ impl ScreenHandler for PluginScreenHandler {
             let container_slots = self.get_behaviour().container_slots as i32;
 
             if slot_index < container_slots {
-                if !self.get_behaviour().allow_grab_items {
+                if !self.get_behaviour().can_grab_from_slot(slot_index as usize) {
                     return ItemStack::EMPTY.clone();
                 }
                 if !self.insert_item(
@@ -258,13 +278,8 @@ impl ScreenHandler for PluginScreenHandler {
                 ) {
                     return ItemStack::EMPTY.clone();
                 }
-            } else {
-                if !self.get_behaviour().allow_put_items {
-                    return ItemStack::EMPTY.clone();
-                }
-                if !self.insert_item(&mut slot_stack, 0, container_slots, false) {
-                    return ItemStack::EMPTY.clone();
-                }
+            } else if !self.insert_item(&mut slot_stack, 0, container_slots, false) {
+                return ItemStack::EMPTY.clone();
             }
 
             if slot_stack.is_empty() {
@@ -356,8 +371,15 @@ mod tests {
             Arc::new(PublishedMutex::new(EntityEquipment::new())),
             Arc::new(rustc_hash::FxHashMap::default()),
         ));
-        let plugin_inventory = Arc::new(PluginInventory::new(PluginGui::inventory_size(screen)));
-        let handler = PluginScreenHandler::new(1, screen, &inventory, &plugin_inventory, grab, put);
+        let gui = PluginGui {
+            window_type: screen,
+            title: TextComponent::text(""),
+            inventory: Arc::new(PluginInventory::new(PluginGui::inventory_size(screen))),
+            allow_grab_items: grab,
+            allow_put_items: put,
+            free_slots: Vec::new(),
+        };
+        let handler = PluginScreenHandler::new(1, &inventory, &gui);
         (TestPlayer(inventory), handler)
     }
 
@@ -447,6 +469,88 @@ mod tests {
         assert!(player.0.get_stack(9).is_empty());
         assert!(player.0.get_stack(10).is_empty());
         assert_eq!(cursor(&handler).item_count, 6);
+    }
+
+    /// Every click that could move something out of slot 0 or into it.
+    fn click_slot_0_in_every_way(player: &TestPlayer, handler: &mut PluginScreenHandler) {
+        for (button, action) in [
+            (0, SlotActionType::Pickup),
+            (1, SlotActionType::Pickup),
+            (0, SlotActionType::QuickMove),
+            (0, SlotActionType::Swap),
+            (OFF_HAND_BUTTON, SlotActionType::Swap),
+            (0, SlotActionType::Throw),
+            (1, SlotActionType::Throw),
+        ] {
+            handler.on_slot_click(0, button, action, player);
+        }
+    }
+
+    const OFF_HAND_BUTTON: i32 = 40;
+
+    #[test]
+    fn locked_slots_keep_their_items_whatever_the_click() {
+        let (player, mut handler) = handler(WindowType::Generic9x1, false, false);
+        handler
+            .inventory
+            .set_stack(0, ItemStack::new(8, &Item::DIAMOND));
+        player.0.set_stack(1, ItemStack::new(3, &Item::DIAMOND));
+        for held in [&Item::AIR, &Item::COBBLESTONE] {
+            player.0.set_stack(0, ItemStack::new(5, held));
+            click_slot_0_in_every_way(&player, &mut handler);
+            let stack = handler.inventory.get_stack(0);
+            assert_eq!((stack.item, stack.item_count), (&Item::DIAMOND, 8));
+            assert!(cursor(&handler).is_empty());
+        }
+
+        // Shift-clicks from the player's own slots do not fill the menu either
+        handler.on_slot_click(9 + 27, 0, SlotActionType::QuickMove, &player);
+        handler.on_slot_click(9 + 28, 0, SlotActionType::QuickMove, &player);
+        assert_eq!(handler.inventory.get_stack(0).item_count, 8);
+        assert!((1..9).all(|slot| handler.inventory.get_stack(slot).is_empty()));
+    }
+
+    #[test]
+    fn free_slots_of_a_locked_menu_take_and_give_items() {
+        let (player, mut handler) = handler(WindowType::Generic9x1, false, false);
+        handler.behaviour.free_slots = vec![4];
+        handler
+            .inventory
+            .set_stack(0, ItemStack::new(8, &Item::DIAMOND));
+        // Fits onto the locked stack, but may only go to the free slot
+        player.0.set_stack(0, ItemStack::new(3, &Item::DIAMOND));
+        handler.on_slot_click(9 + 27, 0, SlotActionType::QuickMove, &player);
+        assert!(player.0.get_stack(0).is_empty());
+        assert_eq!(handler.inventory.get_stack(0).item_count, 8);
+        assert_eq!(handler.inventory.get_stack(4).item_count, 3);
+
+        handler.on_slot_click(4, 0, SlotActionType::Pickup, &player);
+        assert_eq!(cursor(&handler).item_count, 3);
+        handler.on_slot_click(5, 0, SlotActionType::Pickup, &player);
+        assert_eq!(cursor(&handler).item_count, 3);
+        handler.on_slot_click(4, 0, SlotActionType::Pickup, &player);
+        assert!(cursor(&handler).is_empty());
+
+        handler.on_slot_click(4, 0, SlotActionType::QuickMove, &player);
+        assert!(handler.inventory.get_stack(4).is_empty());
+        assert_eq!(player.0.get_stack(8).item_count, 3);
+    }
+
+    #[test]
+    fn closing_a_menu_gives_back_what_is_in_its_free_slots() {
+        let (player, mut handler) = handler(WindowType::Generic9x1, false, false);
+        handler.behaviour.free_slots = vec![4, 100];
+        for slot in [3, 4] {
+            handler
+                .inventory
+                .set_stack(slot, ItemStack::new(4 + slot as u8, &Item::DIAMOND));
+        }
+        handler.on_closed(&player);
+        handler.on_closed(&player);
+        assert_eq!(player.0.get_stack(0).item_count, 8);
+        assert!((1..36).all(|slot| player.0.get_stack(slot).is_empty()));
+        assert!(handler.inventory.get_stack(4).is_empty());
+        assert_eq!(handler.inventory.get_stack(3).item_count, 7);
     }
 
     #[test]
