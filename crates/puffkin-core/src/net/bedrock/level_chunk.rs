@@ -16,9 +16,10 @@ use puffkin_protocol::{
 
 const VERSION: u8 = 9;
 
-fn write_block_storage(
+fn write_storage<V>(
     writer: &mut Vec<u8>,
-    network_repr: BeNetworkSerialization<u32>,
+    network_repr: BeNetworkSerialization<V>,
+    network_id: impl Fn(V) -> i32,
 ) -> Result<(), Error> {
     (network_repr.bits_per_entry << 1 | 1).write(writer)?;
 
@@ -26,18 +27,25 @@ fn write_block_storage(
         data.write(writer)?;
     }
 
-    // Palette entries are block network IDs, which Bedrock serializes as signed varints.
     match network_repr.palette {
-        NetworkPalette::Single(id) => VarInt(id as i32).write(writer)?,
+        NetworkPalette::Single(id) => VarInt(network_id(id)).write(writer)?,
         NetworkPalette::Indirect(palette) => {
             VarInt(palette.len() as i32).write(writer)?;
             for id in palette {
-                VarInt(id as i32).write(writer)?;
+                VarInt(network_id(id)).write(writer)?;
             }
         }
         NetworkPalette::Direct => {}
     }
     Ok(())
+}
+
+/// Bedrock serializes the network IDs of blocks as signed varints.
+fn write_block_storage(
+    writer: &mut Vec<u8>,
+    network_repr: BeNetworkSerialization<u32>,
+) -> Result<(), Error> {
+    write_storage(writer, network_repr, |id| id as i32)
 }
 
 pub struct CLevelChunk<'a> {
@@ -144,26 +152,11 @@ impl CLevelChunk<'_> {
             let index = usize::try_from(y - lowest_section).unwrap_or(0);
             biome_sections.get(index.min(highest))
         }) {
-            let network_repr = biome_palette.convert_be_network();
-
-            (network_repr.bits_per_entry << 1 | 1).write(&mut biome_buf)?;
-
-            for data in network_repr.packed_data {
-                data.write(&mut biome_buf)?;
-            }
-
-            match network_repr.palette {
-                NetworkPalette::Single(id) => {
-                    VarInt(i32::from(id)).write(&mut biome_buf)?;
-                }
-                NetworkPalette::Indirect(palette) => {
-                    VarInt(palette.len() as i32).write(&mut biome_buf)?;
-                    for id in palette {
-                        VarInt(i32::from(id)).write(&mut biome_buf)?;
-                    }
-                }
-                NetworkPalette::Direct => (),
-            }
+            write_storage(
+                &mut biome_buf,
+                biome_palette.convert_be_network(),
+                i32::from,
+            )?;
         }
 
         let block_actor_bytes = encode_block_actors(block_actors)?;
