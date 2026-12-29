@@ -104,6 +104,42 @@ impl<V: Eq + Copy + Default, const DIM: usize> SmallPaletteData<V, DIM> {
             .flat_map(|&row| (0..DIM).map(move |x| Self::index(row, x) as u8))
     }
 
+    /// Packs the index of each position into words, which never share an entry.
+    fn pack(&self, bits_per_entry: u8) -> Box<[i64]> {
+        let bits = usize::from(bits_per_entry);
+        debug_assert!((1..=4).contains(&bits) && 1 << bits >= self.len);
+        // Moves neighbouring groups of 1, 2, 4 and 8 entries together until a row has no gaps.
+        let steps = [0, 1, 2, 3].map(|step| {
+            let group = (1u64 << (bits << step)) - 1;
+            let lower = (0..8 >> step).fold(0, |mask, pair| mask | group << (pair * (8 << step)));
+            (lower, lower << (bits << step), (4 - bits) << step)
+        });
+        let entries_per_word = u64::BITS as usize / bits;
+        let mut words = Vec::with_capacity((DIM * DIM * DIM).div_ceil(entries_per_word));
+        let (mut word, mut filled) = (0, 0);
+        for &row in self.rows.as_flattened() {
+            let mut entries = steps.iter().fold(row, |row, (lower, upper, gap)| {
+                (row & lower) | ((row >> gap) & upper)
+            });
+            let mut left = DIM;
+            while left > 0 {
+                word |= entries << (filled * bits);
+                let taken = left.min(entries_per_word - filled);
+                filled += taken;
+                left -= taken;
+                if filled == entries_per_word {
+                    words.push((word & (u64::MAX >> (64 - filled * bits))).cast_signed());
+                    (word, filled) = (0, 0);
+                    entries >>= (taken * bits) % 64;
+                }
+            }
+        }
+        if filled > 0 {
+            words.push(word.cast_signed());
+        }
+        words.into()
+    }
+
     /// Returns the previous value, or `None` without a change if there is no room for the value.
     fn set(&mut self, x: usize, y: usize, z: usize, value: V) -> Option<V> {
         debug_assert!(x < DIM);
@@ -431,8 +467,7 @@ impl<V: Hash + Eq + Copy + Default, const DIM: usize> PalettedContainer<V, DIM> 
                         .map(|row| row.cast_signed())
                         .collect()
                 } else {
-                    let indices: Vec<u8> = data.indices().collect();
-                    pack(&indices, bits_per_entry, usize::from)
+                    data.pack(bits_per_entry)
                 };
                 (data.values().into(), packed_indices)
             }
@@ -1631,6 +1666,53 @@ fn direct_biome_bits() -> u8 {
 pub type SectionBiomePalette = PalettedContainer<u8, 16>;
 
 impl SectionBiomePalette {
+    /// Like `from_fn`, for biomes that are known row by row: the ones of all x at a y and z.
+    pub(crate) fn from_rows(row_at: impl Fn(usize, usize) -> [u8; Self::SIZE]) -> Self {
+        let mut data = SmallPaletteData {
+            rows: [[0; Self::SIZE]; Self::SIZE],
+            palette: [0; SMALL_PALETTE_SIZE],
+            counts: [0; SMALL_PALETTE_SIZE],
+            len: 0,
+        };
+        for y in 0..Self::SIZE {
+            for z in 0..Self::SIZE {
+                let biomes = row_at(y, z);
+                let mut indices = [0u8; Self::SIZE];
+                let mut known = 0;
+                for index in 0..SMALL_PALETTE_SIZE {
+                    if known == Self::SIZE as u16 {
+                        break;
+                    }
+                    if index == data.len {
+                        let is_new = |biome: &&u8| !data.palette[..data.len].contains(*biome);
+                        if let Some(&biome) = biomes.iter().find(is_new) {
+                            data.palette[index] = biome;
+                            data.len += 1;
+                        }
+                    }
+                    let mut count = 0;
+                    for (slot, &biome) in indices.iter_mut().zip(&biomes) {
+                        let same = u8::from(biome == data.palette[index]);
+                        *slot |= same * index as u8;
+                        count += same;
+                    }
+                    data.counts[index] += u16::from(count);
+                    known += u16::from(count);
+                }
+                if known < Self::SIZE as u16 {
+                    return Self::from_fn(|x, y, z| row_at(y, z)[x]);
+                }
+                for (x, &index) in indices.iter().enumerate() {
+                    data.rows[y][z] |= u64::from(index) << (x * 4);
+                }
+            }
+        }
+        if data.len == 1 {
+            return Self::Homogeneous(data.palette[0]);
+        }
+        Self::Small(Box::new(data))
+    }
+
     /// Whether the saved biomes hold one entry per block, like vanilla 26.4, and not one per
     /// 4x4x4 cell. A section with a single biome has no data, so it's never counted as per block.
     #[must_use]
@@ -1707,7 +1789,7 @@ impl SectionBiomePalette {
 #[cfg(test)]
 mod tests {
     use super::{
-        BiomePalette, BlockPalette, NetworkPalette, PalettedContainer, SectionBiomePalette,
+        BiomePalette, BlockPalette, NetworkPalette, PalettedContainer, SectionBiomePalette, pack,
     };
     use puffkin_data::{Block, BlockStateId};
 
@@ -1726,6 +1808,23 @@ mod tests {
         assert_eq!(visited.len(), 2);
         palette.set(1, 2, 3, Block::AIR.default_state.id);
         assert!(!palette.contains_matching(|state| state == plate));
+    }
+
+    #[test]
+    fn small_palettes_pack_like_single_indices() {
+        for values in 2..=16u16 {
+            let palette = PalettedContainer::<u16, 16>::from_fn(|x, y, z| {
+                let place = (z * 256 + y * 16 + x) as u32;
+                (place.wrapping_mul(2_654_435_761) >> 20) as u16 % values
+            });
+            let PalettedContainer::Small(data) = &palette else {
+                panic!("{values} values fit into a small palette");
+            };
+            let indices: Vec<u8> = data.indices().collect();
+            for bits in values.next_power_of_two().ilog2() as u8..=4 {
+                assert_eq!(data.pack(bits), pack(&indices, bits, usize::from));
+            }
+        }
     }
 
     #[test]
