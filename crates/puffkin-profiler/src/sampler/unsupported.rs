@@ -17,4 +17,6 @@ impl Sampler {
     pub const fn refresh_threads(&mut self) {}
 
     pub fn sample(&mut self, _: impl FnMut(ThreadRef<'_>, Stack<'_>)) {}
+
+    pub fn dump(&mut self, _: impl FnMut(ThreadRef<'_>, Stack<'_>)) {}
 }
