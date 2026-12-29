@@ -1,8 +1,8 @@
 //! Entity data: `SET_ENTITY_DATA`, `REMOVE_ENTITIES`.
 
 use puffkin_data::{
-    meta_data_type::MetaDataType, packet::CURRENT_MC_VERSION, particle::Particle, tracked_data,
-    villager::VillagerProfession,
+    data_component::DataComponent, meta_data_type::MetaDataType, packet::CURRENT_MC_VERSION,
+    particle::Particle, tracked_data, villager::VillagerProfession,
 };
 use puffkin_protocol::{
     VarInt,
@@ -16,7 +16,10 @@ use crate::legacy::{LegacyWriteExt, block_pos_to_version, text::to_legacy_string
 use crate::remap::painting_variant_id_remap::remap_painting_variant_id_for_version;
 use crate::translate::{
     block::remap_state,
-    item::write_item_for_version,
+    item::{
+        component::{self, Tooltip},
+        write_item_for_version,
+    },
     known_entities::KnownEntities,
     particle::write_particle,
     registry::{current_names, id_remap},
@@ -473,7 +476,21 @@ fn write_value(
             let id = remap_registry_id("painting_variant", holder - 1, version);
             out.write_var_int(&VarInt(id + 1)).ok()
         }
-        // TODO: resolvable profiles and inline painting variants
+        id if id == M::RESOLVABLE_PROFILE.id => {
+            let mut tooltip = Tooltip::default();
+            let current = CURRENT_MC_VERSION;
+            let profile = component::convert(
+                DataComponent::Profile,
+                read,
+                current,
+                version,
+                &mut tooltip,
+                0,
+            );
+            out.extend(profile??);
+            Some(())
+        }
+        // TODO: inline painting variants
         _ => None,
     }
 }
@@ -1216,5 +1233,45 @@ mod tests {
                 "{version:?}"
             );
         }
+    }
+
+    /// Its clients have the same profile. A lost one took every value behind it along.
+    #[test]
+    fn mannequins_keep_their_skin_and_what_follows_it() {
+        let profile = [
+            &[0, 1, 5][..], // not complete, but with a name
+            b"Guide",
+            &[0, 1, 8], // no id, one property
+            b"textures",
+            &[2],
+            b"e3",
+            &[0],          // not signed
+            &[0, 0, 0, 0], // no texture, cape, elytra or model of its own
+        ]
+        .concat();
+        let entries = [
+            (17, MetaDataType::RESOLVABLE_PROFILE, profile.clone()),
+            (18, MetaDataType::BOOLEAN, vec![1]),
+        ];
+        for (version, serializer) in [
+            (JavaMinecraftVersion::V_1_21_9, 36),
+            (JavaMinecraftVersion::V_1_21_11, 37),
+            (JavaMinecraftVersion::V_26_1, 41),
+        ] {
+            assert_eq!(
+                translated(&EntityType::MANNEQUIN, &entries, version),
+                [&[17, serializer][..], &profile, &[18, 8, 1, 255]].concat(),
+                "{version:?}"
+            );
+        }
+        // Without mannequins, the client has nothing for either
+        assert_eq!(
+            translated(
+                &EntityType::MANNEQUIN,
+                &entries,
+                JavaMinecraftVersion::V_1_21_7
+            ),
+            [255]
+        );
     }
 }
