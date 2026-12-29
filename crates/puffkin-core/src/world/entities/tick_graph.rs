@@ -16,7 +16,9 @@ use rustc_hash::FxHashMap;
 #[cfg(debug_assertions)]
 use rustc_hash::FxHashSet;
 
-use super::entity_islands::{Grid, PassiveBlockWrites, PlanningBudget, Query, TickReach, overlaps};
+use super::entity_islands::{
+    Grid, PassiveBlockWrites, PlanningBudget, Query, TickReach, overlaps, union,
+};
 use crate::entity::EntityBase;
 use crate::entity::ai::target_match::TargetMatch;
 
@@ -26,6 +28,8 @@ const MAX_WORK: usize = 1 << 20;
 const PLANNED_TOGETHER: usize = 64;
 /// Entities without open dependencies that a thread takes at once.
 const TAKEN_TOGETHER: usize = 8;
+/// Width from which areas in the same [place](place_of) share a resource.
+const SHARED_AREA_WIDTH: f64 = 32.0;
 const NONE: u32 = u32::MAX;
 #[cfg(debug_assertions)]
 const MAX_REPORTED_ESCAPES: u32 = 20;
@@ -70,6 +74,22 @@ impl Accesses {
             .zip(&self.ends)
             .map(|(start, end)| &self.all[start..*end])
     }
+}
+
+/// Tells which large areas mostly cover each other. A mob with an unknown tick can change blocks
+/// far around it, and everybody nearby who looks for a path would read each of those areas.
+fn place_of(area: &BoundingBox) -> Option<[i32; 4]> {
+    let size = area.max - area.min;
+    let width = size.x.max(size.z);
+    if width < SHARED_AREA_WIDTH {
+        return None;
+    }
+    let magnitude = width.log2().floor() as i32;
+    // At most half as wide as the areas.
+    let step = f64::from(magnitude - 1).exp2();
+    let center = (area.min + area.max) * (0.5 / step);
+    let [x, y, z] = [center.x, center.y, center.z].map(|n| n.floor() as i32);
+    Some([magnitude, x, y, z])
 }
 
 /// Memory for the next graph.
@@ -201,13 +221,26 @@ impl<'a> Surroundings<'a> {
         passive_writes: &[(i32, PassiveBlockWrites)],
         budget: &mut PlanningBudget,
     ) -> Option<()> {
+        let mut areas: Vec<(BoundingBox, u32)> = Vec::new();
+        let mut places = FxHashMap::default();
         for (slot, reach) in self.nodes.iter().enumerate() {
-            if let Some(area) = reach.block_writes {
+            let Some(area) = reach.block_writes else {
+                continue;
+            };
+            let known = place_of(&area).map(|place| *places.entry(place).or_insert(areas.len()));
+            let resource = if let Some((shared, resource)) = known.and_then(|i| areas.get_mut(i)) {
+                *shared = union(shared, &area);
+                *resource
+            } else {
                 let resource = self.resources as u32;
                 self.resources += 1;
-                self.own_area.insert(slot, resource);
-                self.add_area(area, resource, budget)?;
-            }
+                areas.push((area, resource));
+                resource
+            };
+            self.own_area.insert(slot, resource);
+        }
+        for (area, resource) in areas {
+            self.add_area(area, resource, budget)?;
         }
 
         let mut query = Query::new(self.entities.len());
@@ -1081,6 +1114,44 @@ pub(super) mod tests {
             );
         }
         [changes, pushes, reads]
+    }
+
+    /// Large areas share resources, so somebody may wait without a reason, but never the reverse.
+    #[test]
+    fn whoever_reads_blocks_that_can_change_waits() -> Result<(), &'static str> {
+        let mut random = StdRng::seed_from_u64(7);
+        let mut area = |widths: std::ops::Range<f64>| {
+            let [x, y, z] = [0; 3].map(|_| random.random_range(-60.0..60.0));
+            let width = random.random_range(widths);
+            let min = Vector3::new(x, y, z);
+            BoundingBox::new(min, min + Vector3::new(width, width * 0.5, width))
+        };
+        for _ in 0..16 {
+            let nodes: Vec<_> = (0..96)
+                .map(|id| {
+                    let (id, mut reach) = node(id, f64::from(id) * 1000.0, 0.0);
+                    reach.block_reads = area(1.0..70.0);
+                    reach.block_writes = (id % 3 == 0).then(|| area(8.0..150.0));
+                    (id, reach)
+                })
+                .collect();
+            let graph = plan(&nodes, &[], &[], &[]).ok_or("too much work")?;
+            let changes_read_blocks = |a: usize, b: usize| {
+                let changed = nodes[a].1.block_writes;
+                changed.is_some_and(|area| overlaps(&area, &nodes[b].1.block_reads))
+            };
+            for first in 0..nodes.len() {
+                for then in first + 1..nodes.len() {
+                    assert!(
+                        graph.is_ordered(first, then)
+                            || !changes_read_blocks(first, then)
+                                && !changes_read_blocks(then, first),
+                        "{first} and {then}"
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]

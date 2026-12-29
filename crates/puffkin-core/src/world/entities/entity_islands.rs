@@ -1182,7 +1182,7 @@ fn finish(audited: AuditedReach, extra: f64) -> TickReach {
     }
 }
 
-const fn union(a: &BoundingBox, b: &BoundingBox) -> BoundingBox {
+pub(super) const fn union(a: &BoundingBox, b: &BoundingBox) -> BoundingBox {
     BoundingBox::new(
         puffkin_util::math::vector3::Vector3::new(
             a.min.x.min(b.min.x),
