@@ -770,7 +770,8 @@ fn loot_modifiers_apply_potion_damage_name_bottle_instrument_and_enchantments() 
 #[test]
 fn custom_tools_count_as_their_base() {
     let shears =
-        puffkin_data::custom_item::add("loot_test:shears", &Item::SHEARS, Vec::new()).unwrap();
+        puffkin_data::custom_item::add("loot_test:shears", &Item::SHEARS, Vec::new(), None)
+            .unwrap();
     let matches = |items: &str| {
         predicates::item_matches(
             &ItemStack::new(1, shears),

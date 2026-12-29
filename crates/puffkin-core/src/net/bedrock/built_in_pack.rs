@@ -1,11 +1,14 @@
-//! The resource pack that every Bedrock player gets. It has the actor that shows displays.
+//! The resource pack that every Bedrock player gets. It has the actor that shows displays, and the
+//! pictures of custom items.
 
 use std::{
+    collections::BTreeMap,
     io::{self, Cursor, Write},
-    sync::LazyLock,
+    sync::{Arc, LazyLock, Mutex, PoisonError},
 };
 
 use bytes::Bytes;
+use puffkin_data::{custom_item, item::Item};
 use puffkin_nbt::{Nbt, NbtCompound, deserializer::NbtReadHelperBedrock, tag::NbtTag};
 use puffkin_protocol::bedrock::client::CAvailableActorIdentifiers;
 use serde_json::json;
@@ -14,6 +17,7 @@ use tracing::error;
 use uuid::Uuid;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
+use super::custom_items::icon;
 use crate::entity::decoration::display::DisplayEntity;
 
 macro_rules! pack_files {
@@ -34,14 +38,41 @@ static FILES: [(&str, &[u8]); 3] = pack_files![
 pub struct BuiltInPack {
     pub id: Uuid,
     pub data: Bytes,
+    /// The custom items when it was built.
+    pub items: Vec<&'static Item>,
 }
 
 impl BuiltInPack {
     pub const VERSION: &str = "1.0.0";
 
-    fn build() -> io::Result<Self> {
+    fn build(items: Vec<&'static Item>) -> io::Result<Self> {
+        let pictures: BTreeMap<_, _> = items
+            .iter()
+            .filter_map(|item| Some((icon(item), item.custom?.picture.as_deref()?)))
+            .collect();
+        let path = |icon: &str| format!("textures/items/{icon}");
+        let textures: serde_json::Map<_, _> = pictures
+            .keys()
+            .map(|icon| (icon.clone(), json!({ "textures": path(icon) })))
+            .collect();
+        let textures = json!({
+            "resource_pack_name": "puffkin",
+            "texture_name": "atlas.items",
+            "texture_data": textures,
+        });
+        let textures = textures.to_string();
+        let pictures = pictures
+            .iter()
+            .map(|(icon, picture)| (path(icon) + ".png", *picture));
+        let files: Vec<_> = FILES
+            .iter()
+            .map(|(path, data)| ((*path).to_owned(), *data))
+            .chain([("textures/item_texture.json".into(), textures.as_bytes())])
+            .chain(pictures)
+            .collect();
+
         let mut hash = Sha256::new();
-        for (path, data) in FILES {
+        for (path, data) in &files {
             hash.update(path);
             hash.update(data);
         }
@@ -69,12 +100,13 @@ impl BuiltInPack {
             zip.write_all(data)
         };
         add("manifest.json", manifest.to_string().as_bytes())?;
-        for (path, data) in FILES {
-            add(path, data)?;
+        for (path, data) in files {
+            add(&path, data)?;
         }
         Ok(Self {
             id,
             data: zip.finish()?.into_inner().into(),
+            items,
         })
     }
 }
@@ -103,14 +135,23 @@ pub fn actor_identifiers() -> Option<&'static CAvailableActorIdentifiers> {
     ACTORS.as_ref()
 }
 
-/// The pack, unless it couldn't be built.
-pub fn built_in_pack() -> Option<&'static BuiltInPack> {
-    static PACK: LazyLock<Option<BuiltInPack>> = LazyLock::new(|| {
-        BuiltInPack::build()
+/// The pack for a client that joins now, unless it couldn't be built.
+pub fn built_in_pack() -> Option<Arc<BuiltInPack>> {
+    static PACK: Mutex<Option<Arc<BuiltInPack>>> = Mutex::new(None);
+
+    let items = custom_item::all();
+    let mut pack = PACK.lock().unwrap_or_else(PoisonError::into_inner);
+    // Items are only ever added
+    if pack
+        .as_ref()
+        .is_none_or(|pack| pack.items.len() != items.len())
+    {
+        *pack = BuiltInPack::build(items)
             .inspect_err(|err| error!("Failed to build the Bedrock resource pack: {err}"))
             .ok()
-    });
-    PACK.as_ref()
+            .map(Arc::new);
+    }
+    pack.clone()
 }
 
 #[cfg(test)]
@@ -121,14 +162,25 @@ mod tests {
 
     #[test]
     fn the_pack_has_its_files() {
+        let picture = b"a picture";
+        let base = &Item::EMERALD;
+        custom_item::add(
+            "pack_test:gems/ruby",
+            base,
+            Vec::new(),
+            Some((*picture).into()),
+        )
+        .unwrap();
         let pack = built_in_pack().unwrap();
         let mut zip = zip::ZipArchive::new(Cursor::new(&pack.data[..])).unwrap();
-        let mut read = |path: &str| {
-            let mut json = String::new();
+        let mut read_file = |path: &str| {
+            let mut data = Vec::new();
             let mut file = zip.by_name(path).unwrap();
-            file.read_to_string(&mut json).unwrap();
-            serde_json::from_str::<serde_json::Value>(&json).unwrap()
+            file.read_to_end(&mut data).unwrap();
+            data
         };
+        let mut read =
+            |path: &str| serde_json::from_slice::<serde_json::Value>(&read_file(path)).unwrap();
         let manifest = read("manifest.json");
         assert_eq!(manifest["header"]["uuid"], pack.id.to_string());
         assert_ne!(manifest["modules"][0]["uuid"], manifest["header"]["uuid"]);
@@ -137,6 +189,18 @@ mod tests {
             entity["minecraft:client_entity"]["description"]["identifier"],
             DisplayEntity::BEDROCK_IDENTIFIER
         );
+        let textures = read("textures/item_texture.json");
+        let path = &textures["texture_data"]["pack_test.gems_ruby"]["textures"];
+        let path = format!("{}.png", path.as_str().unwrap());
+        assert_eq!(read_file(&path), picture);
+    }
+
+    #[test]
+    fn other_items_make_another_pack() {
+        let first = built_in_pack().unwrap();
+        custom_item::add("pack_test:other", &Item::EMERALD, Vec::new(), None).unwrap();
+        let second = built_in_pack().unwrap();
+        assert!(second.items.len() > first.items.len());
     }
 
     #[test]

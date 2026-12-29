@@ -67,7 +67,7 @@ impl BedrockClient {
                     Vec::new()
                 };
                 // The first pack wins, so those of the server can change the built-in one
-                resource_packs.extend(built_in_pack().map(|pack| PackInstanceId {
+                resource_packs.extend(self.built_in_pack.load_full().map(|pack| PackInstanceId {
                     pack_id: pack.id.to_string(),
                     version: BuiltInPack::VERSION.into(),
                     sub_pack_name: String::new(),
@@ -120,8 +120,9 @@ impl BedrockClient {
                 id.to_string().eq_ignore_ascii_case(requested_id)
                     || format!("{id}_{version}").eq_ignore_ascii_case(requested_id)
             };
+            let built_in_pack = self.built_in_pack.load_full();
             if let Some(pack) =
-                built_in_pack().filter(|pack| is_requested(pack.id, BuiltInPack::VERSION))
+                built_in_pack.filter(|pack| is_requested(pack.id, BuiltInPack::VERSION))
             {
                 self.stream_pack(
                     requested_id,

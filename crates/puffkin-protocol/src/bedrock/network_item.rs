@@ -1005,7 +1005,7 @@ mod tests {
         let ruby = || ItemNameImpl::Text(TextComponent::text("Ruby"));
         let patch: custom_item::ComponentPatch =
             vec![(DataComponent::ItemName, Some(Box::new(ruby())))];
-        let item = custom_item::add("network_item:ruby", &Item::EMERALD, patch).unwrap();
+        let item = custom_item::add("network_item:ruby", &Item::EMERALD, patch, None).unwrap();
         assert_eq!(name(&ItemStack::new(1, item)).as_deref(), Some("§rRuby"));
 
         let mut stack = ItemStack::new(1, &Item::EMERALD);

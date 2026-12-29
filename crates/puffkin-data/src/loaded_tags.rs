@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn clients_get_no_custom_items_in_tags() {
-        let gem = crate::custom_item::add("tags:gem", &Item::EMERALD, Vec::new()).unwrap();
+        let gem = crate::custom_item::add("tags:gem", &Item::EMERALD, Vec::new(), None).unwrap();
         let tag = ResolvedTag {
             values: vec!["tags:gem".to_owned(), "emerald".to_owned()],
             ids: vec![gem.id, Item::EMERALD.id],

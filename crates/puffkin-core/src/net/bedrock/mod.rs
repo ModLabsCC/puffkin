@@ -70,6 +70,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub mod blob_cache;
 pub mod built_in_pack;
+pub mod custom_items;
 pub mod level_chunk;
 pub mod login;
 pub mod versions;
@@ -209,6 +210,8 @@ pub struct BedrockClient {
     pub client_data: ArcSwap<Option<Arc<ClientData>>>,
     /// Only there if the skin may be converted for Java players.
     pub skin_login: ArcSwapOption<skin::SkinLogin>,
+    /// The pack that the client got when it joined.
+    pub built_in_pack: ArcSwapOption<built_in_pack::BuiltInPack>,
     skin_changes: std::sync::Mutex<skin::SkinChanges>,
     server: std::sync::Weak<Server>,
     /// All Bedrock clients
@@ -294,6 +297,7 @@ impl BedrockClient {
             protocol_version: AtomicU32::new(0),
             version: AtomicCell::new(BedrockMinecraftVersion::Unknown),
             client_data: ArcSwap::new(Arc::new(None)),
+            built_in_pack: ArcSwapOption::empty(),
             skin_login: ArcSwapOption::empty(),
             skin_changes: std::sync::Mutex::default(),
             server,
@@ -363,6 +367,7 @@ impl BedrockClient {
             protocol_version: AtomicU32::new(self.protocol_version.load(Ordering::Relaxed)),
             version: AtomicCell::new(self.version.load()),
             client_data: ArcSwap::new(Arc::new(None)),
+            built_in_pack: ArcSwapOption::new(self.built_in_pack.load_full()),
             skin_login: ArcSwapOption::empty(),
             skin_changes: std::sync::Mutex::default(),
             server: self.server.clone(),
@@ -848,6 +853,14 @@ impl BedrockClient {
         self.pending_actor_removals
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The custom items that the client can show.
+    pub fn known_items(&self) -> custom_items::KnownItems {
+        let pack = self.built_in_pack.load();
+        pack.as_ref().map_or_else(Default::default, |pack| {
+            custom_items::KnownItems::new(&pack.items)
+        })
     }
 
     pub(crate) fn is_current_protocol(&self) -> bool {

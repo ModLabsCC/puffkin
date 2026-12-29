@@ -10,7 +10,9 @@ use puffkin_inventory::{
     smithing_table_screen_handler::SmithingTableScreenHandler,
     stonecutter_screen_handler::StonecutterScreenHandler,
 };
-use puffkin_protocol::bedrock::server::item_stack_request::ItemStackRequestSlotInfo;
+use puffkin_protocol::bedrock::{
+    network_item::stack_from_bedrock, server::item_stack_request::ItemStackRequestSlotInfo,
+};
 
 /// First recipe network id of the enchanting options, above all crafting recipes.
 pub(crate) const ENCHANT_OPTION_NETWORK_ID: u32 = 100_000;
@@ -590,14 +592,9 @@ impl BedrockClient {
                                                 .strip_prefix("minecraft:")
                                                 .unwrap_or(&r.result_id);
                                             puffkin_data::item::Item::from_registry_key(item_id)
-                                                .and_then(|item| {
-                                                    puffkin_data::item::JavaToBedrockItemMapping::from_java_item_id(
-                                                        item.base().id,
-                                                    )
-                                                })
-                                                .is_some_and(|m| {
-                                                    m.bedrock_item.id == out_id
-                                                        && m.bedrock_data == out_aux
+                                                .and_then(|item| self.known_items().name(item))
+                                                .is_some_and(|item| {
+                                                    (item.id, item.data) == (out_id, out_aux)
                                                 })
                                         })
                                     })
@@ -971,13 +968,14 @@ impl BedrockClient {
 
         if inventory_updated {
             player.update_bedrock_shield_sneaking();
+            let known_items = self.known_items();
             let slots = player
                 .inventory()
                 .main_inventory
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .iter()
-                .map(NetworkItemStackDescriptor::from)
+                .map(|stack| known_items.stack(stack))
                 .collect();
             self.try_enqueue_client_packet(&CInventoryContent {
                 container_id: VarUInt(0),

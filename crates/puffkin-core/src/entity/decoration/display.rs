@@ -1477,11 +1477,14 @@ mod tests {
     use super::*;
     use crate::{
         entity::player::Player,
-        net::{ClientPlatform, GameProfile, PlayerConfig},
+        net::{
+            ClientPlatform, GameProfile, PlayerConfig,
+            bedrock::{built_in_pack::built_in_pack, custom_items::KnownItems},
+        },
         test_support::{bedrock_client, bedrock_packets},
     };
     use puffkin_command::{snbt::SnbtParser, string_reader::StringReader};
-    use puffkin_data::{Block, dimension::Dimension, entity::EntityType};
+    use puffkin_data::{Block, custom_item, dimension::Dimension, entity::EntityType, item::Item};
     use puffkin_protocol::{bedrock::client::PrimitiveShape, codec::var_long::VarLong};
 
     #[tokio::test]
@@ -1701,6 +1704,65 @@ mod tests {
             matches!(changes[..], [(EQUIPMENT, _), (ACTOR_DATA, 5..15)]),
             "{changes:?}"
         );
+        server.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn bedrock_players_get_custom_items_or_their_base()
+    -> Result<(), Box<dyn std::error::Error>> {
+        const EQUIPMENT: u8 = 31;
+
+        let folder = tempfile::tempdir()?;
+        let server = crate::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let picture = Some(Box::from(&b"png"[..]));
+        let ruby = custom_item::add("display_test:ruby", &Item::EMERALD, Vec::new(), picture)?;
+        let knows_it = bedrock_client(&server).await?;
+        knows_it.built_in_pack.store(built_in_pack());
+        let was_there_before = bedrock_client(&server).await?;
+
+        let entity = Entity::new(
+            world.clone(),
+            Vector3::new(0.0, 64.0, 0.0),
+            &EntityType::ITEM_DISPLAY,
+        );
+        let item = ItemDisplayEntity::new(entity);
+        item.set_item(ItemStack::new(1, ruby));
+        let tracked = TrackedEntity::new(item.clone(), 160, 3, false);
+        let clients = [&knows_it, &was_there_before];
+        let players = clients.map(|client| bedrock_player(client, &world));
+        for player in &players {
+            tracked.add_pairing(player);
+        }
+        let shown = async |client: &Arc<BedrockClient>| {
+            let packets = bedrock_packets(client).await;
+            let packet = packets
+                .iter()
+                .find(|packet| packet[0] == EQUIPMENT)
+                .unwrap();
+            // The id of the item is after those of the packet and the actor
+            let actor = packet[1..]
+                .iter()
+                .position(|byte| byte & 0x80 == 0)
+                .unwrap();
+            i16::from_le_bytes([packet[actor + 2], packet[actor + 3]])
+        };
+        let ruby_id = knows_it.known_items().name(ruby).unwrap().id;
+        let id_of = |item| KnownItems::default().name(item).unwrap().id;
+        assert_eq!(shown(&knows_it).await, ruby_id);
+        assert_eq!(shown(&was_there_before).await, id_of(&Item::EMERALD));
+
+        // And the same for changes, which all of them get
+        for (stack, seen, seen_before) in [
+            (&Item::STICK, id_of(&Item::STICK), id_of(&Item::STICK)),
+            (ruby, ruby_id, id_of(&Item::EMERALD)),
+        ] {
+            item.set_item(ItemStack::new(1, stack));
+            tracked.send_changes(&world);
+            assert_eq!(shown(&knows_it).await, seen);
+            assert_eq!(shown(&was_there_before).await, seen_before);
+        }
         server.shutdown().await;
         Ok(())
     }

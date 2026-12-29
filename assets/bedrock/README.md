@@ -43,6 +43,6 @@ This directory contains a number of different data files used to help support co
     - copied from [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser/blob/master/core/src/main/resources/bedrock/entity_identifiers.dat) (MIT License)
     - The actors that a client knows. The server adds its own one for displays and sends the list on joining.
 - `puffkin_pack/`
-    - our own resource pack with the actor that shows block and item displays. The server adds a manifest, see `crates/puffkin-core/src/net/bedrock/built_in_pack.rs`.
+    - our own resource pack with the actor that shows block and item displays. The server adds a manifest and the pictures of custom items, see `crates/puffkin-core/src/net/bedrock/built_in_pack.rs`.
 
 The Java-to-Bedrock skin conversion also uses Geyser's required-opacity masks under the same license.

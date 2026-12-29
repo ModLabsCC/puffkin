@@ -34,7 +34,8 @@ use puffkin_util::math::{
 
 use super::{DisplayEntity, text_shape::VIEW_RANGE_BLOCKS};
 use crate::{
-    block::common::button::ButtonLikeProperties, net::bedrock::BedrockClient,
+    block::common::button::ButtonLikeProperties,
+    net::bedrock::{BedrockClient, custom_items::KnownItems},
     world::entity_tracker::TrackedEntity,
 };
 
@@ -275,17 +276,17 @@ impl Shown {
         java.then(&held_pose(held).inverse())
     }
 
-    fn equipment(&self, display: &DisplayEntity) -> CMobEquipment {
+    fn equipment(&self, display: &DisplayEntity, known_items: KnownItems) -> CMobEquipment {
         CMobEquipment {
             target_runtime_id: (display.entity.entity_id as u64).into(),
-            item: self.item(),
+            item: self.item(known_items),
             slot: 0,
             selected_slot: 0,
             container_id: 0,
         }
     }
 
-    fn item(&self) -> NetworkItemStackDescriptor {
+    fn item(&self, known_items: KnownItems) -> NetworkItemStackDescriptor {
         match self {
             Self::Block(state) if is_invisible(state.to_block_id()) => {
                 NetworkItemStackDescriptor::default()
@@ -298,7 +299,7 @@ impl Shown {
             }
             .into(),
             Self::Item { stack, .. } => {
-                let mut item = NetworkItemStackDescriptor::from(stack);
+                let mut item = known_items.stack(stack);
                 if item.block_runtime_id.0 != 0
                     && let Some(state) = ItemLook::block_state(stack.get_item())
                 {
@@ -504,7 +505,7 @@ impl BedrockActor {
             .as_ref()
             .map_or(shown, |actor| actor.state.shown.clone());
         drop(actor);
-        let equipment = shown.equipment(display);
+        let equipment = shown.equipment(display, client.known_items());
         if let Ok(data) = client.serialize_packet(&equipment) {
             send(data);
         }
@@ -529,10 +530,12 @@ impl BedrockActor {
             (actor.properties(), Some(actor.state.shown.clone()))
         };
         drop(actor);
-        let world = display.entity.world.load();
         if let Some(shown) = new_look {
-            tracked.send_to_tracking_players_bedrock(&shown.equipment(display), &world);
+            tracked.send_items_to_tracking_players_bedrock(|known_items| {
+                shown.equipment(display, known_items)
+            });
         }
+        let world = display.entity.world.load();
         if !properties.is_empty() {
             let packet = CSetActorData {
                 target_runtime_id: VarULong(display.entity.entity_id as u64),

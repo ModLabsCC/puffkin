@@ -160,7 +160,8 @@ impl BedrockClient {
             }
         }
 
-        if let Some(pack) = built_in_pack() {
+        self.built_in_pack.store(built_in_pack());
+        if let Some(pack) = self.built_in_pack.load_full() {
             entries.push(PackInfoData {
                 pack_id_version: PackIdVersion::new(pack.id, BuiltInPack::VERSION.into()),
                 pack_size: pack.data.len() as u64,

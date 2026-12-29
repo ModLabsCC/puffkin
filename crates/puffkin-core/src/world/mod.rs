@@ -9,7 +9,10 @@ use crate::block::entities::state_actor::{build_state_actor, chunk_state_actors}
 use crate::block::entities::{BlockEntity, BlockEntityChanges, block_entity_from_nbt};
 use crate::content::MobConstructor;
 use crate::entity::decoration::display::DisplayEntity;
-use crate::net::bedrock::built_in_pack::actor_identifiers;
+use crate::net::bedrock::{
+    built_in_pack::actor_identifiers,
+    custom_items::{self, KnownItems},
+};
 use crate::world::redstone::moving_blocks::MovingBlocks;
 use crossbeam::channel::Receiver;
 use dashmap::{DashMap, Entry};
@@ -1795,6 +1798,17 @@ impl World {
     ) {
         if let Some(tracked) = self.entity_tracker.get_tracked_entity(entity.entity_id) {
             tracked.send_to_tracking_players_bedrock(packet, self);
+        }
+    }
+
+    /// Like [`Self::send_to_tracking_players_bedrock`] for items, which not all clients know.
+    pub fn send_items_to_tracking_players_bedrock<P: BClientPacket + Sync>(
+        &self,
+        entity: &Entity,
+        packet: impl Fn(KnownItems) -> P,
+    ) {
+        if let Some(tracked) = self.entity_tracker.get_tracked_entity(entity.entity_id) {
+            tracked.send_items_to_tracking_players_bedrock(packet);
         }
     }
 
@@ -5157,6 +5171,9 @@ impl World {
             client.send_game_packet(data).await;
         }
 
+        let pack = client.built_in_pack.load_full();
+        let custom_items = pack.map(|pack| custom_items::definitions(&pack.items));
+        let custom_items = custom_items.unwrap_or_default();
         let item_registry = CItemRegistry {
             items: BedrockItem::ALL_BEDROCK_ITEMS
                 .iter()
@@ -5171,6 +5188,7 @@ impl World {
                     }),
                     component_data: b.definition_components.into(),
                 })
+                .chain(custom_items)
                 .collect::<Vec<_>>(),
         };
         if let Ok(data) = client.serialize_packet(&item_registry) {
@@ -5238,7 +5256,10 @@ impl World {
             client.send_game_packet(data).await;
         }
 
-        let recipes = crate::net::bedrock::recipe::crafting_data(&server.recipe_manager);
+        let recipes = crate::net::bedrock::recipe::crafting_data(
+            &server.recipe_manager,
+            client.known_items(),
+        );
         let stonecutter_recipes = crate::net::bedrock::recipe::stonecutter_recipes(&recipes);
         let crafting_data = puffkin_protocol::bedrock::client::CCraftingData {
             recipes,
@@ -5689,9 +5710,10 @@ impl World {
 
                 let je_packet = CSetEquipment::new(existing_player.entity_id().into(), equipment);
 
+                let known_items = player.client.known_bedrock_items();
                 let be_mob_equipment = puffkin_protocol::bedrock::client::CMobEquipment {
                     target_runtime_id: (existing_player.entity_id() as u64).into(),
-                    item: (&held_item).into(),
+                    item: known_items.stack(&held_item),
                     slot: 0,
                     selected_slot: 0,
                     container_id: 0,
@@ -5843,28 +5865,19 @@ impl World {
             .collect();
         let je_packet = CSetEquipment::new(from.entity_id().into(), equipment);
 
-        let be_mob_equipment = puffkin_protocol::bedrock::client::CMobEquipment {
-            target_runtime_id: (from.entity_id() as u64).into(),
-            item: (&held_item).into(),
-            slot: 0,
-            selected_slot: 0,
-            container_id: 0,
-        };
-        let be_offhand_equipment = puffkin_protocol::bedrock::client::CMobEquipment {
-            target_runtime_id: (from.entity_id() as u64).into(),
-            item: (&from.inventory.get_slot(
-                puffkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT,
-            ))
-                .into(),
-            slot: 0,
-            selected_slot: 0,
-            container_id: 119,
-        };
-        let be_armor_equipment = from.living_entity.bedrock_armor_packet(&[]);
-
-        self.send_to_tracking_players_editioned(from.get_entity(), &je_packet, &be_mob_equipment);
-        self.send_to_tracking_players_bedrock(from.get_entity(), &be_offhand_equipment);
-        self.send_to_tracking_players_bedrock(from.get_entity(), &be_armor_equipment);
+        let off_hand_item = from
+            .inventory
+            .get_slot(puffkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT);
+        let living = &from.living_entity;
+        self.send_to_tracking_players(from.get_entity(), &je_packet);
+        for (stack, container_id) in [(&held_item, 0), (&off_hand_item, 119)] {
+            self.send_items_to_tracking_players_bedrock(from.get_entity(), |known_items| {
+                living.bedrock_hand_packet(stack, container_id, known_items)
+            });
+        }
+        self.send_items_to_tracking_players_bedrock(from.get_entity(), |known_items| {
+            living.bedrock_armor_packet(&[], known_items)
+        });
     }
 
     pub fn send_world_info(&self, player: &Arc<Player>) {
@@ -6035,7 +6048,6 @@ impl World {
             return;
         }
 
-        let (player_list, add_player) = subject.bedrock_spawn_packets();
         let remove = CRemoveActor::new(VarLong(subject.entity_id().into()));
 
         let Some(tracked) = self.entity_tracker.get_tracked_entity(subject.entity_id()) else {
@@ -6045,6 +6057,7 @@ impl World {
             if tracked.is_seen_by(&recipient.gameprofile.id)
                 && let ClientPlatform::Bedrock(client) = recipient.client.as_ref()
             {
+                let (player_list, add_player) = subject.bedrock_spawn_packets(client.known_items());
                 client.send_packet(&remove).await;
                 client.send_packet(&player_list).await;
                 client.send_packet(&add_player).await;
