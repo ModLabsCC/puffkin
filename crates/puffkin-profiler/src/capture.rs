@@ -148,9 +148,9 @@ impl Stacks {
 }
 
 /// Samples on the calling thread until the duration is over or `stop` is set.
-pub fn run(permit: &Permit, options: &Options, stop: &AtomicBool) -> Result<Recording, StartError> {
+pub fn run(_: &Permit, options: &Options, stop: &AtomicBool) -> Result<Recording, StartError> {
     let mut sampler = match options.interval {
-        Some(_) => Some(Sampler::new(permit).ok_or(StartError::UnsupportedPlatform)?),
+        Some(_) => Some(Sampler::new().ok_or(StartError::UnsupportedPlatform)?),
         None => None,
     };
     let duration_ns = options.duration.min(MAX_DURATION).as_nanos() as u64;
@@ -291,8 +291,8 @@ pub(crate) mod tests {
     use std::sync::{Arc, Barrier, Mutex, PoisonError};
     use std::time::Instant;
 
-    /// The process has one capture slot, and tests run in parallel. Every test that needs a
-    /// [`Permit`] holds this.
+    /// The process has one capture slot, and tests run in parallel. A test that looks at all
+    /// threads holds this as well.
     pub static CAPTURES: Mutex<()> = Mutex::new(());
 
     #[inline(never)]
@@ -327,6 +327,8 @@ pub(crate) mod tests {
                 std::thread::Builder::new()
                     .name(name.into())
                     .spawn_scoped(scope, || {
+                        // A capture only sees the tag of a thread that had one when it started.
+                        work();
                         started.wait();
                         while !stop.load(Relaxed) {
                             work();

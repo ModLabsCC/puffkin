@@ -76,7 +76,7 @@ impl IdleTrim {
     }
 }
 
-pub async fn run(server: &PuffkinServer) {
+pub async fn run(server: &PuffkinServer) -> ! {
     let mut idle = IdleTrim::default();
     let mut unload = UnloadTrim::default();
     loop {

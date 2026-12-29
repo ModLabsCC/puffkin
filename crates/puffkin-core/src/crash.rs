@@ -209,48 +209,47 @@ impl CrashReport {
         writeln_output!(&mut output, "Backtrace:");
         writeln_output!(&mut output, "{}", self.full_backtrace());
 
-        writeln_output!(&mut output, "--- Server Details ---");
+        Self::write_details(&mut output);
+        output
+    }
 
-        writeln_output!(
-            &mut output,
-            "Puffkin Version: {}",
-            Self::get_puffkin_version()
-        );
-        writeln_output!(&mut output, "Minecraft Version: {}", CURRENT_MC_VERSION);
-        writeln_output!(&mut output, "Server compiled with Rust {}", RUSTC_VERSION);
+    fn write_details(output: &mut String) {
+        writeln_output!(output, "--- Server Details ---");
+
+        writeln_output!(output, "Puffkin Version: {}", Self::get_puffkin_version());
+        writeln_output!(output, "Minecraft Version: {}", CURRENT_MC_VERSION);
+        writeln_output!(output, "Server compiled with Rust {}", RUSTC_VERSION);
 
         if let Ok(sys) = System::new_all() {
-            writeln_output!(&mut output, "\n--- System Details ---");
+            writeln_output!(output, "\n--- System Details ---");
 
             writeln_output!(
-                &mut output,
+                output,
                 "Operating System: {}",
                 System::long_os_version().unwrap_or_else(|_| "Unknown".to_string())
             );
             writeln_output!(
-                &mut output,
+                output,
                 "Kernel: {}",
                 System::kernel_version().unwrap_or_else(|_| "Unknown".to_string())
             );
             writeln_output!(
-                &mut output,
+                output,
                 "Physical Memory: {} MiB/{} MiB used, {} MiB free",
                 sys.used_memory() / BYTES_PER_MEBIBYTE,
                 sys.total_memory() / BYTES_PER_MEBIBYTE,
                 sys.free_memory() / BYTES_PER_MEBIBYTE
             );
             writeln_output!(
-                &mut output,
+                output,
                 "Swap Memory: {} MiB/{} MiB used, {} MiB free",
                 sys.used_swap() / BYTES_PER_MEBIBYTE,
                 sys.total_swap() / BYTES_PER_MEBIBYTE,
                 sys.free_swap() / BYTES_PER_MEBIBYTE
             );
 
-            Self::write_cpus(&mut output, &sys);
+            Self::write_cpus(output, &sys);
         }
-
-        output
     }
 
     fn write_cpus(output: &mut String, sys: &System) {
@@ -310,20 +309,39 @@ impl CrashReport {
     ///
     /// Returns a `Result` containing a path if successful.
     pub fn save(&self) -> std::io::Result<PathBuf> {
+        Self::save_text(self.utc_time, &self.generate_file_content())
+    }
+
+    /// Saves a report about a server that hangs, with a description of what its threads do.
+    pub fn save_threads(message: &str, threads: &str) -> std::io::Result<PathBuf> {
+        let utc_time = OffsetDateTime::now_utc();
+        let mut output = String::new();
+        writeln_output!(output, "====== Puffkin Crash Report ======");
+        writeln_output!(output);
+        writeln_output!(output, "Time: {utc_time}");
+        writeln_output!(output, "Message: {message}");
+        writeln_output!(output);
+        writeln_output!(output, "--- Threads ---");
+        writeln_output!(output, "{threads}");
+        Self::write_details(&mut output);
+        Self::save_text(utc_time, &output)
+    }
+
+    fn save_text(utc_time: OffsetDateTime, text: &str) -> std::io::Result<PathBuf> {
         const CRASH_REPORTS_DIR: &str = "./crash-reports";
 
         let file_name = format!(
             "crash-{}-{:02}-{:02}_{:02}.{:02}.{:02}.txt",
-            self.utc_time.year(),
-            self.utc_time.month() as u8,
-            self.utc_time.day(),
-            self.utc_time.hour(),
-            self.utc_time.minute(),
-            self.utc_time.second()
+            utc_time.year(),
+            utc_time.month() as u8,
+            utc_time.day(),
+            utc_time.hour(),
+            utc_time.minute(),
+            utc_time.second()
         );
 
         let path = Path::new(CRASH_REPORTS_DIR).join(file_name);
-        Self::write_text_to_path(&path, &self.generate_file_content()).map(|()| path)
+        Self::write_text_to_path(&path, text).map(|()| path)
     }
 
     /// Saves the crash report to a file and

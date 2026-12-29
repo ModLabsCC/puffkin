@@ -42,6 +42,8 @@ mod former_names;
 mod game_test_server;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod idle_trim;
+mod licenses;
+mod watchdog;
 
 #[global_allocator]
 static ALLOCATOR: puffkin_profiler::alloc::ProfilingAllocator =
@@ -84,6 +86,11 @@ async fn run() {
     }
 
     match command {
+        StartupCommand::Licenses => {
+            if let Err(error) = licenses::print() {
+                clap::Error::raw(clap::error::ErrorKind::Io, format!("{error}\n")).exit();
+            }
+        }
         StartupCommand::DedicatedServer(options) => dedicated_server::run(options).await,
         StartupCommand::GameTestServer(options) => {
             if let Err(error) = game_test_server::run(options).await {

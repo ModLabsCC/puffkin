@@ -1,6 +1,6 @@
-use std::process::Command;
+use std::{env, fs, io, path::Path, process::Command};
 
-fn main() {
+fn main() -> io::Result<()> {
     // Short hash (7 chars) for display, full hash for hover text
     let git_hash_short = git(&["rev-parse", "--short=7", "HEAD"]);
     let git_hash_full = git(&["rev-parse", "HEAD"]);
@@ -12,13 +12,13 @@ fn main() {
     ]);
 
     // Windows only gives the main thread 1 MiB, which a debug build fills up. Linux gives it 8.
-    if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
         println!("cargo::rustc-link-arg-bins=/STACK:{}", 8 * 1024 * 1024);
     }
 
     // The game's data has over a million addresses to fill in at the start. The packed list of them
     // takes half a megabyte of memory and not 30. It needs glibc 2.36.
-    let is_target = |name, value| std::env::var(name).is_ok_and(|actual| actual == value);
+    let is_target = |name, value| env::var(name).is_ok_and(|actual| actual == value);
     if is_target("CARGO_CFG_TARGET_ENV", "gnu") && is_target("CARGO_CFG_TARGET_ARCH", "x86_64") {
         println!("cargo::rustc-link-arg-bins=-Wl,-z,pack-relative-relocs");
     }
@@ -30,6 +30,18 @@ fn main() {
     println!("cargo::rustc-env=GIT_HASH={git_hash_short}");
     println!("cargo::rustc-env=GIT_HASH_FULL={git_hash_full}");
     println!("cargo::rustc-env=GIT_COMMIT_TIME={git_commit_time}");
+
+    // Only builds for others need the file from ci/licenses.py.
+    println!("cargo::rerun-if-env-changed=PUFFKIN_LICENSES");
+    let licenses = match env::var("PUFFKIN_LICENSES") {
+        Ok(path) => {
+            println!("cargo::rerun-if-changed={path}");
+            fs::read(path)?
+        }
+        Err(_) => Vec::new(),
+    };
+    let out = env::var("OUT_DIR").map_err(io::Error::other)?;
+    fs::write(Path::new(&out).join("licenses.gz"), licenses)
 }
 
 fn git(args: &[&str]) -> String {

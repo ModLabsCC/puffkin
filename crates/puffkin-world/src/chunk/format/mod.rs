@@ -817,16 +817,13 @@ impl ChunkData {
             ChunkParsingError::ErrorDeserializingChunk("Missing DataVersion".to_string())
         })?;
         check_chunk_data_version(data_version)?;
-        let upgraded = if data_version < WORLD_DATA_VERSION {
-            puffkin_datafix::update_to_current(
+        let upgraded = data_version < WORLD_DATA_VERSION
+            && puffkin_datafix::update_to_current(
                 puffkin_datafix::DataFixType::Chunk,
                 &mut root_tag,
                 data_version,
                 &puffkin_datafix::FixContext::default(),
-            )
-        } else {
-            false
-        };
+            );
 
         let x_pos = root_tag.get_int("xPos").ok_or_else(|| {
             ChunkParsingError::ErrorDeserializingChunk("Missing xPos".to_string())
@@ -2257,16 +2254,13 @@ impl ChunkEntityData {
             ChunkParsingError::ErrorDeserializingChunk("Missing DataVersion".to_string())
         })?;
         check_chunk_data_version(data_version)?;
-        let upgraded = if data_version < WORLD_DATA_VERSION {
-            puffkin_datafix::update_to_current(
+        let upgraded = data_version < WORLD_DATA_VERSION
+            && puffkin_datafix::update_to_current(
                 puffkin_datafix::DataFixType::EntityChunk,
                 &mut root_tag,
                 data_version,
                 &puffkin_datafix::FixContext::default(),
-            )
-        } else {
-            false
-        };
+            );
 
         let pos_array = match (
             root_tag.get_int("Position-X"),

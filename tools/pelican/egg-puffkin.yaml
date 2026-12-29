@@ -44,8 +44,8 @@ scripts:
       cd /mnt/server
 
       case "$(uname -m)" in
-          x86_64) asset=puffkin-X64-Linux ;;
-          aarch64) asset=puffkin-ARM64-Linux ;;
+          x86_64) asset=puffkin-X64-Linux.tar.gz ;;
+          aarch64) asset=puffkin-ARM64-Linux.tar.gz ;;
           *) echo "Puffkin has no build for $(uname -m)"; exit 1 ;;
       esac
 
@@ -71,6 +71,7 @@ scripts:
       if [ -n "${DOWNLOAD_URL:-}" ]; then
           echo 'Downloading Puffkin from the download URL'
           curl -fsSL --retry 3 -o "$work/$asset" "$DOWNLOAD_URL"
+          tar -xzf "$work/$asset" -C "$work" puffkin
       elif [ -n "${GITHUB_TOKEN:-}" ]; then
           version=${PUFFKIN_VERSION:-latest}
           if [ "$version" = latest ]; then
@@ -87,16 +88,17 @@ scripts:
           download_asset "$asset"
           download_asset checksums.sha256
           (cd "$work" && grep "  $asset\$" checksums.sha256 | sha256sum --check -)
+          tar -xzf "$work/$asset" -C "$work" puffkin
       elif [ -f puffkin ]; then
           echo 'No download is configured. Keeping the installed puffkin.'
-          cp puffkin "$work/$asset"
+          cp puffkin "$work/puffkin"
       else
           echo 'Set a GitHub token or a download URL, or upload the Linux build as "puffkin" and reinstall.'
           exit 1
       fi
 
       # Next to the old file first, so that a failed copy leaves the old one in place.
-      install -m 755 "$work/$asset" puffkin.new
+      install -m 755 "$work/puffkin" puffkin.new
       mv -f puffkin.new puffkin
 
       # Writes puffkin.toml, and fails here if the build does not run on this node.
@@ -195,8 +197,8 @@ variables:
   -
     name: 'Download URL'
     description: |-
-      Address of a Linux build that is installed instead of a GitHub release. It has to fit the
-      processor of the node. The running server gets it as an environment variable too, so don't put
+      Address of a Linux build (.tar.gz) that is installed instead of a GitHub release. It has to fit
+      the processor of the node. The running server gets it as an environment variable too, so don't put
       a password into it.
     env_variable: DOWNLOAD_URL
     default_value: ''

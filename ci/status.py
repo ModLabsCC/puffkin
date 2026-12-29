@@ -82,13 +82,6 @@ def read(parity, status):
             ],
         },
         "compatibility": compatibility,
-        "memory": {
-            "rows": [
-                {"name": name, "puffkin": int(ours), "blazefolia": int(theirs)}
-                for name, ours, theirs in table(status, "Memory", ["Situation", "Puffkin", "BlazeFolia"])
-            ],
-            "note": find(r"(?m)^(Measured on .+)$", section(status, "Memory")),
-        },
     }
 
 

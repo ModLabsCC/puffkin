@@ -35,6 +35,7 @@ fn settings(server: &Server) -> Vec<(&'static str, String)> {
         ("force-gamemode", basic.force_gamemode.to_string()),
         ("hardcore", basic.hardcore.to_string()),
         ("level-name", basic.default_level_name.clone()),
+        ("max-tick-time", basic.max_tick_time.to_string()),
         (
             "motd",
             TextComponent::from_mini_message(&java.motd).to_legacy_string(Locale::EnUs),

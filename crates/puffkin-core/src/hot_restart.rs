@@ -5,6 +5,7 @@
 //! process reads the hand-over, starts as usual and lets the players continue where they were.
 //! The process ID stays the same, so containers and service managers see no restart.
 
+use std::convert::Infallible;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Seek, Write};
 use std::net::SocketAddr;
@@ -44,6 +45,8 @@ const HANDOVER_VAR: &str = "PUFFKIN_HOT_RESTART_FD";
 /// Makes an executable print its hand-over version and exit.
 const PROBE_VAR: &str = "PUFFKIN_HOT_RESTART_PROBE";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Tells a process that the previous one replaced itself because its tick hung.
+const HANG_VAR: &str = "PUFFKIN_RESTARTED_AFTER_HANG";
 
 static EXECUTABLE: OnceLock<PathBuf> = OnceLock::new();
 /// The terminal as it was before the console changed it.
@@ -52,6 +55,7 @@ static RECEIVED: Mutex<Option<Handover>> = Mutex::new(None);
 static SIGNALLED: Notify = Notify::const_new();
 static PREPARING: AtomicBool = AtomicBool::new(false);
 static ACCEPTED: AtomicBool = AtomicBool::new(false);
+static TICK_HANGS: AtomicBool = AtomicBool::new(false);
 
 #[expect(
     clippy::unsafe_derive_deserialize,
@@ -194,7 +198,34 @@ pub async fn request(server: &Arc<Server>) -> Result<(), HotRestartError> {
     Ok(())
 }
 
+/// Accepts a hot restart of a server whose tick hangs. The caller has to stop the server.
+pub async fn accept_despite_hang() -> Result<(), HotRestartError> {
+    probe(EXECUTABLE.get().ok_or(HotRestartError::Embedded)?).await?;
+    TICK_HANGS.store(true, Ordering::Release);
+    ACCEPTED.store(true, Ordering::Release);
+    Ok(())
+}
+
+/// Replaces this process at once, without saving or its players. Only returns if that failed.
+pub fn start_over() -> io::Error {
+    TICK_HANGS.store(true, Ordering::Release);
+    let Err(err) = replace_process(None);
+    err
+}
+
+/// Whether the previous process replaced itself because its tick hung.
+#[must_use]
+pub fn follows_hang() -> bool {
+    std::env::var_os(HANG_VAR).is_some()
+}
+
 async fn prepare(server: &Server, executable: &Path) -> Result<(), HotRestartError> {
+    probe(executable).await?;
+    server.save_all().await.map_err(HotRestartError::Save)
+}
+
+/// Checks that the installed executable can take over.
+async fn probe(executable: &Path) -> Result<(), HotRestartError> {
     let failed = |err: String| HotRestartError::Check(executable.to_path_buf(), err);
     // Executables without hot restarts ignore the variable and print their help.
     let mut probe = Command::new(executable);
@@ -208,7 +239,7 @@ async fn prepare(server: &Server, executable: &Path) -> Result<(), HotRestartErr
     if String::from_utf8_lossy(&output.stdout).trim() != probe_answer() {
         return Err(HotRestartError::Unsupported(executable.to_path_buf()));
     }
-    server.save_all().await.map_err(HotRestartError::Save)
+    Ok(())
 }
 
 /// Identifies what clients only learn during the configuration phase. They can stay in the world
@@ -361,8 +392,7 @@ impl HandedPlayer {
 }
 
 impl Handover {
-    fn send(&self) -> io::Result<std::convert::Infallible> {
-        let executable = EXECUTABLE.get().ok_or(io::ErrorKind::NotFound)?;
+    fn send(&self) -> io::Result<Infallible> {
         // SAFETY: the name is a valid C string.
         let descriptor =
             unsafe { libc::memfd_create(c"puffkin-hot-restart".as_ptr(), libc::MFD_CLOEXEC) };
@@ -380,26 +410,7 @@ impl Handover {
         for descriptor in self.descriptors().chain([file.as_raw_fd()]) {
             set_close_on_exec(descriptor, false)?;
         }
-        // Changing the terminal from the background would stop the process.
-        // SAFETY: `terminal` was filled by `tcgetattr`, the other calls have no memory effects.
-        unsafe {
-            if let Some(terminal) = TERMINAL.get()
-                && libc::tcgetpgrp(libc::STDIN_FILENO) == libc::getpgrp()
-            {
-                libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, terminal);
-            }
-        }
-        // Otherwise another SIGUSR2 ends the new process until it handles the signal.
-        // SAFETY: ignoring a signal installs no handler.
-        unsafe { libc::signal(libc::SIGUSR2, libc::SIG_IGN) };
-
-        let arguments = std::env::args_os()
-            .skip(1)
-            .filter(|argument| argument != "--force-upgrade" && argument != "--forceUpgrade");
-        Err(Command::new(executable)
-            .args(arguments)
-            .env(HANDOVER_VAR, file.as_raw_fd().to_string())
-            .exec())
+        replace_process(Some(&file))
     }
 
     fn read(descriptor: i32) -> io::Result<Self> {
@@ -418,6 +429,40 @@ impl Handover {
         let sockets = self.players.iter().map(|player| player.connection.socket);
         sockets.chain(self.listener.map(|(descriptor, _)| descriptor))
     }
+}
+
+fn replace_process(handover: Option<&File>) -> io::Result<Infallible> {
+    let executable = EXECUTABLE.get().ok_or(io::ErrorKind::NotFound)?;
+    // Changing the terminal from the background would stop the process.
+    // SAFETY: `terminal` was filled by `tcgetattr`, the other calls have no memory effects.
+    unsafe {
+        if let Some(terminal) = TERMINAL.get()
+            && libc::tcgetpgrp(libc::STDIN_FILENO) == libc::getpgrp()
+        {
+            libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, terminal);
+        }
+    }
+    // Otherwise another SIGUSR2 ends the new process until it handles the signal.
+    // SAFETY: ignoring a signal installs no handler.
+    unsafe { libc::signal(libc::SIGUSR2, libc::SIG_IGN) };
+
+    let mut command = Command::new(executable);
+    command
+        .args(
+            std::env::args_os()
+                .skip(1)
+                .filter(|argument| argument != "--force-upgrade" && argument != "--forceUpgrade"),
+        )
+        // This process can have both from the one before it.
+        .env_remove(HANDOVER_VAR)
+        .env_remove(HANG_VAR);
+    if let Some(file) = handover {
+        command.env(HANDOVER_VAR, file.as_raw_fd().to_string());
+    }
+    if TICK_HANGS.load(Ordering::Acquire) {
+        command.env(HANG_VAR, "1");
+    }
+    Err(command.exec())
 }
 
 fn set_close_on_exec(descriptor: i32, close: bool) -> io::Result<()> {
