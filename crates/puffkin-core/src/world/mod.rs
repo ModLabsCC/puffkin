@@ -2025,6 +2025,7 @@ impl World {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
+        let _unloads = self.level.hold_unloads();
         let mut to_reschedule = Vec::new();
         // Events queued by an event run in this same pass. The lock is only held to pop, so
         // handlers can queue new events.
