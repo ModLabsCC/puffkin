@@ -1,5 +1,5 @@
 use crate::LockIgnorePoison;
-use puffkin_core::entity::player::CustomScoreboard;
+use puffkin_core::entity::player::{CustomScoreboard, sidebar::Sidebar};
 
 use wasmtime::component::Resource;
 
@@ -1240,6 +1240,58 @@ impl HostBedrockScoreboard for PluginHostState {
 
     fn drop(&mut self, res: Resource<scoreboard::BedrockScoreboard>) -> wasmtime::Result<()> {
         self.drop(res)
+    }
+}
+
+impl scoreboard::HostSidebar for PluginHostState {
+    fn new(
+        &mut self,
+        title: Resource<puffkin::plugin::text::TextComponent>,
+    ) -> wasmtime::Result<Resource<scoreboard::Sidebar>> {
+        let sidebar = Sidebar::new(self.take(title)?);
+        self.views.add_sidebar(&sidebar);
+        self.add(sidebar)
+    }
+
+    fn set_title(
+        &mut self,
+        this: Resource<scoreboard::Sidebar>,
+        title: Resource<puffkin::plugin::text::TextComponent>,
+    ) -> wasmtime::Result<()> {
+        let title = self.take(title)?;
+        self.get(&this)?.set_title(title);
+        Ok(())
+    }
+
+    fn set_lines(
+        &mut self,
+        this: Resource<scoreboard::Sidebar>,
+        lines: Vec<Resource<puffkin::plugin::text::TextComponent>>,
+    ) -> wasmtime::Result<()> {
+        let lines = self.take_all(lines)?;
+        self.get(&this)?.set_lines(lines);
+        Ok(())
+    }
+
+    fn set_line(
+        &mut self,
+        this: Resource<scoreboard::Sidebar>,
+        index: u32,
+        line: Resource<puffkin::plugin::text::TextComponent>,
+    ) -> wasmtime::Result<()> {
+        let line = self.take(line)?;
+        self.get(&this)?.set_line(index as usize, line);
+        Ok(())
+    }
+
+    fn hide_from_all(&mut self, this: Resource<scoreboard::Sidebar>) -> wasmtime::Result<()> {
+        self.get(&this)?.hide_from_all();
+        Ok(())
+    }
+
+    /// Players still see it, `Views` hides it at the end.
+    fn drop(&mut self, this: Resource<scoreboard::Sidebar>) -> wasmtime::Result<()> {
+        self.drop(this)
     }
 }
 

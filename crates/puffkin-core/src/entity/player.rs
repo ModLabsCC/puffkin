@@ -11,6 +11,7 @@ pub mod client_push;
 pub mod entity_texts;
 mod hand_over;
 mod shoulders;
+pub mod sidebar;
 pub mod simulated_player;
 pub mod statistics;
 
@@ -884,6 +885,7 @@ pub struct Player {
     /// Whether `hidden_entities` has any, for the entity tracker's many checks.
     hides_entities: AtomicBool,
     entity_texts: entity_texts::OwnEntityTexts,
+    sidebars: std::sync::Mutex<sidebar::PlayerSidebars>,
     pub advancements: Arc<Mutex<PlayerAdvancement>>,
     pending_kills: tokio::sync::RwLock<PendingKills>,
     /// Held during a respawn, so that only one runs at a time.
@@ -1134,6 +1136,7 @@ impl Player {
             hidden_entities: Mutex::new(std::collections::HashSet::new()),
             hides_entities: AtomicBool::new(false),
             entity_texts: entity_texts::OwnEntityTexts::default(),
+            sidebars: std::sync::Mutex::default(),
             fishing_bobber: AtomicI32::new(-1),
             bedrock_skin,
             seen_credits: AtomicBool::new(false),
@@ -2941,6 +2944,11 @@ impl Player {
                 );
             }
         }
+    }
+
+    /// The language of the client, or English if the server does not know it.
+    fn locale(&self) -> Locale {
+        Locale::from_str(&self.config.load().locale).unwrap_or(Locale::EnUs)
     }
 
     pub fn send_title_animation(&self, fade_in: i32, stay: i32, fade_out: i32) {
@@ -7897,8 +7905,7 @@ impl Player {
 
     pub fn send_system_message_raw(&self, text: &TextComponent, overlay: bool) {
         let je_packet = CSystemChatMessage::new(text, overlay);
-        let locale = Locale::from_str(&self.config.load().locale).unwrap_or(Locale::EnUs);
-        let be_packet = World::component_to_bedrock_text(text, locale);
+        let be_packet = World::component_to_bedrock_text(text, self.locale());
         self.try_enqueue_packet_editioned(&je_packet, &be_packet);
     }
 

@@ -261,6 +261,7 @@ mod linux {
             );
             drop(custom);
             drop(shared);
+            packets.extend((self.java_sidebar_removal().iter()).map(|packet| packet.to_vec()));
 
             for bossbar in self
                 .shown_bossbars

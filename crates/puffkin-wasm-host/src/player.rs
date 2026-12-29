@@ -20,6 +20,7 @@ use crate::{
         plugin::{
             damage_types::DamageType as WitDamageType,
             player::{EntityText as WitEntityText, Player, PlayerSkin, SkinParts},
+            scoreboard::Sidebar as WitSidebar,
             statistics::{
                 CustomStatistic as WitCustomStatistic, StatisticCategory as WitStatisticCategory,
             },
@@ -2518,6 +2519,47 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         let component = self.take(text)?;
         let player = self.get(&player)?;
         player.show_title(&component, &TitleMode::ActionBar);
+        Ok(())
+    }
+
+    fn show_sidebar(
+        &mut self,
+        player: Resource<Player>,
+        sidebar: Resource<WitSidebar>,
+    ) -> wasmtime::Result<()> {
+        self.get(&player)?.show_sidebar(self.get(&sidebar)?);
+        Ok(())
+    }
+
+    fn hide_sidebar(
+        &mut self,
+        player: Resource<Player>,
+        sidebar: Resource<WitSidebar>,
+    ) -> wasmtime::Result<()> {
+        self.get(&player)?.hide_sidebar(self.get(&sidebar)?);
+        Ok(())
+    }
+
+    fn set_sidebar_lines(
+        &mut self,
+        player: Resource<Player>,
+        sidebar: Resource<WitSidebar>,
+        lines: Vec<Resource<WitTextComponent>>,
+    ) -> wasmtime::Result<()> {
+        let lines = self.take_all(lines)?;
+        (self.get(&sidebar)?).set_lines_for(self.get(&player)?, lines);
+        Ok(())
+    }
+
+    fn set_sidebar_line(
+        &mut self,
+        player: Resource<Player>,
+        sidebar: Resource<WitSidebar>,
+        index: u32,
+        line: Option<Resource<WitTextComponent>>,
+    ) -> wasmtime::Result<()> {
+        let line = line.map(|line| self.take(line)).transpose()?;
+        (self.get(&sidebar)?).set_line_for(self.get(&player)?, index as usize, line);
         Ok(())
     }
 

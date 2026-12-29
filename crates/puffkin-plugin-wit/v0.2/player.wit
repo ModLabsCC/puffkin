@@ -13,7 +13,7 @@ interface player {
     use bedrock-packets.{clientbound-packet as bedrock-packet};
     use uuid.{uuid};
     use status-effect.{status-effect-type, status-effect-instance};
-    use scoreboard.{scoreboard, bedrock-scoreboard};
+    use scoreboard.{scoreboard, bedrock-scoreboard, sidebar};
     use advancement.{advancement-progress};
     use damage-types.{damage-type};
     use statistics.{statistic-category, custom-statistic};
@@ -1134,6 +1134,20 @@ interface player {
 
         /// Sends the player's updated statistics packet to the client.
         send-stats: func();
+
+        /// Shows a sidebar over all others. It ends when the player leaves the server.
+        @since(version = 0.2.1)
+        show-sidebar: func(sidebar: borrow<sidebar>);
+        /// Hides a sidebar, so that the one before it is visible again or that of the scoreboard.
+        @since(version = 0.2.1)
+        hide-sidebar: func(sidebar: borrow<sidebar>);
+        /// Changes the first lines of a sidebar for this player only, who sees them instead of those for
+        /// everyone. An empty list shows the common ones again.
+        @since(version = 0.2.1)
+        set-sidebar-lines: func(sidebar: borrow<sidebar>, lines: list<text-component>);
+        /// Changes one line of a sidebar for this player only, or shows the common one again with none.
+        @since(version = 0.2.1)
+        set-sidebar-line: func(sidebar: borrow<sidebar>, index: u32, line: option<text-component>);
 
         /// Gets the team name that this player belongs to on their active scoreboard, if any.
         get-team: func() -> option<string>;

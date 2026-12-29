@@ -208,6 +208,13 @@ impl PluginHostState {
         Ok(self.resource_table.delete(Resource::new_own(res.rep()))?)
     }
 
+    pub fn take_all<T: FromResource>(
+        &mut self,
+        list: Vec<Resource<T>>,
+    ) -> wasmtime::Result<Vec<T::Internal>> {
+        list.into_iter().map(|res| self.take(res)).collect()
+    }
+
     /// requires an **owned** [`Resource`]
     pub fn drop<T: FromResource>(&mut self, res: Resource<T>) -> wasmtime::Result<()> {
         self.take(res)?;

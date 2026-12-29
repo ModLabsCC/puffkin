@@ -57,6 +57,7 @@ pub mod gametest;
 mod registry;
 pub mod scheduler;
 mod shown;
+pub mod sidebar;
 pub mod skin;
 pub mod worldgen;
 
@@ -151,6 +152,7 @@ pub use recipe::{
 };
 pub use screens_wit::Screen;
 pub use settings::Settings;
+pub use sidebar::Sidebar;
 pub use skin::Skin;
 pub use statistics_wit::{CustomStatistic, StatisticCategory};
 pub use team::{PlayerTeamExt, ScoreboardTeamExt, Team, TeamSettingsBuilder};

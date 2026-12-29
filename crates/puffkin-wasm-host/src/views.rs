@@ -7,7 +7,7 @@ use std::{
 
 use puffkin_core::entity::{
     EntityBase,
-    player::{Player, entity_texts::EntityText},
+    player::{Player, entity_texts::EntityText, sidebar::Sidebar},
 };
 use uuid::Uuid;
 
@@ -20,6 +20,7 @@ pub struct Views {
     shown_entities: HashMap<Uuid, Weak<dyn EntityBase>>,
     /// Players who see an entity in another way than everyone else, by the UUIDs of both.
     changed: HashMap<(Uuid, Uuid), View>,
+    sidebars: Vec<Weak<Sidebar>>,
     pruned_at: usize,
 }
 
@@ -28,6 +29,7 @@ impl Default for Views {
         Self {
             shown_entities: HashMap::new(),
             changed: HashMap::new(),
+            sidebars: Vec::new(),
             pruned_at: MIN_PRUNED_AT,
         }
     }
@@ -47,8 +49,13 @@ impl Views {
         self.changed.insert(key, view);
     }
 
+    pub fn add_sidebar(&mut self, sidebar: &Arc<Sidebar>) {
+        self.prune();
+        self.sidebars.push(Arc::downgrade(sidebar));
+    }
+
     fn len(&self) -> usize {
-        self.shown_entities.len() + self.changed.len()
+        self.shown_entities.len() + self.changed.len() + self.sidebars.len()
     }
 
     fn prune(&mut self) {
@@ -57,12 +64,16 @@ impl Views {
         }
         (self.shown_entities).retain(|_, entity| entity.strong_count() > 0);
         (self.changed).retain(|_, (player, _)| player.strong_count() > 0);
+        self.sidebars.retain(|sidebar| sidebar.strong_count() > 0);
         self.pruned_at = (self.len() * 2).max(MIN_PRUNED_AT);
     }
 }
 
 impl Drop for Views {
     fn drop(&mut self) {
+        for sidebar in self.sidebars.iter().filter_map(Weak::upgrade) {
+            sidebar.hide_from_all();
+        }
         for entity in self.shown_entities.values().filter_map(Weak::upgrade) {
             entity.get_entity().remove();
         }

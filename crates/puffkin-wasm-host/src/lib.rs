@@ -859,6 +859,9 @@ mod resource_with {
     impl FromResource for plugin::scoreboard::BedrockScoreboard {
         type Internal = Arc<Player>;
     }
+    impl FromResource for plugin::scoreboard::Sidebar {
+        type Internal = Arc<puffkin_core::entity::player::sidebar::Sidebar>;
+    }
     impl FromResource for plugin::gui::Gui {
         type Internal = Arc<Mutex<PluginGui>>;
     }
