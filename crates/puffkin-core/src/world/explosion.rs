@@ -615,8 +615,11 @@ impl<'a> Explosion<'a> {
             if entity_base.get_player().is_some() {
                 entity_base.push_by(knockback);
             }
-        } else {
+        } else if entity_base.get_player().is_some() {
             entity.add_velocity(knockback);
+        } else {
+            // Players see it once at the end of the tick, not after each of many explosions.
+            entity_base.push_by(knockback);
         }
     }
 
