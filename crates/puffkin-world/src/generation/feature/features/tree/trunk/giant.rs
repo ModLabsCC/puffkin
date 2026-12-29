@@ -3,6 +3,7 @@ use puffkin_util::math::position::BlockPos;
 use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct GiantTrunkPlacer;
 
 impl GiantTrunkPlacer {

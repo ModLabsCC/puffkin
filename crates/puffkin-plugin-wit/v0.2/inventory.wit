@@ -19,6 +19,10 @@ interface inventory {
         /// Sets the item in the specified slot index.
         set-item: async func(slot: u32, item: option<item-stack>);
 
+        /// Sets the items in several slots in one call, or empties them.
+        /// The items are copied, so they can be used again.
+        set-items: async func(items: list<tuple<u32, option<borrow<item-stack>>>>);
+
         /// Removes and returns the item in the specified slot index.
         remove-item: async func(slot: u32) -> option<item-stack>;
 

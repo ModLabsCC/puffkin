@@ -1,7 +1,8 @@
 use std::{
+    future::Future,
     ops::Deref,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
@@ -19,16 +20,18 @@ use wasm_encoder::{
 };
 use wasmtime::{
     Config, Engine, Store,
-    component::{Component, Linker, Resource, ResourceType},
+    component::{Component, Linker, Resource, ResourceType, TypedFunc},
 };
 
 use super::{
     DriverError, DriverState, LegacyStore, LegacySyncReentry, MAX_SYNC_REENTRY_DEPTH,
-    RuntimeSpawner, SpawnError, SpawnFuture,
+    RuntimeSpawner, SpawnError, SpawnFuture, StoreHandle,
     chain::{ReentryContext, RootAdmission, before_root_release, scope},
 };
 
 struct TestHostState;
+
+type TestHandle = StoreHandle<TestHostState, LegacySyncReentry>;
 
 struct BoundaryResource;
 
@@ -540,9 +543,11 @@ async fn packet_writer_context_reaches_wasm_host_import() -> wasmtime::Result<()
     let store = TestStore::new(wasm_store).await;
     assert!(handle.set(store.handle()).is_ok());
     store
-        .call_guest_from_packet_writer(Some(42), move |mut context| {
+        .start_guest_call(Some(42), move |mut context| {
             Box::pin(async move { context.call(run, ()).await })
         })
+        .await?
+        .result()
         .await?;
     store
         .call_guest(|_| {
@@ -660,6 +665,319 @@ async fn shutdown_drops_endless_background_component_call() {
     .await
     .expect("shutdown waited for a task that never ends")
     .expect("shut down test store");
+}
+
+/// A guest whose `run` awaits the future `host` makes, given the guest's own Store.
+async fn guest_awaiting<F>(
+    policy: &LegacySyncReentry,
+    host: impl Fn(TestHandle) -> F + Send + Sync + 'static,
+) -> (TestStore, TypedFunc<(), ()>)
+where
+    F: Future<Output = wasmtime::Result<()>> + Send + 'static,
+{
+    let engine = test_engine();
+    let component = Component::new(&engine, host_call_component(true)).expect("test component");
+    let handle = Arc::new(OnceLock::<TestHandle>::new());
+    let host_handle = Arc::clone(&handle);
+    let mut linker = Linker::<TestHostState>::new(&engine);
+    linker
+        .root()
+        .func_wrap_concurrent("host", move |_, ()| {
+            let store = host_handle.get().expect("installed Store handle").clone();
+            Box::pin(host(store))
+        })
+        .expect("link host function");
+    let mut wasm_store = Store::new(&engine, TestHostState);
+    let instance = linker
+        .instantiate_async(&mut wasm_store, &component)
+        .await
+        .expect("instantiate test component");
+    let run = instance
+        .get_typed_func::<(), ()>(&mut wasm_store, "run")
+        .expect("run export");
+    let store = legacy_store(wasm_store, policy).await;
+    assert!(handle.set(store.handle()).is_ok());
+    (store, run)
+}
+
+fn spawn_run(
+    store: &TestStore,
+    run: TypedFunc<(), ()>,
+) -> tokio::task::JoinHandle<wasmtime::Result<()>> {
+    let store = store.clone();
+    tokio::spawn(async move {
+        store
+            .call_guest(move |mut guest| Box::pin(async move { guest.call(run, ()).await }))
+            .await
+    })
+}
+
+async fn shut_down(stores: impl IntoIterator<Item = TestStore>) {
+    for store in stores {
+        store
+            .shutdown(|_| Box::pin(async { Ok(()) }))
+            .await
+            .expect("shut down test store");
+    }
+}
+
+/// A plugin waiting for an answer from another server must not hold up the other plugins.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn guest_waiting_outside_the_server_lets_other_roots_run() {
+    let policy = LegacySyncReentry::new();
+    let (started, answer) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let (host_started, host_answer) = (Arc::clone(&started), Arc::clone(&answer));
+    let (waiting, run) = guest_awaiting(&policy, move |_| {
+        let (started, answer) = (Arc::clone(&host_started), Arc::clone(&host_answer));
+        async move {
+            started.notify_one();
+            answer.notified().await;
+            Ok(())
+        }
+    })
+    .await;
+    let other = legacy_store(test_store(), &policy).await;
+
+    let call = spawn_run(&waiting, run);
+    started.notified().await;
+    for store in [&other, &waiting] {
+        timeout(
+            Duration::from_secs(2),
+            store.call_guest(|_| Box::pin(async { Ok(()) })),
+        )
+        .await
+        .expect("a waiting guest held up another root")
+        .expect("other root");
+    }
+    assert!(!call.is_finished());
+
+    answer.notify_one();
+    call.await.expect("waiting call").expect("answered call");
+    shut_down([waiting, other]).await;
+}
+
+/// Server work of a plugin, such as setting blocks, still keeps all others out until it is done.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn guest_waiting_for_the_server_keeps_other_roots_out() {
+    let policy = LegacySyncReentry::new();
+    for blocking in [false, true] {
+        let (started, ready) = std::sync::mpsc::channel();
+        let (done, gate) = std::sync::mpsc::channel::<()>();
+        let gate = Arc::new(Mutex::new(gate));
+        let (working, run) = guest_awaiting(&policy, move |store| {
+            let (started, gate) = (started.clone(), Arc::clone(&gate));
+            async move {
+                let work = move || {
+                    let _ = started.send(());
+                    let _ = gate.lock().expect("gate lock").recv();
+                };
+                if blocking {
+                    store.spawn_blocking_in_active_context(work).await
+                } else {
+                    let work = tokio::task::spawn_blocking(work);
+                    store
+                        .in_active_context(async { work.await.expect("host work") })
+                        .await
+                }
+            }
+        })
+        .await;
+        let other = legacy_store(test_store(), &policy).await;
+
+        let call = spawn_run(&working, run);
+        tokio::task::block_in_place(|| ready.recv_timeout(Duration::from_secs(5)))
+            .expect("host work started");
+        let mut later = Box::pin(other.call_guest(|_| Box::pin(async { Ok(()) })));
+        assert!(
+            timeout(Duration::from_millis(50), &mut later)
+                .await
+                .is_err(),
+            "another root ran in the middle of server work"
+        );
+
+        done.send(()).expect("finish the host work");
+        call.await.expect("working call").expect("finished work");
+        later.await.expect("later root");
+        shut_down([working, other]).await;
+    }
+}
+
+/// An event a plugin caused can have a handler that waits, in another plugin. That must not hold
+/// up the others either.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn nested_guest_waiting_outside_the_server_lets_other_roots_run() {
+    let policy = LegacySyncReentry::new();
+    let (started, answer) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let (host_started, host_answer) = (Arc::clone(&started), Arc::clone(&answer));
+    let (handler, handle_event) = guest_awaiting(&policy, move |_| {
+        let (started, answer) = (Arc::clone(&host_started), Arc::clone(&host_answer));
+        async move {
+            started.notify_one();
+            answer.notified().await;
+            Ok(())
+        }
+    })
+    .await;
+    let listener = handler.clone();
+    let (causing, run) = guest_awaiting(&policy, move |store| {
+        let listener = listener.clone();
+        async move {
+            store
+                .in_active_context(listener.call_guest(move |mut guest| {
+                    Box::pin(async move { guest.call(handle_event, ()).await })
+                }))
+                .await?
+        }
+    })
+    .await;
+    let other = legacy_store(test_store(), &policy).await;
+
+    let call = spawn_run(&causing, run);
+    started.notified().await;
+    timeout(
+        Duration::from_secs(2),
+        other.call_guest(|_| Box::pin(async { Ok(()) })),
+    )
+    .await
+    .expect("a waiting event handler held up another root")
+    .expect("other root");
+
+    answer.notify_one();
+    call.await.expect("causing call").expect("answered call");
+    shut_down([causing, handler, other]).await;
+}
+
+/// A plugin that waits for an answer that never comes must not keep the server from stopping.
+#[tokio::test(start_paused = true)]
+async fn shutdown_drops_a_call_that_never_ends() {
+    let policy = LegacySyncReentry::new();
+    let started = Arc::new(Notify::new());
+    let host_started = Arc::clone(&started);
+    let (store, run) = guest_awaiting(&policy, move |_| {
+        host_started.notify_one();
+        std::future::pending()
+    })
+    .await;
+
+    let call = spawn_run(&store, run);
+    started.notified().await;
+    timeout(
+        Duration::from_mins(1),
+        store.shutdown(|_| Box::pin(async { Ok(()) })),
+    )
+    .await
+    .expect("shutdown waited for a call that never ends")
+    .expect("shut down test store");
+    assert!(call.await.expect("dropped call").is_err());
+}
+
+/// The same goes for a plugin that waits while it unloads.
+#[tokio::test(start_paused = true)]
+async fn shutdown_drops_an_unload_that_never_ends() {
+    let policy = LegacySyncReentry::new();
+    let (store, run) = guest_awaiting(&policy, |_| std::future::pending()).await;
+    let error = timeout(
+        Duration::from_mins(1),
+        store.shutdown(move |mut guest| Box::pin(async move { guest.call(run, ()).await })),
+    )
+    .await
+    .expect("shutdown waited for an unload that never ends")
+    .expect_err("the guest never unloaded");
+    assert!(error.to_string().contains("did not complete"));
+    assert_eq!(store.state(), DriverState::Stopped);
+}
+
+/// Server code that stands still for a call goes on without it, and can still get its result.
+#[tokio::test(start_paused = true)]
+async fn waiting_call_can_be_left_behind() {
+    let policy = LegacySyncReentry::new();
+    let answer = Arc::new(Notify::new());
+    let host_answer = Arc::clone(&answer);
+    let (store, run) = guest_awaiting(&policy, move |_| {
+        let answer = Arc::clone(&host_answer);
+        async move {
+            answer.notified().await;
+            Ok(())
+        }
+    })
+    .await;
+
+    let call = store
+        .start_guest_call(None, move |mut guest| {
+            Box::pin(async move { guest.call(run, ()).await })
+        })
+        .await
+        .expect("start the call");
+    let progress = call.progress();
+    let call = call
+        .result_within(Duration::from_secs(1))
+        .await
+        .expect_err("the call returned without its answer");
+    assert!(!progress.has_ended());
+
+    answer.notify_one();
+    call.result().await.expect("answered call");
+    assert!(progress.has_ended());
+    shut_down([store]).await;
+}
+
+/// A slow server is no reason to go on without a plugin: only waiting for something else is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn working_call_is_not_left_behind() {
+    let policy = LegacySyncReentry::new();
+    let (store, run) = guest_awaiting(&policy, |store| async move {
+        store
+            .spawn_blocking_in_active_context(|| std::thread::sleep(Duration::from_millis(100)))
+            .await
+    })
+    .await;
+    let call = store
+        .start_guest_call(None, move |mut guest| {
+            Box::pin(async move { guest.call(run, ()).await })
+        })
+        .await
+        .expect("start the call");
+    assert!(call.result_within(Duration::ZERO).await.is_ok());
+    shut_down([store]).await;
+}
+
+/// When one plugin's call waits for that of another, the server goes on without the inner one,
+/// and the outer one finishes.
+#[tokio::test(start_paused = true)]
+async fn only_the_innermost_waiting_call_is_left_behind() {
+    const LIMIT: Duration = Duration::from_secs(1);
+    let policy = LegacySyncReentry::new();
+    let (handler, handle_event) = guest_awaiting(&policy, |_| std::future::pending()).await;
+    let listener = handler.clone();
+    let (causing, run) = guest_awaiting(&policy, move |store| {
+        let listener = listener.clone();
+        async move {
+            store
+                .in_active_context(async move {
+                    let event = listener
+                        .start_guest_call(None, move |mut guest| {
+                            Box::pin(async move { guest.call(handle_event, ()).await })
+                        })
+                        .await?;
+                    assert!(event.result_within(LIMIT).await.is_err());
+                    Ok(())
+                })
+                .await?
+        }
+    })
+    .await;
+
+    let call = causing
+        .start_guest_call(None, move |mut guest| {
+            Box::pin(async move { guest.call(run, ()).await })
+        })
+        .await
+        .expect("start the outer call");
+    let result = call.result_within(LIMIT).await.ok();
+    result
+        .expect("the server went on without the outer call")
+        .expect("outer call");
+    shut_down([causing, handler]).await;
 }
 
 async fn explicit_discard_drains_accepted_work() {
@@ -1052,7 +1370,7 @@ async fn guest_task_outliving_its_packet_callback_loses_the_writer() {
     // The callback drops its guest call while the import is suspended, then returns.
     let callback_started = Arc::clone(&started);
     store
-        .call_guest_from_packet_writer(Some(42), move |mut guest| {
+        .start_guest_call(Some(42), move |mut guest| {
             Box::pin(async move {
                 let call = guest.call(run, ());
                 tokio::pin!(call);
@@ -1062,6 +1380,9 @@ async fn guest_task_outliving_its_packet_callback_loses_the_writer() {
                 }
             })
         })
+        .await
+        .expect("start packet callback")
+        .result()
         .await
         .expect("packet callback");
 

@@ -1,18 +1,19 @@
 use puffkin_data::fluid::{Fluid, FluidState};
-use puffkin_data::tag::{self};
-use puffkin_data::{Block, BlockDirection, BlockState, BlockStateId};
+use puffkin_data::loaded_tags::HolderSet;
+use puffkin_data::{BlockDirection, BlockState, BlockStateId};
 use puffkin_util::HeightMap;
 use puffkin_util::math::{position::BlockPos, vector3::Vector3};
 use puffkin_util::y_offset::YOffset;
 
 use crate::generation::proto_chunk::GenerationCache;
-use crate::world::BlockAccessor;
 use crate::{block::BlockStateCodec, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub enum BlockPredicate {
     MatchingBlocks(MatchingBlocksBlockPredicate),
     MatchingBlockTag(MatchingBlockTagPredicate),
     MatchingFluids(MatchingFluidsBlockPredicate),
+    MatchingBiomes(MatchingBiomesBlockPredicate),
     HasSturdyFace(HasSturdyFacePredicate),
     Solid(SolidBlockPredicate),
     Replaceable(ReplaceableBlockPredicate),
@@ -39,6 +40,7 @@ impl BlockPredicate {
             Self::MatchingBlocks(predicate) => predicate.test(chunk, pos),
             Self::MatchingBlockTag(predicate) => predicate.test(chunk, pos),
             Self::MatchingFluids(predicate) => predicate.test(chunk, pos),
+            Self::MatchingBiomes(predicate) => predicate.test(chunk, pos),
             Self::HasSturdyFace(predicate) => predicate.test(chunk, pos),
             Self::Solid(predicate) => predicate.test(chunk, pos),
             Self::Replaceable(predicate) => predicate.test(chunk, pos),
@@ -54,71 +56,22 @@ impl BlockPredicate {
             Self::AlwaysTrue => true,
         }
     }
-
-    pub fn test_world(
-        &self,
-        world: &dyn BlockAccessor,
-        block_registry: Option<&dyn WorldPortalExt>,
-        pos: &BlockPos,
-    ) -> bool {
-        match self {
-            Self::MatchingBlocks(predicate) => predicate.test_world(world, pos),
-            Self::MatchingBlockTag(predicate) => predicate.test_world(world, pos),
-            Self::MatchingFluids(predicate) => predicate.test_world(world, pos),
-            Self::HasSturdyFace(predicate) => predicate.test_world(world, pos),
-            Self::Solid(predicate) => predicate.test_world(world, pos),
-            Self::Replaceable(predicate) => predicate.test_world(world, pos),
-            Self::WouldSurvive(predicate) => predicate.test_world(block_registry, world, pos),
-            Self::InsideWorldBounds(predicate) => predicate.test_world(world, pos),
-            Self::HeightRange(predicate) => predicate.test_world(world, pos),
-            Self::BelowHeightmap(predicate) => predicate.test_world(world, pos),
-            Self::AnyOf(predicate) => predicate.test_world(block_registry, world, pos),
-            Self::AllOf(predicate) => predicate.test_world(block_registry, world, pos),
-            Self::Not(predicate) => predicate.test_world(block_registry, world, pos),
-            Self::VolumeMatch(predicate) => predicate.test_world(block_registry, world, pos),
-            Self::Unobstructed(predicate) => predicate.test_world(world, pos),
-            Self::AlwaysTrue => true,
-        }
-    }
 }
 
+#[derive(Debug)]
 pub struct MatchingBlocksBlockPredicate {
     pub offset: OffsetBlocksBlockPredicate,
-    pub blocks: MatchingBlocksWrapper,
+    pub blocks: HolderSet,
 }
 
 impl MatchingBlocksBlockPredicate {
     pub fn test<T: GenerationCache>(&self, chunk: &T, pos: &BlockPos) -> bool {
-        let block = self.offset.get_block(chunk, pos);
-        match &self.blocks {
-            MatchingBlocksWrapper::Single(single_block) => {
-                single_block
-                    .strip_prefix("minecraft:")
-                    .unwrap_or(single_block)
-                    == block.name
-            }
-            MatchingBlocksWrapper::Multiple(blocks) => blocks
-                .iter()
-                .any(|s| s.strip_prefix("minecraft:").unwrap_or(s) == block.name),
-        }
-    }
-
-    pub fn test_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let block = self.offset.get_block_world(world, pos);
-        match &self.blocks {
-            MatchingBlocksWrapper::Single(single_block) => {
-                single_block
-                    .strip_prefix("minecraft:")
-                    .unwrap_or(single_block)
-                    == block.name
-            }
-            MatchingBlocksWrapper::Multiple(blocks) => blocks
-                .iter()
-                .any(|s| s.strip_prefix("minecraft:").unwrap_or(s) == block.name),
-        }
+        let state = self.offset.get_id(chunk, pos);
+        self.blocks.contains(state.to_block_id().as_u16())
     }
 }
 
+#[derive(Debug)]
 pub struct InsideWorldBoundsBlockPredicate {
     pub offset: Vector3<i32>,
 }
@@ -128,13 +81,9 @@ impl InsideWorldBoundsBlockPredicate {
         let pos = pos.offset(self.offset);
         !chunk.out_of_height(pos.0.y as i16)
     }
-
-    pub fn test_world(&self, _world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let pos = pos.offset(self.offset);
-        pos.0.y >= -64 && pos.0.y < 320
-    }
 }
 
+#[derive(Debug)]
 pub struct HeightRangeBlockPredicate {
     pub min_inclusive: YOffset,
     pub max_inclusive: YOffset,
@@ -142,26 +91,17 @@ pub struct HeightRangeBlockPredicate {
 
 impl HeightRangeBlockPredicate {
     pub fn test<T: GenerationCache>(&self, chunk: &T, pos: &BlockPos) -> bool {
-        let min = self.min_inclusive.resolve_y(
-            chunk.bottom_y() as i16,
-            chunk.height(),
-            chunk.get_sea_level(),
-        );
-        let max = self.max_inclusive.resolve_y(
-            chunk.bottom_y() as i16,
-            chunk.height(),
-            chunk.get_sea_level(),
-        );
-        pos.0.y >= min && pos.0.y <= max
-    }
-
-    pub fn test_world(&self, _world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let min = self.min_inclusive.resolve_y(-64, 384, 63);
-        let max = self.max_inclusive.resolve_y(-64, 384, 63);
+        let min =
+            self.min_inclusive
+                .resolve_y(chunk.bottom_y(), chunk.height(), chunk.get_sea_level());
+        let max =
+            self.max_inclusive
+                .resolve_y(chunk.bottom_y(), chunk.height(), chunk.get_sea_level());
         pos.0.y >= min && pos.0.y <= max
     }
 }
 
+#[derive(Debug)]
 pub struct BelowHeightmapBlockPredicate {
     pub heightmap: HeightMap,
 }
@@ -170,75 +110,49 @@ impl BelowHeightmapBlockPredicate {
     pub fn test<T: GenerationCache>(&self, chunk: &T, pos: &BlockPos) -> bool {
         pos.0.y < chunk.get_top_y(&self.heightmap, pos.0.x, pos.0.z)
     }
-
-    pub fn test_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        (pos.0.y + 1..320).any(|y| {
-            !world
-                .get_block_state(&BlockPos::new(pos.0.x, y, pos.0.z))
-                .is_air()
-        })
-    }
 }
 
+#[derive(Debug)]
 pub struct MatchingFluidsBlockPredicate {
     pub offset: OffsetBlocksBlockPredicate,
-    pub fluids: MatchingBlocksWrapper,
+    pub fluids: HolderSet,
+    /// What the property `source` of the fluid has to be.
+    pub source: Option<bool>,
 }
 
 impl MatchingFluidsBlockPredicate {
     pub fn test<T: GenerationCache>(&self, chunk: &T, pos: &BlockPos) -> bool {
-        let (fluid, _) = self.offset.get_fluid_and_fluid_state(chunk, pos);
-        match &self.fluids {
-            MatchingBlocksWrapper::Single(single_block) => {
-                single_block
-                    .strip_prefix("minecraft:")
-                    .unwrap_or(single_block)
-                    == fluid.name
-            }
-            MatchingBlocksWrapper::Multiple(blocks) => blocks
-                .iter()
-                .any(|s| s.strip_prefix("minecraft:").unwrap_or(s) == fluid.name),
-        }
-    }
-
-    pub fn test_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let block = self.offset.get_block_world(world, pos);
-        let fluid_name = match block.name {
-            "water" | "flowing_water" => "water",
-            "lava" | "flowing_lava" => "lava",
-            _ => "empty",
-        };
-        match &self.fluids {
-            MatchingBlocksWrapper::Single(single_block) => {
-                single_block
-                    .strip_prefix("minecraft:")
-                    .unwrap_or(single_block)
-                    == fluid_name
-            }
-            MatchingBlocksWrapper::Multiple(blocks) => blocks
-                .iter()
-                .any(|s| s.strip_prefix("minecraft:").unwrap_or(s) == fluid_name),
-        }
+        let (fluid, state) = self.offset.get_fluid_and_fluid_state(chunk, pos);
+        self.fluids.contains(fluid.id) && self.source.is_none_or(|source| source == state.is_source)
     }
 }
 
+#[derive(Debug)]
+pub struct MatchingBiomesBlockPredicate {
+    pub biomes: HolderSet,
+}
+
+impl MatchingBiomesBlockPredicate {
+    pub fn test<T: GenerationCache>(&self, chunk: &T, pos: &BlockPos) -> bool {
+        let biome = chunk.get_biome_for_terrain_gen(pos.0.x, pos.0.y, pos.0.z);
+        self.biomes.contains(u16::from(biome.id))
+    }
+}
+
+#[derive(Debug)]
 pub struct MatchingBlockTagPredicate {
     pub offset: OffsetBlocksBlockPredicate,
-    pub tag: tag::Tag,
+    pub tag: HolderSet,
 }
 
 impl MatchingBlockTagPredicate {
     pub fn test<T: GenerationCache>(&self, chunk: &T, pos: &BlockPos) -> bool {
         let state = self.offset.get_id(chunk, pos);
-        state.to_block_id().has_tag(self.tag)
-    }
-
-    pub fn test_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let state = self.offset.get_id_world(world, pos);
-        state.to_block_id().has_tag(self.tag)
+        self.tag.contains(state.to_block_id().as_u16())
     }
 }
 
+#[derive(Debug)]
 pub struct HasSturdyFacePredicate {
     pub offset: OffsetBlocksBlockPredicate,
     pub direction: BlockDirection,
@@ -249,13 +163,9 @@ impl HasSturdyFacePredicate {
         let state = self.offset.get_state(chunk, pos);
         state.is_side_solid(self.direction)
     }
-
-    pub fn test_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let state = self.offset.get_state_world(world, pos);
-        state.is_side_solid(self.direction)
-    }
 }
 
+#[derive(Debug)]
 pub struct AnyOfBlockPredicate {
     pub predicates: Vec<BlockPredicate>,
 }
@@ -275,22 +185,9 @@ impl AnyOfBlockPredicate {
         }
         false
     }
-
-    pub fn test_world(
-        &self,
-        block_registry: Option<&dyn WorldPortalExt>,
-        world: &dyn BlockAccessor,
-        pos: &BlockPos,
-    ) -> bool {
-        for predicate in &self.predicates {
-            if predicate.test_world(world, block_registry, pos) {
-                return true;
-            }
-        }
-        false
-    }
 }
 
+#[derive(Debug)]
 pub struct AllOfBlockPredicate {
     pub predicates: Vec<BlockPredicate>,
 }
@@ -310,23 +207,10 @@ impl AllOfBlockPredicate {
         }
         true
     }
-
-    pub fn test_world(
-        &self,
-        block_registry: Option<&dyn WorldPortalExt>,
-        world: &dyn BlockAccessor,
-        pos: &BlockPos,
-    ) -> bool {
-        for predicate in &self.predicates {
-            if !predicate.test_world(world, block_registry, pos) {
-                return false;
-            }
-        }
-        true
-    }
 }
 
 /// Matches if every block between two offsets does.
+#[derive(Debug)]
 pub struct VolumeMatchBlockPredicate {
     pub min: Vector3<i32>,
     pub max: Vector3<i32>,
@@ -343,18 +227,9 @@ impl VolumeMatchBlockPredicate {
         BlockPos::iterate(pos.offset(self.min), pos.offset(self.max))
             .all(|pos| self.predicate.test(block_registry, chunk, &pos))
     }
-
-    pub fn test_world(
-        &self,
-        block_registry: Option<&dyn WorldPortalExt>,
-        world: &dyn BlockAccessor,
-        pos: &BlockPos,
-    ) -> bool {
-        BlockPos::iterate(pos.offset(self.min), pos.offset(self.max))
-            .all(|pos| self.predicate.test_world(world, block_registry, &pos))
-    }
 }
 
+#[derive(Debug)]
 pub struct NotBlockPredicate {
     pub predicate: Box<BlockPredicate>,
 }
@@ -368,17 +243,9 @@ impl NotBlockPredicate {
     ) -> bool {
         !self.predicate.test(block_registry, chunk, pos)
     }
-
-    pub fn test_world(
-        &self,
-        block_registry: Option<&dyn WorldPortalExt>,
-        world: &dyn BlockAccessor,
-        pos: &BlockPos,
-    ) -> bool {
-        !self.predicate.test_world(world, block_registry, pos)
-    }
 }
 
+#[derive(Debug)]
 pub struct SolidBlockPredicate {
     pub offset: OffsetBlocksBlockPredicate,
 }
@@ -388,13 +255,9 @@ impl SolidBlockPredicate {
         let state = self.offset.get_state(chunk, pos);
         state.is_solid()
     }
-
-    pub fn test_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let state = self.offset.get_state_world(world, pos);
-        state.is_solid()
-    }
 }
 
+#[derive(Debug)]
 pub struct WouldSurviveBlockPredicate {
     pub offset: OffsetBlocksBlockPredicate,
     pub state: BlockStateCodec,
@@ -413,20 +276,9 @@ impl WouldSurviveBlockPredicate {
         let pos = self.offset.get(pos);
         block_registry.can_place_at(block, state, chunk, &pos)
     }
-
-    pub fn test_world(
-        &self,
-        block_registry: Option<&dyn WorldPortalExt>,
-        world: &dyn BlockAccessor,
-        pos: &BlockPos,
-    ) -> bool {
-        let block = self.state.get_block();
-        let state = self.state.get_state();
-        let pos = self.offset.get(pos);
-        block_registry.is_none_or(|registry| registry.can_place_at(block, state, world, &pos))
-    }
 }
 
+#[derive(Debug)]
 pub struct ReplaceableBlockPredicate {
     pub offset: OffsetBlocksBlockPredicate,
 }
@@ -436,13 +288,9 @@ impl ReplaceableBlockPredicate {
         let state = self.offset.get_state(chunk, pos);
         state.replaceable()
     }
-
-    pub fn test_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> bool {
-        let state = self.offset.get_state_world(world, pos);
-        state.replaceable()
-    }
 }
 
+#[derive(Debug)]
 pub struct UnobstructedBlockPredicate {
     pub offset: Option<Vector3<i32>>,
 }
@@ -451,12 +299,9 @@ impl UnobstructedBlockPredicate {
     pub const fn test<T: GenerationCache>(&self, _chunk: &T, _pos: &BlockPos) -> bool {
         true
     }
-
-    pub const fn test_world(&self, _world: &dyn BlockAccessor, _pos: &BlockPos) -> bool {
-        true
-    }
 }
 
+#[derive(Debug)]
 pub struct OffsetBlocksBlockPredicate {
     pub offset: Option<Vector3<i32>>,
 }
@@ -474,11 +319,6 @@ impl OffsetBlocksBlockPredicate {
         GenerationCache::get_block_state(chunk, &pos.0)
     }
 
-    pub fn get_block<T: GenerationCache>(&self, chunk: &T, pos: &BlockPos) -> &'static Block {
-        let pos = self.get(pos);
-        GenerationCache::get_block_state(chunk, &pos.0).to_block()
-    }
-
     pub fn get_fluid_and_fluid_state<T: GenerationCache>(
         &self,
         chunk: &T,
@@ -492,28 +332,4 @@ impl OffsetBlocksBlockPredicate {
         let pos = self.get(pos);
         GenerationCache::get_block_state(chunk, &pos.0).to_state()
     }
-
-    pub fn get_id_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> BlockStateId {
-        let pos = self.get(pos);
-        world.get_block_state_id(&pos)
-    }
-
-    pub fn get_block_world(&self, world: &dyn BlockAccessor, pos: &BlockPos) -> &'static Block {
-        let pos = self.get(pos);
-        world.get_block(&pos)
-    }
-
-    pub fn get_state_world(
-        &self,
-        world: &dyn BlockAccessor,
-        pos: &BlockPos,
-    ) -> &'static BlockState {
-        let pos = self.get(pos);
-        world.get_block_state(&pos)
-    }
-}
-
-pub enum MatchingBlocksWrapper {
-    Single(String),
-    Multiple(Vec<String>),
 }

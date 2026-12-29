@@ -8,6 +8,7 @@ use super::DecoratorContext;
 use crate::generation::feature::configured_features::CONFIGURED_FEATURES;
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct PaleMossTreeDecorator {
     pub leaves_probability: f32,
     pub trunk_probability: f32,

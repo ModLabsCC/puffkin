@@ -16,6 +16,7 @@ const SPAWN_DIRECTIONS: [BlockDirection; 3] = [
     BlockDirection::West,
 ];
 
+#[derive(Debug)]
 pub struct BeehiveTreeDecorator {
     pub probability: f32,
 }

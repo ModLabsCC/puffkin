@@ -1125,33 +1125,38 @@ impl ItemStack {
         let mut item_stack = Self::new(count, item);
 
         // Process any additional data in the components compound
-        if let Some(tag) = compound.get_compound("components") {
-            let mut unknown_enchantments = Vec::new();
-            // Vanilla loads the rest of a stack with a component it does not know.
-            for (name, data) in &tag.child_tags {
-                if let Some(name) = name.strip_prefix("!") {
-                    if let Some(id) = DataComponent::try_from_name(name)
-                        && id.is_persistent()
-                    {
-                        item_stack.patch.push((id, None));
-                    }
-                } else if let Some(id) = DataComponent::try_from_name(name)
-                    && id.is_persistent()
-                    && let Some(value) = match id {
-                        DataComponent::Enchantments | DataComponent::StoredEnchantments => {
-                            known_enchantments(data, &mut unknown_enchantments)
-                                .and_then(|data| read_data(id, &data))
-                        }
-                        _ => read_data(id, data),
-                    }
-                {
-                    item_stack.patch.push((id, Some(value)));
-                }
-            }
-            item_stack.keep_unknown_enchantments(unknown_enchantments);
+        if let Some(components) = compound.get_compound("components") {
+            item_stack.read_components(components);
         }
 
         Some(item_stack)
+    }
+
+    /// Adds the components of `ItemStack.CODEC` to a stack that has none of its own yet.
+    pub fn read_components(&mut self, components: &NbtCompound) {
+        let mut unknown_enchantments = Vec::new();
+        // Vanilla loads the rest of a stack with a component it does not know.
+        for (name, data) in &components.child_tags {
+            if let Some(name) = name.strip_prefix("!") {
+                if let Some(id) = DataComponent::try_from_name(name)
+                    && id.is_persistent()
+                {
+                    self.patch.push((id, None));
+                }
+            } else if let Some(id) = DataComponent::try_from_name(name)
+                && id.is_persistent()
+                && let Some(value) = match id {
+                    DataComponent::Enchantments | DataComponent::StoredEnchantments => {
+                        known_enchantments(data, &mut unknown_enchantments)
+                            .and_then(|data| read_data(id, &data))
+                    }
+                    _ => read_data(id, data),
+                }
+            {
+                self.patch.push((id, Some(value)));
+            }
+        }
+        self.keep_unknown_enchantments(unknown_enchantments);
     }
 
     /// Puts `unknown` enchantments aside and those back that are known again.

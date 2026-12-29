@@ -2,6 +2,7 @@ mod driver;
 mod guest_scope;
 mod jobs;
 mod native_export;
+mod pending_call;
 
 use std::{
     future::Future,
@@ -25,9 +26,10 @@ use self::{
 };
 use crate::{
     RuntimeSpawner,
+    activity::{GuestCall, ImportWork},
     chain::{
-        ReentryContext, ReentryState, RootAdmissionGuard, WriterCallback, driver_scope,
-        import_scope, import_sync_scope,
+        ReentryContext, ReentryState, RootAdmissionGuard, WriterCallback, current_activity,
+        driver_scope, import_scope, import_sync_scope,
     },
     lifecycle::{DriverError, DriverJoin, DriverState, Lifecycle},
     policy::{LegacySyncReentry, StorePolicy},
@@ -36,6 +38,7 @@ use crate::{
 pub use self::{
     guest_scope::{LegacyGuestScope, StoreDataMut},
     jobs::StoreFuture,
+    pending_call::{CallProgress, PendingCall},
 };
 
 const STORE_QUEUE_CAPACITY: usize = 64;
@@ -90,7 +93,7 @@ where
         F: FnOnce(&mut T) -> R + Send + 'static,
         R: Send + 'static,
     {
-        let (result, receiver) = oneshot::channel();
+        let (result, mut receiver) = oneshot::channel();
         let send_guard = self.shared.send_gate.lock().await;
         self.ensure_accepting("Wasm plugin store is shutting down")?;
         let permit = self
@@ -102,7 +105,7 @@ where
         permit.send(StoreMessage::Call(Box::new(StoreCall { call, result })));
         drop(send_guard);
 
-        self.receive_result(receiver, "Wasm plugin store call did not complete")
+        self.receive_result(&mut receiver, "Wasm plugin store call did not complete")
             .await
     }
 
@@ -116,7 +119,7 @@ where
         F: for<'a> FnOnce(&'a Accessor<T>) -> StoreFuture<'a, R> + Send + 'static,
         R: Send + 'static,
     {
-        let (result, receiver) = oneshot::channel();
+        let (result, mut receiver) = oneshot::channel();
         let (context, lease) = self.submitter_chain()?;
         self.shared
             .accessor_sender
@@ -127,8 +130,11 @@ where
                 lease,
             }))
             .map_err(|_| self.terminal_error("Wasm plugin store driver is not running"))?;
-        self.receive_result(receiver, "Wasm plugin accessor operation did not complete")
-            .await
+        self.receive_result(
+            &mut receiver,
+            "Wasm plugin accessor operation did not complete",
+        )
+        .await
     }
 
     /// Synchronous counterpart to [`Self::run_with_accessor`] safe to call from any thread
@@ -195,7 +201,7 @@ where
 
     async fn receive_result<R>(
         &self,
-        receiver: oneshot::Receiver<wasmtime::Result<R>>,
+        receiver: &mut oneshot::Receiver<wasmtime::Result<R>>,
         fallback: &'static str,
     ) -> wasmtime::Result<R> {
         if let Ok(result) = receiver.await {
@@ -223,15 +229,16 @@ where
         F: for<'a> FnOnce(LegacyGuestScope<'a, T>) -> StoreFuture<'a, R> + Send + 'static,
         R: Send + 'static,
     {
-        self.call_guest_from_packet_writer(None, call).await
+        self.start_guest_call(None, call).await?.result().await
     }
 
-    /// Queues a guest call and carries the writer identity to any reentrant host imports.
-    pub async fn call_guest_from_packet_writer<R, F>(
+    /// Queues a guest call without waiting for its result, and carries the identity of the
+    /// packet writer that awaits it, if any, to reentrant host imports.
+    pub async fn start_guest_call<R, F>(
         &self,
         packet_writer: Option<u64>,
         call: F,
-    ) -> wasmtime::Result<R>
+    ) -> wasmtime::Result<PendingCall<T, LegacySyncReentry, R>>
     where
         F: for<'a> FnOnce(LegacyGuestScope<'a, T>) -> StoreFuture<'a, R> + Send + 'static,
         R: Send + 'static,
@@ -241,7 +248,6 @@ where
                 "Wasm plugin store failed during a guest call: {message}"
             )));
         }
-        // The writer waits only as long as this call is awaited, not as long as its guest tasks.
         let writer_callback = packet_writer.map(WriterCallback::wait);
         let (result, receiver) = oneshot::channel();
         let inherited_context = self.shared.policy.inherited_context()?;
@@ -258,6 +264,8 @@ where
             let admission = self.shared.policy.acquire_root().await?;
             (admission.context(), admission)
         };
+        let guest_call = GuestCall::start(current_activity(), &root_admission);
+        let progress = CallProgress(guest_call.waiting());
         let job: Box<dyn GuestStoreJob<T>> = Box::new(GuestStoreCall {
             call,
             result,
@@ -270,6 +278,7 @@ where
             },
             reentry: Arc::clone(&self.shared.reentry),
             guest_call_failure: Arc::clone(&self.shared.guest_call_failure),
+            guest_call,
             root_admission,
         });
 
@@ -284,8 +293,12 @@ where
         permit.send(StoreMessage::GuestCall(job));
         drop(send_guard);
 
-        self.receive_result(receiver, "Wasm plugin guest call did not complete")
-            .await
+        Ok(PendingCall {
+            handle: self.clone(),
+            receiver,
+            progress,
+            writer_callback,
+        })
     }
 
     /// Awaits host work in the importing guest call's chain with the reentry depth incremented,
@@ -303,10 +316,15 @@ where
         future: impl Future<Output = R>,
     ) -> wasmtime::Result<R> {
         let context = ReentryContext::for_import()?;
-        Ok(match context {
-            Some(context) => import_scope(context, future).await,
+        let (work, activity) = ImportWork::start();
+        let output = match context {
+            Some(context) => import_scope(context, activity, future).await,
             None => future.await,
-        })
+        };
+        if let Some(work) = work {
+            work.finish();
+        }
+        Ok(output)
     }
 
     /// Runs synchronous host work on Tokio's blocking pool in the importing guest call's chain
@@ -328,20 +346,25 @@ where
     {
         // The closure keeps running if the import is cancelled, so it keeps the admission too.
         let (context, lease) = self.submitter_chain()?;
-        tokio::task::spawn_blocking(move || {
+        let (work, activity) = ImportWork::start();
+        let (output, work) = tokio::task::spawn_blocking(move || {
             let output = match context {
-                Some(context) => import_sync_scope(context, operation),
+                Some(context) => import_sync_scope(context, activity, operation),
                 None => operation(),
             };
             drop(lease);
-            output
+            (output, work)
         })
         .await
         .map_err(|error| {
             wasmtime::Error::msg(format!(
                 "Synchronous Wasm plugin host operation failed: {error}"
             ))
-        })
+        })?;
+        if let Some(work) = work {
+            work.finish();
+        }
+        Ok(output)
     }
 }
 
@@ -393,7 +416,7 @@ where
         );
 
         spawner
-            .spawn(Box::pin(driver_scope(reentry, async move {
+            .spawn(Box::pin(driver_scope(Arc::clone(&reentry), async move {
                 let mut task_guard = task_guard;
                 run_concurrent_driver(
                     store,
@@ -401,6 +424,7 @@ where
                     accessor_receiver,
                     control_receiver,
                     Arc::clone(&task_guard.lifecycle),
+                    reentry,
                     ready_sender,
                     policy_name,
                 )

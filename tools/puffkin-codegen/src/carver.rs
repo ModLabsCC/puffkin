@@ -23,9 +23,11 @@ pub fn build() -> TokenStream {
     }
 
     let mut carver_instances = Vec::new();
+    let mut carver_arms = Vec::new();
 
     for (name, data) in carvers {
         let variant_name = format_ident!("{}", name.to_uppercase());
+        carver_arms.push(quote! { #name => Some(&#variant_name), });
         let carver_type = data["type"].as_str().unwrap_or("");
 
         let prob = data["probability"].as_f64().unwrap_or(0.0) as f32;
@@ -202,6 +204,17 @@ pub fn build() -> TokenStream {
             pub additional: CarverAdditionalConfig,
         }
 
+        impl CarverConfig {
+            /// Vanilla's carver with this name, which has no namespace.
+            #[must_use]
+            pub fn built_in(name: &str) -> Option<&'static Self> {
+                match name {
+                    #(#carver_arms)*
+                    _ => None,
+                }
+            }
+        }
+
         use super::*;
         #(#carver_instances)*
     }
@@ -313,10 +326,10 @@ fn value_to_y_offset(v: &Value) -> TokenStream {
             let val = abs.as_i64().unwrap_or(0) as i16;
             quote! { YOffset::Absolute(Absolute { absolute: #val }) }
         } else if let Some(ab) = v.get("above_bottom") {
-            let val = ab.as_i64().unwrap_or(0) as i8;
+            let val = ab.as_i64().unwrap_or(0) as i16;
             quote! { YOffset::AboveBottom(AboveBottom { above_bottom: #val }) }
         } else if let Some(bt) = v.get("below_top") {
-            let val = bt.as_i64().unwrap_or(0) as i8;
+            let val = bt.as_i64().unwrap_or(0) as i16;
             quote! { YOffset::BelowTop(BelowTop { below_top: #val }) }
         } else if let Some(sl) = v.get("relative_to_sea_level") {
             let val = sl.as_i64().unwrap_or(0) as i16;

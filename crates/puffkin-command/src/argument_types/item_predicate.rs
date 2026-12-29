@@ -5,16 +5,19 @@ use puffkin_data::data_component_impl::item_predicate::{
 };
 use puffkin_data::item::Item;
 use puffkin_data::item_stack::ItemStack;
+use puffkin_data::loaded_tags;
 use puffkin_data::tag::{RegistryKey, get_tag_ids};
 use puffkin_data::translation;
 use puffkin_nbt::tag::NbtTag;
+use puffkin_protocol::java::client::play::SuggestionProviders;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::text::TextComponent;
 
 use crate::argument_types::FromStringReader;
 use crate::argument_types::argument_type::{ArgumentType, JavaClientArgumentType};
 use crate::argument_types::item::{
-    ERROR_MALFORMED_COMPONENT, ERROR_UNKNOWN_COMPONENT, parse_custom_data, read_component_value,
+    ERROR_MALFORMED_COMPONENT, ERROR_UNKNOWN_COMPONENT, component_names, item_names,
+    parse_custom_data, read_component_value,
 };
 use crate::context::command_context::CommandContext;
 use crate::errors::command_syntax_error::CommandSyntaxError;
@@ -31,11 +34,6 @@ pub const ERROR_UNKNOWN_ITEM: CommandErrorType<1> = CommandErrorType::new(
 pub const ERROR_UNKNOWN_TAG: CommandErrorType<1> = CommandErrorType::new(
     translation::java::ARGUMENTS_ITEM_TAG_UNKNOWN,
     translation::java::ARGUMENTS_ITEM_TAG_UNKNOWN,
-);
-
-pub const ERROR_UNKNOWN_PREDICATE: CommandErrorType<1> = CommandErrorType::new(
-    translation::java::ARGUMENTS_ITEM_PREDICATE_UNKNOWN,
-    translation::java::ARGUMENTS_ITEM_PREDICATE_UNKNOWN,
 );
 
 /// The pseudo component that tests the size of the stack.
@@ -107,72 +105,127 @@ impl ItemTest {
     }
 }
 
-/// Skips `c` and the whitespace in front of it, as `StringReaderTerms.character` does.
-fn skip_symbol(reader: &mut StringReader, c: char) -> bool {
-    reader.skip_whitespace();
-    let found = reader.peek() == Some(c);
-    if found {
-        reader.skip();
+/// What would have been right at the furthest place reading got to (`ErrorCollector.LongestOnly`).
+#[derive(Default)]
+struct Expected {
+    cursor: usize,
+    options: Vec<Expectation>,
+}
+
+enum Expectation {
+    Item,
+    Tag,
+    /// A component or `count`. The ids of partial tests are all components too.
+    Condition,
+    Symbol(char),
+}
+
+impl Expected {
+    /// Forgets what was expected before `cursor`.
+    fn move_to(&mut self, cursor: usize) {
+        if cursor > self.cursor {
+            self.cursor = cursor;
+            self.options.clear();
+        }
     }
-    found
+
+    fn add(&mut self, reader: &StringReader, option: Expectation) {
+        self.move_to(reader.cursor());
+        self.options.push(option);
+    }
+
+    /// Skips `c` and the whitespace in front of it, as `StringReaderTerms.character` does.
+    fn skip_symbol(&mut self, reader: &mut StringReader, c: char) -> bool {
+        reader.skip_whitespace();
+        let found = reader.peek() == Some(c);
+        if found {
+            reader.skip();
+            self.move_to(reader.cursor());
+        } else {
+            self.add(reader, Expectation::Symbol(c));
+        }
+        found
+    }
+}
+
+impl Expectation {
+    fn suggest(&self, builder: SuggestionsBuilder) -> SuggestionsBuilder {
+        match self {
+            Self::Item => builder.filter_and_suggest_resources("", item_names()),
+            Self::Tag => {
+                let loaded = loaded_tags::snapshot();
+                let tags = loaded.all(RegistryKey::Item).into_iter();
+                builder.filter_and_suggest_resources("", tags.map(|(tag, _)| tag))
+            }
+            Self::Condition => {
+                let ids = component_names().chain([COUNT_ID]);
+                builder.filter_and_suggest_resources("", ids)
+            }
+            Self::Symbol(symbol) => builder.filter_and_suggest_one(symbol.to_string()),
+        }
+    }
 }
 
 /// Reads the `conditions` of vanilla's `ComponentPredicateParser`, brackets included.
-fn read_conditions(reader: &mut StringReader) -> Result<Vec<Vec<ItemTest>>, CommandSyntaxError> {
+fn read_conditions(
+    reader: &mut StringReader,
+    expected: &mut Expected,
+) -> Result<Vec<Vec<ItemTest>>, CommandSyntaxError> {
     let mut conditions = Vec::new();
     reader.expect('[')?;
-    if skip_symbol(reader, ']') {
+    if expected.skip_symbol(reader, ']') {
         return Ok(conditions);
     }
     loop {
-        let mut alternatives = vec![read_test(reader)?];
-        while skip_symbol(reader, '|') {
-            alternatives.push(read_test(reader)?);
+        let mut alternatives = vec![read_test(reader, expected)?];
+        while expected.skip_symbol(reader, '|') {
+            alternatives.push(read_test(reader, expected)?);
         }
         conditions.push(alternatives);
-        if !skip_symbol(reader, ',') {
+        if !expected.skip_symbol(reader, ',') {
             break;
         }
     }
+    expected.add(reader, Expectation::Symbol(']'));
     reader.expect(']')?;
+    expected.move_to(reader.cursor());
     Ok(conditions)
 }
 
-fn read_test(reader: &mut StringReader) -> Result<ItemTest, CommandSyntaxError> {
-    let negated = skip_symbol(reader, '!');
+fn read_test(
+    reader: &mut StringReader,
+    expected: &mut Expected,
+) -> Result<ItemTest, CommandSyntaxError> {
+    let negated = expected.skip_symbol(reader, '!');
     reader.skip_whitespace();
     let start = reader.cursor();
+    expected.add(reader, Expectation::Condition);
     let id = Identifier::from_reader(reader)?.to_string();
     let component = DataComponent::try_from_name(&id).filter(|component| !component.is_transient());
 
-    let check = if id == COUNT_ID {
-        if skip_symbol(reader, '=') || skip_symbol(reader, '~') {
-            ItemCheck::Count(read_count_bounds(reader)?)
-        } else {
-            ItemCheck::Always
-        }
-    } else if skip_symbol(reader, '~') {
-        if is_partial_type(&id) {
+    let check = if let Some(component) = component {
+        if expected.skip_symbol(reader, '~') {
             reader.skip_whitespace();
             let mut test = SnbtParser::parse_for_commands(reader)?;
-            if component == Some(DataComponent::CustomData) {
+            if component == DataComponent::CustomData {
                 test = parse_custom_data(test);
             }
-            ItemCheck::Partial(id, test)
-        } else if let Some(component) = component {
-            // Every other component has a predicate without fields, which tests its presence.
-            reader.skip_whitespace();
-            SnbtParser::parse_for_commands(reader)?;
-            ItemCheck::Has(component)
-        } else {
-            reader.set_cursor(start);
-            return Err(ERROR_UNKNOWN_PREDICATE.create(reader, TextComponent::text(id)));
-        }
-    } else if let Some(component) = component {
-        if skip_symbol(reader, '=') {
+            if is_partial_type(&id) {
+                ItemCheck::Partial(id, test)
+            } else {
+                // Every other component has a predicate without fields, which tests its presence.
+                ItemCheck::Has(component)
+            }
+        } else if expected.skip_symbol(reader, '=') {
             ItemCheck::Equals(component, read_component_value(reader, component)?)
         } else {
             ItemCheck::Has(component)
+        }
+    } else if id == COUNT_ID {
+        if expected.skip_symbol(reader, '=') || expected.skip_symbol(reader, '~') {
+            ItemCheck::Count(read_count_bounds(reader)?)
+        } else {
+            ItemCheck::Always
         }
     } else {
         reader.set_cursor(start);
@@ -197,84 +250,107 @@ fn read_count_bounds(reader: &mut StringReader) -> Result<NbtTag, CommandSyntaxE
     ))
 }
 
+fn read_predicate(
+    reader: &mut StringReader,
+    expected: &mut Expected,
+) -> Result<ItemPredicate, CommandSyntaxError> {
+    expected.add(reader, Expectation::Item);
+    let items = if expected.skip_symbol(reader, '#') {
+        expected.add(reader, Expectation::Tag);
+        let start = reader.cursor();
+        while let Some(c) = reader.peek() {
+            if c.is_alphanumeric() || c == '_' || c == ':' || c == '/' || c == '.' || c == '-' {
+                reader.skip();
+            } else {
+                break;
+            }
+        }
+        let tag_str = &reader.string()[start..reader.cursor()];
+        let normalized = if tag_str.contains(':') {
+            tag_str.to_string()
+        } else {
+            format!("minecraft:{tag_str}")
+        };
+        let stripped = normalized.strip_prefix("minecraft:").unwrap_or(&normalized);
+
+        let tag_ids = get_tag_ids(RegistryKey::Item, &normalized)
+            .or_else(|| get_tag_ids(RegistryKey::Item, stripped));
+
+        let items = match tag_ids {
+            Some(ids) => ids.to_vec(),
+            None => {
+                return Err(ERROR_UNKNOWN_TAG.create(reader, TextComponent::text(normalized)));
+            }
+        };
+
+        ItemMatcher::Tag(items)
+    } else {
+        expected.add(reader, Expectation::Symbol('*'));
+        let start = reader.cursor();
+        while let Some(c) = reader.peek() {
+            if c.is_alphanumeric()
+                || c == '_'
+                || c == ':'
+                || c == '/'
+                || c == '.'
+                || c == '-'
+                || c == '*'
+            {
+                reader.skip();
+            } else {
+                break;
+            }
+        }
+        let item_str = &reader.string()[start..reader.cursor()];
+        if item_str == "*" {
+            ItemMatcher::Any
+        } else {
+            let normalized = if item_str.contains(':') {
+                item_str.to_string()
+            } else {
+                format!("minecraft:{item_str}")
+            };
+            let stripped = normalized.strip_prefix("minecraft:").unwrap_or(&normalized);
+
+            let item = Item::from_registry_key(&normalized)
+                .or_else(|| Item::from_registry_key(stripped))
+                .ok_or_else(|| {
+                    ERROR_UNKNOWN_ITEM.create(reader, TextComponent::text(normalized))
+                })?;
+
+            ItemMatcher::Item(item)
+        }
+    };
+
+    let conditions = if reader.peek() == Some('[') {
+        read_conditions(reader, expected)?
+    } else {
+        expected.add(reader, Expectation::Symbol('['));
+        Vec::new()
+    };
+    Ok(ItemPredicate { items, conditions })
+}
+
+/// `Grammar.parseForSuggestions`: whatever would have been right where reading ends.
+fn suggest_predicate(builder: &SuggestionsBuilder) -> Suggestions {
+    let mut reader = StringReader::new(builder.input.as_str());
+    reader.set_cursor(builder.start);
+    let mut expected = Expected::default();
+    let _ = read_predicate(&mut reader, &mut expected);
+    let builder = builder.create_offset(expected.cursor);
+    let options = expected.options.iter();
+    options
+        .fold(builder, |builder, option| option.suggest(builder))
+        .build()
+}
+
 pub struct ItemPredicateArgumentType;
 
 impl<S: crate::source::CommandSource> ArgumentType<S> for ItemPredicateArgumentType {
     type Item = ItemPredicate;
 
     fn parse(&self, reader: &mut StringReader) -> Result<Self::Item, CommandSyntaxError> {
-        let items = if reader.peek() == Some('#') {
-            reader.skip();
-            let start = reader.cursor();
-            while let Some(c) = reader.peek() {
-                if c.is_alphanumeric() || c == '_' || c == ':' || c == '/' || c == '.' || c == '-' {
-                    reader.skip();
-                } else {
-                    break;
-                }
-            }
-            let tag_str = &reader.string()[start..reader.cursor()];
-            let normalized = if tag_str.contains(':') {
-                tag_str.to_string()
-            } else {
-                format!("minecraft:{tag_str}")
-            };
-            let stripped = normalized.strip_prefix("minecraft:").unwrap_or(&normalized);
-
-            let tag_ids = get_tag_ids(RegistryKey::Item, &normalized)
-                .or_else(|| get_tag_ids(RegistryKey::Item, stripped));
-
-            let items = match tag_ids {
-                Some(ids) => ids.to_vec(),
-                None => {
-                    return Err(ERROR_UNKNOWN_TAG.create(reader, TextComponent::text(normalized)));
-                }
-            };
-
-            ItemMatcher::Tag(items)
-        } else {
-            let start = reader.cursor();
-            while let Some(c) = reader.peek() {
-                if c.is_alphanumeric()
-                    || c == '_'
-                    || c == ':'
-                    || c == '/'
-                    || c == '.'
-                    || c == '-'
-                    || c == '*'
-                {
-                    reader.skip();
-                } else {
-                    break;
-                }
-            }
-            let item_str = &reader.string()[start..reader.cursor()];
-            if item_str == "*" {
-                ItemMatcher::Any
-            } else {
-                let normalized = if item_str.contains(':') {
-                    item_str.to_string()
-                } else {
-                    format!("minecraft:{item_str}")
-                };
-                let stripped = normalized.strip_prefix("minecraft:").unwrap_or(&normalized);
-
-                let item = Item::from_registry_key(&normalized)
-                    .or_else(|| Item::from_registry_key(stripped))
-                    .ok_or_else(|| {
-                        ERROR_UNKNOWN_ITEM.create(reader, TextComponent::text(normalized))
-                    })?;
-
-                ItemMatcher::Item(item)
-            }
-        };
-
-        let conditions = if reader.peek() == Some('[') {
-            read_conditions(reader)?
-        } else {
-            Vec::new()
-        };
-        Ok(ItemPredicate { items, conditions })
+        read_predicate(reader, &mut Expected::default())
     }
 
     fn client_side_parser(&self) -> JavaClientArgumentType {
@@ -298,7 +374,12 @@ impl<S: crate::source::CommandSource> ArgumentType<S> for ItemPredicateArgumentT
         _context: &CommandContext<S>,
         builder: SuggestionsBuilder,
     ) -> Suggestions {
-        builder.build()
+        suggest_predicate(&builder)
+    }
+
+    /// Clients only know the items of the game.
+    fn override_suggestion_providers(&self) -> Option<SuggestionProviders> {
+        Some(SuggestionProviders::AskServer)
     }
 }
 
@@ -315,6 +396,7 @@ impl ItemPredicateArgumentType {
 mod test {
     use super::*;
     use crate::source::DummySource;
+    use crate::suggestion::Suggestion;
     use puffkin_data::data_component_impl::CustomDataImpl;
     use puffkin_nbt::compound::NbtCompound;
 
@@ -363,5 +445,77 @@ mod test {
         ] {
             assert!(parse(input).is_err(), "{input}");
         }
+    }
+
+    fn suggest(input: &str) -> (usize, String) {
+        let suggestions = suggest_predicate(&SuggestionsBuilder::new(input, 0));
+        let texts: Vec<String> = suggestions
+            .suggestions
+            .iter()
+            .map(Suggestion::text_as_string)
+            .collect();
+        (suggestions.range.start, texts.join(" "))
+    }
+
+    /// The expected answers are those of vanilla's `ItemPredicateArgument`.
+    #[test]
+    fn suggests_items_and_conditions() {
+        for (input, start, expected) in [
+            (
+                "stic",
+                0,
+                "minecraft:carrot_on_a_stick minecraft:debug_stick minecraft:stick \
+                 minecraft:sticky_piston minecraft:warped_fungus_on_a_stick",
+            ),
+            ("stick", 5, "["),
+            ("*", 1, "["),
+            ("stick[]", 0, ""),
+            (
+                "stick[dam",
+                6,
+                "minecraft:damage minecraft:damage_resistant minecraft:damage_type \
+                 minecraft:max_damage",
+            ),
+            ("stick[cou", 6, "minecraft:count"),
+            ("stick[count", 11, ", = ] | ~"),
+            ("stick[count=1", 13, ", ] |"),
+            ("stick[custom_name", 17, ", = ] | ~"),
+            ("stick[damage~", 0, ""),
+            ("stick[damage=1", 14, ", ] |"),
+            (
+                "stick[damage=1|cust",
+                15,
+                "minecraft:custom_data minecraft:custom_model_data minecraft:custom_name",
+            ),
+            ("stick[ !damage = 1 , max_d", 21, "minecraft:max_damage"),
+            ("stick[!!", 0, ""),
+            ("stick[damage=1]", 0, ""),
+            ("stick[unknown~", 0, ""),
+            ("stick[creative_slot", 0, ""),
+        ] {
+            assert_eq!(suggest(input), (start, expected.to_owned()), "{input}");
+        }
+        for (input, start, symbols) in [
+            ("", 0, "# * "),
+            ("stick[", 6, "! ] "),
+            ("stick[!", 7, ""),
+            ("stick[damage=1,", 15, "! "),
+        ] {
+            let (at, all) = suggest(input);
+            assert_eq!(at, start, "{input}");
+            assert!(
+                all.strip_prefix(symbols)
+                    .is_some_and(|names| names.starts_with("minecraft:a")),
+                "{input}: {all}"
+            );
+        }
+    }
+
+    #[test]
+    fn suggests_tags_after_the_hash() {
+        let (start, tags) = suggest("#log");
+        assert_eq!(start, 1);
+        assert!(tags.split(' ').any(|tag| tag == "minecraft:logs"), "{tags}");
+        assert_eq!(suggest("#logs"), (5, "[".to_owned()));
     }
 }

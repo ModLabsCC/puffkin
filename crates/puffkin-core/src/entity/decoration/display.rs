@@ -32,7 +32,7 @@ use crate::{
     entity::{Entity, EntityBase, living::LivingEntity, seat_on},
     net::bedrock::BedrockClient,
     server::Server,
-    world::{bedrock_dimension_id, entity_islands::AuditedReach, entity_tracker::TrackedEntity},
+    world::{entity_islands::AuditedReach, entity_tracker::TrackedEntity},
 };
 use actor::{BedrockActor, Shown};
 use placement::{Place, Placement};
@@ -1105,7 +1105,7 @@ impl TextDisplayEntity {
         animation.frame(
             place,
             self.display.get_view_range(),
-            bedrock_dimension_id(&entity.world.load().dimension),
+            entity.world.load().dimension.bedrock_id(),
             carrier,
         )
     }

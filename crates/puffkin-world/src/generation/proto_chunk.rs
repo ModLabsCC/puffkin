@@ -280,9 +280,9 @@ pub struct ProtoChunk {
     pub(crate) structure_references: Vec<(StructureKeys, Arc<Mutex<StructurePiecesCollector>>)>,
 
     height: u16,
-    bottom_y: i8,
+    bottom_y: i16,
     generation_height: u16,
-    generation_bottom_y: i8,
+    generation_bottom_y: i16,
     sea_level: i32,
     pub stage: StagedChunkEnum,
     pub light: ChunkLight,
@@ -581,7 +581,7 @@ impl ProtoChunk {
     pub fn new(x: i32, z: i32, generator: &WorldGenerator) -> Self {
         let dimension = generator.dimension();
         let height = dimension.height as u16;
-        let bottom_y = dimension.min_y as i8;
+        let bottom_y = dimension.min_y as i16;
         let section_count = (height as usize) / 16;
 
         let heights = generator.heights();
@@ -599,7 +599,7 @@ impl ProtoChunk {
             WorldGenerator::Hybrid(hybrid) => hybrid.biome_mixer_seed(),
         };
 
-        let default_heightmap = [(bottom_y as i16) - 1; CHUNK_AREA];
+        let default_heightmap = [bottom_y - 1; CHUNK_AREA];
         let unprimed_wg_heightmap = [i16::MIN; CHUNK_AREA];
         Self {
             x,
@@ -630,7 +630,7 @@ impl ProtoChunk {
             height,
             bottom_y,
             generation_height: heights.height,
-            generation_bottom_y: heights.min_y as i8,
+            generation_bottom_y: heights.min_y as i16,
             sea_level: heights.sea_level,
             stage: StagedChunkEnum::Empty,
             light: ChunkLight {
@@ -942,7 +942,7 @@ impl ProtoChunk {
     }
 
     #[must_use]
-    pub const fn bottom_y(&self) -> i8 {
+    pub const fn bottom_y(&self) -> i16 {
         self.bottom_y
     }
 
@@ -952,7 +952,7 @@ impl ProtoChunk {
     }
 
     #[must_use]
-    pub const fn generation_bottom_y(&self) -> i8 {
+    pub const fn generation_bottom_y(&self) -> i16 {
         self.generation_bottom_y
     }
 
@@ -1480,6 +1480,11 @@ impl ProtoChunk {
         debug_assert_eq!(self.stage, StagedChunkEnum::StructureReferences);
         let settings = generator.settings;
         let generation_shape = &settings.shape;
+        if generation_shape.height == 0 {
+            // The dimension is entirely above or below the terrain.
+            self.stage = StagedChunkEnum::Noise;
+            return;
+        }
         let start_x = start_block_x(self.x);
         let start_z = start_block_z(self.z);
 
@@ -1713,6 +1718,9 @@ impl ProtoChunk {
         pass: TerrainPass,
     ) {
         let generation_shape = &generator.settings.shape;
+        if generation_shape.height == 0 {
+            return;
+        }
         let surface_config = SurfaceHeightSamplerBuilderOptions::new(
             generation_shape.min_y as i32,
             generation_shape.max_y() as i32,

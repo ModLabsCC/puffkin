@@ -97,6 +97,7 @@ impl gui::HostGui for PluginHostState {
             inventory: Arc::new(PluginInventory::new(size)),
             allow_grab_items: true,
             allow_put_items: true,
+            free_slots: Vec::new(),
         }));
 
         self.add(gui)
@@ -246,6 +247,26 @@ impl gui::HostGuiWithStore<PluginHostState> for HasSelf<PluginHostState> {
         let gui_handle = accessor.get_res(&res)?;
         let gui = gui_handle.lock().await;
         Ok(gui.allow_put_items)
+    }
+
+    async fn set_free_slots(
+        accessor: &Accessor<PluginHostState, Self>,
+        res: Resource<Gui>,
+        slots: Vec<u32>,
+    ) -> wasmtime::Result<()> {
+        let gui_handle = accessor.get_res(&res)?;
+        let mut gui = gui_handle.lock().await;
+        gui.free_slots = slots.into_iter().map(|slot| slot as usize).collect();
+        Ok(())
+    }
+
+    async fn get_id(
+        accessor: &Accessor<PluginHostState, Self>,
+        res: Resource<Gui>,
+    ) -> wasmtime::Result<u64> {
+        let gui_handle = accessor.get_res(&res)?;
+        let gui = gui_handle.lock().await;
+        Ok(gui.inventory.id)
     }
 }
 

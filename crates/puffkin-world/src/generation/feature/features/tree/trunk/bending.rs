@@ -7,6 +7,7 @@ use puffkin_util::{
 use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct BendingTrunkPlacer {
     pub min_height_for_leaves: u32,
     pub bend_length: IntProvider,

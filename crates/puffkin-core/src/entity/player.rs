@@ -396,6 +396,7 @@ use crate::log_at_level;
 use crate::net::{ClientPlatform, GameProfile};
 use crate::net::{DeliveryFailure, DisconnectReason, PlayerConfig};
 use crate::plugin::api::events::entity::horse_jump::HorseJumpEvent;
+use crate::plugin::api::gui::menu_id;
 use crate::plugin::player::exp_change::PlayerExpChangeEvent;
 use crate::plugin::player::inventory_interact::InventoryClickEvent;
 use crate::plugin::player::item_held::PlayerItemHeldEvent;
@@ -2479,11 +2480,6 @@ impl Player {
             }
         }
 
-        let bedrock_dimension = match dimension.minecraft_name {
-            "minecraft:the_nether" => 1,
-            "minecraft:the_end" => 2,
-            _ => 0,
-        };
         // The client compares this key with the one of its level: inside a created world that
         // is the world's own key, not the name of its dimension. The saved point keeps the
         // dimension.
@@ -2494,7 +2490,7 @@ impl Player {
                 spawn_position_type:
                     puffkin_protocol::bedrock::client::SpawnPositionType::PlayerRespawn,
                 block_position: final_block_pos,
-                dimension_type: bedrock_dimension.into(),
+                dimension_type: dimension.bedrock_id().into(),
                 spawn_block_pos: final_block_pos,
             },
         );
@@ -6123,18 +6119,9 @@ impl Player {
                         }
                     }
                     ClientPlatform::Bedrock(bedrock) => {
-                        let bedrock_dimension = if new_world.dimension == Dimension::OVERWORLD {
-                            0
-                        } else if new_world.dimension == Dimension::THE_NETHER {
-                            1
-                        } else if new_world.dimension == Dimension::THE_END {
-                            2
-                        } else {
-                            0
-                        };
                         let pos_f32 = Vector3::new(position.x as f32, position.y as f32, position.z as f32);
                         let change_dim_packet = puffkin_protocol::bedrock::client::CChangeDimension {
-                            dimension_id: bedrock_dimension.into(),
+                            dimension_id: new_world.dimension.bedrock_id().into(),
                             position: pos_f32,
                             respawn: false,
                             loading_screen_id: None
@@ -8569,18 +8556,19 @@ impl Player {
             ),
         );
 
-        let (window_type, payment) = {
+        let (window_type, menu, payment) = {
             let mut handler = current_screen_handler
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let wt = handler.window_type();
+            let menu = menu_id(&*handler);
             handler.on_closed(self);
             let payment = handler
                 .as_any()
                 .downcast_ref::<BeaconScreenHandler>()
                 .map(BeaconScreenHandler::take_payment)
                 .filter(|stack| !stack.is_empty());
-            (wt, payment)
+            (wt, menu, payment)
         };
 
         let world = self.living_entity.entity.world.load();
@@ -8592,6 +8580,7 @@ impl Player {
                 crate::plugin::api::events::player::inventory_close::InventoryCloseEvent::new(
                     &player_arc,
                     window_type,
+                    menu,
                 );
             server.plugin_manager.fire_blocking(&server, event);
         }
@@ -8970,6 +8959,7 @@ impl Player {
             clicked_item,
             cursor_item,
             window_type,
+            menu,
             smithing_recipe,
         ) = {
             let screen_handler_arc = self
@@ -8998,6 +8988,7 @@ impl Player {
             );
 
             let window_type = screen_handler.window_type();
+            let menu = menu_id(&*screen_handler);
             let smithing_recipe = screen_handler
                 .as_any()
                 .downcast_ref::<SmithingTableScreenHandler>()
@@ -9011,6 +9002,7 @@ impl Player {
                 clicked_item,
                 cursor_item,
                 window_type,
+                menu,
                 smithing_recipe,
             )
         };
@@ -9073,6 +9065,7 @@ impl Player {
                     cursor_item,
                     i32::from(hotbar_button),
                     is_drag_step,
+                    None,
                 );
                 'after: {}
                 'cancelled: {}
@@ -9093,6 +9086,7 @@ impl Player {
                     cursor_item,
                     i32::from(hotbar_button),
                     is_drag_step,
+                    menu,
                 );
                 event.cancelled = true;
                 server.plugin_manager.fire_blocking(server, event);
@@ -9149,6 +9143,7 @@ impl Player {
                 cursor_item,
                 i32::from(hotbar_button),
                 is_drag_step,
+                menu,
             );
             'after: {}
             'cancelled: {
@@ -9269,6 +9264,7 @@ impl Player {
                 crate::plugin::api::events::inventory::inventory_drag::InventoryDragEvent::new(
                     self.clone(),
                     packet.button,
+                    menu,
                 );
             if let Some(server) = self.world().server.upgrade() {
                 drag_event = server.plugin_manager.fire_blocking(&server, drag_event);

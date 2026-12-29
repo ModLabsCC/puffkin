@@ -4,13 +4,14 @@ use puffkin_util::{math::position::BlockPos, random::RandomGenerator};
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct VinesFeature;
 
 impl VinesFeature {
     pub fn generate<T: GenerationCache>(
         chunk: &mut T,
         _block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         _random: &mut RandomGenerator,

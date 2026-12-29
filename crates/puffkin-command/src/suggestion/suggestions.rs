@@ -1,6 +1,7 @@
 use crate::context::string_range::StringRange;
 use crate::suggestion::{Suggestion, SuggestionText};
 use puffkin_util::text::TextComponent;
+use rustc_hash::FxHashSet;
 use std::borrow::Borrow;
 use std::cmp::Ordering;
 
@@ -200,10 +201,10 @@ impl SuggestionsBuilder {
     /// Suggests each resource name with its namespace and `prefix`, filtered like
     /// vanilla's `SharedSuggestionProvider.suggestResource(values, builder, prefix)`.
     #[must_use]
-    pub fn filter_and_suggest_resources<'a>(
+    pub fn filter_and_suggest_resources(
         mut self,
         prefix: &str,
-        names: impl IntoIterator<Item = &'a str>,
+        names: impl IntoIterator<Item = impl AsRef<str>>,
     ) -> Self {
         let remaining = self.remaining_lowercase().to_owned();
         let common = remaining
@@ -216,13 +217,13 @@ impl SuggestionsBuilder {
         }
         let pattern = &remaining[common..];
         for name in names {
+            let name = name.as_ref();
             let (namespace, path) = name.split_once(':').unwrap_or(("minecraft", name));
             let id = format!("{namespace}:{path}");
             let matches = if pattern.contains(':') {
                 Self::matches_substr(pattern, &id)
             } else {
-                Self::matches_substr(pattern, namespace)
-                    || namespace == "minecraft" && Self::matches_substr(pattern, path)
+                Self::matches_substr(pattern, namespace) || Self::matches_substr(pattern, path)
             };
             if matches {
                 self = self.suggest(format!("{prefix}{id}"));
@@ -356,11 +357,12 @@ impl Suggestions {
             return input[0].borrow().clone();
         }
 
+        let mut seen = FxHashSet::default();
         let mut texts = Vec::new();
 
         for suggestions in &input {
             for suggestion in &suggestions.borrow().suggestions {
-                if !texts.contains(&suggestion) {
+                if seen.insert(suggestion) {
                     texts.push(suggestion);
                 }
             }
@@ -390,10 +392,11 @@ impl Suggestions {
             .reduce(StringRange::encompass)
             .expect("Suggestions list is not empty, so range should exist");
 
+        let mut seen = FxHashSet::default();
         let mut texts = Vec::new();
         for suggestion in &suggestions {
             let suggestion = suggestion.borrow().expand(command, range);
-            if !texts.contains(&suggestion) {
+            if seen.insert(suggestion.clone()) {
                 texts.push(suggestion);
             }
         }

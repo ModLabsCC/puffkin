@@ -2549,7 +2549,6 @@ mod tests {
 
     #[tokio::test]
     async fn saved_pump_chunk_waits_for_its_custom_biome() {
-        use crate::biome::custom;
         use crate::chunk::palette::BiomePalette;
 
         let folder = TempDir::new().unwrap();
@@ -2565,7 +2564,7 @@ mod tests {
         let name = "puffkin_test:late_pump_biome";
         let pos = Vector2::new(0, 0);
         let marker = Block::DIAMOND_BLOCK.default_state.id;
-        custom::register(old_id, name);
+        crate::biome::add_biome(old_id, name);
         let saved = ChunkData::empty_sync(0, 0);
         saved.light_populated.store(true, Ordering::Relaxed);
         saved.section.biome_sections.write().unwrap()[0] = BiomePalette::Homogeneous(old_id);
@@ -2574,7 +2573,7 @@ mod tests {
         level.write_chunks(vec![(pos, saved)]).await;
         level.chunk_saver.flush_all().await;
 
-        custom::register(old_id, "puffkin_test:late_pump_reused_id");
+        crate::biome::add_biome(old_id, "puffkin_test:late_pump_reused_id");
         let chunk = level.try_get_or_fetch_chunk(pos, Arc::clone);
         assert!(
             tokio::time::timeout(Duration::from_secs(5), chunk)
@@ -2584,7 +2583,7 @@ mod tests {
         );
         assert!(!level.is_chunk_loaded(&pos));
 
-        custom::register(new_id, name);
+        crate::biome::add_biome(new_id, name);
         let loaded = tokio::time::timeout(
             Duration::from_secs(5),
             level.get_or_fetch_chunk(pos, Arc::clone),

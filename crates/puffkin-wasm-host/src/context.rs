@@ -623,11 +623,10 @@ fn event_type_to_name(event_type: EventType) -> &'static str {
     }
 }
 
-impl puffkin::plugin::context::HostContext for PluginHostState {
-    #[allow(clippy::too_many_lines)]
-    fn register_event(
-        &mut self,
-        context: Resource<WitContext>,
+impl PluginHostState {
+    pub(crate) fn register_event_handler(
+        &self,
+        context: &Context,
         handler_id: u32,
         event_type: EventType,
         event_priority: EventPriority,
@@ -649,18 +648,33 @@ impl puffkin::plugin::context::HostContext for PluginHostState {
             .upgrade()
             .ok_or_else(|| wasmtime::Error::msg("Plugin has been dropped"))?;
 
-        let ctx: &Context = self.get(&context)?.as_ref();
+        let event_name = event_type_to_name(event_type);
         let handler: Arc<dyn DynEventHandler> = Arc::new(WasmPluginEventHandler {
             handler_id,
+            event_name,
             priority,
             blocking,
             plugin,
-            source: ctx.get_metadata().name.clone(),
+            source: context.get_metadata().name.clone(),
         });
 
-        ctx.register_event_dyn(event_type_to_name(event_type), &handler);
+        context.register_event_dyn(event_name, &handler);
 
         Ok(())
+    }
+}
+
+impl puffkin::plugin::context::HostContext for PluginHostState {
+    fn register_event(
+        &mut self,
+        context: Resource<WitContext>,
+        handler_id: u32,
+        event_type: EventType,
+        event_priority: EventPriority,
+        blocking: bool,
+    ) -> wasmtime::Result<()> {
+        let context = Arc::clone(self.get(&context)?);
+        self.register_event_handler(&context, handler_id, event_type, event_priority, blocking)
     }
 
     fn register_permission(

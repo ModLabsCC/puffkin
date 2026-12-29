@@ -36,5 +36,12 @@ interface gui {
 
         /// Returns whether players can put items into the inventory from their own.
         get-allow-put-items: async func() -> bool;
+
+        /// Sets the slots where players can take and put items even if the GUI does not allow it.
+        /// What is in them when the GUI closes goes back to the player.
+        set-free-slots: async func(slots: list<u32>);
+
+        /// Returns the ID that `event.menu` has for clicks in this GUI. No other GUI ever has it.
+        get-id: async func() -> u64;
     }
 }

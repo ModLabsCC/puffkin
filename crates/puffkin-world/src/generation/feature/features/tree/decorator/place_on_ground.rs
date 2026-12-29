@@ -8,6 +8,7 @@ use puffkin_util::{
 use super::DecoratorContext;
 use crate::generation::{block_state_provider::BlockStateProvider, proto_chunk::GenerationCache};
 
+#[derive(Debug)]
 pub struct PlaceOnGroundTreeDecorator {
     pub tries: i32,
     pub radius: i32,

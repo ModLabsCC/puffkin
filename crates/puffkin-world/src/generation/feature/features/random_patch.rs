@@ -6,6 +6,7 @@ use puffkin_util::{
 use crate::generation::proto_chunk::GenerationCache;
 use crate::{generation::feature::placed_features::PlacedFeature, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub struct RandomPatchFeature {
     pub tries: u8,
     pub xz_spread: u8,
@@ -19,7 +20,7 @@ impl RandomPatchFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

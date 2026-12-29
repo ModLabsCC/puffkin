@@ -18,7 +18,7 @@ use crate::data_component::DataComponent;
 use crate::data_component_impl::{
     BundleContentsImpl, ChargedProjectilesImpl, ContainerImpl, CustomDataImpl, DataComponentImpl,
     ItemModelImpl, ItemNameImpl, LoreImpl, MaxDamageImpl, MaxStackSizeImpl, PotDecorationsImpl,
-    SulfurCubeContentImpl, UseCooldownImpl, UseRemainderImpl, get, get_mut,
+    SulfurCubeContentImpl, UseCooldownImpl, UseRemainderImpl, get, get_mut, read_data,
 };
 use crate::item::Item;
 use crate::item_stack::ItemStack;
@@ -38,6 +38,9 @@ pub struct CustomItem {
 
 /// The custom data that tells which custom item a client holds.
 const CLIENT_MARKER: &str = "puffkin:custom_item";
+
+/// The custom data that keeps the components in which clients see the names of other items.
+const CLIENT_NAMES: &str = "puffkin:components";
 
 /// The item that stands for one nothing defines (any more). Its custom data keeps that one under
 /// the same name, so that players get it back.
@@ -159,6 +162,29 @@ fn change_nbt(nbt: &mut NbtCompound, change: fn(&mut ItemStack) -> bool) -> bool
     true
 }
 
+/// The components that name items instead of holding them.
+const NAMING_ITEMS: [DataComponent; 2] = [DataComponent::Repairable, DataComponent::Lock];
+
+/// Lets components name the bases of custom items, and returns the data of those that changed.
+fn show_names(patch: &mut ComponentPatch) -> NbtCompound {
+    let mut before = NbtCompound::new();
+    for (id, value) in patch {
+        if let Some(value) = value
+            && NAMING_ITEMS.contains(id)
+            && let NbtTag::Compound(data) = value.write_data()
+        {
+            let mut shown = data.clone();
+            if show_items(&mut shown)
+                && let Some(shown) = read_data(*id, &NbtTag::Compound(shown))
+            {
+                *value = shown;
+                before.put_compound(id.to_name(), data);
+            }
+        }
+    }
+    before
+}
+
 /// [`ItemStack::for_client`] for a stack and all in it.
 fn show_to_client(stack: &mut ItemStack) -> bool {
     let shown = match stack.for_client() {
@@ -247,17 +273,22 @@ fn show_name(name: &mut Box<str>) -> bool {
 }
 
 /// What the tooltip of the item `name` shows, see [`ITEM_FOR_CLIENTS`].
-fn show_item(name: &str, changes: Option<&ItemComponents>) -> (Cow<'static, str>, ItemComponents) {
+fn show_item(
+    name: &str,
+    changes: Option<&ItemComponents>,
+) -> Option<(Cow<'static, str>, ItemComponents)> {
     let mut nbt = NbtCompound::new();
     nbt.put_string("id", name.to_owned());
     if let Some(changes) = changes {
         nbt.put("components", changes.to_nbt());
     }
-    let stack = ItemStack::read_item_stack(&nbt).unwrap();
-    let shown = stack.for_client();
-    let nbt = shown.to_nbt().unwrap();
-    let components = nbt.get_compound("components").unwrap();
-    (shown.item.full_name(), ItemComponents::from_nbt(components))
+    let mut stack = ItemStack::read_item_stack(&nbt)?;
+    if !show_to_client(&mut stack) {
+        return None;
+    }
+    let nbt = stack.to_nbt()?;
+    let components = ItemComponents::from_nbt(nbt.get_compound("components")?);
+    Some((stack.item.full_name(), components))
 }
 
 fn set(patch: &mut ComponentPatch, id: DataComponent, value: Option<Box<dyn DataComponentImpl>>) {
@@ -372,6 +403,13 @@ pub(crate) fn by_name(name: &str) -> Option<&'static Item> {
 }
 
 impl Item {
+    /// Every item, those of data packs after the built-in ones.
+    pub fn all() -> impl Iterator<Item = &'static Self> {
+        (0..=u16::MAX)
+            .map_while(Self::from_id)
+            .filter(|item| item.id != MISSING_ID)
+    }
+
     /// The vanilla item it works like. That is the item itself if it is a vanilla one.
     #[must_use]
     pub const fn base(&self) -> &Self {
@@ -431,21 +469,31 @@ impl ItemStack {
     /// The stack as a client knows it, which has no custom items.
     #[must_use]
     pub fn for_client(&self) -> Cow<'_, Self> {
-        let Some(custom) = self.item.custom else {
+        let custom = self.item.custom;
+        if custom.is_none() && !self.patch.iter().any(|(id, _)| NAMING_ITEMS.contains(id)) {
             return Cow::Borrowed(self);
-        };
-        let mut patch = custom.patch.clone();
+        }
+        let mut patch = custom.map_or_else(Vec::new, |custom| custom.patch.clone());
         for (id, value) in &self.patch {
             set(&mut patch, *id, value.clone());
         }
+        let named = show_names(&mut patch);
+        if custom.is_none() && named.is_empty() {
+            return Cow::Borrowed(self);
+        }
         let mut stack = Self {
             item_count: self.item_count,
-            item: custom.base,
+            item: self.item.base(),
             patch,
             uid: self.uid,
         };
         let mut data = stack.custom_data_compound().cloned().unwrap_or_default();
-        data.put_string(CLIENT_MARKER, self.item.registry_key.to_owned());
+        if custom.is_some() {
+            data.put_string(CLIENT_MARKER, self.item.registry_key.to_owned());
+        }
+        if !named.is_empty() {
+            data.put_compound(CLIENT_NAMES, named);
+        }
         set(
             &mut stack.patch,
             DataComponent::CustomData,
@@ -465,6 +513,7 @@ impl ItemStack {
                 });
             }
         }
+        self.restore_names();
         let Some(item) = self
             .custom_data_compound()
             .and_then(|data| by_name(data.get_string(CLIENT_MARKER)?))
@@ -490,12 +539,37 @@ impl ItemStack {
         }
         stack
     }
+
+    /// Brings back the components that [`show_names`] changed.
+    fn restore_names(&mut self) {
+        let Some(mut data) = self.custom_data_compound().cloned() else {
+            return;
+        };
+        let Some(NbtTag::Compound(named)) = data.child_tags.remove(CLIENT_NAMES) else {
+            return;
+        };
+        for id in NAMING_ITEMS {
+            if let Some(value) = named
+                .get(id.to_name())
+                .and_then(|value| read_data(id, value))
+            {
+                set(&mut self.patch, id, Some(value));
+            }
+        }
+        self.patch
+            .retain(|(id, _)| *id != DataComponent::CustomData);
+        if !data.is_empty() {
+            self.set_data_component(CustomDataImpl::new(data));
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data_component_impl::{CustomNameImpl, FoodImpl, Rarity, RarityImpl};
+    use crate::data_component_impl::{
+        CustomNameImpl, FoodImpl, IDSet, LockImpl, Rarity, RarityImpl, RepairableImpl,
+    };
     use crate::item_stack::ItemStack;
 
     fn boxed<T: DataComponentImpl + 'static>(value: T) -> Option<Box<dyn DataComponentImpl>> {
@@ -623,6 +697,39 @@ mod tests {
     }
 
     #[test]
+    fn components_name_the_base() {
+        let repaired_by = |item| RepairableImpl {
+            items: IDSet::IDs(vec![item].into()),
+        };
+        let gem = ruby("test:named");
+        let patch = vec![(DataComponent::Repairable, boxed(repaired_by(gem)))];
+        let sword = add("test:sword", &Item::IRON_SWORD, patch).unwrap();
+        let sword = ItemStack::new(1, sword);
+        let shown = sword.for_client();
+        assert_eq!(shown.get_data_component(), Some(&repaired_by(&Item::APPLE)));
+        assert!(shown.into_owned().from_client().are_equal(&sword));
+
+        let locked_for = |name: &str| {
+            let mut predicate = NbtCompound::new();
+            predicate.put_string("items", name.to_owned());
+            LockImpl { predicate }
+        };
+        let mut chest = ItemStack::new(1, &Item::CHEST);
+        chest.set_data_component(locked_for("test:named"));
+        for _ in 0..2 {
+            let shown = chest.for_client();
+            assert_eq!(
+                shown.get_data_component(),
+                Some(&locked_for("minecraft:apple"))
+            );
+            assert!(shown.into_owned().from_client().are_equal(&chest));
+            chest.set_custom_data("test", "power", NbtTag::Int(3));
+        }
+        chest.set_data_component(locked_for("minecraft:stick"));
+        assert!(matches!(chest.for_client(), Cow::Borrowed(_)));
+    }
+
+    #[test]
     fn block_entities_show_the_base() {
         let mut ruby = ItemStack::new(2, ruby("test:shown")).to_nbt().unwrap();
         ruby.put_byte("Slot", 1);
@@ -697,13 +804,11 @@ mod tests {
         use puffkin_util::text::hover::HoverEvent;
 
         ruby("test:in_text");
-        let hover = |id: &str| {
+        let hover = |id: &str, components: serde_json::Value| {
             let text = TextComponent::text("x").hover_event(HoverEvent::ShowItem {
                 id: id.to_owned().into(),
                 count: Some(2),
-                components: Some(ItemComponents(
-                    serde_json::json!({"minecraft:rarity": "epic"}),
-                )),
+                components: Some(ItemComponents(components)),
             });
             let version = crate::packet::CURRENT_MC_VERSION;
             let nbt = text.0.to_nbt_tag_for_version(&version);
@@ -715,15 +820,23 @@ mod tests {
             );
             ItemStack::read_item_stack(hover.unwrap()).unwrap()
         };
-        let shown = hover("test:in_text");
+        let epic = || serde_json::json!({"minecraft:rarity": "epic"});
+        let shown = hover("test:in_text", epic());
         assert_eq!((shown.item, shown.item_count), (&Item::APPLE, 2));
         assert_eq!(shown.translated_name(), name("Ruby").text());
         assert_eq!(
             shown.get_data_component::<RarityImpl>().unwrap().rarity,
             Rarity::Epic
         );
-        assert_eq!(hover("test:not_in_text").item, &Item::PAPER);
-        assert_eq!(hover("minecraft:stick").item, &Item::STICK);
+        assert_eq!(hover("test:not_in_text", epic()).item, &Item::PAPER);
+        assert_eq!(hover("minecraft:stick", epic()).item, &Item::STICK);
+        let contents = serde_json::json!([{"id": "test:in_text", "count": 1}]);
+        let bundle = hover(
+            "minecraft:bundle",
+            serde_json::json!({"minecraft:bundle_contents": contents}),
+        );
+        let inside = bundle.get_data_component::<BundleContentsImpl>().unwrap();
+        assert_eq!(inside.items[0].item, &Item::APPLE);
 
         let click = TextComponent::text("x").click_event(ClickEvent::ShowDialog {
             dialog: ClickPayload(Box::new(

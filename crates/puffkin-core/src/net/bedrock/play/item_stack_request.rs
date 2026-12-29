@@ -587,6 +587,9 @@ impl BedrockClient {
                                     )
                                     .and_then(|(out_id, out_aux)| {
                                         available.iter().position(|r| {
+                                            let Some(r) = r else {
+                                                return false;
+                                            };
                                             let item_id = r
                                                 .result_id
                                                 .strip_prefix("minecraft:")

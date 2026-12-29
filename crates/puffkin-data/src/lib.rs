@@ -132,6 +132,10 @@ pub mod noise_parameter;
 #[path = "generated/biome.rs"]
 pub mod biome;
 
+#[cfg(feature = "biome")]
+pub mod added_feature;
+pub mod custom_biome;
+
 #[cfg(feature = "chunk_status")]
 #[rustfmt::skip]
 #[path = "generated/chunk_status.rs"]
@@ -181,6 +185,9 @@ mod spawn_egg;
 #[rustfmt::skip]
 #[path = "generated/dimension.rs"]
 pub mod dimension;
+
+#[cfg(feature = "dimension")]
+pub mod custom_dimension;
 
 #[cfg(feature = "environment_attribute")]
 #[rustfmt::skip]

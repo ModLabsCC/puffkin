@@ -6,6 +6,7 @@ use puffkin_util::random::RandomImpl;
 use super::{FoliageAttachment, GrowingTree};
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct CherryTrunkPlacer {
     pub count: IntProvider,
     pub horizontal_length: IntProvider,

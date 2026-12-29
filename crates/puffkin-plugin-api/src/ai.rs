@@ -4,7 +4,8 @@
 //! [`AiGoal::start`] once, then calls [`AiGoal::tick`] and [`AiGoal::should_continue`] while the
 //! goal is active and [`AiGoal::stop`] when it ends
 //!
-//! Every one of those is its own async export, so a goal can await host imports at any step
+//! Every one of those is its own async export, so a goal can await host imports at any step. The
+//! server goes on without one that has waited one second for something outside it
 
 use std::sync::Arc;
 

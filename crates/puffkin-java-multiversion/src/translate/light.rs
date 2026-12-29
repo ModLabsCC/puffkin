@@ -1,6 +1,6 @@
 //! Light data: `LIGHT_UPDATE` and the tail of `LEVEL_CHUNK_WITH_LIGHT`.
 
-use puffkin_data::packet::CURRENT_MC_VERSION;
+use puffkin_data::{dimension::Dimension, packet::CURRENT_MC_VERSION};
 use puffkin_protocol::{
     VarInt,
     codec::bit_set::BitSet,
@@ -20,7 +20,7 @@ fn shift_mask_and_arrays(
     mask: &BitSet,
     empty_mask: &BitSet,
     arrays: &[Vec<u8>],
-    base_section: usize,
+    lowest_section: i32,
 ) -> (BitSet, BitSet, Vec<Vec<u8>>) {
     let mut dst_mask = 0u64;
     let mut dst_empty = 0u64;
@@ -29,11 +29,11 @@ fn shift_mask_and_arrays(
     let max_bits = mask.0.len() * 64;
     for bit in 0..max_bits {
         if mask.get_bit(bit) {
+            let dst_bit = bit as i32 + lowest_section;
             if let Some(arr) = arrays.get(src_idx)
-                && bit >= base_section
-                && bit - base_section < 18
+                && (0..18).contains(&dst_bit)
             {
-                dst_mask |= 1u64 << (bit - base_section);
+                dst_mask |= 1u64 << dst_bit;
                 dst_arrays.push(arr.clone());
             }
             src_idx += 1;
@@ -41,8 +41,10 @@ fn shift_mask_and_arrays(
     }
     for dst_bit in 0..18 {
         if (dst_mask & (1u64 << dst_bit)) == 0 {
-            let src_bit = dst_bit + base_section;
-            if src_bit >= empty_mask.0.len() * 64 || empty_mask.get_bit(src_bit) {
+            let src_bit = usize::try_from(dst_bit - lowest_section);
+            if src_bit.map_or(true, |bit| {
+                bit >= empty_mask.0.len() * 64 || empty_mask.get_bit(bit)
+            }) {
                 dst_empty |= 1u64 << dst_bit;
             }
         }
@@ -55,19 +57,19 @@ fn shift_mask_and_arrays(
 }
 
 /// Shifts a 26.4 `LightData` to the 18-bit (`Y = -1..=16`) layout expected before 1.18.
-#[must_use]
-pub fn shift_light_for_legacy_height(light: &LightData, base_section: usize) -> LightData {
+fn shift_light_for_legacy_height(light: &LightData, dimension: &Dimension) -> LightData {
+    let lowest_section = dimension.min_y >> 4;
     let (sky_light_mask, empty_sky_light_mask, sky_light_arrays) = shift_mask_and_arrays(
         &light.sky_light_mask,
         &light.empty_sky_light_mask,
         &light.sky_light_arrays,
-        base_section,
+        lowest_section,
     );
     let (block_light_mask, empty_block_light_mask, block_light_arrays) = shift_mask_and_arrays(
         &light.block_light_mask,
         &light.empty_block_light_mask,
         &light.block_light_arrays,
-        base_section,
+        lowest_section,
     );
     LightData {
         trust_edges: true,
@@ -80,49 +82,42 @@ pub fn shift_light_for_legacy_height(light: &LightData, base_section: usize) -> 
     }
 }
 
-/// Unpacks per-section 2048-byte nibble arrays for `0..16` (starting at `base_section`).
+/// Unpacks per-section 2048-byte nibble arrays from 0 to 255: block light and sky light.
 #[must_use]
 pub fn inline_section_lights(
     light: &LightData,
-    base_section: usize,
+    dimension: &Dimension,
 ) -> (Vec<[u8; 2048]>, Vec<[u8; 2048]>) {
+    // The first bit is the section below the world.
+    let first_bit = 1 - (dimension.min_y >> 4);
+    let unpack = |mask: &BitSet, arrays: &[Vec<u8>], out: &mut [[u8; 2048]]| {
+        let bits = (0..mask.0.len() * 64).filter(|&bit| mask.get_bit(bit));
+        for (bit, array) in bits.zip(arrays) {
+            if array.len() == 2048
+                && let Ok(index) = usize::try_from(bit as i32 - first_bit)
+                && let Some(section) = out.get_mut(index)
+            {
+                section.copy_from_slice(array);
+            }
+        }
+    };
     let mut block_out = vec![[0u8; 2048]; 16];
-    let mut sky_out = vec![[0xFFu8; 2048]; 16];
+    unpack(
+        &light.block_light_mask,
+        &light.block_light_arrays,
+        &mut block_out,
+    );
 
-    let mut idx = 0usize;
-    for bit in 0..light.block_light_mask.0.len() * 64 {
-        if light.block_light_mask.get_bit(bit) {
-            if let Some(arr) = light.block_light_arrays.get(idx)
-                && arr.len() == 2048
-                && bit > base_section
-                && bit < base_section + 17
-            {
-                block_out[bit - (base_section + 1)].copy_from_slice(arr);
-            }
-            idx += 1;
+    let open_sky = if dimension.has_skylight { 0xFF } else { 0 };
+    let mut sky_out = vec![[open_sky; 2048]; 16];
+    let empty = &light.empty_sky_light_mask;
+    for (section, bit) in sky_out.iter_mut().zip(first_bit..) {
+        let bit = usize::try_from(bit).ok();
+        if bit.is_some_and(|bit| bit < empty.0.len() * 64 && empty.get_bit(bit)) {
+            section.fill(0);
         }
     }
-
-    for (i, sky_sec) in sky_out.iter_mut().enumerate() {
-        let bit = base_section + 1 + i;
-        if bit < light.empty_sky_light_mask.0.len() * 64 && light.empty_sky_light_mask.get_bit(bit)
-        {
-            sky_sec.fill(0);
-        }
-    }
-    let mut idx = 0usize;
-    for bit in 0..light.sky_light_mask.0.len() * 64 {
-        if light.sky_light_mask.get_bit(bit) {
-            if let Some(arr) = light.sky_light_arrays.get(idx)
-                && arr.len() == 2048
-                && bit > base_section
-                && bit < base_section + 17
-            {
-                sky_out[bit - (base_section + 1)].copy_from_slice(arr);
-            }
-            idx += 1;
-        }
-    }
+    unpack(&light.sky_light_mask, &light.sky_light_arrays, &mut sky_out);
 
     (block_out, sky_out)
 }
@@ -131,25 +126,12 @@ pub fn inline_section_lights(
 pub fn write_light_data(
     light: &[u8],
     version: JavaMinecraftVersion,
+    dimension: &Dimension,
     out: &mut Vec<u8>,
 ) -> Option<()> {
     let data = decode_current_light(light)?;
     if version < JavaMinecraftVersion::V_1_18 {
-        let max_bits = data
-            .sky_light_mask
-            .0
-            .len()
-            .max(data.empty_sky_light_mask.0.len())
-            * 64;
-        let has_extended = (18..max_bits).any(|b| {
-            (b < data.sky_light_mask.0.len() * 64 && data.sky_light_mask.get_bit(b))
-                || (b < data.empty_sky_light_mask.0.len() * 64
-                    && data.empty_sky_light_mask.get_bit(b))
-                || (b < data.block_light_mask.0.len() * 64 && data.block_light_mask.get_bit(b))
-                || (b < data.empty_block_light_mask.0.len() * 64
-                    && data.empty_block_light_mask.get_bit(b))
-        });
-        let shifted = shift_light_for_legacy_height(&data, if has_extended { 4 } else { 0 });
+        let shifted = shift_light_for_legacy_height(&data, dimension);
         shifted.write(out, &version).ok()
     } else {
         data.write(out, &version).ok()
@@ -160,14 +142,14 @@ pub fn write_light_data(
 pub fn write_chunk_light_packet(
     chunk_x: i32,
     chunk_z: i32,
-    base_section: usize,
     light: &LightData,
     version: JavaMinecraftVersion,
+    dimension: &Dimension,
 ) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     out.write_var_int(&VarInt(chunk_x)).ok()?;
     out.write_var_int(&VarInt(chunk_z)).ok()?;
-    let shifted = shift_light_for_legacy_height(light, base_section);
+    let shifted = shift_light_for_legacy_height(light, dimension);
     shifted.write(&mut out, &version).ok()?;
     Some(out)
 }
@@ -176,13 +158,14 @@ pub fn write_chunk_light_packet(
 pub fn light_update_from_current(
     mut payload: &[u8],
     version: JavaMinecraftVersion,
+    dimension: &Dimension,
 ) -> Option<Vec<u8>> {
     let x = payload.get_var_int().ok()?;
     let z = payload.get_var_int().ok()?;
     let mut out = Vec::new();
     out.write_var_int(&x).ok()?;
     out.write_var_int(&z).ok()?;
-    write_light_data(payload, version, &mut out)?;
+    write_light_data(payload, version, dimension, &mut out)?;
     Some(out)
 }
 
@@ -217,7 +200,13 @@ mod tests {
         expected.extend_from_slice(&light[masks_len..]);
 
         let mut out = Vec::new();
-        write_light_data(&light, JavaMinecraftVersion::V_1_21_11, &mut out).unwrap();
+        write_light_data(
+            &light,
+            JavaMinecraftVersion::V_1_21_11,
+            &Dimension::OVERWORLD,
+            &mut out,
+        )
+        .unwrap();
         assert_eq!(out, expected);
     }
 }

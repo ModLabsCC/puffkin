@@ -4,6 +4,7 @@ use puffkin_util::random::RandomImpl;
 use super::DecoratorContext;
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct TrunkVineTreeDecorator;
 
 impl TrunkVineTreeDecorator {

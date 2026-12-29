@@ -6,6 +6,7 @@ use crate::generation::proto_chunk::GenerationCache;
 
 pub mod mangrove;
 
+#[derive(Debug)]
 pub enum RootPlacer {
     Mangrove(MangroveRootPlacer),
 }

@@ -16,7 +16,7 @@ pub struct NoiseSettings {
 pub type GenerationSettings = NoiseSettings;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GenerationShapeConfig {
-    pub min_y: i8,
+    pub min_y: i16,
     pub height: u16,
     pub size_horizontal: u8,
     pub size_vertical: u8,
@@ -33,11 +33,20 @@ impl GenerationShapeConfig {
         self.size_horizontal << 2
     }
     #[must_use]
-    pub const fn max_y(&self) -> u16 {
-        if self.min_y >= 0 {
-            self.height + self.min_y as u16
-        } else {
-            (self.height as i32 + self.min_y as i32) as u16
+    pub const fn max_y(&self) -> i16 {
+        self.min_y + self.height as i16
+    }
+    #[doc = r" Java `NoiseSettings.clampToHeightAccessor`."]
+    #[must_use]
+    pub fn clamp_to(&self, dimension: &Dimension) -> Self {
+        let min_y = self.min_y.max(dimension.min_y as i16);
+        let max_y = self
+            .max_y()
+            .min((dimension.min_y + dimension.height) as i16);
+        Self {
+            min_y,
+            height: (max_y - min_y).max(0) as u16,
+            ..*self
         }
     }
 }
@@ -49,7 +58,7 @@ impl NoiseSettings {
         sea_level: 63i32,
         default_fluid: crate::Block::WATER.default_state,
         shape: GenerationShapeConfig {
-            min_y: -64i8,
+            min_y: -64i16,
             height: 384u16,
             size_horizontal: 1u8,
             size_vertical: 2u8,
@@ -83,7 +92,7 @@ impl NoiseSettings {
         sea_level: 32i32,
         default_fluid: crate::Block::WATER.default_state,
         shape: GenerationShapeConfig {
-            min_y: -64i8,
+            min_y: -64i16,
             height: 192u16,
             size_horizontal: 1u8,
             size_vertical: 2u8,
@@ -98,7 +107,7 @@ impl NoiseSettings {
         sea_level: 0i32,
         default_fluid: crate::Block::AIR.default_state,
         shape: GenerationShapeConfig {
-            min_y: 0i8,
+            min_y: 0i16,
             height: 128u16,
             size_horizontal: 2u8,
             size_vertical: 1u8,
@@ -113,7 +122,7 @@ impl NoiseSettings {
         sea_level: -64i32,
         default_fluid: crate::Block::WATER.default_state,
         shape: GenerationShapeConfig {
-            min_y: 0i8,
+            min_y: 0i16,
             height: 256u16,
             size_horizontal: 2u8,
             size_vertical: 1u8,
@@ -128,7 +137,7 @@ impl NoiseSettings {
         sea_level: 63i32,
         default_fluid: crate::Block::WATER.default_state,
         shape: GenerationShapeConfig {
-            min_y: -64i8,
+            min_y: -64i16,
             height: 384u16,
             size_horizontal: 1u8,
             size_vertical: 2u8,
@@ -162,7 +171,7 @@ impl NoiseSettings {
         sea_level: 32i32,
         default_fluid: crate::Block::LAVA.default_state,
         shape: GenerationShapeConfig {
-            min_y: 0i8,
+            min_y: 0i16,
             height: 128u16,
             size_horizontal: 1u8,
             size_vertical: 2u8,
@@ -177,7 +186,7 @@ impl NoiseSettings {
         sea_level: 63i32,
         default_fluid: crate::Block::WATER.default_state,
         shape: GenerationShapeConfig {
-            min_y: -64i8,
+            min_y: -64i16,
             height: 384u16,
             size_horizontal: 1u8,
             size_vertical: 2u8,
@@ -220,12 +229,12 @@ impl NoiseSettings {
     }
     #[must_use]
     pub fn from_dimension(dimension: &Dimension) -> &'static Self {
-        if dimension == &Dimension::OVERWORLD {
-            &Self::OVERWORLD
-        } else if dimension == &Dimension::THE_NETHER {
+        if dimension == &Dimension::THE_NETHER {
             &Self::NETHER
-        } else {
+        } else if dimension == &Dimension::THE_END {
             &Self::END
+        } else {
+            &Self::OVERWORLD
         }
     }
 }

@@ -1,4 +1,4 @@
-use puffkin_data::{BlockDirection, BlockId};
+use puffkin_data::{BlockDirection, loaded_tags::HolderSet};
 use puffkin_util::{
     math::{int_provider::IntProvider, position::BlockPos},
     random::RandomGenerator,
@@ -12,9 +12,10 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct RandomNeighborSpreadFeature {
     pub block: BlockStateProvider,
-    pub accepted_neighbors: Vec<BlockId>,
+    pub accepted_neighbors: HolderSet,
     pub can_replace: BlockPredicate,
     pub attempts: IntProvider,
     pub xz_offset: IntProvider,
@@ -27,7 +28,7 @@ impl RandomNeighborSpreadFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
@@ -49,7 +50,7 @@ impl RandomNeighborSpreadFeature {
                     let neighbor_pos = place_pos.offset(dir.to_offset());
                     let neighbor_id =
                         GenerationCache::get_block_state(chunk, &neighbor_pos.0).to_block_id();
-                    if self.accepted_neighbors.contains(&neighbor_id) {
+                    if self.accepted_neighbors.contains(neighbor_id.as_u16()) {
                         neighbours += 1;
                         if neighbours > 1 {
                             break;

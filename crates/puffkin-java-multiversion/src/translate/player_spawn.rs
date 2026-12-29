@@ -9,18 +9,26 @@ use puffkin_protocol::{
 };
 use puffkin_util::version::JavaMinecraftVersion;
 
-use super::{known_entities::KnownEntities, registry};
+use super::{dimension_type::legacy_id, known_entities::KnownEntities, registry};
 
 /// The world a client is in.
-#[derive(Default)]
 pub struct CurrentWorld {
-    dimension: u8,
+    pub dimension: Dimension,
     name: String,
+}
+
+impl Default for CurrentWorld {
+    fn default() -> Self {
+        Self {
+            dimension: Dimension::OVERWORLD,
+            name: String::new(),
+        }
+    }
 }
 
 impl CurrentWorld {
     fn enter(&mut self, spawn: &PlayerSpawnData) {
-        self.dimension = spawn.dimension.id;
+        self.dimension.clone_from(&spawn.dimension);
         spawn.world_name().clone_into(&mut self.name);
     }
 }
@@ -66,7 +74,7 @@ pub fn login_from_current(
         online_mode,
         enforce_secure_chat,
     };
-    let registry = registry::legacy_nbt(version, packet.spawn_data.dimension.minecraft_name);
+    let registry = registry::legacy_nbt(version, &packet.spawn_data.dimension);
     let mut out = Vec::new();
     packet
         .write_legacy_with(&mut out, &version, &registry)
@@ -84,12 +92,12 @@ pub fn respawns_from_current(
     let packet = CRespawn::read(&mut payload, &puffkin_data::packet::CURRENT_MC_VERSION).ok()?;
     let spawn = &packet.player_spawn_info;
     let keeps_level = version < JavaMinecraftVersion::V_1_16
-        && spawn.dimension.id == world.dimension
+        && legacy_id(&spawn.dimension) == legacy_id(&world.dimension)
         && spawn.world_name() != world.name;
     world.enter(spawn);
 
     let respawn = |packet: &CRespawn| {
-        let dimension = packet.player_spawn_info.dimension.minecraft_name;
+        let dimension = &packet.player_spawn_info.dimension;
         let registry = registry::legacy_nbt(version, dimension);
         let mut out = Vec::new();
         packet
@@ -103,7 +111,7 @@ pub fn respawns_from_current(
     }
     let mut detour = packet;
     let dimension = &mut detour.player_spawn_info.dimension;
-    *dimension = if *dimension == Dimension::THE_NETHER {
+    *dimension = if legacy_id(dimension) == legacy_id(&Dimension::THE_NETHER) {
         Dimension::OVERWORLD
     } else {
         Dimension::THE_NETHER
@@ -171,7 +179,7 @@ mod tests {
             .unwrap();
         let mut expected = Vec::new();
         let version = JavaMinecraftVersion::V_1_21_11;
-        let registry = registry::legacy_nbt(version, packet.spawn_data.dimension.minecraft_name);
+        let registry = registry::legacy_nbt(version, &packet.spawn_data.dimension);
         packet
             .write_legacy_with(&mut expected, &version, &registry)
             .unwrap();

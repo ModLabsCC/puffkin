@@ -6,10 +6,9 @@ fn build_placed_features()
     use crate::generation::block_predicate::{
         AllOfBlockPredicate, AnyOfBlockPredicate, BelowHeightmapBlockPredicate, BlockPredicate,
         HasSturdyFacePredicate, HeightRangeBlockPredicate, InsideWorldBoundsBlockPredicate,
-        MatchingBlockTagPredicate, MatchingBlocksBlockPredicate, MatchingBlocksWrapper,
-        MatchingFluidsBlockPredicate, NotBlockPredicate, OffsetBlocksBlockPredicate,
-        ReplaceableBlockPredicate, SolidBlockPredicate, VolumeMatchBlockPredicate,
-        WouldSurviveBlockPredicate,
+        MatchingBlockTagPredicate, MatchingBlocksBlockPredicate, MatchingFluidsBlockPredicate,
+        NotBlockPredicate, OffsetBlocksBlockPredicate, ReplaceableBlockPredicate,
+        SolidBlockPredicate, VolumeMatchBlockPredicate, WouldSurviveBlockPredicate,
     };
     use crate::generation::height_provider::{
         HeightProvider, TrapezoidHeightProvider, UniformHeightProvider,
@@ -70,7 +69,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 6i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 6i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 30i16 }),
                     }),
                 }),
@@ -108,7 +107,9 @@ fn build_placed_features()
                 BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 },
             )],
@@ -179,8 +180,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -200,8 +201,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
@@ -209,7 +210,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::Not(NotBlockPredicate {
                                 predicate: Box::new(BlockPredicate::MatchingBlockTag(
@@ -217,7 +220,9 @@ fn build_placed_features()
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, 1i32, 0i32)),
                                         },
-                                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                        ),
                                     },
                                 )),
                             }),
@@ -368,8 +373,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -398,7 +403,7 @@ fn build_placed_features()
             ],
         },
     );
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomDappledForest , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 2u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomDappledForest , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 2u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
     map.insert(
         puffkin_data::placed_feature::PlacedFeature::BrownMushroomNether,
         PlacedFeature {
@@ -410,8 +415,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -438,16 +443,18 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
         },
     );
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomNormal , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 256u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomOldGrowth , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (3i32) , }) , PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 4u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomSwamp , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (2i32) , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomTaiga , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 4u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomNormal , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 256u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomOldGrowth , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (3i32) , }) , PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 4u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomSwamp , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (2i32) , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: BrownMushroomTaiga , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: BrownMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 4u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
     map.insert(
         puffkin_data::placed_feature::PlacedFeature::CaveVines,
         PlacedFeature {
@@ -459,7 +466,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -472,7 +479,9 @@ fn build_placed_features()
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 12i32,
@@ -554,7 +563,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -578,7 +587,9 @@ fn build_placed_features()
                         offset: OffsetBlocksBlockPredicate {
                             offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                         },
-                        tag: puffkin_data::tag::Block::MINECRAFT_NYLIUM,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_NYLIUM,
+                        ),
                     }),
                 }),
                 PlacementModifier::Count(CountPlacementModifier {
@@ -604,7 +615,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -717,7 +730,11 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                blocks: MatchingBlocksWrapper::Single("minecraft:sand".to_string()),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::SAND.as_u16(),
+                                    ])
+                                },
                             }),
                             BlockPredicate::VolumeMatch(VolumeMatchBlockPredicate {
                                 min: Vector3::new(-2i32, -2i32, -2i32),
@@ -726,7 +743,9 @@ fn build_placed_features()
                                     predicate: Box::new(BlockPredicate::MatchingBlockTag(
                                         MatchingBlockTagPredicate {
                                             offset: OffsetBlocksBlockPredicate { offset: None },
-                                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                            ),
                                         },
                                     )),
                                 })),
@@ -750,7 +769,12 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        fluids: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        fluids: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::fluid::Fluid::WATER.id,
+                            ])
+                        },
+                        source: Some(true),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -777,7 +801,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:mud".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::MUD.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -798,7 +826,12 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        fluids: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        fluids: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::fluid::Fluid::WATER.id,
+                            ])
+                        },
+                        source: Some(true),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -820,7 +853,12 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        fluids: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        fluids: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::fluid::Fluid::WATER.id,
+                            ])
+                        },
+                        source: Some(true),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -843,7 +881,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -1174,7 +1212,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -1216,7 +1256,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -1261,7 +1303,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -1330,7 +1374,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -1382,7 +1428,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -1429,7 +1477,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -1471,7 +1521,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -1513,7 +1565,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -1576,7 +1630,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: -8i16 }),
                     }),
                 }),
@@ -1596,7 +1650,7 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
                         min_inclusive: YOffset::Absolute(Absolute { absolute: 0i16 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -1627,7 +1681,7 @@ fn build_placed_features()
                 }),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -1656,8 +1710,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
@@ -1665,17 +1719,21 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, 1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Multiple(vec![
-                                    "minecraft:netherrack".to_string(),
-                                    "minecraft:basalt".to_string(),
-                                    "minecraft:blackstone".to_string(),
-                                ]),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::NETHERRACK.as_u16(),
+                                        puffkin_data::BlockId::BASALT.as_u16(),
+                                        puffkin_data::BlockId::BLACKSTONE.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -1702,8 +1760,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i16 }),
                     }),
                 }),
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
@@ -1711,17 +1769,21 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, 1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Multiple(vec![
-                                    "minecraft:netherrack".to_string(),
-                                    "minecraft:basalt".to_string(),
-                                    "minecraft:blackstone".to_string(),
-                                ]),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::NETHERRACK.as_u16(),
+                                        puffkin_data::BlockId::BASALT.as_u16(),
+                                        puffkin_data::BlockId::BLACKSTONE.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -1738,7 +1800,9 @@ fn build_placed_features()
                 BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 },
             )],
@@ -1820,7 +1884,7 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
                         min_inclusive: YOffset::Absolute(Absolute { absolute: 136i16 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -1863,9 +1927,11 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Trapezoid(TrapezoidHeightProvider {
                         min_inclusive: YOffset::AboveBottom(AboveBottom {
-                            above_bottom: -80i8,
+                            above_bottom: -80i16,
                         }),
-                        max_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 80i8 }),
+                        max_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 80i16,
+                        }),
                         plateau: None,
                     }),
                 }),
@@ -1887,9 +1953,11 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Trapezoid(TrapezoidHeightProvider {
                         min_inclusive: YOffset::AboveBottom(AboveBottom {
-                            above_bottom: -80i8,
+                            above_bottom: -80i16,
                         }),
-                        max_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 80i8 }),
+                        max_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 80i16,
+                        }),
                         plateau: None,
                     }),
                 }),
@@ -1909,9 +1977,11 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Trapezoid(TrapezoidHeightProvider {
                         min_inclusive: YOffset::AboveBottom(AboveBottom {
-                            above_bottom: -80i8,
+                            above_bottom: -80i16,
                         }),
-                        max_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 80i8 }),
+                        max_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 80i16,
+                        }),
                         plateau: None,
                     }),
                 }),
@@ -2039,8 +2109,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -2082,7 +2152,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 72i16 }),
                     }),
                 }),
@@ -2147,7 +2217,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 64i16 }),
                     }),
                 }),
@@ -2168,7 +2238,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 15i16 }),
                     }),
                 }),
@@ -2190,9 +2260,11 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Trapezoid(TrapezoidHeightProvider {
                         min_inclusive: YOffset::AboveBottom(AboveBottom {
-                            above_bottom: -32i8,
+                            above_bottom: -32i16,
                         }),
-                        max_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 32i8 }),
+                        max_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 32i16,
+                        }),
                         plateau: None,
                     }),
                 }),
@@ -2213,20 +2285,26 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 24i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 64i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 24i16,
+                        }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 64i16 }),
                     }),
                 }),
                 PlacementModifier::EnvironmentScan(EnvironmentScanPlacementModifier {
                     direction_of_search: BlockDirection::Down,
                     target_condition: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_ICE_CREVASSE_REPLACEABLES,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_ICE_CREVASSE_REPLACEABLES,
+                        ),
                     }),
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 8i32,
@@ -2251,7 +2329,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -2280,15 +2358,19 @@ fn build_placed_features()
                     target_condition: BlockPredicate::MatchingBlocks(
                         MatchingBlocksBlockPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            blocks: MatchingBlocksWrapper::Single(
-                                "minecraft:packed_ice".to_string(),
-                            ),
+                            blocks: const {
+                                puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                    puffkin_data::BlockId::PACKED_ICE.as_u16(),
+                                ])
+                            },
                         },
                     ),
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 32i32,
@@ -2322,7 +2404,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:snow_block".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::SNOW_BLOCK.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -2387,7 +2473,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -2433,116 +2519,8 @@ fn build_placed_features()
             )],
         },
     );
-    map.insert(
-        puffkin_data::placed_feature::PlacedFeature::KelpCold,
-        PlacedFeature {
-            feature: Feature::Named(puffkin_data::configured_feature::ConfiguredFeature::Kelp),
-            placement: vec![
-                PlacementModifier::NoiseBasedCount(NoiseBasedCountPlacementModifier {
-                    to_count_ratio: 120i32,
-                    factor: 80f64,
-                    offset: 0f64,
-                }),
-                PlacementModifier::InSquare(SquarePlacementModifier),
-                PlacementModifier::Heightmap(HeightmapPlacementModifier {
-                    heightmap: HeightMap::OceanFloor,
-                }),
-                PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
-                    predicate: BlockPredicate::AllOf(AllOfBlockPredicate {
-                        predicates: vec![
-                            BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
-                                offset: OffsetBlocksBlockPredicate { offset: None },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:water".to_string(),
-                                ),
-                            }),
-                            BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
-                                offset: OffsetBlocksBlockPredicate {
-                                    offset: Some(Vector3::new(0i32, 1i32, 0i32)),
-                                },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:water".to_string(),
-                                ),
-                            }),
-                            BlockPredicate::HasSturdyFace(HasSturdyFacePredicate {
-                                offset: OffsetBlocksBlockPredicate {
-                                    offset: Some(Vector3::new(0i32, -1i32, 0i32)),
-                                },
-                                direction: BlockDirection::Up,
-                            }),
-                            BlockPredicate::Not(NotBlockPredicate {
-                                predicate: Box::new(BlockPredicate::MatchingBlockTag(
-                                    MatchingBlockTagPredicate {
-                                        offset: OffsetBlocksBlockPredicate {
-                                            offset: Some(Vector3::new(0i32, -1i32, 0i32)),
-                                        },
-                                        tag:
-                                            puffkin_data::tag::Block::MINECRAFT_CANNOT_SUPPORT_KELP,
-                                    },
-                                )),
-                            }),
-                        ],
-                    }),
-                }),
-                PlacementModifier::Biome(BiomePlacementModifier),
-            ],
-        },
-    );
-    map.insert(
-        puffkin_data::placed_feature::PlacedFeature::KelpWarm,
-        PlacedFeature {
-            feature: Feature::Named(puffkin_data::configured_feature::ConfiguredFeature::Kelp),
-            placement: vec![
-                PlacementModifier::NoiseBasedCount(NoiseBasedCountPlacementModifier {
-                    to_count_ratio: 80i32,
-                    factor: 80f64,
-                    offset: 0f64,
-                }),
-                PlacementModifier::InSquare(SquarePlacementModifier),
-                PlacementModifier::Heightmap(HeightmapPlacementModifier {
-                    heightmap: HeightMap::OceanFloor,
-                }),
-                PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
-                    predicate: BlockPredicate::AllOf(AllOfBlockPredicate {
-                        predicates: vec![
-                            BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
-                                offset: OffsetBlocksBlockPredicate { offset: None },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:water".to_string(),
-                                ),
-                            }),
-                            BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
-                                offset: OffsetBlocksBlockPredicate {
-                                    offset: Some(Vector3::new(0i32, 1i32, 0i32)),
-                                },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:water".to_string(),
-                                ),
-                            }),
-                            BlockPredicate::HasSturdyFace(HasSturdyFacePredicate {
-                                offset: OffsetBlocksBlockPredicate {
-                                    offset: Some(Vector3::new(0i32, -1i32, 0i32)),
-                                },
-                                direction: BlockDirection::Up,
-                            }),
-                            BlockPredicate::Not(NotBlockPredicate {
-                                predicate: Box::new(BlockPredicate::MatchingBlockTag(
-                                    MatchingBlockTagPredicate {
-                                        offset: OffsetBlocksBlockPredicate {
-                                            offset: Some(Vector3::new(0i32, -1i32, 0i32)),
-                                        },
-                                        tag:
-                                            puffkin_data::tag::Block::MINECRAFT_CANNOT_SUPPORT_KELP,
-                                    },
-                                )),
-                            }),
-                        ],
-                    }),
-                }),
-                PlacementModifier::Biome(BiomePlacementModifier),
-            ],
-        },
-    );
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: KelpCold , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: Kelp) , placement : vec ! [PlacementModifier :: NoiseBasedCount (NoiseBasedCountPlacementModifier { to_count_ratio : 120i32 , factor : 80f64 , offset : 0f64 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: OceanFloor , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlocks (MatchingBlocksBlockPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , blocks : const { puffkin_data :: loaded_tags :: HolderSet :: Direct (& [puffkin_data :: BlockId :: WATER . as_u16 ()]) } , }) , BlockPredicate :: MatchingBlocks (MatchingBlocksBlockPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , 1i32 , 0i32)) } , blocks : const { puffkin_data :: loaded_tags :: HolderSet :: Direct (& [puffkin_data :: BlockId :: WATER . as_u16 ()]) } , }) , BlockPredicate :: HasSturdyFace (HasSturdyFacePredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , direction : BlockDirection :: Up , }) , BlockPredicate :: Not (NotBlockPredicate { predicate : Box :: new (BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_CANNOT_SUPPORT_KELP) , })) , })] , }) , }) , PlacementModifier :: Biome (BiomePlacementModifier)] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: KelpWarm , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: Kelp) , placement : vec ! [PlacementModifier :: NoiseBasedCount (NoiseBasedCountPlacementModifier { to_count_ratio : 80i32 , factor : 80f64 , offset : 0f64 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: OceanFloor , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlocks (MatchingBlocksBlockPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , blocks : const { puffkin_data :: loaded_tags :: HolderSet :: Direct (& [puffkin_data :: BlockId :: WATER . as_u16 ()]) } , }) , BlockPredicate :: MatchingBlocks (MatchingBlocksBlockPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , 1i32 , 0i32)) } , blocks : const { puffkin_data :: loaded_tags :: HolderSet :: Direct (& [puffkin_data :: BlockId :: WATER . as_u16 ()]) } , }) , BlockPredicate :: HasSturdyFace (HasSturdyFacePredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , direction : BlockDirection :: Up , }) , BlockPredicate :: Not (NotBlockPredicate { predicate : Box :: new (BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_CANNOT_SUPPORT_KELP) , })) , })] , }) , }) , PlacementModifier :: Biome (BiomePlacementModifier)] , }) ;
     map.insert(
         puffkin_data::placed_feature::PlacedFeature::LakeLavaSurface,
         PlacedFeature {
@@ -2567,7 +2545,7 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
                         min_inclusive: YOffset::Absolute(Absolute { absolute: 0i16 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::EnvironmentScan(EnvironmentScanPlacementModifier {
@@ -2578,7 +2556,9 @@ fn build_placed_features()
                                 predicate: Box::new(BlockPredicate::MatchingBlockTag(
                                     MatchingBlockTagPredicate {
                                         offset: OffsetBlocksBlockPredicate { offset: None },
-                                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                        ),
                                     },
                                 )),
                             }),
@@ -2631,7 +2611,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -2655,7 +2635,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -2676,7 +2656,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -2688,7 +2668,9 @@ fn build_placed_features()
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 12i32,
@@ -2715,7 +2697,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -2727,7 +2709,9 @@ fn build_placed_features()
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 12i32,
@@ -2752,7 +2736,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -2764,7 +2748,9 @@ fn build_placed_features()
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 12i32,
@@ -2864,7 +2850,7 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
                         min_inclusive: YOffset::Absolute(Absolute { absolute: 0i16 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -2884,7 +2870,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 6i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 6i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: -1i16 }),
                     }),
                 }),
@@ -2923,7 +2909,9 @@ fn build_placed_features()
                         offset: OffsetBlocksBlockPredicate {
                             offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                         },
-                        tag: puffkin_data::tag::Block::MINECRAFT_NYLIUM,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_NYLIUM,
+                        ),
                     }),
                 }),
                 PlacementModifier::Count(CountPlacementModifier {
@@ -2949,7 +2937,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -3175,7 +3165,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -3217,7 +3207,7 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
                         min_inclusive: YOffset::Absolute(Absolute { absolute: 136i16 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -3278,8 +3268,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 8i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 8i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 8i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 8i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -3300,9 +3290,11 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Trapezoid(TrapezoidHeightProvider {
                         min_inclusive: YOffset::AboveBottom(AboveBottom {
-                            above_bottom: -80i8,
+                            above_bottom: -80i16,
                         }),
-                        max_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 80i8 }),
+                        max_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 80i16,
+                        }),
                         plateau: None,
                     }),
                 }),
@@ -3324,9 +3316,11 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Trapezoid(TrapezoidHeightProvider {
                         min_inclusive: YOffset::AboveBottom(AboveBottom {
-                            above_bottom: -80i8,
+                            above_bottom: -80i16,
                         }),
-                        max_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 80i8 }),
+                        max_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 80i16,
+                        }),
                         plateau: None,
                     }),
                 }),
@@ -3346,9 +3340,11 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Trapezoid(TrapezoidHeightProvider {
                         min_inclusive: YOffset::AboveBottom(AboveBottom {
-                            above_bottom: -80i8,
+                            above_bottom: -80i16,
                         }),
-                        max_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 80i8 }),
+                        max_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 80i16,
+                        }),
                         plateau: None,
                     }),
                 }),
@@ -3493,8 +3489,10 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 10i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 10i16,
+                        }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -3557,8 +3555,10 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 10i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 10i16,
+                        }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -3616,8 +3616,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -3658,7 +3658,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 63i16 }),
                     }),
                 }),
@@ -3699,7 +3699,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 72i16 }),
                     }),
                 }),
@@ -3760,7 +3760,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 64i16 }),
                     }),
                 }),
@@ -3798,8 +3798,10 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 10i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 10i16,
+                        }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -3817,8 +3819,10 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 10i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 10i16,
+                        }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -3838,7 +3842,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 15i16 }),
                     }),
                 }),
@@ -3860,9 +3864,11 @@ fn build_placed_features()
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Trapezoid(TrapezoidHeightProvider {
                         min_inclusive: YOffset::AboveBottom(AboveBottom {
-                            above_bottom: -32i8,
+                            above_bottom: -32i16,
                         }),
-                        max_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 32i8 }),
+                        max_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 32i16,
+                        }),
                         plateau: None,
                     }),
                 }),
@@ -3883,7 +3889,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 31i16 }),
                     }),
                 }),
@@ -3902,7 +3908,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 0i16 }),
                     }),
                 }),
@@ -3946,7 +3952,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4059,15 +4067,19 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:grass_block".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::GRASS_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -4111,15 +4123,19 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:grass_block".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::GRASS_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -4163,15 +4179,19 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:grass_block".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::GRASS_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -4213,7 +4233,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4249,7 +4271,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -4300,7 +4324,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -4351,7 +4377,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -4375,8 +4403,8 @@ fn build_placed_features()
             placement: vec![
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -4403,7 +4431,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4442,7 +4472,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4484,7 +4516,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4526,7 +4560,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4566,7 +4602,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4606,7 +4644,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4626,8 +4666,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -4656,15 +4696,19 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:netherrack".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::NETHERRACK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -4692,7 +4736,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -4707,33 +4753,45 @@ fn build_placed_features()
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(-1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, 1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, -1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                 ],
                             }),
@@ -4763,7 +4821,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4789,7 +4849,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -4804,33 +4866,45 @@ fn build_placed_features()
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(-1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, 1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, -1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                 ],
                             }),
@@ -4860,7 +4934,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4902,7 +4978,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4941,7 +5019,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -4983,7 +5063,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5029,7 +5111,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::Not(NotBlockPredicate {
                                 predicate: Box::new(BlockPredicate::MatchingBlocks(
@@ -5037,9 +5121,11 @@ fn build_placed_features()
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                         },
-                                        blocks: MatchingBlocksWrapper::Single(
-                                            "minecraft:podzol".to_string(),
-                                        ),
+                                        blocks: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::BlockId::PODZOL.as_u16(),
+                                            ])
+                                        },
                                     },
                                 )),
                             }),
@@ -5087,7 +5173,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5129,7 +5217,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5173,7 +5263,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5215,7 +5307,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5259,7 +5353,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5300,7 +5396,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5340,7 +5438,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5386,15 +5486,19 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:grass_block".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::GRASS_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -5441,17 +5545,22 @@ fn build_placed_features()
                             }),
                             BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                fluids: MatchingBlocksWrapper::Single(
-                                    "minecraft:empty".to_string(),
-                                ),
+                                fluids: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::fluid::Fluid::EMPTY.id,
+                                    ])
+                                },
+                                source: None,
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:grass_block".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::GRASS_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -5498,17 +5607,22 @@ fn build_placed_features()
                             }),
                             BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                fluids: MatchingBlocksWrapper::Single(
-                                    "minecraft:empty".to_string(),
-                                ),
+                                fluids: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::fluid::Fluid::EMPTY.id,
+                                    ])
+                                },
+                                source: None,
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:grass_block".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::GRASS_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -5552,15 +5666,19 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:grass_block".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::GRASS_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -5601,7 +5719,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -5623,8 +5743,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -5653,15 +5773,19 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:soul_soil".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::SOUL_SOIL.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -5705,7 +5829,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -5720,33 +5846,45 @@ fn build_placed_features()
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(-1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, 1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, -1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                 ],
                             }),
@@ -5792,7 +5930,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -5807,33 +5947,45 @@ fn build_placed_features()
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(-1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, 1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, -1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                 ],
                             }),
@@ -5878,7 +6030,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -5893,33 +6047,45 @@ fn build_placed_features()
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(-1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, 1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, -1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                 ],
                             }),
@@ -5965,7 +6131,9 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::WouldSurvive(WouldSurviveBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
@@ -5980,33 +6148,45 @@ fn build_placed_features()
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(-1i32, -1i32, 0i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, 1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                     BlockPredicate::MatchingFluids(MatchingFluidsBlockPredicate {
                                         offset: OffsetBlocksBlockPredicate {
                                             offset: Some(Vector3::new(0i32, -1i32, -1i32)),
                                         },
-                                        fluids: MatchingBlocksWrapper::Single(
-                                            "minecraft:water".to_string(),
-                                        ),
+                                        fluids: const {
+                                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                                puffkin_data::fluid::Fluid::WATER.id,
+                                            ])
+                                        },
+                                        source: None,
                                     }),
                                 ],
                             }),
@@ -6050,7 +6230,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -6086,7 +6268,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -6126,7 +6310,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -6171,7 +6357,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -6213,7 +6401,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -6301,9 +6491,11 @@ fn build_placed_features()
                         predicate: Box::new(BlockPredicate::MatchingBlocks(
                             MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:powder_snow".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::POWDER_SNOW.as_u16(),
+                                    ])
+                                },
                             },
                         )),
                     }),
@@ -6315,10 +6507,12 @@ fn build_placed_features()
                         offset: OffsetBlocksBlockPredicate {
                             offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                         },
-                        blocks: MatchingBlocksWrapper::Multiple(vec![
-                            "minecraft:snow_block".to_string(),
-                            "minecraft:powder_snow".to_string(),
-                        ]),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::SNOW_BLOCK.as_u16(),
+                                puffkin_data::BlockId::POWDER_SNOW.as_u16(),
+                            ])
+                        },
                     }),
                 }),
             ],
@@ -6340,7 +6534,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -6391,8 +6585,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6419,16 +6613,18 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
         },
     );
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: RedMushroomNormal , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: RedMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 512u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: RedMushroomOldGrowth , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: RedMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 171u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: RedMushroomSwamp , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: RedMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 64u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
-    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: RedMushroomTaiga , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: RedMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 256u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: tag :: Block :: MINECRAFT_AIR , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: RedMushroomNormal , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: RedMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 512u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: RedMushroomOldGrowth , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: RedMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 171u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: RedMushroomSwamp , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: RedMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 64u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
+    map . insert (puffkin_data :: placed_feature :: PlacedFeature :: RedMushroomTaiga , PlacedFeature { feature : Feature :: Named (puffkin_data :: configured_feature :: ConfiguredFeature :: RedMushroom) , placement : vec ! [PlacementModifier :: RarityFilter (RarityFilterPlacementModifier { chance : 256u32 , }) , PlacementModifier :: InSquare (SquarePlacementModifier) , PlacementModifier :: Heightmap (HeightmapPlacementModifier { heightmap : HeightMap :: MotionBlocking , }) , PlacementModifier :: Biome (BiomePlacementModifier) , PlacementModifier :: Count (CountPlacementModifier { count : IntProvider :: Constant (96i32) , }) , PlacementModifier :: Offset (OffsetPlacementModifier { x : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , y : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 3i32 , max_inclusive : 3i32 , plateau : 0i32 })) , z : IntProvider :: Object (NormalIntProvider :: Trapezoid (TrapezoidIntProvider { min_inclusive : - 7i32 , max_inclusive : 7i32 , plateau : 0i32 })) , }) , PlacementModifier :: BlockPredicateFilter (BlockFilterPlacementModifier { predicate : BlockPredicate :: AllOf (AllOfBlockPredicate { predicates : vec ! [BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : None } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_AIR) , }) , BlockPredicate :: AnyOf (AnyOfBlockPredicate { predicates : vec ! [BlockPredicate :: BelowHeightmap (BelowHeightmapBlockPredicate { heightmap : HeightMap :: MotionBlocking , }) , BlockPredicate :: MatchingBlockTag (MatchingBlockTagPredicate { offset : OffsetBlocksBlockPredicate { offset : Some (Vector3 :: new (0i32 , - 1i32 , 0i32)) } , tag : puffkin_data :: loaded_tags :: HolderSet :: Tag (& puffkin_data :: tag :: Block :: MINECRAFT_OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT) , })] , })] , }) , })] , }) ;
     map.insert(
         puffkin_data::placed_feature::PlacedFeature::RedPoplar,
         PlacedFeature {
@@ -6481,7 +6677,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -6493,7 +6689,9 @@ fn build_placed_features()
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 12i32,
@@ -6523,7 +6721,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -6535,7 +6733,9 @@ fn build_placed_features()
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 12i32,
@@ -6571,7 +6771,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -6593,7 +6793,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -6634,7 +6834,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6675,7 +6879,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6716,7 +6924,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6757,7 +6969,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6798,7 +7014,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6839,7 +7059,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6880,7 +7104,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6921,7 +7149,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6962,7 +7194,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:water".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::WATER.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -6997,7 +7233,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -7029,7 +7265,9 @@ fn build_placed_features()
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 32i32,
@@ -7056,7 +7294,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -7068,7 +7306,9 @@ fn build_placed_features()
                     allowed_search_condition: Some(BlockPredicate::MatchingBlockTag(
                         MatchingBlockTagPredicate {
                             offset: OffsetBlocksBlockPredicate { offset: None },
-                            tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                            tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                &puffkin_data::tag::Block::MINECRAFT_AIR,
+                            ),
                         },
                     )),
                     max_steps: 12i32,
@@ -7095,8 +7335,10 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 10i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 10i16,
+                        }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -7116,8 +7358,10 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 10i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom {
+                            above_bottom: 10i16,
+                        }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 10i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -7137,8 +7381,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -7158,8 +7402,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::VeryBiasedToBottom(VeryBiasedToBottomHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 8i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 8i16 }),
                         inner: std::num::NonZero::new(8u32),
                     }),
                 }),
@@ -7180,8 +7424,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::VeryBiasedToBottom(VeryBiasedToBottomHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 8i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 8i16 }),
                         inner: std::num::NonZero::new(8u32),
                     }),
                 }),
@@ -7202,8 +7446,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 4i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 4i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -7223,7 +7467,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 192i16 }),
                     }),
                 }),
@@ -7276,9 +7520,11 @@ fn build_placed_features()
                         predicate: Box::new(BlockPredicate::MatchingBlocks(
                             MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                blocks: MatchingBlocksWrapper::Single(
-                                    "minecraft:powder_snow".to_string(),
-                                ),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::POWDER_SNOW.as_u16(),
+                                    ])
+                                },
                             },
                         )),
                     }),
@@ -7290,10 +7536,12 @@ fn build_placed_features()
                         offset: OffsetBlocksBlockPredicate {
                             offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                         },
-                        blocks: MatchingBlocksWrapper::Multiple(vec![
-                            "minecraft:snow_block".to_string(),
-                            "minecraft:powder_snow".to_string(),
-                        ]),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::SNOW_BLOCK.as_u16(),
+                                puffkin_data::BlockId::POWDER_SNOW.as_u16(),
+                            ])
+                        },
                     }),
                 }),
             ],
@@ -7312,7 +7560,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -7325,7 +7573,9 @@ fn build_placed_features()
                     direction_of_search: BlockDirection::Up,
                     target_condition: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                     allowed_search_condition: None,
                     max_steps: 32i32,
@@ -7338,7 +7588,11 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        blocks: MatchingBlocksWrapper::Single("minecraft:sulfur".to_string()),
+                        blocks: const {
+                            puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                puffkin_data::BlockId::SULFUR.as_u16(),
+                            ])
+                        },
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -7361,7 +7615,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -7417,7 +7671,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -8298,8 +8552,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -8308,17 +8562,21 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Multiple(vec![
-                                    "minecraft:netherrack".to_string(),
-                                    "minecraft:warped_nylium".to_string(),
-                                    "minecraft:warped_wart_block".to_string(),
-                                ]),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::NETHERRACK.as_u16(),
+                                        puffkin_data::BlockId::WARPED_NYLIUM.as_u16(),
+                                        puffkin_data::BlockId::WARPED_WART_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -8351,7 +8609,9 @@ fn build_placed_features()
                         predicate: Box::new(BlockPredicate::MatchingBlockTag(
                             MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             },
                         )),
                     }),
@@ -8368,17 +8628,21 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Multiple(vec![
-                                    "minecraft:netherrack".to_string(),
-                                    "minecraft:warped_nylium".to_string(),
-                                    "minecraft:warped_wart_block".to_string(),
-                                ]),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::NETHERRACK.as_u16(),
+                                        puffkin_data::BlockId::WARPED_NYLIUM.as_u16(),
+                                        puffkin_data::BlockId::WARPED_WART_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -8402,7 +8666,7 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
                         max_inclusive: YOffset::Absolute(Absolute { absolute: 256i16 }),
                     }),
                 }),
@@ -8481,7 +8745,9 @@ fn build_placed_features()
                         offset: OffsetBlocksBlockPredicate {
                             offset: Some(Vector3::new(0i32, -1i32, 0i32)),
                         },
-                        tag: puffkin_data::tag::Block::MINECRAFT_NYLIUM,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_NYLIUM,
+                        ),
                     }),
                 }),
                 PlacementModifier::Count(CountPlacementModifier {
@@ -8507,7 +8773,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -8540,8 +8808,8 @@ fn build_placed_features()
                 PlacementModifier::InSquare(SquarePlacementModifier),
                 PlacementModifier::HeightRange(HeightRangePlacementModifier {
                     height: HeightProvider::Uniform(UniformHeightProvider {
-                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i8 }),
-                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i8 }),
+                        min_inclusive: YOffset::AboveBottom(AboveBottom { above_bottom: 0i16 }),
+                        max_inclusive: YOffset::BelowTop(BelowTop { below_top: 0i16 }),
                     }),
                 }),
                 PlacementModifier::Biome(BiomePlacementModifier),
@@ -8550,16 +8818,20 @@ fn build_placed_features()
                         predicates: vec![
                             BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                                 offset: OffsetBlocksBlockPredicate { offset: None },
-                                tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                                tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                                    &puffkin_data::tag::Block::MINECRAFT_AIR,
+                                ),
                             }),
                             BlockPredicate::MatchingBlocks(MatchingBlocksBlockPredicate {
                                 offset: OffsetBlocksBlockPredicate {
                                     offset: Some(Vector3::new(0i32, 1i32, 0i32)),
                                 },
-                                blocks: MatchingBlocksWrapper::Multiple(vec![
-                                    "minecraft:netherrack".to_string(),
-                                    "minecraft:nether_wart_block".to_string(),
-                                ]),
+                                blocks: const {
+                                    puffkin_data::loaded_tags::HolderSet::Direct(&[
+                                        puffkin_data::BlockId::NETHERRACK.as_u16(),
+                                        puffkin_data::BlockId::NETHER_WART_BLOCK.as_u16(),
+                                    ])
+                                },
                             }),
                         ],
                     }),
@@ -8606,7 +8878,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],
@@ -8652,7 +8926,9 @@ fn build_placed_features()
                 PlacementModifier::BlockPredicateFilter(BlockFilterPlacementModifier {
                     predicate: BlockPredicate::MatchingBlockTag(MatchingBlockTagPredicate {
                         offset: OffsetBlocksBlockPredicate { offset: None },
-                        tag: puffkin_data::tag::Block::MINECRAFT_AIR,
+                        tag: puffkin_data::loaded_tags::HolderSet::Tag(
+                            &puffkin_data::tag::Block::MINECRAFT_AIR,
+                        ),
                     }),
                 }),
             ],

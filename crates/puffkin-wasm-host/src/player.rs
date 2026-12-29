@@ -1219,6 +1219,10 @@ impl puffkin::plugin::player::HostPlayer for PluginHostState {
         self.add(self.get(&player)?.clone() as _)
     }
 
+    fn clone(&mut self, player: Resource<Player>) -> wasmtime::Result<Resource<Player>> {
+        self.add(Arc::clone(self.get(&player)?))
+    }
+
     fn get_id(&mut self, player: Resource<Player>) -> wasmtime::Result<Uuid> {
         let player = self.get(&player)?;
         Ok(Uuid::to_wit(&player.gameprofile.id))
@@ -3735,17 +3739,7 @@ impl puffkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
             Ok((state.get(&player)?.clone(), gui))
         })?;
 
-        let (window_type, inventory, allow_grab_items, allow_put_items, title) = (async move {
-            let gui = gui.lock().await;
-            (
-                gui.window_type,
-                gui.inventory.clone(),
-                gui.allow_grab_items,
-                gui.allow_put_items,
-                gui.title.clone(),
-            )
-        })
-        .await;
+        let gui = gui.lock().await.clone();
 
         run_blocking(accessor, move || {
             player.increment_screen_handler_sync_id();
@@ -3754,13 +3748,10 @@ impl puffkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
                 std::sync::Mutex<dyn puffkin_inventory::screen_handler::ScreenHandler>,
             > = Arc::new(std::sync::Mutex::new(PluginScreenHandler::new(
                 sync_id,
-                window_type,
                 player.inventory(),
-                &inventory,
-                allow_grab_items,
-                allow_put_items,
+                &gui,
             )));
-            player.open_handled_screen_direct(screen_handler, &title);
+            player.open_handled_screen_direct(screen_handler, &gui.title);
         })
         .await
     }

@@ -4,6 +4,7 @@ use super::{FoliageShape, GrowingTree, distance_to_trunk};
 use crate::generation::feature::features::tree::FoliageAttachment;
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct DarkOakFoliagePlacer;
 
 impl DarkOakFoliagePlacer {

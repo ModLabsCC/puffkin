@@ -8,6 +8,7 @@ use puffkin_util::{
 
 use crate::{block::BlockStateCodec, generation::proto_chunk::GenerationCache};
 
+#[derive(Debug)]
 pub struct IcebergFeature {
     pub main_block: BlockStateCodec,
 }
@@ -17,7 +18,7 @@ impl IcebergFeature {
     pub fn generate<T: GenerationCache>(
         &self,
         chunk: &mut T,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

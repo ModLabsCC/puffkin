@@ -5,6 +5,7 @@ use crate::generation::feature::features::sculk;
 use crate::generation::feature::features::sculk::spreader::SculkSpreader;
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct SculkPatchFeature {
     pub charge_count: i32,
     pub amount_per_charge: i32,

@@ -13,6 +13,7 @@ use crate::chunk::io::Dirtiable;
 use crate::level::{Level, LoadedChunkChange, SyncChunk, UnloadGate};
 use dashmap::DashMap;
 use puffkin_config::lighting::LightingEngineConfig;
+use puffkin_data::biome::Biome;
 use puffkin_util::math::vector2::Vector2;
 use rustc_hash::FxBuildHasher;
 use slotmap::Key;
@@ -1230,7 +1231,7 @@ impl GenerationSchedule {
                 return false;
             };
             let blocked = match reason {
-                BlockedStage::MissingBiome(name) => crate::biome::custom::id(name).is_none(),
+                BlockedStage::MissingBiome(name) => Biome::from_name(name).is_none(),
                 BlockedStage::FailedNoise(generator) => {
                     std::ptr::eq(generator.as_ptr(), Arc::as_ptr(&level.world_gen.load()))
                 }

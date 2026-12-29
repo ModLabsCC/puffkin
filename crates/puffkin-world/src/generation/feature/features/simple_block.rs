@@ -15,6 +15,7 @@ use crate::{
     world::{BlockAccessor, WorldPortalExt},
 };
 
+#[derive(Debug)]
 pub struct SimpleBlockFeature {
     pub to_place: BlockStateProvider,
     pub schedule_tick: bool,
