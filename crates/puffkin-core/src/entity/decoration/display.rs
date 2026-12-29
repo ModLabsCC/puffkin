@@ -1,12 +1,19 @@
+mod placement;
+mod text_shape;
+
 use puffkin_data::block_state::PistonBehavior;
 use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicI8, AtomicI32, AtomicU8, Ordering},
+    Arc, Mutex, PoisonError,
+    atomic::{AtomicI8, AtomicI32, AtomicU8, AtomicU32, Ordering},
 };
 
 use puffkin_data::{BlockStateId, damage::DamageType, item_stack::ItemStack};
 use puffkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use puffkin_protocol::{
+    bedrock::client::{
+        CPrimitiveShapes,
+        set_actor_data::{MetadataValue, SyncedActorDataList, entity_data_key},
+    },
     codec::{item_stack_seralizer::ItemStackSerializer, var_int::VarInt},
     java::client::play::MetadataSerializer,
     ser::{NetworkWriteExt, WritingError},
@@ -19,10 +26,17 @@ use puffkin_util::{
 use puffkin_world::block::BlockStateCodec;
 
 use crate::{
-    entity::{Entity, EntityBase, living::LivingEntity},
+    entity::{Entity, EntityBase, living::LivingEntity, seat_on},
+    net::bedrock::BedrockClient,
     server::Server,
-    world::entity_islands::AuditedReach,
+    world::{bedrock_dimension_id, entity_islands::AuditedReach, entity_tracker::TrackedEntity},
 };
+use placement::{Place, Placement};
+use text_shape::{Animation, Frame};
+
+/// Vanilla `Display.BillboardConstraints`.
+const BILLBOARD_FIXED: u8 = 0;
+const BILLBOARD_HORIZONTAL: u8 = 2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Vector3fSerializer(pub f32, pub f32, pub f32);
@@ -72,6 +86,10 @@ pub struct DisplayEntity {
     pub scale: Mutex<Vector3<f32>>,
     pub left_rotation: Mutex<[f32; 4]>,
     pub right_rotation: Mutex<[f32; 4]>,
+    /// Counts how often the client was told to start interpolating.
+    interpolation_starts: AtomicU32,
+    /// Where Bedrock players see it.
+    bedrock_placement: Mutex<Placement>,
 }
 
 impl DisplayEntity {
@@ -94,6 +112,56 @@ impl DisplayEntity {
             scale: Mutex::new(Vector3::new(1.0, 1.0, 1.0)),
             left_rotation: Mutex::new([0.0, 0.0, 0.0, 1.0]),
             right_rotation: Mutex::new([0.0, 0.0, 0.0, 1.0]),
+            interpolation_starts: AtomicU32::new(0),
+            bedrock_placement: Mutex::default(),
+        }
+    }
+
+    pub fn transformation(&self) -> Transformation {
+        let rotation = |[x, y, z, w]: [f32; 4]| Quaternion::new(x, y, z, w);
+        Transformation {
+            translation: self.get_translation(),
+            left_rotation: rotation(self.get_left_rotation()),
+            scale: self.get_scale(),
+            right_rotation: rotation(self.get_right_rotation()),
+        }
+    }
+
+    fn interpolation_starts(&self) -> u32 {
+        self.interpolation_starts.load(Ordering::Relaxed)
+    }
+
+    fn place(&self) -> Place {
+        Place {
+            position: self.entity.pos.load(),
+            yaw: self.entity.yaw.load(),
+            pitch: self.entity.pitch.load(),
+        }
+    }
+
+    /// Where Bedrock players see the display, which lags behind for its teleport duration.
+    pub(crate) fn bedrock_place(&self) -> Place {
+        self.bedrock_placement
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .shown()
+            .unwrap_or_else(|| self.place())
+    }
+
+    pub(crate) fn tick_bedrock_place(&self, is_watched: bool) {
+        let mut placement = self
+            .bedrock_placement
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if is_watched {
+            let steps = if self.entity.has_vehicle() {
+                0
+            } else {
+                self.get_teleport_duration()
+            };
+            placement.tick(self.place(), steps);
+        } else if placement.shown().is_some() {
+            *placement = Placement::default();
         }
     }
 
@@ -104,6 +172,7 @@ impl DisplayEntity {
     pub fn set_interpolation_start_delta_ticks(&self, ticks: i32) {
         self.interpolation_start_delta_ticks
             .store(ticks, Ordering::Relaxed);
+        self.interpolation_starts.fetch_add(1, Ordering::Relaxed);
         // Forced like vanilla `setTransformationInterpolationDelay`: resending the same delay is
         // what restarts the client's interpolation for a new transformation.
         self.entity.set_synced_data_forced(
@@ -714,6 +783,10 @@ impl EntityBase for BlockDisplayEntity {
         &self.display.entity
     }
 
+    fn get_display(&self) -> Option<&DisplayEntity> {
+        Some(&self.display)
+    }
+
     fn get_living_entity(&self) -> Option<&LivingEntity> {
         None
     }
@@ -882,6 +955,10 @@ impl EntityBase for ItemDisplayEntity {
         &self.display.entity
     }
 
+    fn get_display(&self) -> Option<&DisplayEntity> {
+        Some(&self.display)
+    }
+
     fn get_living_entity(&self) -> Option<&LivingEntity> {
         None
     }
@@ -930,6 +1007,8 @@ pub struct TextDisplayEntity {
     pub background: AtomicI32,
     pub text_opacity: AtomicI8,
     pub flags: AtomicU8,
+    /// What Bedrock players see, while there are any.
+    bedrock: Mutex<Option<(Animation, Frame)>>,
 }
 
 impl TextDisplayEntity {
@@ -945,7 +1024,38 @@ impl TextDisplayEntity {
             background: AtomicI32::new(Self::INITIAL_BACKGROUND),
             text_opacity: AtomicI8::new(Self::INITIAL_TEXT_OPACITY),
             flags: AtomicU8::new(0),
+            bedrock: Mutex::new(None),
         })
+    }
+
+    fn bedrock_frame(&self, animation: &Animation) -> Frame {
+        let entity = &self.display.entity;
+        let place = self.display.bedrock_place();
+        // Bedrock moves its own player ahead of the server, so the text has to hang on the vehicle
+        let carrier = entity
+            .get_vehicle()
+            .and_then(|vehicle| {
+                let seat = seat_on(vehicle.as_ref(), self)?;
+                Some((vehicle.get_entity().entity_id, seat))
+            })
+            .unwrap_or_else(|| (entity.entity_id, Vector3::default()));
+        animation.frame(
+            place,
+            self.display.get_view_range(),
+            bedrock_dimension_id(&entity.world.load().dimension),
+            carrier,
+        )
+    }
+
+    fn bedrock_shape(&self, frame: &Frame, client: &BedrockClient) -> CPrimitiveShapes {
+        let client_data = client.client_data.load();
+        let language = client_data
+            .as_ref()
+            .as_ref()
+            .map_or("", |data| data.language_code.as_str());
+        CPrimitiveShapes {
+            shapes: vec![frame.shape(self.display.entity.entity_id, language)],
+        }
     }
 
     pub fn get_text(&self) -> TextComponent {
@@ -1197,8 +1307,65 @@ impl EntityBase for TextDisplayEntity {
         );
     }
 
+    /// The text hangs on an actor that nobody sees or touches.
+    fn entity_bedrock_spawn_metadata(&self) -> Option<SyncedActorDataList> {
+        let mut metadata = SyncedActorDataList::new();
+        metadata.set(entity_data_key::SCALE, MetadataValue::Float(0.0));
+        metadata.set(
+            entity_data_key::HIT_BOX,
+            MetadataValue::CompoundTag(NbtCompound::new()),
+        );
+        Some(metadata)
+    }
+
+    fn send_bedrock_spawn_extras(
+        &self,
+        client: &BedrockClient,
+        send: &mut dyn FnMut(bytes::Bytes),
+    ) {
+        let bedrock = self.bedrock.lock().unwrap_or_else(PoisonError::into_inner);
+        let frame = bedrock.as_ref().map_or_else(
+            || self.bedrock_frame(&Animation::new(self)),
+            |(_, frame)| frame.clone(),
+        );
+        drop(bedrock);
+        if let Ok(data) = client.serialize_packet(&self.bedrock_shape(&frame, client)) {
+            send(data);
+        }
+    }
+
+    fn send_bedrock_changes(&self, tracked: &TrackedEntity) {
+        let mut bedrock = self.bedrock.lock().unwrap_or_else(PoisonError::into_inner);
+        if !tracked.has_bedrock_watchers() {
+            *bedrock = None;
+            return;
+        }
+        let frame = if let Some((animation, sent)) = &mut *bedrock {
+            animation.tick(self);
+            let frame = self.bedrock_frame(animation);
+            if frame == *sent {
+                return;
+            }
+            *sent = frame.clone();
+            frame
+        } else {
+            let animation = Animation::new(self);
+            let frame = self.bedrock_frame(&animation);
+            *bedrock = Some((animation, frame.clone()));
+            frame
+        };
+        drop(bedrock);
+        tracked.for_each_bedrock_client(|client| {
+            client.try_enqueue_client_packet(&self.bedrock_shape(&frame, client));
+        });
+    }
+
     fn get_entity(&self) -> &Entity {
         &self.display.entity
+    }
+
+    fn get_display(&self) -> Option<&DisplayEntity> {
+        Some(&self.display)
     }
 
     fn get_living_entity(&self) -> Option<&LivingEntity> {
@@ -1245,9 +1412,14 @@ impl EntityBase for TextDisplayEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::entity_tracker::TrackedEntity;
+    use crate::{
+        entity::player::Player,
+        net::{ClientPlatform, GameProfile, PlayerConfig},
+        test_support::{bedrock_client, bedrock_packets},
+    };
     use puffkin_command::{snbt::SnbtParser, string_reader::StringReader};
-    use puffkin_data::{Block, entity::EntityType};
+    use puffkin_data::{Block, dimension::Dimension, entity::EntityType};
+    use puffkin_protocol::{bedrock::client::PrimitiveShape, codec::var_long::VarLong};
 
     #[tokio::test]
     async fn legacy_displays_migrate_and_preserve_light_channels()
@@ -1397,6 +1569,120 @@ mod tests {
             assert!(!format!("{saved:?}").contains("-0.0"), "{saved:?}");
         }
         world.level.shutdown().await;
+        Ok(())
+    }
+
+    fn spawns(packets: &[bytes::Bytes], actor: &str) -> bool {
+        let is_actor = |part: &[u8]| part == actor.as_bytes();
+        packets
+            .iter()
+            .any(|packet| packet.windows(actor.len()).any(is_actor))
+    }
+
+    /// Bedrock can't fade between two shapes, so each step of `interpolation_duration` is sent.
+    #[tokio::test]
+    async fn bedrock_players_see_every_step_of_a_text() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = crate::test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let client = bedrock_client(&server).await?;
+        let player = Arc::new(Player::new(
+            Arc::new(ClientPlatform::Bedrock(client.clone())),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "Viewer".into(),
+                properties: arc_swap::ArcSwap::default(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            &world,
+            puffkin_util::GameMode::Survival,
+        ));
+        let position = Vector3::new(0.0, 64.0, 0.0);
+        let text = TextDisplayEntity::new(Entity::new(
+            world.clone(),
+            position,
+            &EntityType::TEXT_DISPLAY,
+        ));
+        text.set_text(TextComponent::text("Hi"));
+        let id = text.get_entity().entity_id;
+        let tracked = TrackedEntity::new(text.clone(), 160, 3, false);
+        tracked.add_pairing(&player);
+        let spawned = bedrock_packets(&client).await;
+        assert!(spawns(&spawned, "minecraft:armor_stand"));
+
+        let shown = |frame: &Frame| {
+            let shape = frame.shape(id, "en_us");
+            (shape.scale, shape.attached_to)
+        };
+        let java_scale = |scale: f32| Some(scale * 0.25 / 0.266_071_43);
+        let mut scales = Vec::new();
+        for tick in 0..7 {
+            if tick == 1 {
+                text.display.set_scale(Vector3::new(3.0, 3.0, 3.0));
+                text.display.set_interpolation_duration(4);
+                text.display.set_interpolation_start_delta_ticks(0);
+            }
+            bedrock_packets(&client).await;
+            tracked.send_changes(&world);
+            let shapes = bedrock_packets(&client)
+                .await
+                .iter()
+                .filter(|packet| packet.starts_with(&[0xC8, 0x02]))
+                .count();
+            let bedrock = text.bedrock.lock().unwrap();
+            let (scale, attached_to) = shown(&bedrock.as_ref().unwrap().1);
+            assert_eq!(attached_to, Some(VarLong(id.into())));
+            scales.push((shapes, scale));
+        }
+        let expected = [
+            (1, 1.0),
+            (0, 1.0),
+            (1, 1.5),
+            (1, 2.0),
+            (1, 2.5),
+            (1, 3.0),
+            (0, 3.0),
+        ];
+        for ((shapes, scale), (expected_shapes, expected)) in scales.into_iter().zip(expected) {
+            assert_eq!(shapes, expected_shapes);
+            let error = scale.unwrap() - java_scale(expected).unwrap();
+            assert!(error.abs() < 1.0e-5, "{scale:?} instead of {expected}");
+        }
+
+        // Without a new start, vanilla is already at the end
+        text.display.set_scale(Vector3::new(1.0, 1.0, 1.0));
+        tracked.send_changes(&world);
+        {
+            let bedrock = text.bedrock.lock().unwrap();
+            let (scale, _) = shown(&bedrock.as_ref().unwrap().1);
+            assert!((scale.unwrap() - java_scale(1.0).unwrap()).abs() < 1.0e-5)
+        };
+
+        let vehicle: Arc<dyn EntityBase> = BlockDisplayEntity::new(Entity::new(
+            world.clone(),
+            position,
+            &EntityType::BLOCK_DISPLAY,
+        ));
+        vehicle
+            .get_entity()
+            .add_passenger(vehicle.clone(), text.clone());
+        tracked.send_changes(&world);
+        {
+            let bedrock = text.bedrock.lock().unwrap();
+            let (_, attached_to) = shown(&bedrock.as_ref().unwrap().1);
+            let vehicle_id = vehicle.get_entity().entity_id;
+            assert_eq!(attached_to, Some(VarLong(vehicle_id.into())))
+        };
+        assert!(vehicle.get_entity().bedrock_actor_links().is_empty());
+
+        bedrock_packets(&client).await;
+        tracked.remove_player(&player);
+        let removal = client.serialize_packet(&CPrimitiveShapes {
+            shapes: vec![PrimitiveShape::removal(id as u64)],
+        })?;
+        assert!(bedrock_packets(&client).await.contains(&removal));
+        server.shutdown().await;
         Ok(())
     }
 

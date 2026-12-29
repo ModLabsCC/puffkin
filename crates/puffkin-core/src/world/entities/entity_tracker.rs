@@ -11,18 +11,18 @@ use dashmap::DashMap;
 use puffkin_data::entity::EntityType;
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_profiler::scope::Tag;
-use puffkin_protocol::bedrock::client::CSetActorMotion;
 use puffkin_protocol::bedrock::client::level_event::CVibrationSignal;
 use puffkin_protocol::bedrock::client::move_actor_delta::{
-    CMoveActorDelta, MOVE_ACTOR_DELTA_FLAG_HAS_HEAD_YAW, MOVE_ACTOR_DELTA_FLAG_HAS_PITCH,
-    MOVE_ACTOR_DELTA_FLAG_HAS_X, MOVE_ACTOR_DELTA_FLAG_HAS_Y, MOVE_ACTOR_DELTA_FLAG_HAS_YAW,
-    MOVE_ACTOR_DELTA_FLAG_HAS_Z, MOVE_ACTOR_DELTA_FLAG_ON_GROUND,
+    CMoveActorDelta, MOVE_ACTOR_DELTA_FLAG_FORCE_MOVE, MOVE_ACTOR_DELTA_FLAG_HAS_HEAD_YAW,
+    MOVE_ACTOR_DELTA_FLAG_HAS_PITCH, MOVE_ACTOR_DELTA_FLAG_HAS_X, MOVE_ACTOR_DELTA_FLAG_HAS_Y,
+    MOVE_ACTOR_DELTA_FLAG_HAS_YAW, MOVE_ACTOR_DELTA_FLAG_HAS_Z, MOVE_ACTOR_DELTA_FLAG_ON_GROUND,
 };
 use puffkin_protocol::bedrock::client::player_list::CPlayerList;
 use puffkin_protocol::bedrock::client::remove_actor::CRemoveActor;
 use puffkin_protocol::bedrock::client::set_actor_data::{
     CSetActorData, PropertySyncData, SyncedActorDataList,
 };
+use puffkin_protocol::bedrock::client::{CPrimitiveShapes, CSetActorMotion, PrimitiveShape};
 use puffkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use puffkin_protocol::codec::var_int::VarInt;
 use puffkin_protocol::codec::var_long::VarLong;
@@ -49,6 +49,7 @@ use crate::entity::decoration::item_frame::ItemFrameEntity;
 use crate::entity::player::Player;
 use crate::entity::{Entity, EntityBase};
 use crate::net::ClientPlatform;
+use crate::net::bedrock::BedrockClient;
 use crate::net::java::JavaClient;
 use crate::net::java::tracked_batch::{MAX_BATCHED_PLAYERS, TrackedBatch};
 use crate::world::World;
@@ -310,6 +311,7 @@ impl TrackedEntity {
             pack_degrees(base.yaw.load()),
             pack_degrees(base.head_yaw.load()),
         ];
+        let [pitch, yaw, head_yaw, _] = entity.bedrock_rotation();
         // Vanilla `ServerEntity` ctor: sync state starts at the current values.
         base.last_sent_pos.store(pos);
         base.last_sent_velocity.store(base.velocity.load());
@@ -333,7 +335,7 @@ impl TrackedEntity {
             was_on_ground: AtomicBool::new(on_ground),
             was_riding: AtomicBool::new(false),
             bedrock_pos: AtomicCell::new(bedrock_pos),
-            bedrock_rot: AtomicCell::new(rot),
+            bedrock_rot: AtomicCell::new([pitch, yaw, head_yaw].map(pack_degrees)),
         }
     }
 
@@ -362,7 +364,11 @@ impl TrackedEntity {
     /// Vanilla `ServerEntity.sendChanges`. Non-player entities only.
     pub fn send_changes(&self, world: &World) {
         let entity = self.entity.get_entity();
+        if let Some(display) = self.entity.get_display() {
+            display.tick_bedrock_place(self.has_bedrock_watchers());
+        }
         self.send_bedrock_move(entity, world);
+        self.entity.send_bedrock_changes(self);
         let tick = self.tick_count.fetch_add(1, Relaxed);
         if tick.is_multiple_of(ITEM_FRAME_MAP_UPDATE_INTERVAL)
             && let Some(frame) = self.entity.cast_any().downcast_ref::<ItemFrameEntity>()
@@ -619,17 +625,16 @@ impl TrackedEntity {
 
     /// Bedrock -> every tick, only changed fields.
     fn send_bedrock_move(&self, entity: &Entity, world: &World) {
+        let display = self.entity.get_display();
         let pos = self.entity.bedrock_pos();
-        let rot = [
-            pack_degrees(entity.pitch.load()),
-            pack_degrees(entity.yaw.load()),
-            pack_degrees(entity.head_yaw.load()),
-        ];
+        let [pitch, yaw, head_yaw, _] = self.entity.bedrock_rotation();
+        let rot = [pitch, yaw, head_yaw].map(pack_degrees);
         let last_pos = self.bedrock_pos.load();
         let last_rot = self.bedrock_rot.load();
 
         let mut flags = 0;
-        if !self.entity.is_passenger() {
+        // Bedrock has no seat for a display
+        if display.is_some() || !self.entity.is_passenger() {
             for (now, last, flag) in [
                 (pos.x, last_pos.x, MOVE_ACTOR_DELTA_FLAG_HAS_X),
                 (pos.y, last_pos.y, MOVE_ACTOR_DELTA_FLAG_HAS_Y),
@@ -670,6 +675,9 @@ impl TrackedEntity {
         }
         if entity.on_ground.load(Relaxed) {
             flags |= MOVE_ACTOR_DELTA_FLAG_ON_GROUND;
+        }
+        if display.is_some_and(|display| display.get_teleport_duration() == 0) {
+            flags |= MOVE_ACTOR_DELTA_FLAG_FORCE_MOVE;
         }
         self.send_to_tracking_players_bedrock(
             &CMoveActorDelta::new(
@@ -1563,6 +1571,11 @@ impl TrackedEntity {
         if id == CAddActor::PACKET_ID || id == CAddItemActor::PACKET_ID {
             return VarLong::read(&mut payload).is_ok_and(|id| id.0 == i64::from(self.entity_id));
         }
+        if id == CPrimitiveShapes::PACKET_ID {
+            // The only shapes are those of text displays, one for each packet
+            return VarUInt::read(&mut payload).is_ok_and(|count| count.0 == 1)
+                && VarULong::read(&mut payload).is_ok_and(|id| id.0 == self.entity_id as u64);
+        }
         if id == CVibrationSignal::PACKET_ID {
             return CVibrationSignal::actor_target(payload) == Some(i64::from(self.entity_id));
         }
@@ -1614,6 +1627,11 @@ impl TrackedEntity {
         let Some(client) = player.client.bedrock() else {
             return;
         };
+        if self.entity.get_entity().entity_type == &EntityType::TEXT_DISPLAY {
+            client.try_enqueue_client_packet(&CPrimitiveShapes {
+                shapes: vec![PrimitiveShape::removal(self.entity_id as u64)],
+            });
+        }
         // A synchronous observer may re-pair this viewer, even on a replacement tracker.
         client.try_enqueue_client_packet(&CRemoveActor::new(VarLong(i64::from(self.entity_id))));
         let transition = self.lock_pairing_transitions();
@@ -1772,6 +1790,14 @@ impl TrackedEntity {
             .values()
             .filter_map(|viewer| viewer.player.client.bedrock());
         World::broadcast_bedrock_grouped(packet, recipients);
+    }
+
+    pub fn for_each_bedrock_client(&self, mut action: impl FnMut(&BedrockClient)) {
+        for viewer in self.bedrock_viewers() {
+            if let Some(client) = viewer.player.client.bedrock() {
+                action(client);
+            }
+        }
     }
 
     fn bedrock_viewers(&self) -> Vec<Arc<TrackingViewer>> {

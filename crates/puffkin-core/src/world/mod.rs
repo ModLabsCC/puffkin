@@ -245,7 +245,7 @@ const BLOCK_EVENT_RANGE: f64 = 64.0;
 const GLOBAL_EVENT_DISTANCE: f64 = 32.0;
 pub const MOON_BRIGHTNESS_PER_PHASE: [f32; 8] = [1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75];
 
-const fn bedrock_dimension_id(dimension: &Dimension) -> i32 {
+pub(crate) const fn bedrock_dimension_id(dimension: &Dimension) -> i32 {
     match dimension.minecraft_name.as_bytes() {
         b"minecraft:the_nether" => 1,
         b"minecraft:the_end" => 2,
