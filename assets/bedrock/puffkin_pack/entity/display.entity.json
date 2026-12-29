@@ -1,0 +1,68 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "puffkin:display",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/armor_stand"
+      },
+      "geometry": {
+        "default": "geometry.puffkin.display"
+      },
+      "scripts": {
+        "initialize": [
+          "variable.time = 0; variable.start = -1000000000; variable.changes = -1; variable.starts = -1; variable.is_new = 1; variable.turn_start = 0; variable.yaw = 0; variable.pitch = 0; variable.from_yaw = 0; variable.from_pitch = 0; variable.to_yaw = 1000; variable.to_pitch = 1000;",
+          "variable.translation_x = 0; variable.from_translation_x = 0; variable.translation_y = 0; variable.from_translation_y = 0; variable.translation_z = 0; variable.from_translation_z = 0;",
+          "variable.left_x = 0; variable.from_left_x = 0; variable.left_y = 0; variable.from_left_y = 0; variable.left_z = 0; variable.from_left_z = 0; variable.left_w = 0; variable.from_left_w = 0;",
+          "variable.scale_x = 0; variable.from_scale_x = 0; variable.scale_y = 0; variable.from_scale_y = 0; variable.scale_z = 0; variable.from_scale_z = 0;",
+          "variable.right_x = 0; variable.from_right_x = 0; variable.right_y = 0; variable.from_right_y = 0; variable.right_z = 0; variable.from_right_z = 0; variable.right_w = 0; variable.from_right_w = 0;"
+        ],
+        "pre_animation": [
+          "variable.time = variable.time + query.delta_time * 20;",
+          "variable.is_changed = variable.changes != query.property('puffkin:changes');",
+          "variable.is_at_once = variable.changes < 0 || query.property('puffkin:interpolation_duration') == 0;",
+          "variable.from_translation_x = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:translation_x') : variable.translation_x) : variable.from_translation_x; variable.from_translation_y = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:translation_y') : variable.translation_y) : variable.from_translation_y; variable.from_translation_z = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:translation_z') : variable.translation_z) : variable.from_translation_z;",
+          "variable.from_left_x = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:left_x') : variable.left_x) : variable.from_left_x; variable.from_left_y = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:left_y') : variable.left_y) : variable.from_left_y; variable.from_left_z = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:left_z') : variable.left_z) : variable.from_left_z; variable.from_left_w = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:left_w') : variable.left_w) : variable.from_left_w;",
+          "variable.from_scale_x = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:scale_x') : variable.scale_x) : variable.from_scale_x; variable.from_scale_y = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:scale_y') : variable.scale_y) : variable.from_scale_y; variable.from_scale_z = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:scale_z') : variable.scale_z) : variable.from_scale_z;",
+          "variable.from_right_x = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:right_x') : variable.right_x) : variable.from_right_x; variable.from_right_y = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:right_y') : variable.right_y) : variable.from_right_y; variable.from_right_z = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:right_z') : variable.right_z) : variable.from_right_z; variable.from_right_w = variable.is_changed ? (variable.is_at_once ? query.property('puffkin:right_w') : variable.right_w) : variable.from_right_w;",
+          "variable.start = variable.starts != query.property('puffkin:interpolation_starts') ? (variable.starts < 0 ? variable.start : variable.time + query.property('puffkin:interpolation_delay')) : variable.start;",
+          "variable.changes = query.property('puffkin:changes'); variable.starts = query.property('puffkin:interpolation_starts');",
+          "variable.progress = query.property('puffkin:interpolation_duration') <= 0 ? 1 : math.clamp((variable.time - variable.start) / query.property('puffkin:interpolation_duration'), 0, 1);",
+          "variable.translation_x = math.lerp(variable.from_translation_x, query.property('puffkin:translation_x'), variable.progress); variable.translation_y = math.lerp(variable.from_translation_y, query.property('puffkin:translation_y'), variable.progress); variable.translation_z = math.lerp(variable.from_translation_z, query.property('puffkin:translation_z'), variable.progress);",
+          "variable.scale_x = math.lerp(variable.from_scale_x, query.property('puffkin:scale_x'), variable.progress); variable.scale_y = math.lerp(variable.from_scale_y, query.property('puffkin:scale_y'), variable.progress); variable.scale_z = math.lerp(variable.from_scale_z, query.property('puffkin:scale_z'), variable.progress);",
+          "variable.cos = variable.from_left_x * query.property('puffkin:left_x') + variable.from_left_y * query.property('puffkin:left_y') + variable.from_left_z * query.property('puffkin:left_z') + variable.from_left_w * query.property('puffkin:left_w'); variable.sin = math.sqrt(math.max(0, 1 - variable.cos * variable.cos)); variable.angle = math.atan2(variable.sin, math.abs(variable.cos));",
+          "variable.share_from = variable.sin > 0.001 ? math.sin((1 - variable.progress) * variable.angle) / variable.sin : 1 - variable.progress; variable.share_to = (variable.sin > 0.001 ? math.sin(variable.progress * variable.angle) / variable.sin : variable.progress) * (variable.cos < 0 ? -1 : 1);",
+          "variable.left_x = variable.share_from * variable.from_left_x + variable.share_to * query.property('puffkin:left_x'); variable.left_y = variable.share_from * variable.from_left_y + variable.share_to * query.property('puffkin:left_y'); variable.left_z = variable.share_from * variable.from_left_z + variable.share_to * query.property('puffkin:left_z'); variable.left_w = variable.share_from * variable.from_left_w + variable.share_to * query.property('puffkin:left_w');",
+          "variable.m00 = 1 - 2 * (variable.left_y * variable.left_y + variable.left_z * variable.left_z); variable.m10 = 2 * (variable.left_x * variable.left_y + variable.left_z * variable.left_w); variable.m20 = 2 * (variable.left_x * variable.left_z - variable.left_y * variable.left_w); variable.m01 = 2 * (variable.left_x * variable.left_y - variable.left_z * variable.left_w); variable.m11 = 1 - 2 * (variable.left_x * variable.left_x + variable.left_z * variable.left_z); variable.m02 = 2 * (variable.left_x * variable.left_z + variable.left_y * variable.left_w); variable.m12 = 2 * (variable.left_y * variable.left_z - variable.left_x * variable.left_w);",
+          "variable.roll = math.atan2(variable.m10, variable.m00); variable.left_angle_z = -variable.roll; variable.left_angle_y = math.atan2(variable.m20, math.sqrt(variable.m00 * variable.m00 + variable.m10 * variable.m10)); variable.left_angle_x = math.atan2(math.sin(variable.roll) * variable.m02 - math.cos(variable.roll) * variable.m12, math.cos(variable.roll) * variable.m11 - math.sin(variable.roll) * variable.m01);",
+          "variable.cos = variable.from_right_x * query.property('puffkin:right_x') + variable.from_right_y * query.property('puffkin:right_y') + variable.from_right_z * query.property('puffkin:right_z') + variable.from_right_w * query.property('puffkin:right_w'); variable.sin = math.sqrt(math.max(0, 1 - variable.cos * variable.cos)); variable.angle = math.atan2(variable.sin, math.abs(variable.cos));",
+          "variable.share_from = variable.sin > 0.001 ? math.sin((1 - variable.progress) * variable.angle) / variable.sin : 1 - variable.progress; variable.share_to = (variable.sin > 0.001 ? math.sin(variable.progress * variable.angle) / variable.sin : variable.progress) * (variable.cos < 0 ? -1 : 1);",
+          "variable.right_x = variable.share_from * variable.from_right_x + variable.share_to * query.property('puffkin:right_x'); variable.right_y = variable.share_from * variable.from_right_y + variable.share_to * query.property('puffkin:right_y'); variable.right_z = variable.share_from * variable.from_right_z + variable.share_to * query.property('puffkin:right_z'); variable.right_w = variable.share_from * variable.from_right_w + variable.share_to * query.property('puffkin:right_w');",
+          "variable.m00 = 1 - 2 * (variable.right_y * variable.right_y + variable.right_z * variable.right_z); variable.m10 = 2 * (variable.right_x * variable.right_y + variable.right_z * variable.right_w); variable.m20 = 2 * (variable.right_x * variable.right_z - variable.right_y * variable.right_w); variable.m01 = 2 * (variable.right_x * variable.right_y - variable.right_z * variable.right_w); variable.m11 = 1 - 2 * (variable.right_x * variable.right_x + variable.right_z * variable.right_z); variable.m02 = 2 * (variable.right_x * variable.right_z + variable.right_y * variable.right_w); variable.m12 = 2 * (variable.right_y * variable.right_z - variable.right_x * variable.right_w);",
+          "variable.roll = math.atan2(variable.m10, variable.m00); variable.right_angle_z = -variable.roll; variable.right_angle_y = math.atan2(variable.m20, math.sqrt(variable.m00 * variable.m00 + variable.m10 * variable.m10)); variable.right_angle_x = math.atan2(math.sin(variable.roll) * variable.m02 - math.cos(variable.roll) * variable.m12, math.cos(variable.roll) * variable.m11 - math.sin(variable.roll) * variable.m01);",
+          "variable.is_turned = variable.to_yaw != query.property('puffkin:yaw') || variable.to_pitch != query.property('puffkin:pitch');",
+          "variable.from_yaw = variable.is_turned ? (variable.is_new ? query.property('puffkin:yaw') : variable.yaw) : variable.from_yaw; variable.from_pitch = variable.is_turned ? (variable.is_new ? query.property('puffkin:pitch') : variable.pitch) : variable.from_pitch; variable.turn_start = variable.is_turned ? variable.time : variable.turn_start;",
+          "variable.to_yaw = query.property('puffkin:yaw'); variable.to_pitch = query.property('puffkin:pitch'); variable.is_new = 0;",
+          "variable.turn = math.clamp((variable.time - variable.turn_start) / math.max(query.property('puffkin:teleport_duration'), 1), 0, 1);",
+          "variable.yaw = variable.from_yaw + math.min_angle(variable.to_yaw - variable.from_yaw) * variable.turn; variable.pitch = math.lerp(variable.from_pitch, variable.to_pitch, variable.turn);",
+          "variable.orientation_x = query.property('puffkin:billboard') >= 2 ? -query.camera_rotation(0) : variable.pitch; variable.orientation_y = math.mod(query.property('puffkin:billboard'), 2) == 1 ? query.camera_rotation(1) - 180 : variable.yaw;"
+        ],
+        "animate": [
+          "pose"
+        ],
+        "hide_held_items": "query.distance_from_camera >= query.property('puffkin:view_range')",
+        "should_update_bones_and_effects_offscreen": true
+      },
+      "animations": {
+        "pose": "animation.puffkin.display.pose"
+      },
+      "render_controllers": [
+        "controller.render.default"
+      ],
+      "held_item_scale": 2.6666667
+    }
+  }
+}

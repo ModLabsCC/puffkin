@@ -32,6 +32,8 @@ pub struct CustomItem {
     pub base: &'static Item,
     /// The components that differ from those of the base.
     patch: ComponentPatch,
+    /// The PNG for Bedrock clients, which don't get the resource pack of Java.
+    pub picture: Option<Box<[u8]>>,
 }
 
 /// The custom data that tells which custom item a client holds.
@@ -57,19 +59,20 @@ impl Items {
         name: &str,
         base: &'static Item,
         mut patch: ComponentPatch,
+        picture: Option<Box<[u8]>>,
     ) -> Result<&'static Item, String> {
         settle(name, base, &mut patch);
         if let Some(item) = self.by_name.get(name).copied() {
-            let same = item
-                .custom
-                .is_some_and(|old| old.base == base && equal(&old.patch, &patch));
+            let same = item.custom.is_some_and(|old| {
+                old.base == base && equal(&old.patch, &patch) && old.picture == picture
+            });
             let changed = "it changed, which takes a restart of the server";
             return same.then_some(item).ok_or_else(|| changed.to_owned());
         }
         let id = usize::from(Item::BUILT_IN_COUNT) + self.by_id.len();
         let id = u16::try_from(id).map_err(|_| "there are too many items")?;
         let name: &'static str = Box::leak(name.into());
-        let item: &'static Item = Box::leak(Box::new(define(id, name, base, patch)?));
+        let item: &'static Item = Box::leak(Box::new(define(id, name, base, patch, picture)?));
         self.by_id.push(item);
         self.by_name.insert(name, item);
         Ok(item)
@@ -93,7 +96,7 @@ static ITEMS: LazyLock<RwLock<Items>> = LazyLock::new(|| {
         ),
     ];
     let mut items = Items::default();
-    items.add(MISSING, &Item::PAPER, patch).unwrap();
+    items.add(MISSING, &Item::PAPER, patch, None).unwrap();
     let _ = ITEM_FOR_CLIENTS.set(show_item);
     let _ = DIALOG_FOR_CLIENTS.set(show_items);
     RwLock::new(items)
@@ -337,6 +340,7 @@ fn define(
     name: &'static str,
     base: &'static Item,
     patch: ComponentPatch,
+    picture: Option<Box<[u8]>>,
 ) -> Result<Item, String> {
     let unchanged = base.components.iter().copied();
     let mut components: Vec<(DataComponent, &'static dyn DataComponentImpl)> = unchanged
@@ -361,7 +365,11 @@ fn define(
         registry_key: name,
         crafting_remainder: base.crafting_remainder,
         components: Box::leak(components.into()),
-        custom: Some(Box::leak(Box::new(CustomItem { base, patch }))),
+        custom: Some(Box::leak(Box::new(CustomItem {
+            base,
+            patch,
+            picture,
+        }))),
     })
 }
 
@@ -371,8 +379,15 @@ pub fn add(
     name: &str,
     base: &'static Item,
     patch: ComponentPatch,
+    picture: Option<Box<[u8]>>,
 ) -> Result<&'static Item, String> {
-    ITEMS.write().unwrap().add(name, base, patch)
+    ITEMS.write().unwrap().add(name, base, patch, picture)
+}
+
+/// The items that exist so far, in the order of their ids. Others only come after them.
+#[must_use]
+pub fn all() -> Vec<&'static Item> {
+    ITEMS.read().unwrap().by_id.clone()
 }
 
 pub(crate) fn by_id(id: u16) -> Option<&'static Item> {
@@ -575,7 +590,7 @@ mod tests {
             ),
             (DataComponent::Food, None),
         ];
-        add(id, &Item::APPLE, patch).unwrap()
+        add(id, &Item::APPLE, patch, None).unwrap()
     }
 
     #[test]
@@ -603,20 +618,24 @@ mod tests {
     fn needs_a_free_name_and_matching_components() {
         let item = ruby("test:free_name");
         assert_eq!(ruby("test:free_name").id, item.id);
-        assert!(add("test:free_name", &Item::APPLE, Vec::new()).is_err());
+        assert!(add("test:free_name", &Item::APPLE, Vec::new(), None).is_err());
+        let picture = |picture: &[u8]| Some(Box::from(picture));
+        let shiny = |bytes| add("test:shiny", &Item::APPLE, Vec::new(), picture(bytes));
+        assert_eq!(shiny(b"a").unwrap(), shiny(b"a").unwrap());
+        assert!(shiny(b"b").is_err());
         let sturdy = || {
             vec![(
                 DataComponent::MaxDamage,
                 boxed(MaxDamageImpl { max_damage: 9 }),
             )]
         };
-        assert!(add("test:sturdy_apple", &Item::APPLE, sturdy()).is_err());
-        assert!(add("test:sturdy_sword", &Item::IRON_SWORD, sturdy()).is_ok());
+        assert!(add("test:sturdy_apple", &Item::APPLE, sturdy(), None).is_err());
+        assert!(add("test:sturdy_sword", &Item::IRON_SWORD, sturdy(), None).is_ok());
     }
 
     #[test]
     fn cools_down_on_its_own() {
-        let pearl = add("test:pearl", &Item::ENDER_PEARL, Vec::new()).unwrap();
+        let pearl = add("test:pearl", &Item::ENDER_PEARL, Vec::new(), None).unwrap();
         let stack = ItemStack::new(1, pearl);
         let cooldown = stack.get_use_cooldown().unwrap();
         assert_eq!(cooldown.cooldown_group.as_deref(), Some("test:pearl"));
@@ -684,7 +703,7 @@ mod tests {
         };
         let gem = ruby("test:named");
         let patch = vec![(DataComponent::Repairable, boxed(repaired_by(gem)))];
-        let sword = add("test:sword", &Item::IRON_SWORD, patch).unwrap();
+        let sword = add("test:sword", &Item::IRON_SWORD, patch, None).unwrap();
         let sword = ItemStack::new(1, sword);
         let shown = sword.for_client();
         assert_eq!(shown.get_data_component(), Some(&repaired_by(&Item::APPLE)));

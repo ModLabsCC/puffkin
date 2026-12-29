@@ -88,7 +88,8 @@ mod tests {
 
     #[test]
     fn saves_custom_items_by_name() {
-        let ruby = puffkin_data::custom_item::add("statistics:ruby", &Item::EMERALD, Vec::new());
+        let ruby =
+            puffkin_data::custom_item::add("statistics:ruby", &Item::EMERALD, Vec::new(), None);
         let ruby = i32::from(ruby.unwrap().id);
         let mut stats = Statistics::default();
         stats.set(StatisticCategory::Used, ruby, 4);

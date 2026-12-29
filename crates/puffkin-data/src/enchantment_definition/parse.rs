@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn a_custom_item_is_not_its_base() {
         let base = &Item::DIAMOND_PICKAXE;
-        let pickaxe = crate::custom_item::add("parse:pickaxe", base, Vec::new()).unwrap();
+        let pickaxe = crate::custom_item::add("parse:pickaxe", base, Vec::new(), None).unwrap();
         let mut definition = definition(json!({}));
         definition["supported_items"] = json!(["parse:pickaxe"]);
         let enchantment = parse(&definition).unwrap();

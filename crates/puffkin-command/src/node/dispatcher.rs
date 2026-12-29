@@ -35,6 +35,12 @@ pub const USAGE_OR: &str = "|";
 pub const UNRESOLVED_REDIRECT: LiteralCommandErrorType =
     LiteralCommandErrorType::new("Could not resolve redirect to node");
 
+/// How many redirects one command can follow, like the parts of `/execute`. Each needs some of the
+/// stack, and running out of it stops the server.
+const MAX_REDIRECTS: usize = 256;
+const TOO_MANY_REDIRECTS: LiteralCommandErrorType =
+    LiteralCommandErrorType::new("The command has too many parts");
+
 /// Represents the result of parsing.
 pub struct ParsingResult<'a, S: CommandSource = DummySource> {
     pub context: CommandContextBuilder<'a, S>,
@@ -458,7 +464,26 @@ impl<S: CommandSource> CommandDispatcher<S> {
             ROOT_NODE_ID,
             reader.cursor(),
         );
-        self.parse_nodes(ROOT_NODE_ID, reader, &context)
+        *self.parse_nodes(ROOT_NODE_ID, reader, &context, 0)
+    }
+
+    /// Parses `child` alone. Separate from [`Self::parse_nodes`], which calls itself for each part
+    /// of the command and needs less stack for it this way.
+    fn parse_node<'a, 'r>(
+        &'a self,
+        child: NodeId,
+        original_reader: &StringReader<'r>,
+        context_so_far: &CommandContextBuilder<'a, S>,
+    ) -> Result<Box<(CommandContextBuilder<'a, S>, StringReader<'r>)>, CommandSyntaxError> {
+        let mut context = context_so_far.clone();
+        let mut reader = original_reader.clone();
+        self.tree.parse(child, &mut reader, &mut context)?;
+        let peek = reader.peek();
+        if peek.is_some() && peek != Some(ARG_SEPARATOR_CHAR) {
+            return Err(DISPATCHER_EXPECTED_ARGUMENT_SEPARATOR.create(&reader));
+        }
+        context.with_command(self.tree[child].command().clone());
+        Ok(Box::new((context, reader)))
     }
 
     fn parse_nodes<'a>(
@@ -466,74 +491,62 @@ impl<S: CommandSource> CommandDispatcher<S> {
         node: NodeId,
         original_reader: &mut StringReader<'_>,
         context_so_far: &CommandContextBuilder<'a, S>,
-    ) -> ParsingResult<'a, S> {
-        let source = context_so_far.source.clone();
+        redirects: usize,
+    ) -> Box<ParsingResult<'a, S>> {
         let mut errors: FxHashMap<NodeId, CommandSyntaxError> = FxHashMap::default();
-        let mut potentials: Vec<ParsingResult<'a, S>> = Vec::new();
-        let cursor = original_reader.cursor();
+        let mut potentials: Vec<Box<ParsingResult<'a, S>>> = Vec::new();
 
         for child in self.tree.get_relevant_nodes(original_reader, node) {
-            if !self.tree.can_use(child, &source) {
+            if !self.tree.can_use(child, &context_so_far.source) {
                 continue;
             }
-            let mut context = context_so_far.clone();
-            let mut reader = original_reader.clone();
-            let parse_result = {
-                if let Err(error) = self.tree.parse(child, &mut reader, &mut context) {
-                    Err(error)
-                } else {
-                    let peek = reader.peek();
-                    if peek.is_some() && peek != Some(ARG_SEPARATOR_CHAR) {
-                        Err(DISPATCHER_EXPECTED_ARGUMENT_SEPARATOR.create(&reader))
-                    } else {
-                        Ok(())
-                    }
+            let mut parsed = match self.parse_node(child, original_reader, context_so_far) {
+                Ok(parsed) => parsed,
+                Err(error) => {
+                    errors.insert(child, error);
+                    continue;
                 }
             };
-            if let Err(parse_error) = parse_result {
-                errors.insert(child, parse_error);
-                reader.set_cursor(cursor);
+            let redirect = self.tree[child].redirect();
+            if !parsed
+                .1
+                .can_read_chars(if redirect.is_some() { 2 } else { 1 })
+            {
+                potentials.push(Box::new(ParsingResult {
+                    context: parsed.0,
+                    errors: FxHashMap::default(),
+                    reader: parsed.1.clone_into_owned(),
+                }));
                 continue;
             }
-
-            let child_node = &self.tree[child];
-            context.with_command(child_node.command().clone());
-            let redirect = self.tree[child].redirect();
-            if reader.can_read_chars(if redirect.is_some() { 2 } else { 1 }) {
-                reader.skip();
-                if let Some(redirect) = redirect {
-                    let Some(redirect) = self.tree.resolve(redirect) else {
-                        errors.insert(child, UNRESOLVED_REDIRECT.create(&reader));
-                        reader.set_cursor(cursor);
-                        continue;
-                    };
-                    let child_context =
-                        CommandContextBuilder::new(self, source, redirect, reader.cursor());
-                    let parsed = self.parse_nodes(redirect, &mut reader, &child_context);
-                    context.with_child(parsed.context);
-                    return ParsingResult {
-                        context,
-                        errors: parsed.errors,
-                        reader: parsed.reader,
-                    };
-                }
-                let parsed = self.parse_nodes(child, &mut reader, &context);
-                potentials.push(parsed);
-            } else {
-                potentials.push(ParsingResult {
-                    context,
-                    errors: FxHashMap::default(),
-                    reader: reader.clone_into_owned(),
-                });
+            let (context, reader) = &mut *parsed;
+            reader.skip();
+            let Some(redirect) = redirect else {
+                potentials.push(self.parse_nodes(child, reader, context, redirects));
+                continue;
+            };
+            if redirects >= MAX_REDIRECTS {
+                errors.insert(child, TOO_MANY_REDIRECTS.create(reader));
+                continue;
             }
+            let Some(redirect) = self.tree.resolve(redirect) else {
+                errors.insert(child, UNRESOLVED_REDIRECT.create(reader));
+                continue;
+            };
+            let source = context_so_far.source.clone();
+            let child_context = CommandContextBuilder::new(self, source, redirect, reader.cursor());
+            let mut result = self.parse_nodes(redirect, reader, &child_context, redirects + 1);
+            std::mem::swap(&mut result.context, context);
+            result.context.with_child(parsed.0);
+            return result;
         }
 
         if potentials.is_empty() {
-            ParsingResult {
+            Box::new(ParsingResult {
                 context: context_so_far.clone(),
                 errors,
                 reader: original_reader.clone_into_owned(),
-            }
+            })
         } else {
             potentials
                 .into_iter()
@@ -1019,7 +1032,7 @@ mod test {
     use crate::argument_types::core::integer::IntegerArgumentType;
     use crate::context::command_context::CommandContext;
     use crate::errors::error_types::DISPATCHER_UNKNOWN_COMMAND;
-    use crate::node::dispatcher::CommandDispatcher;
+    use crate::node::dispatcher::{CommandDispatcher, MAX_REDIRECTS};
     use crate::node::{CommandExecutor, CommandExecutorResult};
     use crate::source::{CommandSource, DummySource};
 
@@ -1352,6 +1365,13 @@ mod test {
             dispatcher.execute_input("recurse 1 2 4 8 16 32 64 128 256 512", &source),
             Ok(1)
         );
+        let recurse = |times: usize| {
+            dispatcher.execute_input(&format!("recurse 1{}", " 1".repeat(times)), &source)
+        };
+        assert_eq!(recurse(MAX_REDIRECTS), Ok(1));
+        for too_many in [MAX_REDIRECTS + 1, 16_000] {
+            assert!(recurse(too_many).is_err());
+        }
     }
 
     #[test]

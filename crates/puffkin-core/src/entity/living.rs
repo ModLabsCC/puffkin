@@ -49,6 +49,7 @@ use crate::entity::mob::neutral::find_by_uuid;
 use crate::entity::mob::{Mob, equipment::DEFAULT_EQUIPMENT_DROP_CHANCE};
 use crate::entity::player::Player;
 use crate::entity::player::statistics::{CustomStatistic, StatisticCategory};
+use crate::net::bedrock::custom_items::KnownItems;
 use crate::server::Server;
 use crate::world::loot::LootContextParameters;
 use crate::world::waypoints::LocatorBarIcon;
@@ -904,16 +905,18 @@ impl LivingEntity {
                     0
                 };
 
-                let be_packet = self.bedrock_hand_packet(stack, window_id);
-                world.send_to_tracking_players_bedrock(&self.entity, &be_packet);
+                world.send_items_to_tracking_players_bedrock(&self.entity, |known_items| {
+                    self.bedrock_hand_packet(stack, window_id, known_items)
+                });
             } else if slot.is_armor_slot() || matches!(slot, EquipmentSlot::Body(_)) {
                 armor_changed = true;
             }
         }
 
         if armor_changed {
-            let armor_packet = self.bedrock_armor_packet(equipment);
-            world.send_to_tracking_players_bedrock(&self.entity, &armor_packet);
+            world.send_items_to_tracking_players_bedrock(&self.entity, |known_items| {
+                self.bedrock_armor_packet(equipment, known_items)
+            });
         }
 
         if !any_changed {
@@ -992,10 +995,11 @@ impl LivingEntity {
         &self,
         stack: &ItemStack,
         container_id: u8,
+        known_items: KnownItems,
     ) -> puffkin_protocol::bedrock::client::CMobEquipment {
         puffkin_protocol::bedrock::client::CMobEquipment {
             target_runtime_id: (self.entity_id() as u64).into(),
-            item: stack.into(),
+            item: known_items.stack(stack),
             slot: 0,
             selected_slot: 0,
             container_id,
@@ -1006,26 +1010,28 @@ impl LivingEntity {
     pub fn bedrock_armor_packet(
         &self,
         overrides: &[(EquipmentSlot, ItemStack)],
+        known_items: KnownItems,
     ) -> puffkin_protocol::bedrock::client::CMobArmorEquipment {
         let equipment_guard = self
             .entity_equipment
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.bedrock_armor_from_equipment(&equipment_guard, overrides)
+        self.bedrock_armor_from_equipment(&equipment_guard, overrides, known_items)
     }
 
     pub(crate) fn bedrock_armor_from_equipment(
         &self,
         equipment_guard: &EntityEquipment,
         overrides: &[(EquipmentSlot, ItemStack)],
+        known_items: KnownItems,
     ) -> puffkin_protocol::bedrock::client::CMobArmorEquipment {
         use puffkin_protocol::bedrock::network_item::NetworkItemStackDescriptor;
         let slot_desc = |target: &EquipmentSlot| -> NetworkItemStackDescriptor {
             if let Some((_, stack)) = overrides.iter().rfind(|(slot, _)| slot == target) {
-                NetworkItemStackDescriptor::from(stack)
+                known_items.stack(stack)
             } else {
                 let stack = equipment_guard.get(target);
-                NetworkItemStackDescriptor::from(&stack)
+                known_items.stack(&stack)
             }
         };
 

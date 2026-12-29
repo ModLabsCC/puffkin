@@ -69,6 +69,7 @@ mod game_version;
 mod infested_blocks;
 mod instrument;
 mod item;
+mod item_pose;
 mod java_multiversion;
 mod jukebox_song;
 pub mod loot_table;
@@ -197,6 +198,7 @@ pub fn main() {
         (block_set_type::build, "block_set_type.rs"),
         (infested_blocks::build, "infested_blocks.rs"),
         (item::build, "item.rs"),
+        (item_pose::build, "item_pose.rs"),
         (structures::build, "structures.rs"),
         (template_pool::build, "template_pool.rs"),
         (processor_list::build, "processor_list.rs"),

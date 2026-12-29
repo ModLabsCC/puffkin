@@ -5,7 +5,7 @@ use puffkin_util::math::{experience::Experience, vector3::Vector3};
 use quote::{ToTokens, format_ident, quote};
 use serde::Deserialize;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{Cursor, Read, Seek, SeekFrom},
     panic,
@@ -1133,6 +1133,12 @@ enum BlockShapeOffsetType {
     Xyz,
 }
 
+#[derive(Deserialize)]
+struct BedrockRuntimeItem {
+    name: String,
+    id: i16,
+}
+
 /// Reads all block assets and generates the complete block registry `TokenStream`.
 pub fn build() -> TokenStream {
     let be_blocks_data = fs::read("../../assets/bedrock/block_states.nbt").unwrap();
@@ -1145,6 +1151,19 @@ pub fn build() -> TokenStream {
     let bedrock_mappings_list = geyser_nbt_compound
         .get_list("bedrock_mappings")
         .expect("Missing bedrock_mappings list in Geyser blocks.nbt");
+
+    let bedrock_item_ids: HashMap<String, i16> = serde_json::from_str::<Vec<BedrockRuntimeItem>>(
+        &fs::read_to_string("../../assets/bedrock/runtime_item_states.json").unwrap(),
+    )
+    .expect("Failed to parse bedrock/runtime_item_states.json")
+    .into_iter()
+    .map(|item| {
+        (
+            item.name.trim_start_matches("minecraft:").to_owned(),
+            item.id,
+        )
+    })
+    .collect();
 
     let blocks_assets: BlockAssets =
         serde_json::from_str(&fs::read_to_string("../../assets/blocks.json").unwrap())
@@ -1387,6 +1406,7 @@ pub fn build() -> TokenStream {
     let mut block_from_name_entries = Vec::new();
     let mut block_from_item_id_arms = Vec::new();
     let mut block_state_to_bedrock = Vec::new();
+    let mut block_state_to_bedrock_item = Vec::new();
     // Unmapped Java states fall back to Bedrock air.
     let air_be_network_id = *be_blocks
         .get("air")
@@ -1565,30 +1585,36 @@ pub fn build() -> TokenStream {
             }
             flat_states.push(state.to_tokens(&block, state_flags));
 
-            let mut matched_be_id = air_be_network_id;
-
-            if let Some(geyser_entry) = bedrock_mappings_list.get(state.id.0 as usize) {
-                let (bedrock_name, bedrock_props) = parse_geyser_entry(geyser_entry, &block.name);
-
-                if let Some(be_variants) = be_blocks.get(&bedrock_name) {
-                    matched_be_id = be_variants
+            let geyser_entry = bedrock_mappings_list
+                .get(state.id.0 as usize)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "State {} of {} has no Bedrock block",
+                        state.id.0, block.name
+                    )
+                });
+            let (bedrock_name, bedrock_props) = parse_geyser_entry(geyser_entry, &block.name);
+            // Another state would look wrong without anyone noticing
+            let (matched_be_id, _) = *be_blocks
+                .get(&bedrock_name)
+                .into_iter()
+                .flatten()
+                .find(|(_, be_props)| {
+                    bedrock_props
                         .iter()
-                        .find(|(_, be_props)| {
-                            bedrock_props
-                                .iter()
-                                .all(|(k, v)| be_props.get(k).is_some_and(|be_v| be_v == v))
-                        })
-                        .map_or_else(
-                            || be_variants.first().map_or(air_be_network_id, |(id, _)| *id),
-                            |(id, _)| *id,
-                        );
-                } else if let Some(be_variants) = be_blocks.get(&block.name) {
-                    matched_be_id = be_variants.first().map_or(air_be_network_id, |(id, _)| *id);
-                }
-            } else if let Some(be_variants) = be_blocks.get(&block.name) {
-                matched_be_id = be_variants.first().map_or(air_be_network_id, |(id, _)| *id);
-            }
-
+                        .all(|(k, v)| be_props.get(k).is_some_and(|be_v| be_v == v))
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "State {} of {} is {bedrock_name} {bedrock_props:?}, which Bedrock doesn't have",
+                        state.id.0, block.name
+                    )
+                });
+            let bedrock_item = *bedrock_item_ids
+                .get(&format!("item.{bedrock_name}"))
+                .or_else(|| bedrock_item_ids.get(&bedrock_name))
+                .unwrap_or_else(|| panic!("Bedrock has no item for {bedrock_name}"));
+            block_state_to_bedrock_item.push((state.id.0, bedrock_item));
             block_state_to_bedrock.push((state.id.0, matched_be_id));
             raw_id_from_state_id_array.push((state.id.0, quote! { BlockId::#const_ident }));
         }
@@ -1696,6 +1722,13 @@ pub fn build() -> TokenStream {
         state_to_bedrock_tokens[state_id as usize] = proc_macro2::Literal::u32_unsuffixed(id_lit);
     }
     let block_state_to_bedrock_t = quote! { #(#state_to_bedrock_tokens),* };
+    block_state_to_bedrock_item.sort_unstable_by_key(|(state_id, _)| *state_id);
+    block_state_to_bedrock_item.dedup_by_key(|(_, item)| *item);
+    let bedrock_item_runs = block_state_to_bedrock_item.iter().map(|(state_id, item)| {
+        let state_id = proc_macro2::Literal::u16_unsuffixed(*state_id);
+        let item = proc_macro2::Literal::i16_unsuffixed(*item);
+        quote! { (#state_id, #item) }
+    });
 
     let type_from_raw_id_vec = fill_array(type_from_raw_id_array);
     let max_type_id = type_from_raw_id_vec.len();
@@ -1893,6 +1926,9 @@ pub fn build() -> TokenStream {
                 #block_state_to_bedrock_t
             ];
 
+            /// The first state of each run with the same Bedrock item, and that item.
+            const BEDROCK_ITEMS: &[(u16, i16)] = &[#(#bedrock_item_runs),*];
+
             /// Get a [`BlockState`] from a [`BlockStateId`].
             /// If you need access to the block use `BlockState::from_id_with_block` instead.
             #[inline]
@@ -1915,6 +1951,15 @@ pub fn build() -> TokenStream {
             pub const fn to_be_network_id(id: BlockStateId) -> u32 {
                 // SAFETY: BlockStateId < STATE_COUNT, see layout asserts.
                 unsafe { *lookup(Self::STATE_ID_TO_BEDROCK, id.as_u16()) }
+            }
+
+            /// The id of the Bedrock item that stands for the block, also of blocks without an item
+            /// on Java.
+            #[must_use]
+            pub fn to_bedrock_item_id(id: BlockStateId) -> i16 {
+                let runs = Self::BEDROCK_ITEMS;
+                let next = runs.partition_point(|(first, _)| *first <= id.as_u16());
+                runs[next - 1].1
             }
         }
 

@@ -1,4 +1,4 @@
-"""Extract Puffkin's game data from the official server and compare it with assets/."""
+"""Extract Puffkin's game data from the official jars and compare it with assets/."""
 
 import argparse
 import hashlib
@@ -11,10 +11,13 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import item_poses
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 VERSION = "26.4.1"
 JAR_SHA1 = "20079a472e74225dc17f924ae69eb7710b372f58"
+CLIENT_SHA1 = "c51ee711a01fe08367403248f57ab6be85b372ac"
 MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 JAVA_MAJOR = 25
 JAVA_FOLDERS = (
@@ -41,24 +44,24 @@ def fetch_json(url):
         return json.load(response)
 
 
-def download(target):
+def download(side, target):
     versions = fetch_json(MANIFEST)["versions"]
     version = next(v for v in versions if v["id"] == VERSION)
-    server = fetch_json(version["url"])["downloads"]["server"]
-    print(f"Downloading the {VERSION} server")
+    url = fetch_json(version["url"])["downloads"][side]["url"]
+    print(f"Downloading the {VERSION} {side}")
     partial = target.with_suffix(".part")
-    with urllib.request.urlopen(server["url"], timeout=60) as response:
+    with urllib.request.urlopen(url, timeout=60) as response:
         with partial.open("wb") as file:
             shutil.copyfileobj(response, file)
     partial.replace(target)
 
 
-def server_jar(given, work):
-    jar = given or work / f"server-{VERSION}.jar"
-    if not given and not (jar.exists() and sha1(jar) == JAR_SHA1):
-        download(jar)
-    if sha1(jar) != JAR_SHA1:
-        sys.exit(f"{jar} is not the official {VERSION} server")
+def official_jar(side, expected, given, work):
+    jar = given or work / f"{side}-{VERSION}.jar"
+    if not given and not (jar.exists() and sha1(jar) == expected):
+        download(side, jar)
+    if sha1(jar) != expected:
+        sys.exit(f"{jar} is not the official {VERSION} {side}")
     return jar
 
 
@@ -117,7 +120,8 @@ def extract(arguments):
     work = arguments.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
     java = find_java(arguments.java_home)
-    jars = unpack(server_jar(arguments.jar, work), work)
+    jars = unpack(official_jar("server", JAR_SHA1, arguments.jar, work), work)
+    client = official_jar("client", CLIENT_SHA1, arguments.client_jar, work)
     classes = work / "classes"
     out = work / "out"
     for old in out.glob("*.json"):
@@ -146,6 +150,8 @@ def extract(arguments):
         work,
         work / "extractor.log",
     )
+    poses = json.dumps(item_poses.extract(client), separators=(",", ":"))
+    (out / "item_poses.json").write_text(poses, encoding="utf-8")
     return out
 
 
@@ -343,6 +349,9 @@ def main():
     parser.add_argument("command", nargs="?", choices=["check"])
     parser.add_argument("--out", type=Path, help="folder for the extracted files")
     parser.add_argument("--jar", type=Path, help=f"official {VERSION} server jar")
+    parser.add_argument(
+        "--client-jar", type=Path, help=f"official {VERSION} client jar"
+    )
     parser.add_argument("--work", type=Path, default=ROOT / "target/extractor")
     parser.add_argument("--java-home", type=Path, help=f"folder of a JDK {JAVA_MAJOR}")
     parser.add_argument("--assets", type=Path, default=ROOT / "assets")

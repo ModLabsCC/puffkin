@@ -38,6 +38,46 @@ impl Transformation {
             right_rotation,
         }
     }
+
+    #[must_use]
+    pub fn slerp(self, that: Self, progress: f32) -> Self {
+        Self {
+            translation: self.translation.lerp(&that.translation, progress),
+            left_rotation: self.left_rotation.slerp(that.left_rotation, progress),
+            scale: self.scale.lerp(&that.scale, progress),
+            right_rotation: self.right_rotation.slerp(that.right_rotation, progress),
+        }
+    }
+
+    /// The same with unit quaternions. JOML also scales by the squared length of others.
+    #[must_use]
+    pub fn with_unit_rotations(self) -> Self {
+        let unit = |rotation: Quaternion| {
+            let length_squared = rotation.length_squared();
+            if length_squared > 0.0 {
+                (rotation.normalize(), length_squared)
+            } else {
+                (Quaternion::IDENTITY, 0.0)
+            }
+        };
+        let (left_rotation, left_scale) = unit(self.left_rotation);
+        let (right_rotation, right_scale) = unit(self.right_rotation);
+        Self {
+            translation: self.translation,
+            left_rotation,
+            scale: self.scale * (left_scale * right_scale),
+            right_rotation,
+        }
+    }
+
+    /// Turns and scales a vector without moving it. The rotations have to be unit quaternions.
+    #[must_use]
+    pub fn transform_direction(&self, vector: Vector3<f64>) -> Vector3<f64> {
+        let Vector3 { x, y, z } = self.right_rotation.transform(vector);
+        let scale = self.scale.to_f64();
+        self.left_rotation
+            .transform(Vector3::new(x * scale.x, y * scale.y, z * scale.z))
+    }
 }
 
 /// JOML's `Matrix3f`, as columns.
@@ -240,6 +280,21 @@ fn svd_decompose(input: Matrix3) -> (Quaternion, Vector3<f32>, Quaternion) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The expected value is the output of JOML 1.10.9.
+    #[test]
+    fn rotations_of_any_length_scale_like_joml() {
+        let moved = Transformation {
+            translation: Vector3::new(0.0, 0.0, 0.0),
+            left_rotation: Quaternion::new(1.0, 2.0, 3.0, -0.5),
+            scale: Vector3::new(0.5, -2.0, 1.5),
+            right_rotation: Quaternion::new(0.2, 0.0, -0.1, 0.9),
+        }
+        .with_unit_rotations()
+        .transform_direction(Vector3::new(1.0, 0.5, -1.0));
+        let error = moved - Vector3::new(-17.378_75, -5.555, -12.52);
+        assert!(error.length() < 1.0e-5, "{moved:?}");
+    }
 
     /// The expected values are the output of `MatrixUtil.svdDecompose` in Minecraft 26.4.1.
     #[test]

@@ -8,6 +8,7 @@ use puffkin_nbt::tag::NbtTag;
 use puffkin_protocol::NumberFormat;
 use puffkin_util::identifier::Identifier;
 use puffkin_util::math::position::BlockPos;
+use puffkin_util::text::color::NamedColor;
 use puffkin_util::text::hover::HoverEvent;
 use puffkin_util::text::{
     NbtSource, ScoreReference, TextComponent, TextComponentBase, TextContent,
@@ -32,6 +33,10 @@ const DEPTH_LIMIT: usize = 100;
 
 /// How many NBT contents are looked up for one component.
 const NBT_CONTENT_LIMIT: usize = 65536;
+
+/// How long the JSON of everything found for one component may get. Each separator inside of a
+/// separator multiplies it, and clients can't read a longer component anyway.
+const FOUND_LENGTH_LIMIT: usize = 2_097_152;
 
 /// The score holder name that stands for whoever reads the component.
 const WILDCARD: &str = "*";
@@ -60,6 +65,7 @@ pub fn resolve_component(
         source,
         reader: reader.map(EntityBase::get_scoreboard_name),
         nbt_contents: 0,
+        found_length: 0,
     }
     .resolve(&component.0, 0)
     .map(TextComponent)
@@ -69,6 +75,7 @@ struct Resolver<'a> {
     source: &'a CommandSource,
     reader: Option<String>,
     nbt_contents: usize,
+    found_length: usize,
 }
 
 impl Resolver<'_> {
@@ -131,7 +138,7 @@ impl Resolver<'_> {
                 separator,
                 source,
             } => {
-                if self.nbt_contents > NBT_CONTENT_LIMIT {
+                if self.nbt_contents > NBT_CONTENT_LIMIT || self.found_length > FOUND_LENGTH_LIMIT {
                     return Ok(TextComponent::empty().0);
                 }
                 self.nbt_contents += 1;
@@ -148,7 +155,11 @@ impl Resolver<'_> {
                         .map(|value| display_value(value, *plain))
                         .collect()
                 };
-                return Ok(append_all(values, &separator));
+                return Ok(if self.has_room_for(&values, &separator) {
+                    append_all(values, &separator)
+                } else {
+                    TextComponent::empty().0
+                });
             }
             TextContent::AtlasSprite {
                 sprite,
@@ -174,22 +185,42 @@ impl Resolver<'_> {
         separator: Option<&TextComponentBase>,
         depth: usize,
     ) -> Result<TextComponentBase, CommandSyntaxError> {
-        let separator = separator
-            .map(|separator| self.resolve(separator, depth))
-            .transpose()?;
-        let entities = parse_selector(selector)?.find_entities(self.source)?;
-        Ok(match (entities.as_slice(), separator) {
-            ([entity], _) => entity.get_display_name(),
-            (entities, None) => EntitySelector::join_names(entities),
-            (entities, Some(separator)) => TextComponent::join(
-                entities
-                    .iter()
-                    .map(|entity| entity.get_display_name())
-                    .collect(),
-                &TextComponent(separator),
-            ),
+        if self.found_length > FOUND_LENGTH_LIMIT {
+            return Ok(TextComponent::empty().0);
         }
-        .0)
+        let separator = match separator {
+            Some(separator) => self.resolve(separator, depth)?,
+            None => TextComponent::text(", ").color_named(NamedColor::Gray).0,
+        };
+        let entities = parse_selector(selector)?.find_entities(self.source)?;
+        let mut names: Vec<_> = entities
+            .iter()
+            .map(|entity| entity.get_display_name().0)
+            .collect();
+        if !self.has_room_for(&names, &separator) {
+            return Ok(TextComponent::empty().0);
+        }
+        if names.len() == 1 {
+            return Ok(names.remove(0));
+        }
+        let names = names.into_iter().map(TextComponent).collect();
+        Ok(TextComponent::join(names, &TextComponent(separator)).0)
+    }
+
+    /// Counts `values` with `separator` in between towards [`FOUND_LENGTH_LIMIT`].
+    fn has_room_for(
+        &mut self,
+        values: &[TextComponentBase],
+        separator: &TextComponentBase,
+    ) -> bool {
+        let length = |component| serde_json::to_string(component).map_or(0, |json| json.len());
+        let separators = length(separator).saturating_mul(values.len().saturating_sub(1));
+        self.found_length = values
+            .iter()
+            .map(length)
+            .fold(self.found_length, usize::saturating_add)
+            .saturating_add(separators);
+        self.found_length <= FOUND_LENGTH_LIMIT
     }
 
     fn resolve_score(
@@ -279,20 +310,23 @@ impl Resolver<'_> {
 
     /// Reads the values as components, leaving out those that are none.
     fn interpret_values(&mut self, values: &[NbtTag], depth: usize) -> Vec<TextComponentBase> {
-        values
-            .iter()
-            .filter_map(|value| {
-                let component = TextComponent::parse_nbt(value)
-                    .map_err(|error| error.to_string())
-                    .and_then(|component| {
-                        self.resolve(&component.0, depth)
-                            .map_err(|error| error.message.get_text())
-                    });
-                component
-                    .inspect_err(|error| tracing::warn!("Failed to parse component: {error}"))
-                    .ok()
-            })
-            .collect()
+        let mut components = Vec::new();
+        for value in values {
+            if self.found_length > FOUND_LENGTH_LIMIT {
+                break;
+            }
+            let component = TextComponent::parse_nbt(value)
+                .map_err(|error| error.to_string())
+                .and_then(|component| {
+                    self.resolve(&component.0, depth)
+                        .map_err(|error| error.message.get_text())
+                });
+            match component {
+                Ok(component) => components.push(component),
+                Err(error) => tracing::warn!("Failed to parse component: {error}"),
+            }
+        }
+        components
     }
 }
 
@@ -359,9 +393,16 @@ fn invalid_component(reason: &str) -> CommandSyntaxError {
 
 #[cfg(test)]
 mod tests {
-    use puffkin_util::text::color::{Color, NamedColor};
+    use puffkin_data::dimension::Dimension;
+    use puffkin_data::entity::EntityType;
+    use puffkin_util::math::vector2::Vector2;
+    use puffkin_util::math::vector3::Vector3;
+    use puffkin_util::text::color::Color;
 
     use super::*;
+    use crate::command::CommandSender;
+    use crate::entity::r#type::from_type;
+    use crate::test_support;
 
     fn resolve(json: &str) -> TextComponent {
         let component = serde_json::from_str(json).unwrap();
@@ -383,6 +424,40 @@ mod tests {
         }
         let resolved = resolve_component(&CommandSource::dummy(), &component, None).unwrap();
         assert_eq!(resolved, component);
+    }
+
+    #[tokio::test]
+    async fn separators_in_separators_end() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let server = test_support::server(&folder).await?;
+        let world = server.get_world_from_dimension(&Dimension::OVERWORLD);
+        let position = Vector3::new(8.0, 100.0, 8.0);
+        for _ in 0..3 {
+            let kind = &EntityType::ARMOR_STAND;
+            world.add_entity_silent(from_type(kind, position, &world, uuid::Uuid::new_v4()));
+        }
+        let source = CommandSource::new(
+            CommandSender::Console,
+            world,
+            None,
+            position,
+            Vector2::new(0.0, 0.0),
+            "Test".to_owned(),
+            TextComponent::text("Test"),
+            server.clone(),
+        );
+        let nested = |levels: usize| {
+            let start = r#"{"selector":"@e","separator":"#.repeat(levels);
+            let json = format!(r#"{start}"|"{}"#, "}".repeat(levels));
+            let component = serde_json::from_str(&json).unwrap();
+            resolve_component(&source, &component, None).unwrap()
+        };
+        assert_eq!(nested(2).get_text().matches('|').count(), 4);
+        let long = serde_json::to_string(&nested(60))?.len();
+        assert!(long <= FOUND_LENGTH_LIMIT, "{long}");
+        server.stop();
+        server.shutdown().await;
+        Ok(())
     }
 
     #[test]

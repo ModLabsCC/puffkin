@@ -1,6 +1,6 @@
 # Mob parity tracker format
 
-Use `[TRACKER] Mob Vanilla Parity: <Mob>` for private Puffkin tracker issues.
+Use `[TRACKER] Mob Vanilla Parity: <Mob>` for Puffkin's tracker issues.
 
 Follow the task authorization for issue updates. A local checklist is sufficient when no issue is requested.
 

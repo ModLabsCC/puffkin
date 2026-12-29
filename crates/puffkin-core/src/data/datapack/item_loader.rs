@@ -1,6 +1,8 @@
 //! The `item` folders of data packs, see [`puffkin_data::custom_item`].
 
 use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use puffkin_data::custom_item::{self, ComponentPatch};
@@ -9,10 +11,11 @@ use puffkin_data::enchantment::Enchantment;
 use puffkin_data::item::Item;
 use puffkin_util::identifier::Identifier;
 use serde_json::{Map, Value, json};
-use tracing::error;
+use tracing::{error, warn};
 
 use super::recipe_loader::parse_result_stack;
 use super::{is_subdirectory, read_json_file};
+use crate::net::bedrock::custom_items::can_have_picture;
 
 type Components = Map<String, Value>;
 
@@ -30,6 +33,9 @@ const WITH_ITEMS: [DataComponent; 7] = [
 /// The definitions of all packs by the name of the item. A later pack replaces an earlier one.
 #[derive(Default)]
 pub struct Definitions(BTreeMap<String, (PathBuf, Value)>);
+
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+const MAX_PICTURE_SIZE: u64 = 1 << 20;
 
 impl Definitions {
     /// Reads the items of a pack and returns how many it has.
@@ -88,7 +94,7 @@ impl Definitions {
             }
             for name in ready {
                 if let Some((path, definition)) = self.0.remove(&name)
-                    && let Err(e) = add(&name, &definition)
+                    && let Err(e) = add(&name, &definition, &path)
                 {
                     error!("Couldn't load item {name} from {}: {e}", path.display());
                 }
@@ -138,7 +144,7 @@ fn vanilla(name: &str) -> &str {
     name.strip_prefix("minecraft:").unwrap_or(name)
 }
 
-fn add(name: &str, definition: &Value) -> Result<&'static Item, String> {
+fn add(name: &str, definition: &Value, file: &Path) -> Result<&'static Item, String> {
     let (namespace, path) = name.split_once(':').unwrap_or(("", name));
     if !Identifier::is_valid_namespace(namespace) || !Identifier::is_valid_path(path) {
         return Err("names can only have a to z, 0 to 9, _, - and .".to_owned());
@@ -147,7 +153,35 @@ fn add(name: &str, definition: &Value) -> Result<&'static Item, String> {
         return Err("minecraft is only for the items of the game, use a folder of your own".into());
     }
     let (base, patch) = parse(definition)?;
-    custom_item::add(name, base, patch)
+    let picture = read_picture(&file.with_extension("png"))?;
+    let picture = picture.filter(|_| {
+        let used = can_have_picture(base);
+        if !used {
+            warn!("Bedrock players see item {name} as its base, which can't have a picture there");
+        }
+        used
+    });
+    custom_item::add(name, base, patch, picture)
+}
+
+/// The picture for Bedrock players, if the item has one.
+fn read_picture(path: &Path) -> Result<Option<Box<[u8]>>, String> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("its picture can't be read: {e}")),
+    };
+    let mut picture = Vec::new();
+    file.take(MAX_PICTURE_SIZE + 1)
+        .read_to_end(&mut picture)
+        .map_err(|e| format!("its picture can't be read: {e}"))?;
+    if picture.len() as u64 > MAX_PICTURE_SIZE {
+        return Err("its picture is larger than 1 MiB".to_owned());
+    }
+    if !picture.starts_with(PNG_SIGNATURE) {
+        return Err("its picture is no PNG".to_owned());
+    }
+    Ok(Some(picture.into()))
 }
 
 fn parse(definition: &Value) -> Result<(&'static Item, ComponentPatch), String> {
@@ -289,6 +323,38 @@ mod tests {
         ] {
             assert_eq!(Item::from_registry_key(name).unwrap().base(), base);
         }
+    }
+
+    #[test]
+    fn reads_the_picture_next_to_an_item() {
+        let png = [PNG_SIGNATURE, b"the rest"].concat();
+        let pack = tempfile::tempdir().unwrap();
+        let dir = pack.path().join("data/picture/item/gem");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, base, picture) in [
+            ("ruby", "emerald", Some(png.as_slice())),
+            ("plain", "emerald", None),
+            ("bow", "bow", Some(&png)),
+            ("text", "emerald", Some(b"no picture")),
+        ] {
+            let definition = json!({ "base": base }).to_string();
+            std::fs::write(dir.join(format!("{name}.json")), definition).unwrap();
+            if let Some(picture) = picture {
+                std::fs::write(dir.join(format!("{name}.png")), picture).unwrap();
+            }
+        }
+        let mut definitions = Definitions::default();
+        assert_eq!(definitions.read_pack(pack.path()), 4);
+        definitions.add_items();
+
+        let picture = |name: &str| {
+            let item = Item::from_registry_key(&format!("picture:gem/{name}"))?;
+            Some(item.custom?.picture.as_deref())
+        };
+        assert_eq!(picture("ruby"), Some(Some(png.as_slice())));
+        assert_eq!(picture("plain"), Some(None));
+        assert_eq!(picture("bow"), Some(None));
+        assert_eq!(picture("text"), None);
     }
 
     #[test]

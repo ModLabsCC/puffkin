@@ -1409,6 +1409,11 @@ impl ServerGameTestWorld {
         if !self.world.level.is_chunk_loaded(&chunk) {
             self.world.level.get_or_fetch_chunk(chunk, |_| ()).await;
         }
+        // Scheduled ticks also wait for the entities. A test starts once those of its structure
+        // are there, but it can grow into other chunks while it runs.
+        if needs_lease && let Some(entities) = self.world.level.load_entity_chunk(chunk).await {
+            self.world.activate_entity_chunk(&entities);
+        }
     }
 
     fn area_loaded_and_ticking(&self, min: &BlockPos, max: &BlockPos) -> bool {
@@ -2108,12 +2113,12 @@ impl GameTestWorld for ServerGameTestWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{HANG_TIMEOUT, world as create_world};
+    use crate::test_support::world as create_world;
     use puffkin_util::math::vector3::Vector3;
-    use puffkin_world::chunk::ChunkData;
+    use puffkin_world::{chunk::ChunkData, level::TickData};
 
     #[tokio::test]
-    async fn forced_chunk_waits_for_entities_then_becomes_ready()
+    async fn forced_chunk_runs_scheduled_ticks_from_the_next_tick_on()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
         let world = create_world(&folder);
@@ -2131,15 +2136,19 @@ mod tests {
         };
         let min = BlockPos::new(0, 64, 0);
         let max = BlockPos::new(16, 65, 16);
-        adapter.ensure_chunk_loaded(&min).await;
         assert!(!adapter.area_loaded_and_ticking(&min, &max));
+        adapter.ensure_chunk_loaded(&min).await;
+        assert!(adapter.area_loaded_and_ticking(&min, &max));
 
-        tokio::time::timeout(HANG_TIMEOUT, async {
-            while !adapter.area_loaded_and_ticking(&min, &max) {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await?;
+        let active_chunks = world
+            .active_chunks
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        world
+            .level
+            .get_tick_data(&mut TickData::default(), &active_chunks);
+        assert!(world.level.are_entities_loaded(chunk));
         assert!(world.level.clean_memory().is_empty());
 
         drop(adapter);

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use puffkin_config::redstone::{RedstoneConfig, RedstoneMode};
 use puffkin_content::CONTENT;
@@ -17,8 +18,10 @@ use crate::test_support::{load_entities, server_with};
 const FLOOR: i32 = 64;
 /// A tick of a second leaves enough time for every extra step.
 const SLOW_GAME: f32 = 1.0;
-/// Ticks this short are over before an extra step could start.
+/// Ticks this short are over before an extra step could start, because of [`SPENT`].
 const FAST_GAME: f32 = 10000.0;
+/// How long ago every tick began, so that it doesn't depend on the machine what fits into one.
+const SPENT: Duration = Duration::from_millis(1);
 
 async fn test_server(
     folder: &tempfile::TempDir,
@@ -98,7 +101,7 @@ fn ticks_until(server: &Arc<Server>, is_done: impl Fn() -> bool) -> u32 {
     let mut ticks = 0;
     while !is_done() {
         assert!(ticks < 200, "it never happened");
-        server.tick_worlds();
+        server.tick_worlds_since(Instant::now().checked_sub(SPENT).unwrap());
         ticks += 1;
     }
     ticks

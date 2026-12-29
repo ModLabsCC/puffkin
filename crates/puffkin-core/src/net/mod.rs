@@ -1,7 +1,7 @@
 use crate::{
     entity::player::{ChatMode, Player},
     net::{
-        bedrock::BedrockClient,
+        bedrock::{BedrockClient, custom_items::KnownItems},
         java::{Enqueued, JavaClient},
     },
     server::Server,
@@ -218,6 +218,12 @@ impl ClientPlatform {
             return Some(client);
         }
         None
+    }
+
+    /// The custom items that a Bedrock player can show, none for a Java player.
+    pub fn known_bedrock_items(&self) -> KnownItems {
+        self.bedrock()
+            .map_or_else(KnownItems::default, |client| client.known_items())
     }
 
     /// This function should only be used where you know that the client is java!
