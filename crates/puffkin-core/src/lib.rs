@@ -22,6 +22,7 @@ use crate::net::bedrock::{
 };
 use crate::net::java::JavaClient;
 use crate::net::java::{pending::PendingConnection, resource_packs::ResourcePackFolder};
+use crate::net::remote_packs::RemotePacks;
 use crate::net::{
     ClientPlatform, DisconnectReason, GameProfile, PacketHandlerResult, PacketRateLimiter,
     PlayerConfig,
@@ -385,6 +386,11 @@ impl PuffkinServer {
             let _ = server.resource_packs.set(ResourcePackFolder::open());
             let task_server = server.clone();
             server.spawn_task(async move { task_server.prepare_resource_packs().await });
+        }
+
+        if let Some(remote) = RemotePacks::new(&server.advanced_config.resource_pack) {
+            let _ = server.remote_packs.set(remote);
+            server.spawn_task(RemotePacks::keep_up_to_date(server.clone()));
         }
 
         let management = server.advanced_config.networking.management.clone();

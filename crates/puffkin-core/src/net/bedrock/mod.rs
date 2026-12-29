@@ -83,6 +83,7 @@ use crate::{
         PacketRateLimiter,
         chunk_sender::{ChunkSendOutcome, DeliveryFailure},
         decrement_pending_bytes,
+        remote_packs::BedrockPacks,
     },
     plugin::{
         api::events::world::chunk_send::ChunkSend,
@@ -212,6 +213,8 @@ pub struct BedrockClient {
     pub skin_login: ArcSwapOption<skin::SkinLogin>,
     /// The pack that the client got when it joined.
     pub built_in_pack: ArcSwapOption<built_in_pack::BuiltInPack>,
+    /// The other packs that the client was offered.
+    pub offered_packs: ArcSwap<BedrockPacks>,
     skin_changes: std::sync::Mutex<skin::SkinChanges>,
     server: std::sync::Weak<Server>,
     /// All Bedrock clients
@@ -298,6 +301,7 @@ impl BedrockClient {
             version: AtomicCell::new(BedrockMinecraftVersion::Unknown),
             client_data: ArcSwap::new(Arc::new(None)),
             built_in_pack: ArcSwapOption::empty(),
+            offered_packs: ArcSwap::default(),
             skin_login: ArcSwapOption::empty(),
             skin_changes: std::sync::Mutex::default(),
             server,
@@ -368,6 +372,7 @@ impl BedrockClient {
             version: AtomicCell::new(self.version.load()),
             client_data: ArcSwap::new(Arc::new(None)),
             built_in_pack: ArcSwapOption::new(self.built_in_pack.load_full()),
+            offered_packs: ArcSwap::new(self.offered_packs.load_full()),
             skin_login: ArcSwapOption::empty(),
             skin_changes: std::sync::Mutex::default(),
             server: self.server.clone(),

@@ -249,6 +249,8 @@ pub struct Server {
     pub voice_chat: std::sync::OnceLock<Arc<crate::net::voice_chat::VoiceChat>>,
     /// Set on a standalone server, which Java clients can reach over HTTP.
     pub resource_packs: std::sync::OnceLock<ResourcePackFolder>,
+    /// Set if the settings name packs that players download from somewhere else.
+    pub remote_packs: std::sync::OnceLock<crate::net::remote_packs::RemotePacks>,
 
     // world stuff which maybe should be put into a struct
     pub level_info: Arc<ArcSwap<LevelData>>,
@@ -484,6 +486,7 @@ impl Server {
             management_hub,
             voice_chat: std::sync::OnceLock::new(),
             resource_packs: std::sync::OnceLock::new(),
+            remote_packs: std::sync::OnceLock::new(),
         };
         let server = Arc::new(server);
 

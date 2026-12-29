@@ -194,8 +194,8 @@ pub struct JavaClient {
     pub server_address: String,
     /// The port used to connect to the server, sent in the handshake.
     pub server_port: u16,
-    /// The resource packs the client was told to load in the configuration phase.
-    pub resource_packs: Vec<Uuid>,
+    /// The resource packs the client was told to load.
+    pub resource_packs: tokio::sync::Mutex<Vec<Uuid>>,
     /// The current connection state of the client (e.g., Handshaking, Status, Play).
     pub connection_state: AtomicCell<ConnectionState>,
     /// The client's IP address. Direct field (lock-free).
@@ -286,7 +286,7 @@ impl JavaClient {
             config: ArcSwap::from_pointee(config),
             server_address: pending.server_address,
             server_port: pending.server_port,
-            resource_packs: pending.resource_packs,
+            resource_packs: pending.resource_packs.into(),
             address: pending.address,
             connection_state: pending.connection_state,
             close_token: pending.close_token,

@@ -83,17 +83,16 @@ impl PendingConnection {
             self.send_packet_now(&CConfigServerLinks::new(&links)).await;
         }
 
-        let resource_config = &server.advanced_config.resource_pack.java;
-        let resource_packs = server
+        let offered = server
             .java_resource_packs(self.version.load(), &self.server_address, self.server_port)
             .await;
-        for pack in resource_packs {
+        for pack in offered.packs {
             self.send_packet_now(&CConfigAddResourcePack::new(
                 &pack.id,
                 &pack.url,
                 &pack.sha1,
-                resource_config.force,
-                resource_config.prompt(),
+                pack.required,
+                offered.prompt.clone(),
             ))
             .await;
             self.awaited_resource_packs.push(pack.id);

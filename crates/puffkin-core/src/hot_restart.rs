@@ -584,7 +584,7 @@ async fn resume_player(
             pending.server_port,
         )
         .await;
-    let resource_packs = resource_packs.iter().map(|pack| pack.id);
+    let resource_packs = resource_packs.packs.iter().map(|pack| pack.id);
     if session.is_some() && !resource_packs.eq(pending.resource_packs.iter().copied()) {
         info!(
             "The resource packs changed; {} loads the world again",
