@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use puffkin_data::translation;
-use puffkin_protocol::java::client::play::CSetCamera;
 use puffkin_util::permission::{Permission, PermissionDefault, PermissionRegistry};
 use puffkin_util::text::TextComponent;
 use puffkin_util::{GameMode, PermissionLvl};
@@ -52,8 +51,7 @@ impl CommandExecutor for StopSpectateExecutor {
             return Err(ERROR_NOT_SPECTATOR.create_without_context(display_name));
         }
 
-        player.camera_target_id.store(None);
-        player.try_send_client_packet(&CSetCamera::new(player.entity_id().into()));
+        player.reset_camera();
 
         context.source.send_feedback(
             TextComponent::translate_cross(

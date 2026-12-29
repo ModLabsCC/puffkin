@@ -7,6 +7,7 @@ pub mod advancement;
 mod areas;
 pub mod bedrock_skin;
 pub(crate) mod bedrock_spawn;
+pub mod camera;
 pub mod client_move;
 pub mod client_push;
 pub mod entity_texts;
@@ -362,10 +363,10 @@ use puffkin_protocol::java::client::play::{
     CEntityAnimation, CEntityPositionSync, CEntityVelocity, CGameEvent, CHurtAnimation,
     CItemCooldown, CMapItemData, COpenBook, COpenMountScreen, COpenScreen, COpenSignEditor,
     CParticle, CPlayServerLinks, CPlayerAbilities, CPlayerInfoUpdate, CPlayerPosition,
-    CPlayerSpawnPosition, CRespawn, CSetCamera, CSetContainerContent, CSetContainerProperty,
-    CSetContainerSlot, CSetCursorItem, CSetExperience, CSetHealth, CSetPlayerInventory,
-    CSetSelectedSlot, CSoundEffect, CStopSound, CSubtitle, CSystemChatMessage, CTitleAnimation,
-    CTitleText, CUnloadChunk, CUpdateTime, GameEvent, InitChat, MapIcon, MapPatch, PlayerAction,
+    CPlayerSpawnPosition, CRespawn, CSetContainerContent, CSetContainerProperty, CSetContainerSlot,
+    CSetCursorItem, CSetExperience, CSetHealth, CSetPlayerInventory, CSetSelectedSlot,
+    CSoundEffect, CStopSound, CSubtitle, CSystemChatMessage, CTitleAnimation, CTitleText,
+    CUnloadChunk, CUpdateTime, GameEvent, InitChat, MapIcon, MapPatch, PlayerAction,
     PlayerInfoFlags, PlayerSpawnData, PreviousMessage, Statistic,
 };
 use puffkin_protocol::java::server::play::{
@@ -3605,10 +3606,13 @@ impl Player {
                             crate::world::chunker::update_position(&p);
                         }
                     }
+                    if let ClientPlatform::Bedrock(client) = self.client.as_ref() {
+                        self.move_bedrock_camera(client, target.as_ref());
+                    }
                 } else {
                     // Target no longer exists, reset camera back to player
                     self.camera_target_id.store(None);
-                    self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+                    self.send_camera(self.entity_id());
                 }
             }
         }
@@ -4580,17 +4584,17 @@ impl Player {
     pub fn set_camera_entity_id(&self, target_id: i32) {
         if target_id == self.entity_id() {
             self.camera_target_id.store(None);
-            self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+            self.send_camera(self.entity_id());
         } else {
             self.camera_target_id.store(Some(target_id));
-            self.try_send_client_packet(&CSetCamera::new(target_id.into()));
+            self.send_camera(target_id);
         }
     }
 
     /// Resets the player's camera back to their own perspective.
     pub fn reset_camera(&self) {
         self.camera_target_id.store(None);
-        self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+        self.send_camera(self.entity_id());
     }
 
     /// Gets the entity ID of the entity that the player's camera is currently attached to,
@@ -7570,7 +7574,7 @@ impl Player {
 
         if gamemode != GameMode::Spectator && self.camera_target_id.load().is_some() {
             self.camera_target_id.store(None);
-            self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+            self.send_camera(self.entity_id());
         }
 
         self.living_entity.entity.invulnerable.store(

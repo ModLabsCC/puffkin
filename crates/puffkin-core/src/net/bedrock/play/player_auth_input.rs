@@ -92,6 +92,10 @@ impl BedrockClient {
             Self::stop_gliding(player, on_ground);
         }
 
+        if player.follows_bedrock_camera() {
+            return;
+        }
+
         let new_pos = player.feet_from_bedrock_pos(packet.position.to_f64());
         player.apply_client_move(
             server,

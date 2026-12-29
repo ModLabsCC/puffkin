@@ -5185,6 +5185,9 @@ impl World {
         if let Ok(data) = client.serialize_packet(&CBiomeDefinitionList) {
             client.send_game_packet(data).await;
         }
+        if let Ok(data) = client.serialize_packet(&crate::entity::player::camera::presets()) {
+            client.send_game_packet(data).await;
+        }
 
         let pack = client.built_in_pack.load_full();
         let custom_items = pack.map(|pack| custom_items::definitions(&pack.items));

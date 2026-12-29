@@ -992,6 +992,8 @@ interface player {
 
         /// Sets the player's camera to view from the perspective of another entity.
         /// If `entity` is `none`, the camera is reset back to the player.
+        /// Bedrock players see it too. A display is a good camera: it moves smoothly for its teleport
+        /// duration, and with a duration of 0 it cuts to another place.
         set-camera: func (entity: option<entity>);
         /// Sets the player's camera to view from the perspective of an entity with the given entity ID.
         /// If `entity-id` is the player's own entity ID, the camera is reset back to the player.

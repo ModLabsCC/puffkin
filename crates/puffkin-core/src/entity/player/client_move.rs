@@ -6,8 +6,8 @@ use puffkin_data::BlockDirection;
 use puffkin_data::translation;
 use puffkin_protocol::bedrock::client::CMovePlayer;
 use puffkin_protocol::java::client::play::{
-    CEntityPositionSync, CHeadRot, CPlayerPosition, CSetCamera, CUpdateEntityPos,
-    CUpdateEntityPosRot, CUpdateEntityRot,
+    CEntityPositionSync, CHeadRot, CPlayerPosition, CUpdateEntityPos, CUpdateEntityPosRot,
+    CUpdateEntityRot,
 };
 use puffkin_protocol::java::server::play::SPlayerInput;
 use puffkin_util::GameMode;
@@ -77,7 +77,7 @@ impl Player {
             && self.camera_target_id.load().is_some()
         {
             self.camera_target_id.store(None);
-            self.try_send_client_packet(&CSetCamera::new(self.entity_id().into()));
+            self.send_camera(self.entity_id());
         }
 
         let entity = self.get_entity();
