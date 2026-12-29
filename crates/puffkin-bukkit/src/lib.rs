@@ -14,6 +14,7 @@ use std::{
 };
 
 use puffkin_config::plugins::BukkitConfig;
+use puffkin_core::build_info::version;
 use puffkin_core::plugin::{
     Context, Plugin, PluginFuture, PluginMetadata,
     loader::{LoaderError, PluginLoadFuture, PluginLoader, PluginUnloadFuture},
@@ -163,7 +164,7 @@ impl Layer {
 fn own_context(jar: &Context) -> Arc<Context> {
     let metadata = PluginMetadata {
         name: "openbukkit".into(),
-        version: env!("CARGO_PKG_VERSION").into(),
+        version: version().into(),
         authors: Vec::new(),
         description: env!("CARGO_PKG_DESCRIPTION").into(),
         dependencies: Vec::new(),

@@ -7,6 +7,8 @@ use clap::Parser;
 pub enum StartupCommand {
     /// Shows the licenses and starts nothing.
     Licenses,
+    /// Shows the version and starts nothing.
+    Version,
     DedicatedServer(DedicatedServerOptions),
     GameTestServer(GameTestOptions),
 }
@@ -107,6 +109,9 @@ pub fn parse_startup_command(
     let args: Vec<String> = args.into_iter().collect();
     if args.iter().any(|arg| arg == "--licenses") {
         return Ok(StartupCommand::Licenses);
+    }
+    if args.iter().any(|arg| arg == "--version") {
+        return Ok(StartupCommand::Version);
     }
     if !args.iter().any(|arg| {
         arg == "--tests" || arg.starts_with("--tests=") || matches!(arg.as_str(), "-h" | "--help")

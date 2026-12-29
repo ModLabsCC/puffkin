@@ -18,7 +18,7 @@ use sysinfo::{Cpu, System};
 use time::OffsetDateTime;
 use tracing::error;
 
-use crate::build_info::{RUSTC_VERSION, commit};
+use crate::build_info::{RUSTC_VERSION, commit, version};
 
 pub const BYTES_PER_MEBIBYTE: u64 = 1024 * 1024;
 
@@ -297,12 +297,7 @@ impl CrashReport {
         } else {
             "release"
         };
-        format!(
-            "{} (Commit: {}/{})",
-            env!("CARGO_PKG_VERSION"),
-            commit().hash,
-            profile
-        )
+        format!("{} (Commit: {}/{})", version(), commit().hash, profile)
     }
 
     /// Saves this report to the `crash-reports` directory.

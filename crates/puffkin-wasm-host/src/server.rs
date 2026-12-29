@@ -10,6 +10,7 @@ use crate::puffkin::plugin::enchantments::{
 };
 use crate::puffkin::plugin::recipe::RecipeManager as WitRecipeManager;
 use puffkin::plugin::server::CommandSender as WasmCommandSender;
+use puffkin_core::build_info::version;
 use puffkin_core::command::CommandSender;
 
 use super::permission::to_wit_permission;
@@ -76,7 +77,7 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
             used_memory,
             os_name,
             os_version,
-            puffkin_version: env!("CARGO_PKG_VERSION").to_string(),
+            puffkin_version: version().to_string(),
         })
     }
 

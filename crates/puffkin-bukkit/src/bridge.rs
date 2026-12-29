@@ -6,6 +6,7 @@ use std::{
 };
 
 use puffkin_config::plugins::BukkitConfig;
+use puffkin_core::build_info::version;
 use puffkin_core::plugin::{
     Context, EventPriority, player::PlayerPermissionCheckEvent,
     server::server_tick_start::ServerTickStartEvent,
@@ -96,7 +97,7 @@ impl Bridge {
                 minecraft: CURRENT_MC_VERSION.to_string(),
                 protocol: CURRENT_MC_VERSION.protocol_version(),
                 brand: BRAND.to_owned(),
-                version: env!("CARGO_PKG_VERSION").to_owned(),
+                version: version().to_owned(),
             },
             server_jar,
             packet_protocol: Some(Protocol(packets.clone())),
