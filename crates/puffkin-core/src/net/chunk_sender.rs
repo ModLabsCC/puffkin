@@ -33,8 +33,11 @@ const MAX_CONCURRENT_BATCHES: u16 = 10;
 const MAX_ENCODE_ATTEMPTS: u8 = 3;
 /// Ticks a chunk cancelled by `ChunkSend` waits before it is offered again.
 const CANCELLED_RETRY_TICKS: u64 = 20;
-/// How long the compressed form of a sent chunk is kept for the next player who gets it.
+/// How long the compressed form of a sent chunk is kept for the next players who get it. Not
+/// longer while they keep coming, because it also has the form of each client version that came.
 const FRAMES_KEPT_TICKS: u64 = 200;
+/// Most chunks fit.
+const MAX_IDLE_BUFFER: usize = 256 * 1024;
 /// Random, so that nobody can build a chunk with the hash of another one.
 static HASH_SEED: LazyLock<u64> = LazyLock::new(rand::random);
 
@@ -154,7 +157,7 @@ impl EncodedChunk {
 struct RecentFrames {
     payload_hash: u128,
     frames: Arc<SharedFrames>,
-    last_sent: u64,
+    made: u64,
 }
 
 /// The chunk packets of a world: encoded once a tick, and compressed again only once they change.
@@ -168,17 +171,19 @@ pub struct EncodedChunkCache {
 impl EncodedChunkCache {
     fn frames_of(&self, pos: Vector2<i32>, payload: &[u8]) -> Arc<SharedFrames> {
         let payload_hash = xxh3_128_with_seed(payload, *HASH_SEED);
-        let last_sent = self.tick.load(Ordering::Relaxed);
+        let made = self.tick.load(Ordering::Relaxed);
         let mut recent = self.recent.entry(pos).or_insert_with(|| RecentFrames {
             payload_hash,
             frames: Arc::default(),
-            last_sent,
+            made,
         });
         if recent.payload_hash != payload_hash {
-            recent.payload_hash = payload_hash;
-            recent.frames = Arc::default();
+            *recent = RecentFrames {
+                payload_hash,
+                frames: Arc::default(),
+                made,
+            };
         }
-        recent.last_sent = last_sent;
         recent.frames.clone()
     }
 
@@ -187,7 +192,7 @@ impl EncodedChunkCache {
         let tick = self.tick.fetch_add(1, Ordering::Relaxed);
         if tick.is_multiple_of(FRAMES_KEPT_TICKS / 10) {
             self.recent
-                .retain(|_, recent| recent.last_sent + FRAMES_KEPT_TICKS > tick);
+                .retain(|_, recent| recent.made + FRAMES_KEPT_TICKS > tick);
         }
     }
 }
@@ -603,7 +608,11 @@ impl ChunkSender {
                 let payload = BUFFER.with_borrow_mut(|buffer| {
                     buffer.clear();
                     JavaClient::write_packet(&packet, &mut *buffer).ok()?;
-                    Some(Bytes::copy_from_slice(buffer))
+                    let payload = Bytes::copy_from_slice(buffer);
+                    if buffer.capacity() > MAX_IDLE_BUFFER {
+                        drop(std::mem::take(buffer));
+                    }
+                    Some(payload)
                 })?;
 
                 let encoded = EncodedChunk {
@@ -836,14 +845,12 @@ mod tests {
     }
 
     #[test]
-    fn frames_are_kept_until_the_chunk_changes_or_nobody_gets_it() {
+    fn frames_are_kept_for_a_while_unless_the_chunk_changes() {
         let cache = EncodedChunkCache::default();
         let pos = Vector2::new(3, -2);
         let first = cache.frames_of(pos, b"stone");
-        for _ in 0..3 {
-            for _ in 1..FRAMES_KEPT_TICKS {
-                cache.end_tick();
-            }
+        for _ in 1..FRAMES_KEPT_TICKS {
+            cache.end_tick();
             assert!(Arc::ptr_eq(&first, &cache.frames_of(pos, b"stone")));
         }
         assert!(!Arc::ptr_eq(
@@ -854,6 +861,13 @@ mod tests {
         let changed = cache.frames_of(pos, b"dirt");
         assert!(!Arc::ptr_eq(&first, &changed));
         assert!(Arc::ptr_eq(&changed, &cache.frames_of(pos, b"dirt")));
+
+        // Also if players keep getting the chunk.
+        for _ in 0..FRAMES_KEPT_TICKS * 2 {
+            cache.end_tick();
+            cache.frames_of(pos, b"dirt");
+        }
+        assert!(!Arc::ptr_eq(&changed, &cache.frames_of(pos, b"dirt")));
 
         for _ in 0..FRAMES_KEPT_TICKS * 2 {
             cache.end_tick();
