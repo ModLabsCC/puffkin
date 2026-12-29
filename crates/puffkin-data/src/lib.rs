@@ -11,8 +11,6 @@
     clippy::panic
 )]
 
-mod packed;
-
 #[rustfmt::skip]
 #[path = "generated/chunk_view_lut.rs"]
 pub mod chunk_view_lut;

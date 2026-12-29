@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{push_bytes, write_generated_file};
+use crate::write_generated_file;
 
 struct ParsedJigsaw {
     pos: [i32; 3],
@@ -242,18 +242,18 @@ pub fn build() -> TokenStream {
     let mut texts = IndexSet::new();
     let mut templates = Vec::new();
     let mut jigsaws = Vec::new();
+    let small = |number: i32| u8::try_from(number).unwrap();
 
     for (index, tmpl) in parsed_templates.iter().enumerate() {
         let id_str = &tmpl.id;
         by_id_entries.push(quote! { #id_str => &TEMPLATES[#index], });
         all_names.push(format!("minecraft:{id_str}"));
 
-        templates.extend(tmpl.size.iter().flat_map(|size| size.to_le_bytes()));
-        let jigsaw_count = u16::try_from(tmpl.jigsaws.len()).unwrap();
-        templates.extend(jigsaw_count.to_le_bytes());
+        templates.extend(tmpl.size.map(small));
+        templates.push(u8::try_from(tmpl.jigsaws.len()).unwrap());
 
         for jigsaw in &tmpl.jigsaws {
-            jigsaws.extend(jigsaw.pos.iter().flat_map(|pos| pos.to_le_bytes()));
+            jigsaws.extend(jigsaw.pos.map(small));
             for text in [
                 &jigsaw.name,
                 &jigsaw.target,
@@ -267,22 +267,19 @@ pub fn build() -> TokenStream {
                 u8::from(jigsaw.joint == "aligned"),
                 parse_direction(&jigsaw.facing) as u8,
                 parse_direction(&jigsaw.up) as u8,
+                small(jigsaw.selection_priority),
+                small(jigsaw.placement_priority),
             ]);
-            jigsaws.extend(jigsaw.selection_priority.to_le_bytes());
-            jigsaws.extend(jigsaw.placement_priority.to_le_bytes());
         }
     }
 
     let template_count = parsed_templates.len();
     let jigsaw_count: usize = parsed_templates.iter().map(|t| t.jigsaws.len()).sum();
-    let mut packed = Vec::new();
-    push_bytes(&mut packed, &templates);
-    push_bytes(&mut packed, &jigsaws);
-    write_generated_file(&packed, "structure_metadata.bin");
+    write_generated_file(&templates, "structure_metadata.bin");
+    write_generated_file(&jigsaws, "structure_jigsaws.bin");
     let texts = texts.iter();
 
     quote! {
-        use crate::packed::Packed;
         use puffkin_util::BlockDirection;
 
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -318,9 +315,6 @@ pub fn build() -> TokenStream {
             #(#by_id_entries)*
         };
 
-        /// The templates and then the jigsaw blocks of all of them.
-        const PACKED: &[u8] = include_bytes!("structure_metadata.bin");
-
         const TEXTS: &[&str] = &[#(#texts),*];
 
         const DIRECTIONS: [BlockDirection; 6] = [
@@ -333,9 +327,8 @@ pub fn build() -> TokenStream {
         ];
 
         static JIGSAWS: [StaticJigsawBlock; #jigsaw_count] = {
-            let mut packed = Packed::new(PACKED);
-            packed.bytes();
-            let mut packed = Packed::new(packed.bytes());
+            let (rows, rest) = include_bytes!("structure_jigsaws.bin").as_chunks();
+            assert!(rows.len() == #jigsaw_count && rest.is_empty());
             let mut jigsaws = [const {
                 StaticJigsawBlock {
                     pos: [0; 3],
@@ -351,44 +344,52 @@ pub fn build() -> TokenStream {
                 }
             }; #jigsaw_count];
             let mut index = 0;
-            while index < jigsaws.len() {
+            while index < rows.len() {
+                let [
+                    x, y, z,
+                    name_low, name_high,
+                    target_low, target_high,
+                    pool_low, pool_high,
+                    final_state_low, final_state_high,
+                    joint, facing, up,
+                    selection_priority, placement_priority,
+                ] = rows[index];
                 jigsaws[index] = StaticJigsawBlock {
-                    pos: [packed.i32(), packed.i32(), packed.i32()],
-                    name: TEXTS[packed.u16() as usize],
-                    target: TEXTS[packed.u16() as usize],
-                    pool: TEXTS[packed.u16() as usize],
-                    final_state: TEXTS[packed.u16() as usize],
-                    joint: match packed.u8() {
+                    pos: [x as i32, y as i32, z as i32],
+                    name: TEXTS[name_low as usize | (name_high as usize) << 8],
+                    target: TEXTS[target_low as usize | (target_high as usize) << 8],
+                    pool: TEXTS[pool_low as usize | (pool_high as usize) << 8],
+                    final_state: TEXTS[final_state_low as usize | (final_state_high as usize) << 8],
+                    joint: match joint {
                         0 => StaticJigsawJointType::Rollable,
                         _ => StaticJigsawJointType::Aligned,
                     },
-                    facing: DIRECTIONS[packed.u8() as usize],
-                    up: DIRECTIONS[packed.u8() as usize],
-                    selection_priority: packed.i32(),
-                    placement_priority: packed.i32(),
+                    facing: DIRECTIONS[facing as usize],
+                    up: DIRECTIONS[up as usize],
+                    selection_priority: selection_priority as i32,
+                    placement_priority: placement_priority as i32,
                 };
                 index += 1;
             }
-            packed.finish();
             jigsaws
         };
 
         static TEMPLATES: [StaticStructureMetadata; #template_count] = {
-            let mut packed = Packed::new(PACKED);
-            let mut packed = Packed::new(packed.bytes());
-            let mut rest: &[StaticJigsawBlock] = &JIGSAWS;
+            let (rows, rest) = include_bytes!("structure_metadata.bin").as_chunks();
+            assert!(rows.len() == #template_count && rest.is_empty());
             let mut templates =
                 [const { StaticStructureMetadata { size: [0; 3], jigsaws: &[] } }; #template_count];
+            let mut all_jigsaws: &[StaticJigsawBlock] = &JIGSAWS;
             let mut index = 0;
-            while index < templates.len() {
-                let size = [packed.i32(), packed.i32(), packed.i32()];
+            while index < rows.len() {
+                let [x, y, z, jigsaw_count] = rows[index];
                 let jigsaws;
-                (jigsaws, rest) = rest.split_at(packed.u16() as usize);
-                templates[index] = StaticStructureMetadata { size, jigsaws };
+                (jigsaws, all_jigsaws) = all_jigsaws.split_at(jigsaw_count as usize);
+                templates[index] =
+                    StaticStructureMetadata { size: [x as i32, y as i32, z as i32], jigsaws };
                 index += 1;
             }
-            assert!(rest.is_empty());
-            packed.finish();
+            assert!(all_jigsaws.is_empty());
             templates
         };
 

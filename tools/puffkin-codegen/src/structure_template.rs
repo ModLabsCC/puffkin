@@ -4,12 +4,12 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
-use proc_macro2::TokenStream;
+use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 use rayon::prelude::*;
 use serde::Deserialize;
 
-use crate::{push_bytes, write_generated_file};
+use crate::write_generated_file;
 
 const DEFAULT_NAMESPACE: &str = "minecraft";
 
@@ -501,22 +501,18 @@ pub fn build() -> TokenStream {
         mut palettes,
         mut entries,
         mut block_entities,
-        mut entities,
+        mut data,
     ] = [const { Vec::new() }; 5];
-    let mut counts = [0usize; 4];
+    let mut entities = Vec::new();
+    let small = |number: i32| u8::try_from(number).unwrap();
 
-    for (i, tmpl) in parsed_templates.iter().enumerate() {
-        templates.extend(tmpl.size.iter().flat_map(|size| size.to_le_bytes()));
-        push_bytes(&mut templates, tmpl.author.as_bytes());
-        push_bytes(&mut templates, &tmpl.packed_blocks);
-        for (total, count) in counts.iter_mut().zip([
-            tmpl.palettes.len(),
-            tmpl.palettes.iter().map(Vec::len).sum(),
-            tmpl.block_entities.len(),
-            tmpl.entities.len(),
-        ]) {
-            *total += count;
-        }
+    for tmpl in &parsed_templates {
+        templates.extend(tmpl.size.map(small));
+        templates.extend(
+            u32::try_from(tmpl.packed_blocks.len())
+                .unwrap()
+                .to_le_bytes(),
+        );
         for count in [
             tmpl.palettes.len(),
             tmpl.block_entities.len(),
@@ -524,7 +520,10 @@ pub fn build() -> TokenStream {
         ] {
             templates.extend(u16::try_from(count).unwrap().to_le_bytes());
         }
+        data.extend_from_slice(&tmpl.packed_blocks);
+    }
 
+    for (i, tmpl) in parsed_templates.iter().enumerate() {
         for palette in &tmpl.palettes {
             palettes.extend(u16::try_from(palette.len()).unwrap().to_le_bytes());
             for entry in palette {
@@ -549,14 +548,22 @@ pub fn build() -> TokenStream {
         }
 
         for block_entity in &tmpl.block_entities {
-            block_entities.extend(block_entity.pos.iter().flat_map(|pos| pos.to_le_bytes()));
-            push_bytes(&mut block_entities, &block_entity.nbt);
+            block_entities.extend(block_entity.pos.map(small));
+            block_entities.extend(u16::try_from(block_entity.nbt.len()).unwrap().to_le_bytes());
+            data.extend_from_slice(&block_entity.nbt);
         }
 
         for entity in &tmpl.entities {
-            entities.extend(entity.pos.iter().flat_map(|pos| pos.to_le_bytes()));
-            entities.extend(entity.block_pos.iter().flat_map(|pos| pos.to_le_bytes()));
-            push_bytes(&mut entities, &entity.nbt);
+            let [x, y, z] = entity.pos;
+            let [block_x, block_y, block_z] = entity.block_pos;
+            let nbt = Literal::byte_string(&entity.nbt);
+            entities.push(quote! {
+                StaticEntity {
+                    pos: [#x, #y, #z],
+                    block_pos: [#block_x, #block_y, #block_z],
+                    nbt: #nbt,
+                }
+            });
         }
 
         index.push((&tmpl.resource_id, i));
@@ -565,17 +572,33 @@ pub fn build() -> TokenStream {
         }
     }
 
-    let mut packed = Vec::new();
-    for table in [templates, palettes, entries, block_entities, entities] {
-        push_bytes(&mut packed, &table);
-    }
-    write_generated_file(&packed, "structure_template.bin");
+    let blocks_len = parsed_templates
+        .iter()
+        .map(|t| t.packed_blocks.len())
+        .sum::<usize>();
+    let data_len = data.len();
+    let palette_count = palettes.len() / 2;
+    let entry_count = entries.len() / 2;
+    let block_entity_count = parsed_templates
+        .iter()
+        .map(|t| t.block_entities.len())
+        .sum::<usize>();
     let entry_kinds = entry_kinds.values();
-    let [palette_count, entry_count, block_entity_count, entity_count] = counts;
+    let author = &parsed_templates[0].author;
+    assert!(parsed_templates.iter().all(|t| t.author == *author));
+    for (table, file) in [
+        (templates, "structure_templates.bin"),
+        (palettes, "structure_palettes.bin"),
+        (entries, "structure_palette_entries.bin"),
+        (block_entities, "structure_block_entities.bin"),
+        (data, "structure_data.bin"),
+    ] {
+        write_generated_file(&table, file);
+    }
 
     index.sort_by_key(|&(key, _)| key);
     let index_len = index.len();
-    let data_len = parsed_templates.len();
+    let template_count = parsed_templates.len();
     let index_rows = index.iter().map(|(key, i)| quote! { (#key, #i) });
 
     let names: Vec<&str> = parsed_templates
@@ -585,8 +608,6 @@ pub fn build() -> TokenStream {
     let pack_names: Vec<&str> = embedded_pack_names.iter().map(String::as_str).collect();
 
     quote! {
-        use crate::packed::Packed;
-
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub struct StaticPaletteEntry {
             pub name: &'static str,
@@ -617,117 +638,106 @@ pub fn build() -> TokenStream {
             pub entities: &'static [StaticEntity],
         }
 
-        /// The tables of all templates, one after another in the order of [`Table`].
-        const PACKED: &[u8] = include_bytes!("structure_template.bin");
-
-        enum Table {
-            Templates,
-            Palettes,
-            Entries,
-            BlockEntities,
-            Entities,
-        }
-
-        impl Table {
-            const fn read(self) -> Packed {
-                let mut packed = Packed::new(PACKED);
-                let mut tables_before = self as usize;
-                while tables_before > 0 {
-                    packed.bytes();
-                    tables_before -= 1;
-                }
-                Packed::new(packed.bytes())
-            }
-        }
+        /// The blocks of all templates and then the NBT of all block entities. It has to be a static:
+        /// a constant is generated again for every slice of it.
+        static DATA: [u8; #data_len] = *include_bytes!("structure_data.bin");
 
         /// The different palette entries.
         const ENTRY_KINDS: &[StaticPaletteEntry] = &[#(#entry_kinds),*];
 
         static ENTRIES: [StaticPaletteEntry; #entry_count] = {
-            let mut packed = Table::Entries.read();
+            let (rows, rest) = include_bytes!("structure_palette_entries.bin").as_chunks();
+            assert!(rows.len() == #entry_count && rest.is_empty());
             let mut entries = [ENTRY_KINDS[0]; #entry_count];
             let mut index = 0;
-            while index < entries.len() {
-                entries[index] = ENTRY_KINDS[packed.u16() as usize];
+            while index < rows.len() {
+                let [low, high] = rows[index];
+                entries[index] = ENTRY_KINDS[low as usize | (high as usize) << 8];
                 index += 1;
             }
-            packed.finish();
             entries
         };
 
         static PALETTES: [&[StaticPaletteEntry]; #palette_count] = {
-            let mut packed = Table::Palettes.read();
-            let mut rest: &[StaticPaletteEntry] = &ENTRIES;
+            let (rows, rest) = include_bytes!("structure_palettes.bin").as_chunks();
+            assert!(rows.len() == #palette_count && rest.is_empty());
             let mut palettes: [&[StaticPaletteEntry]; #palette_count] = [&[]; #palette_count];
+            let mut entries: &[StaticPaletteEntry] = &ENTRIES;
             let mut index = 0;
-            while index < palettes.len() {
-                (palettes[index], rest) = rest.split_at(packed.u16() as usize);
+            while index < rows.len() {
+                let [low, high] = rows[index];
+                (palettes[index], entries) = entries.split_at(low as usize | (high as usize) << 8);
                 index += 1;
             }
-            assert!(rest.is_empty());
-            packed.finish();
+            assert!(entries.is_empty());
             palettes
         };
 
         static BLOCK_ENTITIES: [StaticBlockEntity; #block_entity_count] = {
-            let mut packed = Table::BlockEntities.read();
+            let (rows, rest) = include_bytes!("structure_block_entities.bin").as_chunks();
+            assert!(rows.len() == #block_entity_count && rest.is_empty());
             let mut block_entities = [StaticBlockEntity { pos: [0; 3], nbt: &[] }; #block_entity_count];
+            let (_, mut data) = DATA.split_at(#blocks_len);
             let mut index = 0;
-            while index < block_entities.len() {
-                block_entities[index] = StaticBlockEntity {
-                    pos: [packed.i32(), packed.i32(), packed.i32()],
-                    nbt: packed.bytes(),
-                };
+            while index < rows.len() {
+                let [x, y, z, low, high] = rows[index];
+                let nbt;
+                (nbt, data) = data.split_at(low as usize | (high as usize) << 8);
+                block_entities[index] = StaticBlockEntity { pos: [x as i32, y as i32, z as i32], nbt };
                 index += 1;
             }
-            packed.finish();
+            assert!(data.is_empty());
             block_entities
         };
 
-        static ENTITIES: [StaticEntity; #entity_count] = {
-            let mut packed = Table::Entities.read();
-            let mut entities =
-                [StaticEntity { pos: [0.0; 3], block_pos: [0; 3], nbt: &[] }; #entity_count];
-            let mut index = 0;
-            while index < entities.len() {
-                entities[index] = StaticEntity {
-                    pos: [packed.f64(), packed.f64(), packed.f64()],
-                    block_pos: [packed.i32(), packed.i32(), packed.i32()],
-                    nbt: packed.bytes(),
-                };
-                index += 1;
-            }
-            packed.finish();
-            entities
-        };
+        static ENTITIES: &[StaticEntity] = &[#(#entities),*];
 
-        static TEMPLATES: [StaticStructureTemplate; #data_len] = {
-            let mut packed = Table::Templates.read();
-            let mut palettes: &[&[StaticPaletteEntry]] = &PALETTES;
-            let mut block_entities: &[StaticBlockEntity] = &BLOCK_ENTITIES;
-            let mut entities: &[StaticEntity] = &ENTITIES;
+        static TEMPLATES: [StaticStructureTemplate; #template_count] = {
+            let (rows, rest) = include_bytes!("structure_templates.bin").as_chunks();
+            assert!(rows.len() == #template_count && rest.is_empty());
             let mut templates = [StaticStructureTemplate {
                 size: [0; 3],
-                author: "",
+                author: #author,
                 palettes: &[],
                 packed_blocks: &[],
                 block_entities: &[],
                 entities: &[],
-            }; #data_len];
+            }; #template_count];
+            let mut palettes: &[&[StaticPaletteEntry]] = &PALETTES;
+            let mut block_entities: &[StaticBlockEntity] = &BLOCK_ENTITIES;
+            let mut entities = ENTITIES;
+            let (mut blocks, _) = DATA.split_at(#blocks_len);
             let mut index = 0;
-            while index < templates.len() {
+            while index < rows.len() {
+                let [
+                    x, y, z,
+                    blocks_0, blocks_1, blocks_2, blocks_3,
+                    palettes_low, palettes_high,
+                    block_entities_low, block_entities_high,
+                    entities_low, entities_high,
+                ] = rows[index];
                 let template = &mut templates[index];
-                template.size = [packed.i32(), packed.i32(), packed.i32()];
-                template.author = packed.str();
-                template.packed_blocks = packed.bytes();
-                (template.palettes, palettes) = palettes.split_at(packed.u16() as usize);
-                (template.block_entities, block_entities) =
-                    block_entities.split_at(packed.u16() as usize);
-                (template.entities, entities) = entities.split_at(packed.u16() as usize);
+                template.size = [x as i32, y as i32, z as i32];
+                (template.packed_blocks, blocks) = blocks.split_at(
+                    blocks_0 as usize
+                        | (blocks_1 as usize) << 8
+                        | (blocks_2 as usize) << 16
+                        | (blocks_3 as usize) << 24,
+                );
+                (template.palettes, palettes) =
+                    palettes.split_at(palettes_low as usize | (palettes_high as usize) << 8);
+                (template.block_entities, block_entities) = block_entities
+                    .split_at(block_entities_low as usize | (block_entities_high as usize) << 8);
+                (template.entities, entities) =
+                    entities.split_at(entities_low as usize | (entities_high as usize) << 8);
                 index += 1;
             }
-            assert!(palettes.is_empty() && block_entities.is_empty() && entities.is_empty());
-            packed.finish();
+            assert!(
+                blocks.is_empty()
+                    && palettes.is_empty()
+                    && block_entities.is_empty()
+                    && entities.is_empty()
+            );
             templates
         };
 
