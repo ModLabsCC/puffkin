@@ -1,7 +1,7 @@
 use std::env;
 
 use colored::control::SHOULD_COLORIZE;
-use puffkin_core::build_info::{RUSTC_VERSION, commit};
+use puffkin_core::build_info::{RUSTC_VERSION, commit, version};
 use puffkin_data::packet::CURRENT_MC_VERSION;
 use puffkin_world::{CURRENT_BEDROCK_MC_PROTOCOL, CURRENT_BEDROCK_MC_VERSION};
 use tracing::info;
@@ -109,7 +109,7 @@ fn lines(palette: Palette) -> Vec<String> {
             "{}Puffkin{} {}",
             palette.color(b'r', false),
             palette.code(RESET),
-            env!("CARGO_PKG_VERSION")
+            version()
         ),
         detail(
             "Java",

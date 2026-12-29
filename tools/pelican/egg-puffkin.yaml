@@ -48,7 +48,7 @@ scripts:
           *) echo "Puffkin has no build for $(uname -m)"; exit 1 ;;
       esac
 
-      job=https://ci.flwc.cc/job/ModLabsPublic/job/puffkin/job/main
+      release=https://github.com/ModLabsCC/puffkin/releases/latest/download
       work=$(mktemp -d)
       trap 'rm -rf "$work"' EXIT
 
@@ -56,10 +56,9 @@ scripts:
           echo 'Downloading Puffkin from the download URL'
           curl -fsSL --retry 3 -o "$work/$asset" "$DOWNLOAD_URL"
       else
-          build=$(curl -fsSL --retry 3 "$job/lastSuccessfulBuild/buildNumber")
-          echo "Downloading build $build of Puffkin"
+          echo 'Downloading the newest release of Puffkin'
           for file in "$asset" "$asset.sha256"; do
-              curl -fsSL --retry 3 -o "$work/$file" "$job/$build/artifact/target/jenkins/$file"
+              curl -fsSL --retry 3 -o "$work/$file" "$release/$file"
           done
           (cd "$work" && sha256sum --check "$asset.sha256")
       fi
@@ -126,7 +125,7 @@ variables:
   -
     name: 'Download URL'
     description: |-
-      Address of another build (.tar.gz) to install instead of the newest one. The running server gets it
+      Address of another build (.tar.gz) to install instead of the newest release. The running server gets it
       as an environment variable too, so don't put a password into it.
     env_variable: DOWNLOAD_URL
     default_value: ''

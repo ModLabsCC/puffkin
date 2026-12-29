@@ -10,6 +10,7 @@ use std::{
     },
 };
 
+use puffkin_core::build_info::version;
 use puffkin_core::{
     entity::{Entity, EntityBase, player::Player},
     plugin::player::player_teleport::TeleportCause,
@@ -337,7 +338,7 @@ impl api::ServerGlobal for GameServer {
             protocol: CURRENT_MC_VERSION.protocol_version(),
             game: Str::new(&game),
             software: Str::new(BRAND),
-            software_version: Str::new(env!("CARGO_PKG_VERSION")),
+            software_version: Str::new(version()),
         });
         Ok(())
     }

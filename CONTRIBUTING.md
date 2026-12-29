@@ -12,6 +12,15 @@ ModLabsCC develops Puffkin entirely with AI. Agents can take a change from inves
 4. Report what changed, how it was verified and which risks remain. Distinguish automated tests, bot sessions and real-client observations. Include relevant captures when available.
 5. Pull requests from forks are welcome. Jenkins doesn't build them by itself, because their code would run on our build machine. A maintainer reads the whole change first and then pushes it to a branch here, where Jenkins checks it.
 
+## Releases
+
+Jenkins makes them, and nobody has to do anything. When a build of `main` has passed all tests, it signs the program and publishes it on [GitHub](https://github.com/ModLabsCC/puffkin/releases). Changes that don't end up in the program, such as documentation, get no release. [`ci/release.py`](ci/release.py) has the details.
+
+- **Version:** each release counts up the last number. A pull request with a `!` in its title, such as `feat(plugin)!: …`, counts up the middle one. Use it when people have to change something to update. To choose a version yourself, raise `version` in `Cargo.toml` and run `cargo update --workspace`. The part after the `+` is the Minecraft version for Java and Bedrock.
+- **Release notes:** the titles of all pull requests of the types `feat`, `perf` and `fix`. So write a title that somebody who runs a server understands.
+- **Difference to other builds:** releases have full link-time optimization. Pull requests don't, because it takes a lot longer.
+- **Key:** the secret key is only on the build node, in `~/.puffkin/release.key`, and we keep a copy elsewhere. Servers only know [`release.pub`](crates/puffkin/release.pub). To replace the key, first publish a release that has the new `release.pub` and is still signed with the old key.
+
 ## Coding guidelines
 
 Use generated game data and preserve plugin events, cancellation, packet ordering and saved-world compatibility. Run formatting, Clippy and relevant tests for Rust changes. Validate links and structured files for documentation changes. Check the [release checklist](RELEASE_CHECKLIST.md) before making readiness claims.

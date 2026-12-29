@@ -23,7 +23,7 @@ use tokio::signal::windows;
 
 use puffkin_core::{
     CRASH_REPORT, SERVER_IS_STOPPING, SHOULD_STOP,
-    build_info::{Commit, set_commit},
+    build_info::{Commit, set_commit, set_version},
     crash::{CrashReport, FullBacktrace, log_worker_panic},
     stop_or_exit_server, stop_server,
 };
@@ -91,6 +91,7 @@ async fn run() {
                 clap::Error::raw(clap::error::ErrorKind::Io, format!("{error}\n")).exit();
             }
         }
+        StartupCommand::Version => print_version(),
         StartupCommand::DedicatedServer(options) => dedicated_server::run(options).await,
         StartupCommand::GameTestServer(options) => {
             if let Err(error) = game_test_server::run(options).await {
@@ -101,8 +102,24 @@ async fn run() {
     }
 }
 
+/// Part of the signature of a release, see `ci/release.py`.
+#[expect(clippy::print_stdout, reason = "the answer to `--version`")]
+fn print_version() {
+    let release = if option_env!("PUFFKIN_RELEASE").is_some() {
+        "release, "
+    } else {
+        ""
+    };
+    println!(
+        "puffkin {} ({release}commit {})",
+        env!("PUFFKIN_VERSION"),
+        env!("GIT_HASH_FULL")
+    );
+}
+
 fn initialize_runtime() {
     let _ = MAIN_THREAD.set(thread::current().id());
+    set_version(env!("PUFFKIN_VERSION"));
     set_commit(Commit {
         hash: env!("GIT_HASH"),
         full_hash: env!("GIT_HASH_FULL"),

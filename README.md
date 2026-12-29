@@ -26,11 +26,17 @@
 
 ## Download and build
 
-[Download the newest build](https://puffcube.net/puffkin/download) for Linux on x86-64. There are no releases yet, so every change that passes our tests is a new build. Unpack it in a folder of its own:
+[Download the newest release](https://github.com/ModLabsCC/puffkin/releases/latest) for Linux on x86-64. Every change to the server that passes our tests is a new release. Unpack `puffkin-X64-Linux.tar.gz` in a folder of its own:
 
 ```sh
 tar -xzf puffkin-X64-Linux.tar.gz
 ./puffkin --init-settings
+```
+
+We sign every release. To check a download, put its `.minisig` file next to it and run [minisign](https://jedisct1.github.io/minisign/) with our [public key](crates/puffkin/release.pub):
+
+```sh
+minisign -Vm puffkin-X64-Linux.tar.gz -P RWSk/a5sCBQYu52qXX0SvN+Akc62PvM7cnycD7Ut95WWpsYGxPOgegQz
 ```
 
 To build it yourself, use stable Rust with Cargo and a C toolchain. The build downloads Minecraft data on first use.
@@ -63,7 +69,7 @@ We develop Puffkin entirely with AI. Changes by people are just as welcome, and 
 
 ## Pelican
 
-[tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. It installs the [newest build](https://puffcube.net/puffkin/download) and checks its SHA-256.
+[tools/pelican/egg-puffkin.yaml](tools/pelican/egg-puffkin.yaml) is an egg for the [Pelican](https://pelican.dev) panel. Import the file under **Eggs** in the admin area. It installs the [newest release](https://github.com/ModLabsCC/puffkin/releases/latest) and checks its SHA-256.
 
 - To update, reinstall the server. Worlds, plugins and settings stay.
 - To install another build, set `Download URL` to the address of its `.tar.gz`. The running server gets that address as an environment variable, so plugins can read it.

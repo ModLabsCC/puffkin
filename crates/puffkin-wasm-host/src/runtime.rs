@@ -17,6 +17,7 @@ use crate::{
     scheduler::TaskScheduler,
     state::PluginHostState,
 };
+use puffkin_core::build_info::version;
 use puffkin_core::plugin::{Context, PluginMetadata, cache::calculate_hash_for_bytes, permissions};
 use puffkin_plugin_runtime::{DriverJoin, DriverState, RuntimeSpawner, count_epochs};
 
@@ -376,7 +377,7 @@ fn load_component(
     cache_dir: &Path,
 ) -> Result<Component, PluginInitError> {
     let hash = calculate_hash_for_bytes(wasm_bytes);
-    let cache_name = format!("{hash}-{}.cwasm", env!("CARGO_PKG_VERSION"));
+    let cache_name = format!("{hash}-{}.cwasm", version());
     let cache_path = cache_dir.join(cache_name);
 
     if cache_path.exists() {
