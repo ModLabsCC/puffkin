@@ -258,8 +258,9 @@ pub async fn test_redstone_analog_comparator_memory_loop(
 /// pulsing the top dropper directly and the bottom dropper through a 1-tick repeater
 /// deterministically toggles a single item between them, flipping the lamp ON -> OFF -> ON.
 ///
-/// No dust may touch the top dropper. It would update the bottom one as well, which is powered
-/// through the block above it, and vanilla's order of the two depends on the position.
+/// The top input touches its dropper, because dust next to it would trigger both droppers in the
+/// same tick. Which one is first then depends on the position in the world, since vanilla's
+/// `DefaultRedstoneWireEvaluator` updates neighbours in `HashSet` order.
 #[expect(
     clippy::too_many_lines,
     reason = "3-pulse toggle sequence for dropper-hopper T-flip-flop"

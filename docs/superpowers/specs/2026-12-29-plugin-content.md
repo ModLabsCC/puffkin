@@ -73,5 +73,4 @@ Missing, each with a line in the log: tags of placed features, mob counts other 
 
 ## Found on the way
 
-- `puffkin:redstone_parity_t_flip_flop_dropper_hopper` failed in the GameTests, on `main` from before the items too: with `--verify` in 251 of 400 runs, at tick 16. CI runs each GameTest only once and without rotation, where it passed, so nobody noticed. The server was right: dust updated both droppers, and vanilla's order of the two depends on the position. The test now powers them apart from each other.
 - `puffkin:crafter_crafts_into_chest` only passed without rotation, because the test did not turn its crafter. The helpers can do that with `rotated`. Many older tests have the same mistake.
