@@ -226,8 +226,19 @@ impl AnvilScreenHandler {
         handler
     }
 
+    /// The name of the item to work on.
+    #[must_use]
+    pub fn input_name(&self) -> String {
+        self.inventory.get_stack(0).get_hover_name()
+    }
+
     pub fn set_item_name(&mut self, name: &str, has_infinite_materials: bool) -> bool {
-        let validated_name = validate_name(name);
+        // Placeholders can make it longer than what players may type.
+        let validated_name = if name == self.input_name() {
+            Some(name.to_owned())
+        } else {
+            validate_name(name)
+        };
         if let Some(validated_name) = validated_name
             && self.item_name.as_deref() != Some(&validated_name)
         {
@@ -688,6 +699,22 @@ mod tests {
         let result = anvil_inv.get_stack(2);
         assert_eq!(result.get_hover_name(), "Excalibur");
         assert_eq!(result.get_repair_cost(), 0); // Only renaming does not increase repair cost
+    }
+
+    #[test]
+    fn an_item_can_keep_a_name_that_is_too_long_to_type() {
+        let player = DummyPlayer::new(10, false);
+        let anvil_inv = Arc::new(SimpleInventory::new(3));
+        let mut handler = AnvilScreenHandler::new(1, &player.inventory, anvil_inv.clone());
+        let mut sword = ItemStack::new(1, &Item::DIAMOND_SWORD);
+        let name = format!("%shop_top_{}%", "x".repeat(60));
+        sword.set_custom_name(name.clone());
+        anvil_inv.set_stack(0, sword);
+
+        assert!(handler.set_item_name(&name, false));
+        assert_eq!(handler.get_cost(), 0);
+        assert!(anvil_inv.get_stack(2).is_empty());
+        assert!(!handler.set_item_name(&name[1..], false));
     }
 
     #[test]

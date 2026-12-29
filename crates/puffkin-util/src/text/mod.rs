@@ -23,6 +23,7 @@ pub mod hover;
 pub mod legacy;
 pub mod minimessage;
 mod nbt_de;
+pub mod placeholder;
 mod short_form;
 pub mod style;
 
@@ -1170,7 +1171,11 @@ impl TextComponentBase {
         }
 
         for child in &self.extra {
-            text.push_str(&child.to_bedrock_string());
+            let child = child.to_bedrock_string();
+            if placeholder::joins_placeholder(&text, &child) {
+                text.push_str("§r");
+            }
+            text.push_str(&child);
             if is_full(&mut text) {
                 break;
             }

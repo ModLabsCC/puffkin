@@ -16,9 +16,10 @@ use puffkin_util::text::hover::{ITEM_FOR_CLIENTS, ItemComponents};
 
 use crate::data_component::DataComponent;
 use crate::data_component_impl::{
-    BundleContentsImpl, ChargedProjectilesImpl, ContainerImpl, CustomDataImpl, DataComponentImpl,
-    ItemModelImpl, ItemNameImpl, LoreImpl, MaxDamageImpl, MaxStackSizeImpl, PotDecorationsImpl,
-    SulfurCubeContentImpl, UseCooldownImpl, UseRemainderImpl, get, get_mut, read_data,
+    BundleContentsImpl, ChargedProjectilesImpl, ContainerImpl, CustomDataImpl, CustomNameImpl,
+    DataComponentImpl, ItemModelImpl, ItemNameImpl, LoreImpl, MaxDamageImpl, MaxStackSizeImpl,
+    PotDecorationsImpl, SulfurCubeContentImpl, UseCooldownImpl, UseRemainderImpl,
+    WrittenBookContentImpl, get, get_mut, read_data,
 };
 use crate::item::Item;
 use crate::item_stack::ItemStack;
@@ -164,6 +165,34 @@ fn change_nbt(nbt: &mut NbtCompound, change: fn(&mut ItemStack) -> bool) -> bool
 
 /// The components that name items instead of holding them.
 const NAMING_ITEMS: [DataComponent; 2] = [DataComponent::Repairable, DataComponent::Lock];
+
+/// The components that players read.
+const TEXTS: [DataComponent; 4] = [
+    DataComponent::CustomName,
+    DataComponent::ItemName,
+    DataComponent::Lore,
+    DataComponent::WrittenBookContent,
+];
+
+/// The texts in a component.
+fn texts_in(component: &mut dyn DataComponentImpl) -> Vec<&mut TextComponent> {
+    match component.get_self_enum() {
+        DataComponent::CustomName => vec![&mut get_mut::<CustomNameImpl>(component).name],
+        DataComponent::ItemName => match get_mut::<ItemNameImpl>(component) {
+            ItemNameImpl::Text(name) => vec![name],
+            ItemNameImpl::Key(_) => Vec::new(),
+        },
+        DataComponent::Lore => {
+            let lore = get_mut::<LoreImpl>(component);
+            lore.lines.iter_mut().collect()
+        }
+        DataComponent::WrittenBookContent => {
+            let book = get_mut::<WrittenBookContentImpl>(component);
+            book.pages.iter_mut().collect()
+        }
+        _ => Vec::new(),
+    }
+}
 
 /// Lets components name the bases of custom items, and returns the data of those that changed.
 fn show_names(patch: &mut ComponentPatch) -> NbtCompound {
@@ -502,6 +531,43 @@ impl ItemStack {
         Cow::Owned(stack)
     }
 
+    /// Calls `change`, which tells if it did, for the texts of this stack and of those in it.
+    /// The stack is one for a client then, and [`Self::from_client`] brings the texts back.
+    pub fn change_shown_texts(
+        &mut self,
+        change: &mut dyn FnMut(&mut TextComponent) -> bool,
+    ) -> bool {
+        let mut before = NbtCompound::new();
+        let mut changed = false;
+        for (id, value) in &mut self.patch {
+            let Some(value) = value else { continue };
+            for stack in stacks_in(value.as_mut()) {
+                changed |= stack.change_shown_texts(change);
+            }
+            if !TEXTS.contains(id) {
+                continue;
+            }
+            let data = value.write_data();
+            let mut shows_other = false;
+            for text in texts_in(value.as_mut()) {
+                shows_other |= change(text);
+            }
+            if shows_other {
+                before.put(id.to_name(), data);
+            }
+        }
+        if before.is_empty() {
+            return changed;
+        }
+        let mut data = self.custom_data_compound().cloned().unwrap_or_default();
+        if let Some(earlier) = data.get_compound(CLIENT_NAMES) {
+            before.child_tags.extend(earlier.child_tags.clone());
+        }
+        data.put_compound(CLIENT_NAMES, before);
+        self.set_data_component(CustomDataImpl::new(data));
+        true
+    }
+
     /// Undoes [`Self::for_client`] for a stack that comes from a client, and for those in it.
     #[must_use]
     pub fn from_client(mut self) -> Self {
@@ -540,7 +606,7 @@ impl ItemStack {
         stack
     }
 
-    /// Brings back the components that [`show_names`] changed.
+    /// Brings back the components that [`show_names`] and [`Self::change_shown_texts`] changed.
     fn restore_names(&mut self) {
         let Some(mut data) = self.custom_data_compound().cloned() else {
             return;
@@ -548,7 +614,7 @@ impl ItemStack {
         let Some(NbtTag::Compound(named)) = data.child_tags.remove(CLIENT_NAMES) else {
             return;
         };
-        for id in NAMING_ITEMS {
+        for id in NAMING_ITEMS.into_iter().chain(TEXTS) {
             if let Some(value) = named
                 .get(id.to_name())
                 .and_then(|value| read_data(id, value))
@@ -694,6 +760,56 @@ mod tests {
         assert!(!shown_nbt.contains(r#""id": String("test:inside")"#));
         assert!(!shown.are_equal(&stack));
         assert!(shown.from_client().are_equal(&stack));
+    }
+
+    #[test]
+    fn clients_can_give_items_with_other_texts_back() {
+        let gem = ruby("test:text_gem");
+        let repairable = RepairableImpl {
+            items: IDSet::IDs(vec![gem].into()),
+        };
+        let mut sword = ItemStack::new(1, &Item::IRON_SWORD);
+        sword.patch = vec![
+            (DataComponent::Repairable, boxed(repairable)),
+            (
+                DataComponent::Lore,
+                boxed(LoreImpl {
+                    lines: vec![TextComponent::text("%a%"), TextComponent::text("%b%")].into(),
+                }),
+            ),
+        ];
+        let mut bundle = ItemStack::new(1, &Item::BUNDLE);
+        bundle.patch = vec![
+            (
+                DataComponent::CustomName,
+                boxed(CustomNameImpl {
+                    name: TextComponent::text("%a%"),
+                }),
+            ),
+            (
+                DataComponent::BundleContents,
+                boxed(BundleContentsImpl {
+                    items: vec![sword],
+                    selected_item: -1,
+                }),
+            ),
+        ];
+
+        let mut shown = bundle.for_client().into_owned();
+        assert!(!shown.clone().change_shown_texts(&mut |_| false));
+        let mut texts = 0;
+        assert!(shown.change_shown_texts(&mut |text| {
+            texts += 1;
+            let is_a = text.clone().get_text() == "%a%";
+            if is_a {
+                *text = TextComponent::text("Alex");
+            }
+            is_a
+        }));
+        assert_eq!(texts, 3);
+        let nbt = format!("{:?}", shown.to_nbt());
+        assert_eq!(nbt.matches("Alex").count(), 2, "{nbt}");
+        assert!(shown.from_client().are_equal(&bundle));
     }
 
     #[test]

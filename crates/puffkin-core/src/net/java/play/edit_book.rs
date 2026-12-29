@@ -56,7 +56,10 @@ impl JavaClient {
                 title,
                 author: player.gameprofile.name.clone(),
                 generation: 0,
-                pages: pages.into_iter().map(TextComponent::text).collect(),
+                pages: pages
+                    .into_iter()
+                    .map(|page| TextComponent::text(page).escape_placeholders())
+                    .collect(),
                 resolved: false,
             };
             written_book

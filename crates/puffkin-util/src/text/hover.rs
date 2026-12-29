@@ -31,6 +31,32 @@ impl std::hash::Hash for ItemComponents {
 }
 
 impl ItemComponents {
+    /// Calls `change` for the names and the lore that may have placeholders.
+    pub(super) fn change_texts(&mut self, change: &mut dyn FnMut(&mut TextComponentBase)) {
+        let mut change = |json: &mut serde_json::Value| {
+            if json.to_string().contains('%')
+                && let Ok(mut text) = serde_json::from_value::<super::TextComponent>(json.clone())
+            {
+                change(&mut text.0);
+                if let Ok(changed) = serde_json::to_value(text) {
+                    *json = changed;
+                }
+            }
+        };
+        for name in ["minecraft:custom_name", "minecraft:item_name"] {
+            if let Some(name) = self.0.get_mut(name) {
+                change(name);
+            }
+        }
+        if let Some(lore) = self
+            .0
+            .get_mut("minecraft:lore")
+            .and_then(|lore| lore.as_array_mut())
+        {
+            lore.iter_mut().for_each(change);
+        }
+    }
+
     /// The components as an NBT compound, as the network writes them.
     #[must_use]
     pub fn to_nbt(&self) -> puffkin_nbt::tag::NbtTag {
