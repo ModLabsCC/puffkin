@@ -3741,6 +3741,7 @@ impl World {
     /// Scheduled ticks, raids and chunks in the order of vanilla's `ServerLevel.tick`.
     pub fn tick_chunks(self: &Arc<Self>) {
         const BATCH_SIZE: usize = 32;
+        const CHUNK_BATCH_SIZE: usize = 64;
         let mut phase = scope::time(self.profiler_id, Phase::ScheduledTicks);
         let random_tick_speed = self.level_info.load().game_rules.random_tick_speed;
 
@@ -3805,25 +3806,32 @@ impl World {
 
         // 4. Ice, snow and random ticks
         phase.switch(Phase::Environment);
-        let in_order = if self.random.is_in_order() {
-            tick_order::ticking_order(&active_chunks)
-        } else {
-            Vec::new()
-        };
-        let any_order = active_chunks.iter().filter(|_| in_order.is_empty());
-        for &chunk_pos in in_order.iter().chain(any_order) {
-            self.tick_chunk_precipitation(chunk_pos, random_tick_speed);
-            self.level.collect_random_ticks(
-                &chunk_pos,
-                random_tick_speed,
-                |min| self.random.next_block_pos(min, 15),
-                &mut tick_data.random_ticks,
-            );
-            if self.random.is_in_order() {
+        if self.random.is_in_order() {
+            for chunk_pos in tick_order::ticking_order(&active_chunks) {
+                self.tick_chunk_precipitation(chunk_pos, random_tick_speed);
+                self.collect_random_ticks(
+                    chunk_pos,
+                    random_tick_speed,
+                    &mut tick_data.random_ticks,
+                );
                 for random_tick in tick_data.random_ticks.drain(..) {
                     self.random_tick(random_tick);
                 }
             }
+        } else {
+            let chunks: Vec<_> = active_chunks.iter().copied().collect();
+            let tag = Tag::current();
+            let ticks = chunks.par_chunks(CHUNK_BATCH_SIZE).flat_map_iter(|chunks| {
+                let _scope = tag.enter();
+                let mut ticks = Vec::new();
+                for &chunk_pos in chunks {
+                    self.tick_chunk_precipitation(chunk_pos, random_tick_speed);
+                    self.collect_random_ticks(chunk_pos, random_tick_speed, &mut ticks);
+                }
+                ticks
+            });
+            self.random
+                .in_parallel(|| tick_data.random_ticks.par_extend(ticks));
         }
         // Not in vanilla's order, which observers on crops can see.
         phase.switch(Phase::RandomTicks);
@@ -3849,6 +3857,17 @@ impl World {
             self.village_siege.tick(self, spawn_enemies);
             self.wandering_trader_spawner.tick(self);
         }
+    }
+
+    fn collect_random_ticks(
+        &self,
+        chunk_pos: Vector2<i32>,
+        samples: i64,
+        ticks: &mut Vec<RandomTickSample>,
+    ) {
+        let pick = |min| self.random.next_block_pos(min, 15);
+        self.level
+            .collect_random_ticks(&chunk_pos, samples, pick, ticks);
     }
 
     fn random_tick(self: &Arc<Self>, sample: RandomTickSample) {
