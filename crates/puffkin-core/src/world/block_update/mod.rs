@@ -115,7 +115,7 @@ impl World {
         let (block, state_id) = self.get_block_and_state_id(position);
 
         // Build the event only for listeners; this runs for every neighbor update.
-        if updater::physics_listeners()
+        if updater::physics_listeners(&self.plugin_handlers)
             && let Some(server) = self.server.upgrade()
         {
             let event = server.plugin_manager.fire_blocking(
