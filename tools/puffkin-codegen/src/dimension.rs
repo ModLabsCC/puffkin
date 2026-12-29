@@ -25,6 +25,7 @@ pub struct Dimension {
     pub has_skylight: bool,
     /// Whether this dimension has a bedrock ceiling (e.g. the Nether).
     pub has_ceiling: bool,
+    pub has_ender_dragon_fight: bool,
     /// Ambient light level added to all blocks, bypassing the normal sky/block-light calculation.
     pub ambient_light: f32,
     /// Coordinate scale factor mapping a position in this dimension to overworld coordinates.
@@ -51,6 +52,9 @@ pub struct Dimension {
     /// Optional timeline resource key controlling day/night progression.
     #[serde(default)]
     pub timelines: Option<String>,
+    pub skybox: Option<String>,
+    /// The world clock its time follows.
+    pub default_clock: Option<String>,
 }
 
 /// Generates the `TokenStream` for the `Dimension` struct, its constants, and `from_name` lookup.
@@ -76,10 +80,11 @@ pub fn build() -> TokenStream {
 
     let mut variants = TokenStream::new();
     let mut name_to_type = TokenStream::new();
+    let mut built_in = TokenStream::new();
 
     // Iterate with index to generate a unique numeric ID
     for (id, (name, dim)) in dimensions.into_iter().enumerate() {
-        let id = id as u8; // Overworld=0, Nether=1, End=2 (usually)
+        let type_id = id as u16;
         let format_name = format_ident!(
             "{}",
             name.strip_prefix("minecraft:")
@@ -212,13 +217,12 @@ pub fn build() -> TokenStream {
         let logical_height = dim.logical_height;
         let has_skylight = dim.has_skylight;
         let has_ceiling = dim.has_ceiling;
+        let has_ender_dragon_fight = dim.has_ender_dragon_fight;
 
-        // normalize infiniburn to always have namespace
-        let infiniburn = if dim.infiniburn.contains(':') {
-            dim.infiniburn.clone()
-        } else {
-            format!("minecraft:{}", dim.infiniburn)
-        };
+        let infiniburn = dim
+            .infiniburn
+            .strip_prefix('#')
+            .expect("infiniburn is not a tag");
         let timelines = dim.timelines.map(|t| {
             if t.contains(':') {
                 t
@@ -289,19 +293,32 @@ pub fn build() -> TokenStream {
             quote! { None }
         };
 
+        let skybox = match dim.skybox.as_deref() {
+            None | Some("overworld") => quote!(Skybox::Overworld),
+            Some("none") => quote!(Skybox::None),
+            Some("end") => quote!(Skybox::End),
+            Some(skybox) => panic!("unknown skybox {skybox}"),
+        };
+        let default_clock = match dim.default_clock {
+            Some(clock) => quote!(Some(#clock)),
+            None => quote!(None),
+        };
+
         variants.extend(quote! {
             pub const #format_name: Self = Self {
-                id: #id,
+                type_id: #type_id,
+                type_name: #minecraft_name,
                 minecraft_name: #minecraft_name,
                 fixed_time: #fixed_time,
                 has_fixed_time: #has_fixed_time,
                 has_skylight: #has_skylight,
                 has_ceiling: #has_ceiling,
+                has_ender_dragon_fight: #has_ender_dragon_fight,
                 coordinate_scale: #coordinate_scale,
                 min_y: #min_y,
                 height: #height,
                 logical_height: #logical_height,
-                infiniburn: #infiniburn,
+                infiniburn: Infiniburn::Tag(#infiniburn),
                 ambient_light: #ambient_light,
                 monster_spawn_light_level: #monster_spawn_light_level,
                 monster_spawn_block_light_limit: #monster_spawn_block_light_limit,
@@ -328,9 +345,12 @@ pub fn build() -> TokenStream {
                     destroy_on_use: #destroy_on_use,
                 },
                 timelines: #timelines_literal,
+                default_clock: #default_clock,
+                skybox: #skybox,
             };
         });
 
+        built_in.extend(quote!(&Self::#format_name,));
         name_to_type.extend(quote! {
             #minecraft_name => Some(&Self::#format_name),
         });
@@ -379,19 +399,38 @@ pub fn build() -> TokenStream {
             }
         }
 
+        /// The blocks on which fire never goes out.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Infiniburn {
+            /// A block tag without its `#`.
+            Tag(&'static str),
+            Blocks(&'static [crate::BlockId]),
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Skybox {
+            None,
+            Overworld,
+            End,
+        }
+
+        /// A dimension with the values of its type. Two are equal if they have the same name.
         #[derive(Debug, Clone)]
         pub struct Dimension {
-            pub id: u8,
+            /// The id of the type in the registry that clients get.
+            pub type_id: u16,
+            pub type_name: &'static str,
             pub minecraft_name: &'static str,
             pub fixed_time: Option<i64>,
             pub has_fixed_time: bool,
             pub has_skylight: bool,
             pub has_ceiling: bool,
+            pub has_ender_dragon_fight: bool,
             pub coordinate_scale: f64,
             pub min_y: i32,
             pub height: i32,
             pub logical_height: i32,
-            pub infiniburn: &'static str,
+            pub infiniburn: Infiniburn,
             pub ambient_light: f32,
             pub monster_spawn_light_level: IntProvider,
             pub monster_spawn_block_light_limit: u8,
@@ -414,12 +453,22 @@ pub fn build() -> TokenStream {
             pub nether_portal_spawns_piglin: bool,
             pub bed_rule: BedRule,
             pub timelines: Option<&'static str>,
+            pub default_clock: Option<&'static str>,
+            pub skybox: Skybox,
         }
 
         impl Dimension {
             #variants
 
+            /// The vanilla ones by the id of their type.
+            pub const BUILT_IN: &'static [&'static Self] = &[#built_in];
+
+            /// The dimension `name` of vanilla or of a data pack.
             pub fn from_name(name: &str) -> Option<&'static Self> {
+                Self::built_in(name).or_else(|| crate::custom_dimension::get(name))
+            }
+
+            pub fn built_in(name: &str) -> Option<&'static Self> {
                 match name {
                     #name_to_type
                     _ => None
@@ -440,9 +489,14 @@ pub fn build() -> TokenStream {
         }
         impl PartialEq for Dimension {
             fn eq(&self, other: &Self) -> bool {
-                 self.id == other.id
+                self.minecraft_name == other.minecraft_name
             }
-       }
+        }
         impl Eq for Dimension {}
+        impl std::hash::Hash for Dimension {
+            fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+                self.minecraft_name.hash(state);
+            }
+        }
     )
 }

@@ -140,7 +140,7 @@ impl api::WorldsGlobal for GameServer {
         out(&WorldInfo {
             size: convert::size_of::<WorldInfo>(),
             world,
-            environment: environment(&info),
+            environment: environment(&info.dimension),
             flags: world_flag::LOADED
                 | if extra { world_flag::EXTRA } else { 0 }
                 | if info.is_flat() { world_flag::FLAT } else { 0 },

@@ -12,6 +12,7 @@ use crate::generation::{
 use crate::tick::TickPriority;
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct LakeFeature {
     pub fluid: BlockStateProvider,
     pub barrier: BlockStateProvider,

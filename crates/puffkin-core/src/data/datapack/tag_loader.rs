@@ -58,7 +58,8 @@ impl fmt::Display for TagEntry {
     }
 }
 
-fn full_id(id: &str) -> String {
+/// `id` with `minecraft:` if it has no namespace.
+pub(super) fn full_id(id: &str) -> String {
     if id.contains(':') {
         id.to_owned()
     } else {

@@ -5,6 +5,7 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct OverlayFeature {
     pub features: Vec<PlacedFeatureWrapper>,
 }
@@ -16,7 +17,7 @@ impl OverlayFeature {
         sequence: bool,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

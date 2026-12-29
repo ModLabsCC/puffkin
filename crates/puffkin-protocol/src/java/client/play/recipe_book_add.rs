@@ -41,7 +41,41 @@ const CATEGORY_BLAST_FURNACE_MISC: i32 = 8;
 const CATEGORY_SMOKER_FOOD: i32 = 9;
 const CATEGORY_CAMPFIRE: i32 = 12;
 
-use crate::codec::recipe::DynamicRecipe;
+use crate::codec::recipe::{DynamicRecipe, OwnedCookingRecipeType, OwnedCraftingRecipe};
+
+/// A recipe that the recipe book shows.
+pub enum DisplayedRecipe<'a> {
+    Crafting(&'static CraftingRecipeTypes),
+    Cooking(&'static CookingRecipeType),
+    AddedCrafting(&'a OwnedCraftingRecipe),
+    AddedCooking(&'a OwnedCookingRecipeType),
+}
+
+/// The recipes of the recipe book, the added ones after the built-in ones.
+///
+/// Clients name a recipe by its place in here.
+pub fn displayed_recipes(added: &[DynamicRecipe]) -> impl Iterator<Item = DisplayedRecipe<'_>> {
+    let crafting = RECIPES_CRAFTING.iter().filter(|recipe| {
+        !matches!(
+            recipe,
+            CraftingRecipeTypes::CraftingSpecial(_)
+                | CraftingRecipeTypes::CraftingDecoratedPot { .. }
+        )
+    });
+    let added = added.iter().filter_map(|recipe| match recipe {
+        DynamicRecipe::Crafting(recipe) => Some(DisplayedRecipe::AddedCrafting(recipe)),
+        DynamicRecipe::Cooking(recipe) => Some(DisplayedRecipe::AddedCooking(recipe)),
+        DynamicRecipe::Brewing(_)
+        | DynamicRecipe::Stonecutting(_)
+        | DynamicRecipe::SmithingTransform(_)
+        | DynamicRecipe::SmithingTrim(_)
+        | DynamicRecipe::SpecialCrafting(_) => None,
+    });
+    crafting
+        .map(DisplayedRecipe::Crafting)
+        .chain(RECIPES_COOKING.iter().map(DisplayedRecipe::Cooking))
+        .chain(added)
+}
 
 /// Clientbound packet that adds recipes to the client's recipe book.
 /// `replace = true` means the client replaces its current recipe list.
@@ -297,7 +331,6 @@ const fn crafting_category(cat: &RecipeCategoryTypes) -> i32 {
 }
 
 /// Write a single `RecipeDisplayEntry` + flags byte.
-/// Returns `Ok(true)` if written, `Ok(false)` if skipped (special recipe).
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn write_entry(
     write: &mut impl Write,
@@ -312,7 +345,7 @@ fn write_entry(
     campfire: &Item,
     crafting_recipe: Option<&CraftingRecipeTypes>,
     cooking_recipe: Option<(&CookingRecipeType, i32)>,
-) -> Result<bool, WritingError> {
+) -> Result<(), WritingError> {
     if let Some(recipe) = crafting_recipe {
         match recipe {
             CraftingRecipeTypes::CraftingShaped {
@@ -423,13 +456,11 @@ fn write_entry(
                 write_crafting_requirements(write, &[input, material])?;
                 write.write_u8(flags)?;
             }
-            // Skip special/decorated_pot recipes as they have no useful display
+            // `displayed_recipes` leaves these out, they have no useful display
             CraftingRecipeTypes::CraftingDecoratedPot { .. }
-            | CraftingRecipeTypes::CraftingSpecial(_) => {
-                return Ok(false);
-            }
+            | CraftingRecipeTypes::CraftingSpecial(_) => {}
         }
-        return Ok(true);
+        return Ok(());
     }
 
     if let Some((recipe, book_category)) = cooking_recipe {
@@ -462,10 +493,9 @@ fn write_entry(
         // craftingRequirements: the single ingredient
         write_crafting_requirements(write, &[&cooking.ingredient])?;
         write.write_u8(flags)?;
-        return Ok(true);
     }
 
-    Ok(false)
+    Ok(())
 }
 
 #[allow(clippy::too_many_lines)]
@@ -489,116 +519,90 @@ impl ClientPacket for CRecipeBookAdd<'_> {
         let campfire = Item::from_registry_key("campfire")
             .ok_or_else(|| WritingError::Message("campfire item must exist".into()))?;
 
-        // First pass - count and skip CraftingSpecial and CraftingDecoratedPot entries.
-        let crafting_count: usize = RECIPES_CRAFTING
-            .iter()
-            .filter(|r| {
-                !matches!(
-                    r,
-                    CraftingRecipeTypes::CraftingSpecial(_)
-                        | CraftingRecipeTypes::CraftingDecoratedPot { .. }
-                )
-            })
-            .count();
-        let dynamic_count = self
-            .dynamic_recipes
-            .iter()
-            .filter(|r| r.is_in_recipe_book())
-            .count();
-        let total = crafting_count + RECIPES_COOKING.len() + dynamic_count;
-
         // Entry count (VarInt)
+        let total = displayed_recipes(self.dynamic_recipes).count();
         write.write_var_int(&VarInt(total as i32))?;
 
-        let mut display_id: i32 = 0;
         let mut group_ids: HashMap<Cow<'_, str>, i32> = HashMap::new();
         let mut next_group_id: i32 = 0;
         let highlight = !self.replace;
 
-        // Write crafting recipes
-        for recipe in RECIPES_CRAFTING {
-            let (group, notification) = match recipe {
-                CraftingRecipeTypes::CraftingShaped {
-                    group,
-                    show_notification,
-                    ..
-                } => (group.map(Cow::Borrowed), *show_notification),
-                CraftingRecipeTypes::CraftingShapeless { group, .. }
-                | CraftingRecipeTypes::CraftingTransmute { group, .. } => {
-                    (group.map(Cow::Borrowed), true)
-                }
-                CraftingRecipeTypes::CraftingDecoratedPot { .. }
-                | CraftingRecipeTypes::CraftingSpecial(_) => (None, true),
-            };
-            let group_id = resolve_group_id_owned(&mut group_ids, &mut next_group_id, group);
-            let flags = entry_flags(self.replace, notification, highlight);
-            let written = write_entry(
-                &mut write,
-                display_id,
-                *version,
-                group_id,
-                flags,
-                crafting_table,
-                furnace,
-                blast_furnace,
-                smoker,
-                campfire,
-                Some(recipe),
-                None,
-            )?;
-            if written {
-                display_id += 1;
-            }
-        }
-
-        // Write cooking recipes
-        for recipe in RECIPES_COOKING {
-            let (book_category, group) = match recipe {
-                CookingRecipeType::Smelting(r) => (
-                    match r.category {
-                        RecipeCategoryTypes::Food => CATEGORY_FURNACE_FOOD,
-                        RecipeCategoryTypes::Blocks => CATEGORY_FURNACE_BLOCKS,
-                        _ => CATEGORY_FURNACE_MISC,
-                    },
-                    r.group,
-                ),
-                CookingRecipeType::Blasting(r) => (
-                    match r.category {
-                        RecipeCategoryTypes::Blocks => CATEGORY_BLAST_FURNACE_BLOCKS,
-                        _ => CATEGORY_BLAST_FURNACE_MISC,
-                    },
-                    r.group,
-                ),
-                CookingRecipeType::Smoking(r) => (CATEGORY_SMOKER_FOOD, r.group),
-                CookingRecipeType::CampfireCooking(r) => (CATEGORY_CAMPFIRE, r.group),
-            };
-            let group_id = resolve_group_id_owned(
-                &mut group_ids,
-                &mut next_group_id,
-                group.map(Cow::Borrowed),
-            );
-            let flags = entry_flags(self.replace, true, highlight);
-            write_entry(
-                &mut write,
-                display_id,
-                *version,
-                group_id,
-                flags,
-                crafting_table,
-                furnace,
-                blast_furnace,
-                smoker,
-                campfire,
-                None,
-                Some((recipe, book_category)),
-            )?;
-            display_id += 1;
-        }
-
-        // Write dynamic recipes
-        for recipe in self.dynamic_recipes {
+        for (display_id, recipe) in (0..).zip(displayed_recipes(self.dynamic_recipes)) {
             match recipe {
-                DynamicRecipe::Crafting(crafting) => {
+                DisplayedRecipe::Crafting(recipe) => {
+                    let (group, notification) = match recipe {
+                        CraftingRecipeTypes::CraftingShaped {
+                            group,
+                            show_notification,
+                            ..
+                        } => (group.map(Cow::Borrowed), *show_notification),
+                        CraftingRecipeTypes::CraftingShapeless { group, .. }
+                        | CraftingRecipeTypes::CraftingTransmute { group, .. } => {
+                            (group.map(Cow::Borrowed), true)
+                        }
+                        CraftingRecipeTypes::CraftingDecoratedPot { .. }
+                        | CraftingRecipeTypes::CraftingSpecial(_) => (None, true),
+                    };
+                    let group_id =
+                        resolve_group_id_owned(&mut group_ids, &mut next_group_id, group);
+                    let flags = entry_flags(self.replace, notification, highlight);
+                    write_entry(
+                        &mut write,
+                        display_id,
+                        *version,
+                        group_id,
+                        flags,
+                        crafting_table,
+                        furnace,
+                        blast_furnace,
+                        smoker,
+                        campfire,
+                        Some(recipe),
+                        None,
+                    )?;
+                }
+                DisplayedRecipe::Cooking(recipe) => {
+                    let (book_category, group) = match recipe {
+                        CookingRecipeType::Smelting(r) => (
+                            match r.category {
+                                RecipeCategoryTypes::Food => CATEGORY_FURNACE_FOOD,
+                                RecipeCategoryTypes::Blocks => CATEGORY_FURNACE_BLOCKS,
+                                _ => CATEGORY_FURNACE_MISC,
+                            },
+                            r.group,
+                        ),
+                        CookingRecipeType::Blasting(r) => (
+                            match r.category {
+                                RecipeCategoryTypes::Blocks => CATEGORY_BLAST_FURNACE_BLOCKS,
+                                _ => CATEGORY_BLAST_FURNACE_MISC,
+                            },
+                            r.group,
+                        ),
+                        CookingRecipeType::Smoking(r) => (CATEGORY_SMOKER_FOOD, r.group),
+                        CookingRecipeType::CampfireCooking(r) => (CATEGORY_CAMPFIRE, r.group),
+                    };
+                    let group_id = resolve_group_id_owned(
+                        &mut group_ids,
+                        &mut next_group_id,
+                        group.map(Cow::Borrowed),
+                    );
+                    let flags = entry_flags(self.replace, true, highlight);
+                    write_entry(
+                        &mut write,
+                        display_id,
+                        *version,
+                        group_id,
+                        flags,
+                        crafting_table,
+                        furnace,
+                        blast_furnace,
+                        smoker,
+                        campfire,
+                        None,
+                        Some((recipe, book_category)),
+                    )?;
+                }
+                DisplayedRecipe::AddedCrafting(crafting) => {
                     let (group, flags) = match crafting {
                         crate::codec::recipe::OwnedCraftingRecipe::Shaped {
                             group,
@@ -625,7 +629,7 @@ impl ClientPacket for CRecipeBookAdd<'_> {
                         crafting,
                     )?;
                 }
-                DynamicRecipe::Cooking(cooking) => {
+                DisplayedRecipe::AddedCooking(cooking) => {
                     let (book_category, group, owned_cooking) = match cooking {
                         crate::codec::recipe::OwnedCookingRecipeType::Smelting(r) => (
                             match r.category {
@@ -676,16 +680,7 @@ impl ClientPacket for CRecipeBookAdd<'_> {
                         book_category,
                     )?;
                 }
-                DynamicRecipe::Brewing(_)
-                | DynamicRecipe::Stonecutting(_)
-                | DynamicRecipe::SmithingTransform(_)
-                | DynamicRecipe::SmithingTrim(_)
-                | DynamicRecipe::SpecialCrafting(_) => {
-                    // Non-crafting/cooking recipes are not displayed in the recipe book
-                    continue;
-                }
             }
-            display_id += 1;
         }
 
         // replace flag

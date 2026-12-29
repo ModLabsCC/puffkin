@@ -10,6 +10,7 @@ use crate::{
     world::WorldPortalExt,
 };
 
+#[derive(Debug)]
 pub struct BlockColumnFeature {
     pub layers: Vec<Layer>,
     pub direction: BlockDirection,
@@ -17,6 +18,7 @@ pub struct BlockColumnFeature {
     pub prioritize_tip: bool,
 }
 
+#[derive(Debug)]
 pub struct Layer {
     pub height: IntProvider,
     pub provider: BlockStateProvider,
@@ -28,7 +30,7 @@ impl BlockColumnFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,

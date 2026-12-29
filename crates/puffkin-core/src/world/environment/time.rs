@@ -124,7 +124,7 @@ impl LevelTime {
 
     #[must_use]
     pub fn for_dimension(dimension: &Dimension, level_data: &LevelData) -> Self {
-        let time_of_day = if *dimension == Dimension::OVERWORLD {
+        let time_of_day = if dimension.default_clock == Dimension::OVERWORLD.default_clock {
             level_data.day_time
         } else {
             0

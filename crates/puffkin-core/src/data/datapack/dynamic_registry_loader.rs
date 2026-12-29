@@ -10,7 +10,7 @@ use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_nbt::tag::NbtTag;
 use serde_json::Value;
 
-use super::enchantment_loader;
+use super::{biome_loader, dimension_type, enchantment_loader};
 
 pub const DYNAMIC_REGISTRIES: &[(&str, &[&str])] = &[
     ("minecraft:wolf_variant", &["wolf_variant", "wolf_variants"]),
@@ -228,6 +228,36 @@ pub const DYNAMIC_REGISTRIES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The registries whose entries the server itself uses, besides handing them to clients.
+const DEFINED_REGISTRIES: [&str; 8] = [
+    "minecraft:dimension",
+    dimension_type::REGISTRY,
+    enchantment_loader::REGISTRY,
+    biome_loader::REGISTRY,
+    biome_loader::FEATURE_REGISTRY,
+    biome_loader::PLACED_FEATURE_REGISTRY,
+    biome_loader::BLOCK_STATE_PROVIDER_REGISTRY,
+    biome_loader::CARVER_REGISTRY,
+];
+
+/// The JSON of the entries of these registries.
+#[derive(Default)]
+pub(crate) struct Definitions([HashMap<String, Value>; DEFINED_REGISTRIES.len()]);
+
+impl Definitions {
+    pub(super) fn get_mut(&mut self, registry: &str) -> Option<&mut HashMap<String, Value>> {
+        let index = DEFINED_REGISTRIES.iter().position(|id| *id == registry)?;
+        self.0.get_mut(index)
+    }
+
+    /// Hands out the entries of `registry`, one of these registries.
+    pub(crate) fn take(&mut self, registry: &str) -> HashMap<String, Value> {
+        self.get_mut(registry)
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+}
+
 /// Converts a JSON `serde_json::Value` into an `NbtTag`.
 #[must_use]
 pub fn json_to_nbt_tag(v: &Value) -> NbtTag {
@@ -380,8 +410,7 @@ pub(crate) fn load_dynamic_registries_from_ns<
     namespace: &str,
     ns_path: &Path,
     registries: &mut HashMap<String, HashMap<String, RegistryEntryData, S1>, S2>,
-    mut dimension_definitions: Option<&mut HashMap<String, Value>>,
-    enchantment_definitions: &mut HashMap<String, Value>,
+    definitions: &mut Definitions,
 ) -> usize {
     let mut total_loaded = 0;
     let mut visited_paths = HashSet::new();
@@ -392,11 +421,7 @@ pub(crate) fn load_dynamic_registries_from_ns<
             let reg_dir = ns_path.join(dir_name);
             if reg_dir.is_dir() {
                 visited_paths.insert(reg_dir.clone());
-                let definitions = match registry_id {
-                    "minecraft:dimension" => dimension_definitions.as_deref_mut(),
-                    enchantment_loader::REGISTRY => Some(&mut *enchantment_definitions),
-                    _ => None,
-                };
+                let definitions = definitions.get_mut(registry_id);
                 total_loaded += load_registry_dir(namespace, &reg_dir, registry_map, definitions);
             }
         }
@@ -542,13 +567,11 @@ mod tests {
             fs::write(pack.path().join(folder).join("ruby.json"), "{}").unwrap();
         }
         let mut registries = HashMap::<String, HashMap<_, _>>::new();
-        let mut enchantments = HashMap::new();
         load_dynamic_registries_from_ns(
             "test",
             pack.path(),
             &mut registries,
-            None,
-            &mut enchantments,
+            &mut Definitions::default(),
         );
         assert!(registries.contains_key("test:spell"));
         assert!(!registries.contains_key("test:item"));

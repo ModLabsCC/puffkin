@@ -51,6 +51,7 @@ pub fn build_enum() -> TokenStream {
 
     let mut from_name_arms = Vec::new();
     let mut to_name_arms = Vec::new();
+    let mut names = Vec::new();
 
     let variants: Vec<TokenStream> = json
         .iter()
@@ -62,6 +63,7 @@ pub fn build_enum() -> TokenStream {
             to_name_arms.push(quote! {
                 Self::#variant_name => #name,
             });
+            names.push(name);
             quote! {
                 #variant_name,
             }
@@ -72,6 +74,8 @@ pub fn build_enum() -> TokenStream {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum ConfiguredFeature {
             #(#variants)*
+            #[doc = " One that a data pack adds."]
+            Added(u16),
         }
 
         impl ConfiguredFeature {
@@ -79,14 +83,21 @@ pub fn build_enum() -> TokenStream {
                 let name = name.strip_prefix("minecraft:").unwrap_or(name);
                 match name {
                     #(#from_name_arms)*
-                    _ => None,
+                    _ => crate::added_feature::CONFIGURED.id(name).map(Self::Added),
                 }
             }
 
-            pub const fn to_name(&self) -> &'static str {
+            pub fn to_name(&self) -> &'static str {
                 match self {
                     #(#to_name_arms)*
+                    Self::Added(id) => crate::added_feature::CONFIGURED.name(*id),
                 }
+            }
+
+            /// The names of the features that are built in.
+            #[must_use]
+            pub const fn built_in_names() -> &'static [&'static str] {
+                &[#(#names),*]
             }
         }
     }
@@ -95,6 +106,8 @@ pub fn build_enum() -> TokenStream {
 /// Reads configured_feature files from 26.2 datapack and emits a `build_configured_features()` function `TokenStream`.
 pub fn build() -> TokenStream {
     let json = load_configured_features();
+    let imports = imports();
+    let named_providers = build_named_block_state_providers();
 
     let entries: Vec<TokenStream> = json
         .iter()
@@ -110,146 +123,178 @@ pub fn build() -> TokenStream {
     quote! {
         #[allow(clippy::all, unused_imports, dead_code, clippy::large_stack_frames, clippy::too_many_lines)]
         fn build_configured_features() -> std::collections::HashMap<puffkin_data::configured_feature::ConfiguredFeature, ConfiguredFeature> {
-            use crate::generation::block_predicate::{
-                AllOfBlockPredicate, AnyOfBlockPredicate, BlockPredicate,
-                HasSturdyFacePredicate, InsideWorldBoundsBlockPredicate,
-                MatchingBlockTagPredicate, MatchingBlocksBlockPredicate, MatchingBlocksWrapper,
-                MatchingFluidsBlockPredicate, NotBlockPredicate, OffsetBlocksBlockPredicate,
-                ReplaceableBlockPredicate, SolidBlockPredicate, WouldSurviveBlockPredicate,
-                HeightRangeBlockPredicate, BelowHeightmapBlockPredicate,
-                VolumeMatchBlockPredicate,
-            };
-            use crate::generation::height_provider::{
-                HeightProvider, TrapezoidHeightProvider, UniformHeightProvider,
-                VeryBiasedToBottomHeightProvider,
-            };
-            use puffkin_util::y_offset::{AboveBottom, Absolute, BelowTop, RelativeToSeaLevel, YOffset};
-            use puffkin_util::math::int_provider::{
-                BiasedToBottomIntProvider, ClampedIntProvider, TrapezoidIntProvider, ClampedNormalIntProvider,
-                ConstantIntProvider, IntProvider, NormalIntProvider, UniformIntProvider,
-                WeightedEntry, WeightedListIntProvider,
-            };
-            use crate::block::BlockStateCodec;
-            use crate::generation::block_state_provider::{
-                BlockStateProvider, BlockStateRule, DualNoiseBlockStateProvider,
-                NoiseBlockStateProvider, NoiseBlockStateProviderBase,
-                NoiseThresholdBlockStateProvider, RandomBlockStateProvider,
-                RandomizedIntBlockStateProvider, RotatedBlockStateProvider, RuleBasedBlockStateProvider, SimpleStateProvider,
-                WeightedBlockStateProvider,
-            };
-            use puffkin_util::math::pool::Weighted;
-            use puffkin_util::DoublePerlinNoiseParametersCodec;
-            use crate::generation::rule::{
-                RuleTest,
-                block_match::BlockMatchRuleTest,
-                block_state_match::BlockStateMatchRuleTest,
-                tag_match::TagMatchRuleTest,
-                random_block_match::RandomBlockMatchRuleTest,
-                random_block_state_match::RandomBlockStateMatchRuleTest,
-            };
-            use crate::generation::feature::placed_features::{
-                Feature, PlacedFeature, PlacementModifier,
-                BiomePlacementModifier, BlockFilterPlacementModifier, CuboidPlacementModifier,
-                CountOnEveryLayerPlacementModifier, CountPlacementModifier,
-                EnvironmentScanPlacementModifier, HeightRangePlacementModifier,
-                HeightmapPlacementModifier, NoiseBasedCountPlacementModifier,
-                NoiseThresholdCountPlacementModifier, OffsetPlacementModifier,
-                RandomOffsetPlacementModifier,
-                RarityFilterPlacementModifier, SquarePlacementModifier,
-                SurfaceThresholdFilterPlacementModifier, SurfaceWaterDepthFilterPlacementModifier,
-                PlacedFeatureWrapper,
-            };
-            use crate::generation::feature::features::{
-                bamboo::BambooFeature,
-                block_column::{BlockColumnFeature, Layer},
-                end_spike::{EndSpikeFeature, Spike},
-                fallen_tree::FallenTreeFeature,
-                nether_forest_vegetation::NetherForestVegetationFeature,
-                netherrack_replace_blobs::ReplaceBlobsFeature,
-                ore::{OreFeature, OreTarget},
-                overlay::OverlayFeature,
-                projected_random_patchy_square::ProjectedRandomPatchySquareFeature,
-                random_boolean_selector::RandomBooleanFeature,
-                random_neighbor_spread::RandomNeighborSpreadFeature,
-                random_patch::RandomPatchFeature,
-                random_selector::{RandomFeature, RandomFeatureEntry},
-                weighted_random_selector::{WeightedRandomFeature, WeightedRandomFeatureEntry},
-                sea_pickle::SeaPickleFeature,
-                seagrass::SeagrassFeature,
-                simple_block::SimpleBlockFeature,
-                simple_random_selector::SimpleRandomFeature,
-                single_block_pillar::SingleBlockPillarFeature,
-                spring_feature::{BlockWrapper, SpringFeatureFeature},
-                geode::GeodeFeature,
-                tree::TreeFeature,
-                vegetation_patch::VegetationPatchFeature,
-                waterlogged_vegetation_patch::WaterloggedVegetationPatchFeature,
-                tree::trunk::{TrunkPlacer, TrunkType,
-                    bending::BendingTrunkPlacer,
-                    cherry::CherryTrunkPlacer,
-                    dark_oak::DarkOakTrunkPlacer,
-                    fancy::FancyTrunkPlacer,
-                    forking::ForkingTrunkPlacer,
-                    giant::GiantTrunkPlacer,
-                    mega_jungle::MegaJungleTrunkPlacer,
-                    poplar::PoplarTrunkPlacer,
-                    straight::StraightTrunkPlacer,
-                    upwards_branching::UpwardsBranchingTrunkPlacer,
-                },
-                tree::foliage::{FoliagePlacer, FoliageType,
-                    acacia::AcaciaFoliagePlacer,
-                    blob::BlobFoliagePlacer,
-                    bush::BushFoliagePlacer,
-                    cherry::CherryFoliagePlacer,
-                    dark_oak::DarkOakFoliagePlacer,
-                    fancy::FancyFoliagePlacer,
-                    mega_jungle::MegaJungleFoliagePlacer,
-                    mega_pine::MegaPineFoliagePlacer,
-                    pine::PineFoliagePlacer,
-                    poplar::PoplarFoliagePlacer,
-                    random_spread::RandomSpreadFoliagePlacer,
-                    spruce::SpruceFoliagePlacer,
-                },
-                tree::decorator::{
-                    TreeDecorator,
-                    alter_ground::AlterGroundTreeDecorator,
-                    attached_to_leaves::AttachedToLeavesTreeDecorator,
-                    attached_to_logs::AttachedToLogsTreeDecorator,
-                    beehive::BeehiveTreeDecorator,
-                    cocoa::CocoaTreeDecorator,
-                    creaking_heart::CreakingHeartTreeDecorator,
-                    leave_vine::LeavesVineTreeDecorator,
-                    pale_moss::PaleMossTreeDecorator,
-                    place_on_ground::PlaceOnGroundTreeDecorator,
-                    shelf_mushroom::ShelfMushroomTreeDecorator,
-                    trunk_vine::TrunkVineTreeDecorator,
-                },
-                tree::root::{
-                    RootPlacer,
-                    mangrove::{AboveRootPlacement, MangroveRootPlacement, MangroveRootPlacer},
-                },
-            };
-            use crate::generation::feature::size::{FeatureSize, FeatureSizeType, ThreeLayersFeatureSize, TwoLayersFeatureSize};
-            use puffkin_data::{Block, BlockDirection};
-            use puffkin_util::math::vector3::Vector3;
-            use puffkin_util::HeightMap;
-            use crate::generation::feature::features::speleothem::{
-                BaseBlockTransformer,
-                cluster::{PlacementMode, PlacementOptions, SpeleothemClusterFeature},
-                large::LargeSpeleothemFeature,
-                single::SpeleothemFeature,
-            };
-            use crate::generation::structure::template::processor::{
-                self, BlockEntityModifier, ProcessorRule, StructureProcessor,
-            };
-            use puffkin_util::math::float_provider::{
-                ClampedNormalFloatProvider, FloatProvider, NormalFloatProvider,
-                TrapezoidFloatProvider, UniformFloatProvider,
-            };
+            #imports
             let mut map = std::collections::HashMap::new();
             #(#entries)*
             map
         }
+
+        #named_providers
+    }
+}
+
+/// The block state providers that vanilla has in a registry, for the features of data packs.
+fn build_named_block_state_providers() -> TokenStream {
+    let dir = Path::new("../../assets/datapack/data/minecraft/worldgen/block_state_provider");
+    let mut providers = BTreeMap::new();
+    collect_configured_features(dir, "", &mut providers);
+    let arms = providers.iter().map(|(name, value)| {
+        let provider = value_to_block_state_provider(value);
+        quote! { #name => #provider, }
+    });
+    let imports = imports();
+    quote! {
+        #[allow(clippy::all, unused_imports, clippy::too_many_lines)]
+        #[must_use]
+        pub fn built_in_block_state_provider(name: &str) -> Option<BlockStateProvider> {
+            #imports
+            Some(match name {
+                #(#arms)*
+                _ => return None,
+            })
+        }
+    }
+}
+
+/// What the generated functions need in scope.
+fn imports() -> TokenStream {
+    quote! {
+        use crate::generation::block_predicate::{
+            AllOfBlockPredicate, AnyOfBlockPredicate, BlockPredicate,
+            HasSturdyFacePredicate, InsideWorldBoundsBlockPredicate,
+            MatchingBlockTagPredicate, MatchingBlocksBlockPredicate,
+            MatchingFluidsBlockPredicate, NotBlockPredicate, OffsetBlocksBlockPredicate,
+            ReplaceableBlockPredicate, SolidBlockPredicate, WouldSurviveBlockPredicate,
+            HeightRangeBlockPredicate, BelowHeightmapBlockPredicate,
+            VolumeMatchBlockPredicate,
+        };
+        use crate::generation::height_provider::{
+            HeightProvider, TrapezoidHeightProvider, UniformHeightProvider,
+            VeryBiasedToBottomHeightProvider,
+        };
+        use puffkin_util::y_offset::{AboveBottom, Absolute, BelowTop, RelativeToSeaLevel, YOffset};
+        use puffkin_util::math::int_provider::{
+            BiasedToBottomIntProvider, ClampedIntProvider, TrapezoidIntProvider, ClampedNormalIntProvider,
+            ConstantIntProvider, IntProvider, NormalIntProvider, UniformIntProvider,
+            WeightedEntry, WeightedListIntProvider,
+        };
+        use crate::block::BlockStateCodec;
+        use crate::generation::block_state_provider::{
+            BlockStateProvider, BlockStateRule, DualNoiseBlockStateProvider,
+            NoiseBlockStateProvider, NoiseBlockStateProviderBase,
+            NoiseThresholdBlockStateProvider, RandomBlockStateProvider,
+            RandomizedIntBlockStateProvider, RotatedBlockStateProvider, RuleBasedBlockStateProvider, SimpleStateProvider,
+            WeightedBlockStateProvider,
+        };
+        use puffkin_util::math::pool::Weighted;
+        use puffkin_util::DoublePerlinNoiseParametersCodec;
+        use crate::generation::rule::{
+            RuleTest,
+            block_match::BlockMatchRuleTest,
+            block_state_match::BlockStateMatchRuleTest,
+            tag_match::TagMatchRuleTest,
+            random_block_match::RandomBlockMatchRuleTest,
+            random_block_state_match::RandomBlockStateMatchRuleTest,
+        };
+        use crate::generation::feature::placed_features::{
+            Feature, PlacedFeature, PlacementModifier,
+            BiomePlacementModifier, BlockFilterPlacementModifier, CuboidPlacementModifier,
+            CountOnEveryLayerPlacementModifier, CountPlacementModifier,
+            EnvironmentScanPlacementModifier, HeightRangePlacementModifier,
+            HeightmapPlacementModifier, NoiseBasedCountPlacementModifier,
+            NoiseThresholdCountPlacementModifier, OffsetPlacementModifier,
+            RandomOffsetPlacementModifier,
+            RarityFilterPlacementModifier, SquarePlacementModifier,
+            SurfaceThresholdFilterPlacementModifier, SurfaceWaterDepthFilterPlacementModifier,
+            PlacedFeatureWrapper,
+        };
+        use crate::generation::feature::features::{
+            bamboo::BambooFeature,
+            block_column::{BlockColumnFeature, Layer},
+            end_spike::{EndSpikeFeature, Spike},
+            fallen_tree::FallenTreeFeature,
+            nether_forest_vegetation::NetherForestVegetationFeature,
+            netherrack_replace_blobs::ReplaceBlobsFeature,
+            ore::{OreFeature, OreTarget},
+            overlay::OverlayFeature,
+            projected_random_patchy_square::ProjectedRandomPatchySquareFeature,
+            random_boolean_selector::RandomBooleanFeature,
+            random_neighbor_spread::RandomNeighborSpreadFeature,
+            random_patch::RandomPatchFeature,
+            random_selector::{RandomFeature, RandomFeatureEntry},
+            weighted_random_selector::{WeightedRandomFeature, WeightedRandomFeatureEntry},
+            sea_pickle::SeaPickleFeature,
+            seagrass::SeagrassFeature,
+            simple_block::SimpleBlockFeature,
+            simple_random_selector::SimpleRandomFeature,
+            single_block_pillar::SingleBlockPillarFeature,
+            spring_feature::SpringFeatureFeature,
+            geode::GeodeFeature,
+            tree::TreeFeature,
+            vegetation_patch::VegetationPatchFeature,
+            waterlogged_vegetation_patch::WaterloggedVegetationPatchFeature,
+            tree::trunk::{TrunkPlacer, TrunkType,
+                bending::BendingTrunkPlacer,
+                cherry::CherryTrunkPlacer,
+                dark_oak::DarkOakTrunkPlacer,
+                fancy::FancyTrunkPlacer,
+                forking::ForkingTrunkPlacer,
+                giant::GiantTrunkPlacer,
+                mega_jungle::MegaJungleTrunkPlacer,
+                poplar::PoplarTrunkPlacer,
+                straight::StraightTrunkPlacer,
+                upwards_branching::UpwardsBranchingTrunkPlacer,
+            },
+            tree::foliage::{FoliagePlacer, FoliageType,
+                acacia::AcaciaFoliagePlacer,
+                blob::BlobFoliagePlacer,
+                bush::BushFoliagePlacer,
+                cherry::CherryFoliagePlacer,
+                dark_oak::DarkOakFoliagePlacer,
+                fancy::FancyFoliagePlacer,
+                mega_jungle::MegaJungleFoliagePlacer,
+                mega_pine::MegaPineFoliagePlacer,
+                pine::PineFoliagePlacer,
+                poplar::PoplarFoliagePlacer,
+                random_spread::RandomSpreadFoliagePlacer,
+                spruce::SpruceFoliagePlacer,
+            },
+            tree::decorator::{
+                TreeDecorator,
+                alter_ground::AlterGroundTreeDecorator,
+                attached_to_leaves::AttachedToLeavesTreeDecorator,
+                attached_to_logs::AttachedToLogsTreeDecorator,
+                beehive::BeehiveTreeDecorator,
+                cocoa::CocoaTreeDecorator,
+                creaking_heart::CreakingHeartTreeDecorator,
+                leave_vine::LeavesVineTreeDecorator,
+                pale_moss::PaleMossTreeDecorator,
+                place_on_ground::PlaceOnGroundTreeDecorator,
+                shelf_mushroom::ShelfMushroomTreeDecorator,
+                trunk_vine::TrunkVineTreeDecorator,
+            },
+            tree::root::{
+                RootPlacer,
+                mangrove::{AboveRootPlacement, MangroveRootPlacement, MangroveRootPlacer},
+            },
+        };
+        use crate::generation::feature::size::{FeatureSize, FeatureSizeType, ThreeLayersFeatureSize, TwoLayersFeatureSize};
+        use puffkin_data::{Block, BlockDirection};
+        use puffkin_util::math::vector3::Vector3;
+        use puffkin_util::HeightMap;
+        use crate::generation::feature::features::speleothem::{
+            BaseBlockTransformer,
+            cluster::{PlacementMode, PlacementOptions, SpeleothemClusterFeature},
+            large::LargeSpeleothemFeature,
+            single::SpeleothemFeature,
+        };
+        use crate::generation::structure::template::processor::{
+            self, BlockEntityModifier, ProcessorRule, StructureProcessor,
+        };
+        use puffkin_util::math::float_provider::{
+            ClampedNormalFloatProvider, FloatProvider, NormalFloatProvider,
+            TrapezoidFloatProvider, UniformFloatProvider,
+        };
     }
 }
 
@@ -393,7 +438,7 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             let req = config["requires_block_below"].as_bool().unwrap_or(true);
             let rock = config["rock_count"].as_i64().unwrap_or(4) as i32;
             let hole = config["hole_count"].as_i64().unwrap_or(1) as i32;
-            let valid = value_to_block_wrapper(&config["valid_blocks"]);
+            let valid = value_to_block_list(&config["valid_blocks"]);
             quote! {
                 ConfiguredFeature::SpringFeature(SpringFeatureFeature {
                     state: #state,
@@ -521,7 +566,7 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
         "minecraft:simple_random_selector" => {
             let features: Vec<TokenStream> = config["features"]
                 .as_array()
-                .map(|arr| arr.iter().map(value_to_inline_placed_feature).collect())
+                .map(|arr| arr.iter().map(value_to_placed_feature_wrapper).collect())
                 .unwrap_or_default();
             quote! {
                 ConfiguredFeature::SimpleRandomSelector(SimpleRandomFeature {
@@ -703,9 +748,9 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             }
         }
         "minecraft:vegetation_patch" | "minecraft:waterlogged_vegetation_patch" => {
-            let replaceable = value_to_block_predicate(&config["replaceable"]);
+            let replaceable = value_to_block_list(&config["replaceable"]);
             let ground_state = value_to_block_state_provider(&config["ground_state"]);
-            let vegetation_feature = value_to_inline_placed_feature(&config["vegetation_feature"]);
+            let vegetation_feature = value_to_placed_feature_wrapper(&config["vegetation_feature"]);
             let surface = match config["surface"].as_str().unwrap_or("floor") {
                 "ceiling" => {
                     quote! { puffkin_util::math::vertical_surface_type::VerticalSurfaceType::Ceiling }
@@ -916,14 +961,14 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             quote! { ConfiguredFeature::Vines(crate::generation::feature::features::vines::VinesFeature) }
         }
         "minecraft:root_system" => {
-            let feature = value_to_inline_placed_feature(&config["feature"]);
+            let feature = value_to_placed_feature_wrapper(&config["feature"]);
             let required_vertical_space_for_tree = config["required_vertical_space_for_tree"]
                 .as_i64()
                 .unwrap_or(0) as i32;
             let level_test_distance = config["level_test_distance"].as_i64().unwrap_or(0) as i32;
             let max_level_deviation = config["max_level_deviation"].as_i64().unwrap_or(0) as i32;
             let root_radius = config["root_radius"].as_i64().unwrap_or(0) as i32;
-            let root_replaceable = value_to_block_predicate(&config["root_replaceable"]);
+            let root_replaceable = value_to_block_list(&config["root_replaceable"]);
             let root_state_provider = value_to_block_state_provider(&config["root_state_provider"]);
             let root_placement_attempts =
                 config["root_placement_attempts"].as_i64().unwrap_or(0) as i32;
@@ -974,22 +1019,7 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             let can_place_on_ceiling = config["can_place_on_ceiling"].as_bool().unwrap_or(false);
             let can_place_on_wall = config["can_place_on_wall"].as_bool().unwrap_or(false);
             let chance_of_spreading = config["chance_of_spreading"].as_f64().unwrap_or(0.5) as f32;
-            let can_be_placed_on: Vec<TokenStream> = config["can_be_placed_on"]
-                .as_array()
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str())
-                        .map(|name| {
-                            let stripped = name.strip_prefix("minecraft:").unwrap_or(name);
-                            let ident = quote::format_ident!(
-                                "{}",
-                                stripped.to_uppercase().replace([':', '-'], "_")
-                            );
-                            quote! { puffkin_data::BlockId::#ident }
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let can_be_placed_on = value_to_block_list(&config["can_be_placed_on"]);
             quote! {
                 ConfiguredFeature::MultifaceGrowth(crate::generation::feature::features::multiface_growth::MultifaceGrowthFeature {
                     place_block: puffkin_data::BlockId::#block_ident,
@@ -998,7 +1028,7 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
                     can_place_on_ceiling: #can_place_on_ceiling,
                     can_place_on_wall: #can_place_on_wall,
                     chance_of_spreading: #chance_of_spreading,
-                    can_be_placed_on: vec![#(#can_be_placed_on),*],
+                    can_be_placed_on: #can_be_placed_on,
                 })
             }
         }
@@ -1157,14 +1187,7 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
         "minecraft:stepped_column_cluster" => {
             let block = value_to_block_state_provider(&config["block"]);
             let can_replace = value_to_block_predicate(&config["can_replace"]);
-            let cannot_place_on_str = config["cannot_place_on"].as_str().unwrap_or("");
-            let cannot_place_on_ident = if let Some(tag) = cannot_place_on_str.strip_prefix('#') {
-                quote::format_ident!("{}", tag.to_uppercase().replace([':', '-'], "_"))
-            } else {
-                panic!(
-                    "Unsupported cannot_place_on in stepped_column_cluster: {cannot_place_on_str}"
-                );
-            };
+            let cannot_place_on = value_to_block_list(&config["cannot_place_on"]);
             let cluster_reach = value_to_int_provider(&config["cluster_reach"]);
             let column_count = value_to_int_provider(&config["column_count"]);
             let column_reach = value_to_int_provider(&config["column_reach"]);
@@ -1176,7 +1199,7 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
                         block: #block,
                         continue_through: #continue_through,
                         can_replace: #can_replace,
-                        cannot_place_on: puffkin_data::tag::Block::#cannot_place_on_ident,
+                        cannot_place_on: #cannot_place_on,
                         cluster_reach: #cluster_reach,
                         column_count: #column_count,
                         column_reach: #column_reach,
@@ -1314,7 +1337,7 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
         }
         "minecraft:random_neighbor_spread" => {
             let block = value_to_block_state_provider(&config["block"]);
-            let accepted_neighbors = value_to_accepted_neighbors(&config["accepted_neighbors"]);
+            let accepted_neighbors = value_to_block_list(&config["accepted_neighbors"]);
             let can_replace = value_to_block_predicate(&config["can_replace"]);
             let attempts = value_to_int_provider(&config["attempts"]);
             let xz_offset = value_to_int_provider(&config["xz_offset"]);
@@ -1386,6 +1409,7 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
                     crate::generation::feature::features::template::TemplateEntry {
                         id: #id,
                         weight: #weight,
+                        rotations: puffkin_data::Rotation::values().to_vec(),
                     }
                 }
             });
@@ -1401,27 +1425,6 @@ pub fn value_to_configured_feature(v: &Value) -> TokenStream {
             quote! { compile_error!(#msg) }
         }
     }
-}
-
-fn value_to_accepted_neighbors(v: &Value) -> TokenStream {
-    let names: Vec<String> = match v {
-        Value::String(s) => vec![s.clone()],
-        Value::Array(arr) => arr
-            .iter()
-            .filter_map(|x| x.as_str().map(|s| s.to_string()))
-            .collect(),
-        _ => Vec::new(),
-    };
-    let block_ids: Vec<TokenStream> = names
-        .iter()
-        .map(|name| {
-            let stripped = name.strip_prefix("minecraft:").unwrap_or(name);
-            let ident =
-                quote::format_ident!("{}", stripped.to_uppercase().replace([':', '-'], "_"));
-            quote! { puffkin_data::Block::#ident.id }
-        })
-        .collect();
-    quote! { vec![#(#block_ids),*] }
 }
 
 /// Converts a block-state-provider JSON object into its `BlockStateProvider` token stream.
@@ -1664,7 +1667,7 @@ fn value_to_rule_test(v: &Value) -> TokenStream {
         "minecraft:tag_match" => {
             let tag = v["tag"].as_str().unwrap_or("");
             let tag_ident = quote::format_ident!("{}", tag.to_uppercase().replace([':', '-'], "_"));
-            quote! { RuleTest::TagMatch(TagMatchRuleTest { tag: puffkin_data::tag::Block::#tag_ident }) }
+            quote! { RuleTest::TagMatch(TagMatchRuleTest { tag: puffkin_data::loaded_tags::HolderSet::Tag(&puffkin_data::tag::Block::#tag_ident) }) }
         }
         "minecraft:random_block_match" => {
             let block = v["block"].as_str().unwrap_or("minecraft:stone");
@@ -1723,27 +1726,6 @@ fn fluid_state_to_legacy_block(fluid: &Value) -> Value {
         .expect("fluid state id")
         .replace("flowing_", "");
     serde_json::json!({ "id": id, "properties": { "level": level.to_string() } })
-}
-
-/// Converts a block-list JSON value (string or array) into a `BlockWrapper` token stream.
-///
-/// # Arguments
-/// – `v` – a JSON string (single block) or array of strings (multiple blocks).
-///
-/// # Returns
-/// `BlockWrapper::Single` for a string value or `BlockWrapper::Multi` for an array; defaults to `BlockWrapper::Single("")` for other types.
-fn value_to_block_wrapper(v: &Value) -> TokenStream {
-    match v {
-        Value::String(s) => quote! { BlockWrapper::Single(#s.to_string()) },
-        Value::Array(arr) => {
-            let items: Vec<TokenStream> = arr
-                .iter()
-                .filter_map(|s| s.as_str().map(|s| quote! { #s.to_string() }))
-                .collect();
-            quote! { BlockWrapper::Multi(vec![#(#items),*]) }
-        }
-        _ => quote! { BlockWrapper::Single(String::new()) },
-    }
 }
 
 /// Converts a tree-feature config JSON object into a `TreeFeature` token stream.
@@ -1817,7 +1799,7 @@ fn value_to_root_placer(v: &Value) -> TokenStream {
                     above_root_placement: #above,
                     mangrove_root_placement: MangroveRootPlacement {
                         can_grow_through: #can_grow_through,
-                        muddy_roots_in: const { #muddy_roots_in },
+                        muddy_roots_in: #muddy_roots_in,
                         muddy_roots_provider: #muddy_roots_provider,
                         max_root_width: #max_root_width,
                         max_root_length: #max_root_length,
@@ -1851,26 +1833,26 @@ fn value_to_block_ref(v: &Value) -> TokenStream {
     quote! { &puffkin_data::Block::#ident }
 }
 
-fn value_to_block_list(v: &Value) -> TokenStream {
+pub fn value_to_block_list(v: &Value) -> TokenStream {
     if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
         let name = format!(
             "MINECRAFT_{}",
             tag.strip_prefix("minecraft:").unwrap_or(tag).to_uppercase()
         );
-        let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
+        let ident = format_ident!("{}", name.replace('/', "_"));
         return quote! { puffkin_data::loaded_tags::HolderSet::Tag(&puffkin_data::tag::Block::#ident) };
     }
-    let mut blocks = Vec::new();
-    if let Some(arr) = v.as_array() {
-        for b in arr {
-            if let Some(s) = b.as_str() {
-                let name = s.strip_prefix("minecraft:").unwrap_or(s).to_uppercase();
-                let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
-                blocks.push(quote! { puffkin_data::BlockId::#ident.as_u16() });
-            }
+    let names = v
+        .as_array()
+        .map_or_else(|| vec![v], |names| names.iter().collect());
+    let blocks = names.into_iter().map(registry_ident);
+    quote! {
+        const {
+            puffkin_data::loaded_tags::HolderSet::Direct(
+                &[#(puffkin_data::BlockId::#blocks.as_u16()),*]
+            )
         }
     }
-    quote! { puffkin_data::loaded_tags::HolderSet::Direct(&[#(#blocks),*]) }
 }
 
 /// Converts a trunk-placer JSON object into a `TrunkPlacer` token stream.
@@ -1883,7 +1865,13 @@ fn value_to_trunk_placer(v: &Value) -> TokenStream {
     let rand_b = v["height_rand_b"].as_u64().unwrap_or(0) as u8;
     let type_str = v["type"].as_str().unwrap_or("");
     let trunk_type = match type_str {
-        "minecraft:straight_trunk_placer" => quote! { TrunkType::Straight(StraightTrunkPlacer) },
+        "minecraft:straight_trunk_placer" => {
+            let trunk_width = v.get("trunk_width").map_or_else(
+                || quote! { IntProvider::Constant(1) },
+                value_to_int_provider,
+            );
+            quote! { TrunkType::Straight(StraightTrunkPlacer { trunk_width: #trunk_width }) }
+        }
         "minecraft:forking_trunk_placer" => quote! { TrunkType::Forking(ForkingTrunkPlacer) },
         "minecraft:giant_trunk_placer" => quote! { TrunkType::Giant(GiantTrunkPlacer) },
         "minecraft:mega_jungle_trunk_placer" => {

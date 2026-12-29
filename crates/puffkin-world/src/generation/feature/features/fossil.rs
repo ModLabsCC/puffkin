@@ -13,6 +13,7 @@ use crate::generation::{
 };
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct FossilFeature {
     pub fossil_structures: Vec<&'static str>,
     pub overlay_structures: Vec<&'static str>,

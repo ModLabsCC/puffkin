@@ -9,6 +9,7 @@ pub mod packets;
 pub mod removed;
 pub mod text;
 
+use std::borrow::Cow;
 use std::io::Write;
 
 use ids::{clientbound, serverbound};
@@ -162,12 +163,12 @@ pub trait LegacyWrite {
 
 /// Registry NBT that older login and respawn packets embed; the caller supplies it for the
 /// client's version.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct LegacyRegistryNbt<'a> {
     /// The registry codec (1.16 - 1.20.1).
-    pub login_codec: Option<&'a [u8]>,
+    pub login_codec: Option<Cow<'a, [u8]>>,
     /// The dimension type itself (1.16.2 - 1.18.2); other versions send its name.
-    pub dimension_type: Option<&'a [u8]>,
+    pub dimension_type: Option<Cow<'a, [u8]>>,
 }
 
 /// A core packet written for an older client, with data the caller supplies.

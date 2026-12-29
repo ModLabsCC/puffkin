@@ -29,6 +29,7 @@ pub mod poplar;
 pub mod straight;
 pub mod upwards_branching;
 
+#[derive(Debug)]
 pub struct TrunkPlacer {
     pub base_height: u8,
     pub height_rand_a: u8,
@@ -36,6 +37,7 @@ pub struct TrunkPlacer {
     pub r#type: TrunkType,
 }
 
+#[derive(Debug)]
 pub enum TrunkType {
     Straight(StraightTrunkPlacer),
     Forking(ForkingTrunkPlacer),
@@ -63,7 +65,7 @@ impl TrunkPlacer {
         origin: BlockPos,
     ) -> Vec<FoliageAttachment> {
         match &self.r#type {
-            TrunkType::Straight(_) => StraightTrunkPlacer::place_trunk(tree, height, origin),
+            TrunkType::Straight(placer) => placer.place_trunk(tree, height, origin),
             TrunkType::Forking(_) => ForkingTrunkPlacer::place_trunk(tree, height, origin),
             TrunkType::Giant(_) => GiantTrunkPlacer::place_trunk(tree, height, origin),
             TrunkType::MegaJungle(_) => MegaJungleTrunkPlacer::place_trunk(tree, height, origin),

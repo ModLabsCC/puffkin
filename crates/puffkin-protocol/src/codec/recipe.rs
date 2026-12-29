@@ -147,12 +147,6 @@ pub enum DynamicRecipe {
 }
 
 impl DynamicRecipe {
-    /// Whether the recipe book shows this kind of recipe. Only those have a display id.
-    #[must_use]
-    pub const fn is_in_recipe_book(&self) -> bool {
-        matches!(self, Self::Crafting(_) | Self::Cooking(_))
-    }
-
     #[must_use]
     pub fn recipe_id(&self) -> Option<&str> {
         match self {

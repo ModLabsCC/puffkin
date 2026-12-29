@@ -4,6 +4,7 @@ use crate::tick::scheduler::ChunkTickScheduler;
 use palette::{BiomePalette, BlockPalette, SectionBiomePalette, has_random_ticking_fluid};
 use puffkin_data::block_properties::{has_random_ticks, is_air};
 use puffkin_data::chunk::ChunkStatus;
+use puffkin_data::dimension::Dimension;
 use puffkin_data::fluid::Fluid;
 use puffkin_data::{Block, BlockState, BlockStateId};
 use puffkin_nbt::compound::NbtCompound;
@@ -424,41 +425,79 @@ impl ChunkHeightmapType {
 
 #[derive(Debug, Clone)]
 pub struct ChunkHeightmaps {
+    /// Bits per column, enough for every height that the world can have.
+    bits: u32,
     pub world_surface: Option<Box<[i64]>>,
     pub motion_blocking: Option<Box<[i64]>>,
     pub motion_blocking_no_leaves: Option<Box<[i64]>>,
 }
 
 impl ChunkHeightmaps {
-    /// Longs a heightmap occupies: 256 columns of 9 bits, 7 columns per long.
-    pub const LONGS: usize = 37;
+    /// The heightmaps of an empty chunk in a world of this height.
+    #[must_use]
+    pub const fn new(world_height: i32) -> Self {
+        Self {
+            // Vanilla `Heightmap`: `Mth.ceillog2(chunk.getHeight() + 1)`
+            bits: (world_height as u32 + 1).next_power_of_two().ilog2(),
+            world_surface: None,
+            motion_blocking: None,
+            motion_blocking_no_leaves: None,
+        }
+    }
+
+    /// Saved heightmaps. One of a wrong length is dropped: every reader indexes it by column
+    /// and would run off the end.
+    #[must_use]
+    pub fn from_saved(world_height: i32, maps: [Option<Box<[i64]>>; 3]) -> Self {
+        let empty = Self::new(world_height);
+        let [world_surface, motion_blocking, motion_blocking_no_leaves] =
+            maps.map(|map| map.filter(|map| map.len() == empty.longs()));
+        Self {
+            world_surface,
+            motion_blocking,
+            motion_blocking_no_leaves,
+            ..empty
+        }
+    }
+
+    /// Longs that each heightmap occupies.
+    #[must_use]
+    pub const fn longs(&self) -> usize {
+        CHUNK_AREA.div_ceil(self.columns_per_long())
+    }
+
+    /// A column never crosses the boundary between two longs.
+    const fn columns_per_long(&self) -> usize {
+        (u64::BITS / self.bits) as usize
+    }
+
+    /// The index of the long that has the column, and how far it is shifted in there.
+    const fn position(&self, x: i32, z: i32) -> (usize, u32) {
+        let column = ((z & 15) * 16 + (x & 15)) as usize;
+        let columns = self.columns_per_long();
+        (column / columns, (column % columns) as u32 * self.bits)
+    }
+
+    const fn column_mask(&self) -> u64 {
+        (1 << self.bits) - 1
+    }
 
     pub fn set(&mut self, heightmap: ChunkHeightmapType, x: i32, z: i32, height: i32, min_y: i32) {
+        let longs = self.longs();
+        let (array_idx, shift) = self.position(x, z);
+        let mask = self.column_mask();
         let data = match heightmap {
             ChunkHeightmapType::WorldSurface => &mut self.world_surface,
             ChunkHeightmapType::MotionBlocking => &mut self.motion_blocking,
             ChunkHeightmapType::MotionBlockingNoLeaves => &mut self.motion_blocking_no_leaves,
         };
 
-        let data = data.get_or_insert_with(|| vec![0; Self::LONGS].into_boxed_slice());
+        let data = data.get_or_insert_with(|| vec![0; longs].into_boxed_slice());
 
-        let local_x = (x & 15) as usize;
-        let local_z = (z & 15) as usize;
-        let column_idx = local_z * 16 + local_x;
-
-        // In Minecraft 1.16+, height is stored as (y - min_y + 1). 0 means below min_y.
-        // It uses 9 bits per value, packed such that they do not cross u64 boundaries.
-        // 64 / 9 = 7 values per u64.
+        // Stored as (y - min_y + 1). 0 means below min_y.
         let val = (height - min_y + 1).max(0) as u64;
-
-        let array_idx = column_idx / 7;
-        let shift = (column_idx % 7) * 9;
-
-        let mask = 0x1FFu64 << shift;
-
-        let mut current = data[array_idx] as u64;
-        current = (current & !mask) | ((val & 0x1FF) << shift);
-        data[array_idx] = current as i64;
+        let current = data[array_idx] as u64;
+        data[array_idx] = ((current & !(mask << shift)) | ((val & mask) << shift)) as i64;
     }
 
     #[must_use]
@@ -473,15 +512,8 @@ impl ChunkHeightmaps {
             return min_y - 1;
         };
 
-        let local_x = (x & 15) as usize;
-        let local_z = (z & 15) as usize;
-        let column_idx = local_z * 16 + local_x;
-
-        let array_idx = column_idx / 7;
-        let shift = (column_idx % 7) * 9;
-
-        let current = data[array_idx] as u64;
-        let val = (current >> shift) & 0x1FF;
+        let (array_idx, shift) = self.position(x, z);
+        let val = (data[array_idx] as u64 >> shift) & self.column_mask();
 
         (val as i32) + min_y - 1
     }
@@ -555,17 +587,6 @@ impl ChunkHeightmaps {
         // Nothing opaque below, so whatever is still searching bottoms out.
         for slot in searching[..remaining].iter().flatten() {
             self.set(*slot, local_x, local_z, min_y - 1, min_y);
-        }
-    }
-}
-
-/// The Heightmap for a completely empty chunk
-impl Default for ChunkHeightmaps {
-    fn default() -> Self {
-        Self {
-            motion_blocking: None,
-            motion_blocking_no_leaves: None,
-            world_surface: None,
         }
     }
 }
@@ -651,6 +672,12 @@ impl ChunkSections {
             ),
             min_y,
         }
+    }
+
+    /// The height of all sections in blocks.
+    #[must_use]
+    pub const fn height(&self) -> i32 {
+        (self.count * BlockPalette::SIZE) as i32
     }
 
     #[must_use]
@@ -1011,9 +1038,10 @@ impl ChunkSections {
 impl ChunkData {
     #[must_use]
     pub fn empty(x: i32, z: i32) -> Self {
+        let section = ChunkSections::new(24, -64);
         Self {
-            section: ChunkSections::new(24, -64),
-            heightmap: std::sync::Mutex::new(ChunkHeightmaps::default()),
+            heightmap: std::sync::Mutex::new(ChunkHeightmaps::new(section.height())),
+            section,
             x,
             z,
             block_ticks: ChunkTickScheduler::default(),
@@ -1257,9 +1285,67 @@ impl ChunkData {
             .set_relative_block(relative_x, relative_y, relative_z, block_state_id);
     }
 
+    /// Adds empty sections until the chunk is as high as the world. A vanilla world can have
+    /// chunks from before a data pack made it higher.
+    pub fn fit_to(&mut self, dimension: &Dimension) -> Result<(), ChunkParsingError> {
+        fn extend<T: Clone>(sections: &mut Box<[T]>, below: (usize, T), above: (usize, T)) {
+            let mut extended = vec![below.1; below.0];
+            extended.append(&mut std::mem::take(sections).into_vec());
+            extended.resize(extended.len() + above.0, above.1);
+            *sections = extended.into_boxed_slice();
+        }
+
+        let missing_below = (self.section.min_y - dimension.min_y) / 16;
+        let Ok(below) = usize::try_from(missing_below) else {
+            return Err(ChunkParsingError::ErrorDeserializingChunk(format!(
+                "the chunk starts at {}, but the world only at {}",
+                self.section.min_y, dimension.min_y
+            )));
+        };
+        let above = (dimension.height as usize / 16).saturating_sub(below + self.section.count);
+        if below == 0 && above == 0 {
+            return Ok(());
+        }
+
+        let mut blocks = std::mem::take(
+            self.section
+                .block_sections
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        let mut biomes = std::mem::take(
+            self.section
+                .biome_sections
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        extend(
+            &mut blocks,
+            (below, BlockPalette::default()),
+            (above, BlockPalette::default()),
+        );
+        extend(
+            &mut biomes,
+            (below, BiomePalette::default()),
+            (above, BiomePalette::default()),
+        );
+        self.section = ChunkSections::from_palettes(blocks, biomes, None, dimension.min_y);
+
+        let light = self
+            .light_engine
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dark = LightContainer::Empty(0);
+        let sky = LightContainer::Empty(if dimension.has_skylight { 15 } else { 0 });
+        extend(&mut light.sky_light, (below, dark.clone()), (above, sky));
+        extend(&mut light.block_light, (below, dark.clone()), (above, dark));
+        self.heightmap = std::sync::Mutex::new(self.calculate_heightmap());
+        Ok(())
+    }
+
     /// Rebuilds every heightmap from the blocks.
     pub fn calculate_heightmap(&self) -> ChunkHeightmaps {
-        let mut heightmaps = ChunkHeightmaps::default();
+        let mut heightmaps = ChunkHeightmaps::new(self.section.height());
         self.scan_heightmap_columns(
             &mut heightmaps,
             (0..16).flat_map(|x| (0..16).map(move |z| (x, z))),
@@ -1587,6 +1673,63 @@ mod tests {
         chunk.remove_custom_data("my_plugin", "test_key");
         assert!(!chunk.has_custom_data("my_plugin", "test_key"));
         assert!(chunk.has_custom_data("my_plugin", "number_key"));
+    }
+
+    #[test]
+    fn heightmaps_hold_every_height_of_a_world() {
+        use super::{ChunkHeightmapType::WorldSurface, ChunkHeightmaps};
+
+        // Longs of vanilla's `SimpleBitStorage` with `Mth.ceillog2(height + 1)` bits
+        for (height, longs) in [(16, 22), (384, 37), (511, 37), (512, 43), (4064, 52)] {
+            let mut heightmaps = ChunkHeightmaps::new(height);
+            assert_eq!(heightmaps.longs(), longs);
+            for column in 0..256 {
+                let (x, z) = (column % 16, column / 16);
+                heightmaps.set(WorldSurface, x, z, height - 1 - column % 9, 0);
+            }
+            for column in 0..256 {
+                let (x, z) = (column % 16, column / 16);
+                let expected = height - 1 - column % 9;
+                assert_eq!(heightmaps.get(WorldSurface, x, z, 0), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn a_chunk_grows_with_its_world() {
+        use super::LightContainer;
+        use puffkin_data::{Block, dimension::Dimension};
+
+        let dimension = Dimension {
+            min_y: -128,
+            height: 1024,
+            ..Dimension::OVERWORLD
+        };
+        let mut chunk = super::ChunkData::empty(0, 0);
+        chunk.light_engine = std::sync::Mutex::new(super::ChunkLight {
+            sky_light: vec![LightContainer::Empty(3); 24].into(),
+            block_light: vec![LightContainer::Empty(4); 24].into(),
+        });
+        chunk
+            .section
+            .set_block_absolute_y(1, 319, 1, Block::STONE.default_state.id);
+        chunk.fit_to(&dimension).unwrap();
+
+        assert_eq!((chunk.section.min_y, chunk.section.count), (-128, 64));
+        let stone = chunk.section.get_block_absolute_y(1, 319, 1);
+        assert_eq!(stone, Some(Block::STONE.default_state.id));
+        let light = chunk.light_engine.get_mut().unwrap();
+        let sky: Vec<_> = [0, 4, 27, 28]
+            .map(|i| light.sky_light[i].get(0, 0, 0))
+            .into();
+        assert_eq!(sky, [0, 3, 3, 15]);
+        assert_eq!((light.sky_light.len(), light.block_light.len()), (64, 64));
+        let heightmap = chunk.heightmap.get_mut().unwrap();
+        let surface = heightmap.get(super::ChunkHeightmapType::WorldSurface, 1, 1, -128);
+        assert_eq!(surface, 319);
+
+        // Blocks below the world would get lost.
+        assert!(chunk.fit_to(&Dimension::OVERWORLD).is_err());
     }
 
     #[test]

@@ -8,6 +8,7 @@ use crate::generation::block_state_provider::BlockStateProvider;
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct BlockPileFeature {
     pub state_provider: BlockStateProvider,
 }

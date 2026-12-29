@@ -8,6 +8,7 @@ use puffkin_protocol::{
 use puffkin_util::version::JavaMinecraftVersion;
 
 use crate::legacy::{LegacyWrite, LegacyWriteExt};
+use crate::translate::dimension_type;
 
 /// Game modes as var ints since 26.3, a byte and a signed byte before.
 ///
@@ -40,13 +41,13 @@ impl LegacyWrite for PlayerSpawnData {
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
         if version >= &JavaMinecraftVersion::V_1_20_5 {
-            write.write_var_int(&VarInt(self.dimension.id as i32))?;
+            write.write_var_int(&VarInt(self.dimension.type_id.into()))?;
         } else if version >= &JavaMinecraftVersion::V_1_16 {
-            write.write_string(self.dimension.minecraft_name)?;
+            write.write_string(dimension_type::name(&self.dimension, *version))?;
         } else if version >= &JavaMinecraftVersion::V_1_9 {
-            write.write_i32_be(self.dimension.id as i32)?;
+            write.write_i32_be(self.dimension.type_id as i32)?;
         } else {
-            write.write_i8(self.dimension.id as i8)?;
+            write.write_i8(self.dimension.type_id as i8)?;
         }
         write.write_string(self.world_name())?;
         write.write_i64_be(self.hashed_seed)?;

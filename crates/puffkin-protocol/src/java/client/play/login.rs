@@ -262,16 +262,16 @@ impl ClientPacket for CLogin<'_> {
                 if v1_16_2 && *version < JavaMinecraftVersion::V_1_19 {
                     // In 1.16.2 - 1.18.2, this field is the dimension type NBT Compound!
                     let dim_type_compound =
-                        get_dimension_type_nbt(*version, self.spawn_data.dimension.minecraft_name);
+                        get_dimension_type_nbt(*version, self.spawn_data.dimension.type_name);
                     puffkin_nbt::Nbt::from(dim_type_compound).write_to_writer(&mut write)?;
                 } else {
                     // In 1.16 - 1.16.1 and 1.19 - 1.20.1, this field is the dimension Identifier string
-                    write.write_string(self.spawn_data.dimension.minecraft_name)?;
+                    write.write_string(self.spawn_data.dimension.type_name)?;
                 }
                 write.write_string(self.spawn_data.world_name())?;
             }
         } else {
-            let legacy_dim_id: i32 = match self.spawn_data.dimension.minecraft_name {
+            let legacy_dim_id: i32 = match self.spawn_data.dimension.type_name {
                 "minecraft:the_nether" => -1,
                 "minecraft:the_end" => 1,
                 _ => 0,
@@ -308,9 +308,9 @@ impl ClientPacket for CLogin<'_> {
             if v1_20_2 {
                 write.write_bool(self.limited_crafting)?;
                 if v1_20_5 {
-                    write.write_var_int(&VarInt(self.spawn_data.dimension.id as i32))?;
+                    write.write_var_int(&VarInt(i32::from(self.spawn_data.dimension.type_id)))?;
                 } else {
-                    write.write_string(self.spawn_data.dimension.minecraft_name)?;
+                    write.write_string(self.spawn_data.dimension.type_name)?;
                 }
                 write.write_string(self.spawn_data.world_name())?;
                 if *version < JavaMinecraftVersion::V_26_4 {
@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn world_name_is_separate_from_the_dimension_in_the_current_format() {
         let (dimension, world) = login_names(JavaMinecraftVersion::V_26_4);
-        assert_eq!(dimension, Dimension::OVERWORLD.id.to_string());
+        assert_eq!(dimension, Dimension::OVERWORLD.type_id.to_string());
         assert_eq!(world, "minecraft:arena");
     }
 }

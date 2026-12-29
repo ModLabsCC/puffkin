@@ -7,6 +7,7 @@ use puffkin_util::{
     random::{RandomGenerator, RandomImpl},
 };
 
+#[derive(Debug)]
 pub struct ForestRockFeature {
     pub state: &'static BlockState,
     pub can_place_on: BlockPredicate,

@@ -1,10 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::LazyLock;
+use std::sync::Arc;
 
+use arc_swap::ArcSwapOption;
 use puffkin_data::BlockState;
-use puffkin_data::chunk::Biome;
+use puffkin_data::biome::Biome;
+use puffkin_data::custom_biome;
 use puffkin_data::placed_feature::PlacedFeature;
 use puffkin_data::structures::GenerationStep;
+use tracing::error;
 
 use super::feature::features::fill_layer::FillLayerFeature;
 use crate::world_info::FlatPresetSettings;
@@ -109,20 +112,75 @@ const END_BIOMES: &[&Biome] = &[
     &Biome::END_BARRENS,
 ];
 
-static OVERWORLD_FEATURES_PER_STEP: LazyLock<Vec<Vec<PlacedFeature>>> =
-    LazyLock::new(|| sort_features_per_step(OVERWORLD_BIOMES));
-static OVERWORLD_BIOME_IDS: LazyLock<HashSet<u8>> =
-    LazyLock::new(|| OVERWORLD_BIOMES.iter().map(|biome| biome.id).collect());
+/// The features of all biomes that a dimension can have, in vanilla's order.
+struct FeatureOrder {
+    biome_ids: HashSet<u8>,
+    features_per_step: Vec<Vec<PlacedFeature>>,
+}
 
-static NETHER_FEATURES_PER_STEP: LazyLock<Vec<Vec<PlacedFeature>>> =
-    LazyLock::new(|| sort_features_per_step(NETHER_BIOMES));
-static NETHER_BIOME_IDS: LazyLock<HashSet<u8>> =
-    LazyLock::new(|| NETHER_BIOMES.iter().map(|biome| biome.id).collect());
+struct FeatureOrders {
+    /// The [`custom_biome::version`] that they are for.
+    version: u64,
+    overworld: FeatureOrder,
+    nether: FeatureOrder,
+    end: FeatureOrder,
+}
 
-static END_FEATURES_PER_STEP: LazyLock<Vec<Vec<PlacedFeature>>> =
-    LazyLock::new(|| sort_features_per_step(END_BIOMES));
-static END_BIOME_IDS: LazyLock<HashSet<u8>> =
-    LazyLock::new(|| END_BIOMES.iter().map(|biome| biome.id).collect());
+static FEATURE_ORDERS: ArcSwapOption<FeatureOrders> = ArcSwapOption::const_empty();
+
+/// The orders for the biomes that are loaded now.
+fn feature_orders() -> Arc<FeatureOrders> {
+    let version = custom_biome::version();
+    if let Some(orders) = &*FEATURE_ORDERS.load()
+        && orders.version == version
+    {
+        return Arc::clone(orders);
+    }
+    let orders = Arc::new(FeatureOrders {
+        version,
+        overworld: FeatureOrder::of(OVERWORLD_BIOMES),
+        nether: FeatureOrder::of(NETHER_BIOMES),
+        end: FeatureOrder::of(END_BIOMES),
+    });
+    FEATURE_ORDERS.store(Some(Arc::clone(&orders)));
+    orders
+}
+
+impl FeatureOrder {
+    /// Generators can place added biomes in every dimension. Their features go behind all
+    /// others, so that they don't change what grows in the biomes of vanilla.
+    fn of(built_in: &[&Biome]) -> Self {
+        let mut biomes: Vec<_> = built_in
+            .iter()
+            .filter_map(|biome| Biome::from_id(biome.id))
+            .collect();
+        let mut features_per_step = sort_features_per_step(&biomes);
+
+        let added: Vec<_> = Biome::added().collect();
+        for (step, features) in sort_features_per_step(&added).into_iter().enumerate() {
+            if step == features_per_step.len() {
+                features_per_step.push(Vec::new());
+            }
+            let of_step = &mut features_per_step[step];
+            let known: HashSet<_> = of_step.iter().copied().collect();
+            of_step.extend(
+                features
+                    .into_iter()
+                    .filter(|feature| !known.contains(feature)),
+            );
+        }
+
+        biomes.extend(added);
+        Self {
+            biome_ids: biomes.iter().map(|biome| biome.id).collect(),
+            features_per_step,
+        }
+    }
+
+    fn has_built_in(&self, biome_id: u8) -> bool {
+        Biome::built_in(biome_id).is_some() && self.biome_ids.contains(&biome_id)
+    }
+}
 
 /// The features that chunks are decorated with, and their order.
 ///
@@ -189,35 +247,15 @@ impl Decoration {
 }
 
 pub fn select_features(biome_ids: &[u8], step: usize) -> Vec<(usize, PlacedFeature)> {
-    if biome_ids.iter().any(|b| NETHER_BIOME_IDS.contains(b)) {
-        select_features_for_dimension(
-            biome_ids,
-            step,
-            &NETHER_BIOME_IDS,
-            &NETHER_FEATURES_PER_STEP,
-        )
-    } else if biome_ids.iter().any(|b| END_BIOME_IDS.contains(b)) {
-        select_features_for_dimension(biome_ids, step, &END_BIOME_IDS, &END_FEATURES_PER_STEP)
-    } else {
-        select_features_for_dimension(
-            biome_ids,
-            step,
-            &OVERWORLD_BIOME_IDS,
-            &OVERWORLD_FEATURES_PER_STEP,
-        )
-    }
-}
-
-fn select_features_for_dimension(
-    biome_ids: &[u8],
-    step: usize,
-    allowed_biomes: &HashSet<u8>,
-    features_per_step: &[Vec<PlacedFeature>],
-) -> Vec<(usize, PlacedFeature)> {
+    let orders = feature_orders();
+    let order = [&orders.nether, &orders.end]
+        .into_iter()
+        .find(|order| biome_ids.iter().any(|id| order.has_built_in(*id)))
+        .unwrap_or(&orders.overworld);
     let mut selected = HashSet::new();
 
     for biome_id in biome_ids {
-        if !allowed_biomes.contains(biome_id) {
+        if !order.biome_ids.contains(biome_id) {
             continue;
         }
         if let Some(features) = Biome::from_id(*biome_id).and_then(|biome| biome.features.get(step))
@@ -226,7 +264,8 @@ fn select_features_for_dimension(
         }
     }
 
-    features_per_step
+    order
+        .features_per_step
         .get(step)
         .into_iter()
         .flatten()
@@ -267,8 +306,12 @@ fn sort_features_per_step(biomes: &[&Biome]) -> Vec<Vec<PlacedFeature>> {
     let mut discovered = BTreeSet::new();
     let mut visiting = BTreeSet::new();
     let mut sorted = Vec::with_capacity(edges.len());
+    let mut has_cycle = false;
     for &feature in edges.keys() {
-        visit_feature(feature, &edges, &mut discovered, &mut visiting, &mut sorted);
+        has_cycle |= visit_feature(feature, &edges, &mut discovered, &mut visiting, &mut sorted);
+    }
+    if has_cycle {
+        error!("Biomes list the same features in different orders");
     }
     sorted.reverse();
 
@@ -279,28 +322,30 @@ fn sort_features_per_step(biomes: &[&Biome]) -> Vec<Vec<PlacedFeature>> {
     per_step
 }
 
+/// Whether the features after this one lead back to it. Vanilla refuses to start then.
 fn visit_feature(
     feature: FeatureData,
     edges: &BTreeMap<FeatureData, BTreeSet<FeatureData>>,
     discovered: &mut BTreeSet<FeatureData>,
     visiting: &mut BTreeSet<FeatureData>,
     sorted: &mut Vec<FeatureData>,
-) {
+) -> bool {
     if discovered.contains(&feature) {
-        return;
+        return false;
     }
-    assert!(
-        visiting.insert(feature),
-        "feature order cycle contains {feature:?}"
-    );
+    if !visiting.insert(feature) {
+        return true;
+    }
+    let mut has_cycle = false;
     if let Some(next_features) = edges.get(&feature) {
         for &next in next_features {
-            visit_feature(next, edges, discovered, visiting, sorted);
+            has_cycle |= visit_feature(next, edges, discovered, visiting, sorted);
         }
     }
     visiting.remove(&feature);
     discovered.insert(feature);
     sorted.push(feature);
+    has_cycle
 }
 
 #[cfg(test)]
@@ -309,7 +354,8 @@ mod tests {
 
     #[test]
     fn dry_grass_uses_vanilla_global_feature_index() {
-        let step = &OVERWORLD_FEATURES_PER_STEP[9];
+        let orders = feature_orders();
+        let step = &orders.overworld.features_per_step[9];
         assert_eq!(
             step.iter()
                 .position(|feature| *feature == PlacedFeature::PatchDryGrassDesert),
@@ -343,6 +389,43 @@ mod tests {
             .find(|(_, feature)| *feature == PlacedFeature::PatchGrassSavanna)
             .expect("savanna grass must be selected");
         assert_eq!(savanna_grass.0, 15);
+    }
+
+    #[test]
+    fn features_of_added_biomes_come_after_all_others() {
+        const FEATURES: &[&[PlacedFeature]] =
+            &[&[PlacedFeature::Added(7), PlacedFeature::LakeLavaSurface]];
+        let before = select_features(&[Biome::DESERT.id], 9);
+        custom_biome::add(Biome {
+            id: 230,
+            registry_id: "puffkin_test:feature_order",
+            features: FEATURES,
+            ..Biome::PLAINS
+        });
+
+        assert_eq!(select_features(&[Biome::DESERT.id], 9), before);
+        for neighbor in [Biome::DESERT.id, Biome::NETHER_WASTES.id] {
+            let selected = select_features(&[neighbor, 230], 0);
+            assert!(selected.ends_with(&[
+                (selected[selected.len() - 2].0, PlacedFeature::Added(7)),
+                (
+                    selected[selected.len() - 2].0 + 1,
+                    PlacedFeature::LakeLavaSurface
+                ),
+            ]));
+        }
+    }
+
+    #[test]
+    fn contradicting_orders_do_not_stop_the_server() {
+        const FORWARD: &[&[PlacedFeature]] = &[&[PlacedFeature::Acacia, PlacedFeature::Bamboo]];
+        const BACKWARD: &[&[PlacedFeature]] = &[&[PlacedFeature::Bamboo, PlacedFeature::Acacia]];
+        let biome = |features| Biome {
+            features,
+            ..Biome::PLAINS
+        };
+        let sorted = sort_features_per_step(&[&biome(FORWARD), &biome(BACKWARD)]);
+        assert_eq!(sorted[0].len(), 2);
     }
 
     #[test]

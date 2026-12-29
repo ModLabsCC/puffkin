@@ -12,8 +12,19 @@ use puffkin_data::chunk::{Biome, BiomeTree, NETHER_BIOME_SOURCE, OVERWORLD_BIOME
 use puffkin_util::with_avx2;
 
 use crate::generation::noise::router::multi_noise_sampler::MultiNoiseSampler;
+use crate::world_info::BiomeSource;
+
+/// Adds a biome with the content of the plains.
+#[cfg(test)]
+pub(crate) fn add_biome(id: u8, registry_id: &'static str) {
+    puffkin_data::custom_biome::add(Biome {
+        id,
+        registry_id,
+        ..Biome::PLAINS
+    });
+}
+
 pub mod cached_chunk_resolver;
-pub mod custom;
 pub mod end;
 pub mod multi_noise;
 pub mod position_finder;
@@ -370,19 +381,33 @@ impl ActiveBiomeSupplier {
         }
     }
 
+    /// Whether this server knows the biomes of `source`.
+    pub fn check(source: &BiomeSource) -> Result<(), String> {
+        let unsupported = match source {
+            BiomeSource::Fixed { biome, .. } => {
+                (Biome::from_name(biome).is_none()).then(|| format!("there is no biome {biome}"))
+            }
+            BiomeSource::WithPreset { preset, .. } => MultiNoiseBiomeSupplier::from_preset(preset)
+                .is_none()
+                .then(|| format!("the biome preset {preset} is not supported")),
+            BiomeSource::Simple { biome_type } => (biome_type != "minecraft:the_end")
+                .then(|| format!("the biome source {biome_type} is not supported")),
+        };
+        unsupported.map_or(Ok(()), Err)
+    }
+
     #[must_use]
     pub fn from_biome_source(
-        source: Option<&crate::world_info::BiomeSource>,
+        source: Option<&BiomeSource>,
         dimension: &puffkin_data::dimension::Dimension,
     ) -> Self {
         match source {
-            Some(crate::world_info::BiomeSource::Fixed { biome, .. }) => {
-                let clean = biome.strip_prefix("minecraft:").unwrap_or(biome);
-                let resolved = puffkin_data::biome::Biome::from_name(clean)
+            Some(BiomeSource::Fixed { biome, .. }) => {
+                let resolved = puffkin_data::biome::Biome::from_name(biome)
                     .unwrap_or(&puffkin_data::biome::Biome::PLAINS);
                 Self::Fixed(FixedBiomeSupplier::new(resolved))
             }
-            Some(crate::world_info::BiomeSource::WithPreset { preset, .. }) => {
+            Some(BiomeSource::WithPreset { preset, .. }) => {
                 let clean = preset.strip_prefix("minecraft:").unwrap_or(preset);
                 if clean == "nether" {
                     Self::MultiNoise(MultiNoiseBiomeSupplier::NETHER)
@@ -390,7 +415,7 @@ impl ActiveBiomeSupplier {
                     Self::MultiNoise(MultiNoiseBiomeSupplier::OVERWORLD)
                 }
             }
-            Some(crate::world_info::BiomeSource::Simple { biome_type }) => {
+            Some(BiomeSource::Simple { biome_type }) => {
                 let clean = biome_type.strip_prefix("minecraft:").unwrap_or(biome_type);
                 if clean == "the_end" {
                     Self::End(end::TheEndBiomeSupplier)

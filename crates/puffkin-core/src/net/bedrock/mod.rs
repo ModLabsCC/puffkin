@@ -716,14 +716,7 @@ impl BedrockClient {
             .map(|chunk| Vector2::new(chunk.x, chunk.z))
             .collect();
 
-        let bedrock_dimension =
-            if player.world().dimension == puffkin_data::dimension::Dimension::THE_NETHER {
-                1
-            } else if player.world().dimension == puffkin_data::dimension::Dimension::THE_END {
-                2
-            } else {
-                0
-            };
+        let bedrock_dimension = player.world().dimension.bedrock_id();
 
         let cache_enabled = server.advanced_config.networking.bedrock.chunk_caching
             && self.client_cache_supported.load(Ordering::Relaxed);

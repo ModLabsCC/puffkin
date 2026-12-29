@@ -1,4 +1,4 @@
-use puffkin_data::{Block, BlockDirection, BlockStateId, fluid::Fluid};
+use puffkin_data::{Block, BlockDirection, BlockStateId, fluid::Fluid, loaded_tags::HolderSet};
 use puffkin_util::{
     math::{position::BlockPos, vector3::Vector3},
     random::{RandomGenerator, RandomImpl},
@@ -6,16 +6,18 @@ use puffkin_util::{
 
 use crate::generation::block_predicate::BlockPredicate;
 use crate::generation::block_state_provider::BlockStateProvider;
+use crate::generation::feature::placed_features::PlacedFeatureWrapper;
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
+#[derive(Debug)]
 pub struct RootSystemFeature {
-    pub feature: Box<crate::generation::feature::placed_features::PlacedFeature>,
+    pub feature: Box<PlacedFeatureWrapper>,
     pub required_vertical_space_for_tree: i32,
     pub level_test_distance: i32,
     pub max_level_deviation: i32,
     pub root_radius: i32,
-    pub root_replaceable: BlockPredicate,
+    pub root_replaceable: HolderSet,
     pub root_state_provider: BlockStateProvider,
     pub root_placement_attempts: i32,
     pub root_column_max_height: i32,
@@ -33,7 +35,7 @@ impl RootSystemFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
@@ -92,7 +94,7 @@ impl RootSystemFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
@@ -177,9 +179,10 @@ impl RootSystemFeature {
                 random.next_bounded_i32(root_radius) - random.next_bounded_i32(root_radius),
             );
 
+            let replaced = GenerationCache::get_block_state(chunk, &working_pos.0);
             if self
                 .root_replaceable
-                .test(block_registry, chunk, &working_pos)
+                .contains(replaced.to_block_id().as_u16())
             {
                 chunk.set_block_state(
                     &working_pos.0,

@@ -9,6 +9,7 @@ use puffkin_util::{math::position::BlockPos, random::RandomImpl};
 use super::DecoratorContext;
 use crate::generation::proto_chunk::GenerationCache;
 
+#[derive(Debug)]
 pub struct CreakingHeartTreeDecorator {
     pub probability: f32,
 }

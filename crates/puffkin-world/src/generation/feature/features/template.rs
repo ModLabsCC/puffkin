@@ -13,14 +13,18 @@ use crate::generation::{
 use crate::world::WorldPortalExt;
 
 /// Places one of several structure templates centred on the origin.
+#[derive(Debug)]
 pub struct TemplateFeature {
     pub templates: Vec<TemplateEntry>,
     pub processors: Vec<StructureProcessor>,
 }
 
+#[derive(Debug)]
 pub struct TemplateEntry {
     pub id: &'static str,
     pub weight: i32,
+    /// One of these at random.
+    pub rotations: Vec<Rotation>,
 }
 
 impl TemplateFeature {
@@ -34,7 +38,8 @@ impl TemplateFeature {
         let Some(entry) = self.random_entry(random) else {
             return false;
         };
-        let rotation = Rotation::from_index(random.next_bounded_i32(4) as u8);
+        let rotations = &entry.rotations;
+        let rotation = rotations[random.next_bounded_i32(rotations.len() as i32) as usize];
         let Some(template) = get_template(entry.id) else {
             return false;
         };

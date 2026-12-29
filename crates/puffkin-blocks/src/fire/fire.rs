@@ -1,8 +1,8 @@
 use puffkin_core::block::common::fire;
 use puffkin_data::BlockStateId;
-use puffkin_data::dimension::Dimension;
+use puffkin_data::dimension::Infiniburn;
 use puffkin_data::environment_attribute::EnvironmentAttribute;
-use puffkin_data::tag::{self, Taggable};
+use puffkin_data::tag::Taggable;
 use puffkin_data::{Block, BlockDirection};
 use puffkin_macros::puffkin_block;
 use puffkin_util::math::position::BlockPos;
@@ -198,18 +198,9 @@ impl BlockBehaviour for FireBlock {
 
         let block_below = world.get_block(&pos.down());
 
-        // Check for infiniburn blocks (depending on dimension)
-        let infiniburn = match world.dimension.id {
-            id if id == Dimension::OVERWORLD.id => {
-                block_below.has_tag(&tag::Block::MINECRAFT_INFINIBURN_OVERWORLD)
-            }
-            id if id == Dimension::THE_NETHER.id => {
-                block_below.has_tag(&tag::Block::MINECRAFT_INFINIBURN_NETHER)
-            }
-            id if id == Dimension::THE_END.id => {
-                block_below.has_tag(&tag::Block::MINECRAFT_INFINIBURN_END)
-            }
-            _ => false,
+        let infiniburn = match world.dimension.infiniburn {
+            Infiniburn::Tag(tag) => block_below.is_tagged_with(tag) == Some(true),
+            Infiniburn::Blocks(blocks) => blocks.contains(&block_below.id),
         };
 
         let mut fire_props = FireProperties::from_state_id(args.state_id);

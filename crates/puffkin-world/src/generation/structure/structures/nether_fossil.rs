@@ -53,7 +53,7 @@ impl StructureGenerator for NetherFossilGenerator {
             .and_then(|key| Structure::get(&key).start_height)?;
         let mut y = height.get(
             &mut context.random,
-            context.heights.min_y as i8,
+            context.heights.min_y as i16,
             context.heights.height,
         );
 

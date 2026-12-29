@@ -1078,7 +1078,7 @@ impl JigsawGenerator {
             s.start_height.map_or(context.heights.sea_level, |hp| {
                 hp.get(
                     &mut context.random,
-                    context.heights.min_y as i8,
+                    context.heights.min_y as i16,
                     context.heights.height,
                 )
             })

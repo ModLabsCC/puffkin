@@ -13,7 +13,7 @@ use crate::generation::block_state_provider::BlockStateProvider;
 use crate::generation::proto_chunk::GenerationCache;
 use crate::world::WorldPortalExt;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HugeMushroomCap {
     /// A flat cap without corners.
     Brown,
@@ -22,6 +22,7 @@ pub enum HugeMushroomCap {
 }
 
 /// Vanilla's `AbstractHugeMushroomFeature`.
+#[derive(Debug)]
 pub struct HugeMushroomFeature {
     pub cap: HugeMushroomCap,
     pub cap_provider: BlockStateProvider,

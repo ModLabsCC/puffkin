@@ -10,12 +10,14 @@ use puffkin_util::{
 use crate::generation::proto_chunk::{GenerationCache, ProtoChunk};
 use crate::{generation::rule::RuleTest, world::WorldPortalExt};
 
+#[derive(Debug)]
 pub struct OreFeature {
     pub size: i32,
     pub discard_chance_on_air_exposure: f32,
     pub targets: Vec<OreTarget>,
 }
 
+#[derive(Debug)]
 pub struct OreTarget {
     pub target: RuleTest,
     pub state: &'static BlockState,
@@ -70,7 +72,7 @@ impl OreFeature {
         &self,
         chunk: &mut T,
         _block_registry: &dyn WorldPortalExt,
-        _min_y: i8,
+        _min_y: i16,
         _height: u16,
         _feature: puffkin_data::placed_feature::PlacedFeature, // This placed feature
         random: &mut RandomGenerator,
