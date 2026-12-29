@@ -11,7 +11,7 @@ use crate::entity::mob::Mob;
 use crate::world::World;
 
 use activity::{ActivityData, ActivitySet, activity_slot};
-use behavior::{ActivityBehaviors, BehaviorEntry, Status};
+use behavior::{ActivityBehaviors, BehaviorEntry, StartFilter, Status};
 use memory::{
     MemoryModuleId, MemoryModuleType, MemoryStatus, MemoryStore, MemoryValue, PackedMemories,
 };
@@ -510,6 +510,7 @@ impl Brain {
             if let Some(group) = known {
                 group.behaviors.push(behavior);
                 group.may_be_running |= is_running;
+                group.start_filter = StartFilter::default();
                 continue;
             }
             let group = ActivityBehaviors {
@@ -517,6 +518,7 @@ impl Brain {
                 activity: data.activity,
                 behaviors: vec![behavior],
                 may_be_running: is_running,
+                start_filter: StartFilter::default(),
             };
             self.behaviors.insert(end, group);
             let activities = &mut self.behaviors[start..=end];
@@ -680,9 +682,14 @@ impl Brain {
             if offset <= first || (first <= start && !self.state.is_active(group.activity)) {
                 continue;
             }
+            let memories = &self.state.memories;
+            if !group.start_filter.update(&group.behaviors, memories) {
+                continue;
+            }
             let skip = first.saturating_sub(start);
             for (index, behavior) in group.behaviors.iter_mut().enumerate().skip(skip) {
-                if !behavior.may_start(self.state.memories.present()) {
+                let memories = &self.state.memories;
+                if !group.start_filter.allows(index, memories) || !behavior.may_start(memories) {
                     continue;
                 }
                 behavior.try_start(&mut BrainTick {
