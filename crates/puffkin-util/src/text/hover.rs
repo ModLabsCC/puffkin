@@ -64,9 +64,13 @@ pub(super) fn nbt_to_json(tag: &puffkin_nbt::tag::NbtTag) -> serde_json::Value {
     }
 }
 
-/// Turns an item that no client knows into the name and components of one that they do. It gets
-/// the name and the components that differ from those of the item.
-pub type ItemForClients = fn(&str, Option<&ItemComponents>) -> (Cow<'static, str>, ItemComponents);
+/// Turns an item that clients don't know, or that has such an item in its components, into one
+/// that they do.
+///
+/// It gets the name and the components that differ from those of the item, and returns the same.
+/// None for an item that clients know.
+pub type ItemForClients =
+    fn(&str, Option<&ItemComponents>) -> Option<(Cow<'static, str>, ItemComponents)>;
 pub static ITEM_FOR_CLIENTS: OnceLock<ItemForClients> = OnceLock::new();
 
 /// JSON as NBT: whole numbers as the smallest integer tag that holds them.
@@ -148,11 +152,10 @@ impl HoverEvent {
             count,
             components,
         } = self
-            && id.contains(':')
-            && !id.starts_with("minecraft:")
+            && (components.is_some() || id.contains(':') && !id.starts_with("minecraft:"))
             && let Some(item_for_clients) = ITEM_FOR_CLIENTS.get()
+            && let Some((id, components)) = item_for_clients(id, components.as_ref())
         {
-            let (id, components) = item_for_clients(id, components.as_ref());
             return Cow::Owned(Self::ShowItem {
                 id,
                 count: *count,
