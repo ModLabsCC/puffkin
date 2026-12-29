@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "#puffkin_test:gems",
+    "#puffkin_test:gems"
+  ],
+  "result": {
+    "id": "puffkin_test:ruby_shears"
+  }
+}

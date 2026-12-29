@@ -131,7 +131,7 @@ pub fn get_enchantments_for_crafting(stack: &ItemStack) -> Vec<(&'static Enchant
     if stack.is_empty() {
         return Vec::new();
     }
-    if stack.item == &Item::ENCHANTED_BOOK {
+    if stack.item.works_like(&Item::ENCHANTED_BOOK) {
         if let Some(stored) = stack.get_data_component::<StoredEnchantmentsImpl>() {
             return stored
                 .enchantment
@@ -165,7 +165,7 @@ pub fn set_enchantments(result: &mut ItemStack, enchantments: Vec<(&'static Ench
         });
         return;
     }
-    if result.item == &Item::ENCHANTED_BOOK
+    if result.item.works_like(&Item::ENCHANTED_BOOK)
         || result
             .get_data_component::<StoredEnchantmentsImpl>()
             .is_some()
@@ -322,7 +322,7 @@ impl GrindstoneScreenHandler {
 
         let curses_count = curses.len();
 
-        if item.item == &Item::ENCHANTED_BOOK && curses_count == 0 {
+        if item.item.works_like(&Item::ENCHANTED_BOOK) && curses_count == 0 {
             item = item.transmute_copy(&Item::BOOK, item.item_count);
         }
 

@@ -24,7 +24,7 @@ pub struct FoodImpl {
 impl FoodImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let compound = data.extract_compound()?;
-        let nutrition = compound.get_int("nutrition")?;
+        let nutrition = compound.get_numeric_int("nutrition")?;
         let saturation = compound
             .get_numeric_float("saturation")
             .filter(|value| value.is_finite())?;
@@ -556,7 +556,7 @@ impl VillagerFoodImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let nutrition = match data {
             NbtTag::Int(n) => *n,
-            NbtTag::Compound(c) => c.get_int("nutrition")?,
+            NbtTag::Compound(c) => c.get_numeric_int("nutrition")?,
             _ => return None,
         };
         Some(Self { nutrition })
@@ -588,7 +588,7 @@ impl UseCooldownImpl {
     }
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let compound = data.extract_compound()?;
-        let seconds = compound.get_float("seconds")?;
+        let seconds = compound.get_numeric_float("seconds")?;
         let cooldown_group = compound.get_string("cooldown_group").map(|s| s.to_string());
         Some(Self {
             seconds,
@@ -648,9 +648,9 @@ impl PotionContentsImpl {
         let compound = tag.extract_compound()?;
         // Puffkin used to save the number of the potion.
         let potion_id = compound
-            .get_int("potion")
+            .get_numeric_int("potion")
             .or_else(|| compound.get_string("potion").and_then(potion_id));
-        let custom_color = compound.get_int("custom_color");
+        let custom_color = compound.get_numeric_int("custom_color");
         let custom_name = compound.get_string("custom_name").map(|s| s.to_string());
         let custom_effects = compound
             .get_list("custom_effects")
@@ -658,14 +658,8 @@ impl PotionContentsImpl {
                 list.iter()
                     .filter_map(|item| {
                         let effect_tag = item.extract_compound()?;
-                        let amplifier = effect_tag
-                            .get_int("amplifier")
-                            .or_else(|| effect_tag.get_byte("amplifier").map(i32::from))
-                            .unwrap_or(0);
-                        let duration = effect_tag
-                            .get_int("duration")
-                            .or_else(|| effect_tag.get_byte("duration").map(i32::from))
-                            .unwrap_or(0);
+                        let amplifier = effect_tag.get_numeric_int("amplifier").unwrap_or(0);
+                        let duration = effect_tag.get_numeric_int("duration").unwrap_or(0);
                         let ambient = effect_tag.get_bool("ambient").unwrap_or(false);
                         let show_particles = effect_tag.get_bool("show_particles").unwrap_or(true);
                         let show_icon = effect_tag.get_bool("show_icon").unwrap_or(true);
@@ -751,7 +745,7 @@ pub struct PotionDurationScaleImpl {
 }
 impl PotionDurationScaleImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_float().map(|scale| Self { scale })
+        data.as_numeric_float().map(|scale| Self { scale })
     }
 }
 impl DataComponentImpl for PotionDurationScaleImpl {

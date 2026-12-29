@@ -1,0 +1,10 @@
+{
+  "base": "minecraft:emerald",
+  "components": {
+    "minecraft:item_name": {
+      "text": "Ruby",
+      "color": "red"
+    },
+    "minecraft:max_stack_size": 16
+  }
+}

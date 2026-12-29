@@ -6,7 +6,8 @@ pub mod dynamic_registry_loader;
 pub mod dynamic_registry_manager;
 mod enchantment_loader;
 pub mod function_loader;
-pub mod item_modifier_loader;
+pub mod item_loader;
+mod item_modifier_loader;
 pub mod loot_table_loader;
 mod macro_function;
 pub mod number_provider;
@@ -2187,6 +2188,8 @@ fn load_enabled_packs(
         .unwrap_or(enabled_packs.len());
     let (before, after) = enabled_packs.split_at(first_world_pack);
     let plugin_ids = plugin_packs.iter().map(|(id, _)| id);
+    let mut packs = Vec::new();
+    let mut items = item_loader::Definitions::default();
     for id in before.iter().chain(plugin_ids).chain(after) {
         // Vanilla ids: `minecart_improvements` is a feature pack, `file/minecart_improvements`
         // a world pack.
@@ -2209,11 +2212,17 @@ fn load_enabled_packs(
         } else {
             continue;
         };
+        let item_count = items.read_pack(&pack_path);
+        packs.push((id, name, pack_path, kind, item_count));
+    }
+    // Recipes, tags and loot tables of any pack can name them.
+    items.add_items();
 
+    for (id, name, pack_path, kind, item_count) in packs {
         let (description, pack_format, known_packs) = read_pack_mcmeta(&pack_path);
         let counts = load_pack_contents(&pack_path, id, acc);
         info!(
-            "Loaded {kind} '{name}': {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} tag(s)",
+            "Loaded {kind} '{name}': {item_count} item(s), {} recipe(s), {} function(s), {} test instance(s), {} damage type(s), {} int provider(s), {} float provider(s), {} loot table(s), {} structure(s), {} template pool(s), {} processor list(s), {} dynamic registry entry/entries, {} trade set(s), {} trade(s), {} advancement(s), {} predicate(s), {} tag(s)",
             counts.recipes,
             counts.functions,
             counts.test_instances,

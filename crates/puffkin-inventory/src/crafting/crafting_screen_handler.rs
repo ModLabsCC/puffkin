@@ -89,7 +89,7 @@ impl RecipeResult {
     #[must_use]
     pub fn from_stack(stack: ItemStack, remaining_items: Option<Vec<Option<ItemStack>>>) -> Self {
         Self {
-            item_id: format!("minecraft:{}", stack.item.registry_key),
+            item_id: stack.item.full_name().into_owned(),
             count: stack.item_count,
             pot_decorations: None,
             components: &[],
@@ -98,7 +98,8 @@ impl RecipeResult {
         }
     }
 
-    fn from_owned(result: &OwnedRecipeResult) -> Self {
+    #[must_use]
+    pub fn from_owned(result: &OwnedRecipeResult) -> Self {
         result.stack.as_ref().map_or_else(
             || Self::simple(result.item_id.clone(), result.count, &[]),
             // Copied for a fresh uid, a plain clone would share the one of the recipe.

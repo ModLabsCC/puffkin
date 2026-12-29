@@ -3,8 +3,8 @@ use crate::data_component::DataComponent;
 use crate::data_component_impl::{
     self, BlocksAttacksImpl, ConsumableImpl, CustomDataImpl, DamageImpl, DamageResistantImpl,
     DataComponentImpl, EnchantmentGlintOverrideImpl, EnchantmentsImpl, IDSet,
-    InteractAnimationImpl, MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl, Rarity,
-    RarityImpl, StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl,
+    InteractAnimationImpl, ItemNameImpl, MAX_ENCHANTMENT_LEVEL, MaxDamageImpl, MaxStackSizeImpl,
+    Rarity, RarityImpl, StoredEnchantmentsImpl, SwingAnimationImpl, ToolImpl, UnbreakableImpl,
     UseCooldownImpl, get, get_mut, read_data,
 };
 
@@ -709,6 +709,7 @@ impl ItemStack {
         self.get_custom_name()
             .cloned()
             .or_else(|| self.named_player_head())
+            .or_else(|| Some(self.get_data_component::<ItemNameImpl>()?.text()))
             .unwrap_or_else(|| self.item.translated_name())
     }
 
@@ -738,10 +739,11 @@ impl ItemStack {
         if let Some(name) = self.named_player_head() {
             return name.get_text();
         }
-        if let Some(item_name) =
-            self.get_data_component::<crate::data_component_impl::ItemNameImpl>()
-        {
-            return item_name.name.to_string();
+        if let Some(item_name) = self.get_data_component::<ItemNameImpl>() {
+            return match item_name {
+                ItemNameImpl::Key(key) => (*key).to_string(),
+                ItemNameImpl::Text(text) => text.clone().get_text(),
+            };
         }
         self.item.registry_key.to_string()
     }
@@ -941,7 +943,7 @@ impl ItemStack {
         }
         let level = min(level, MAX_ENCHANTMENT_LEVEL);
         // Vanilla `EnchantmentHelper.getComponentType`: enchanted books store their enchantments.
-        if self.item == &Item::ENCHANTED_BOOK {
+        if self.item.works_like(&Item::ENCHANTED_BOOK) {
             if let Some(data) = self.get_data_component_mut::<StoredEnchantmentsImpl>() {
                 upgrade_enchantment(data.enchantment.to_mut(), enchantment, level);
             }
@@ -1071,8 +1073,12 @@ impl ItemStack {
             );
             return None;
         }
+        if let Some(mut original) = self.missing_original() {
+            original.put_int("count", i32::from(self.item_count));
+            return Some(original);
+        }
         let mut compound = NbtCompound::new();
-        compound.put_string("id", format!("minecraft:{}", self.item.registry_key));
+        compound.put_string("id", self.item.full_name().into_owned());
         compound.put_int("count", i32::from(self.item_count));
 
         let mut tag = NbtCompound::new();
@@ -1101,13 +1107,19 @@ impl ItemStack {
         // Remove the "minecraft:" prefix if present
         let registry_key = full_id.strip_prefix("minecraft:").unwrap_or(full_id);
 
-        // Try to get item by registry key
-        let item = Item::from_registry_key(registry_key)?;
-
         // Vanilla `ItemStack.CODEC`: `count` defaults to 1 and must be within 1..=99.
         let count = u8::try_from(compound.get_numeric_int("count").unwrap_or(1))
             .ok()
             .filter(|count| (1..=MAX_NBT_COUNT).contains(count))?;
+
+        // Try to get item by registry key
+        let item = match Item::from_registry_key(registry_key) {
+            Some(item) => item,
+            None if registry_key.contains(':') => {
+                return Some(Self::missing(count, registry_key, compound));
+            }
+            None => return None,
+        };
 
         // Create the item stack
         let mut item_stack = Self::new(count, item);
@@ -1169,8 +1181,14 @@ impl ItemStack {
     /// Encodes a non-empty stack as vanilla `ItemStackTemplate.MAP_CODEC`.
     #[must_use]
     pub fn write_item_stack_template(&self) -> NbtTag {
+        if let Some(mut original) = self.missing_original() {
+            if self.item_count != 1 {
+                original.put_int("count", i32::from(self.item_count));
+            }
+            return NbtTag::Compound(original);
+        }
         let mut compound = NbtCompound::new();
-        compound.put_string("id", format!("minecraft:{}", self.item.registry_key));
+        compound.put_string("id", self.item.full_name().into_owned());
         if self.item_count != 1 {
             compound.put_int("count", i32::from(self.item_count));
         }
@@ -1238,6 +1256,7 @@ mod tests {
     };
     use puffkin_nbt::Nbt;
     use puffkin_nbt::deserializer::NbtReadHelperJava;
+    use puffkin_util::text::{TextComponent, color::NamedColor};
     use std::io::Cursor;
 
     /// Helper: creates a fresh Iron Sword (max_damage 250, damage 0).
@@ -1571,28 +1590,21 @@ mod tests {
     }
 
     #[test]
-    fn translated_item_name_survives_item_stack_nbt_roundtrip() {
-        let mut stack = ItemStack::new(1, &Item::FILLED_MAP);
-        stack.patch.push((
-            DataComponent::ItemName,
-            Some(
-                ItemNameImpl {
-                    name: Cow::Borrowed("filled_map.mansion"),
-                }
-                .to_dyn(),
-            ),
-        ));
+    fn item_names_survive_item_stack_nbt_roundtrip() {
+        let red = TextComponent::text("Ruby").color_named(NamedColor::Red);
+        for name in [
+            ItemNameImpl::Key("filled_map.mansion"),
+            ItemNameImpl::Text(red),
+        ] {
+            let mut stack = ItemStack::new(1, &Item::FILLED_MAP);
+            stack.set_data_component(name.clone());
 
-        let compound = stack.to_nbt().expect("stack saves");
-        let decoded = ItemStack::read_item_stack(&compound).expect("stack should decode");
+            let compound = stack.to_nbt().expect("stack saves");
+            let decoded = ItemStack::read_item_stack(&compound).expect("stack should decode");
 
-        assert_eq!(
-            decoded
-                .get_data_component::<ItemNameImpl>()
-                .expect("item name should decode")
-                .name,
-            "filled_map.mansion"
-        );
+            assert_eq!(decoded.get_data_component(), Some(&name));
+            assert_eq!(decoded.translated_name(), name.text());
+        }
     }
 
     #[test]

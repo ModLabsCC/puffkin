@@ -1140,8 +1140,8 @@ impl PiglinAi {
 
     fn has_crossbow(mob: &dyn Mob) -> bool {
         let living = &mob.get_mob_entity().living_entity;
-        living.held_item(mob).item.id == Item::CROSSBOW.id
-            || living.off_hand_item(mob).item.id == Item::CROSSBOW.id
+        living.held_item(mob).item.works_like(&Item::CROSSBOW)
+            || living.off_hand_item(mob).item.works_like(&Item::CROSSBOW)
     }
 }
 

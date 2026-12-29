@@ -83,7 +83,7 @@ pub fn play_loading_end_sound(
 
 #[must_use]
 pub const fn durability_use(projectile: &ItemStack) -> i32 {
-    if projectile.item.id == Item::FIREWORK_ROCKET.id {
+    if projectile.item.works_like(&Item::FIREWORK_ROCKET) {
         3
     } else {
         1
@@ -139,17 +139,17 @@ pub fn read_charging_stack(
     };
     if let Some(player) = user.get_player() {
         let stack = player.inventory().get_stack_in_hand(hand);
-        return (!stack.is_empty() && stack.item.id == Item::CROSSBOW.id)
+        return (!stack.is_empty() && stack.item.works_like(&Item::CROSSBOW))
             .then_some((hand, slot, stack));
     }
-    let used_id = living
+    let used = living
         .item_in_use
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()
         .filter(|item| !item.is_empty())
-        .map(|item| item.item.id)?;
-    if used_id != Item::CROSSBOW.id {
+        .map(|item| item.item)?;
+    if !used.works_like(&Item::CROSSBOW) {
         return None;
     }
     let current = living
@@ -157,7 +157,8 @@ pub fn read_charging_stack(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&slot);
-    (!current.is_empty() && current.item.id == Item::CROSSBOW.id).then_some((hand, slot, current))
+    (!current.is_empty() && current.item.works_like(&Item::CROSSBOW))
+        .then_some((hand, slot, current))
 }
 
 pub fn try_load_projectiles_for_living(
@@ -201,7 +202,7 @@ pub fn try_load_mob_projectiles(
         );
         (equipment.get(slot), ammo_slot, projectile)
     };
-    if held.is_empty() || held.item.id != Item::CROSSBOW.id || is_charged(&held) {
+    if held.is_empty() || !held.item.works_like(&Item::CROSSBOW) || is_charged(&held) {
         return false;
     }
     // Unlocked, the enchantments can ask for the mob's equipment.
@@ -263,9 +264,17 @@ pub fn read_mob_crossbow_ammo(
         .entity_equipment
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let slot = if equipment.get(&EquipmentSlot::MAIN_HAND).item.id == Item::CROSSBOW.id {
+    let slot = if equipment
+        .get(&EquipmentSlot::MAIN_HAND)
+        .item
+        .works_like(&Item::CROSSBOW)
+    {
         EquipmentSlot::MAIN_HAND
-    } else if equipment.get(&EquipmentSlot::OFF_HAND).item.id == Item::CROSSBOW.id {
+    } else if equipment
+        .get(&EquipmentSlot::OFF_HAND)
+        .item
+        .works_like(&Item::CROSSBOW)
+    {
         EquipmentSlot::OFF_HAND
     } else {
         return None;
@@ -444,7 +453,7 @@ pub fn create_mob_crossbow_projectile(
     let lift = length_2d(dx, dz) * f64::from(0.2f32);
     let target_y = target.get_y(0.333_333_333_333_333_3);
 
-    if projectile.item.id == Item::FIREWORK_ROCKET.id {
+    if projectile.item.works_like(&Item::FIREWORK_ROCKET) {
         let spawn_y = shooter.get_eye_y() - f64::from(0.15f32);
         let rocket_entity = crate::entity::Entity::new(
             world.clone(),

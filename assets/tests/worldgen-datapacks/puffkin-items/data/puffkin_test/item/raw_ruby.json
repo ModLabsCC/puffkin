@@ -1,0 +1,6 @@
+{
+  "base": "minecraft:raw_iron",
+  "components": {
+    "minecraft:item_name": "Raw Ruby"
+  }
+}

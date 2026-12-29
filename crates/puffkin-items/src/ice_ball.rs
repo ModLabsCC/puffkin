@@ -40,7 +40,7 @@ impl ItemBehaviour for IceBallItem {
             puffkin_util::Hand::Right => player.inventory.held_item(),
             puffkin_util::Hand::Left => player.inventory.off_hand_item(),
         };
-        if stack.is_empty() || stack.item.id != Item::ICE_BALL.id {
+        if stack.is_empty() || !stack.item.works_like(&Item::ICE_BALL) {
             return BlockActionResult::Pass;
         }
 

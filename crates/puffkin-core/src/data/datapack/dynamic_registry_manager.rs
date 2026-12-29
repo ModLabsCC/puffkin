@@ -11,6 +11,7 @@ use puffkin_nbt::Nbt;
 use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_util::version::JavaMinecraftVersion;
 
+use super::dynamic_registry_loader::for_clients;
 use super::enchantment_loader;
 
 /// Represents a single dynamic registry holding all its entries in canonical network order.
@@ -190,6 +191,10 @@ impl DynamicRegistryManager {
         let mut order = self.base_synced_order.clone();
 
         for (raw_reg_id, custom_entries) in &custom_registries {
+            let mut custom_entries = custom_entries.clone();
+            for entry in custom_entries.values_mut() {
+                entry.data = entry.data.take().map(for_clients);
+            }
             let reg_id = if raw_reg_id.contains(':') {
                 raw_reg_id.clone()
             } else {
@@ -199,17 +204,11 @@ impl DynamicRegistryManager {
             if let Some(existing) = merged_registries.get_mut(&reg_id) {
                 let merged = super::dynamic_registry_loader::merge_dynamic_registry_entries(
                     &existing.entries,
-                    custom_entries,
+                    &custom_entries,
                 );
                 *existing = DynamicRegistry::new(reg_id.clone(), merged);
             } else {
-                let mut entries: Vec<RegistryEntryData> = custom_entries
-                    .values()
-                    .map(|e| RegistryEntryData {
-                        entry_id: e.entry_id.clone(),
-                        data: e.data.clone(),
-                    })
-                    .collect();
+                let mut entries: Vec<_> = custom_entries.into_values().collect();
                 entries.sort_by(|a, b| a.entry_id.cmp(&b.entry_id));
                 let dyn_reg = DynamicRegistry::new(reg_id.clone(), entries);
                 merged_registries.insert(reg_id.clone(), dyn_reg);
@@ -498,6 +497,9 @@ impl DynamicRegistryManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::datapack::dynamic_registry_loader::json_to_registry_nbt_bytes;
+    use puffkin_data::custom_item;
+    use puffkin_data::item::Item;
 
     #[test]
     fn dynamic_registry_manager_initializes_with_vanilla() {
@@ -707,6 +709,44 @@ mod tests {
 
         let custom_data = manager.get_entry_data("minecraft:painting_variant", "custom:mona_lisa");
         assert_eq!(custom_data, Some(vec![1, 2, 3].into_boxed_slice()));
+    }
+
+    #[test]
+    fn clients_get_entries_with_items_they_know() {
+        custom_item::add("registry_test:ruby", &Item::EMERALD, Vec::new()).unwrap();
+        let dialog = serde_json::json!({"body": [{"item": {"id": "registry_test:ruby"}}]});
+        let dialog = RegistryEntryData {
+            entry_id: "test:shop".to_owned(),
+            data: Some(json_to_registry_nbt_bytes(&dialog)),
+        };
+        let dialogs = HashMap::from([(dialog.entry_id.clone(), dialog)]);
+        let enchantment = serde_json::json!({
+            "description": "Shine",
+            "supported_items": "registry_test:ruby",
+            "weight": 1,
+            "max_level": 1,
+            "min_cost": {"base": 1, "per_level_above_first": 0},
+            "max_cost": {"base": 1, "per_level_above_first": 0},
+            "anvil_cost": 1,
+            "slots": ["any"],
+        });
+        let manager = DynamicRegistryManager::new(CURRENT_MC_VERSION);
+        manager
+            .apply_custom_registries(
+                HashMap::from([("minecraft:dialog".to_owned(), dialogs)]),
+                HashMap::from([("test:shine".to_owned(), enchantment)]),
+                |_, _| true,
+                |_| {},
+            )
+            .unwrap();
+        for (registry, entry) in [
+            ("minecraft:dialog", "test:shop"),
+            (enchantment_loader::REGISTRY, "test:shine"),
+        ] {
+            let data = manager.get_entry_data(registry, entry).unwrap();
+            let text = String::from_utf8_lossy(&data);
+            assert!(text.contains("minecraft:emerald"), "{entry}");
+        }
     }
 
     #[test]

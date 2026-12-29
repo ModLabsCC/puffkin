@@ -392,7 +392,7 @@ impl BlockBehaviour for SignBlock {
                     text,
                     sign_entity.allow_op_features(),
                 );
-                if args.item_stack.item.id == Item::GLOW_INK_SAC.id {
+                if args.item_stack.item.works_like(&Item::GLOW_INK_SAC) {
                     args.player.trigger_advancement(
                         puffkin_core::entity::player::advancement::trigger::AdvancementTrigger::GlowedSign,
                     );

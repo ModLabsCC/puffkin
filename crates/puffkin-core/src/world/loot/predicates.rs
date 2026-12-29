@@ -563,7 +563,12 @@ pub(super) fn item_matches(tool: &ItemStack, predicate: &Value) -> bool {
                     tool.item
                 };
                 name.strip_prefix('#').map_or_else(
-                    || actual_item.registry_key == name.strip_prefix("minecraft:").unwrap_or(name),
+                    || {
+                        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+                        [actual_item, actual_item.base()]
+                            .map(|item| item.registry_key)
+                            .contains(&name)
+                    },
                     |tag| actual_item.is_tagged_with(tag) == Some(true),
                 )
             }),

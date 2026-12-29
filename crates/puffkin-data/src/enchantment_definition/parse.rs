@@ -466,7 +466,7 @@ fn id_of<T: IDSetContent + 'static>(name: &str) -> Option<u16> {
 }
 
 holder_sets! {
-    items: Item, id_of::<Item>;
+    items: Item, |name| Item::from_registry_key(name).map(|item| item.id);
     blocks: Block, id_of::<Block>;
     entity_types: EntityType, id_of::<EntityType>;
     fluids: Fluid, |name| Fluid::from_registry_key(short(name)).map(|fluid| fluid.id);
@@ -621,6 +621,17 @@ mod tests {
             };
             assert_eq!(text(&read), text(built_in), "{}", built_in.name);
         }
+    }
+
+    #[test]
+    fn a_custom_item_is_not_its_base() {
+        let base = &Item::DIAMOND_PICKAXE;
+        let pickaxe = crate::custom_item::add("parse:pickaxe", base, Vec::new()).unwrap();
+        let mut definition = definition(json!({}));
+        definition["supported_items"] = json!(["parse:pickaxe"]);
+        let enchantment = parse(&definition).unwrap();
+        assert!(enchantment.can_enchant(pickaxe));
+        assert!(!enchantment.can_enchant(base));
     }
 
     #[test]

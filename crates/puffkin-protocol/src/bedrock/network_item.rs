@@ -358,7 +358,7 @@ impl From<&ItemStack> for NetworkItemDescriptor {
         if stack.is_empty() {
             Self::default()
         } else {
-            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().id).map_or(
+            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().base().id).map_or(
                 Self::default(),
                 |mapping| Self {
                     id: VarInt::from(mapping.bedrock_item.id),
@@ -471,7 +471,7 @@ impl From<&ItemStack> for ItemStackWrapper {
         if stack.is_empty() {
             Self::default()
         } else {
-            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().id).map_or(
+            JavaToBedrockItemMapping::from_java_item_id(stack.get_item().base().id).map_or(
                 Self::default(),
                 |mapping| Self {
                     id: mapping.bedrock_item.id,

@@ -262,7 +262,7 @@ mod tests {
                     client >> 4
                 );
             }
-            for item in (0..).map_while(Item::from_id) {
+            for item in (0..Item::BUILT_IN_COUNT).filter_map(Item::from_id) {
                 let client = u32::from(remap_item_id_for_version(item.id, version));
                 assert!(
                     has_item(client >> 4, version),

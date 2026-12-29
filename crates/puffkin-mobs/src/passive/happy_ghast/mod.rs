@@ -691,7 +691,7 @@ impl Mob for HappyGhastEntity {
             return true;
         }
 
-        if puffkin_data::entity::entity_from_egg(item_stack.item.id).is_some() {
+        if puffkin_data::entity::entity_from_egg(item_stack.item.base().id).is_some() {
             return false;
         }
 

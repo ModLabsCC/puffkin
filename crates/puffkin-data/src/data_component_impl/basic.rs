@@ -44,7 +44,7 @@ pub struct MaxStackSizeImpl {
 }
 impl MaxStackSizeImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_int().map(|size| Self { size: size as u8 })
+        data.as_numeric_int().map(|size| Self { size: size as u8 })
     }
 }
 impl DataComponentImpl for MaxStackSizeImpl {
@@ -63,7 +63,7 @@ pub struct MaxDamageImpl {
 }
 impl MaxDamageImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_int().map(|max_damage| Self { max_damage })
+        data.as_numeric_int().map(|max_damage| Self { max_damage })
     }
 }
 impl DataComponentImpl for MaxDamageImpl {
@@ -79,7 +79,7 @@ pub struct DamageImpl {
 }
 impl DamageImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        data.extract_int().map(|damage| Self { damage })
+        data.as_numeric_int().map(|damage| Self { damage })
     }
 }
 impl DataComponentImpl for DamageImpl {
@@ -136,33 +136,38 @@ impl DataComponentImpl for CustomNameImpl {
     default_impl!(CustomName);
 }
 
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub struct ItemNameImpl {
-    pub name: Cow<'static, str>,
+#[derive(Clone, Debug)]
+pub enum ItemNameImpl {
+    /// The translation key of a vanilla item.
+    Key(&'static str),
+    Text(TextComponent),
 }
 impl ItemNameImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
-        let name = match data {
-            NbtTag::String(name) => name.to_string(),
-            NbtTag::Compound(component) => component
-                .get_string("translate")
-                .or_else(|| component.get_string("text"))?
-                .to_owned(),
-            _ => return None,
-        };
-        Some(Self {
-            name: Cow::Owned(name),
-        })
+        TextComponent::try_from_nbt(data).map(Self::Text)
+    }
+
+    #[must_use]
+    #[allow(deprecated, reason = "puffkin-data cannot depend on puffkin-macros")]
+    pub fn text(&self) -> TextComponent {
+        match self {
+            Self::Key(key) => TextComponent::translate(*key, []),
+            Self::Text(text) => text.clone(),
+        }
+    }
+}
+impl PartialEq for ItemNameImpl {
+    fn eq(&self, other: &Self) -> bool {
+        self.text() == other.text()
     }
 }
 impl DataComponentImpl for ItemNameImpl {
     fn write_data(&self) -> NbtTag {
-        let mut component = NbtCompound::new();
-        component.put_string("translate", self.name.to_string());
-        NbtTag::Compound(component)
+        self.text()
+            .to_nbt_tag_for_version(&puffkin_util::version::JavaMinecraftVersion::V_26_4)
     }
     fn get_hash(&self) -> i32 {
-        get_str_hash(&self.name) as i32
+        get_str_hash(&self.text().get_text()) as i32
     }
     default_impl!(ItemName);
 }
@@ -648,7 +653,7 @@ impl CushionColorImpl {
     pub fn read_data(data: &NbtTag) -> Option<Self> {
         let color = if let Some(s) = data.extract_string() {
             crate::dye_color::DyeColor::by_name(s)?
-        } else if let Some(id) = data.extract_int() {
+        } else if let Some(id) = data.as_numeric_int() {
             crate::dye_color::DyeColor::by_id(id as u8)?
         } else {
             return None;
@@ -922,7 +927,7 @@ impl BreakSoundImpl {
             }
         } else if let Some(c) = data.extract_compound() {
             let sound_name = c.get_string("sound_id")?.to_string();
-            let range = c.get_float("range");
+            let range = c.get_numeric_float("range");
             IdOr::Value(SoundEvent { sound_name, range })
         } else {
             return None;

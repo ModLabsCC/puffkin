@@ -15,6 +15,7 @@
 //!
 //! See the Minecraft wiki for property ID mappings.
 
+use puffkin_data::item::Item;
 use puffkin_util::random::RandomSource;
 
 /// Trait for types that can be converted to window property IDs.
@@ -150,8 +151,10 @@ pub trait PropertyDelegate: Sync + Send {
     fn get_properties_size(&self) -> i32;
 }
 
-/// Trait for extracting smelting experience from cooking block entities.
+/// What the screen of a cooking block entity needs of it.
 pub trait ExperienceContainer: Send + Sync {
+    /// Whether it can cook the item.
+    fn has_recipe(&self, item: &Item) -> bool;
     /// Extract and reset accumulated experience, returning the total as an integer
     fn extract_experience(&self, random: &RandomSource) -> i32;
 }

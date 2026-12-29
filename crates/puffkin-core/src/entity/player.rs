@@ -1853,7 +1853,7 @@ impl Player {
                 .get_attribute_value(&Attributes::ATTACK_DAMAGE) as f32
         };
 
-        let is_mace_smash = item_stack.item.id == puffkin_data::item::Item::MACE.id
+        let is_mace_smash = item_stack.item.works_like(&puffkin_data::item::Item::MACE)
             && can_smash_attack(&self.living_entity);
         let damage_type = if is_mace_smash {
             DamageType::MACE_SMASH
@@ -3282,8 +3282,8 @@ impl Player {
     pub fn hand_holding_item_angle(&self, item: &puffkin_data::item::Item) -> Vector3<f64> {
         const ARM_ANGLE: f32 = 80.0;
         const ARM_LENGTH: f64 = 0.5;
-        let only_in_off_hand = self.inventory.off_hand_item().item.id == item.id
-            && self.inventory.held_item().item.id != item.id;
+        let only_in_off_hand = self.inventory.off_hand_item().item.works_like(item)
+            && !self.inventory.held_item().item.works_like(item);
         let on_the_right = (self.config.load().main_hand == Hand::Right) != only_in_off_hand;
         let angle = if on_the_right { ARM_ANGLE } else { -ARM_ANGLE };
         let yaw = self.get_entity().yaw.load() + angle;
@@ -3407,8 +3407,9 @@ impl Player {
         let world = self.world();
         for pos in resync {
             if let Some(block_entity) = world.get_block_entity(&pos)
-                && let Some(nbt) = block_entity.update_packet_nbt()
+                && let Some(mut nbt) = block_entity.update_packet_nbt()
             {
+                puffkin_data::custom_item::show_block_entity(&mut nbt);
                 match puffkin_nbt::Nbt::from(nbt).try_write_unnamed() {
                     Ok(bytes) => {
                         client.try_send_packet(&CBlockEntityData::new(
@@ -4768,6 +4769,9 @@ impl Player {
                 stats_guard
                     .stats
                     .iter()
+                    .filter(|((category, stat), _)| {
+                        statistics::custom_item(*category, *stat).is_none()
+                    })
                     .map(|((category, stat), value)| Statistic {
                         category_id: VarInt(*category),
                         statistic_id: VarInt(*stat),
@@ -11527,7 +11531,7 @@ impl InventoryPlayer for Player {
     }
 
     fn on_recipe_crafted(&self, item: &puffkin_data::item_stack::ItemStack) {
-        self.on_recipe_crafted_by_id(&format!("minecraft:{}", item.item.registry_key));
+        self.on_recipe_crafted_by_id(&item.item.full_name());
     }
 
     fn on_recipe_crafted_by_id(&self, recipe_id: &str) {

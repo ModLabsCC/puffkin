@@ -708,12 +708,8 @@ fn loot_modifiers_apply_potion_damage_name_bottle_instrument_and_enchantments() 
 
     // 4: set_name (item_name)
     assert_eq!(
-        items[4]
-            .get_data_component::<ItemNameImpl>()
-            .unwrap()
-            .name
-            .as_ref(),
-        "filled_map.bamboo_camp_map"
+        items[4].get_data_component::<ItemNameImpl>().unwrap(),
+        &ItemNameImpl::Key("filled_map.bamboo_camp_map")
     );
 
     // 5: enchant_randomly converts BOOK -> ENCHANTED_BOOK with stored enchantment
@@ -769,4 +765,19 @@ fn loot_modifiers_apply_potion_damage_name_bottle_instrument_and_enchantments() 
             .iter()
             .any(|(k, v)| k.as_ref() == "honey_level" && v.as_ref() == "0")
     );
+}
+
+#[test]
+fn custom_tools_count_as_their_base() {
+    let shears =
+        puffkin_data::custom_item::add("loot_test:shears", &Item::SHEARS, Vec::new()).unwrap();
+    let matches = |items: &str| {
+        predicates::item_matches(
+            &ItemStack::new(1, shears),
+            &serde_json::json!({ "items": items }),
+        )
+    };
+    assert!(matches("minecraft:shears"));
+    assert!(matches("loot_test:shears"));
+    assert!(!matches("minecraft:stick"));
 }

@@ -171,7 +171,7 @@ fn water_bottle() -> ItemStack {
 }
 
 fn is_water_bottle(stack: &ItemStack) -> bool {
-    stack.item.id == Item::POTION.id
+    stack.item.works_like(&Item::POTION)
         && stack
             .get_data_component::<PotionContentsImpl>()
             .and_then(|contents| contents.potion_id)
@@ -421,7 +421,7 @@ impl DispenserBlock {
             DispenseBehaviorKind::SpawnMob => {
                 (puffkin_core::item::common::spawn_egg::entity_type_from_spawn_egg_stack(item)
                     .is_some()
-                    && entity_from_egg(item.item.id).is_some()
+                    && entity_from_egg(item.item.base().id).is_some()
                     && Self::dispense_spawn_egg(ctx, item))
                 .into()
             }
@@ -488,7 +488,7 @@ impl DispenserBlock {
     }
 
     fn try_dispense_projectile(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
-        let id = item.item.id;
+        let id = item.item.base().id;
         if id == Item::ARROW.id || id == Item::TIPPED_ARROW.id || id == Item::SPECTRAL_ARROW.id {
             Self::fire_arrow(ctx, item);
         } else if id == Item::SNOWBALL.id {
@@ -1313,7 +1313,7 @@ impl DispenserBlock {
 
         let summons_mob = ctx.world.get_block_state(&target).is_air()
             && if block == &Block::WITHER_SKELETON_SKULL {
-                item.item.id == Item::WITHER_SKELETON_SKULL.id
+                item.item.works_like(&Item::WITHER_SKELETON_SKULL)
                     && wither_skull::can_spawn_wither(ctx.world, &target)
             } else {
                 can_spawn_golem(ctx.world, &target)
@@ -1342,7 +1342,7 @@ impl DispenserBlock {
     }
 
     fn dispense_shulker_box(ctx: &DispenseContext<'_>, item: &mut ItemStack) -> bool {
-        let Some(block) = Block::from_item_id(item.item.id) else {
+        let Some(block) = Block::from_item_id(item.item.base().id) else {
             return false;
         };
 

@@ -196,8 +196,8 @@ fn built_in(registry: &str) -> Option<Vec<Cow<'static, str>>> {
             .map_while(BlockId::new)
             .map(|id| id.to_block().name.into())
             .collect(),
-        "item" => (0..)
-            .map_while(Item::from_id)
+        "item" => (0..Item::BUILT_IN_COUNT)
+            .filter_map(Item::from_id)
             .map(|item| item.registry_key.into())
             .collect(),
         "entity_type" => {

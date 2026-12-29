@@ -287,7 +287,7 @@ impl Mob for CowEntity {
     }
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
-        if item_stack.get_item() == &Item::BUCKET && !self.is_baby() {
+        if item_stack.get_item().works_like(&Item::BUCKET) && !self.is_baby() {
             self.get_entity().world.load().play_sound_expect(
                 player,
                 Sound::EntityCowMilk,

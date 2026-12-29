@@ -8,7 +8,9 @@ use puffkin_data::tag::RegistryKey;
 use serde_json::Value;
 use tracing::error;
 
-use super::dynamic_registry_loader::{json_to_registry_nbt_bytes, merge_dynamic_registry_entries};
+use super::dynamic_registry_loader::{
+    for_clients, json_to_registry_nbt_bytes, merge_dynamic_registry_entries,
+};
 use super::dynamic_registry_manager::DynamicRegistry;
 
 pub const REGISTRY: &str = "minecraft:enchantment";
@@ -34,7 +36,7 @@ pub fn client_entry(name: &str, definition: &Value) -> RegistryEntryData {
     }
     RegistryEntryData {
         entry_id: name.to_owned(),
-        data: Some(json_to_registry_nbt_bytes(&definition)),
+        data: Some(for_clients(json_to_registry_nbt_bytes(&definition))),
     }
 }
 

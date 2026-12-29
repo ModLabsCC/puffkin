@@ -269,7 +269,7 @@ impl SimulatedPlayer {
             );
             if in_world()
                 && should_try_block_placement(&item_result)
-                && let Some(placed_block) = Block::from_item_id(held.item.id)
+                && let Some(placed_block) = Block::from_item_id(held.item.base().id)
             {
                 let place_context = BlockPlaceContext {
                     clicked_pos: *position,

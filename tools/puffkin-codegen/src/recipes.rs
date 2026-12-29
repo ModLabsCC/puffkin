@@ -1068,7 +1068,7 @@ pub fn build() -> TokenStream {
             Smoking(CookingRecipe),
             CampfireCooking(CookingRecipe),
         }
-        #[derive(Clone, Debug, Serialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
         pub enum CookingRecipeKind {
             Blasting,
             Smelting,

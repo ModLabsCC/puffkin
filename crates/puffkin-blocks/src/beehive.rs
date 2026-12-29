@@ -160,7 +160,7 @@ impl BlockBehaviour for BeehiveBlock {
             return BlockActionResult::PassToDefaultBlockAction;
         }
 
-        let used_item_id = args.item_stack.item.id;
+        let used_item_id = args.item_stack.item.base().id;
         let hive_emptied = if used_item_id == Item::SHEARS.id {
             Self::shear_honeycomb(&args, state_id)
         } else if used_item_id == Item::GLASS_BOTTLE.id {

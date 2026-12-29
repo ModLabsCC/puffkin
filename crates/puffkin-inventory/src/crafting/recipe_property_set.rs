@@ -93,7 +93,7 @@ impl RecipePropertySet {
                     | CookingRecipeType::Smelting(r)
                     | CookingRecipeType::Smoking(r)
                     | CookingRecipeType::CampfireCooking(r)) = recipe;
-                    if self.is_cooked_by(&CookingRecipeKind::from(recipe)) {
+                    if self.is_cooked_by(CookingRecipeKind::from(recipe)) {
                         add_builtin_ingredient(items, &r.ingredient);
                     }
                 }
@@ -143,7 +143,7 @@ impl RecipePropertySet {
         }
     }
 
-    const fn is_cooked_by(self, kind: &CookingRecipeKind) -> bool {
+    const fn is_cooked_by(self, kind: CookingRecipeKind) -> bool {
         matches!(
             (self, kind),
             (Self::FurnaceInput, CookingRecipeKind::Smelting)

@@ -575,7 +575,7 @@ impl VillagerEntity {
             let mut stack = ItemStack::new(1, &Item::FILLED_MAP);
             stack.patch.push((
                 DataComponent::ItemName,
-                Some(ItemNameImpl { name: name.into() }.to_dyn()),
+                Some(ItemNameImpl::Key(name).to_dyn()),
             ));
             stack
         } else {
@@ -1104,7 +1104,8 @@ impl VillagerEntity {
         if stack.is_empty() {
             return item;
         }
-        let Some(mapping) = JavaToBedrockItemMapping::from_java_item_id(stack.item.id) else {
+        let Some(mapping) = JavaToBedrockItemMapping::from_java_item_id(stack.item.base().id)
+        else {
             return item;
         };
         item.put_byte("Count", count as i8);

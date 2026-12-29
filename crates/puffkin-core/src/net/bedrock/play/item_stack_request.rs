@@ -592,7 +592,7 @@ impl BedrockClient {
                                             puffkin_data::item::Item::from_registry_key(item_id)
                                                 .and_then(|item| {
                                                     puffkin_data::item::JavaToBedrockItemMapping::from_java_item_id(
-                                                        item.id,
+                                                        item.base().id,
                                                     )
                                                 })
                                                 .is_some_and(|m| {

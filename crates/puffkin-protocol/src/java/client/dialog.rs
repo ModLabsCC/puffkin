@@ -26,7 +26,9 @@ impl<'a> DialogNBT<'a> {
                 "Serializing Dialog struct to NBT is not supported".to_string(),
             )),
             DialogNBTSource::Nbt(nbt) => {
-                let tag = puffkin_nbt::tag::NbtTag::Compound((*nbt).clone());
+                let mut nbt = (*nbt).clone();
+                puffkin_data::custom_item::show_items(&mut nbt);
+                let tag = puffkin_nbt::tag::NbtTag::Compound(nbt);
                 write.write_nbt_with_version(Some(&tag), version)?;
                 Ok(())
             }

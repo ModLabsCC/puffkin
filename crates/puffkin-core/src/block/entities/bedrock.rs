@@ -125,7 +125,7 @@ pub(crate) fn build_bedrock_slot_items(items: &[ItemStack]) -> Vec<NbtTag> {
             comp.put_string("Name", String::new());
             comp.put_byte("Count", 0);
         } else {
-            comp.put_string("Name", bedrock_item_name(stack.item.registry_key));
+            comp.put_string("Name", bedrock_item_name(stack.item.base().registry_key));
             comp.put_byte("Count", stack.item_count as i8);
         }
         comp.put_short("Damage", 0);

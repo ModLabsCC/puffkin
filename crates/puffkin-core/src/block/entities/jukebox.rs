@@ -604,7 +604,7 @@ pub fn build_jukebox_actor(
         let mut rec_nbt = NbtCompound::new();
         rec_nbt.put_string(
             "Name",
-            super::bedrock::bedrock_item_name(record_stack.item.registry_key),
+            super::bedrock::bedrock_item_name(record_stack.item.base().registry_key),
         );
         rec_nbt.put_byte("Count", 1);
         builder = builder.put_compound("RecordItem", rec_nbt);

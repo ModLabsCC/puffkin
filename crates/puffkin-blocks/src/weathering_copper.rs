@@ -445,7 +445,7 @@ impl BlockBehaviour for CopperGolemStatueBlock {
             }
             return BlockActionResult::Pass;
         }
-        if args.item_stack.item.id == Item::HONEYCOMB.id {
+        if args.item_stack.item.works_like(&Item::HONEYCOMB) {
             return BlockActionResult::Pass;
         }
         BlockActionResult::PassToDefaultBlockAction

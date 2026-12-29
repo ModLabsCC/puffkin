@@ -128,7 +128,7 @@ impl CrossbowItem {
 
         let power = if projectiles
             .iter()
-            .any(|p| p.item.id == Item::FIREWORK_ROCKET.id)
+            .any(|p| p.item.works_like(&Item::FIREWORK_ROCKET))
         {
             Self::FIREWORK_POWER
         } else {
@@ -188,7 +188,8 @@ impl CrossbowItem {
                 .transform_f32(view.to_f32_lossy())
                 .to_f64();
 
-            let spawned: Arc<dyn EntityBase> = if projectile.item.id == Item::FIREWORK_ROCKET.id {
+            let spawned: Arc<dyn EntityBase> = if projectile.item.works_like(&Item::FIREWORK_ROCKET)
+            {
                 let pos = shooter.pos.load();
                 let rocket_entity = puffkin_core::entity::Entity::new(
                     world.clone(),

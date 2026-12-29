@@ -218,7 +218,7 @@ impl ArrowEntity {
 
     #[must_use]
     pub const fn entity_type_for_item(item: &'static Item) -> &'static EntityType {
-        if item.id == Item::SPECTRAL_ARROW.id {
+        if item.works_like(&Item::SPECTRAL_ARROW) {
             &EntityType::SPECTRAL_ARROW
         } else {
             &EntityType::ARROW

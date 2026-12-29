@@ -57,11 +57,11 @@ impl RangedCrossbowAttackGoal {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let main = equipment.get(&EquipmentSlot::MAIN_HAND);
-        if main.item.id == Item::CROSSBOW.id {
+        if main.item.works_like(&Item::CROSSBOW) {
             return Some((Hand::Right, main));
         }
         let off = equipment.get(&EquipmentSlot::OFF_HAND);
-        if off.item.id == Item::CROSSBOW.id {
+        if off.item.works_like(&Item::CROSSBOW) {
             return Some((Hand::Left, off));
         }
         None

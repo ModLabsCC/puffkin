@@ -10259,9 +10259,10 @@ impl World {
         block_pos: BlockPos,
         block_entity: &dyn BlockEntity,
     ) {
-        let Some(nbt) = block_entity.update_packet_nbt() else {
+        let Some(mut nbt) = block_entity.update_packet_nbt() else {
             return;
         };
+        puffkin_data::custom_item::show_block_entity(&mut nbt);
         match puffkin_nbt::Nbt::from(nbt).try_write_unnamed() {
             Ok(bytes) => {
                 self.broadcast_to_chunk(

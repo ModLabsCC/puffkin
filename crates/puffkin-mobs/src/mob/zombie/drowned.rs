@@ -203,7 +203,7 @@ impl RangedAttackMob for DrownedEntity {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&EquipmentSlot::MAIN_HAND);
-        let trident_stack = if main_hand.item == &Item::TRIDENT {
+        let trident_stack = if main_hand.item.works_like(&Item::TRIDENT) {
             main_hand
         } else {
             ItemStack::new(1, &Item::TRIDENT)
@@ -302,7 +302,10 @@ impl Mob for DrownedEntity {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             (
                 equipment.get(&EquipmentSlot::OFF_HAND).is_empty(),
-                equipment.get(&EquipmentSlot::MAIN_HAND).item == &Item::TRIDENT,
+                equipment
+                    .get(&EquipmentSlot::MAIN_HAND)
+                    .item
+                    .works_like(&Item::TRIDENT),
             )
         };
         if offhand_empty && level.random().next_f32() < NAUTILUS_SHELL_CHANCE {

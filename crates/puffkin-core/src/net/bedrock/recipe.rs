@@ -116,7 +116,7 @@ pub fn stonecutter_output_for_recipe_id(
 
 fn item_descriptor(identifier: &str) -> Option<ItemDescriptorCount> {
     let item = Item::from_registry_key(identifier)?;
-    let mapping = JavaToBedrockItemMapping::from_java_item_id(item.id)?;
+    let mapping = JavaToBedrockItemMapping::from_java_item_id(item.base().id)?;
     Some(ItemDescriptorCount::item(
         mapping.bedrock_item.registry_key.to_string(),
         mapping.bedrock_data.cast_signed(),
@@ -207,7 +207,7 @@ fn owned_ingredient_options(ingredient: &OwnedRecipeIngredient) -> Vec<ItemDescr
 
 fn owned_output_descriptor(result: &OwnedRecipeResult) -> Option<NetworkItemDescriptor> {
     let item = Item::from_registry_key(&result.item_id)?;
-    let mapping = JavaToBedrockItemMapping::from_java_item_id(item.id)?;
+    let mapping = JavaToBedrockItemMapping::from_java_item_id(item.base().id)?;
     Some(NetworkItemDescriptor {
         id: VarInt::from(mapping.bedrock_item.id),
         stack_size: u16::from(result.count),

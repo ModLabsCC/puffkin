@@ -171,7 +171,7 @@ impl Mob for BoggedSkeletonEntity {
     }
 
     fn mob_interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
-        if item_stack.get_item() == &Item::SHEARS && self.ready_for_shearing() {
+        if item_stack.get_item().works_like(&Item::SHEARS) && self.ready_for_shearing() {
             return shear_by_player(self, player, item_stack);
         }
         false

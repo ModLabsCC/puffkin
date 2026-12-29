@@ -387,9 +387,7 @@ impl ToTokens for ItemComponents {
         };
         let item_name = LitStr::new(&text, Span::call_site());
         tokens.extend(quote! {
-            (ItemName, &ItemNameImpl {
-                name: Cow::Borrowed(#item_name),
-            }),
+            (ItemName, &ItemNameImpl::Key(#item_name)),
         });
 
         if let Some(d) = self.damage {
@@ -529,7 +527,7 @@ impl ToTokens for ItemComponents {
 
         if let Some(food) = &self.food {
             let nutrition = LitInt::new(&food.nutrition.to_string(), Span::call_site());
-            let saturation = LitFloat::new(&format!("{:.1}", food.saturation), Span::call_site());
+            let saturation = LitFloat::new(&format!("{:?}", food.saturation), Span::call_site());
             let can_always_eat = {
                 let can = LitBool::new(food.can_always_eat, Span::call_site());
                 quote! { #can }
@@ -1837,7 +1835,6 @@ fn entity_idset_tokens(entities: &StringOrList) -> TokenStream {
     match entities {
         StringOrList::String(str) => {
             if let Some(tag) = str.strip_prefix('#') {
-                let tag = tag.strip_prefix("minecraft:").unwrap_or(tag);
                 quote! { IDSet::Tag(Cow::Borrowed(#tag)) }
             } else {
                 let ids = entity(str);
@@ -2252,6 +2249,7 @@ pub fn build() -> TokenStream {
                 registry_key: #name,
                 crafting_remainder: #crafting_remainder,
                 components: &[#components_tokens],
+                custom: None,
             };
         });
 
@@ -2337,6 +2335,8 @@ pub fn build() -> TokenStream {
         });
     }
 
+    let item_count_lit = LitInt::new(&all_java_items.len().to_string(), Span::call_site());
+
     let mut bedrock_to_java_arms = TokenStream::new();
     let mut seen_bedrock_pairs = std::collections::HashSet::new();
 
@@ -2374,6 +2374,7 @@ pub fn build() -> TokenStream {
 
     quote! {
         #[allow(clippy::wildcard_imports, clippy::enum_glob_use, clippy::too_many_lines)]
+        use crate::custom_item::{self, CustomItem};
         use crate::data_component::DataComponent::*;
         use crate::data_component_impl::*;
         use crate::tag::{RegistryKey, Taggable};
@@ -2396,6 +2397,8 @@ pub fn build() -> TokenStream {
             pub registry_key: &'static str,
             pub crafting_remainder: Option<&'static Item>,
             pub components: &'static [(DataComponent, &'static dyn DataComponentImpl)],
+            /// Set if a data pack added the item.
+            pub custom: Option<&'static CustomItem>,
         }
 
         impl Eq for Item {}
@@ -2477,6 +2480,9 @@ pub fn build() -> TokenStream {
         impl Item {
             #constants
 
+            #[doc = "Custom items have the ids from here on."]
+            pub const BUILT_IN_COUNT: u16 = #item_count_lit;
+
             #[must_use]
             #[allow(deprecated)]
             pub fn translated_name(&self) -> TextComponent {
@@ -2487,13 +2493,12 @@ pub fn build() -> TokenStream {
                         if id == &ItemName {
                             data.as_any()
                                 .downcast_ref::<ItemNameImpl>()
-                                .map(|name| name.name.as_ref())
+                                .map(ItemNameImpl::text)
                         } else {
                             None
                         }
-                    })
-                    .unwrap_or(self.registry_key);
-                TextComponent::translate(name, &[])
+                    });
+                name.unwrap_or_else(|| TextComponent::translate(self.registry_key, &[]))
             }
 
             #[doc = "Try to parse an item from a resource location string."]
@@ -2502,16 +2507,16 @@ pub fn build() -> TokenStream {
                 let name = name.strip_prefix("minecraft:").unwrap_or(name);
                 match name {
                     #type_from_name
-                    _ => None
+                    _ => custom_item::by_name(name)
                 }
             }
 
             #[doc = "Try to parse an item from a raw id."]
             #[must_use]
-            pub const fn from_id(id: u16) -> Option<&'static Self> {
+            pub fn from_id(id: u16) -> Option<&'static Self> {
                 match id {
                     #type_from_raw_id_arms
-                    _ => None
+                    _ => custom_item::by_id(id)
                 }
             }
         }
