@@ -1223,12 +1223,56 @@ struct Cell {
 
 const NO_MEMBER: u32 = u32::MAX;
 
+/// Cells along each side of a page, as a power of two.
+const PAGE_BITS: u32 = 3;
+const PAGE_SIZE: i32 = 1 << PAGE_BITS;
+type Page = [Cell; 1 << (2 * PAGE_BITS)];
+
+/// Cells by their coordinates. Most areas lie in one page, which takes one lookup.
+#[derive(Default)]
+struct Cells {
+    slots: FxHashMap<(i32, i32), u32>,
+    pages: Vec<Page>,
+    /// Cells with a member.
+    used: usize,
+}
+
+impl Cells {
+    /// The pages that `cells` touch, each with the indices of those cells in it.
+    fn pages_of(
+        [xs, zs]: [RangeInclusive<i32>; 2],
+    ) -> impl Iterator<Item = ((i32, i32), impl Iterator<Item = usize>)> {
+        let pages =
+            |cells: &RangeInclusive<i32>| (cells.start() >> PAGE_BITS)..=(cells.end() >> PAGE_BITS);
+        let inside = |cells: &RangeInclusive<i32>, page: i32| {
+            let start = page << PAGE_BITS;
+            let first = cells.start().saturating_sub(start).max(0);
+            first..=cells.end().saturating_sub(start).min(PAGE_SIZE - 1)
+        };
+        let page_zs = pages(&zs);
+        pages(&xs).flat_map(move |x| {
+            let (xs, zs) = (inside(&xs, x), zs.clone());
+            page_zs.clone().map(move |z| {
+                let zs = inside(&zs, z);
+                let row = move |x: i32| zs.clone().map(move |z| (x << PAGE_BITS | z) as usize);
+                ((x, z), xs.clone().flat_map(row))
+            })
+        })
+    }
+
+    fn clear(&mut self) {
+        self.slots.clear();
+        self.pages.clear();
+        self.used = 0;
+    }
+}
+
 /// Boxes bucketed by column. Slots are inserted in order from zero.
 #[derive(Default)]
 pub(super) struct Grid {
     refined: bool,
-    small_cells: FxHashMap<(i32, i32), Cell>,
-    cells: FxHashMap<(i32, i32), Cell>,
+    small_cells: Cells,
+    cells: Cells,
     /// A slot, and the member of the same cell before it.
     members: Vec<(u32, u32)>,
     boxes: Vec<BoundingBox>,
@@ -1253,8 +1297,8 @@ impl Grid {
         self.insert_cells(slot, area, budget)?;
         self.boxes.push(area);
         if !self.refined
-            && !self.cells.is_empty()
-            && self.boxes.len() / MIN_COLUMN_DENSITY >= self.cells.len()
+            && self.cells.used > 0
+            && self.boxes.len() / MIN_COLUMN_DENSITY >= self.cells.used
         {
             // Sparse grids retain the cheaper coarse-only query path.
             self.refined = true;
@@ -1281,13 +1325,19 @@ impl Grid {
         } else {
             (&mut self.cells, CELL_SIZE)
         };
-        let [xs, zs] = budget.cells(&area, size)?;
-        for x in xs {
-            for z in zs.clone() {
-                let cell = cells.entry((x, z)).or_insert(Cell {
+        for (page, covered) in Cells::pages_of(budget.cells(&area, size)?) {
+            let page = *cells.slots.entry(page).or_insert_with(|| {
+                let empty = Cell {
                     last: NO_MEMBER,
                     count: 0,
-                });
+                };
+                cells.pages.push([empty; 1 << (2 * PAGE_BITS)]);
+                cells.pages.len() as u32 - 1
+            });
+            let page = &mut cells.pages[page as usize];
+            for index in covered {
+                let cell = &mut page[index];
+                cells.used += usize::from(cell.count == 0);
                 self.members.push((slot as u32, cell.last));
                 cell.last = self.members.len() as u32 - 1;
                 cell.count += 1;
@@ -1319,22 +1369,22 @@ impl Grid {
             (&self.small_cells, SMALL_CELL_SIZE),
             (&self.cells, CELL_SIZE),
         ] {
-            if cells.is_empty() {
+            if cells.used == 0 {
                 continue;
             }
-            let [xs, zs] = budget.cells(area, size)?;
-            for x in xs {
-                for z in zs.clone() {
-                    if let Some(cell) = cells.get(&(x, z)) {
-                        budget.spend(cell.count as usize)?;
-                        let mut next = cell.last;
-                        while next != NO_MEMBER {
-                            let (member, before) = self.members[next as usize];
-                            let member = member as usize;
-                            if query.visit(member) && overlaps(area, &self.boxes[member]) {
-                                visit(member);
-                            }
-                            next = before;
+            for (page, covered) in Cells::pages_of(budget.cells(area, size)?) {
+                let Some(&page) = cells.slots.get(&page) else {
+                    continue;
+                };
+                let page = &cells.pages[page as usize];
+                for cell in covered.map(|index| page[index]) {
+                    budget.spend(cell.count as usize)?;
+                    let mut next = cell.last;
+                    while next != NO_MEMBER {
+                        let (member, before) = self.members[next as usize];
+                        let member = member as usize;
+                        if query.visit(member) && overlaps(area, &self.boxes[member]) {
+                            visit(member);
                         }
                     }
                 }
