@@ -2,7 +2,8 @@ use crate::identifier::Identifier;
 use crate::text::color::{ARGBColor, hsv_to_rgb};
 use crate::translation::{
     Locale, get_bedrock_translation, get_translation, get_translation_text,
-    has_bedrock_translation, reorder_substitutions, substitute_translation, translation_to_pretty,
+    has_bedrock_translation, is_full, reorder_substitutions, substitute_translation,
+    translation_to_pretty,
 };
 use crate::version::JavaMinecraftVersion;
 use click::ClickEvent;
@@ -1053,38 +1054,39 @@ impl TextComponentBase {
     /// # Returns
     /// A formatted string ready for console output.
     #[must_use]
-    pub fn to_pretty_console(self) -> String {
+    pub fn to_pretty_console(&self) -> String {
         self.to_pretty_console_inner(&Style::default())
     }
 
-    #[expect(clippy::wrong_self_convention)]
-    fn to_pretty_console_inner(self, current_styles: &Style) -> String {
+    fn to_pretty_console_inner(&self, current_styles: &Style) -> String {
         fn osc8_link(url: &str, text: &str) -> String {
             format!("\x1b]8;;{url}\x1b\\{text}\x1b]8;;\x1b\\")
         }
-        let mut text = match *self.content {
-            TextContent::Text { text } => text.into_owned(),
+        let mut text = match &*self.content {
+            TextContent::Text { text } => text.to_string(),
             TextContent::Translate {
                 translate, with, ..
             } => translation_to_pretty(format!("minecraft:{translate}"), Locale::EnUs, with),
             TextContent::EntityNames {
                 selector,
                 separator: _,
-            } => selector.into_owned(),
+            } => selector.to_string(),
             TextContent::Score { .. } | TextContent::Nbt { .. } => String::new(),
-            TextContent::Keybind { keybind } => keybind.into_owned(),
-            TextContent::Custom { key, with, .. } => translation_to_pretty(key, Locale::EnUs, with),
+            TextContent::Keybind { keybind } => keybind.to_string(),
+            TextContent::Custom { key, with, .. } => {
+                translation_to_pretty(key.clone(), Locale::EnUs, with)
+            }
             TextContent::AtlasSprite {
-                ref sprite,
-                ref atlas,
-                ref fallback,
+                sprite,
+                atlas,
+                fallback,
             } => sprite_text(atlas, sprite, fallback.as_deref(), Locale::EnUs),
-            TextContent::PlayerSprite { ref profile, .. } => profile
+            TextContent::PlayerSprite { profile, .. } => profile
                 .0
                 .get_string("name")
                 .map_or_else(|| "player_sprite".to_string(), ToString::to_string),
         };
-        let style = self.style.apply_to(current_styles);
+        let style = self.style.clone().apply_to(current_styles);
         let color = style.color;
         if let Some(color) = color {
             text = color.console_color(&text).to_string();
@@ -1108,8 +1110,11 @@ impl TextComponentBase {
             text = osc8_link(&format!("file://{path}"), &text);
         }
 
-        for child in self.extra {
+        for child in &self.extra {
             text += &*child.to_pretty_console_inner(&style);
+            if is_full(&mut text) {
+                break;
+            }
         }
         text
     }
@@ -1136,7 +1141,7 @@ impl TextComponentBase {
                         bedrock_translate.as_deref(),
                         Locale::EnUs,
                     );
-                    text.push_str(&substitute_translation(&translation, with.clone(), |sub| {
+                    text.push_str(&substitute_translation(&translation, with, |sub| {
                         sub.get_text(Locale::EnUs)
                     }));
                 }
@@ -1166,6 +1171,9 @@ impl TextComponentBase {
 
         for child in &self.extra {
             text.push_str(&child.to_bedrock_string());
+            if is_full(&mut text) {
+                break;
+            }
         }
 
         text
@@ -1237,7 +1245,7 @@ impl TextComponentBase {
             } => {
                 let translation =
                     get_bedrock_translation(translate, bedrock_translate.as_deref(), locale);
-                text.push_str(&substitute_translation(&translation, with.clone(), |sub| {
+                text.push_str(&substitute_translation(&translation, with, |sub| {
                     let rendered = sub.to_bedrock_legacy_inside(&codes, locale);
                     if rendered.contains('§') {
                         format!("{rendered}§r{codes}")
@@ -1250,7 +1258,7 @@ impl TextComponentBase {
             TextContent::Score { .. } | TextContent::Nbt { .. } => {}
             TextContent::Keybind { keybind } => text.push_str(keybind),
             TextContent::Custom { key, with, .. } => {
-                text.push_str(&get_translation_text(key.clone(), locale, with.clone()));
+                text.push_str(&get_translation_text(key.clone(), locale, with));
             }
             TextContent::AtlasSprite {
                 sprite,
@@ -1273,6 +1281,9 @@ impl TextComponentBase {
             // Bedrock styles bleed into subsequent text. We append a reset code
             // to ensure child styles are properly isolated from one another.
             text.push_str("§r");
+            if is_full(&mut text) {
+                break;
+            }
         }
 
         text
@@ -1286,29 +1297,31 @@ impl TextComponentBase {
     /// # Returns
     /// The plain text content of the component.
     #[must_use]
-    pub fn get_text(self, locale: Locale) -> String {
-        let mut text = match *self.content {
-            TextContent::Text { text } => text.into_owned(),
+    pub fn get_text(&self, locale: Locale) -> String {
+        let mut text = match &*self.content {
+            TextContent::Text { text } => text.to_string(),
             TextContent::Translate {
                 translate,
                 bedrock_translate,
                 with,
             } => {
-                let key = bedrock_translate.as_ref().unwrap_or(&translate);
+                let key = bedrock_translate.as_ref().unwrap_or(translate);
                 get_translation_text(format!("minecraft:{key}"), locale, with)
             }
             TextContent::EntityNames {
                 selector,
                 separator: _,
-            } => selector.into_owned(),
+            } => selector.to_string(),
             TextContent::Score { .. } | TextContent::Nbt { .. } => String::new(),
-            TextContent::Keybind { keybind } => keybind.into_owned(),
-            TextContent::Custom { key, with, .. } => get_translation_text(key, locale, with),
+            TextContent::Keybind { keybind } => keybind.to_string(),
+            TextContent::Custom { key, with, .. } => {
+                get_translation_text(key.clone(), locale, with)
+            }
             TextContent::AtlasSprite {
                 sprite,
                 atlas,
                 fallback,
-            } => sprite_text(&atlas, &sprite, fallback.as_deref(), locale),
+            } => sprite_text(atlas, sprite, fallback.as_deref(), locale),
             TextContent::PlayerSprite { profile, .. } => profile
                 .0
                 .get_string("name")
@@ -1317,8 +1330,11 @@ impl TextComponentBase {
         };
 
         // Recursively append the text of all child components
-        for child in self.extra {
+        for child in &self.extra {
             text += &child.get_text(locale);
+            if is_full(&mut text) {
+                break;
+            }
         }
 
         text
@@ -1402,7 +1418,7 @@ impl TextComponentBase {
                 let mut translation_slices = vec![];
 
                 if translation.contains('%') {
-                    let (substitutions, ranges) = reorder_substitutions(&translation, with);
+                    let (substitutions, ranges) = reorder_substitutions(&translation, &with);
                     for (idx, &range) in ranges.iter().enumerate() {
                         if idx == 0 {
                             translation_parent = translation[..range.start].to_string();
@@ -2310,15 +2326,12 @@ pub enum TextContent {
     /// Displays a score from the scoreboard.
     Score { score: ScoreReference },
     /// Displays the name of one or more entities found by a selector.
+    #[serde(deserialize_with = "short_form::entity_names")]
     EntityNames {
         /// The entity selector string (e.g., "@e[type=pig]").
         selector: Cow<'static, str>,
         /// Optional separator between multiple entity names.
-        #[serde(
-            default,
-            skip_serializing_if = "Option::is_none",
-            deserialize_with = "short_form::separator"
-        )]
+        #[serde(skip_serializing_if = "Option::is_none")]
         separator: Option<Box<TextComponentBase>>,
     },
     /// Displays NBT values of entities, a block entity or a command storage.
@@ -3079,6 +3092,33 @@ mod custom_name_nbt_tests {
             let expected: serde_json::Value = serde_json::from_str(json).unwrap();
             let version = crate::version::JavaMinecraftVersion::V_26_4;
             assert_eq!(component.0.to_json_value_for_version(&version), expected);
+            let tag = component.0.to_nbt_tag_for_version(&version);
+            assert_eq!(TextComponent::try_from_nbt(&tag).unwrap(), component);
+        }
+    }
+
+    /// Reading a part twice at each level would never end here.
+    #[test]
+    fn components_in_components_are_read_once() {
+        for (start, end) in [
+            (r#"{"text":"","extra":["#, "]}"),
+            (r#"{"translate":"a","with":["#, "]}"),
+            (r#"{"selector":"@a","separator":"#, "}"),
+            (r#"{"nbt":"a","entity":"@s","separator":"#, "}"),
+            (r#"{"sprite":"a","fallback":"#, "}"),
+            (
+                r#"{"text":"","hover_event":{"action":"show_text","value":"#,
+                "}}",
+            ),
+            (
+                r#"{"text":"","hover_event":{"action":"show_entity","id":"pig","uuid":"00000000-0000-0000-0000-000000000000","name":"#,
+                "}}",
+            ),
+        ] {
+            let end = end.repeat(40);
+            let json = format!(r#"{}"x"{end}"#, start.repeat(40));
+            let component: TextComponent = serde_json::from_str(&json).unwrap();
+            let version = crate::version::JavaMinecraftVersion::V_26_4;
             let tag = component.0.to_nbt_tag_for_version(&version);
             assert_eq!(TextComponent::try_from_nbt(&tag).unwrap(), component);
         }

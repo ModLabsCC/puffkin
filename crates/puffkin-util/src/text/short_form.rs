@@ -138,11 +138,28 @@ pub(super) fn components<'de, D: Deserializer<'de>>(
     Ok(list.into_iter().map(|c| c.0).collect())
 }
 
+type Separator = Option<Box<TextComponentBase>>;
+
 /// What stands between several names or values (`separator`).
-pub(super) fn separator<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Box<TextComponentBase>>, D::Error> {
+pub(super) fn separator<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Separator, D::Error> {
     Ok(Option::<Component>::deserialize(deserializer)?.map(|c| Box::new(c.0)))
+}
+
+/// The selector and separator of [`TextContent::EntityNames`].
+///
+/// Reads the separator only if there is a selector. [`TextContent::Nbt`] has a separator too, and
+/// trying both would take twice as long with each separator inside of another.
+pub(super) fn entity_names<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<(Cow<'static, str>, Separator), D::Error> {
+    #[derive(Deserialize)]
+    struct EntityNames {
+        selector: Cow<'static, str>,
+        separator: Option<serde_json::Value>,
+    }
+    let names = EntityNames::deserialize(deserializer)?;
+    let separator = separator(names.separator.unwrap_or_default()).map_err(D::Error::custom)?;
+    Ok((names.selector, separator))
 }
 
 /// A list of translation arguments (`with`).

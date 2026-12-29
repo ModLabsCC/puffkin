@@ -239,6 +239,43 @@ fn placeholder_at(bytes: &[u8], start: usize) -> Option<(Placeholder, usize)> {
     Some((Placeholder::Indexed(index), end + 1))
 }
 
+/// Finds the placeholders in `translation`. An argument comes with its zero-based index, which can
+/// be out of range, and a `%%` with `None`.
+fn placeholders(
+    translation: &str,
+    arguments: usize,
+) -> impl Iterator<Item = (Option<usize>, SubstitutionRange)> {
+    let bytes = translation.as_bytes();
+    let mut next_idx = 0usize;
+    let mut i = 0usize;
+
+    std::iter::from_fn(move || {
+        while i < bytes.len() {
+            if bytes[i] != b'%' || (i > 0 && bytes[i - 1] == b'\\') {
+                i += 1;
+                continue;
+            }
+            let Some((placeholder, end)) = placeholder_at(bytes, i) else {
+                i += 1;
+                continue;
+            };
+
+            let argument = match placeholder {
+                Placeholder::Escape => None,
+                Placeholder::Next => {
+                    next_idx += 1;
+                    Some(next_idx - 1)
+                }
+                Placeholder::Indexed(index) => Some(index.clamp(1, arguments.max(1)) - 1),
+            };
+            let range = SubstitutionRange { start: i, end };
+            i = end + 1;
+            return Some((argument, range));
+        }
+        None
+    })
+}
+
 /// Reorders substitution placeholders within a translation string.
 ///
 /// # Arguments
@@ -250,7 +287,7 @@ fn placeholder_at(bytes: &[u8], start: usize) -> Option<(Placeholder, usize)> {
 #[must_use]
 pub fn reorder_substitutions(
     translation: &str,
-    with: Vec<TextComponentBase>,
+    with: &[TextComponentBase],
 ) -> (Vec<TextComponentBase>, Vec<SubstitutionRange>) {
     fn literal(text: &'static str) -> TextComponentBase {
         TextComponentBase {
@@ -260,67 +297,60 @@ pub fn reorder_substitutions(
         }
     }
 
-    // A placeholder may repeat an index (`%1$s ... %1$s`), so the arguments are
-    // read from rather than drained. Freeze them for that read-only access.
-    let with = with.into_boxed_slice();
+    placeholders(translation, with.len())
+        .map(|(argument, range)| {
+            let component = argument.map_or_else(
+                || literal("%"),
+                |index| with.get(index).cloned().unwrap_or_else(|| literal("")),
+            );
+            (component, range)
+        })
+        .unzip()
+}
 
-    let bytes = translation.as_bytes();
-    let mut substitutions: Vec<TextComponentBase> = vec![];
-    let mut ranges: Vec<SubstitutionRange> = vec![];
-    let mut next_idx = 0usize;
-    let mut i = 0usize;
+/// Vanilla's limit for the JSON of a component. Text that is written out ends here, because a small
+/// component can stand for any amount of it by repeating its arguments.
+pub const MAX_COMPONENT_STRING_LENGTH: usize = 262_144;
 
-    while i < bytes.len() {
-        if bytes[i] != b'%' || (i > 0 && bytes[i - 1] == b'\\') {
-            i += 1;
-            continue;
-        }
-        let Some((placeholder, end)) = placeholder_at(bytes, i) else {
-            i += 1;
-            continue;
-        };
-
-        substitutions.push(match placeholder {
-            Placeholder::Escape => literal("%"),
-            Placeholder::Next => {
-                let taken = with.get(next_idx).cloned().unwrap_or_else(|| literal(""));
-                next_idx += 1;
-                taken
-            }
-            Placeholder::Indexed(index) => with
-                .get(index.clamp(1, with.len().max(1)) - 1)
-                .cloned()
-                .unwrap_or_else(|| literal("")),
-        });
-        ranges.push(SubstitutionRange { start: i, end });
-        i = end + 1;
+/// Cuts off what is too long. Returns whether there is no room for more.
+pub(crate) fn is_full(text: &mut String) -> bool {
+    if text.len() < MAX_COMPONENT_STRING_LENGTH {
+        return false;
     }
-
-    (substitutions, ranges)
+    text.truncate(text.floor_char_boundary(MAX_COMPONENT_STRING_LENGTH));
+    true
 }
 
 /// Substitutes placeholders in `translation` using `render` to format each component.
 #[must_use]
 pub fn substitute_translation(
     translation: &str,
-    with: Vec<TextComponentBase>,
-    render: impl Fn(TextComponentBase) -> String,
+    with: &[TextComponentBase],
+    render: impl Fn(&TextComponentBase) -> String,
 ) -> String {
     if with.is_empty() || !translation.contains('%') {
         return translation.to_string();
     }
 
-    let (substitutions, indices) = reorder_substitutions(translation, with);
+    // Arguments can have arguments, so rendering one again for each placeholder never ends.
+    let mut rendered: Vec<Option<String>> = vec![None; with.len()];
     let mut result = String::new();
     let mut pos = 0;
 
-    for (idx, &range) in indices.iter().enumerate() {
-        let sub_idx = idx.clamp(0, substitutions.len() - 1);
-        let substitution = render(substitutions[sub_idx].clone());
-
+    for (argument, range) in placeholders(translation, with.len()) {
         result.push_str(&translation[pos..range.start]);
-        result.push_str(&substitution);
+        match argument {
+            None => result.push('%'),
+            Some(index) => {
+                if let Some(component) = with.get(index) {
+                    result.push_str(rendered[index].get_or_insert_with(|| render(component)));
+                }
+            }
+        }
         pos = range.end + 1;
+        if is_full(&mut result) {
+            return result;
+        }
     }
 
     result.push_str(&translation[pos..]);
@@ -339,7 +369,7 @@ pub fn substitute_translation(
 pub fn translation_to_pretty<P: Into<Cow<'static, str>>>(
     namespaced_key: P,
     locale: Locale,
-    with: Vec<TextComponentBase>,
+    with: &[TextComponentBase],
 ) -> String {
     let translation = get_translation(&namespaced_key.into(), locale);
     substitute_translation(&translation, with, TextComponentBase::to_pretty_console)
@@ -357,7 +387,7 @@ pub fn translation_to_pretty<P: Into<Cow<'static, str>>>(
 pub fn get_translation_text<P: Into<Cow<'static, str>>>(
     namespaced_key: P,
     locale: Locale,
-    with: Vec<TextComponentBase>,
+    with: &[TextComponentBase],
 ) -> String {
     let translation = get_translation(&namespaced_key.into(), locale);
     substitute_translation(&translation, with, |sub| sub.get_text(locale))
@@ -772,8 +802,8 @@ impl FromStr for Locale {
 #[cfg(test)]
 mod tests {
     use super::{
-        Locale, TRANSLATIONS, add_translation, add_translation_file, get_translation,
-        get_translation_text, reorder_substitutions,
+        Locale, MAX_COMPONENT_STRING_LENGTH, TRANSLATIONS, add_translation, add_translation_file,
+        get_translation, get_translation_text, reorder_substitutions,
     };
     use crate::text::{TextComponent, TextComponentBase, TextContent, style::Style};
 
@@ -932,12 +962,47 @@ mod tests {
         }
     }
 
+    /// Each level writes the one below it ten times, so this name stands for a trillion copies of
+    /// `innermost`.
+    #[expect(
+        deprecated,
+        reason = "Exercise the runtime constructor with a key that is no translation"
+    )]
+    fn name_that_multiplies(innermost: &str) -> TextComponentBase {
+        (0..12).fold(arg(innermost), |argument, _| {
+            TextComponent::translate("%1$s".repeat(10), [TextComponent(argument)]).0
+        })
+    }
+
+    /// Players can give items such a name, and one of them used up all the memory of a machine.
+    #[test]
+    fn text_that_multiplies_itself_ends() {
+        for innermost in ["§lx", ""] {
+            let name = name_that_multiplies(innermost);
+            let many = TextComponentBase {
+                extra: vec![name.clone(); 100],
+                ..arg("")
+            };
+            for text in [name, many] {
+                for written in [
+                    text.get_text(Locale::EnUs),
+                    text.to_pretty_console(),
+                    text.to_bedrock_string(),
+                    text.to_bedrock_legacy(Locale::EnUs),
+                    TextComponent(text).to_legacy_string(Locale::EnUs),
+                ] {
+                    assert!(written.len() <= MAX_COMPONENT_STRING_LENGTH + "§r".len());
+                }
+            }
+        }
+    }
+
     /// `SubstitutionRange` documents itself as spanning the full placeholder, and
     /// the renderer resumes at `end + 1` on that promise. A lone `%` is one byte
     /// wide, so it is not a placeholder and must not claim a range.
     #[test]
     fn a_lone_percent_is_not_a_placeholder() {
-        let (substitutions, ranges) = reorder_substitutions("100% of %s", vec![arg("A")]);
+        let (substitutions, ranges) = reorder_substitutions("100% of %s", &[arg("A")]);
 
         assert_eq!(ranges.len(), 1, "only the %s is a placeholder");
         assert_eq!(ranges[0].start, 8);
@@ -951,7 +1016,7 @@ mod tests {
     #[test]
     fn an_escaped_percent_renders_as_one_percent() {
         assert_eq!(
-            get_translation_text("+%s%% %s", Locale::EnUs, vec![arg("10"), arg("Speed")]),
+            get_translation_text("+%s%% %s", Locale::EnUs, &[arg("10"), arg("Speed")]),
             "+10% Speed"
         );
         // Shipped as `options.languageWarning`. Passed here as an unknown key, so
@@ -960,7 +1025,7 @@ mod tests {
             get_translation_text(
                 "Language translations may not be 100%% accurate",
                 Locale::EnUs,
-                vec![arg("unused")]
+                &[arg("unused")]
             ),
             "language translations may not be 100% accurate"
         );
@@ -972,11 +1037,7 @@ mod tests {
     #[test]
     fn runs_of_percents_escape_pairwise() {
         assert_eq!(
-            get_translation_text(
-                "%%s %%%s %%%%s %%%%%s",
-                Locale::EnUs,
-                vec![arg("A"), arg("B")]
-            ),
+            get_translation_text("%%s %%%s %%%%s %%%%%s", Locale::EnUs, &[arg("A"), arg("B")]),
             "%s %A %%s %%B"
         );
     }
@@ -994,8 +1055,8 @@ mod tests {
             ("no placeholders", 0),
         ] {
             for args in 0..4 {
-                let with = (0..args).map(|_| arg("x")).collect();
-                let (substitutions, ranges) = reorder_substitutions(translation, with);
+                let with = vec![arg("x"); args];
+                let (substitutions, ranges) = reorder_substitutions(translation, &with);
 
                 assert_eq!(ranges.len(), count, "{translation:?} with {args} args");
                 assert_eq!(
@@ -1013,7 +1074,7 @@ mod tests {
     #[test]
     fn extra_sequential_placeholders_resolve_to_empty() {
         assert_eq!(
-            get_translation_text("%s %s", Locale::EnUs, vec![arg("A")]),
+            get_translation_text("%s %s", Locale::EnUs, &[arg("A")]),
             "A "
         );
     }
@@ -1022,7 +1083,7 @@ mod tests {
     #[test]
     fn a_trailing_percent_renders_instead_of_panicking() {
         assert_eq!(
-            get_translation_text("hi %", Locale::EnUs, vec![arg("A")]),
+            get_translation_text("hi %", Locale::EnUs, &[arg("A")]),
             "hi %"
         );
     }
@@ -1031,10 +1092,7 @@ mod tests {
     /// run the cursor off the end of the string.
     #[test]
     fn trailing_digits_without_a_conversion_render_instead_of_panicking() {
-        assert_eq!(
-            get_translation_text("%5", Locale::EnUs, vec![arg("A")]),
-            "%5"
-        );
+        assert_eq!(get_translation_text("%5", Locale::EnUs, &[arg("A")]), "%5");
     }
 
     /// The renderer has to survive the data it ships with. `en_us_java.json`
@@ -1056,7 +1114,7 @@ mod tests {
         assert!(keys.len() > 1000, "the vanilla table should be loaded");
         for key in keys {
             // A non-empty `with` is what sends a string down the substituting path.
-            get_translation_text(key, Locale::EnUs, vec![arg("A"), arg("B")]);
+            get_translation_text(key, Locale::EnUs, &[arg("A"), arg("B")]);
         }
     }
 
@@ -1064,14 +1122,14 @@ mod tests {
     #[test]
     fn supported_placeholders_still_substitute() {
         assert_eq!(
-            get_translation_text("%s joined", Locale::EnUs, vec![arg("Steve")]),
+            get_translation_text("%s joined", Locale::EnUs, &[arg("Steve")]),
             "Steve joined"
         );
         assert_eq!(
             get_translation_text(
                 "%1$s was slain by %2$s",
                 Locale::EnUs,
-                vec![arg("Steve"), arg("Alex")]
+                &[arg("Steve"), arg("Alex")]
             ),
             "Steve was slain by Alex"
         );
@@ -1083,11 +1141,11 @@ mod tests {
     #[test]
     fn a_numeric_conversion_substitutes_too() {
         assert_eq!(
-            get_translation_text("+%d %s", Locale::EnUs, vec![arg("10"), arg("Speed")]),
+            get_translation_text("+%d %s", Locale::EnUs, &[arg("10"), arg("Speed")]),
             "+10 Speed"
         );
         assert_eq!(
-            get_translation_text("%1$d blocks cloned", Locale::EnUs, vec![arg("42")]),
+            get_translation_text("%1$d blocks cloned", Locale::EnUs, &[arg("42")]),
             "42 blocks cloned"
         );
     }
@@ -1098,11 +1156,11 @@ mod tests {
     #[test]
     fn digits_without_a_conversion_do_not_eat_the_next_character() {
         assert_eq!(
-            get_translation_text("%1$s (%5 blocks away)", Locale::EnUs, vec![arg("Village")]),
+            get_translation_text("%1$s (%5 blocks away)", Locale::EnUs, &[arg("Village")]),
             "Village (%5 blocks away)"
         );
         assert_eq!(
-            get_translation_text("entered (%.2f)", Locale::EnUs, vec![arg("x")]),
+            get_translation_text("entered (%.2f)", Locale::EnUs, &[arg("x")]),
             "entered (%.2f)"
         );
     }
