@@ -34,7 +34,7 @@ pub mod rule;
 pub mod terrain;
 
 pub struct MaterialRuleContext<'a> {
-    pub min_y: i8,
+    pub min_y: i16,
     pub height: u16,
     pub random_deriver: &'a XoroshiroSplitter,
     pub legacy_random_source: bool,
@@ -240,7 +240,7 @@ impl<'a> VeinContext<'a> {
 impl<'a> MaterialRuleContext<'a> {
     #[expect(clippy::too_many_arguments)]
     pub const fn new(
-        min_y: i8,
+        min_y: i16,
         height: u16,
         random_deriver: &'a XoroshiroSplitter,
         legacy_random_source: bool,
@@ -527,7 +527,7 @@ const fn test_above_y_material(
     condition: &AboveYMaterialCondition,
     context: &MaterialRuleContext,
 ) -> (bool, i32) {
-    let min_y = condition.anchor.get_y(context.min_y as i16, context.height)
+    let min_y = condition.anchor.get_y(context.min_y, context.height)
         + context.run_depth * condition.surface_depth_multiplier;
     if condition.add_stone_depth {
         let is_above = context.block_pos_y + context.stone_depth_above >= min_y;
@@ -724,10 +724,10 @@ fn test_vertical_gradient(
 ) -> (bool, i32) {
     let true_at = condition
         .true_at_and_below
-        .get_y(context.min_y as i16, context.height);
+        .get_y(context.min_y, context.height);
     let false_at = condition
         .false_at_and_above
-        .get_y(context.min_y as i16, context.height);
+        .get_y(context.min_y, context.height);
 
     let block_y = context.block_pos_y;
     if block_y <= true_at {

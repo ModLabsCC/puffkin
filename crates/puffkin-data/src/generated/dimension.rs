@@ -36,19 +36,36 @@ impl BedRule {
         }
     }
 }
+#[doc = r" The blocks on which fire never goes out."]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Infiniburn {
+    #[doc = r" A block tag without its `#`."]
+    Tag(&'static str),
+    Blocks(&'static [crate::BlockId]),
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Skybox {
+    None,
+    Overworld,
+    End,
+}
+#[doc = r" A dimension with the values of its type. Two are equal if they have the same name."]
 #[derive(Debug, Clone)]
 pub struct Dimension {
-    pub id: u8,
+    #[doc = r" The id of the type in the registry that clients get."]
+    pub type_id: u16,
+    pub type_name: &'static str,
     pub minecraft_name: &'static str,
     pub fixed_time: Option<i64>,
     pub has_fixed_time: bool,
     pub has_skylight: bool,
     pub has_ceiling: bool,
+    pub has_ender_dragon_fight: bool,
     pub coordinate_scale: f64,
     pub min_y: i32,
     pub height: i32,
     pub logical_height: i32,
-    pub infiniburn: &'static str,
+    pub infiniburn: Infiniburn,
     pub ambient_light: f32,
     pub monster_spawn_light_level: IntProvider,
     pub monster_spawn_block_light_limit: u8,
@@ -71,20 +88,24 @@ pub struct Dimension {
     pub nether_portal_spawns_piglin: bool,
     pub bed_rule: BedRule,
     pub timelines: Option<&'static str>,
+    pub default_clock: Option<&'static str>,
+    pub skybox: Skybox,
 }
 impl Dimension {
     pub const OVERWORLD: Self = Self {
-        id: 0u8,
+        type_id: 0u16,
+        type_name: "minecraft:overworld",
         minecraft_name: "minecraft:overworld",
         fixed_time: None,
         has_fixed_time: false,
         has_skylight: true,
         has_ceiling: false,
+        has_ender_dragon_fight: false,
         coordinate_scale: 1f64,
         min_y: -64i32,
         height: 384i32,
         logical_height: 384i32,
-        infiniburn: "#minecraft:infiniburn_overworld",
+        infiniburn: Infiniburn::Tag("minecraft:infiniburn_overworld"),
         ambient_light: 0f32,
         monster_spawn_light_level: IntProvider::Object(NormalIntProvider::Uniform(
             UniformIntProvider {
@@ -116,19 +137,23 @@ impl Dimension {
             destroy_on_use: false,
         },
         timelines: Some("#minecraft:in_overworld"),
+        default_clock: Some("minecraft:overworld"),
+        skybox: Skybox::Overworld,
     };
     pub const OVERWORLD_CAVES: Self = Self {
-        id: 1u8,
+        type_id: 1u16,
+        type_name: "minecraft:overworld_caves",
         minecraft_name: "minecraft:overworld_caves",
         fixed_time: None,
         has_fixed_time: false,
         has_skylight: true,
         has_ceiling: true,
+        has_ender_dragon_fight: false,
         coordinate_scale: 1f64,
         min_y: -64i32,
         height: 384i32,
         logical_height: 384i32,
-        infiniburn: "#minecraft:infiniburn_overworld",
+        infiniburn: Infiniburn::Tag("minecraft:infiniburn_overworld"),
         ambient_light: 0f32,
         monster_spawn_light_level: IntProvider::Object(NormalIntProvider::Uniform(
             UniformIntProvider {
@@ -160,19 +185,23 @@ impl Dimension {
             destroy_on_use: false,
         },
         timelines: Some("#minecraft:in_overworld"),
+        default_clock: Some("minecraft:overworld"),
+        skybox: Skybox::Overworld,
     };
     pub const THE_END: Self = Self {
-        id: 2u8,
+        type_id: 2u16,
+        type_name: "minecraft:the_end",
         minecraft_name: "minecraft:the_end",
         fixed_time: None,
         has_fixed_time: true,
         has_skylight: true,
         has_ceiling: false,
+        has_ender_dragon_fight: true,
         coordinate_scale: 1f64,
         min_y: 0i32,
         height: 256i32,
         logical_height: 256i32,
-        infiniburn: "#minecraft:infiniburn_end",
+        infiniburn: Infiniburn::Tag("minecraft:infiniburn_end"),
         ambient_light: 0.25f32,
         monster_spawn_light_level: IntProvider::Constant(15i32),
         monster_spawn_block_light_limit: 0u8,
@@ -199,19 +228,23 @@ impl Dimension {
             destroy_on_use: true,
         },
         timelines: Some("#minecraft:in_end"),
+        default_clock: Some("minecraft:the_end"),
+        skybox: Skybox::End,
     };
     pub const THE_NETHER: Self = Self {
-        id: 3u8,
+        type_id: 3u16,
+        type_name: "minecraft:the_nether",
         minecraft_name: "minecraft:the_nether",
         fixed_time: None,
         has_fixed_time: true,
         has_skylight: false,
         has_ceiling: true,
+        has_ender_dragon_fight: false,
         coordinate_scale: 8f64,
         min_y: 0i32,
         height: 256i32,
         logical_height: 128i32,
-        infiniburn: "#minecraft:infiniburn_nether",
+        infiniburn: Infiniburn::Tag("minecraft:infiniburn_nether"),
         ambient_light: 0.1f32,
         monster_spawn_light_level: IntProvider::Constant(7i32),
         monster_spawn_block_light_limit: 15u8,
@@ -238,8 +271,21 @@ impl Dimension {
             destroy_on_use: true,
         },
         timelines: Some("#minecraft:in_nether"),
+        default_clock: None,
+        skybox: Skybox::None,
     };
+    #[doc = r" The vanilla ones by the id of their type."]
+    pub const BUILT_IN: &'static [&'static Self] = &[
+        &Self::OVERWORLD,
+        &Self::OVERWORLD_CAVES,
+        &Self::THE_END,
+        &Self::THE_NETHER,
+    ];
+    #[doc = r" The dimension `name` of vanilla or of a data pack."]
     pub fn from_name(name: &str) -> Option<&'static Self> {
+        Self::built_in(name).or_else(|| crate::custom_dimension::get(name))
+    }
+    pub fn built_in(name: &str) -> Option<&'static Self> {
         match name {
             "minecraft:overworld" => Some(&Self::OVERWORLD),
             "minecraft:overworld_caves" => Some(&Self::OVERWORLD_CAVES),
@@ -262,7 +308,12 @@ impl Dimension {
 }
 impl PartialEq for Dimension {
     fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
+        self.minecraft_name == other.minecraft_name
     }
 }
 impl Eq for Dimension {}
+impl std::hash::Hash for Dimension {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.minecraft_name.hash(state);
+    }
+}

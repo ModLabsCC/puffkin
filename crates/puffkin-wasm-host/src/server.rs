@@ -456,6 +456,9 @@ impl puffkin::plugin::server::HostServer for PluginHostState {
                 ));
             }
             Err(RegisterEntryError::RawIdLimit) => None,
+            Err(RegisterEntryError::InvalidEntry) => {
+                return Ok(Err("the biome is not valid".to_string()));
+            }
         };
         let Some(raw_id) = raw_id else {
             return Ok(Err("biome registry is full (256 biomes)".to_string()));

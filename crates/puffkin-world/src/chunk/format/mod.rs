@@ -527,6 +527,8 @@ const PUMP_MAX_STRING_BYTES: usize = 1024;
 const PUMP_MAX_BLOCK_PROPERTIES: usize = 64;
 const PUMP_MAX_HEIGHTMAPS: usize = 16;
 const PUMP_MAX_HEIGHTMAP_LONGS: usize = 256;
+/// Before version 4 only worlds of the vanilla heights existed.
+const PUMP_LEGACY_HEIGHTMAP_LONGS: usize = 37;
 
 fn write_pump_str(out: &mut Vec<u8>, s: &str) {
     let bytes = s.as_bytes();
@@ -789,6 +791,23 @@ impl ChunkData {
         Ok(chunk)
     }
 
+    pub(crate) fn read_nbt(chunk_data: &[u8]) -> Result<NbtCompound, ChunkParsingError> {
+        let is_named = chunk_data.len() >= 3
+            && chunk_data[0] == 0x0a
+            && chunk_data[1] == 0x00
+            && chunk_data[2] == 0x00;
+
+        let mut cursor = std::io::Cursor::new(chunk_data);
+        let mut reader = puffkin_nbt::deserializer::NbtReadHelperJava::new(&mut cursor);
+        if is_named {
+            puffkin_nbt::Nbt::read(&mut reader)
+        } else {
+            puffkin_nbt::Nbt::read_unnamed(&mut reader)
+        }
+        .map(|nbt| nbt.root_tag)
+        .map_err(|e| ChunkParsingError::ErrorDeserializingChunk(e.to_string()))
+    }
+
     /// Reads a chunk the way the converters need it: the `PuffkinBlockBiomes` tag stays among
     /// the preserved tags, unread. They run before plugins register their biomes, so they can't
     /// resolve the names in the tag, and they carry it along like any other preserved tag.
@@ -803,21 +822,7 @@ impl ChunkData {
             });
         }
 
-        let is_named = chunk_data.len() >= 3
-            && chunk_data[0] == 0x0a
-            && chunk_data[1] == 0x00
-            && chunk_data[2] == 0x00;
-
-        let mut cursor = std::io::Cursor::new(chunk_data);
-        let mut reader = puffkin_nbt::deserializer::NbtReadHelperJava::new(&mut cursor);
-        let nbt = if is_named {
-            puffkin_nbt::Nbt::read(&mut reader)
-        } else {
-            puffkin_nbt::Nbt::read_unnamed(&mut reader)
-        }
-        .map_err(|e| ChunkParsingError::ErrorDeserializingChunk(e.to_string()))?;
-
-        let mut root_tag = nbt.root_tag;
+        let mut root_tag = Self::read_nbt(chunk_data)?;
 
         let data_version = root_tag.get_int("DataVersion").ok_or_else(|| {
             ChunkParsingError::ErrorDeserializingChunk("Missing DataVersion".to_string())
@@ -1020,26 +1025,17 @@ impl ChunkData {
         };
 
         let heightmaps = root_tag.get_compound("Heightmaps").map_or(
-            ChunkHeightmaps {
-                world_surface: None,
-                motion_blocking: None,
-                motion_blocking_no_leaves: None,
-            },
-            // A heightmap of the wrong length is dropped rather than stored:
-            // every reader indexes it by column and would run off the end.
-            |h_compound| ChunkHeightmaps {
-                world_surface: h_compound
-                    .get_long_array("WORLD_SURFACE")
-                    .filter(|a| a.len() == ChunkHeightmaps::LONGS)
-                    .map(|a| a.to_vec().into_boxed_slice()),
-                motion_blocking: h_compound
-                    .get_long_array("MOTION_BLOCKING")
-                    .filter(|a| a.len() == ChunkHeightmaps::LONGS)
-                    .map(|a| a.to_vec().into_boxed_slice()),
-                motion_blocking_no_leaves: h_compound
-                    .get_long_array("MOTION_BLOCKING_NO_LEAVES")
-                    .filter(|a| a.len() == ChunkHeightmaps::LONGS)
-                    .map(|a| a.to_vec().into_boxed_slice()),
+            ChunkHeightmaps::new(section.height()),
+            |maps| {
+                let names = [
+                    "WORLD_SURFACE",
+                    "MOTION_BLOCKING",
+                    "MOTION_BLOCKING_NO_LEAVES",
+                ];
+                ChunkHeightmaps::from_saved(
+                    section.height(),
+                    names.map(|name| maps.get_long_array(name).map(Box::from)),
+                )
             },
         );
         let mut block_ticks = Vec::new();
@@ -1192,7 +1188,7 @@ impl ChunkData {
             .as_deref()
             .filter(|sections| sections.len() == self.section.count);
 
-        let min_section_y = (self.section.min_y >> 4) as i8;
+        let min_section_y = section_coords::block_to_section(self.section.min_y);
 
         let mut root_compound = NbtCompound::new();
 
@@ -1213,7 +1209,7 @@ impl ChunkData {
         root_compound.put_int("DataVersion", WORLD_DATA_VERSION);
         root_compound.put_int("xPos", self.x);
         root_compound.put_int("zPos", self.z);
-        root_compound.put_int("yPos", section_coords::block_to_section(self.section.min_y));
+        root_compound.put_int("yPos", min_section_y);
 
         let status_str = match self.status {
             ChunkStatus::Empty => "minecraft:empty",
@@ -1249,7 +1245,7 @@ impl ChunkData {
         let mut sections_list = Vec::new();
         for i in 0..self.section.count {
             let mut section_comp = NbtCompound::new();
-            let y_val = i as i8 + min_section_y;
+            let y_val = (i as i32 + min_section_y) as i8;
             section_comp.put_byte("Y", y_val);
 
             // block_states
@@ -1452,15 +1448,15 @@ impl ChunkData {
         let ws = heightmap_lock
             .world_surface
             .as_deref()
-            .filter(|a| a.len() == ChunkHeightmaps::LONGS);
+            .filter(|a| a.len() == heightmap_lock.longs());
         let mb = heightmap_lock
             .motion_blocking
             .as_deref()
-            .filter(|a| a.len() == ChunkHeightmaps::LONGS);
+            .filter(|a| a.len() == heightmap_lock.longs());
         let mbnl = heightmap_lock
             .motion_blocking_no_leaves
             .as_deref()
-            .filter(|a| a.len() == ChunkHeightmaps::LONGS);
+            .filter(|a| a.len() == heightmap_lock.longs());
         let has_custom = !custom_data.is_empty();
         let has_preserved = !preserved_tags.is_empty();
 
@@ -1783,14 +1779,12 @@ impl ChunkData {
                         "Invalid heightmap long count {long_count}"
                     )));
                 }
-                if long_count == ChunkHeightmaps::LONGS
-                    && matches!(
-                        kind,
-                        PUMP_HEIGHTMAP_WORLD_SURFACE
-                            | PUMP_HEIGHTMAP_MOTION_BLOCKING
-                            | PUMP_HEIGHTMAP_MOTION_BLOCKING_NO_LEAVES
-                    )
-                {
+                if matches!(
+                    kind,
+                    PUMP_HEIGHTMAP_WORLD_SURFACE
+                        | PUMP_HEIGHTMAP_MOTION_BLOCKING
+                        | PUMP_HEIGHTMAP_MOTION_BLOCKING_NO_LEAVES
+                ) {
                     let mut hm = Vec::with_capacity(long_count);
                     for _ in 0..long_count {
                         hm.push(buf.get_i64());
@@ -1808,34 +1802,30 @@ impl ChunkData {
                     buf.advance(long_count * 8);
                 }
             }
-            ChunkHeightmaps {
-                world_surface,
-                motion_blocking,
-                motion_blocking_no_leaves,
-            }
+            [world_surface, motion_blocking, motion_blocking_no_leaves]
         } else {
             let read_heightmap =
                 |buf: &mut &[u8], present: bool| -> Result<Option<Box<[i64]>>, ChunkParsingError> {
                     if !present {
                         return Ok(None);
                     }
-                    if buf.remaining() < ChunkHeightmaps::LONGS * 8 {
+                    if buf.remaining() < PUMP_LEGACY_HEIGHTMAP_LONGS * 8 {
                         return Err(ChunkParsingError::ErrorDeserializingChunk(
                             "Unexpected EOF reading heightmap".into(),
                         ));
                     }
-                    let mut hm = Vec::with_capacity(ChunkHeightmaps::LONGS);
-                    for _ in 0..ChunkHeightmaps::LONGS {
+                    let mut hm = Vec::with_capacity(PUMP_LEGACY_HEIGHTMAP_LONGS);
+                    for _ in 0..PUMP_LEGACY_HEIGHTMAP_LONGS {
                         hm.push(buf.get_i64());
                     }
                     Ok(Some(hm.into_boxed_slice()))
                 };
 
-            ChunkHeightmaps {
-                world_surface: read_heightmap(&mut buf, (flags & (1 << 1)) != 0)?,
-                motion_blocking: read_heightmap(&mut buf, (flags & (1 << 2)) != 0)?,
-                motion_blocking_no_leaves: read_heightmap(&mut buf, (flags & (1 << 3)) != 0)?,
-            }
+            [
+                read_heightmap(&mut buf, (flags & (1 << 1)) != 0)?,
+                read_heightmap(&mut buf, (flags & (1 << 2)) != 0)?,
+                read_heightmap(&mut buf, (flags & (1 << 3)) != 0)?,
+            ]
         };
 
         let (v4_tables, biome_ids) = if is_v4 {
@@ -1925,6 +1915,7 @@ impl ChunkData {
             block_biome_sections: RwLock::new(None),
             min_y,
         };
+        let heightmaps = ChunkHeightmaps::from_saved(section.height(), heightmaps);
         let light_engine = ChunkLight {
             block_light: block_lights.into_boxed_slice(),
             sky_light: sky_lights.into_boxed_slice(),

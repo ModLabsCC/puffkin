@@ -29,7 +29,7 @@ pub fn create(
                 return false;
             };
             let pos = global_pos.pos;
-            if tick.world.dimension.id != global_pos.dimension.id
+            if tick.world.dimension != *global_pos.dimension
                 || !closer_to_center_than(
                     pos,
                     tick.mob.get_entity().pos.load(),

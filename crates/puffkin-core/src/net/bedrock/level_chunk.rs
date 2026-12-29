@@ -1,11 +1,12 @@
 use bytes::Bytes;
 use std::io::{Error, Write};
+use std::ops::Range;
 use xxhash_rust::xxh64::xxh64;
 
 use puffkin_nbt::{Nbt, compound::NbtCompound};
 use puffkin_world::chunk::{
     ChunkData,
-    palette::{BeNetworkSerialization, NetworkPalette},
+    palette::{BeNetworkSerialization, BlockPalette, NetworkPalette},
 };
 
 use puffkin_protocol::{
@@ -65,6 +66,14 @@ fn encode_block_actors(block_actors: &[NbtCompound]) -> Result<Vec<u8>, Error> {
     Ok(encoded)
 }
 
+/// The sections of a dimension. Clients can't use other heights.
+const fn client_sections(dimension: i32) -> Range<i32> {
+    match dimension {
+        0 => -4..20,
+        _ => 0..16,
+    }
+}
+
 impl CLevelChunk<'_> {
     pub fn encode_chunk(
         chunk: &ChunkData,
@@ -78,11 +87,21 @@ impl CLevelChunk<'_> {
         VarInt(chunk.z).write(&mut writer)?;
 
         VarInt(dimension).write(&mut writer)?;
+        let lowest_section = chunk.section.min_y >> 4;
         let block_sections = chunk
             .section
             .block_sections
             .read()
             .map_err(|_| Error::other("block_sections read lock poisoned"))?;
+        let empty = BlockPalette::default();
+        let block_sections: Vec<_> = client_sections(dimension)
+            .map(|y| {
+                let index = usize::try_from(y - lowest_section).ok();
+                index
+                    .and_then(|index| block_sections.get(index))
+                    .unwrap_or(&empty)
+            })
+            .collect();
         // all-air sub-chunks above the highest non-air one are not sent.
         let sub_chunk_count = block_sections
             .iter()
@@ -94,14 +113,13 @@ impl CLevelChunk<'_> {
         cache_enabled.write(&mut writer)?;
 
         let mut blobs = Vec::new();
-        let min_y_section = (chunk.section.min_y >> 4) as i8;
 
         let mut subchunk_bytes_list = Vec::with_capacity(sub_chunk_count);
 
         for (i, block_palette) in block_sections.iter().take(sub_chunk_count).enumerate() {
             let mut subchunk_buf = Vec::new();
             // Version 9: [version:byte][num_storages:byte][sub_chunk_index:byte]
-            let y = (i as i8) + min_y_section;
+            let y = client_sections(dimension).start + i as i32;
             let water_layer = block_palette.convert_be_water_network();
             let num_storages = if water_layer.is_some() { 2 } else { 1 };
             subchunk_buf.write_all(&[VERSION, num_storages, y as u8])?;
@@ -121,7 +139,11 @@ impl CLevelChunk<'_> {
             .map_err(|_| Error::other("biome_sections read lock poisoned"))?;
 
         let mut biome_buf = Vec::new();
-        for biome_palette in biome_sections.iter() {
+        let highest = biome_sections.len().saturating_sub(1);
+        for biome_palette in client_sections(dimension).filter_map(|y| {
+            let index = usize::try_from(y - lowest_section).unwrap_or(0);
+            biome_sections.get(index.min(highest))
+        }) {
             let network_repr = biome_palette.convert_be_network();
 
             (network_repr.bits_per_entry << 1 | 1).write(&mut biome_buf)?;
@@ -212,7 +234,7 @@ mod tests {
 
     use puffkin_data::{Block, BlockState};
     use puffkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperBedrock};
-    use puffkin_world::chunk::ChunkData;
+    use puffkin_world::chunk::{ChunkData, ChunkSections};
 
     use super::{CLevelChunk, VERSION};
     use puffkin_protocol::serial::PacketWrite;
@@ -307,6 +329,31 @@ mod tests {
         }
         // y = 0 is sub-chunk index 4 above min_y -64.
         assert_eq!(read_var_uint(&encoded, &mut offset), 5);
+    }
+
+    #[test]
+    fn clients_get_the_part_of_a_tall_world_that_they_can_show() {
+        let mut chunk = empty_chunk();
+        chunk.section = ChunkSections::new(96, -512);
+        for y in [-512, -64, 319, 1000] {
+            chunk
+                .section
+                .set_block_absolute_y(0, y, 0, Block::STONE.default_state.id);
+        }
+
+        let (encoded, _) = CLevelChunk::encode_chunk(&chunk, 0, false, &[]).unwrap();
+        let mut offset = 0;
+        for _ in 0..3 {
+            read_var_uint(&encoded, &mut offset);
+        }
+        assert_eq!(read_var_uint(&encoded, &mut offset), 24);
+        offset += 2; // request limit and cache flag
+        read_var_uint(&encoded, &mut offset); // blob count
+        read_var_uint(&encoded, &mut offset); // raw payload length
+        assert_eq!(&encoded[offset..offset + 3], &[VERSION, 1, (-4i8) as u8]);
+        offset += 3;
+        let palette = skip_storage(&encoded, &mut offset);
+        assert!(palette.contains(&BlockState::to_be_network_id(Block::STONE.default_state.id)));
     }
 
     #[test]

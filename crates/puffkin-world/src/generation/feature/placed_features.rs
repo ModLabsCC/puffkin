@@ -42,7 +42,7 @@ impl PlacedFeatureWrapper {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature_name: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
@@ -96,7 +96,7 @@ impl PlacedFeature {
         &self,
         chunk: &mut T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature_name: puffkin_data::placed_feature::PlacedFeature, // This placed feature
         random: &mut RandomGenerator,
@@ -239,7 +239,7 @@ impl PlacementModifier {
         &self,
         chunk: &T,
         block_registry: &dyn WorldPortalExt,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         feature: puffkin_data::placed_feature::PlacedFeature,
         random: &mut RandomGenerator,
@@ -624,7 +624,7 @@ pub struct HeightRangePlacementModifier {
 impl HeightRangePlacementModifier {
     pub fn get_positions(
         &self,
-        min_y: i8,
+        min_y: i16,
         height: u16,
         random: &mut RandomGenerator,
         pos: BlockPos,

@@ -75,7 +75,7 @@ pub fn get_biome_blend_unclamped(seed: i64, x: i32, y: i32, z: i32) -> Vector3<i
 
 /// The biome of a block, where `biome_at` knows the biomes of the cells.
 pub fn blend_biome<B: Copy + PartialEq>(
-    bottom_y: i8,
+    bottom_y: i16,
     height: u16,
     seed: i64,
     x: i32,
@@ -106,14 +106,14 @@ pub fn blend_biome<B: Copy + PartialEq>(
 }
 
 /// The lowest and the highest cell of a world, for Java's `getBiomeForNoiseGen`.
-const fn cell_y_range(bottom_y: i8, height: u16) -> (i32, i32) {
+const fn cell_y_range(bottom_y: i16, height: u16) -> (i32, i32) {
     let lowest = biome_coords::from_block(bottom_y as i32);
     (lowest, lowest + biome_coords::from_block(height as i32) - 1)
 }
 
 // This blends biome boundaries, returning which biome to populate the surface on based on the seed
 pub fn get_biome_blend(
-    bottom_y: i8,
+    bottom_y: i16,
     height: u16,
     seed: i64,
     x: i32,
@@ -270,7 +270,7 @@ mod test {
 
         let seed = hash_seed((-777i64) as u64);
         for (i, (x, y, z, result_x, result_y, result_z)) in data.into_iter().enumerate() {
-            let result = get_biome_blend(i8::MIN, u16::MAX, seed, x, y, z);
+            let result = get_biome_blend(-128, u16::MAX, seed, x, y, z);
             let expected = Vector3::new(result_x, result_y, result_z);
             assert_eq!(
                 result, expected,

@@ -174,8 +174,12 @@ impl PlayTranslator {
         }
         if current_id == play::LEVEL_CHUNK_WITH_LIGHT.current() {
             if version < JavaMinecraftVersion::V_1_9_3 {
-                return chunk::block_entity_updates_from_current(payload, version)
-                    .unwrap_or_default();
+                return chunk::block_entity_updates_from_current(
+                    payload,
+                    version,
+                    &self.world.dimension,
+                )
+                .unwrap_or_default();
             }
             return self.light_after(payload).into_iter().collect();
         }
@@ -239,6 +243,12 @@ impl PlayTranslator {
             id if id == play::LOGIN.current() => {
                 player_spawn::login_from_current(payload, version, entities, &mut self.world)?
                     .into()
+            }
+            id if id == play::LEVEL_CHUNK_WITH_LIGHT.current() => {
+                chunk::chunk_from_current(payload, version, &self.world.dimension)?.into()
+            }
+            id if id == play::LIGHT_UPDATE.current() => {
+                light::light_update_from_current(payload, version, &self.world.dimension)?.into()
             }
             id if id == play::SET_TIME.current() => {
                 entities.game_time = time::game_time(payload)?;
@@ -308,7 +318,7 @@ impl PlayTranslator {
     fn light_after(&self, payload: &[u8]) -> Option<(i32, Vec<u8>)> {
         use ids::clientbound::play;
 
-        let light = chunk::light_from_current(payload, self.version)?;
+        let light = chunk::light_from_current(payload, self.version, &self.world.dimension)?;
         let id = play::LIGHT_UPDATE.current();
         let id = ids::clientbound_id(ConnectionState::Play, id, self.version)?;
         Some((id, light))
@@ -370,8 +380,6 @@ fn play_payload(current_id: i32) -> Option<PayloadTranslator> {
         id if id == play::UPDATE_ADVANCEMENTS.current() => {
             advancement::update_advancements_from_current
         }
-        id if id == play::LEVEL_CHUNK_WITH_LIGHT.current() => chunk::chunk_from_current,
-        id if id == play::LIGHT_UPDATE.current() => light::light_update_from_current,
         id if id == play::FORGET_LEVEL_CHUNK.current() => chat::forget_level_chunk_from_current,
         id if id == play::SET_PLAYER_TEAM.current() => team::set_player_team_from_current,
         id if id == play::CUSTOM_PAYLOAD.current() => plugin_message::play_from_current,

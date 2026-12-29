@@ -75,7 +75,7 @@ impl ToFromWasmEvent for ChunkLoad {
         let world = consume_world(state, &data.target_world);
         let chunk_data = puffkin_world::chunk::ChunkData {
             section: puffkin_world::chunk::ChunkSections::new(24, -64),
-            heightmap: std::sync::Mutex::new(puffkin_world::chunk::ChunkHeightmaps::default()),
+            heightmap: std::sync::Mutex::new(puffkin_world::chunk::ChunkHeightmaps::new(384)),
             x: data.chunk_x,
             z: data.chunk_z,
             block_ticks: puffkin_world::tick::scheduler::ChunkTickScheduler::default(),
@@ -127,7 +127,7 @@ impl ToFromWasmEvent for ChunkSave {
         let world = consume_world(state, &data.target_world);
         let chunk_data = puffkin_world::chunk::ChunkData {
             section: puffkin_world::chunk::ChunkSections::new(24, -64),
-            heightmap: std::sync::Mutex::new(puffkin_world::chunk::ChunkHeightmaps::default()),
+            heightmap: std::sync::Mutex::new(puffkin_world::chunk::ChunkHeightmaps::new(384)),
             x: data.chunk_x,
             z: data.chunk_z,
             block_ticks: puffkin_world::tick::scheduler::ChunkTickScheduler::default(),
@@ -174,7 +174,7 @@ impl ToFromWasmEvent for ChunkSend {
         let world = consume_world(state, &data.target_world);
         let chunk_data = puffkin_world::chunk::ChunkData {
             section: puffkin_world::chunk::ChunkSections::new(24, -64),
-            heightmap: std::sync::Mutex::new(puffkin_world::chunk::ChunkHeightmaps::default()),
+            heightmap: std::sync::Mutex::new(puffkin_world::chunk::ChunkHeightmaps::new(384)),
             x: data.chunk_x,
             z: data.chunk_z,
             block_ticks: puffkin_world::tick::scheduler::ChunkTickScheduler::default(),

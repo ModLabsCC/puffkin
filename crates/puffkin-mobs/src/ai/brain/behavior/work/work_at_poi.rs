@@ -62,8 +62,7 @@ impl Behavior for WorkAtPoi {
         let Some(job_site) = tick.state.get(types::JOB_SITE).copied() else {
             return false;
         };
-        job_site.dimension.id == tick.world.dimension.id
-            && Self::is_job_site_close(&job_site.pos, tick)
+        *job_site.dimension == tick.world.dimension && Self::is_job_site_close(&job_site.pos, tick)
     }
 
     fn start(&mut self, tick: &mut BrainTick<'_>) {
@@ -96,8 +95,7 @@ impl Behavior for WorkAtPoi {
         let Some(job_site) = tick.state.get(types::JOB_SITE).copied() else {
             return false;
         };
-        job_site.dimension.id == tick.world.dimension.id
-            && Self::is_job_site_close(&job_site.pos, tick)
+        *job_site.dimension == tick.world.dimension && Self::is_job_site_close(&job_site.pos, tick)
     }
 
     fn debug_name(&self) -> &'static str {

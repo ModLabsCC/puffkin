@@ -122,13 +122,13 @@ impl PlayerSpawnData {
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
         if version >= &JavaMinecraftVersion::V_1_20_5 {
-            write.write_var_int(&VarInt(self.dimension.id as i32))?;
+            write.write_var_int(&VarInt(i32::from(self.dimension.type_id)))?;
         } else if version >= &JavaMinecraftVersion::V_1_16 {
-            write.write_string(self.dimension.minecraft_name)?;
+            write.write_string(self.dimension.type_name)?;
         } else if version >= &JavaMinecraftVersion::V_1_9 {
-            write.write_i32_be(self.dimension.id as i32)?;
+            write.write_i32_be(i32::from(self.dimension.type_id))?;
         } else {
-            write.write_i8(self.dimension.id as i8)?;
+            write.write_i8(self.dimension.type_id as i8)?;
         }
         write.write_string(self.world_name())?;
         if version < &JavaMinecraftVersion::V_26_4 {
@@ -157,13 +157,11 @@ impl PlayerSpawnData {
 
     pub fn read(read: &mut &[u8], version: &JavaMinecraftVersion) -> Result<Self, ReadingError> {
         let dimension = if version >= &JavaMinecraftVersion::V_1_20_5 {
-            let id = read.get_var_int()?.0 as u8;
-            match id {
-                1 => Dimension::OVERWORLD_CAVES,
-                2 => Dimension::THE_END,
-                3 => Dimension::THE_NETHER,
-                _ => Dimension::OVERWORLD,
-            }
+            u16::try_from(read.get_var_int()?.0)
+                .ok()
+                .and_then(Dimension::from_type_id)
+                .cloned()
+                .unwrap_or(Dimension::OVERWORLD)
         } else if version >= &JavaMinecraftVersion::V_1_16 {
             let dim_name = read.get_str()?;
             Dimension::from_name(&dim_name)

@@ -185,7 +185,7 @@ impl DragonFight {
         level: &Level,
         dimension: &Dimension,
     ) -> Option<Mutex<Self>> {
-        if dimension.minecraft_name != Dimension::THE_END.minecraft_name {
+        if !dimension.has_ender_dragon_fight {
             return None;
         }
 

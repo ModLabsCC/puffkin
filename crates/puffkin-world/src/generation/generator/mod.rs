@@ -974,7 +974,9 @@ pub struct VanillaGenerator {
     pub random_config: GlobalRandomConfig,
     pub base_router: ProtoNoiseRouters,
     pub dimension: Dimension,
-    pub settings: &'static NoiseSettings,
+    /// Its shape is cut to the dimension.
+    pub settings: NoiseSettings,
+    heights: GenerationHeights,
     pub surface_rule: &'static MaterialRule,
     pub biome_supplier: crate::biome::ActiveBiomeSupplier,
     pub biome_mixer_seed: i64,
@@ -990,8 +992,8 @@ pub struct VanillaGenerator {
 
 impl VanillaGenerator {
     #[must_use]
-    pub fn heights(&self) -> GenerationHeights {
-        GenerationHeights::of_noise(self.settings, &self.dimension)
+    pub const fn heights(&self) -> GenerationHeights {
+        self.heights
     }
 
     /// Runs `f` with what vanilla structures are placed with on this generator's own terrain.
@@ -1080,6 +1082,11 @@ impl VanillaGenerator {
         let surface_rule = settings_name
             .and_then(MaterialRule::from_name)
             .unwrap_or_else(|| MaterialRule::from_dimension(&dimension));
+        let heights = GenerationHeights::of_noise(settings, &dimension);
+        let settings = NoiseSettings {
+            shape: settings.shape.clamp_to(&dimension),
+            ..*settings
+        };
         let biome_supplier =
             crate::biome::ActiveBiomeSupplier::from_biome_source(biome_source, &dimension);
         let random_config = GlobalRandomConfig::new(seed.0, settings.legacy_random_source);
@@ -1130,6 +1137,7 @@ impl VanillaGenerator {
             base_router,
             dimension,
             settings,
+            heights,
             surface_rule,
             biome_supplier,
             biome_mixer_seed,
@@ -1164,7 +1172,7 @@ mod tests {
 
         // Default overworld
         let default_gen = VanillaGenerator::new_with_settings(seed, Dimension::OVERWORLD, None);
-        assert_eq!(*default_gen.settings, NoiseSettings::OVERWORLD);
+        assert_eq!(default_gen.settings, NoiseSettings::OVERWORLD);
 
         // Amplified preset
         let amplified_gen = VanillaGenerator::new_with_settings(
@@ -1172,7 +1180,7 @@ mod tests {
             Dimension::OVERWORLD,
             Some("minecraft:amplified"),
         );
-        assert_eq!(*amplified_gen.settings, NoiseSettings::AMPLIFIED);
+        assert_eq!(amplified_gen.settings, NoiseSettings::AMPLIFIED);
 
         // Large biomes preset
         let large_biomes_gen = VanillaGenerator::new_with_settings(
@@ -1180,7 +1188,7 @@ mod tests {
             Dimension::OVERWORLD,
             Some("minecraft:large_biomes"),
         );
-        assert_eq!(*large_biomes_gen.settings, NoiseSettings::LARGE_BIOMES);
+        assert_eq!(large_biomes_gen.settings, NoiseSettings::LARGE_BIOMES);
 
         // Nether
         let nether_gen = VanillaGenerator::new_with_settings(
@@ -1188,12 +1196,12 @@ mod tests {
             Dimension::THE_NETHER,
             Some("minecraft:nether"),
         );
-        assert_eq!(*nether_gen.settings, NoiseSettings::NETHER);
+        assert_eq!(nether_gen.settings, NoiseSettings::NETHER);
 
         // End
         let end_gen =
             VanillaGenerator::new_with_settings(seed, Dimension::THE_END, Some("minecraft:end"));
-        assert_eq!(*end_gen.settings, NoiseSettings::END);
+        assert_eq!(end_gen.settings, NoiseSettings::END);
     }
 
     #[test]

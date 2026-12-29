@@ -186,7 +186,7 @@ impl ToTokens for ParameterPointStruct {
 /// Deserialized noise-shape configuration controlling terrain cell dimensions.
 #[derive(Deserialize, Clone)]
 pub struct GenerationShapeConfigStruct {
-    pub min_y: i8,
+    pub min_y: i16,
     pub height: u16,
     #[serde(default)]
     pub size_horizontal: u8,
@@ -383,7 +383,7 @@ pub fn build() -> TokenStream {
 
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub struct GenerationShapeConfig {
-            pub min_y: i8,
+            pub min_y: i16,
             pub height: u16,
             pub size_horizontal: u8,
             pub size_vertical: u8,
@@ -399,11 +399,19 @@ pub fn build() -> TokenStream {
             pub const fn horizontal_cell_block_count(&self) -> u8 { self.size_horizontal << 2 }
 
             #[must_use]
-            pub const fn max_y(&self) -> u16 {
-                if self.min_y >= 0 {
-                    self.height + self.min_y as u16
-                } else {
-                    (self.height as i32 + self.min_y as i32) as u16
+            pub const fn max_y(&self) -> i16 {
+                self.min_y + self.height as i16
+            }
+
+            /// Java `NoiseSettings.clampToHeightAccessor`.
+            #[must_use]
+            pub fn clamp_to(&self, dimension: &Dimension) -> Self {
+                let min_y = self.min_y.max(dimension.min_y as i16);
+                let max_y = self.max_y().min((dimension.min_y + dimension.height) as i16);
+                Self {
+                    min_y,
+                    height: (max_y - min_y).max(0) as u16,
+                    ..*self
                 }
             }
         }
@@ -428,12 +436,12 @@ pub fn build() -> TokenStream {
 
             #[must_use]
             pub fn from_dimension(dimension: &Dimension) -> &'static Self {
-                if dimension == &Dimension::OVERWORLD {
-                    &Self::OVERWORLD
-                } else if dimension == &Dimension::THE_NETHER {
+                if dimension == &Dimension::THE_NETHER {
                     &Self::NETHER
-                } else {
+                } else if dimension == &Dimension::THE_END {
                     &Self::END
+                } else {
+                    &Self::OVERWORLD
                 }
             }
         }

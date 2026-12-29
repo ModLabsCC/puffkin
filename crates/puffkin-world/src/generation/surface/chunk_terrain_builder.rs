@@ -81,7 +81,7 @@ impl ProtoChunk {
                 self.z,
                 &generator.base_router,
                 random_config,
-                settings,
+                &settings,
                 self.aquifer_sampler.take(),
             ),
         });

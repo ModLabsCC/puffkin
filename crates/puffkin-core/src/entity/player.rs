@@ -2478,11 +2478,6 @@ impl Player {
             }
         }
 
-        let bedrock_dimension = match dimension.minecraft_name {
-            "minecraft:the_nether" => 1,
-            "minecraft:the_end" => 2,
-            _ => 0,
-        };
         // The client compares this key with the one of its level: inside a created world that
         // is the world's own key, not the name of its dimension. The saved point keeps the
         // dimension.
@@ -2493,7 +2488,7 @@ impl Player {
                 spawn_position_type:
                     puffkin_protocol::bedrock::client::SpawnPositionType::PlayerRespawn,
                 block_position: final_block_pos,
-                dimension_type: bedrock_dimension.into(),
+                dimension_type: dimension.bedrock_id().into(),
                 spawn_block_pos: final_block_pos,
             },
         );
@@ -6122,18 +6117,9 @@ impl Player {
                         }
                     }
                     ClientPlatform::Bedrock(bedrock) => {
-                        let bedrock_dimension = if new_world.dimension == Dimension::OVERWORLD {
-                            0
-                        } else if new_world.dimension == Dimension::THE_NETHER {
-                            1
-                        } else if new_world.dimension == Dimension::THE_END {
-                            2
-                        } else {
-                            0
-                        };
                         let pos_f32 = Vector3::new(position.x as f32, position.y as f32, position.z as f32);
                         let change_dim_packet = puffkin_protocol::bedrock::client::CChangeDimension {
-                            dimension_id: bedrock_dimension.into(),
+                            dimension_id: new_world.dimension.bedrock_id().into(),
                             position: pos_f32,
                             respawn: false,
                             loading_screen_id: None

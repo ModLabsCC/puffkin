@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use puffkin_data::custom_dimension;
+use puffkin_data::dimension::Dimension;
 use puffkin_data::enchantment::Enchantment;
 use puffkin_data::loaded_tags;
 use puffkin_data::packet::CURRENT_MC_VERSION;
@@ -12,7 +14,7 @@ use puffkin_nbt::deserializer::{NbtReadHelperJava, NbtStreamReader};
 use puffkin_util::version::JavaMinecraftVersion;
 
 use super::dynamic_registry_loader::for_clients;
-use super::enchantment_loader;
+use super::{dimension_type, enchantment_loader};
 
 /// Represents a single dynamic registry holding all its entries in canonical network order.
 #[derive(Clone, Debug, Default)]
@@ -101,13 +103,42 @@ impl DynamicRegistry {
     }
 }
 
+/// What the server itself uses of the entries.
+#[derive(Default)]
+pub(super) struct RegistryContents {
+    pub enchantments: HashMap<String, serde_json::Value>,
+    pub dimension_types: Vec<Dimension>,
+}
+
+#[derive(Debug, Default)]
+struct DimensionTypes {
+    /// Those of data packs, also in place of vanilla ones.
+    by_name: HashMap<&'static str, Dimension>,
+    /// Set once a world has one. The ids stay the same from then on.
+    in_use: bool,
+}
+
+impl DimensionTypes {
+    fn get(&self, name: &str) -> Option<&Dimension> {
+        let known = self.by_name.get(name);
+        known.or_else(|| Dimension::built_in(name))
+    }
+
+    /// Lets everything else find the types by their id.
+    fn publish(&self, registry: &DynamicRegistry) {
+        let names = registry.entries.iter().map(|entry| &entry.entry_id);
+        custom_dimension::set_types(names.filter_map(|name| self.get(name).cloned()));
+    }
+}
+
 /// Manages all dynamic registries (vanilla base registries and datapack additions/overrides).
 /// Provides fast bidirectional lookup between resource IDs and raw network IDs.
 #[derive(Debug)]
 pub struct DynamicRegistryManager {
-    // Lock order: `registries`, then `synced_order`.
+    // Lock order: `registries`, then `synced_order`, then `dimension_types`.
     registries: RwLock<HashMap<String, DynamicRegistry>>,
     synced_order: RwLock<Vec<String>>,
+    dimension_types: RwLock<DimensionTypes>,
     /// Set on the first runtime registration, under the registry write lock.
     has_runtime_entries: AtomicBool,
     /// Set once any client received the registries. A client only gets them during
@@ -124,6 +155,8 @@ pub enum RegisterEntryError {
     SentToClient,
     /// A new entry would get a raw ID above the limit.
     RawIdLimit,
+    /// The data of the entry can't be read.
+    InvalidEntry,
 }
 
 impl Default for DynamicRegistryManager {
@@ -155,6 +188,7 @@ impl DynamicRegistryManager {
             base_synced_order: synced_order.clone(),
             registries: RwLock::new(registries),
             synced_order: RwLock::new(synced_order),
+            dimension_types: RwLock::default(),
             has_runtime_entries: AtomicBool::new(false),
             sent_to_client: AtomicBool::new(false),
         }
@@ -164,11 +198,11 @@ impl DynamicRegistryManager {
     /// Existing entries update in-place preserving their network ID;
     /// new entries are appended sequentially; new registries are registered.
     ///
-    /// `publish` puts the damage types in use, which `enchantments` refer to.
+    /// `publish` puts the damage types in use, which the enchantments refer to.
     pub(super) fn apply_custom_registries(
         &self,
         custom_registries: HashMap<String, HashMap<String, RegistryEntryData>>,
-        enchantments: HashMap<String, serde_json::Value>,
+        contents: RegistryContents,
         tag_exists: impl Fn(RegistryKey, &str) -> bool,
         publish: impl FnOnce(HashMap<String, HashMap<String, RegistryEntryData>>),
     ) -> Result<(), RegisterEntryError> {
@@ -229,16 +263,121 @@ impl DynamicRegistryManager {
                 },
             ));
         }
+        self.use_dimension_types(&reg_guard, &mut merged_registries, contents.dimension_types);
         publish(custom_registries);
         if let Some(vanilla) = self.base_registries.get(enchantment_loader::REGISTRY) {
             let (registry, enchantments) =
-                enchantment_loader::resolve(vanilla, enchantments, tag_exists);
+                enchantment_loader::resolve(vanilla, contents.enchantments, tag_exists);
             Enchantment::load(enchantments);
             merged_registries.insert(registry.registry_id.clone(), registry);
         }
         *reg_guard = merged_registries;
         *order_guard = order;
         Ok(())
+    }
+
+    /// Gives the types of data packs their ids. Vanilla does not reload types either, so the
+    /// first ones stay once a world has one.
+    fn use_dimension_types(
+        &self,
+        current: &HashMap<String, DynamicRegistry>,
+        merged: &mut HashMap<String, DynamicRegistry>,
+        types: Vec<Dimension>,
+    ) {
+        let mut in_place = self
+            .dimension_types
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if in_place.in_use {
+            if let Some(registry) = current.get(dimension_type::REGISTRY) {
+                merged.insert(dimension_type::REGISTRY.to_owned(), registry.clone());
+            }
+            return;
+        }
+        let Some(registry) = merged.get(dimension_type::REGISTRY) else {
+            return;
+        };
+        let with_id = types.into_iter().filter_map(|mut dimension_type| {
+            let id = registry.get_raw_id(dimension_type.type_name)?;
+            dimension_type.type_id = u16::try_from(id).ok()?;
+            Some((dimension_type.type_name, dimension_type))
+        });
+        in_place.by_name = with_id.collect();
+        in_place.publish(registry);
+    }
+
+    /// The dimension `name` with a type of vanilla or a data pack. None if there is no such type.
+    pub fn dimension(&self, name: &str, type_name: &str) -> Option<Dimension> {
+        let mut types = self
+            .dimension_types
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        types.in_use = true;
+        let dimension_type = types.get(type_name)?;
+        Some(custom_dimension::define(name, dimension_type))
+    }
+
+    /// `dimension` with another height, for a world that has been saved with it. Clients only
+    /// know the height of a type, so they get a copy of the type with this height.
+    pub fn dimension_with_height(
+        &self,
+        dimension: &Dimension,
+        min_y: i32,
+        height: i32,
+    ) -> Result<Dimension, RegisterEntryError> {
+        let mut registries = self
+            .registries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut order = self
+            .synced_order
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut types = self
+            .dimension_types
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        types.in_use = true;
+
+        let type_name = format!("{}/{min_y}/{height}", dimension.type_name);
+        if let Some(known) = types.get(&type_name) {
+            return Ok(custom_dimension::define(dimension.minecraft_name, known));
+        }
+        // Checked under the write lock, see `get_synced_registries_for_client`.
+        if self.sent_to_client.load(Ordering::SeqCst) {
+            return Err(RegisterEntryError::SentToClient);
+        }
+        let logical_height = dimension.logical_height.min(height);
+        let data = registries
+            .get(dimension_type::REGISTRY)
+            .and_then(|registry| registry.get_entry_data(dimension.type_name))
+            .and_then(|data| dimension_type::with_height(data, min_y, height, logical_height))
+            .ok_or(RegisterEntryError::InvalidEntry)?;
+        let id = Self::insert_entry(
+            &mut registries,
+            &mut order,
+            dimension_type::REGISTRY,
+            &type_name,
+            data,
+            u16::MAX.into(),
+        )
+        .ok_or(RegisterEntryError::RawIdLimit)?;
+        let type_name: &'static str = Box::leak(type_name.into());
+        let with_height = Dimension {
+            type_id: id as u16,
+            type_name,
+            minecraft_name: type_name,
+            min_y,
+            height,
+            logical_height,
+            ..dimension.clone()
+        };
+        let dimension = custom_dimension::define(dimension.minecraft_name, &with_height);
+        types.by_name.insert(type_name, with_height);
+        if let Some(registry) = registries.get(dimension_type::REGISTRY) {
+            types.publish(registry);
+        }
+        Ok(dimension)
     }
 
     /// Registers or updates a single entry in a synced dynamic registry (e.g.
@@ -577,7 +716,7 @@ mod tests {
         let mut published = false;
         let result = manager.apply_custom_registries(
             HashMap::from([(registry.into(), entries)]),
-            HashMap::new(),
+            RegistryContents::default(),
             |_, _| false,
             |_| {
                 published = true;
@@ -608,7 +747,7 @@ mod tests {
         assert_eq!(
             manager.apply_custom_registries(
                 custom,
-                HashMap::new(),
+                RegistryContents::default(),
                 |_, _| false,
                 |_| published = true
             ),
@@ -694,7 +833,12 @@ mod tests {
         custom.insert("minecraft:painting_variant".to_string(), custom_paintings);
 
         assert_eq!(
-            manager.apply_custom_registries(custom, HashMap::new(), |_, _| false, |_| {}),
+            manager.apply_custom_registries(
+                custom,
+                RegistryContents::default(),
+                |_, _| false,
+                |_| {}
+            ),
             Ok(())
         );
 
@@ -734,7 +878,10 @@ mod tests {
         manager
             .apply_custom_registries(
                 HashMap::from([("minecraft:dialog".to_owned(), dialogs)]),
-                HashMap::from([("test:shine".to_owned(), enchantment)]),
+                RegistryContents {
+                    enchantments: HashMap::from([("test:shine".to_owned(), enchantment)]),
+                    ..RegistryContents::default()
+                },
                 |_, _| true,
                 |_| {},
             )
@@ -765,7 +912,12 @@ mod tests {
         custom.insert("custom:spells".to_string(), custom_magic);
 
         assert_eq!(
-            manager.apply_custom_registries(custom, HashMap::new(), |_, _| false, |_| {}),
+            manager.apply_custom_registries(
+                custom,
+                RegistryContents::default(),
+                |_, _| false,
+                |_| {}
+            ),
             Ok(())
         );
 

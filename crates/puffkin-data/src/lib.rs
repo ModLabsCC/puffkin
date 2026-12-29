@@ -182,6 +182,9 @@ mod spawn_egg;
 #[path = "generated/dimension.rs"]
 pub mod dimension;
 
+#[cfg(feature = "dimension")]
+pub mod custom_dimension;
+
 #[cfg(feature = "environment_attribute")]
 #[rustfmt::skip]
 #[path = "generated/environment_attribute.rs"]
