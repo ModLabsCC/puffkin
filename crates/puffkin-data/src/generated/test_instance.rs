@@ -189,6 +189,9 @@ pub fn get_test_instance_json(path: &str) -> Option<&'static str> {
         "puffkin:creeper_should_run_from_cat" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/creeper_should_run_from_cat.json"
         )),
+        "puffkin:data_pack_biomes" => Some(include_str!(
+            "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/data_pack_biomes.json"
+        )),
         "puffkin:data_pack_enchantment" => Some(include_str!(
             "../../../../assets/tests/datapacks/puffkin-unit-test/data/puffkin/test_instance/data_pack_enchantment.json"
         )),
@@ -1175,6 +1178,7 @@ pub const fn all_test_instance_names() -> &'static [&'static str] {
         "puffkin:crafter_dispenses_crafting_remainders",
         "puffkin:creaking_accepts_protected_hits",
         "puffkin:creeper_should_run_from_cat",
+        "puffkin:data_pack_biomes",
         "puffkin:data_pack_enchantment",
         "puffkin:data_pack_items",
         "puffkin:daylight_detector_normal_and_inverted_signal",
